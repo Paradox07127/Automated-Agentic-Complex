@@ -1,0 +1,861 @@
+{
+  "shared": {
+    "listSep": ", ",
+    "withDetail": "{{text}}: {{detail}}",
+    "pendingApply": "Click Apply at the bottom to save the changes above first",
+    "pendingTest": "Click Apply at the bottom to save the changes above, then test",
+    "agentdOff": "The background service isn’t running",
+    "noFilePicker": "This platform has no native file picker",
+    "choose": "Choose…",
+    "recheck": "Check Again",
+    "goConfigure": "Set Up",
+    "changed": "Changed “{{label}}”",
+    "test": "Test",
+    "testConnection": "Test Connection",
+    "connected": "Connected",
+    "connectedDetail": "Connected │ {{detail}}",
+    "notConnected": "Couldn’t connect: {{error}}",
+    "unknownReason": "Unknown reason",
+    "unread": "Not read",
+    "cantOperate": "Not available right now",
+    "builtIn": "Built into the app",
+    "available": "Available",
+    "notApplied": "│ Not applied",
+    "refreshList": "Refresh List",
+    "modelId": "Model ID",
+    "defaultModel": "Default Model",
+    "modelsFetched_one": "Model list loaded: {{count}} available",
+    "modelsFetched_other": "Model list loaded: {{count}} available",
+    "modelsFetchFailed": "Couldn’t load the model list: {{error}}",
+    "restartToApply": "Takes effect after a background restart",
+    "reconnect": "Reconnect",
+    "loginStartFailed": "Couldn’t start signing in: {{error}}",
+    "loginPendingBrowser": "Finish signing in in your browser, then come back",
+    "loginCanceled": "Sign-in canceled",
+    "loginCancelFailed": "Couldn’t cancel signing in: {{error}}",
+    "cancelLogin": "Cancel Sign-In",
+    "logoutFailed": "Couldn’t sign out: {{error}}",
+    "signedIn": "Signed in",
+    "notSignedIn": "Not signed in",
+    "token": "Token",
+    "pasteToken": "Paste the token",
+    "tokenSaved": "Token saved",
+    "tokenSaveFailed": "Couldn’t save the token: {{error}}",
+    "tokenDeleteFailed": "Couldn’t delete the token: {{error}}",
+    "notReadBackend": "The background service’s settings haven’t been read yet",
+    "accountOf": "Account │ {{kernel}}",
+    "model": "Model",
+    "table": {
+      "kernel": "AI Engine",
+      "version": "Version",
+      "source": "Source",
+      "status": "Status"
+    },
+    "testFail": {
+      "badToken": "Invalid token",
+      "httpStatus": "The service returned status {{status}}",
+      "unreachable": "Can’t connect",
+      "timeout": "The request timed out",
+      "other": "Test failed"
+    }
+  },
+  "about": {
+    "copyVersion": "Copy Version Info",
+    "versionCopied": "Version info copied",
+    "copyFailed": "Couldn’t copy",
+    "troubleshooting": "Troubleshooting",
+    "copyDiag": {
+      "desc": "Leaves out chat text and memories",
+      "done": "Diagnostic info copied",
+      "unsupported": "Copying diagnostic info isn’t supported here"
+    },
+    "logDir": {
+      "done": "Opened the log folder",
+      "unsupported": "Opening the log folder isn’t supported here"
+    },
+    "onboarding": {
+      "confirmTitle": "Run first-time setup again?",
+      "start": "Start",
+      "done": "Opened first-time setup",
+      "unsupported": "Opening first-time setup isn’t supported here"
+    },
+    "fonts": {
+      "desc": "HarmonyOS Sans SC │ HarmonyOS Sans Fonts License Agreement; Material Symbols │ Apache 2.0",
+      "title": "Font Licenses",
+      "note": "This app uses the HarmonyOS Sans SC font (Copyright 2021 Huawei Device Co., Ltd.), bundled unmodified under the HarmonyOS Sans Fonts License Agreement; the license text ships with the app at licenses/HarmonyOS-Sans-LICENSE.txt. Material Symbols is used under the Apache License 2.0.",
+      "ok": "OK"
+    },
+    "dev": {
+      "desc": "Shows the Diagnostics page and developer settings",
+      "info": "Turning this on shows the Diagnostics page, developer-only settings, and internal readings such as turn numbers and screenshot quotas."
+    },
+    "agentd": {
+      "runningPid": "Running │ PID {{pid}}",
+      "goDiag": "Go to Diagnostics"
+    },
+    "config": {
+      "desc": "Can only be changed in the config file",
+      "open": "Open Config File",
+      "done": "Opened the config file",
+      "unsupported": "Opening the config file isn’t supported here"
+    }
+  },
+  "act": {
+    "permState": {
+      "granted": "Granted",
+      "denied": "Not granted",
+      "notDetermined": "Not requested yet",
+      "unsupported": "Not supported on this platform",
+      "loading": "Loading",
+      "unread": "Not read"
+    },
+    "askSection": "Questions",
+    "ask": {
+      "descOff": "The Operator won’t show question cards anymore",
+      "descOn": "When key information is missing, the Operator can show a question card to check with you",
+      "info": "Only controls the Operator’s question cards; turning it off cancels unanswered background questions. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
+    },
+    "featuresSection": "Features",
+    "motionService": "Motion Service",
+    "motionServiceDesc": "Set the service address and token in Settings › Services › Motion Service",
+    "mocapService": "Motion Capture Service",
+    "mocapServiceDesc": "Set the video motion capture service address and token in Settings › Services › Motion Capture Service",
+    "perm": {
+      "section": "System Permissions",
+      "openedSettings": "Opened System Settings › {{name}} │ After granting access, come back and click Check Again",
+      "openFailed": "Couldn’t open System Settings. Check “{{name}}” in your system privacy settings yourself.",
+      "granted": "{{name}}: granted. {{features}} can be used now",
+      "stateNow": "{{name}}: currently {{state}}",
+      "stateUnread": "{{name}}: couldn’t read the permission state",
+      "cantAsk": "{{name}}: the system permission prompt can’t be opened here. Turn it on in System Settings",
+      "terminalMissing": "No Terminal automation permission found. Open Terminal first, then click Request Access again.",
+      "browserMissing": "No running Safari or Chrome found. Open a browser first, then click Request Access again.",
+      "summary": "{{granted}} granted │ {{missing}} missing",
+      "allGranted": "All granted",
+      "platformOnly": "Only items for this platform are shown",
+      "missingDesc": "Without these permissions, these features won’t work: {{features}}",
+      "desc": "System permissions the abilities need",
+      "list": "Permissions",
+      "notConfirmed": "Not confirmed yet",
+      "usedFor": "Used for {{features}}",
+      "request": "Request Access",
+      "noJump": "This platform can’t jump there directly. Open your system privacy and security settings yourself",
+      "openSettings": "Open System Settings"
+    }
+  },
+  "apiKey": {
+    "stored": "The key is kept only in the background service and never shown again",
+    "notSaved": "Not saved yet",
+    "tooShort": "The API Key is too short and wasn’t saved",
+    "saved": "API Key saved",
+    "saveFailed": "Couldn’t save the API Key: {{error}}",
+    "removeTitle": "Remove the API Key for {{name}}?",
+    "removeWarning": "The key is deleted right away and can’t be restored",
+    "removeNote": "AI engines that use this key will stop working until it’s set up again.",
+    "removed": "API Key removed",
+    "removeFailed": "Couldn’t remove the API Key: {{error}}",
+    "replace": "Replace",
+    "placeholderReplace": "Enter a new key to replace it",
+    "placeholderPaste": "Paste the API Key"
+  },
+  "character": {
+    "scaleUnsupported": "Couldn’t change the size: this version doesn’t support it yet",
+    "scaleNoReply": "Couldn’t change the size: the Operator’s renderer isn’t responding",
+    "size": "Size",
+    "scale": "Scale",
+    "readFailed": "Couldn’t read the settings: {{error}}",
+    "none": "No settings available right now",
+    "restarting": "Restarting the Operator process…",
+    "restartFailed": "Couldn’t restart the Operator process: the renderer isn’t responding",
+    "saveFailed": "Couldn’t save “{{label}}”",
+    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
+    "resetFailed": "Couldn’t reset this page to defaults",
+    "lightFailed": "Couldn’t save “Key Light Direction”",
+    "desktopOperator": "Desktop Operator",
+    "offline": "The Operator process isn’t running; changes take effect after it restarts",
+    "restartProcess": "Restart Operator Process",
+    "summary": "<k>Changed</k><n>{{changed}}</n><k>of {{total}}</k>",
+    "allDefault": "Everything is at its default",
+    "saving": "Saving changes",
+    "resetPage": "Reset This Page"
+  },
+  "components": {
+    "running": {
+      "downloading": "Downloading",
+      "verifying": "Verifying",
+      "installing": "Installing"
+    },
+    "jobReason": {
+      "disk_space": "Not enough disk space",
+      "download": "Download failed",
+      "sha256": "Checksum mismatch",
+      "archive": "Damaged archive",
+      "tree": "Files don’t match",
+      "io": "Read or write failed"
+    },
+    "brokenReason": {
+      "missing": "Files missing",
+      "manifest": "Manifest can’t be read"
+    },
+    "indexReason": {
+      "fetch": "Can’t connect",
+      "document": "Wrong format"
+    },
+    "manifestMismatch": "Manifest doesn’t match ({{detail}})",
+    "entryMismatch": "Entry doesn’t match ({{detail}})",
+    "names": {
+      "harnessPi": "Pi Runtime",
+      "voiceGsv": "GPT-SoVITS Engine"
+    },
+    "installFailed": "Install failed: {{reason}}",
+    "broken": "Damaged: {{reason}}",
+    "revoked": "Withdrawn: {{reason}}",
+    "index": {
+      "reading": "Loading",
+      "notSetUp": "Not set up",
+      "failed": "Couldn’t read: {{reason}}",
+      "updatedAt": "Updated {{time}}"
+    },
+    "verb": {
+      "install": "Install",
+      "update": "Update",
+      "remove": "Remove"
+    },
+    "action": {
+      "install": "Install {{title}}",
+      "update": "Update {{title}}",
+      "remove": "Remove {{title}}"
+    },
+    "restartFailed": "Couldn’t restart the background service",
+    "actFailed": "“{{what}}” failed: {{error}}",
+    "progress": "{{title}} download progress",
+    "section": "Components",
+    "readFailed": "Couldn’t read",
+    "refresh": "Refresh"
+  },
+  "data": {
+    "noUndo": "Deleted data can’t be restored",
+    "recent": {
+      "title": "Delete screen observations from the last {{span}}?",
+      "note": "Deletes screen observations from the last {{span}}, along with the activity summaries and memories made from them."
+    },
+    "all": {
+      "title": "Clear all activity and observation records?",
+      "note": "Deletes all screen observations, the action timeline, activity summaries, the memories made from them, and all Trace events.",
+      "confirm": "Clear"
+    },
+    "wipe": {
+      "title": "Delete all local data?",
+      "memory": "Memories and chat history",
+      "tasks": "Task history, activity and observation records",
+      "logs": "Trace events and background logs",
+      "note": "Settings and API Keys are kept.",
+      "confirm": "Delete All",
+      "done": "All local data deleted",
+      "failed": "Couldn’t delete all local data"
+    },
+    "range": {
+      "15m": "15 min",
+      "1h": "1 hour",
+      "today": "Today"
+    },
+    "reset": {
+      "cantRead": "Couldn’t read the settings, so they can’t be reset",
+      "alreadyDefault": "Already at the default settings",
+      "title": "Reset to default settings?",
+      "warnGone": "Also clears the collected {{items}}, which can’t be restored",
+      "warnCount_one": "Resets {{count}} setting to its default",
+      "warnCount_other": "Resets {{count}} settings to their defaults",
+      "turnOn": "Turns on: {{names}}",
+      "turnOff": "Turns off: {{names}}",
+      "other_one": "{{count}} more option goes back to its default",
+      "other_other": "{{count}} more options go back to their defaults",
+      "note": "Unchanged: model accounts, API Keys, Operator page settings, the login item, and existing chats and memories (apart from the linked data cleared above).",
+      "done": "Default settings restored",
+      "desc": "Resets Communication, ability switches, Awareness, Shortcuts and appearance; model accounts, Operator settings and existing memories aren’t affected",
+      "button": "Reset to Default…",
+      "cantReadCurrent": "Couldn’t read the current settings"
+    },
+    "retention": "Data Retention",
+    "archiveDesc": "How long run records and status logs are kept (the 7-day trend charts use this data)",
+    "datadirDesc": "Where memories, chats and activity records are stored on this computer",
+    "folderOpened": "Opened the data folder",
+    "folderUnsupported": "Opening the data folder isn’t supported here",
+    "cleanup": "Data Cleanup",
+    "recentDesc": "Also deletes the linked activity summaries and memories",
+    "deletedRecent_one": "Deleted screen observations from the last {{span}} ({{count}} record)",
+    "deletedRecent_other": "Deleted screen observations from the last {{span}} ({{count}} records)",
+    "deleteFailed": "Couldn’t delete: {{error}}",
+    "actDesc": "Deletes all screen observations, the action timeline, activity summaries, memories made from them, and Trace events",
+    "cleared": "Cleared activity records: {{activity}}; Trace events: {{trace}}",
+    "clearFailed": "Couldn’t clear: {{error}}",
+    "clearButton": "Clear…",
+    "allDesc": "Deletes memories, chats, tasks, activity records, Trace and logs; settings and API Keys are kept",
+    "deleteAllButton": "Delete All…"
+  },
+  "general": {
+    "notify": {
+      "n_done": {
+        "label": "Completed",
+        "note": "A task is done"
+      },
+      "n_appr": {
+        "label": "Awaiting Approval",
+        "note": "Approval cards only"
+      },
+      "n_err": {
+        "label": "Error",
+        "note": "A task ran into an error"
+      },
+      "n_brief": {
+        "label": "Short Messages",
+        "note": "Progress summaries"
+      },
+      "n_remind": {
+        "label": "Reminder",
+        "note": "Reminders you set"
+      }
+    },
+    "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
+    "capHide": {
+      "windows": "Turns on the renderer’s screen capture protection (still visible on this computer, hidden in screenshots and screen sharing); restart the Operator’s renderer for changes to take effect",
+      "mac": "Hides once automatically when screen recording or sharing is detected",
+      "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again"
+    },
+    "appearance": "Appearance",
+    "appTheme": {
+      "desc": "Match System follows the system’s light or dark mode",
+      "info": "Applies to the main window, desktop bubbles and panels, menus and system dialogs."
+    },
+    "winBg": {
+      "desc": "Frosted shows the desktop behind the window; Opaque uses a solid color",
+      "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
+      "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable."
+    },
+    "glassAlpha": {
+      "desc": "Higher strength covers more of the background, making text clearer",
+      "info": "How strongly the window’s base color covers what’s behind it (%); panel and card backgrounds aren’t affected.",
+      "disabled": "Has no effect while the window background is opaque"
+    },
+    "reduceMotion": {
+      "desc": "Turns off transitions such as page changes, expanding and button feedback",
+      "infoWindows": "Match System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
+      "infoMac": "Match System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window."
+    },
+    "uiZoom": {
+      "desc": "Scales text and controls in the main window evenly",
+      "info": "Only the main window; the Operator, bubbles and floating windows on the desktop keep their size."
+    },
+    "language": "Language",
+    "replyLang": {
+      "desc": "The Operator replies, speaks and understands your speech in this language",
+      "info": "Follow the Chat: replies, speaks and listens in the language of your latest message, or the display language before any chat. Engine Setting: the AI engine’s own settings decide the reply language, and speech is understood in the display language."
+    },
+    "desktop": "Desktop",
+    "switchTitleDesc": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",
+    "startup": "Startup",
+    "login": {
+      "onWindows": "Open at startup is on in the system’s Startup Apps",
+      "onMac": "Allowed in the system’s Login Items"
+    },
+    "desktopShortcut": {
+      "desc": "Adds or removes the app’s icon on the desktop",
+      "label": "Desktop Shortcut"
+    },
+    "notifications": "Notifications",
+    "notifyAll": "Notification Types",
+    "notifyCell": "{{kind}}: {{level}}",
+    "sysnotifyDesc": "Delivers through the system’s notification center while the Operator is hidden or the front app is full screen",
+    "testcardDesc": "Shows a test card beside the desktop Operator to check its position and sound",
+    "testApproval": {
+      "button": "Test Approval Card",
+      "shown": "A test approval card is showing beside the desktop Operator",
+      "failed": "Couldn’t show a test approval card. Make sure the Operator is on the desktop first"
+    },
+    "testMessage": {
+      "button": "Test Message",
+      "shown": "A test message is showing beside the desktop Operator",
+      "failed": "Couldn’t show a test message. Make sure the Operator is on the desktop first"
+    }
+  },
+  "hooks": {
+    "steps": {
+      "preview": "Preview the changes",
+      "install": "Confirm and install"
+    },
+    "cantCheck": "Can’t check",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "ranInTerminal": "Ran in Terminal: {{step}}",
+    "copied": "Command copied. Paste it into a terminal to run it",
+    "cantRun": "Can’t open a terminal or write to the clipboard here",
+    "uninstallTitle": "Uninstall the Claude Code approval hook?",
+    "uninstallNote": "Removes only Agentic Complex’s approval hook; session history is kept.",
+    "uninstall": "Uninstall",
+    "uninstalled": "Claude Code approval hook uninstalled",
+    "uninstallFailed": "Couldn’t uninstall the Claude Code approval hook: {{error}}",
+    "title": "Claude Code Desktop Approval",
+    "desc": "Only for approving Claude Code’s permission requests on the desktop",
+    "stepsLabel": "Claude Code approval hook install steps",
+    "runInTerminal": "Run in Terminal",
+    "noInstaller": "This version doesn’t include an install command"
+  },
+  "kernel": {
+    "pickSection": "Choose AI Engine",
+    "pickInfo": "The AI engine handles chat reasoning and runs tasks, shared by all Operators; each Operator’s persona comes from its own profile. Pi is built into the app; Codex, Claude Code and ACP agents must be installed on this computer first.",
+    "offHint": "Turn this on to set the AI engine, account and model",
+    "readingState": "Reading AI engine status…",
+    "ai": {
+      "descOn": "The Operator responds to chats, and voice output, memory and proactive interaction run as set",
+      "descOff": "The Operator stops replying and doesn’t record new chats",
+      "info": "Pi needs only this switch; Codex, Claude Code and ACP agents also need External AI Engines, which turns on with them when you pick one and off with this switch. Chats are sent to the chosen engine and model. Restart the background service for changes to take effect.",
+      "notRead": "Settings haven’t been read yet"
+    },
+    "loginHead": "Sign-In",
+    "status": {
+      "restartToUse": "Usable after restarting the background service",
+      "offWillEnable": "Off; picking it turns it on",
+      "unavailable": "Unavailable",
+      "ready": "Ready",
+      "notReady": "Not ready"
+    },
+    "notDetected": "Not found",
+    "noLogin": "No sign-in needed",
+    "acct": {
+      "dshKey": "Uses the DeepSeek API Key saved below",
+      "dshLogin": "Uses the account signed in to the DeepSeek app",
+      "api_key": "Uses the API Key saved below (billed by usage)",
+      "product_login": "Signs in separately inside the app, apart from the terminal CLI’s sign-in",
+      "own": "Uses the AI engine’s own sign-in",
+      "info": "Reuse CLI Sign-In uses the account already signed in to the terminal; Sign In in App signs in separately inside the app without touching the terminal setup; Use API Credentials uses the API Key saved below (billed by usage). Click Apply at the bottom for changes to take effect."
+    },
+    "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent and applying, you can sign in here",
+    "mainModelDesc": "Leave empty to use the AI engine’s default model",
+    "pickAcpFirst": "Pick an ACP agent first",
+    "perMillion": "per million tokens",
+    "capsSection": "Usage Limit",
+    "usedUsd": "Spent today",
+    "usedTokens": "Tokens used today",
+    "unpriced": "Prices for Unpriced Models",
+    "exe": {
+      "descAuto": "Leave empty to let the background service find it",
+      "descNoPicker": "This platform has no native file picker. Enter it in the config file",
+      "auto": "Detect automatically",
+      "noFile": "No file chosen; the executable path stays the same"
+    },
+    "runTitle": "{{kernel}} Run",
+    "runInfo": "Click Apply at the bottom for changes to take effect."
+  },
+  "kernelAcp": {
+    "exitCode": "Exit code {{code}}",
+    "installFailed": "Couldn’t install {{name}}: {{error}}",
+    "installed": "Installed {{name}}",
+    "name": "Name",
+    "direct": "Direct Mode",
+    "nativeMissing": "{{name}} wasn’t found on this computer",
+    "switchTo": "Use {{name}}",
+    "launcherMissing": "{{launcher}} isn’t installed on this computer",
+    "downloadRun": "Download and Run",
+    "install": "Install",
+    "installing": "Installing",
+    "notProbed": "Not checked",
+    "needLogin": "Sign-in needed: {{methods}}",
+    "probeFailed": "Check failed",
+    "readFailed": "Couldn’t read the ACP agent list: {{error}}",
+    "reading": "Reading the ACP agent list…",
+    "none": "No ACP agents found on this computer, and neither npx nor uvx is installed",
+    "tableLabel": "ACP Agents",
+    "more": "More (Download Needed)"
+  },
+  "kernelCard": {
+    "break": {
+      "noExecutable": "Executable not found",
+      "noProtocol": "Connection entry unavailable",
+      "notSignedIn": "Not signed in"
+    },
+    "feature": {
+      "domain_tools": "Files and output tools",
+      "memory_write_and_journal": "Long-term memory and records",
+      "automatic_memory_observation_proactive": "Automatic memory and context",
+      "goal_and_job_interaction": "Goals and background tasks",
+      "parallel_background_tasks": "Parallel background tasks",
+      "clarification_and_approval": "Questions and approvals",
+      "native_shell": "Engine’s own run tools",
+      "native_resume": "Engine’s own session resume",
+      "native_computer_use": "Engine’s own computer control"
+    },
+    "current": "Current AI Engine",
+    "notApplied": "Not applied │ Switches after you click Apply at the bottom",
+    "readySignedIn": "Ready │ Signed in",
+    "notReady": "Not ready: {{reason}}",
+    "autoSelected": "Auto-selected",
+    "sharedByAll": "Shared by all Operators",
+    "supportsOf": "What {{name}} supports",
+    "supports": "Supports:",
+    "noFeatures": "Save and refresh to see what this engine supports",
+    "busy": "A task is running; switching engines or changing settings will interrupt it"
+  },
+  "kernelLogin": {
+    "openedDeepseek": "Opened the DeepSeek app. Sign in there",
+    "openedBrowser": "Opened the sign-in page in your browser. Finish signing in there",
+    "pendingDeepseek": "Finish signing in in the DeepSeek app, then come back",
+    "notYet": "Not signed in yet",
+    "relogin": "Sign In Again",
+    "login": "Sign In",
+    "reloginWith": "Sign In Again: {{method}}",
+    "loginWith": "Sign In: {{method}}",
+    "loggedOut": "Signed out",
+    "logout": "Sign Out"
+  },
+  "kernelPi": {
+    "toolMissing": {
+      "bash_not_found": "bash not found",
+      "powershell_not_found": "PowerShell not found",
+      "rg_not_found": "rg isn’t on this computer",
+      "fd_not_found": "fd isn’t on this computer"
+    },
+    "noFolder": "No folder chosen; the workspace stays the same",
+    "workspaceDesc": "Files the Operator writes go here",
+    "section": "Pi Run",
+    "info": "Click Apply at the bottom for changes to take effect.",
+    "approval": {
+      "descOn": "bash, PowerShell, write and edit show an approval card",
+      "descOff": "These four tools run without an approval card",
+      "info": "When on, Pi shows an approval card before running bash or PowerShell or changing files with write or edit, and runs only after you allow it; read, grep, find and ls only read, so they don’t ask. When off, these four tools run right away. Click Apply for changes to take effect."
+    },
+    "maxCost": {
+      "unpriced": "This model has no catalog price, so the limit has no effect",
+      "desc": "Stops this run when exceeded; has no effect on models without a catalog price",
+      "unpricedShort": "This model has no catalog price"
+    },
+    "toolsLabel": "Pi’s Tools",
+    "tool": "Tool",
+    "path": "Path",
+    "approvalHead": "Approval",
+    "needsApproval": "Needs approval",
+    "notStarted": "Not started"
+  },
+  "kernelRoutes": {
+    "purpose": {
+      "chat": "Chat",
+      "background": "Background Tasks",
+      "judge": "Proactive Judgment",
+      "understand": "Screen Understanding",
+      "memory": "Memory and Logs",
+      "computer": "Computer Control"
+    },
+    "followMain": "Same as Main Engine",
+    "label": "By Purpose",
+    "purposeHead": "Purpose",
+    "effort": "Effort",
+    "sameAsMain": "Same as main engine",
+    "modelOf": "{{purpose}} model",
+    "kernelOf": "{{purpose}} AI engine",
+    "effortOf": "{{purpose}} effort",
+    "appDefault": "App default"
+  },
+  "keys": {
+    "desc": {
+      "ptt": "Only this one can use Right ⌥ by itself",
+      "pttWindows": "Only this one can use Right Ctrl (or Right Alt) by itself",
+      "sel": "Reads the clipboard when no text is selected; doesn’t read secure input or excluded windows"
+    },
+    "invalidWindows": "{{combo}} can’t be a shortcut: it must include Ctrl or Alt, or use F1–F12",
+    "invalidMac": "{{combo}} can’t be a shortcut: it must include ⌃, ⌥ or ⌘, or use F1–F12",
+    "cantCheck": "Couldn’t check the shortcut. Make sure the config can be read and try again",
+    "taken": "{{combo}} is already used by “{{other}}”; “{{label}}” stays the same",
+    "noKey": "No valid keys detected; “{{label}}” stays the same",
+    "cantRecord": "Couldn’t record the “{{label}}” shortcut. Try again",
+    "findSettings": "Search Settings",
+    "backHome": "Back to Home",
+    "globalSection": "Global Shortcuts",
+    "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",
+    "noHotkeys": "This platform doesn’t support global shortcuts; they work only in the main window",
+    "clashWindows": "Conflicts with the system’s input method switch",
+    "clashMac": "Conflicts with the macOS input source switch",
+    "useFix": "Use {{combo}}",
+    "recording": "Recording a shortcut",
+    "noHotkeysShort": "This platform doesn’t support global shortcuts",
+    "readOnly": "Settings can’t be written right now",
+    "change": "Change",
+    "mainSection": "In the Main Window",
+    "fixed": "Fixed",
+    "mainLabel": "Main window shortcuts",
+    "switchGroup": "Switch Group"
+  },
+  "model": {
+    "piCatalog": "{{name}} (Pi catalog)",
+    "noKeyNeeded": "Local connections need no key",
+    "keySavedIn": "The key is saved in Settings › Services › Custom Model API",
+    "fillIn": "Enter the address and API Key in Settings › Services › Custom Model API",
+    "applyProviderFirst": "Apply the model provider change first",
+    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
+    "applyAboveToTest": "Apply the changes above before testing",
+    "applyAbove": "Apply the changes above first"
+  },
+  "chatgpt": {
+    "inUse": "In use",
+    "inUseSharing": "In use │ Subscription quota allowed",
+    "title": "ChatGPT Account",
+    "current": "Using: {{name}}",
+    "pick": "Choose a connected account",
+    "notConnected": "Not connected yet",
+    "opened": "Opened the ChatGPT sign-in page in your browser",
+    "add": "Add Account",
+    "connect": "Connect ChatGPT",
+    "switched": "Switched to {{name}}",
+    "switchFailed": "Couldn’t switch accounts: {{error}}",
+    "use": "Use",
+    "signedOut": "Signed out of {{name}}",
+    "signOut": "Sign Out"
+  },
+  "network": {
+    "invalid": "Must start with http:// or https:// and contain only the host and port, without a user name or password",
+    "section": "Network",
+    "descOn": "The background service and the Pi, Codex and Claude Code engines reach the internet through this proxy",
+    "descOff": "Leave empty to use no extra proxy",
+    "info": "The background service and the Pi, Codex and Claude Code it starts use this HTTP(S) proxy to reach model services; loopback addresses and the service hosts above connect directly. Enter only the host and port (a user name or password isn’t supported)."
+  },
+  "see": {
+    "keysDesc": "Counts presses only, not which keys",
+    "notSaved": "Didn’t save “{{label}}”: {{error}}",
+    "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
+    "unread": "Not read",
+    "agentdOffRo": "The background service isn’t running, so this is read-only for now",
+    "awarenessFold": "Window text, screen reading detail, web page text, typed text, action timeline",
+    "wintextDesc": "Reads the text visible in the front window",
+    "grain": {
+      "desc": "Finer detail gives better context but sends more text to the model",
+      "info": "App Only: records only the front app, without reading window text. Focused Content: also reads the visible text around the focus. Window Summary: on top of that, uses OCR on windows whose text can’t be taken directly (needs “{{shot}}” on too)."
+    },
+    "turnOn": "Turn On",
+    "needFirst": "Turn on “{{label}}” first",
+    "webDesc": "Turning this off also deletes the collected web page summaries and memories made from them",
+    "typingDesc": "When off, counts only send times and characters",
+    "actionsDesc": "Records your work activity in 10-minute slices",
+    "shotUsed": "Sent today: {{used}} / {{limit}}; past the daily limit only text is sent",
+    "shotDesc": "Past the daily limit only text is sent",
+    "sessionsFold": "Tool input and output from local session logs, Claude Code, Codex",
+    "sessionsDesc": "Reads local session logs to follow task progress (see Daily Report › In Progress); turning this off clears the saved session content",
+    "briefFold": "Daily report, weekly report, report time",
+    "briefDaily": "Written after {{time}} each day for the day before; read it on the Daily Report page",
+    "briefWeekly": "Written after {{time}} each week for the week before",
+    "briefHour": {
+      "desc": "Both reports wait until this time",
+      "info": "Uses the system time zone. Pick a time your computer is usually on: if it’s off then, the report is written when it next starts that day or later. Reports use the model and count toward model usage."
+    },
+    "maskSection": "Masking and Exclusions",
+    "maskInfo": "The front app’s name and window state are always read on this computer to decide the Operator’s actions and never sent out; private browsing windows are never read.",
+    "masked": "Masked this launch: <list/>; screenshot pixels aren’t masked",
+    "maskDesc": "Keys, email addresses and phone numbers; screenshot pixels aren’t masked"
+  },
+  "secrets": {
+    "motionFail": {
+      "busy": "The service is busy",
+      "no_service": "No motion service set up",
+      "ensure_failed": "Couldn’t start the motion service",
+      "unsupported_motion_format": "The service doesn’t declare a compatible motion format",
+      "invalid_motion_skeleton": "Invalid skeleton format",
+      "invalid_motion_format": "The reply isn’t valid motion data",
+      "retarget_failed": "Couldn’t fit the motion to the current Operator"
+    },
+    "motionTokenDeleted": "Motion service token deleted",
+    "mocapTokenDeleted": "Motion capture service token deleted",
+    "motionOn": "Live motion generation in chat is on",
+    "motionOff": "Switched to the Operator’s own motions only",
+    "motionSaveFailed": "Couldn’t update the motion generation setting: {{error}}",
+    "motionPassed": "Passed │ Generated in {{ms}} ms",
+    "needPlugin": "Turn on Abilities › Motion Generation first",
+    "needService": "Set up and apply the motion service above first",
+    "backendOn": "On: motions the Operator’s library lacks are generated live by the motion service during chat",
+    "backendOff": "Off: chat uses only the Operator’s own motions; the motion service is only for manual previews",
+    "realtime": "Live Motion Generation in Chat",
+    "realtimeInfo": "When on, the model can add motion tags where they fit; the Operator’s own clips still play first, and it falls back automatically on disconnects or timeouts.",
+    "tokenStored": "The token is kept only in the background service and never shown again",
+    "motionTokenInfo": "The token is kept only in the background service; changing the motion service address clears the old token.",
+    "motionTokenLabel": "Motion service token",
+    "mocapTokenStored": "The token is kept only in the background service and never shown again; save it again after changing the address",
+    "mocapTokenLabel": "Motion capture service token",
+    "mocapOff": "Video Motion Capture is off",
+    "llmKeyLabel": "Custom Model API key",
+    "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",
+    "llmNotUsed": "Pi isn’t using this API right now"
+  },
+  "services": {
+    "use": {
+      "tts": "Shared by all Operators; switches to each Operator’s voice style",
+      "motion": "Generates the Operator’s motions",
+      "mocap": "For video motion capture",
+      "llm": "Used when Pi picks Compatible API"
+    },
+    "mode": {
+      "off": "Off",
+      "url": "Address",
+      "ssh": "SSH",
+      "local": "Local Command"
+    },
+    "builtin": "Built-In",
+    "variant": {
+      "v5turbo": "Fast turbo",
+      "v5dev": "Detailed dev"
+    },
+    "state": {
+      "stopped": "Not started",
+      "starting": "Starting",
+      "running": "Running",
+      "backoff": "Reconnecting",
+      "port_in_use": "Port in use",
+      "failed": "Failed to start",
+      "external": "Using existing forwarding"
+    },
+    "interface": {
+      "gsv": "The original GPT-SoVITS /tts API, also used by gsv.cpp, MLX and the accelerated versions",
+      "openai": "/v1/audio/speech, with the service’s own voices",
+      "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
+    },
+    "section": "Services",
+    "info": "Only SSH and Local Command modes are started and stopped by the app. After a change, click Apply at the bottom; the service and the background service then restart. Changing a service address clears its access token or API Key.",
+    "field": {
+      "url": "Address",
+      "ssh_host": "SSH Host",
+      "start_script": "Start Script",
+      "command": "Command",
+      "cwd": "Working Folder"
+    },
+    "fieldLabel": "{{name}} {{title}}",
+    "urlPlaceholder": "http://host:port",
+    "localUrlPlaceholder": "http://127.0.0.1:port",
+    "sshUrlHint": "The local tunnel address",
+    "stop": "Stop {{name}}",
+    "start": "Start {{name}}",
+    "notReadState": "Status not read yet",
+    "restart": "Restart {{name}}",
+    "logs": "{{name}} Logs",
+    "pluginOff": "Disabled: feature is off",
+    "checking": "Checking",
+    "reachable": "Reachable",
+    "unreachable": "Unreachable",
+    "draftMark": "Not applied │ Now: {{mode}}",
+    "connectMode": "{{name}} connection type",
+    "noUrl": "No address entered",
+    "baseDownloadFailed": "Couldn’t download the base model: {{error}}",
+    "baseImportFailed": "Couldn’t import the base model: {{error}}",
+    "importFolder": "Import from Folder",
+    "voice": "Voice Synthesis",
+    "interfaceLabel": "Voice synthesis API",
+    "runMode": "Run Mode",
+    "runModeOf": "{{name}} run mode",
+    "engineInfo": "The first time it’s needed, you’re asked before about 2.6 GB of base model downloads.",
+    "gsvVariant": {
+      "desc": "Fast starts speaking sooner; Detailed computes more per sentence and starts later",
+      "info": "Before Detailed is first used, you’re asked before another 0.8 GB base model downloads. On a weaker graphics card, Detailed may not keep up and speech can break up. Takes effect after a background restart."
+    },
+    "base": "Base Model",
+    "baseAsk": "Not downloaded │ {{ask}}",
+    "baseInfo": "You can also download these files another way, put them in one folder and import it: the files in the KakaruHayate/GSV.CPP repository on Hugging Face, and open_jtalk_dic_utf_8-1.11.tar.gz from the r9y9/open_jtalk releases on GitHub.",
+    "download": "Download",
+    "baseProgress": "Base model download progress",
+    "baseMissing_one": "The folder is missing {{count}} base model file",
+    "baseMissing_other": "The folder is missing {{count}} base model files",
+    "baseFailed": "Base model download failed"
+  },
+  "servicesData": {
+    "done": {
+      "start": "Started {{name}}",
+      "stop": "Stopped {{name}}",
+      "restart": "Restarted {{name}}"
+    },
+    "failed": {
+      "start": "Couldn’t start {{name}}",
+      "stop": "Couldn’t stop {{name}}",
+      "restart": "Couldn’t restart {{name}}"
+    },
+    "reason": {
+      "not_supervised": "the app doesn’t start or stop this connection type",
+      "unknown_service": "the app doesn’t recognize this service",
+      "plugin_off": "the feature it needs is off; turn it on in Abilities"
+    },
+    "noReply": "the app didn’t respond"
+  },
+  "speak": {
+    "reconnectFailed": "Couldn’t reconnect voice synthesis: {{error}}",
+    "muteMismatch": "The current mute state differs from this setting; toggle the switch above to sync it",
+    "redownloadFailed": "Couldn’t download the base model again: {{error}}",
+    "voiceSection": "Voice",
+    "muteDesc": "In text-only mode replies are still written, just not spoken",
+    "muteInfo": "Speaks the Operator’s replies and proactive remarks aloud.",
+    "muted": "Muted now",
+    "on": "On",
+    "textOnly": "Text Only",
+    "volumeDesc": "How loud the Operator speaks, the same for all Operators",
+    "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness in Voice Style on the Operator page. Takes effect from the next sentence.",
+    "goServices": "Go to Services",
+    "proactiveSection": "Proactive Interaction",
+    "askedOnly": "Responds only when you start a chat",
+    "proactiveDesc": "How often proactive remarks and desktop actions happen",
+    "proactiveInfo": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often."
+  },
+  "quiet": {
+    "saveFailed": "Couldn’t save the Do Not Disturb hours: {{error}}",
+    "unreadTitle": "Do Not Disturb hours: background status not read yet",
+    "desc": "No proactive interaction during these hours",
+    "add": "Add Time Range",
+    "range": "Range {{n}}",
+    "rangeStart": "Range {{n}} start",
+    "rangeEnd": "Range {{n}} end",
+    "rangeDelete": "Delete range {{n}}"
+  },
+  "voiceTest": {
+    "invalid_url": "Invalid address: it must start with http:// or https://",
+    "bad_stream": "The reply isn’t a valid voice stream",
+    "no_voice": "The current Operator has no voice style",
+    "passed": "Passed │ First audio in {{ms}} ms",
+    "ttsOff": "Voice synthesis isn’t enabled"
+  },
+  "ttsSecret": {
+    "token": {
+      "saved": "Token saved",
+      "saveFailed": "Couldn’t save the token: {{error}}",
+      "stored": "The token is kept only in the background service and never shown again",
+      "info": "The token is kept only in the background service; changing the {{service}} address clears the old token."
+    },
+    "apiKey": {
+      "saved": "API Key saved",
+      "saveFailed": "Couldn’t save the API Key: {{error}}",
+      "stored": "The API Key is kept only in the background service and never shown again",
+      "info": "The API Key is kept only in the background service; changing the {{service}} address clears the old API Key.",
+      "paste": "Paste the API Key"
+    }
+  },
+  "speakWhen": {
+    "asked": "Only When Asked",
+    "active": "Automatic",
+    "speakUp": "Proactive Remarks",
+    "companionOnFailed": "Couldn’t turn on proactive hints: {{error}}",
+    "companionOffFailed": "Couldn’t turn off proactive hints: {{error}}",
+    "withSaveFailed": "Couldn’t save “{{names}}”; {{message}}",
+    "descActive": "Offers hints when it sees something it can help with or a related thought",
+    "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
+    "info": "Automatic: offers hints when it sees something it can help with or a related thought; needs Settings › Awareness › Screen Awareness on. To stay fully silent, set “{{mute}}” above to Text Only.",
+    "readOnly": "The background service can’t be written right now"
+  },
+  "webAccess": {
+    "level": {
+      "off": "Off",
+      "search": "Search Only",
+      "search_and_fetch": "Search and Read Pages"
+    },
+    "saveFailed": "Search service not saved: {{error}}",
+    "viaKernel": "the current engine’s own",
+    "searchService": "Search Service",
+    "builtIn": "built-in",
+    "noSearch": "The current engine has no search of its own; set up a search service to use it",
+    "searchVia": "Search: {{via}}",
+    "fetchVia": "Read pages: {{via}}",
+    "section": "Internet Access",
+    "readFailed": "Couldn’t read: {{error}}",
+    "url": "Service Address",
+    "key": "API Key",
+    "pasteKey": "Paste the key"
+  }
+}

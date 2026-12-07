@@ -6,7 +6,7 @@ import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { PAGE_KEYS } from '../../src/pages/settings/groups/Keys';
+import { pageKeys } from '../../src/pages/settings/groups/Keys';
 import { pageRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -153,7 +153,7 @@ describe(' states and navigation', () => {
 describe(' 快捷键', () => {
   it('lists the main-window page keys exactly as the sidebar routes', () => {
     const keyed = pageRoutes.filter((r) => /^⌘(\d|,)$/.test(r.hotkey ?? ''));
-    expect(PAGE_KEYS.map(([id, title, key]) => [id, title, key])).toEqual(keyed.map((r) => [r.id, r.title, r.hotkey]));
+    expect(pageKeys().map(([id, title, key]) => [id, title, key])).toEqual(keyed.map((r) => [r.id, r.title, r.hotkey]));
   });
 
   it('uses the current action names', async () => {

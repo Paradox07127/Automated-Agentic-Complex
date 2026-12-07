@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { RuntimeSnapshot } from '../../../bridge/runtimeSnapshot';
 import type { ServiceActionResult, ServiceId, ServiceRecord } from '../../../bridge/services';
@@ -10,18 +11,15 @@ import { ComponentsSection, useComponents } from './Components';
 import { NetworkSection } from './Network';
 import { ServicesGroup } from './Services';
 
-const ACT_VERB = { start: '启动', stop: '停止', restart: '重启' } as const;
-type Act = keyof typeof ACT_VERB;
+type Act = 'start' | 'stop' | 'restart';
 /** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why. */
-const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], string> = {
-  not_supervised: '该连接方式不由应用负责启停',
-  unknown_service: '应用未识别该服务',
-  plugin_off: '所需功能已关闭，请在「能力」中开启',
-  ensure_failed: '',
-  stop_failed: '',
+const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], 'not_supervised' | 'unknown_service' | 'plugin_off' | null> = {
+  not_supervised: 'not_supervised',
+  unknown_service: 'unknown_service',
+  plugin_off: 'plugin_off',
+  ensure_failed: null,
+  stop_failed: null,
 };
-
-const NO_REPLY = '客户端无响应';
 
 /** app.runtime's `services`, kept current, and a read again after an op; null until read. */
 function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] {
@@ -46,6 +44,7 @@ function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] 
 /** 服务: config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用.
  *  Then 组件 and 网络, which do not wait for the services' read; the voice card shows the built-in engine of 组件's read. */
 export function ServicesData() {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, goPage } = useSettings();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
@@ -69,22 +68,23 @@ export function ServicesData() {
 
   const run = (act: Act) => async (id: ServiceId) => {
     setBusy(true);
-    const what = `${ACT_VERB[act]}${SERVICE_NAME[id]}`;
+    const name = SERVICE_NAME[id];
+    const failed = t(`servicesData.failed.${act}`, { name });
     try {
       const r = await getBridge().services[act](id);
-      const reason = r.ok ? '' : ACT_REASON[r.error];
-      const head = r.ok ? `已${what}` : `未能${what}${reason ? `：${reason}` : ''}`;
+      const reason = r.ok ? null : ACT_REASON[r.error];
+      const head = r.ok ? t(`servicesData.done.${act}`, { name }) : reason ? t('shared.withDetail', { text: failed, detail: t(`servicesData.reason.${reason}`) }) : failed;
       model.notify({ message: [head, r.line].filter(Boolean).join(' │ '), ...(r.ok ? { severity: 'success' as const } : { severity: 'danger' as const, persistent: true }) });
       rereadRuntimes();
     } catch {
-      model.notify({ message: `未能${what}：${NO_REPLY}`, severity: 'danger', persistent: true });
+      model.notify({ message: t('shared.withDetail', { text: failed, detail: t('servicesData.noReply') }), severity: 'danger', persistent: true });
     }
     setBusy(false);
   };
 
   return (
     <>
-      <Region q={{ ...records, refetch: read }} what="服务" reserve={{ rows: 6 }}>
+      <Region q={{ ...records, refetch: read }} what={t('services.section')} reserve={{ rows: 6 }}>
         {(data) => (
           <ServicesGroup
             records={data}

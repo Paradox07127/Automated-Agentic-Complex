@@ -1,0 +1,856 @@
+{
+  "shared": {
+    "listSep": "、",
+    "withDetail": "{{text}}：{{detail}}",
+    "pendingApply": "请先点击底部「应用」保存上方更改",
+    "pendingTest": "请先点击底部「应用」保存上方更改后再测试",
+    "agentdOff": "后台服务未运行",
+    "noFilePicker": "当前平台不支持原生文件选择器",
+    "choose": "选择…",
+    "recheck": "重新检测",
+    "goConfigure": "前往配置",
+    "changed": "已更改「{{label}}」",
+    "test": "测试",
+    "testConnection": "测试连接",
+    "connected": "已连通",
+    "connectedDetail": "已连通 │ {{detail}}",
+    "notConnected": "未能连通：{{error}}",
+    "unknownReason": "未知原因",
+    "unread": "未读取",
+    "cantOperate": "当前不可操作",
+    "builtIn": "随应用内置",
+    "available": "可用",
+    "notApplied": "│ 未应用",
+    "refreshList": "刷新列表",
+    "modelId": "模型 ID",
+    "defaultModel": "默认模型",
+    "modelsFetched_other": "已获取模型列表：{{count}} 个可用",
+    "modelsFetchFailed": "未能获取模型列表：{{error}}",
+    "restartToApply": "重启后台后生效",
+    "reconnect": "重新连接",
+    "loginStartFailed": "未能发起登录：{{error}}",
+    "loginPendingBrowser": "请在浏览器中完成登录后返回",
+    "loginCanceled": "已取消登录",
+    "loginCancelFailed": "未能取消登录：{{error}}",
+    "cancelLogin": "取消登录",
+    "logoutFailed": "未能退出登录：{{error}}",
+    "signedIn": "已登录",
+    "notSignedIn": "未登录",
+    "token": "令牌",
+    "pasteToken": "粘贴令牌",
+    "tokenSaved": "令牌已保存",
+    "tokenSaveFailed": "未能保存令牌：{{error}}",
+    "tokenDeleteFailed": "未能删除令牌：{{error}}",
+    "notReadBackend": "尚未读取后台服务配置",
+    "accountOf": "账号 │ {{kernel}}",
+    "model": "模型",
+    "table": {
+      "kernel": "内核",
+      "version": "版本",
+      "source": "来源",
+      "status": "状态"
+    },
+    "testFail": {
+      "badToken": "令牌无效",
+      "httpStatus": "服务返回状态码 {{status}}",
+      "unreachable": "无法连接",
+      "timeout": "请求超时",
+      "other": "测试未通过"
+    }
+  },
+  "about": {
+    "copyVersion": "复制版本信息",
+    "versionCopied": "版本信息已复制",
+    "copyFailed": "复制失败",
+    "troubleshooting": "排障",
+    "copyDiag": {
+      "desc": "不含对话正文与记忆内容",
+      "done": "诊断信息已复制",
+      "unsupported": "当前环境暂不支持复制诊断信息"
+    },
+    "logDir": {
+      "done": "已打开日志目录",
+      "unsupported": "当前环境暂不支持打开日志目录"
+    },
+    "onboarding": {
+      "confirmTitle": "重新运行首次设置？",
+      "start": "开始",
+      "done": "已打开首次设置",
+      "unsupported": "当前环境暂不支持打开首次设置"
+    },
+    "fonts": {
+      "desc": "HarmonyOS Sans SC │ HarmonyOS Sans 字体许可协议；Material Symbols │ Apache 2.0",
+      "title": "字体许可",
+      "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。",
+      "ok": "知道了"
+    },
+    "dev": {
+      "desc": "显示诊断页与开发者设置项",
+      "info": "开启后将显示「诊断」页面、开发者专属设置项，以及轮次编号与截图配额等内部运行指标。"
+    },
+    "agentd": {
+      "runningPid": "运行中 │ PID {{pid}}",
+      "goDiag": "前往诊断"
+    },
+    "config": {
+      "desc": "仅支持在配置文件中修改",
+      "open": "打开配置文件",
+      "done": "已打开配置文件",
+      "unsupported": "当前环境暂不支持打开配置文件"
+    }
+  },
+  "act": {
+    "permState": {
+      "granted": "已授予",
+      "denied": "未授予",
+      "notDetermined": "尚未请求系统授权",
+      "unsupported": "当前平台不支持",
+      "loading": "读取中",
+      "unread": "未读取"
+    },
+    "askSection": "提问",
+    "ask": {
+      "descOff": "关闭后，角色将不再弹出提问卡片",
+      "descOn": "当缺少关键信息时，角色可弹出提问卡片向您确认",
+      "info": "仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
+    },
+    "featuresSection": "功能",
+    "motionService": "动作服务",
+    "motionServiceDesc": "服务地址与令牌配置位于「设置 › 服务 › 动作服务」",
+    "mocapService": "动捕服务",
+    "mocapServiceDesc": "视频动捕服务地址与令牌配置位于「设置 › 服务 › 动捕服务」",
+    "perm": {
+      "section": "系统权限",
+      "openedSettings": "已打开系统设置 › {{name}} │ 完成授权后请返回点击「重新检测」",
+      "openFailed": "未能打开系统设置，请手动前往系统隐私设置检查「{{name}}」。",
+      "granted": "{{name}}：已授予，{{features}} 现已可用",
+      "stateNow": "{{name}}：当前状态为{{state}}",
+      "stateUnread": "{{name}}：未能读取权限状态",
+      "cantAsk": "{{name}}：当前环境无法直接拉起系统授权弹窗，请前往系统设置手动开启",
+      "terminalMissing": "未检测到「终端」自动化授权。请先启动「终端」，然后重新点击「请求授权」。",
+      "browserMissing": "未检测到运行中的 Safari 或 Chrome。请先打开浏览器，然后重新点击「请求授权」。",
+      "summary": "{{granted}} 项已授予 │ {{missing}} 项未授权",
+      "allGranted": "全部已授予",
+      "platformOnly": "仅显示当前平台适用项",
+      "missingDesc": "未授予以下权限将导致对应功能不可用：{{features}}",
+      "desc": "各项能力所需的系统权限",
+      "list": "各项权限",
+      "notConfirmed": "尚未确认",
+      "usedFor": "用于 {{features}}",
+      "request": "请求授权",
+      "noJump": "当前平台不支持直接跳转，请手动打开系统隐私与安全设置",
+      "openSettings": "打开系统设置"
+    }
+  },
+  "apiKey": {
+    "stored": "密钥仅保存于后台服务，不予回显",
+    "notSaved": "尚未保存",
+    "tooShort": "API Key 长度过短，未保存",
+    "saved": "API Key 已保存",
+    "saveFailed": "未能保存 API Key：{{error}}",
+    "removeTitle": "确认移除 {{name}} 的 API Key？",
+    "removeWarning": "此操作将立即删除密钥且不可撤销",
+    "removeNote": "使用该密钥的执行内核将停止工作，直至重新配置。",
+    "removed": "已移除 API Key",
+    "removeFailed": "未能移除 API Key：{{error}}",
+    "replace": "替换",
+    "placeholderReplace": "输入新 Key 以替换",
+    "placeholderPaste": "粘贴 API Key"
+  },
+  "character": {
+    "scaleUnsupported": "调整缩放未能完成：当前版本暂不支持此功能",
+    "scaleNoReply": "调整缩放未能完成：角色渲染进程无响应",
+    "size": "大小",
+    "scale": "缩放",
+    "readFailed": "未能读取设置：{{error}}",
+    "none": "当前无可用设置项",
+    "restarting": "正在重启角色进程…",
+    "restartFailed": "未能重启角色进程：角色渲染进程无响应",
+    "saveFailed": "未能保存「{{label}}」",
+    "changedAgain": "「{{label}}」已经又改过，没有撤销",
+    "resetFailed": "未能恢复本页默认设置",
+    "lightFailed": "未能保存「主光方向」",
+    "desktopOperator": "桌面角色",
+    "offline": "角色进程未运行，修改将在重启角色进程后生效",
+    "restartProcess": "重启角色进程",
+    "summary": "<k>已修改</k><n>{{changed}}</n><k>/ {{total}} 项</k>",
+    "allDefault": "当前均为默认值",
+    "saving": "正在保存更改",
+    "resetPage": "恢复本页默认"
+  },
+  "components": {
+    "running": {
+      "downloading": "下载中",
+      "verifying": "校验中",
+      "installing": "安装中"
+    },
+    "jobReason": {
+      "disk_space": "磁盘空间不足",
+      "download": "下载失败",
+      "sha256": "校验不符",
+      "archive": "压缩包损坏",
+      "tree": "文件不符",
+      "io": "读写失败"
+    },
+    "brokenReason": {
+      "missing": "文件缺失",
+      "manifest": "清单无法读取"
+    },
+    "indexReason": {
+      "fetch": "无法连接",
+      "document": "格式不符"
+    },
+    "manifestMismatch": "清单不符（{{detail}}）",
+    "entryMismatch": "条目不符（{{detail}}）",
+    "names": {
+      "harnessPi": "Pi 运行时",
+      "voiceGsv": "GPT-SoVITS 引擎"
+    },
+    "installFailed": "安装失败：{{reason}}",
+    "broken": "已损坏：{{reason}}",
+    "revoked": "已撤下：{{reason}}",
+    "index": {
+      "reading": "读取中",
+      "notSetUp": "未配置",
+      "failed": "读取失败：{{reason}}",
+      "updatedAt": "已更新 {{time}}"
+    },
+    "verb": {
+      "install": "安装",
+      "update": "更新",
+      "remove": "移除"
+    },
+    "action": {
+      "install": "安装{{title}}",
+      "update": "更新{{title}}",
+      "remove": "移除{{title}}"
+    },
+    "restartFailed": "未能重启后台服务",
+    "actFailed": "未能{{what}}：{{error}}",
+    "progress": "{{title}} 下载进度",
+    "section": "组件",
+    "readFailed": "读取失败",
+    "refresh": "刷新"
+  },
+  "data": {
+    "noUndo": "删除后无法恢复",
+    "recent": {
+      "title": "删除最近 {{span}} 的屏幕观察记录？",
+      "note": "将删除最近 {{span}} 的屏幕观察记录，连同关联的活动摘要与衍生记忆。"
+    },
+    "all": {
+      "title": "清空所有活动与观察记录？",
+      "note": "将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。",
+      "confirm": "清空"
+    },
+    "wipe": {
+      "title": "确认删除所有本地数据？",
+      "memory": "记忆、对话记录",
+      "tasks": "任务记录、活动与观察记录",
+      "logs": "Trace 事件与后台日志",
+      "note": "设置项与 API Key 将予保留。",
+      "confirm": "删除全部",
+      "done": "已删除所有本地数据",
+      "failed": "未能删除所有本地数据"
+    },
+    "range": {
+      "15m": "15 分钟",
+      "1h": "1 小时",
+      "today": "今日"
+    },
+    "reset": {
+      "cantRead": "未能读取设置，无法恢复默认",
+      "alreadyDefault": "已经是默认设置",
+      "title": "恢复默认设置？",
+      "warnGone": "将同步清除已收集的{{items}}，且不可恢复",
+      "warnCount_other": "将重置 {{count}} 项设置至默认值",
+      "turnOn": "将开启：{{names}}",
+      "turnOff": "将关闭：{{names}}",
+      "other_other": "另有 {{count}} 项选项将恢复默认值",
+      "note": "保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。",
+      "done": "已恢复默认设置",
+      "desc": "交流、能力开关、感知、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
+      "button": "恢复默认…",
+      "cantReadCurrent": "未能读取当前设置"
+    },
+    "retention": "数据保留",
+    "archiveDesc": "控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）",
+    "datadirDesc": "记忆、对话与活动记录的本地存储位置",
+    "folderOpened": "已打开数据文件夹",
+    "folderUnsupported": "当前环境暂不支持打开数据文件夹",
+    "cleanup": "数据清理",
+    "recentDesc": "同时删除关联的活动摘要与衍生记忆",
+    "deletedRecent_other": "已删除最近 {{span}} 的屏幕观察记录（共 {{count}} 条）",
+    "deleteFailed": "未能删除：{{error}}",
+    "actDesc": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件",
+    "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
+    "clearFailed": "未能清空：{{error}}",
+    "clearButton": "清空…",
+    "allDesc": "删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留",
+    "deleteAllButton": "删除全部…"
+  },
+  "general": {
+    "notify": {
+      "n_done": {
+        "label": "完成",
+        "note": "任务已完成"
+      },
+      "n_appr": {
+        "label": "待批准",
+        "note": "仅作用于审批卡"
+      },
+      "n_err": {
+        "label": "出错",
+        "note": "任务执行出错"
+      },
+      "n_brief": {
+        "label": "简短消息",
+        "note": "进度摘要消息"
+      },
+      "n_remind": {
+        "label": "提醒",
+        "note": "已设定的提醒事项"
+      }
+    },
+    "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
+    "capHide": {
+      "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
+      "mac": "检测到屏幕录制或共享时自动隐藏一次",
+      "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示"
+    },
+    "appearance": "外观",
+    "appTheme": {
+      "desc": "选择「跟随系统」时将自动匹配系统浅色/深色模式",
+      "info": "统一作用于主窗口、桌面气泡与面板、菜单及系统对话框。"
+    },
+    "winBg": {
+      "desc": "磨砂模式可透出窗口下方桌面背景，不透明模式使用纯色背景",
+      "infoWindows": "系统关闭「透明效果」或开启「高对比度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
+      "infoMac": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。"
+    },
+    "glassAlpha": {
+      "desc": "强度越高，底色遮盖程度越高，文字对比度越清晰",
+      "info": "数值为窗口底色的遮盖强度（%）；面板与卡片背景不受此项影响。",
+      "disabled": "窗口背景为不透明模式时不生效"
+    },
+    "reduceMotion": {
+      "desc": "开启后将关闭切页、展开及按键反馈等过渡动画",
+      "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。",
+      "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。"
+    },
+    "uiZoom": {
+      "desc": "等比例缩放主窗口内的文字与控件尺寸",
+      "info": "仅作用于主窗口；桌面上的角色、气泡与浮窗保持原有尺寸。"
+    },
+    "language": "语言",
+    "replyLang": {
+      "desc": "角色回复、念出回复和识别你说话都用这种语言",
+      "info": "跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由执行内核自身配置决定，识别说话用界面语言。"
+    },
+    "desktop": "桌面显示",
+    "switchTitleDesc": "切换角色时在所在屏幕中央短暂展示角色名称标题",
+    "startup": "启动",
+    "login": {
+      "onWindows": "已在系统「启动应用」中启用开机自启",
+      "onMac": "已在系统「登录项」中允许自启"
+    },
+    "desktopShortcut": {
+      "desc": "在桌面上添加或移除打开应用的图标",
+      "label": "桌面快捷方式"
+    },
+    "notifications": "通知送达",
+    "notifyAll": "各类通知",
+    "notifyCell": "{{kind}}：{{level}}",
+    "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达",
+    "testcardDesc": "在桌面角色旁展示测试卡片，以校验位置与提示音效果",
+    "testApproval": {
+      "button": "测试审批卡",
+      "shown": "测试审批卡已显示在桌面角色旁",
+      "failed": "无法显示测试审批卡，请先确保角色已在桌面显示"
+    },
+    "testMessage": {
+      "button": "测试消息",
+      "shown": "测试消息已显示在桌面角色旁",
+      "failed": "无法显示测试消息，请先确保角色已在桌面显示"
+    }
+  },
+  "hooks": {
+    "steps": {
+      "preview": "预览将修改的项",
+      "install": "确认并执行安装"
+    },
+    "cantCheck": "无法检查",
+    "installed": "已安装",
+    "notInstalled": "未安装",
+    "ranInTerminal": "已在终端运行：{{step}}",
+    "copied": "已复制命令，请粘贴至终端运行",
+    "cantRun": "当前环境无法直接打开终端或写入剪贴板",
+    "uninstallTitle": "卸载 Claude Code 审批 hook？",
+    "uninstallNote": "只移除 Agentic Complex 的审批 hook；会话记录保留。",
+    "uninstall": "卸载",
+    "uninstalled": "已卸载 Claude Code 审批 hook",
+    "uninstallFailed": "没能卸载 Claude Code 审批 hook：{{error}}",
+    "title": "Claude Code 桌面审批",
+    "desc": "仅用于在桌面审批 Claude Code 的权限请求",
+    "stepsLabel": "Claude Code 审批 hook 安装步骤",
+    "runInTerminal": "在终端运行",
+    "noInstaller": "这个版本没有提供安装命令"
+  },
+  "kernel": {
+    "pickSection": "选择内核",
+    "pickInfo": "执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
+    "offHint": "开启后可设置执行内核、账号与模型",
+    "readingState": "正在读取内核状态…",
+    "ai": {
+      "descOn": "开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行",
+      "descOff": "关闭后，角色将停止回复消息且不记录新对话",
+      "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部执行内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
+      "notRead": "尚未读取设置"
+    },
+    "loginHead": "登录",
+    "status": {
+      "restartToUse": "重启后台服务后可用",
+      "offWillEnable": "未开启，选择此项将同步启用",
+      "unavailable": "暂不可用",
+      "ready": "已就绪",
+      "notReady": "未就绪"
+    },
+    "notDetected": "未检测到",
+    "noLogin": "无需登录",
+    "acct": {
+      "dshKey": "使用下方保存的 DeepSeek API Key",
+      "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
+      "api_key": "使用下方保存的 API Key（按用量计费）",
+      "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
+      "own": "使用执行内核自身登录状态",
+      "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
+    },
+    "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
+    "mainModelDesc": "留空时使用执行内核默认模型",
+    "pickAcpFirst": "请先选择 ACP 智能体",
+    "perMillion": "每百万 Token",
+    "capsSection": "用量上限",
+    "usedUsd": "今日已用费用",
+    "usedTokens": "今日已用 Token",
+    "unpriced": "未计价模型估价",
+    "exe": {
+      "descAuto": "留空时由后台服务自动检测",
+      "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
+      "auto": "自动检测",
+      "noFile": "未选择文件，可执行文件路径保持不变"
+    },
+    "runTitle": "{{kernel}} 运行",
+    "runInfo": "修改后须点击底部「应用」生效。"
+  },
+  "kernelAcp": {
+    "exitCode": "退出码 {{code}}",
+    "installFailed": "安装 {{name}} 失败：{{error}}",
+    "installed": "已安装 {{name}}",
+    "name": "名称",
+    "direct": "直连模式",
+    "nativeMissing": "本机未检测到 {{name}}",
+    "switchTo": "改用 {{name}}",
+    "launcherMissing": "本机未安装 {{launcher}}",
+    "downloadRun": "下载并运行",
+    "install": "安装",
+    "installing": "正在安装",
+    "notProbed": "未检测",
+    "needLogin": "需登录：{{methods}}",
+    "probeFailed": "检测失败",
+    "readFailed": "无法读取 ACP 智能体列表：{{error}}",
+    "reading": "正在读取 ACP 智能体列表…",
+    "none": "本机未检测到 ACP 智能体，且未安装 npx 或 uvx",
+    "tableLabel": "ACP 智能体",
+    "more": "更多（需下载）"
+  },
+  "kernelCard": {
+    "break": {
+      "noExecutable": "未找到可执行文件",
+      "noProtocol": "通信入口不可用",
+      "notSignedIn": "未登录"
+    },
+    "feature": {
+      "domain_tools": "资料与产物工具",
+      "memory_write_and_journal": "长期记忆与生成记录",
+      "automatic_memory_observation_proactive": "自动记忆与现场理解",
+      "goal_and_job_interaction": "目标与后台任务交互",
+      "parallel_background_tasks": "后台任务并行",
+      "clarification_and_approval": "澄清与操作审批",
+      "native_shell": "内核原生执行工具",
+      "native_resume": "内核原生会话恢复",
+      "native_computer_use": "内核原生电脑操作"
+    },
+    "current": "当前内核",
+    "notApplied": "未应用 │ 点击底部「应用」后切换",
+    "readySignedIn": "已就绪 │ 已登录",
+    "notReady": "未就绪：{{reason}}",
+    "autoSelected": "自动选择",
+    "sharedByAll": "所有角色共用",
+    "supportsOf": "{{name}} 支持的能力",
+    "supports": "支持能力：",
+    "noFeatures": "保存并刷新后将显示该内核支持的能力",
+    "busy": "当前正在执行任务；切换内核或更改配置将中断本次运行"
+  },
+  "kernelLogin": {
+    "openedDeepseek": "已打开 DeepSeek 客户端，请在其中完成登录",
+    "openedBrowser": "已在浏览器中打开登录页面，请完成登录",
+    "pendingDeepseek": "请在 DeepSeek 客户端中完成登录后返回",
+    "notYet": "尚未登录",
+    "relogin": "重新登录",
+    "login": "登录",
+    "reloginWith": "重新登录：{{method}}",
+    "loginWith": "登录：{{method}}",
+    "loggedOut": "已退出登录",
+    "logout": "登出"
+  },
+  "kernelPi": {
+    "toolMissing": {
+      "bash_not_found": "没找到 bash",
+      "powershell_not_found": "没找到 PowerShell",
+      "rg_not_found": "本机没有 rg",
+      "fd_not_found": "本机没有 fd"
+    },
+    "noFolder": "没有选择文件夹，工作区保持不变",
+    "workspaceDesc": "角色写的文件放在这里",
+    "section": "Pi 运行",
+    "info": "改了要点底部「应用」才生效。",
+    "approval": {
+      "descOn": "bash、PowerShell、write、edit 出审批卡",
+      "descOff": "这四种工具直接运行，不出审批卡",
+      "info": "打开时，Pi 跑 bash、PowerShell 或用 write、edit 改文件前，先弹审批卡，你点允许才运行；read、grep、find、ls 只读不改，不问。关掉后这四种工具直接运行。改了要点「应用」才生效。"
+    },
+    "maxCost": {
+      "unpriced": "这个模型没有目录价格，上限不起作用",
+      "desc": "超过就停下这次运行；模型没有目录价格时不起作用",
+      "unpricedShort": "这个模型没有目录价格"
+    },
+    "toolsLabel": "Pi 的工具",
+    "tool": "工具",
+    "path": "路径",
+    "approvalHead": "审批",
+    "needsApproval": "要批准",
+    "notStarted": "未启动"
+  },
+  "kernelRoutes": {
+    "purpose": {
+      "chat": "对话",
+      "background": "后台任务",
+      "judge": "主动判断",
+      "understand": "屏幕理解",
+      "memory": "记忆与日志",
+      "computer": "电脑操作"
+    },
+    "followMain": "跟随主内核",
+    "label": "按用途指定",
+    "purposeHead": "用途",
+    "effort": "强度",
+    "sameAsMain": "同主内核",
+    "modelOf": "{{purpose}}的模型",
+    "kernelOf": "{{purpose}}的内核",
+    "effortOf": "{{purpose}}的强度",
+    "appDefault": "应用默认"
+  },
+  "keys": {
+    "desc": {
+      "ptt": "仅此项支持单独使用右 ⌥",
+      "pttWindows": "仅此项支持单独使用右 Ctrl（或右 Alt）",
+      "sel": "无选中文本时读取剪贴板；安全输入与排除名单窗口不读取"
+    },
+    "invalidWindows": "{{combo}} 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12",
+    "invalidMac": "{{combo}} 不能用作快捷键：须包含 ⌃、⌥ 或 ⌘，或使用 F1–F12",
+    "cantCheck": "无法校验快捷键，请确认配置可读后重试",
+    "taken": "{{combo}} 已被「{{other}}」占用，「{{label}}」保持不变",
+    "noKey": "未检测到有效按键，「{{label}}」保持不变",
+    "cantRecord": "无法录制「{{label}}」快捷键，请重试",
+    "findSettings": "搜索设置",
+    "backHome": "返回主页",
+    "globalSection": "全局快捷键",
+    "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
+    "noHotkeys": "当前平台不支持全局快捷键，仅在主窗口内有效",
+    "clashWindows": "和系统「切换输入法」冲突",
+    "clashMac": "和 macOS「切换输入法」冲突",
+    "useFix": "改用 {{combo}}",
+    "recording": "正在录制快捷键",
+    "noHotkeysShort": "当前平台不支持全局快捷键",
+    "readOnly": "设置当前不可写",
+    "change": "更改",
+    "mainSection": "主窗口里",
+    "fixed": "固定，不能改",
+    "mainLabel": "主窗口里的快捷键",
+    "switchGroup": "切换分组"
+  },
+  "model": {
+    "piCatalog": "{{name}}（Pi 目录）",
+    "noKeyNeeded": "本机连接无需配置密钥",
+    "keySavedIn": "密钥已保存于「设置 › 服务 › 自建模型接口」",
+    "fillIn": "请在「设置 › 服务 › 自建模型接口」填写地址与 API Key",
+    "applyProviderFirst": "请先应用模型提供方的更改",
+    "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
+    "applyAboveToTest": "请先应用上方更改再进行测试",
+    "applyAbove": "请先应用上方更改"
+  },
+  "chatgpt": {
+    "inUse": "使用中",
+    "inUseSharing": "使用中 │ 已授权订阅额度",
+    "title": "ChatGPT 账号",
+    "current": "当前使用：{{name}}",
+    "pick": "请选择一个已连接账号",
+    "notConnected": "尚未连接",
+    "opened": "已在浏览器中打开 ChatGPT 登录页面",
+    "add": "添加账号",
+    "connect": "连接 ChatGPT",
+    "switched": "已切换至 {{name}}",
+    "switchFailed": "未能切换账号：{{error}}",
+    "use": "使用",
+    "signedOut": "已退出 {{name}}",
+    "signOut": "退出"
+  },
+  "network": {
+    "invalid": "须以 http:// 或 https:// 开头，仅包含主机与端口，不可携带用户名或密码",
+    "section": "网络",
+    "descOn": "后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网",
+    "descOff": "留空时不配置额外代理",
+    "info": "后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
+  },
+  "see": {
+    "keysDesc": "只计次数，不记按了什么",
+    "notSaved": "没有保存「{{label}}」：{{error}}",
+    "unreadTitle": "{{label}}：还没读到后台的设置",
+    "unread": "未读到",
+    "agentdOffRo": "后台服务没有运行，这一项暂时只读",
+    "awarenessFold": "窗口文本、屏幕读取粒度、网页正文、输入文本、操作时间线",
+    "wintextDesc": "读取前台窗口中可见的文本内容",
+    "grain": {
+      "desc": "粒度越细，上下文理解越准确，发送至模型的文本越多",
+      "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 识读（须同时开启「{{shot}}」）。"
+    },
+    "turnOn": "开启",
+    "needFirst": "需先开启「{{label}}」",
+    "webDesc": "关闭时将同步删除已收集的网页摘要及衍生记忆",
+    "typingDesc": "关闭时仅统计发送时间与字数",
+    "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
+    "shotUsed": "今日已发送 {{used}} / {{limit}} 张，超出每日上限后仅发送文字",
+    "shotDesc": "超出每日上限后仅发送文字",
+    "sessionsFold": "读取本机会话日志的工具输入输出、Claude Code、Codex",
+    "sessionsDesc": "读取本机会话日志以跟踪任务进度，见 每日简报 › 进行中；关闭时将清除已保存的会话内容",
+    "briefFold": "每日简报、每周简报、简报时间",
+    "briefDaily": "每天 {{time}} 后写前一天的，在「每日简报」页读",
+    "briefWeekly": "每周 {{time}} 后写上一周的",
+    "briefHour": {
+      "desc": "两种简报都等到这个钟点再写",
+      "info": "按系统时区算。挑一个你通常已经开着电脑的钟点：那时电脑没开，就在当天之后开机时写；简报要用模型，会算进模型用量。"
+    },
+    "maskSection": "遮蔽与排除",
+    "maskInfo": "前台应用名和窗口状态始终在本机读取，用来决定角色的动作，不外发；无痕窗口一律不读。",
+    "masked": "本次启动已遮蔽 <list/>；截图像素不遮蔽",
+    "maskDesc": "密钥、邮箱和电话；截图像素不遮蔽"
+  },
+  "secrets": {
+    "motionFail": {
+      "busy": "服务繁忙",
+      "no_service": "未配置动作服务",
+      "ensure_failed": "未能启动动作服务",
+      "unsupported_motion_format": "服务未声明兼容的动作格式",
+      "invalid_motion_skeleton": "骨架格式无效",
+      "invalid_motion_format": "返回值非有效动作数据",
+      "retarget_failed": "未能重定向到当前角色"
+    },
+    "motionTokenDeleted": "已删除动作服务令牌",
+    "mocapTokenDeleted": "已删除动捕服务令牌",
+    "motionOn": "已开启对话实时动作生成",
+    "motionOff": "已切换为仅使用角色自带动作",
+    "motionSaveFailed": "未能更新动作生成设置：{{error}}",
+    "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
+    "needPlugin": "需先在「能力 › 动作生成」开启功能",
+    "needService": "需先在上方配置并应用动作服务",
+    "backendOn": "已开启：对话中角色库未覆盖的动作将由动作服务实时生成",
+    "backendOff": "关闭：对话仅使用角色自带动作，动作服务仅用于手动试播",
+    "realtime": "对话实时动作生成",
+    "realtimeInfo": "开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。",
+    "tokenStored": "令牌仅保存于后台服务，不予回显",
+    "motionTokenInfo": "令牌仅保存于后台服务；更改动作服务地址后将自动清除旧令牌。",
+    "motionTokenLabel": "动作服务令牌",
+    "mocapTokenStored": "令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
+    "mocapTokenLabel": "动捕服务令牌",
+    "mocapOff": "视频动捕未开启",
+    "llmKeyLabel": "自建模型接口 API Key",
+    "llmNeedPi": "需将执行内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
+    "llmNotUsed": "Pi 当前未使用该接口"
+  },
+  "services": {
+    "use": {
+      "tts": "所有角色共用，切换角色时换成该角色的声线",
+      "motion": "用于生成角色动作",
+      "mocap": "用于视频动作捕捉",
+      "llm": "Pi 选择「兼容 API」时使用"
+    },
+    "mode": {
+      "off": "关闭",
+      "url": "地址",
+      "ssh": "SSH",
+      "local": "本机命令"
+    },
+    "builtin": "应用内置",
+    "variant": {
+      "v5turbo": "快速 turbo",
+      "v5dev": "细腻 dev"
+    },
+    "state": {
+      "stopped": "未启动",
+      "starting": "启动中",
+      "running": "运行中",
+      "backoff": "重连中",
+      "port_in_use": "端口被占用",
+      "failed": "启动失败",
+      "external": "沿用已有转发"
+    },
+    "interface": {
+      "gsv": "原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它",
+      "openai": "/v1/audio/speech，用服务自带的音色",
+      "sync": "本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡"
+    },
+    "section": "服务",
+    "info": "仅 SSH 与本机命令模式由应用托管启停。修改后须点击底部「应用」，生效后将自动重启对应服务与后台服务。更换服务地址将清除原有的访问令牌或 API Key。",
+    "field": {
+      "url": "地址",
+      "ssh_host": "SSH 主机",
+      "start_script": "启动脚本",
+      "command": "命令",
+      "cwd": "工作目录"
+    },
+    "fieldLabel": "{{name}} {{title}}",
+    "urlPlaceholder": "http://主机:端口",
+    "localUrlPlaceholder": "http://127.0.0.1:端口",
+    "sshUrlHint": "本机隧道映射地址",
+    "stop": "停止{{name}}",
+    "start": "启动{{name}}",
+    "notReadState": "尚未读取状态",
+    "restart": "重启{{name}}",
+    "logs": "{{name}}日志",
+    "pluginOff": "未启用：功能已关闭",
+    "checking": "检测中",
+    "reachable": "可连接",
+    "unreachable": "连不上",
+    "draftMark": "未应用 │ 当前：{{mode}}",
+    "connectMode": "{{name}} 连接方式",
+    "noUrl": "未填写地址",
+    "baseDownloadFailed": "下载底模失败：{{error}}",
+    "baseImportFailed": "导入底模失败：{{error}}",
+    "importFolder": "从文件夹导入",
+    "voice": "语音合成",
+    "interfaceLabel": "语音合成接口",
+    "runMode": "运行方式",
+    "runModeOf": "{{name}} 运行方式",
+    "engineInfo": "第一次需要时会先问你，再下载约 2.6 GB 的底模。",
+    "gsvVariant": {
+      "desc": "快速出声快；细腻每句计算更多，出声更慢",
+      "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
+    },
+    "base": "底模",
+    "baseAsk": "未下载 │ {{ask}}",
+    "baseInfo": "也可以先用别的方式下载这些文件放进一个文件夹再导入：Hugging Face 上 KakaruHayate/GSV.CPP 仓库里的文件，和 GitHub 上 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。",
+    "download": "下载",
+    "baseProgress": "底模下载进度",
+    "baseMissing_other": "文件夹里缺 {{count}} 个底模文件",
+    "baseFailed": "底模下载失败"
+  },
+  "servicesData": {
+    "done": {
+      "start": "已启动{{name}}",
+      "stop": "已停止{{name}}",
+      "restart": "已重启{{name}}"
+    },
+    "failed": {
+      "start": "未能启动{{name}}",
+      "stop": "未能停止{{name}}",
+      "restart": "未能重启{{name}}"
+    },
+    "reason": {
+      "not_supervised": "该连接方式不由应用负责启停",
+      "unknown_service": "应用未识别该服务",
+      "plugin_off": "所需功能已关闭，请在「能力」中开启"
+    },
+    "noReply": "客户端无响应"
+  },
+  "speak": {
+    "reconnectFailed": "重新连接语音合成失败：{{error}}",
+    "muteMismatch": "当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步",
+    "redownloadFailed": "重新下载底模失败：{{error}}",
+    "voiceSection": "语音",
+    "muteDesc": "仅文字模式下仍正常生成回复，不播放语音",
+    "muteInfo": "使用语音播放角色回复与主动发言。",
+    "muted": "当前已静音",
+    "on": "开启",
+    "textOnly": "仅文字",
+    "volumeDesc": "角色说话的音量，所有角色通用",
+    "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。",
+    "goServices": "前往服务",
+    "proactiveSection": "主动交互",
+    "askedOnly": "仅在用户主动发起对话时响应",
+    "proactiveDesc": "主动发言与桌面行为的触发频率",
+    "proactiveInfo": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。"
+  },
+  "quiet": {
+    "saveFailed": "未能保存免打扰时段：{{error}}",
+    "unreadTitle": "免打扰时段：尚未读取后台状态",
+    "desc": "在以下时段内不主动发起交互",
+    "add": "添加时段",
+    "range": "时段 {{n}}",
+    "rangeStart": "时段 {{n}} 开始",
+    "rangeEnd": "时段 {{n}} 结束",
+    "rangeDelete": "删除时段 {{n}}"
+  },
+  "voiceTest": {
+    "invalid_url": "地址格式无效：须以 http:// 或 https:// 开头",
+    "bad_stream": "返回值非有效语音流",
+    "no_voice": "当前角色没有声线",
+    "passed": "通过 │ 首包延迟 {{ms}} ms",
+    "ttsOff": "语音合成未启用"
+  },
+  "ttsSecret": {
+    "token": {
+      "saved": "令牌已保存",
+      "saveFailed": "未能保存令牌：{{error}}",
+      "stored": "令牌仅保存于后台服务，不予回显",
+      "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
+    },
+    "apiKey": {
+      "saved": "API Key已保存",
+      "saveFailed": "未能保存API Key：{{error}}",
+      "stored": "API Key仅保存于后台服务，不予回显",
+      "info": "API Key仅保存于后台服务；更改{{service}}地址后将自动清除旧API Key。",
+      "paste": "粘贴API Key"
+    }
+  },
+  "speakWhen": {
+    "asked": "仅响应对话",
+    "active": "自动触发",
+    "speakUp": "主动发言",
+    "companionOnFailed": "未能开启主动提示：{{error}}",
+    "companionOffFailed": "未能关闭主动提示：{{error}}",
+    "withSaveFailed": "未能保存「{{names}}」；{{message}}",
+    "descActive": "检测到可辅助的场景或关联思考时主动提示",
+    "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
+    "info": "自动触发：检测到可辅助的场景或关联思考时将主动提示，需开启「设置 › 感知 › 屏幕感知」。如需完全静音，请将上方「{{mute}}」设为「仅文字」。",
+    "readOnly": "后台服务当前不可写"
+  },
+  "webAccess": {
+    "level": {
+      "off": "关闭",
+      "search": "仅搜索",
+      "search_and_fetch": "搜索并读网页"
+    },
+    "saveFailed": "搜索服务未保存：{{error}}",
+    "viaKernel": "当前内核自带",
+    "searchService": "搜索服务",
+    "builtIn": "内置",
+    "noSearch": "当前内核没有自带搜索，配置搜索服务后可用",
+    "searchVia": "搜索：{{via}}",
+    "fetchVia": "读网页：{{via}}",
+    "section": "联网",
+    "readFailed": "读取失败：{{error}}",
+    "url": "服务地址",
+    "key": "API 密钥",
+    "pasteKey": "粘贴密钥"
+  }
+}

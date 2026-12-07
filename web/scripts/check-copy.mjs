@@ -88,6 +88,7 @@ export const MIGRATED = [
     'SearchResults.tsx', 'SetNav.tsx', 'SetRow.tsx', 'SetSection.tsx', 'SettingsOverlays.tsx', 'Slab.tsx', 'api.ts', 'controls.tsx', 'ctx.ts',
     'demoInit.ts', 'diag.ts', 'fields.ts', 'groups.ts', 'kit.tsx', 'model.ts', 'native.ts', 'pendingRestart.ts', 'perms.ts', 'registry.ts',
     'servicesDraft.ts', 'terminal.ts', 'useKernelActions.ts', 'useSettingsData.ts', 'wire.ts'].map((f) => `src/pages/settings/${f}`),
+  'src/pages/settings/groups',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —

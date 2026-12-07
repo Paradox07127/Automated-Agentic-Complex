@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import { toast, type PushToast } from '../../../shell/toast';
@@ -19,6 +20,7 @@ const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.sharpen'];
 /** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. Held while she
  *  is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
 export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean }) {
+  const { t } = useTranslation('settingsGroups');
   const look = useLook();
   const asked = useRef(0);
   const setSize = (v: number) => {
@@ -30,16 +32,16 @@ export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean
       .catch((e: unknown) => {
         if (k === asked.current) look.setScale(was);
         const code = (e as { code?: string } | null)?.code;
-        toast(`调整缩放未能完成：${code === 'not_implemented' ? '当前版本暂不支持此功能' : '角色渲染进程无响应'}`, { severity: 'danger' });
+        toast(code === 'not_implemented' ? t('character.scaleUnsupported') : t('character.scaleNoReply'), { severity: 'danger' });
       });
   };
   return (
-    <SetSection title="大小">
+    <SetSection title={t('character.size')}>
       <SRow
         id="look-scale"
-        title="缩放"
+        title={t('character.scale')}
         data-size-row=""
-        control={<Slider label="大小" min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
+        control={<Slider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
       />
     </SetSection>
   );
@@ -58,6 +60,7 @@ export function RenderGroup() {
 /** One group: how many rows are changed and 恢复本页默认, then its sections; each row saves at once through settings.save, which the
  *  desktop character takes live, and a changed row's ↺ puts its default back. */
 export function CharGroup({ tab }: { tab: CharTab }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { q, merge } = useCharSettings();
   const item = useContext(SettingsCtx)?.item ?? null;
   const avatar = getBridge().capabilities.avatar;
@@ -105,17 +108,17 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return () => void getBridge().avatar.keepClearOfMain(false).catch(() => {});
   }, [avatar]);
 
-  if (q.isError) return <ErrBar message={`未能读取设置：${readFail(q.error)}`} onRetry={() => void q.refetch()} />;
+  if (q.isError) return <ErrBar message={t('character.readFailed', { error: readFail(q.error) })} onRetry={() => void q.refetch()} />;
   if (!n) return <Skel rows={8} />;
   const ids = tabRows(n, tab);
-  if (ids.length === 0) return <div className={styles.none}>当前无可用设置项</div>;
+  if (ids.length === 0) return <div className={styles.none}>{t('character.none')}</div>;
 
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
       .then(
-        () => toast('正在重启角色进程…'),
-        () => toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
+        () => toast(t('character.restarting')),
+        () => toast(t('character.restartFailed'), { severity: 'danger' }),
       );
   // `quiet`: a slider value sent mid-drag; the released value is saved again with its toast, a failure stays on the row.
   const save = (changes: Record<string, SettingValue>, fail: string, quiet = false, say: PushToast = toast) => {
@@ -123,7 +126,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const k = ++sent.current;
     const onRow = (message: string) => setFailed((f) => ({ ...f, ...Object.fromEntries(ids.map((id) => [id, message])) }));
     setSaving((c) => c + 1);
-    return saveSettings(changes, { ok: '已保存', fail }, n.rows, quiet ? (message, o) => o?.severity === 'danger' && onRow(message) : say).then((ok) => {
+    return saveSettings(changes, { ok: t('common:status.saved'), fail }, n.rows, quiet ? (message, o) => o?.severity === 'danger' && onRow(message) : say).then((ok) => {
       setSaving((c) => c - 1);
       if (!ok) return false;
       setFailed((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
@@ -142,35 +145,38 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     // The shell writes a tier's three rows with it; undoing the tier sends them back with it, as one save.
     const back = () =>
       id === QUALITY
-        ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), `未能保存「${label}」`)
+        ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), t('character.saveFailed', { label }))
         : void set(id, old);
-    const undo = () => (now.current?.saved[id] === v ? back() : toast(`「${label}」已经又改过，没有撤销`));
-    const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: '撤销', onClick: undo } }));
-    return save({ [id]: v }, `未能保存「${label}」`, quiet, say);
+    const undo = () => (now.current?.saved[id] === v ? back() : toast(t('character.changedAgain', { label })));
+    const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: t('common:actions.undo'), onClick: undo } }));
+    return save({ [id]: v }, t('character.saveFailed', { label }), quiet, say);
   };
   const changed = ids.filter((id) => isChanged(n, id));
-  const reset = () => save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), '未能恢复本页默认设置');
+  const reset = () => save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed'));
 
   return (
     <>
       {offline && (
-        <PowerState state="unlinked" mode="block" title="桌面角色" reason="角色进程未运行，修改将在重启角色进程后生效" action={{ label: '重启角色进程', onClick: restart }}>
+        <PowerState state="unlinked" mode="block" title={t('character.desktopOperator')} reason={t('character.offline')} action={{ label: t('character.restartProcess'), onClick: restart }}>
           {null}
         </PowerState>
       )}
       <div className={styles.sum}>
-        <span className={styles.k}>已修改</span>
-        <b className={styles.n}>{changed.length}</b>
-        <span className={styles.k}>/ {ids.length} 项</span>
+        <Trans
+          t={t}
+          i18nKey="character.summary"
+          values={{ changed: changed.length, total: ids.length }}
+          components={{ k: <span className={styles.k} />, n: <b className={styles.n} /> }}
+        />
         <span className={styles.sp} />
         <Btn
           size="sm"
           icon="refresh"
           disabled={changed.length === 0 || saving > 0}
-          disabledReason={changed.length === 0 ? '当前均为默认值' : '正在保存更改'}
+          disabledReason={changed.length === 0 ? t('character.allDefault') : t('character.saving')}
           onClick={reset}
         >
-          恢复本页默认
+          {t('character.resetPage')}
         </Btn>
       </div>
       {tab === 'render' && avatar && <SizeSection toast={toast} offline={offline} />}
@@ -178,7 +184,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         n={n}
         tab={tab}
         set={set}
-        setMany={(changes) => save(changes, '未能保存「主光方向」')}
+        setMany={(changes) => save(changes, t('character.lightFailed'))}
         pending={new Set(Object.keys(pending))}
         failed={failed}
         offline={offline}

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { chatgptCancel, chatgptLogout, chatgptSelect, chatgptStart, failure } from '../api';
 import { useSettings } from '../ctx';
 import { Btn } from '../../../ui';
@@ -9,47 +11,48 @@ import styles from '../groups.module.css';
 type Profile = WireChatgpt['profiles'][number];
 
 function stateOf(p: Profile, active: boolean) {
-  if (!p.connected) return <StatusLamp size="sm" state="stopped" label="已断开" />;
-  if (active) return <StatusLamp size="sm" state="ok" label={p.sharing ? '使用中 │ 已授权订阅额度' : '使用中'} />;
-  return <StatusLamp size="sm" state="idle" label="已连接" />;
+  if (!p.connected) return <StatusLamp size="sm" state="stopped" label={i18next.t('common:status.disconnected')} />;
+  if (active) return <StatusLamp size="sm" state="ok" label={p.sharing ? i18next.t('settingsGroups:chatgpt.inUseSharing') : i18next.t('settingsGroups:chatgpt.inUse')} />;
+  return <StatusLamp size="sm" state="idle" label={i18next.t('common:status.connected')} />;
 }
 
 /** ChatGPT 订阅: every saved account with 使用 / 重新连接 / 退出; 添加账号 signs a new one in. */
 export function ChatgptRow() {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, models, reload } = useSettings();
   const gpt = models?.chatgpt;
   const profiles = gpt?.profiles ?? [];
   const active = profiles.find((p) => p.id === gpt?.active && p.connected) ?? null;
   const busy = ro || !!gpt?.pending;
-  const act = (run: () => Promise<unknown>, done: string, what: string) =>
+  const act = (run: () => Promise<unknown>, done: string, failed: (error: string) => string) =>
     void run().then(
       () => {
         reload('models');
         model.notify({ message: done });
       },
-      (e: unknown) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
+      (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
     );
   const name = (p: Profile) => p.email || p.label;
 
   return (
     <SetRow
       id="chatgpt"
-      title="ChatGPT 账号"
-      desc={gpt?.pending ? '请在浏览器中完成登录后返回' : active ? `当前使用：${name(active)}` : profiles.length ? '请选择一个已连接账号' : '尚未连接'}
+      title={t('chatgpt.title')}
+      desc={gpt?.pending ? t('shared.loginPendingBrowser') : active ? t('chatgpt.current', { name: name(active) }) : profiles.length ? t('chatgpt.pick') : t('chatgpt.notConnected')}
       control={
         gpt?.pending ? (
-          <Btn disabled={ro} onClick={() => act(chatgptCancel, '已取消登录', '未能取消登录')}>
-            取消登录
+          <Btn disabled={ro} onClick={() => act(chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+            {t('shared.cancelLogin')}
           </Btn>
         ) : (
-          <Btn disabled={ro} onClick={() => act(() => chatgptStart(), '已在浏览器中打开 ChatGPT 登录页面', '未能发起登录')}>
-            {profiles.length ? '添加账号' : '连接 ChatGPT'}
+          <Btn disabled={ro} onClick={() => act(() => chatgptStart(), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+            {profiles.length ? t('chatgpt.add') : t('chatgpt.connect')}
           </Btn>
         )
       }
     >
       {profiles.length > 0 && (
-        <ul className={styles.files} aria-label="ChatGPT 账号">
+        <ul className={styles.files} aria-label={t('chatgpt.title')}>
           {profiles.map((p) => {
             const on = p.id === active?.id;
             return (
@@ -58,18 +61,18 @@ export function ChatgptRow() {
                 {p.email && <span className={styles.t3}>{p.email}</span>}
                 {stateOf(p, on)}
                 {!on && p.connected && (
-                  <Btn disabled={busy} onClick={() => act(() => chatgptSelect(p.id), `已切换至 ${name(p)}`, '未能切换账号')}>
-                    使用
+                  <Btn disabled={busy} onClick={() => act(() => chatgptSelect(p.id), t('chatgpt.switched', { name: name(p) }), (error) => t('chatgpt.switchFailed', { error }))}>
+                    {t('chatgpt.use')}
                   </Btn>
                 )}
                 {!p.connected && (
-                  <Btn disabled={busy} onClick={() => act(() => chatgptStart(p.id), '已在浏览器中打开 ChatGPT 登录页面', '未能发起登录')}>
-                    重新连接
+                  <Btn disabled={busy} onClick={() => act(() => chatgptStart(p.id), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+                    {t('shared.reconnect')}
                   </Btn>
                 )}
                 {p.connected && (
-                  <Btn disabled={ro} onClick={() => act(() => chatgptLogout(p.id), `已退出 ${name(p)}`, '未能退出登录')}>
-                    退出
+                  <Btn disabled={ro} onClick={() => act(() => chatgptLogout(p.id), t('chatgpt.signedOut', { name: name(p) }), (error) => t('shared.logoutFailed', { error }))}>
+                    {t('chatgpt.signOut')}
                   </Btn>
                 )}
               </li>

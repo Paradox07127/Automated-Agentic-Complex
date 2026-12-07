@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
@@ -15,7 +16,7 @@ import { Slab } from '../Slab';
 import { useKernelActions } from '../useKernelActions';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
-import { BREAK_LABEL, KernelCard, readyOf, usable } from './KernelCard';
+import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
@@ -31,6 +32,7 @@ const OTHERS = 'plugins.harness_bridge';
  * and its run options. Rows of agentd's runtime settings are drafts applied with the bottom bar.
  */
 export function KernelGroup() {
+  const { t } = useTranslation('settingsGroups');
   const { model, agentdOff, runtime } = useSettings();
   const plugins = usePlugins();
   const shown = useRowShown();
@@ -48,14 +50,14 @@ export function KernelGroup() {
   const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
   return (
     <>
-      <SetSection title="选择内核" info="执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。">
+      <SetSection title={t('kernel.pickSection')} info={t('kernel.pickInfo')}>
         <AiRow pi={pi} />
         {!on ? (
-          <div className={band.fold}>开启后可设置执行内核、账号与模型</div>
+          <div className={band.fold}>{t('kernel.offHint')}</div>
         ) : runtime ? (
           <KernelPick acp={acp} />
         ) : (
-          <Skel rows={6} label="正在读取内核状态…" />
+          <Skel rows={6} label={t('kernel.readingState')} />
         )}
       </SetSection>
       {on && runtime && (pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />)}
@@ -67,6 +69,7 @@ export function KernelGroup() {
 
 /** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. */
 function AiRow({ pi }: { pi: boolean }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, native } = useSettings();
   const light = model.value(LIGHT) === true;
   const checked = light && (pi || model.value(OTHERS) === true);
@@ -76,21 +79,22 @@ function AiRow({ pi }: { pi: boolean }) {
     if (Object.keys(changes).length === 0) return;
     const old = Object.fromEntries(Object.keys(changes).map((id) => [id, model.vals[id] ?? null]));
     const what = labelOf(LIGHT);
-    void model.save(changes, what).then((ok) => ok && model.notify({ message: `已更改「${what}」`, action: { label: '撤销', onClick: () => void model.save(old, what) } }));
+    void model.save(changes, what).then((ok) => ok && model.notify({ message: t('shared.changed', { label: what }), action: { label: t('common:actions.undo'), onClick: () => void model.save(old, what) } }));
   };
   return (
     <SetRow
       id={LIGHT}
       title={labelOf(LIGHT)}
-      desc={checked ? '开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行' : '关闭后，角色将停止回复消息且不记录新对话'}
-      info="Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部执行内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。"
-      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason="尚未读取设置" onChange={setOn} />}
+      desc={checked ? t('kernel.ai.descOn') : t('kernel.ai.descOff')}
+      info={t('kernel.ai.info')}
+      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason={t('kernel.ai.notRead')} onChange={setOn} />}
     />
   );
 }
 
 /** The current kernel's card, the kernel table (a pick is a draft) and, for ACP, the agent table. */
 function KernelPick({ acp }: { acp: AcpState }) {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, runtime } = useSettings();
   const k = useKernelActions();
   const selected = String(model.value('kernel'));
@@ -117,24 +121,24 @@ function KernelPick({ acp }: { acp: AcpState }) {
       {cur && <KernelCard cur={cur} altOf={altOf} onSwitch={switchTo} />}
       <Slab id="kernel" indent label={labelOf('kernel')}>
         <Table
-          label="内核"
+          label={t('shared.table.kernel')}
           selected={selected}
           onSelect={pick}
           head={
             <TableHead>
               <TableCell head />
-              <TableCell head>内核</TableCell>
-              <TableCell head>版本</TableCell>
-              <TableCell head>来源</TableCell>
-              <TableCell head>登录</TableCell>
-              <TableCell head>状态</TableCell>
+              <TableCell head>{t('shared.table.kernel')}</TableCell>
+              <TableCell head>{t('shared.table.version')}</TableCell>
+              <TableCell head>{t('shared.table.source')}</TableCell>
+              <TableCell head>{t('kernel.loginHead')}</TableCell>
+              <TableCell head>{t('shared.table.status')}</TableCell>
             </TableHead>
           }
         >
           {list.map((r) => {
             const on = selected === r.id;
             const bi = kernelBreak(r);
-            const status = gated(r) ? (othersOn ? '重启后台服务后可用' : '未开启，选择此项将同步启用') : !usable(r) ? '暂不可用' : bi < 0 ? '已就绪' : (BREAK_LABEL[bi] ?? '未就绪');
+            const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : bi < 0 ? t('kernel.status.ready') : (breakLabel(bi) ?? t('kernel.status.notReady'));
             return (
               <TableRow key={r.id} id={r.id}>
                 <TableCell>
@@ -143,12 +147,12 @@ function KernelPick({ acp }: { acp: AcpState }) {
                 <TableCell>{r.name}</TableCell>
                 <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
                 <TableCell>
-                  {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? '随应用内置' : '未检测到'}
+                  {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : t('kernel.notDetected')}
                 </TableCell>
-                <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? '无需登录' : r.path ? (r.authenticated ? '已登录' : '未登录') : <Missing why="na" />}</TableCell>
+                <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                 <TableCell>
                   <StatusLamp size="sm" state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
-                  {model.draft.kernel === r.id && <span className={styles.att}> │ 未应用</span>}
+                  {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                 </TableCell>
               </TableRow>
             );
@@ -163,6 +167,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
 
 /** Codex, Claude Code or ACP: 账号 (its account source, key or sign-in), then 模型, its main model. */
 function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: AcpState; routes: ReactNode; mainKey: string; models: KernelModels }) {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
   const selected = String(model.value('kernel'));
@@ -187,7 +192,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
   const mainModel = String(model.value('mainModel') ?? '');
   return (
     <>
-      <SetSection title={`账号 │ ${label}`}>
+      <SetSection title={t('shared.accountOf', { kernel: label })}>
         {acctShown && (
           <SetRow
             id="acct"
@@ -195,11 +200,15 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
             desc={
               dsh
                 ? model.value('acct') === 'api_key'
-                  ? '使用下方保存的 DeepSeek API Key'
-                  : '使用 DeepSeek 客户端中的已登录账号'
-                : ({ api_key: '使用下方保存的 API Key（按用量计费）', product_login: '在应用内单独登录，与终端 CLI 登录相互独立' }[String(model.value('acct'))] ?? '使用执行内核自身登录状态')
+                  ? t('kernel.acct.dshKey')
+                  : t('kernel.acct.dshLogin')
+                : model.value('acct') === 'api_key'
+                  ? t('kernel.acct.api_key')
+                  : model.value('acct') === 'product_login'
+                    ? t('kernel.acct.product_login')
+                    : t('kernel.acct.own')
             }
-            info="「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
+            info={t('kernel.acct.info')}
             control={c.select('acct', acctOptions(dsh ? 'deepseek-harness' : selected, model.value('acct')))}
           />
         )}
@@ -213,18 +222,18 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
         )}
         {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} />}
         {!ownLogin && <ProviderRow />}
-        {!acctShown && !loginShown && <p className={styles.note}>使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录</p>}
+        {!acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
       </SetSection>
-      <SetSection title="模型">
+      <SetSection title={t('shared.model')}>
         <SetRow
           id="mainModel"
           title={labelOf('mainModel')}
-          desc={list ? undefined : '留空时使用执行内核默认模型'}
+          desc={list ? undefined : t('kernel.mainModelDesc')}
           control={
             <>
-              {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), '模型 ID')}
-              <Btn disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? '请先选择 ACP 智能体' : undefined} onClick={() => kernelModels.refresh(mainKey)}>
-                刷新列表
+              {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))}
+              <Btn disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? t('kernel.pickAcpFirst') : undefined} onClick={() => kernelModels.refresh(mainKey)}>
+                {t('shared.refreshList')}
               </Btn>
             </>
           }
@@ -256,19 +265,20 @@ function ProviderRow() {
 
 /** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded. */
 function CapsSection() {
+  const { t } = useTranslation('settingsGroups');
   const c = useControls();
   const { model, diag } = useSettings();
-  const rate = '每百万 Token';
+  const rate = t('kernel.perMillion');
   const used = diag.usage;
   const cap = (id: string) => (typeof model.vals[id] === 'number' ? (model.vals[id] as number) : null);
   return (
-    <SetSection title="用量上限">
+    <SetSection title={t('kernel.capsSection')}>
       <SetRow
         id="capUsd"
         title={labelOf('capUsd')}
         control={
           <>
-            {used && <Used label="今日已用费用" used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
+            {used && <Used label={t('kernel.usedUsd')} used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
             {c.num('capUsd', { min: 0.01, max: 10000, nullable: true, prefix: '$' })}
           </>
         }
@@ -278,12 +288,12 @@ function CapsSection() {
         title={labelOf('capTokens')}
         control={
           <>
-            {used && <Used label="今日已用 Token" used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
+            {used && <Used label={t('kernel.usedTokens')} used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
             {c.num('capTokens', { min: 1, max: 1e12, step: 100000, nullable: true, int: true })}
           </>
         }
       />
-      <Fold label="未计价模型估价">
+      <Fold label={t('kernel.unpriced')}>
         <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
         <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
       </Fold>
@@ -306,6 +316,7 @@ function Used({ label, used, cap, text }: { label: string; used: number; cap: nu
 
 /** 「Pi 运行」 for Pi; for another kernel its executable and workspace. */
 function RunSection() {
+  const { t } = useTranslation('settingsGroups');
   const { model, caps, ro } = useSettings();
   const bridge = getBridge();
   const selected = String(model.value('kernel'));
@@ -315,18 +326,18 @@ function RunSection() {
   const pickExe = async () => {
     const h = await bridge.files.pickFile({ purpose: 'runtime_executable' });
     if (h) model.setHandle('exe', h);
-    else model.notify({ message: '未选择文件，可执行文件路径保持不变' });
+    else model.notify({ message: t('kernel.exe.noFile') });
   };
   const exeRow = local && (
     <SetRow
       id="exe"
       title={labelOf('exe')}
-      desc={caps.nativeFilePicker ? '留空时由后台服务自动检测' : '当前平台不支持原生文件选择器，请在配置文件中手动填写'}
+      desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')}
       control={
         <>
-          <code className={styles.path}>{exe ? String(exe) : '自动检测'}</code>
-          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason="当前平台不支持原生文件选择器" onClick={() => void pickExe()}>
-            选择…
+          <code className={styles.path}>{exe ? String(exe) : t('kernel.exe.auto')}</code>
+          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={t('shared.noFilePicker')} onClick={() => void pickExe()}>
+            {t('shared.choose')}
           </Btn>
         </>
       }
@@ -334,7 +345,7 @@ function RunSection() {
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (
-    <SetSection title={`${KERNEL_LABEL[selected] ?? selected} 运行`} info="修改后须点击底部「应用」生效。">
+    <SetSection title={t('kernel.runTitle', { kernel: KERNEL_LABEL[selected] ?? selected })} info={t('kernel.runInfo')}>
       {exeRow}
       <WorkspaceRow />
     </SetSection>

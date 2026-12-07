@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type QuietRange } from '../api';
 import { useSettings } from '../ctx';
@@ -39,10 +40,11 @@ const MAX_RANGES = 8;
 
 /** 免打扰时段: a switch under 主动; while on, 添加时段 beside it and one row per range with its hours. */
 export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: boolean }) {
+  const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const { quiet } = ps;
   const save = (body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) =>
-    void ps.saveQuiet(body).catch((e) => model.notify({ message: `未能保存免打扰时段：${failure(e).text}`, severity: 'danger', persistent: true }));
+    void ps.saveQuiet(body).catch((e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }));
   if (quiet == null) {
     return (
       <SetRow
@@ -50,8 +52,8 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
         title={labelOf('quiet_hours')}
         indent
         control={
-          <span className={styles.t3} title="免打扰时段：尚未读取后台状态">
-            未读取
+          <span className={styles.t3} title={t('quiet.unreadTitle')}>
+            {t('shared.unread')}
           </span>
         }
       />
@@ -67,13 +69,13 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
       <SetRow
         id="quiet_hours"
         title={labelOf('quiet_hours')}
-        desc="在以下时段内不主动发起交互"
+        desc={t('quiet.desc')}
         indent
         control={
           <>
             {quiet.enabled && ranges.length < MAX_RANGES && (
               <Btn disabled={disabled} onClick={() => save({ quiet_ranges: [...ranges, [12 * 60, 13 * 60]] })}>
-                添加时段
+                {t('quiet.add')}
               </Btn>
             )}
             <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />
@@ -85,14 +87,14 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
           <SetRow
             key={i}
             id={`quiet_range_${i}`}
-            title={`时段 ${i + 1}`}
+            title={t('quiet.range', { n: i + 1 })}
             indent
             control={
               <>
-                {timeMenu(`时段 ${i + 1} 开始`, start, end, (m) => setRange(i, [m, end]))}
+                {timeMenu(t('quiet.rangeStart', { n: i + 1 }), start, end, (m) => setRange(i, [m, end]))}
                 <span className={styles.t3}>–</span>
-                {timeMenu(`时段 ${i + 1} 结束`, end, start, (m) => setRange(i, [start, m]))}
-                <IconBtn icon="close" label={`删除时段 ${i + 1}`} disabled={disabled || ranges.length === 1} onClick={() => save({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
+                {timeMenu(t('quiet.rangeEnd', { n: i + 1 }), end, start, (m) => setRange(i, [start, m]))}
+                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={disabled || ranges.length === 1} onClick={() => save({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
               </>
             }
           />

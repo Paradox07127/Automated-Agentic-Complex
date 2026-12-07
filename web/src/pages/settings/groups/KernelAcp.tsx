@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { Fold } from '../../../ui/Fold';
 import { Btn, Missing, RadioDot, Skel, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
@@ -11,7 +13,7 @@ import { usable } from './KernelCard';
 import styles from '../groups.module.css';
 
 export const acpKey = (a: AcpAgent) => `${a.source}:${a.id}`;
-const authNames = (a: AcpAgent | undefined) => (a?.probe?.auth_methods ?? []).map((m) => m.name ?? m.id ?? '').filter(Boolean).join('、');
+const authNames = (a: AcpAgent | undefined) => (a?.probe?.auth_methods ?? []).map((m) => m.name ?? m.id ?? '').filter(Boolean).join(i18next.t('settingsGroups:shared.listSep'));
 
 /** `/character/acp/agents` for the ACP picker and the route table; `refresh` re-runs the local agents' initialize probe. */
 export function useAcpAgents(agentdOff: boolean) {
@@ -45,6 +47,7 @@ export type AcpState = ReturnType<typeof useAcpAgents>;
 
 /** ACP 智能体: the installed agents, then those npx or uvx would download in a fold; picking one is a draft. */
 export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: string) => void }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, runtime } = useSettings();
   const [installing, setInstalling] = useState<string | null>(null);
   const list = runtime!.runtimes;
@@ -65,10 +68,10 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
   const acpSel = `${String(model.value('acpLauncher'))}:${String(model.value('acpAgent'))}`;
   const installAcp = (a: AcpAgent) => {
     setInstalling(a.id);
-    const fail = (why: string) => model.notify({ message: `安装 ${a.name} 失败：${why}`, severity: 'danger', persistent: true });
-    const exitWhy = (r: AcpInstall) => [r.exit == null ? '超时' : `退出码 ${r.exit}`, r.output_tail.trim().split('\n').pop()].filter(Boolean).join(' │ ');
+    const fail = (why: string) => model.notify({ message: t('kernelAcp.installFailed', { name: a.name, error: why }), severity: 'danger', persistent: true });
+    const exitWhy = (r: AcpInstall) => [r.exit == null ? t('common:status.timedOut') : t('kernelAcp.exitCode', { code: r.exit }), r.output_tail.trim().split('\n').pop()].filter(Boolean).join(' │ ');
     return installAcpAgent(a.id)
-      .then((r) => (r.ok ? model.notify({ message: `已安装 ${a.name}`, severity: 'success' }) : fail(exitWhy(r))), (e) => fail(failure(e).text))
+      .then((r) => (r.ok ? model.notify({ message: t('kernelAcp.installed', { name: a.name }), severity: 'success' }) : fail(exitWhy(r))), (e) => fail(failure(e).text))
       .finally(() => (setInstalling(null), void acp.reload()));
   };
   const acpTable = (label: string, rows: AcpAgent[]) => (
@@ -79,10 +82,10 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
       head={
         <TableHead>
           <TableCell head />
-          <TableCell head>名称</TableCell>
-          <TableCell head>版本</TableCell>
-          <TableCell head>来源</TableCell>
-          <TableCell head>状态</TableCell>
+          <TableCell head>{t('kernelAcp.name')}</TableCell>
+          <TableCell head>{t('shared.table.version')}</TableCell>
+          <TableCell head>{t('shared.table.source')}</TableCell>
+          <TableCell head>{t('shared.table.status')}</TableCell>
         </TableHead>
       }
     >
@@ -104,26 +107,26 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
             <TableCell>
               {a.native_backend ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
-                  <StatusLamp size="sm" state="idle" label="直连模式" />
-                  <Btn disabled={ro || !native || !usable(native)} disabledReason={`本机未检测到 ${nativeName}`} onClick={() => onSwitch(a.native_backend!)}>{`改用 ${nativeName}`}</Btn>
+                  <StatusLamp size="sm" state="idle" label={t('kernelAcp.direct')} />
+                  <Btn disabled={ro || !native || !usable(native)} disabledReason={t('kernelAcp.nativeMissing', { name: String(nativeName) })} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: String(nativeName) })}</Btn>
                 </span>
               ) : a.source !== 'local' ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
-                  <Btn disabled={off} disabledReason={runnable(a) ? undefined : `本机未安装 ${a.source}`} onClick={() => pickAcp(key)}>
-                    下载并运行
+                  <Btn disabled={off} disabledReason={runnable(a) ? undefined : t('kernelAcp.launcherMissing', { launcher: a.source })} onClick={() => pickAcp(key)}>
+                    {t('kernelAcp.downloadRun')}
                   </Btn>
-                  <Btn loading={installing === a.id} disabled={ro || agentdOff || installing != null} disabledReason={agentdOff ? '后台服务未运行' : '正在安装'} onClick={() => void installAcp(a)}>
-                    安装
+                  <Btn loading={installing === a.id} disabled={ro || agentdOff || installing != null} disabledReason={agentdOff ? t('shared.agentdOff') : t('kernelAcp.installing')} onClick={() => void installAcp(a)}>
+                    {t('kernelAcp.install')}
                   </Btn>
                 </span>
               ) : !a.probe ? (
-                <StatusLamp size="sm" state="idle" label="未检测" />
+                <StatusLamp size="sm" state="idle" label={t('kernelAcp.notProbed')} />
               ) : a.probe.ok ? (
-                <StatusLamp size="sm" state="ok" label="可用" />
+                <StatusLamp size="sm" state="ok" label={t('shared.available')} />
               ) : (
-                <StatusLamp size="sm" state="broken" label={names ? `需登录：${names}` : '检测失败'} />
+                <StatusLamp size="sm" state="broken" label={names ? t('kernelAcp.needLogin', { methods: names }) : t('kernelAcp.probeFailed')} />
               )}
-              {on && ('acpAgent' in model.draft || 'acpLauncher' in model.draft) && <span className={styles.att}> │ 未应用</span>}
+              {on && ('acpAgent' in model.draft || 'acpLauncher' in model.draft) && <span className={styles.att}> {t('shared.notApplied')}</span>}
             </TableCell>
           </TableRow>
         );
@@ -137,21 +140,21 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
       indent
       title={labelOf('acpAgent')}
       right={
-        <Btn loading={acp.probing} disabled={agentdOff} disabledReason="后台服务未运行" onClick={() => void acp.refresh()}>
-          重新检测
+        <Btn loading={acp.probing} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void acp.refresh()}>
+          {t('shared.recheck')}
         </Btn>
       }
     >
       {acp.error && !acp.list ? (
-        <p className={styles.note}>{`无法读取 ACP 智能体列表：${acp.error}`}</p>
+        <p className={styles.note}>{t('kernelAcp.readFailed', { error: acp.error })}</p>
       ) : !acp.list ? (
-        <Skel rows={2} label="正在读取 ACP 智能体列表…" />
+        <Skel rows={2} label={t('kernelAcp.reading')} />
       ) : agents.length === 0 ? (
-        <p className={styles.note}>本机未检测到 ACP 智能体，且未安装 npx 或 uvx</p>
+        <p className={styles.note}>{t('kernelAcp.none')}</p>
       ) : (
         <>
-          {installed.length > 0 && acpTable('ACP 智能体', installed)}
-          {more.length > 0 && <Fold label="更多（需下载）">{acpTable('更多（需下载）', more)}</Fold>}
+          {installed.length > 0 && acpTable(t('kernelAcp.tableLabel'), installed)}
+          {more.length > 0 && <Fold label={t('kernelAcp.more')}>{acpTable(t('kernelAcp.more'), more)}</Fold>}
         </>
       )}
     </Slab>

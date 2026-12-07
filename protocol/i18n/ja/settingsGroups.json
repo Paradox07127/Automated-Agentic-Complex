@@ -1,0 +1,856 @@
+{
+  "shared": {
+    "listSep": "、",
+    "withDetail": "{{text}}：{{detail}}",
+    "pendingApply": "先に下部の「適用」で上の変更を保存してください",
+    "pendingTest": "下部の「適用」で上の変更を保存してからテストしてください",
+    "agentdOff": "バックグラウンドサービスが停止中です",
+    "noFilePicker": "このプラットフォームにはネイティブのファイル選択がありません",
+    "choose": "選択…",
+    "recheck": "再チェック",
+    "goConfigure": "設定へ",
+    "changed": "「{{label}}」を変更しました",
+    "test": "テスト",
+    "testConnection": "接続テスト",
+    "connected": "接続済み",
+    "connectedDetail": "接続済み │ {{detail}}",
+    "notConnected": "接続できませんでした：{{error}}",
+    "unknownReason": "原因不明",
+    "unread": "未読み込み",
+    "cantOperate": "現在は操作できません",
+    "builtIn": "アプリ内蔵",
+    "available": "使用可能",
+    "notApplied": "│ 未適用",
+    "refreshList": "一覧を更新",
+    "modelId": "モデル ID",
+    "defaultModel": "デフォルトモデル",
+    "modelsFetched_other": "モデル一覧を取得しました：{{count}} 件使用可能",
+    "modelsFetchFailed": "モデル一覧を取得できませんでした：{{error}}",
+    "restartToApply": "バックグラウンド再起動後に反映",
+    "reconnect": "再接続",
+    "loginStartFailed": "ログインを開始できませんでした：{{error}}",
+    "loginPendingBrowser": "ブラウザでログインを済ませてから戻ってください",
+    "loginCanceled": "ログインをキャンセルしました",
+    "loginCancelFailed": "ログインをキャンセルできませんでした：{{error}}",
+    "cancelLogin": "ログインをキャンセル",
+    "logoutFailed": "ログアウトできませんでした：{{error}}",
+    "signedIn": "ログイン済み",
+    "notSignedIn": "未ログイン",
+    "token": "トークン",
+    "pasteToken": "トークンを貼り付け",
+    "tokenSaved": "トークンを保存しました",
+    "tokenSaveFailed": "トークンを保存できませんでした：{{error}}",
+    "tokenDeleteFailed": "トークンを削除できませんでした：{{error}}",
+    "notReadBackend": "バックグラウンドサービスの設定をまだ読み込んでいません",
+    "accountOf": "アカウント │ {{kernel}}",
+    "model": "モデル",
+    "table": {
+      "kernel": "AIエンジン",
+      "version": "バージョン",
+      "source": "入手元",
+      "status": "状態"
+    },
+    "testFail": {
+      "badToken": "トークンが無効です",
+      "httpStatus": "サービスがステータス {{status}} を返しました",
+      "unreachable": "接続できません",
+      "timeout": "リクエストがタイムアウトしました",
+      "other": "テストに失敗しました"
+    }
+  },
+  "about": {
+    "copyVersion": "バージョン情報をコピー",
+    "versionCopied": "バージョン情報をコピーしました",
+    "copyFailed": "コピーできませんでした",
+    "troubleshooting": "トラブルシューティング",
+    "copyDiag": {
+      "desc": "会話本文と記憶の内容は含みません",
+      "done": "診断情報をコピーしました",
+      "unsupported": "この環境では診断情報をコピーできません"
+    },
+    "logDir": {
+      "done": "ログフォルダを開きました",
+      "unsupported": "この環境ではログフォルダを開けません"
+    },
+    "onboarding": {
+      "confirmTitle": "初期設定をもう一度実行しますか？",
+      "start": "開始",
+      "done": "初期設定を開きました",
+      "unsupported": "この環境では初期設定を開けません"
+    },
+    "fonts": {
+      "desc": "HarmonyOS Sans SC │ HarmonyOS Sans フォントライセンス契約；Material Symbols │ Apache 2.0",
+      "title": "フォントライセンス",
+      "note": "本アプリは HarmonyOS Sans SC フォント（Copyright 2021 Huawei Device Co., Ltd.）を使用し、HarmonyOS Sans Fonts License Agreement に従い改変せずに同梱しています。ライセンス本文は licenses/HarmonyOS-Sans-LICENSE.txt に同梱されています。Material Symbols は Apache License 2.0 に従います。",
+      "ok": "OK"
+    },
+    "dev": {
+      "desc": "診断ページと開発者向け設定を表示します",
+      "info": "ONにすると「診断」ページ、開発者専用の設定、ターン番号やスクリーンショット枠などの内部指標を表示します。"
+    },
+    "agentd": {
+      "runningPid": "稼働中 │ PID {{pid}}",
+      "goDiag": "診断へ"
+    },
+    "config": {
+      "desc": "設定ファイルでのみ変更できます",
+      "open": "設定ファイルを開く",
+      "done": "設定ファイルを開きました",
+      "unsupported": "この環境では設定ファイルを開けません"
+    }
+  },
+  "act": {
+    "permState": {
+      "granted": "許可済み",
+      "denied": "未許可",
+      "notDetermined": "まだシステムに要求していません",
+      "unsupported": "このプラットフォームでは非対応",
+      "loading": "読み込み中",
+      "unread": "未読み込み"
+    },
+    "askSection": "質問",
+    "ask": {
+      "descOff": "オペレーターは質問カードを表示しなくなります",
+      "descOn": "重要な情報が足りないとき、オペレーターが質問カードで確認できます",
+      "info": "オペレーターの質問カードだけを制御します。OFFにすると未回答のバックグラウンドの質問は取り消されます。ツールの承認やエージェントセッションの承認カードには影響せず、許可済みワークスペース内のファイル操作は許可範囲どおりに実行されます。"
+    },
+    "featuresSection": "機能",
+    "motionService": "モーションサービス",
+    "motionServiceDesc": "サービスのアドレスとトークンは「設定 › サービス › モーションサービス」で設定します",
+    "mocapService": "モーションキャプチャサービス",
+    "mocapServiceDesc": "動画モーションキャプチャサービスのアドレスとトークンは「設定 › サービス › モーションキャプチャサービス」で設定します",
+    "perm": {
+      "section": "システム権限",
+      "openedSettings": "システム設定 › {{name}} を開きました │ 許可したら戻って「再チェック」をクリックしてください",
+      "openFailed": "システム設定を開けませんでした。システムのプライバシー設定で「{{name}}」を確認してください。",
+      "granted": "{{name}}：許可済みです。{{features}} が使えるようになりました",
+      "stateNow": "{{name}}：現在の状態は{{state}}です",
+      "stateUnread": "{{name}}：権限の状態を読み込めませんでした",
+      "cantAsk": "{{name}}：この環境ではシステムの許可ダイアログを開けません。システム設定でONにしてください",
+      "terminalMissing": "「ターミナル」のオートメーション許可が見つかりません。先に「ターミナル」を起動してから、もう一度「アクセスを要求」をクリックしてください。",
+      "browserMissing": "起動中の Safari または Chrome が見つかりません。先にブラウザを開いてから、もう一度「アクセスを要求」をクリックしてください。",
+      "summary": "{{granted}} 件許可済み │ {{missing}} 件未許可",
+      "allGranted": "すべて許可済み",
+      "platformOnly": "このプラットフォームに該当する項目のみ表示",
+      "missingDesc": "次の権限がないと、該当する機能は使用できません：{{features}}",
+      "desc": "各機能に必要なシステム権限",
+      "list": "権限一覧",
+      "notConfirmed": "未確認",
+      "usedFor": "{{features}} に使用",
+      "request": "アクセスを要求",
+      "noJump": "このプラットフォームでは直接開けません。システムのプライバシーとセキュリティ設定を開いてください",
+      "openSettings": "システム設定を開く"
+    }
+  },
+  "apiKey": {
+    "stored": "キーはバックグラウンドサービスにのみ保存され、再表示されません",
+    "notSaved": "未保存",
+    "tooShort": "API Key が短すぎるため保存しませんでした",
+    "saved": "API Key を保存しました",
+    "saveFailed": "API Key を保存できませんでした：{{error}}",
+    "removeTitle": "{{name}} の API Key を削除しますか？",
+    "removeWarning": "キーはすぐに削除され、元に戻せません",
+    "removeNote": "このキーを使う AIエンジンは、再設定するまで動作しなくなります。",
+    "removed": "API Key を削除しました",
+    "removeFailed": "API Key を削除できませんでした：{{error}}",
+    "replace": "置き換え",
+    "placeholderReplace": "新しいキーを入力して置き換え",
+    "placeholderPaste": "API Key を貼り付け"
+  },
+  "character": {
+    "scaleUnsupported": "サイズを変更できませんでした：このバージョンでは未対応です",
+    "scaleNoReply": "サイズを変更できませんでした：オペレーターの描画プロセスが応答しません",
+    "size": "サイズ",
+    "scale": "拡大率",
+    "readFailed": "設定を読み込めませんでした：{{error}}",
+    "none": "現在使用できる設定はありません",
+    "restarting": "オペレータープロセスを再起動中…",
+    "restartFailed": "オペレータープロセスを再起動できませんでした：描画プロセスが応答しません",
+    "saveFailed": "「{{label}}」を保存できませんでした",
+    "changedAgain": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
+    "resetFailed": "このページをデフォルトに戻せませんでした",
+    "lightFailed": "「メインライトの向き」を保存できませんでした",
+    "desktopOperator": "デスクトップのオペレーター",
+    "offline": "オペレータープロセスが停止中です。変更は再起動後に反映されます",
+    "restartProcess": "オペレータープロセスを再起動",
+    "summary": "<k>変更済み</k><n>{{changed}}</n><k>/ {{total}} 件</k>",
+    "allDefault": "すべてデフォルト値です",
+    "saving": "変更を保存中",
+    "resetPage": "このページをリセット"
+  },
+  "components": {
+    "running": {
+      "downloading": "ダウンロード中",
+      "verifying": "検証中",
+      "installing": "インストール中"
+    },
+    "jobReason": {
+      "disk_space": "ディスク容量不足",
+      "download": "ダウンロード失敗",
+      "sha256": "チェックサム不一致",
+      "archive": "アーカイブが破損",
+      "tree": "ファイル不一致",
+      "io": "読み書き失敗"
+    },
+    "brokenReason": {
+      "missing": "ファイルがありません",
+      "manifest": "マニフェストを読み込めません"
+    },
+    "indexReason": {
+      "fetch": "接続できません",
+      "document": "形式が不正"
+    },
+    "manifestMismatch": "マニフェスト不一致（{{detail}}）",
+    "entryMismatch": "エントリ不一致（{{detail}}）",
+    "names": {
+      "harnessPi": "Pi ランタイム",
+      "voiceGsv": "GPT-SoVITS エンジン"
+    },
+    "installFailed": "インストール失敗：{{reason}}",
+    "broken": "破損：{{reason}}",
+    "revoked": "取り下げ済み：{{reason}}",
+    "index": {
+      "reading": "読み込み中",
+      "notSetUp": "未設定",
+      "failed": "読み込み失敗：{{reason}}",
+      "updatedAt": "{{time}} に更新"
+    },
+    "verb": {
+      "install": "インストール",
+      "update": "更新",
+      "remove": "削除"
+    },
+    "action": {
+      "install": "{{title}}をインストール",
+      "update": "{{title}}を更新",
+      "remove": "{{title}}を削除"
+    },
+    "restartFailed": "バックグラウンドサービスを再起動できませんでした",
+    "actFailed": "「{{what}}」に失敗しました：{{error}}",
+    "progress": "{{title}} のダウンロード進捗",
+    "section": "コンポーネント",
+    "readFailed": "読み込み失敗",
+    "refresh": "更新"
+  },
+  "data": {
+    "noUndo": "削除すると元に戻せません",
+    "recent": {
+      "title": "直近 {{span}} の画面観察記録を削除しますか？",
+      "note": "直近 {{span}} の画面観察記録を、関連するアクティビティ要約と派生した記憶とともに削除します。"
+    },
+    "all": {
+      "title": "すべてのアクティビティと観察記録を消去しますか？",
+      "note": "すべての画面観察記録、操作タイムライン、アクティビティ要約、派生した記憶、およびすべての Trace イベントを削除します。",
+      "confirm": "消去"
+    },
+    "wipe": {
+      "title": "すべてのローカルデータを削除しますか？",
+      "memory": "記憶、会話履歴",
+      "tasks": "タスク履歴、アクティビティと観察記録",
+      "logs": "Trace イベントとバックグラウンドログ",
+      "note": "設定と API Key は保持されます。",
+      "confirm": "すべて削除",
+      "done": "すべてのローカルデータを削除しました",
+      "failed": "すべてのローカルデータを削除できませんでした"
+    },
+    "range": {
+      "15m": "15 分",
+      "1h": "1 時間",
+      "today": "今日"
+    },
+    "reset": {
+      "cantRead": "設定を読み込めないため、デフォルトに戻せません",
+      "alreadyDefault": "すでにデフォルト設定です",
+      "title": "デフォルト設定に戻しますか？",
+      "warnGone": "収集済みの{{items}}も消去され、元に戻せません",
+      "warnCount_other": "{{count}} 件の設定をデフォルト値に戻します",
+      "turnOn": "ONにする：{{names}}",
+      "turnOff": "OFFにする：{{names}}",
+      "other_other": "ほか {{count}} 件のオプションをデフォルト値に戻します",
+      "note": "変更されないもの：モデルアカウント、API Key、オペレーターページの設定、ログイン項目、既存の会話と記憶（上記の関連消去を除く）。",
+      "done": "デフォルト設定に戻しました",
+      "desc": "コミュニケーション、機能スイッチ、認識、ショートカット、外観の設定をデフォルトに戻します。モデルアカウント、オペレーター設定、既存の記憶には影響しません",
+      "button": "リセット…",
+      "cantReadCurrent": "現在の設定を読み込めませんでした"
+    },
+    "retention": "データ保持",
+    "archiveDesc": "実行記録と状態ログの保持期間（7 日間の推移グラフはこのデータを使います）",
+    "datadirDesc": "記憶、会話、アクティビティ記録の保存場所",
+    "folderOpened": "データフォルダを開きました",
+    "folderUnsupported": "この環境ではデータフォルダを開けません",
+    "cleanup": "データ消去",
+    "recentDesc": "関連するアクティビティ要約と派生した記憶も削除します",
+    "deletedRecent_other": "直近 {{span}} の画面観察記録を削除しました（{{count}} 件）",
+    "deleteFailed": "削除できませんでした：{{error}}",
+    "actDesc": "すべての画面観察記録、操作タイムライン、アクティビティ要約、派生した記憶、Trace イベントを削除します",
+    "cleared": "アクティビティ記録 {{activity}} 件、Trace イベント {{trace}} 件を消去しました",
+    "clearFailed": "消去できませんでした：{{error}}",
+    "clearButton": "消去…",
+    "allDesc": "記憶、会話、タスク、アクティビティ記録、Trace、ログを削除します。設定と API Key は保持されます",
+    "deleteAllButton": "すべて削除…"
+  },
+  "general": {
+    "notify": {
+      "n_done": {
+        "label": "完了",
+        "note": "タスクが完了しました"
+      },
+      "n_appr": {
+        "label": "承認待ち",
+        "note": "承認カードのみ"
+      },
+      "n_err": {
+        "label": "エラー",
+        "note": "タスクの実行中にエラー"
+      },
+      "n_brief": {
+        "label": "短いメッセージ",
+        "note": "進捗の要約"
+      },
+      "n_remind": {
+        "label": "リマインダー",
+        "note": "設定したリマインダー"
+      }
+    },
+    "shortcutFailed": "デスクトップのショートカットを変更できませんでした。デスクトップに同じ名前のファイルがないか確認してください。",
+    "capHide": {
+      "windows": "描画プロセスの画面キャプチャ保護をONにします（このPCでは見えたまま、スクリーンショットと画面共有では非表示）。変更はオペレーターの描画プロセスの再起動後に反映されます",
+      "mac": "画面収録や画面共有を検出すると一度自動で非表示にします",
+      "macKey": "画面収録や画面共有を検出すると一度自動で非表示にします。{{key}} で再表示します"
+    },
+    "appearance": "外観",
+    "appTheme": {
+      "desc": "「システムに合わせる」ではシステムのライト／ダークモードに合わせます",
+      "info": "メインウィンドウ、デスクトップの吹き出しとパネル、メニュー、システムダイアログに適用されます。"
+    },
+    "winBg": {
+      "desc": "すりガラスはウィンドウの下のデスクトップを透かし、不透明は単色の背景を使います",
+      "infoWindows": "システムで「透明効果」がOFF、または「ハイコントラスト」がONのときは不透明で表示します。ダイアログ、メニュー、カードは常に単色の背景なので、文字は読みやすいままです。",
+      "infoMac": "システムで「透明度を下げる」がONのときは不透明で表示します。ダイアログ、メニュー、カードは常に単色の背景なので、文字は読みやすいままです。"
+    },
+    "glassAlpha": {
+      "desc": "強いほど背景を覆い、文字のコントラストがはっきりします",
+      "info": "ウィンドウの下地色の覆う強さ（%）です。パネルとカードの背景には影響しません。",
+      "disabled": "ウィンドウの背景が不透明のときは無効です"
+    },
+    "reduceMotion": {
+      "desc": "ONにするとページ切り替え、展開、ボタンの反応などのアニメーションを止めます",
+      "infoWindows": "「システムに合わせる」はシステムの「アニメーション効果」に従います。「ON」では常にアニメーションを止めます。メインウィンドウのみに適用されます。",
+      "infoMac": "「システムに合わせる」はシステムの「視差効果を減らす」に従います。「ON」では常にアニメーションを止めます。メインウィンドウのみに適用されます。"
+    },
+    "uiZoom": {
+      "desc": "メインウィンドウ内の文字とコントロールを同じ比率で拡大縮小します",
+      "info": "メインウィンドウのみ。デスクトップのオペレーター、吹き出し、フローティングウィンドウのサイズは変わりません。"
+    },
+    "language": "言語",
+    "replyLang": {
+      "desc": "オペレーターの返答、読み上げ、音声認識にこの言語を使います",
+      "info": "会話に合わせる：最新のメッセージの言語で返答、読み上げ、認識します。まだ会話がないときは表示言語を使います。エンジン設定に従う：返答言語は AIエンジン自体の設定で決まり、音声認識は表示言語を使います。"
+    },
+    "desktop": "デスクトップ表示",
+    "switchTitleDesc": "オペレーターを切り替えたとき、その画面の中央に名前を短く表示します",
+    "startup": "起動",
+    "login": {
+      "onWindows": "システムの「スタートアップ アプリ」で自動起動がONです",
+      "onMac": "システムの「ログイン項目」で許可されています"
+    },
+    "desktopShortcut": {
+      "desc": "アプリを開くアイコンをデスクトップに追加または削除します",
+      "label": "デスクトップのショートカット"
+    },
+    "notifications": "通知",
+    "notifyAll": "通知の種類",
+    "notifyCell": "{{kind}}：{{level}}",
+    "sysnotifyDesc": "オペレーターが非表示のときや前面のアプリが全画面のときは、システムの通知センターで届けます",
+    "testcardDesc": "デスクトップのオペレーターの横にテストカードを表示し、位置と通知音を確認します",
+    "testApproval": {
+      "button": "承認カードをテスト",
+      "shown": "テスト用の承認カードをデスクトップのオペレーターの横に表示しました",
+      "failed": "テスト用の承認カードを表示できませんでした。先にオペレーターをデスクトップに表示してください"
+    },
+    "testMessage": {
+      "button": "メッセージをテスト",
+      "shown": "テストメッセージをデスクトップのオペレーターの横に表示しました",
+      "failed": "テストメッセージを表示できませんでした。先にオペレーターをデスクトップに表示してください"
+    }
+  },
+  "hooks": {
+    "steps": {
+      "preview": "変更内容をプレビュー",
+      "install": "確認してインストール"
+    },
+    "cantCheck": "確認できません",
+    "installed": "インストール済み",
+    "notInstalled": "未インストール",
+    "ranInTerminal": "ターミナルで実行しました：{{step}}",
+    "copied": "コマンドをコピーしました。ターミナルに貼り付けて実行してください",
+    "cantRun": "この環境ではターミナルを開くこともクリップボードに書き込むこともできません",
+    "uninstallTitle": "Claude Code の承認 hook をアンインストールしますか？",
+    "uninstallNote": "Agentic Complex の承認 hook のみを削除します。セッション履歴は保持されます。",
+    "uninstall": "アンインストール",
+    "uninstalled": "Claude Code の承認 hook をアンインストールしました",
+    "uninstallFailed": "Claude Code の承認 hook をアンインストールできませんでした：{{error}}",
+    "title": "Claude Code のデスクトップ承認",
+    "desc": "Claude Code の権限リクエストをデスクトップで承認するためだけに使います",
+    "stepsLabel": "Claude Code 承認 hook のインストール手順",
+    "runInTerminal": "ターミナルで実行",
+    "noInstaller": "このバージョンにはインストールコマンドがありません"
+  },
+  "kernel": {
+    "pickSection": "AIエンジンの選択",
+    "pickInfo": "AIエンジンは会話の推論とタスクの実行を担い、すべてのオペレーターで共有されます。オペレーターの人物設定は各自のプロファイルで決まります。Pi はアプリに内蔵されています。Codex、Claude Code、ACP エージェントはこのPCに事前にインストールが必要です。",
+    "offHint": "ONにすると AIエンジン、アカウント、モデルを設定できます",
+    "readingState": "AIエンジンの状態を読み込み中…",
+    "ai": {
+      "descOn": "オペレーターは会話に応答し、音声出力、記憶、自発的な交流も設定どおりに動作します",
+      "descOff": "オペレーターは返答を止め、新しい会話を記録しません",
+      "info": "Pi はこのスイッチだけで動作します。Codex、Claude Code、ACP エージェントは外部AIエンジン接続も必要で、選ぶと一緒にONになり、このスイッチをOFFにすると一緒にOFFになります。会話内容は選んだエンジンとモデルに送信されます。変更はバックグラウンドサービスの再起動後に反映されます。",
+      "notRead": "設定をまだ読み込んでいません"
+    },
+    "loginHead": "ログイン",
+    "status": {
+      "restartToUse": "バックグラウンドサービスの再起動後に使用可能",
+      "offWillEnable": "OFF。選ぶと一緒にONになります",
+      "unavailable": "使用不可",
+      "ready": "準備完了",
+      "notReady": "準備未完了"
+    },
+    "notDetected": "見つかりません",
+    "noLogin": "ログイン不要",
+    "acct": {
+      "dshKey": "下に保存した DeepSeek API Key を使います",
+      "dshLogin": "DeepSeek アプリでログイン済みのアカウントを使います",
+      "api_key": "下に保存した API Key を使います（従量課金）",
+      "product_login": "アプリ内で個別にログインします。ターミナルの CLI ログインとは別です",
+      "own": "AIエンジン自体のログイン状態を使います",
+      "info": "「CLI ログインを再利用」はターミナルでログイン済みのアカウントをそのまま使います。「アプリ内でログイン」はアプリ内で個別にログインし、ターミナルの設定には影響しません。「API 認証情報を使用」は下に保存した API Key を使います（従量課金）。変更は下部の「適用」をクリックすると反映されます。"
+    },
+    "acpOwnLogin": "ACP エージェント自体のログイン方法を使います。エージェントを選んで適用すると、ここでログインできます",
+    "mainModelDesc": "空欄のときは AIエンジンのデフォルトモデルを使います",
+    "pickAcpFirst": "先に ACP エージェントを選んでください",
+    "perMillion": "100万トークンあたり",
+    "capsSection": "利用上限",
+    "usedUsd": "本日の利用額",
+    "usedTokens": "本日の使用トークン",
+    "unpriced": "価格未設定モデルの見積もり",
+    "exe": {
+      "descAuto": "空欄のときはバックグラウンドサービスが自動で検出します",
+      "descNoPicker": "このプラットフォームにはネイティブのファイル選択がありません。設定ファイルで入力してください",
+      "auto": "自動検出",
+      "noFile": "ファイルが選ばれなかったため、実行ファイルのパスは変わりません"
+    },
+    "runTitle": "{{kernel}} の実行",
+    "runInfo": "変更は下部の「適用」をクリックすると反映されます。"
+  },
+  "kernelAcp": {
+    "exitCode": "終了コード {{code}}",
+    "installFailed": "{{name}} をインストールできませんでした：{{error}}",
+    "installed": "{{name}} をインストールしました",
+    "name": "名前",
+    "direct": "直結モード",
+    "nativeMissing": "このPCで {{name}} が見つかりません",
+    "switchTo": "{{name}} を使う",
+    "launcherMissing": "このPCに {{launcher}} がインストールされていません",
+    "downloadRun": "ダウンロードして実行",
+    "install": "インストール",
+    "installing": "インストール中",
+    "notProbed": "未チェック",
+    "needLogin": "ログインが必要：{{methods}}",
+    "probeFailed": "チェック失敗",
+    "readFailed": "ACP エージェント一覧を読み込めませんでした：{{error}}",
+    "reading": "ACP エージェント一覧を読み込み中…",
+    "none": "このPCに ACP エージェントが見つからず、npx も uvx もインストールされていません",
+    "tableLabel": "ACP エージェント",
+    "more": "その他（ダウンロードが必要）"
+  },
+  "kernelCard": {
+    "break": {
+      "noExecutable": "実行ファイルが見つかりません",
+      "noProtocol": "通信の入口が使用できません",
+      "notSignedIn": "未ログイン"
+    },
+    "feature": {
+      "domain_tools": "資料と成果物のツール",
+      "memory_write_and_journal": "長期記憶と生成記録",
+      "automatic_memory_observation_proactive": "自動記憶と状況理解",
+      "goal_and_job_interaction": "目標とバックグラウンドタスク",
+      "parallel_background_tasks": "バックグラウンドタスクの並列実行",
+      "clarification_and_approval": "確認と操作の承認",
+      "native_shell": "エンジン独自の実行ツール",
+      "native_resume": "エンジン独自のセッション再開",
+      "native_computer_use": "エンジン独自のPC操作"
+    },
+    "current": "現在の AIエンジン",
+    "notApplied": "未適用 │ 下部の「適用」をクリックすると切り替わります",
+    "readySignedIn": "準備完了 │ ログイン済み",
+    "notReady": "準備未完了：{{reason}}",
+    "autoSelected": "自動選択",
+    "sharedByAll": "すべてのオペレーターで共有",
+    "supportsOf": "{{name}} が対応する機能",
+    "supports": "対応機能：",
+    "noFeatures": "保存して更新すると、このエンジンが対応する機能を表示します",
+    "busy": "タスクを実行中です。エンジンの切り替えや設定の変更で中断されます"
+  },
+  "kernelLogin": {
+    "openedDeepseek": "DeepSeek アプリを開きました。そちらでログインしてください",
+    "openedBrowser": "ブラウザでログインページを開きました。ログインを済ませてください",
+    "pendingDeepseek": "DeepSeek アプリでログインを済ませてから戻ってください",
+    "notYet": "未ログイン",
+    "relogin": "再ログイン",
+    "login": "ログイン",
+    "reloginWith": "再ログイン：{{method}}",
+    "loginWith": "ログイン：{{method}}",
+    "loggedOut": "ログアウトしました",
+    "logout": "ログアウト"
+  },
+  "kernelPi": {
+    "toolMissing": {
+      "bash_not_found": "bash が見つかりません",
+      "powershell_not_found": "PowerShell が見つかりません",
+      "rg_not_found": "このPCに rg がありません",
+      "fd_not_found": "このPCに fd がありません"
+    },
+    "noFolder": "フォルダが選ばれなかったため、ワークスペースは変わりません",
+    "workspaceDesc": "オペレーターが書いたファイルはここに置かれます",
+    "section": "Pi の実行",
+    "info": "変更は下部の「適用」をクリックすると反映されます。",
+    "approval": {
+      "descOn": "bash、PowerShell、write、edit で承認カードを表示",
+      "descOff": "この 4 つのツールは承認カードなしで実行されます",
+      "info": "ONのとき、Pi は bash や PowerShell を実行する前や write、edit でファイルを変更する前に承認カードを表示し、許可されてから実行します。read、grep、find、ls は読み取りのみなので確認しません。OFFにするとこの 4 つのツールはそのまま実行されます。変更は「適用」をクリックすると反映されます。"
+    },
+    "maxCost": {
+      "unpriced": "このモデルにはカタログ価格がないため、上限は機能しません",
+      "desc": "超えるとこの実行を停止します。カタログ価格のないモデルでは機能しません",
+      "unpricedShort": "このモデルにはカタログ価格がありません"
+    },
+    "toolsLabel": "Pi のツール",
+    "tool": "ツール",
+    "path": "パス",
+    "approvalHead": "承認",
+    "needsApproval": "承認が必要",
+    "notStarted": "未起動"
+  },
+  "kernelRoutes": {
+    "purpose": {
+      "chat": "会話",
+      "background": "バックグラウンドタスク",
+      "judge": "自発的な判断",
+      "understand": "画面の理解",
+      "memory": "記憶とログ",
+      "computer": "PC操作"
+    },
+    "followMain": "メインエンジンに合わせる",
+    "label": "用途ごとの指定",
+    "purposeHead": "用途",
+    "effort": "強度",
+    "sameAsMain": "メインエンジンと同じ",
+    "modelOf": "{{purpose}}のモデル",
+    "kernelOf": "{{purpose}}の AIエンジン",
+    "effortOf": "{{purpose}}の強度",
+    "appDefault": "アプリのデフォルト"
+  },
+  "keys": {
+    "desc": {
+      "ptt": "この項目のみ右 ⌥ 単独で使えます",
+      "pttWindows": "この項目のみ右 Ctrl（または右 Alt）単独で使えます",
+      "sel": "テキストが選択されていないときはクリップボードを読み取ります。セキュア入力と除外リストのウィンドウは読み取りません"
+    },
+    "invalidWindows": "{{combo}} はショートカットに使えません：Ctrl か Alt を含めるか、F1–F12 を使ってください",
+    "invalidMac": "{{combo}} はショートカットに使えません：⌃、⌥、⌘ のいずれかを含めるか、F1–F12 を使ってください",
+    "cantCheck": "ショートカットを確認できませんでした。設定が読み込めることを確認してからやり直してください",
+    "taken": "{{combo}} はすでに「{{other}}」で使われています。「{{label}}」は変わりません",
+    "noKey": "有効なキーが検出されなかったため、「{{label}}」は変わりません",
+    "cantRecord": "「{{label}}」のショートカットを記録できませんでした。やり直してください",
+    "findSettings": "設定を検索",
+    "backHome": "ホームへ戻る",
+    "globalSection": "グローバルショートカット",
+    "globalInfo": "どのアプリからでも、メインウィンドウに戻らずに使えます。クイックメニュー、メニュー、ホバー時のヒントに表示されるショートカットはここと同じです。",
+    "noHotkeys": "このプラットフォームはグローバルショートカットに対応していません。メインウィンドウ内でのみ有効です",
+    "clashWindows": "システムの「入力方式の切り替え」と競合します",
+    "clashMac": "macOS の「入力ソースの切り替え」と競合します",
+    "useFix": "{{combo}} に変更",
+    "recording": "ショートカットを記録中",
+    "noHotkeysShort": "このプラットフォームはグローバルショートカットに対応していません",
+    "readOnly": "現在は設定を書き込めません",
+    "change": "変更",
+    "mainSection": "メインウィンドウ内",
+    "fixed": "固定（変更不可）",
+    "mainLabel": "メインウィンドウのショートカット",
+    "switchGroup": "グループ切り替え"
+  },
+  "model": {
+    "piCatalog": "{{name}}（Pi カタログ）",
+    "noKeyNeeded": "ローカル接続ではキーは不要です",
+    "keySavedIn": "キーは「設定 › サービス › 独自モデル API」に保存されています",
+    "fillIn": "「設定 › サービス › 独自モデル API」でアドレスと API Key を入力してください",
+    "applyProviderFirst": "先にモデルプロバイダーの変更を適用してください",
+    "thinkInfo": "レベルが高いほどモデルはよく推論し、複雑な質問により正確に答えますが、応答時間とトークン使用量も増えます。",
+    "applyAboveToTest": "上の変更を適用してからテストしてください",
+    "applyAbove": "先に上の変更を適用してください"
+  },
+  "chatgpt": {
+    "inUse": "使用中",
+    "inUseSharing": "使用中 │ サブスクリプション枠を許可済み",
+    "title": "ChatGPT アカウント",
+    "current": "使用中：{{name}}",
+    "pick": "接続済みのアカウントを選んでください",
+    "notConnected": "未接続",
+    "opened": "ブラウザで ChatGPT のログインページを開きました",
+    "add": "アカウントを追加",
+    "connect": "ChatGPT に接続",
+    "switched": "{{name}} に切り替えました",
+    "switchFailed": "アカウントを切り替えられませんでした：{{error}}",
+    "use": "使う",
+    "signedOut": "{{name}} からログアウトしました",
+    "signOut": "ログアウト"
+  },
+  "network": {
+    "invalid": "http:// または https:// で始まり、ホストとポートのみを含めてください。ユーザー名とパスワードは含められません",
+    "section": "ネットワーク",
+    "descOn": "バックグラウンドサービスと Pi、Codex、Claude Code のエンジンはこのプロキシ経由で外部に接続します",
+    "descOff": "空欄のときは追加のプロキシを使いません",
+    "info": "バックグラウンドサービスと、それが起動する Pi、Codex、Claude Code はモデルサービスへの接続にこの HTTP(S) プロキシを使います。ループバックアドレスと上のサービスのホストには直接接続します。ホストとポートのみ入力できます（ユーザー名とパスワードには非対応）。"
+  },
+  "see": {
+    "keysDesc": "回数だけを数え、押したキーは記録しません",
+    "notSaved": "「{{label}}」を保存しませんでした：{{error}}",
+    "unreadTitle": "{{label}}：バックグラウンドの設定をまだ読み込んでいません",
+    "unread": "未読み込み",
+    "agentdOffRo": "バックグラウンドサービスが停止中のため、この項目は一時的に読み取り専用です",
+    "awarenessFold": "ウィンドウのテキスト、画面読み取りの細かさ、Web ページ本文、入力テキスト、操作タイムライン",
+    "wintextDesc": "前面のウィンドウに見えているテキストを読み取ります",
+    "grain": {
+      "desc": "細かいほど文脈を正確に理解しますが、モデルに送るテキストが増えます",
+      "info": "アプリのみ：前面のアプリだけを記録し、ウィンドウ内の文字は読み取りません。フォーカス内容：前面のフォーカス部分に見えるテキストも読み取ります。ウィンドウ要約：さらに、テキストを直接取得できないウィンドウには OCR を使います（「{{shot}}」もONにする必要があります）。"
+    },
+    "turnOn": "ONにする",
+    "needFirst": "先に「{{label}}」をONにしてください",
+    "webDesc": "OFFにすると、収集済みの Web ページ要約と派生した記憶も削除されます",
+    "typingDesc": "OFFのときは送信時刻と文字数だけを数えます",
+    "actionsDesc": "作業アクティビティを 10 分単位で記録します",
+    "shotUsed": "本日の送信：{{used}} / {{limit}} 枚。1日の上限を超えるとテキストのみ送信します",
+    "shotDesc": "1日の上限を超えるとテキストのみ送信します",
+    "sessionsFold": "ローカルのセッションログのツール入出力、Claude Code、Codex",
+    "sessionsDesc": "ローカルのセッションログを読んでタスクの進捗を追います（日報 › 進行中 を参照）。OFFにすると保存済みのセッション内容を消去します",
+    "briefFold": "日報、週報、レポートの時刻",
+    "briefDaily": "毎日 {{time}} 以降に前日分を作成します。「日報」ページで読めます",
+    "briefWeekly": "毎週 {{time}} 以降に前週分を作成します",
+    "briefHour": {
+      "desc": "どちらのレポートもこの時刻まで待って作成します",
+      "info": "システムのタイムゾーンで計算します。普段PCがついている時刻を選んでください。その時刻にPCがついていなければ、その日の後で起動したときに作成します。レポートはモデルを使うため、モデルの使用量に含まれます。"
+    },
+    "maskSection": "マスキングと除外",
+    "maskInfo": "前面のアプリ名とウィンドウの状態は常にこのPCで読み取り、オペレーターの動作を決めるのに使い、外部には送信しません。シークレットウィンドウは読み取りません。",
+    "masked": "今回の起動でマスク済み：<list/>。スクリーンショットのピクセルはマスクしません",
+    "maskDesc": "キー、メールアドレス、電話番号。スクリーンショットのピクセルはマスクしません"
+  },
+  "secrets": {
+    "motionFail": {
+      "busy": "サービスが混雑しています",
+      "no_service": "モーションサービスが未設定です",
+      "ensure_failed": "モーションサービスを起動できませんでした",
+      "unsupported_motion_format": "サービスが対応するモーション形式を宣言していません",
+      "invalid_motion_skeleton": "スケルトン形式が無効です",
+      "invalid_motion_format": "返された値は有効なモーションデータではありません",
+      "retarget_failed": "現在のオペレーターにリターゲットできませんでした"
+    },
+    "motionTokenDeleted": "モーションサービスのトークンを削除しました",
+    "mocapTokenDeleted": "モーションキャプチャサービスのトークンを削除しました",
+    "motionOn": "会話中のリアルタイムモーション生成をONにしました",
+    "motionOff": "オペレーター自身のモーションのみを使うように切り替えました",
+    "motionSaveFailed": "モーション生成の設定を更新できませんでした：{{error}}",
+    "motionPassed": "合格 │ 生成時間 {{ms}} ms",
+    "needPlugin": "先に「機能 › モーション生成」をONにしてください",
+    "needService": "先に上でモーションサービスを設定して適用してください",
+    "backendOn": "ON：会話中、オペレーターのライブラリにないモーションをモーションサービスがリアルタイムで生成します",
+    "backendOff": "OFF：会話ではオペレーター自身のモーションのみを使い、モーションサービスは手動の試し再生にのみ使います",
+    "realtime": "会話中のリアルタイムモーション生成",
+    "realtimeInfo": "ONにすると、モデルが適切な場面でモーションのタグを出力できます。オペレーター自身のモーションが優先して再生され、切断やタイムアウト時は自動で元に戻ります。",
+    "tokenStored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません",
+    "motionTokenInfo": "トークンはバックグラウンドサービスにのみ保存されます。モーションサービスのアドレスを変えると古いトークンは自動で消去されます。",
+    "motionTokenLabel": "モーションサービスのトークン",
+    "mocapTokenStored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません。アドレスを変えたら保存し直してください",
+    "mocapTokenLabel": "モーションキャプチャサービスのトークン",
+    "mocapOff": "動画モーションキャプチャがOFFです",
+    "llmKeyLabel": "独自モデル API の API Key",
+    "llmNeedPi": "テストするには、AIエンジンを Pi にし、モデルプロバイダーで「互換 API」を選んでください",
+    "llmNotUsed": "Pi は現在この API を使っていません"
+  },
+  "services": {
+    "use": {
+      "tts": "すべてのオペレーターで共有。切り替えるとそのオペレーターの声質になります",
+      "motion": "オペレーターのモーション生成に使用",
+      "mocap": "動画モーションキャプチャに使用",
+      "llm": "Pi で「互換 API」を選んだときに使用"
+    },
+    "mode": {
+      "off": "OFF",
+      "url": "アドレス",
+      "ssh": "SSH",
+      "local": "ローカルコマンド"
+    },
+    "builtin": "アプリ内蔵",
+    "variant": {
+      "v5turbo": "高速 turbo",
+      "v5dev": "精細 dev"
+    },
+    "state": {
+      "stopped": "未起動",
+      "starting": "起動中",
+      "running": "稼働中",
+      "backoff": "再接続中",
+      "port_in_use": "ポート使用中",
+      "failed": "起動失敗",
+      "external": "既存の転送を使用中"
+    },
+    "interface": {
+      "gsv": "元の GPT-SoVITS の /tts API。gsv.cpp、MLX、各高速版もこれを使います",
+      "openai": "/v1/audio/speech。サービス自身の音声を使います",
+      "sync": "本アプリの音声サービス。リップシンクのタイミングも返します。NVIDIA のグラフィックカードが必要です"
+    },
+    "section": "サービス",
+    "info": "SSH とローカルコマンドのモードのみ、アプリが起動と停止を管理します。変更後は下部の「適用」をクリックしてください。反映されると該当サービスとバックグラウンドサービスが自動で再起動します。サービスのアドレスを変えると、既存のアクセストークンや API Key は消去されます。",
+    "field": {
+      "url": "アドレス",
+      "ssh_host": "SSH ホスト",
+      "start_script": "起動スクリプト",
+      "command": "コマンド",
+      "cwd": "作業フォルダ"
+    },
+    "fieldLabel": "{{name}} {{title}}",
+    "urlPlaceholder": "http://ホスト:ポート",
+    "localUrlPlaceholder": "http://127.0.0.1:ポート",
+    "sshUrlHint": "ローカルのトンネルのアドレス",
+    "stop": "{{name}}を停止",
+    "start": "{{name}}を起動",
+    "notReadState": "状態をまだ読み込んでいません",
+    "restart": "{{name}}を再起動",
+    "logs": "{{name}}のログ",
+    "pluginOff": "無効：機能がOFFです",
+    "checking": "チェック中",
+    "reachable": "接続可能",
+    "unreachable": "接続不可",
+    "draftMark": "未適用 │ 現在：{{mode}}",
+    "connectMode": "{{name}} の接続方法",
+    "noUrl": "アドレス未入力",
+    "baseDownloadFailed": "ベースモデルをダウンロードできませんでした：{{error}}",
+    "baseImportFailed": "ベースモデルをインポートできませんでした：{{error}}",
+    "importFolder": "フォルダからインポート",
+    "voice": "音声合成",
+    "interfaceLabel": "音声合成 API",
+    "runMode": "実行方法",
+    "runModeOf": "{{name}} の実行方法",
+    "engineInfo": "初めて必要になったとき、確認してから約 2.6 GB のベースモデルをダウンロードします。",
+    "gsvVariant": {
+      "desc": "高速は早く話し始め、精細は1文ごとの計算が多く話し始めが遅くなります",
+      "info": "精細を初めて使う前に確認してから、さらに約 0.8 GB のベースモデルをダウンロードします。グラフィックカードの性能が低いと精細は再生に追いつかず、音声が途切れることがあります。変更はバックグラウンド再起動後に反映されます。"
+    },
+    "base": "ベースモデル",
+    "baseAsk": "未ダウンロード │ {{ask}}",
+    "baseInfo": "別の方法でこれらのファイルをダウンロードし、1つのフォルダに入れてインポートすることもできます：Hugging Face の KakaruHayate/GSV.CPP リポジトリのファイルと、GitHub の r9y9/open_jtalk リリースの open_jtalk_dic_utf_8-1.11.tar.gz。",
+    "download": "ダウンロード",
+    "baseProgress": "ベースモデルのダウンロード進捗",
+    "baseMissing_other": "フォルダにベースモデルのファイルが {{count}} 個足りません",
+    "baseFailed": "ベースモデルのダウンロードに失敗しました"
+  },
+  "servicesData": {
+    "done": {
+      "start": "{{name}}を起動しました",
+      "stop": "{{name}}を停止しました",
+      "restart": "{{name}}を再起動しました"
+    },
+    "failed": {
+      "start": "{{name}}を起動できませんでした",
+      "stop": "{{name}}を停止できませんでした",
+      "restart": "{{name}}を再起動できませんでした"
+    },
+    "reason": {
+      "not_supervised": "この接続方法はアプリが起動と停止を管理していません",
+      "unknown_service": "アプリがこのサービスを認識していません",
+      "plugin_off": "必要な機能がOFFです。「機能」でONにしてください"
+    },
+    "noReply": "クライアントが応答しません"
+  },
+  "speak": {
+    "reconnectFailed": "音声合成に再接続できませんでした：{{error}}",
+    "muteMismatch": "現在のミュート状態がこの設定と一致しません。上のスイッチを切り替えるとすぐに同期します",
+    "redownloadFailed": "ベースモデルを再ダウンロードできませんでした：{{error}}",
+    "voiceSection": "ボイス",
+    "muteDesc": "テキストのみモードでも返答は作成され、音声は再生しません",
+    "muteInfo": "オペレーターの返答と自発的な発言を音声で再生します。",
+    "muted": "現在ミュート中",
+    "on": "ON",
+    "textOnly": "テキストのみ",
+    "volumeDesc": "オペレーターの話す音量。すべてのオペレーター共通です",
+    "volumeInfo": "ミュート中は音声を再生しません。特定のオペレーターの声が大きすぎる・小さすぎるときは、オペレーターページの「声質」にある音量補正で個別に調整してください。変更は次の文から反映されます。",
+    "goServices": "サービスへ",
+    "proactiveSection": "自発的な交流",
+    "askedOnly": "ユーザーが会話を始めたときだけ応答します",
+    "proactiveDesc": "自発的な発言とデスクトップでの行動の頻度",
+    "proactiveInfo": "バランス：約 3 分ごとに状況を確認し、同じ話題は 10 分以内に繰り返しません。高頻度：約 2 分ごとに確認し、同じ話題の間隔は 5 分に短くなり、自発的な行動が増えます。"
+  },
+  "quiet": {
+    "saveFailed": "サイレント時間帯を保存できませんでした：{{error}}",
+    "unreadTitle": "サイレント時間帯：バックグラウンドの状態をまだ読み込んでいません",
+    "desc": "次の時間帯は自発的な交流をしません",
+    "add": "時間帯を追加",
+    "range": "時間帯 {{n}}",
+    "rangeStart": "時間帯 {{n}} の開始",
+    "rangeEnd": "時間帯 {{n}} の終了",
+    "rangeDelete": "時間帯 {{n}} を削除"
+  },
+  "voiceTest": {
+    "invalid_url": "アドレスの形式が無効です：http:// または https:// で始めてください",
+    "bad_stream": "返された値は有効な音声ストリームではありません",
+    "no_voice": "現在のオペレーターには声質がありません",
+    "passed": "合格 │ 最初の音声まで {{ms}} ms",
+    "ttsOff": "音声合成が無効です"
+  },
+  "ttsSecret": {
+    "token": {
+      "saved": "トークンを保存しました",
+      "saveFailed": "トークンを保存できませんでした：{{error}}",
+      "stored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません",
+      "info": "トークンはバックグラウンドサービスにのみ保存されます。{{service}}のアドレスを変えると古いトークンは自動で消去されます。"
+    },
+    "apiKey": {
+      "saved": "API Key を保存しました",
+      "saveFailed": "API Key を保存できませんでした：{{error}}",
+      "stored": "API Key はバックグラウンドサービスにのみ保存され、再表示されません",
+      "info": "API Key はバックグラウンドサービスにのみ保存されます。{{service}}のアドレスを変えると古い API Key は自動で消去されます。",
+      "paste": "API Key を貼り付け"
+    }
+  },
+  "speakWhen": {
+    "asked": "会話への応答のみ",
+    "active": "自動",
+    "speakUp": "自発的な発言",
+    "companionOnFailed": "自発的なヒントをONにできませんでした：{{error}}",
+    "companionOffFailed": "自発的なヒントをOFFにできませんでした：{{error}}",
+    "withSaveFailed": "「{{names}}」を保存できませんでした。{{message}}",
+    "descActive": "手助けできる場面や関連する考えを見つけると自発的にヒントを出します",
+    "descAsked": "あなたが会話を始めたときだけ返答します。タスクの結果と設定済みのリマインダーは通常どおり届きます",
+    "info": "自動：手助けできる場面や関連する考えを見つけると自発的にヒントを出します。「設定 › 認識 › 画面認識」をONにする必要があります。完全に無音にするには、上の「{{mute}}」を「テキストのみ」にしてください。",
+    "readOnly": "現在バックグラウンドサービスに書き込めません"
+  },
+  "webAccess": {
+    "level": {
+      "off": "OFF",
+      "search": "検索のみ",
+      "search_and_fetch": "検索とページ閲覧"
+    },
+    "saveFailed": "検索サービスを保存できませんでした：{{error}}",
+    "viaKernel": "現在のエンジン内蔵",
+    "searchService": "検索サービス",
+    "builtIn": "内蔵",
+    "noSearch": "現在のエンジンには検索機能がありません。検索サービスを設定すると使えます",
+    "searchVia": "検索：{{via}}",
+    "fetchVia": "ページ閲覧：{{via}}",
+    "section": "インターネット接続",
+    "readFailed": "読み込み失敗：{{error}}",
+    "url": "サービスのアドレス",
+    "key": "API キー",
+    "pasteKey": "キーを貼り付け"
+  }
+}

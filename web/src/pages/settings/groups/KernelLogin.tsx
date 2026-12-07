@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { codeText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import { failure, loginCancel, loginLogout, loginStart } from '../api';
@@ -11,28 +12,31 @@ type Method = { id?: string; name?: string };
 /** 登录: the saved Codex or Claude Code in the app's own profile, the saved ACP agent's own login with one button per method,
  *  or (backend "deepseek") DeepSeek Harness's account in the DeepSeek desktop client. */
 export function KernelLoginRow({ backend, methods = [] }: { backend: string; methods?: Method[] }) {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, reload } = useSettings();
   const login = runtime!.wire.product_login;
   const account = login.accounts[backend];
   const off = ro || agentdOff;
-  const act = (run: () => Promise<unknown>, done: string, what: string) =>
+  const act = (run: () => Promise<unknown>, done: string, failed: (error: string) => string) =>
     void run().then(
       () => {
         reload('runtime');
         model.notify({ message: done });
       },
-      (e: unknown) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
+      (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
     );
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
-    act(() => loginStart(method?.id), deepseek ? '已打开 DeepSeek 客户端，请在其中完成登录' : '已在浏览器中打开登录页面，请完成登录', '未能发起登录');
-  const failed = login.error ? [RUNTIME_ERROR[login.error]?.label ?? codeText(login.error) ?? login.error, login.detail].filter(Boolean).join('：') : null;
+    act(() => loginStart(method?.id), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
+  const errorLabel = login.error ? (RUNTIME_ERROR[login.error]?.label ?? codeText(login.error) ?? login.error) : null;
+  const failed = errorLabel && login.detail ? t('shared.withDetail', { text: errorLabel, detail: login.detail }) : errorLabel;
   const desc = login.pending
     ? deepseek
-      ? '请在 DeepSeek 客户端中完成登录后返回'
-      : '请在浏览器中完成登录后返回'
-    : (failed ?? (account?.signed_in ? [account.email, account.plan].filter(Boolean).join(' │ ') || '已登录' : account ? '尚未登录' : undefined));
-  const again = account?.signed_in ? '重新登录' : '登录';
+      ? t('kernelLogin.pendingDeepseek')
+      : t('shared.loginPendingBrowser')
+    : (failed ?? (account?.signed_in ? [account.email, account.plan].filter(Boolean).join(' │ ') || t('shared.signedIn') : account ? t('kernelLogin.notYet') : undefined));
+  const signedIn = account?.signed_in === true;
+  const again = signedIn ? t('kernelLogin.relogin') : t('kernelLogin.login');
 
   return (
     <SetRow
@@ -42,15 +46,15 @@ export function KernelLoginRow({ backend, methods = [] }: { backend: string; met
       descTone={failed && !login.pending ? 'bad' : undefined}
       control={
         login.pending ? (
-          <Btn disabled={off} onClick={() => act(loginCancel, '已取消登录', '未能取消登录')}>
-            取消登录
+          <Btn disabled={off} onClick={() => act(loginCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+            {t('shared.cancelLogin')}
           </Btn>
         ) : (
           <>
             {methods.length > 1 ? (
               methods.map((m) => (
                 <Btn key={m.id} disabled={off} onClick={() => start(m)}>
-                  {`${again}：${m.name ?? m.id}`}
+                  {signedIn ? t('kernelLogin.reloginWith', { method: String(m.name ?? m.id) }) : t('kernelLogin.loginWith', { method: String(m.name ?? m.id) })}
                 </Btn>
               ))
             ) : (
@@ -59,8 +63,8 @@ export function KernelLoginRow({ backend, methods = [] }: { backend: string; met
               </Btn>
             )}
             {((account?.signed_in && !deepseek) || backend === 'acp') && (
-              <Btn disabled={off} onClick={() => act(loginLogout, '已退出登录', '未能退出登录')}>
-                登出
+              <Btn disabled={off} onClick={() => act(loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
+                {t('kernelLogin.logout')}
               </Btn>
             )}
           </>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type AppActionName, type AppInfo, type ProcessState } from '../../../bridge';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useSettings } from '../ctx';
@@ -12,6 +13,7 @@ import styles from '../groups.module.css';
 
 /** 关于: the version plate and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
 export function AboutGroup() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, goPage } = useSettings();
   const devMode = useDevMode();
   const shown = useRowShown();
@@ -30,16 +32,16 @@ export function AboutGroup() {
     };
   }, [bridge]);
   const running = !agentdOff && agentd?.state === 'running';
-  const act = (name: AppActionName, done: string, what: string) => () =>
+  const act = (name: AppActionName, done: string, unsupported: string) => () =>
     void bridge.app.action(name).then(
       () => model.notify({ message: done }),
-      () => model.notify({ message: `当前环境暂不支持${what}`, severity: 'warning' }),
+      () => model.notify({ message: unsupported, severity: 'warning' }),
     );
   const version = info ? `Agentic Complex ${info.version} │ ${info.buildGit} │ ${info.os}` : '';
   const copyVersion = () =>
     void bridge.clipboard.writeText(version).then(
-      () => model.notify({ message: '版本信息已复制' }),
-      () => model.notify({ message: '复制失败', severity: 'warning' }),
+      () => model.notify({ message: t('about.versionCopied') }),
+      () => model.notify({ message: t('about.copyFailed'), severity: 'warning' }),
     );
 
   return (
@@ -54,14 +56,14 @@ export function AboutGroup() {
             <span>{info?.os ?? '—'}</span>
           </span>
           <Btn disabled={!info} onClick={copyVersion}>
-            复制版本信息
+            {t('about.copyVersion')}
           </Btn>
         </div>
       </Slab>
 
-      <SetSection title="排障">
-        <SetRow id="copydiag" title={labelOf('copydiag')} desc="不含对话正文与记忆内容" control={<Btn onClick={act('copy_diagnostics', '诊断信息已复制', '复制诊断信息')}>复制</Btn>} />
-        <SetRow id="logdir" title={labelOf('logdir')} control={<Btn go onClick={act('reveal_logs', '已打开日志目录', '打开日志目录')}>打开</Btn>} />
+      <SetSection title={t('about.troubleshooting')}>
+        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />
+        <SetRow id="logdir" title={labelOf('logdir')} control={<Btn go onClick={act('reveal_logs', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
           id="onb"
           title={labelOf('onb')}
@@ -70,45 +72,45 @@ export function AboutGroup() {
               go
               onClick={() =>
                 model.ask({
-                  title: '重新运行首次设置？',
-                  confirmLabel: '开始',
+                  title: t('about.onboarding.confirmTitle'),
+                  confirmLabel: t('about.onboarding.start'),
                   onConfirm: () =>
                     bridge.app.action('open_onboarding').then(
-                      () => model.notify({ message: '已打开首次设置' }),
-                      () => model.notify({ message: '当前环境暂不支持打开首次设置', severity: 'warning' }),
+                      () => model.notify({ message: t('about.onboarding.done') }),
+                      () => model.notify({ message: t('about.onboarding.unsupported'), severity: 'warning' }),
                     ),
                 })
               }
             >
-              开始
+              {t('about.onboarding.start')}
             </Btn>
           }
         />
         <SetRow
           id="fonts"
           title={labelOf('fonts')}
-          desc="HarmonyOS Sans SC │ HarmonyOS Sans 字体许可协议；Material Symbols │ Apache 2.0"
+          desc={t('about.fonts.desc')}
           control={
             <Btn
               go
               onClick={() =>
                 model.ask({
-                  title: '字体许可',
-                  note: '本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。',
-                  confirmLabel: '知道了',
+                  title: t('about.fonts.title'),
+                  note: t('about.fonts.note'),
+                  confirmLabel: t('about.fonts.ok'),
                   onConfirm: () => {},
                 })
               }
             >
-              查看
+              {t('common:actions.view')}
             </Btn>
           }
         />
         <SetRow
           id="dev"
           title={labelOf('dev')}
-          desc="显示诊断页与开发者设置项"
-          info="开启后将显示「诊断」页面、开发者专属设置项，以及轮次编号与截图配额等内部运行指标。"
+          desc={t('about.dev.desc')}
+          info={t('about.dev.info')}
           control={<Switch checked={devMode} label={labelOf('dev')} onChange={setDevMode} />}
         />
         {shown('agentd') && (
@@ -117,20 +119,20 @@ export function AboutGroup() {
             title={labelOf('agentd')}
             control={
               <>
-                <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? `运行中${agentd?.pid ? ` │ PID ${agentd.pid}` : ''}` : '未运行'} />
+                <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
                 {running && (
                   <Btn go onClick={() => goPage({ page: 'diag' })}>
-                    前往诊断
+                    {t('about.agentd.goDiag')}
                   </Btn>
                 )}
                 <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
-                  重启后台服务
+                  {t('common:actions.restartBackgroundService')}
                 </Btn>
               </>
             }
           />
         )}
-        <SetRow id="devparams" title={labelOf('devparams')} desc="仅支持在配置文件中修改" control={<Btn go onClick={act('open_config', '已打开配置文件', '打开配置文件')}>打开配置文件</Btn>} />
+        <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
       </SetSection>
     </>
   );

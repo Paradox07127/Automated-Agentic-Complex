@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { WireKernelModel } from '../../../domain/wire';
 import { Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure, readKernelModels, type AcpAgent } from '../api';
@@ -8,15 +9,6 @@ import { effortOptions, KERNEL_LABEL, modelOptions, ROUTES, routeIds, type Opt, 
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
-
-const PURPOSE: Record<TableRoute, string> = {
-  chat: '对话',
-  background: '后台任务',
-  judge: '主动判断',
-  understand: '屏幕理解',
-  memory: '记忆与日志',
-  computer: '电脑操作',
-};
 
 /** Purposes that take the main effort on 跟随主内核; the others keep their own app default. */
 const MAIN_EFFORT: ReadonlySet<TableRoute> = new Set(['chat', 'background', 'computer']);
@@ -31,6 +23,7 @@ const split = (key: string): [string, string | null] => (key.startsWith('acp:') 
 
 /** Reads each kernel in `keys` once; a new `stamp` (the saved kernel, account source or executable) reads them all again. */
 export function useKernelModels(keys: readonly string[], stamp: string): KernelModels {
+  const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const [lists, setLists] = useState<Record<string, WireKernelModel[]>>({});
   const asked = useRef<{ stamp: string; keys: Set<string> }>({ stamp, keys: new Set() });
@@ -56,23 +49,24 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
       void readKernelModels(...split(k), true).then(
         (r) => {
           setLists((l) => ({ ...l, [k]: r.models }));
-          notify({ message: `已获取模型列表：${r.models.length} 个可用` });
+          notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
         },
-        (e) => notify({ message: `未能获取模型列表：${failure(e).text}`, severity: 'danger', persistent: true }),
+        (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
       ),
-    [notify],
+    [notify, t],
   );
   return { lists, refresh };
 }
 
 /** 按用途指定: each purpose's kernel, model and effort; a row on 跟随主内核 runs on the kernel picked above with its model, and 对话, 后台任务 and 电脑操作 with its effort too. */
 export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: KernelModels }) {
+  const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
   const c = useControls();
   if (!runtime) return null;
   // ACP agents with their own kernel are offered as that kernel.
   const kernels: Opt[] = [
-    { value: '', label: '跟随主内核' },
+    { value: '', label: t('kernelRoutes.followMain') },
     ...runtime.runtimes.filter((r) => r.id !== 'acp' && r.available !== false).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
     ...agents.filter((a) => a.source === 'local' && !a.native_backend).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
@@ -81,13 +75,13 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
   return (
     <Slab id="routes" indent title={labelOf('routes')}>
         <Table
-          label="按用途指定"
+          label={t('kernelRoutes.label')}
           head={
             <TableHead>
-              <TableCell head>用途</TableCell>
-              <TableCell head>内核</TableCell>
-              <TableCell head>模型</TableCell>
-              <TableCell head>强度</TableCell>
+              <TableCell head>{t('kernelRoutes.purposeHead')}</TableCell>
+              <TableCell head>{t('shared.table.kernel')}</TableCell>
+              <TableCell head>{t('shared.model')}</TableCell>
+              <TableCell head>{t('kernelRoutes.effort')}</TableCell>
             </TableHead>
           }
         >
@@ -96,20 +90,21 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             const kernel = String(model.value(id.kernel) ?? '');
             const picked = String(model.value(id.model) ?? '');
             const list = kernel ? (models.lists[kernel] ?? null) : null;
-            const follow = <span className={styles.t3}>同主内核</span>;
-            const modelCell = list ? c.select(id.model, modelOptions(list, picked), [], false, `${PURPOSE[p]}的模型`) : c.text(id.model, `${PURPOSE[p]}的模型`, '默认模型');
+            const purpose = t(`kernelRoutes.purpose.${p}`);
+            const follow = <span className={styles.t3}>{t('kernelRoutes.sameAsMain')}</span>;
+            const modelCell = list ? c.select(id.model, modelOptions(list, picked), [], false, t('kernelRoutes.modelOf', { purpose })) : c.text(id.model, t('kernelRoutes.modelOf', { purpose }), t('shared.defaultModel'));
             return (
               <TableRow key={p} id={p}>
-                <TableCell>{PURPOSE[p]}</TableCell>
-                <TableCell>{c.select(id.kernel, optionsFor(kernel), [], false, `${PURPOSE[p]}的内核`)}</TableCell>
+                <TableCell>{purpose}</TableCell>
+                <TableCell>{c.select(id.kernel, optionsFor(kernel), [], false, t('kernelRoutes.kernelOf', { purpose }))}</TableCell>
                 <TableCell>{kernel ? modelCell : follow}</TableCell>
                 <TableCell>
                   {kernel ? (
-                    c.select(id.effort, effortOptions(list, picked, String(model.value(id.effort) ?? '')), [], false, `${PURPOSE[p]}的强度`)
+                    c.select(id.effort, effortOptions(list, picked, String(model.value(id.effort) ?? '')), [], false, t('kernelRoutes.effortOf', { purpose }))
                   ) : MAIN_EFFORT.has(p) ? (
                     follow
                   ) : (
-                    <span className={styles.t3}>应用默认</span>
+                    <span className={styles.t3}>{t('kernelRoutes.appDefault')}</span>
                   )}
                 </TableCell>
               </TableRow>

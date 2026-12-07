@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import i18next from '../../../i18n';
 import { clearAttention, failure, forgetRecent, type Range } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -13,27 +15,34 @@ import styles from '../groups.module.css';
 
 /** Confirm texts keep the exact deletion scope. */
 export function dataConfirm(id: 'delrecent' | 'delact', span?: string): Omit<ConfirmSpec, 'onConfirm'> {
+  const warning = i18next.t('settingsGroups:data.noUndo');
   if (id === 'delrecent') {
-    return { title: `删除最近 ${span ?? ''} 的屏幕观察记录？`, danger: true, warning: '删除后无法恢复', note: `将删除最近 ${span ?? ''} 的屏幕观察记录，连同关联的活动摘要与衍生记忆。`, confirmLabel: '删除' };
+    return { title: i18next.t('settingsGroups:data.recent.title', { span: span ?? '' }), danger: true, warning, note: i18next.t('settingsGroups:data.recent.note', { span: span ?? '' }), confirmLabel: i18next.t('common:actions.delete') };
   }
-  return { title: '清空所有活动与观察记录？', danger: true, warning: '删除后无法恢复', note: '将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。', confirmLabel: '清空' };
+  return { title: i18next.t('settingsGroups:data.all.title'), danger: true, warning, note: i18next.t('settingsGroups:data.all.note'), confirmLabel: i18next.t('settingsGroups:data.all.confirm') };
 }
 
 /** What 删除所有本地数据 removes and keeps (main/ops/settings.ts wipeLocalData). */
 export const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
-  title: '确认删除所有本地数据？',
+  get title() {
+    return i18next.t('settingsGroups:data.wipe.title');
+  },
   danger: true,
-  warning: '删除后无法恢复',
-  list: ['记忆、对话记录', '任务记录、活动与观察记录', 'Trace 事件与后台日志'],
-  note: '设置项与 API Key 将予保留。',
-  confirmLabel: '删除全部',
+  get warning() {
+    return i18next.t('settingsGroups:data.noUndo');
+  },
+  get list() {
+    return [i18next.t('settingsGroups:data.wipe.memory'), i18next.t('settingsGroups:data.wipe.tasks'), i18next.t('settingsGroups:data.wipe.logs')];
+  },
+  get note() {
+    return i18next.t('settingsGroups:data.wipe.note');
+  },
+  get confirmLabel() {
+    return i18next.t('settingsGroups:data.wipe.confirm');
+  },
 };
 
-const RANGES: Array<[Range, string]> = [
-  ['15m', '15 分钟'],
-  ['1h', '1 小时'],
-  ['today', '今日'],
-];
+const RANGES: Range[] = ['15m', '1h', 'today'];
 
 /** Groups 恢复默认 resets; the kernel and model rows, the login item and the character page stay. */
 const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
@@ -42,19 +51,20 @@ const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a +
 
 /** 数据: how long history stays and where, then every way to delete (each confirmed on the white card). */
 export function DataGroup() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, agentdOff, native } = useSettings();
   // The deletions go through agentd; 恢复默认 is config.json and works without it, and 删除全部 runs agentd's offline reset.
   const ro = groupRo || agentdOff;
   const c = useControls();
   const bridge = getBridge();
   /** `run` resolves to the success line; a failure toasts its reason instead. */
-  const ask = (spec: Omit<ConfirmSpec, 'onConfirm'>, run: () => Promise<string>, what: string) =>
+  const ask = (spec: Omit<ConfirmSpec, 'onConfirm'>, run: () => Promise<string>, failed: (error: string) => string) =>
     model.ask({
       ...spec,
       onConfirm: () =>
         run().then(
           (done) => model.notify({ message: done, severity: 'success' }),
-          (e) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
         ),
     });
   const wipe = () =>
@@ -62,96 +72,100 @@ export function DataGroup() {
       ...WIPE,
       onConfirm: () =>
         bridge.settings.wipeLocalData().then(
-          () => model.notify({ message: '已删除所有本地数据', severity: 'success' }),
-          () => model.notify({ message: '未能删除所有本地数据', severity: 'danger', persistent: true }),
+          () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),
+          () => model.notify({ message: t('data.wipe.failed'), severity: 'danger', persistent: true }),
         ),
     });
 
   /** The confirm lists what this reset really changes: schema defaults turn some reading switches on and others off. */
   const reset = () => {
-    if (!native) return model.notify({ message: '未能读取设置，无法恢复默认', severity: 'danger', persistent: true });
+    if (!native) return model.notify({ message: t('data.reset.cantRead'), severity: 'danger', persistent: true });
     const changes = Object.entries(defaultsOf(native, RESET_GROUPS)).filter(([id, v]) => model.vals[id] !== v);
-    if (changes.length === 0) return model.notify({ message: '已经是默认设置' });
+    if (changes.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
     const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
     const on = names(true);
     const off = names(false);
     const other = changes.length - on.length - off.length;
+    const sep = t('shared.listSep');
     const gone = changes.filter(([id, v]) => v === false && native.rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
     model.ask({
-      title: '恢复默认设置？',
+      title: t('data.reset.title'),
       danger: gone.length > 0,
-      warning: gone.length ? `将同步清除已收集的${gone.join('、')}，且不可恢复` : `将重置 ${changes.length} 项设置至默认值`,
-      list: [on.length ? `将开启：${on.join('、')}` : '', off.length ? `将关闭：${off.join('、')}` : '', other ? `另有 ${other} 项选项将恢复默认值` : ''].filter(Boolean),
-      note: '保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。',
-      confirmLabel: '恢复默认',
+      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length }),
+      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other ? t('data.reset.other', { count: other }) : ''].filter(Boolean),
+      note: t('data.reset.note'),
+      confirmLabel: t('common:actions.resetToDefault'),
       onConfirm: async () => {
-        if (await model.resetTo(defaultsOf(native, RESET_GROUPS))) model.notify({ message: '已恢复默认设置', severity: 'success' });
+        if (await model.resetTo(defaultsOf(native, RESET_GROUPS))) model.notify({ message: t('data.reset.done'), severity: 'success' });
       },
     });
   };
 
   return (
     <>
-      <SetSection title="数据保留">
-        <SetRow id="archive" title={labelOf('archive')} desc="控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）" control={c.seg('archive', ARCHIVE)} />
+      <SetSection title={t('data.retention')}>
+        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.seg('archive', ARCHIVE)} />
         <SetRow
           id="datadir"
           title={labelOf('datadir')}
-          desc="记忆、对话与活动记录的本地存储位置"
+          desc={t('data.datadirDesc')}
           control={
             <Btn
               go
               onClick={() =>
                 void bridge.app.action('open_data_folder').then(
-                  () => model.notify({ message: '已打开数据文件夹' }),
-                  () => model.notify({ message: '当前环境暂不支持打开数据文件夹', severity: 'warning' }),
+                  () => model.notify({ message: t('data.folderOpened') }),
+                  () => model.notify({ message: t('data.folderUnsupported'), severity: 'warning' }),
                 )
               }
             >
-              打开
+              {t('common:actions.open')}
             </Btn>
           }
         />
       </SetSection>
 
-      <SetSection title="数据清理" right={<span className={styles.bad}>删除后无法恢复</span>}>
+      <SetSection title={t('data.cleanup')} right={<span className={styles.bad}>{t('data.noUndo')}</span>}>
         <SetRow
           id="delrecent"
           title={labelOf('delrecent')}
-          desc="同时删除关联的活动摘要与衍生记忆"
-          control={RANGES.map(([range, x]) => (
-            <Btn key={range} disabled={ro} disabledReason="后台服务未运行" onClick={() => ask(dataConfirm('delrecent', x), async () => `已删除最近 ${x} 的屏幕观察记录（共 ${sum(await forgetRecent(range))} 条）`, '未能删除')}>
-              {x}
-            </Btn>
-          ))}
+          desc={t('data.recentDesc')}
+          control={RANGES.map((range) => {
+            const x = t(`data.range.${range}`);
+            return (
+              <Btn key={range} disabled={ro} disabledReason={t('shared.agentdOff')} onClick={() => ask(dataConfirm('delrecent', x), async () => t('data.deletedRecent', { span: x, count: sum(await forgetRecent(range)) }), (error) => t('data.deleteFailed', { error }))}>
+                {x}
+              </Btn>
+            );
+          })}
         />
         <SetRow
           id="delact"
           title={labelOf('delact')}
-          desc="删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件"
+          desc={t('data.actDesc')}
           control={
-            <Btn variant="danger" disabled={ro} disabledReason="后台服务未运行" onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => `已清空活动记录 ${r.deleted} 条、Trace 事件 ${r.trace_deleted} 条`), '未能清空')}>
-              清空…
+            <Btn variant="danger" disabled={ro} disabledReason={t('shared.agentdOff')} onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })), (error) => t('data.clearFailed', { error }))}>
+              {t('data.clearButton')}
             </Btn>
           }
         />
         <SetRow
           id="reset"
           title={labelOf('reset')}
-          desc="交流、能力开关、感知、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响"
+          desc={t('data.reset.desc')}
           control={
-            <Btn disabled={groupRo || !native} disabledReason="未能读取当前设置" onClick={reset}>
-              恢复默认…
+            <Btn disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
+              {t('data.reset.button')}
             </Btn>
           }
         />
         <SetRow
           id="delall"
           title={labelOf('delall')}
-          desc="删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留"
+          desc={t('data.allDesc')}
           control={
             <Btn variant="danger" disabled={groupRo} onClick={wipe}>
-              删除全部…
+              {t('data.deleteAllButton')}
             </Btn>
           }
         />

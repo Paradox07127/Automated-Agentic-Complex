@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { getBridge, type AppInfo } from '../../../bridge';
 import { disconnectHooks, failure } from '../api';
 import { useSettings } from '../ctx';
@@ -12,23 +14,24 @@ import styles from '../groups.module.css';
 type Step = AppInfo['hookInstallSteps'][number];
 
 /** Stand-ins for the dry run and install when the app gives no installer; their buttons stay disabled. */
-const NO_INSTALLER: Step[] = [
-  { label: '预览将修改的项', command: '', terminal: true },
-  { label: '确认并执行安装', command: '', terminal: true },
+const noInstaller = (): Step[] => [
+  { label: i18next.t('settingsGroups:hooks.steps.preview'), command: '', terminal: true },
+  { label: i18next.t('settingsGroups:hooks.steps.install'), command: '', terminal: true },
 ];
 
 /** The app's installer steps, or the disabled stand-ins. */
 function installSteps(installer: Step[]): Step[] {
-  return installer.length ? installer : NO_INSTALLER;
+  return installer.length ? installer : noInstaller();
 }
 
 function tag(h: Hook) {
-  if (h.installed == null) return <StatusLamp size="sm" state="idle" label="无法检查" />;
-  return h.installed ? <StatusLamp size="sm" state="ok" label="已安装" /> : <StatusLamp size="sm" state="idle" label="未安装" />;
+  if (h.installed == null) return <StatusLamp size="sm" state="idle" label={i18next.t('settingsGroups:hooks.cantCheck')} />;
+  return h.installed ? <StatusLamp size="sm" state="ok" label={i18next.t('settingsGroups:hooks.installed')} /> : <StatusLamp size="sm" state="idle" label={i18next.t('settingsGroups:hooks.notInstalled')} />;
 }
 
 /** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
 export function HookRows() {
+  const { t } = useTranslation('settingsGroups');
   const { model, ro, diag, reload } = useSettings();
   const bridge = getBridge();
   const [installer, setInstaller] = useState<Step[] | null>(null);
@@ -42,21 +45,21 @@ export function HookRows() {
   const missing = installer?.length === 0;
   const run = (s: Step) =>
     void runInTerminal(bridge, s.command).then(
-      (how) => model.notify({ message: how === 'ran' ? `已在终端运行：${s.label}` : '已复制命令，请粘贴至终端运行' }),
-      () => model.notify({ message: '当前环境无法直接打开终端或写入剪贴板', severity: 'warning' }),
+      (how) => model.notify({ message: how === 'ran' ? t('hooks.ranInTerminal', { step: s.label }) : t('hooks.copied') }),
+      () => model.notify({ message: t('hooks.cantRun'), severity: 'warning' }),
     );
   const uninstall = () =>
     model.ask({
-      title: '卸载 Claude Code 审批 hook？',
-      note: '只移除 Agentic Complex 的审批 hook；会话记录保留。',
-      confirmLabel: '卸载',
+      title: t('hooks.uninstallTitle'),
+      note: t('hooks.uninstallNote'),
+      confirmLabel: t('hooks.uninstall'),
       onConfirm: () =>
         disconnectHooks('claude').then(
           () => {
             reload('diag');
-            model.notify({ message: '已卸载 Claude Code 审批 hook' });
+            model.notify({ message: t('hooks.uninstalled') });
           },
-          (e) => model.notify({ message: `没能卸载 Claude Code 审批 hook：${failure(e).text}`, severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: t('hooks.uninstallFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
         ),
     });
 
@@ -64,30 +67,30 @@ export function HookRows() {
   return (
     <SetRow
       id="hooks"
-      title="Claude Code 桌面审批"
-      desc={h == null ? '—' : '仅用于在桌面审批 Claude Code 的权限请求'}
+      title={t('hooks.title')}
+      desc={h == null ? '—' : t('hooks.desc')}
       indent
       control={
         <>
           {h && tag(h)}
-          {h?.installed && <Btn onClick={uninstall}>卸载</Btn>}
-          <Btn onClick={() => reload('diag')}>重新检测</Btn>
+          {h?.installed && <Btn onClick={uninstall}>{t('hooks.uninstall')}</Btn>}
+          <Btn onClick={() => reload('diag')}>{t('shared.recheck')}</Btn>
         </>
       }
     >
       {h && h.installed !== true && (
-        <ol className={styles.files} aria-label="Claude Code 审批 hook 安装步骤">
+        <ol className={styles.files} aria-label={t('hooks.stepsLabel')}>
           {installSteps(installer ?? []).map((s, i) => (
             <li key={s.label}>
               <span className={styles.t2} title={s.command || undefined}>
                 {i + 1}. {s.label}
               </span>
               <Btn go disabled={ro || !s.command} onClick={() => run(s)}>
-                在终端运行
+                {t('hooks.runInTerminal')}
               </Btn>
             </li>
           ))}
-          {missing && <li className={styles.t2}>这个版本没有提供安装命令</li>}
+          {missing && <li className={styles.t2}>{t('hooks.noInstaller')}</li>}
         </ol>
       )}
     </SetRow>
