@@ -109,6 +109,27 @@ test('a refused send is not counted as sent; a rejected presentation_state is lo
   assert.deepEqual(r.logs, ['weather rejected req=3 character=jsspsi reason=weather_not_prepared']);
 });
 
+test('a send rejected as switching is sent again once a second later; other rejections and stale reqs are not', () => {
+  const r = rig({ render_weather: 'snow' });
+  r.link.currentCharacter = 'pelica';
+  r.emit({ kind: 'character', event: { kind: 'changed', id: 'pelica' } });
+  assert.equal(r.sent.length, 1);
+  r.driver.state({ req: 0, character: 'pelica', phase: 'rejected', reason: 'switching' });
+  assert.deepEqual(r.clock.pending, [WEATHER_TIMING.retry]);
+  r.clock.advance(WEATHER_TIMING.retry);
+  assert.deepEqual(r.sent.at(-1), { req: 1, character: 'pelica', input: { weather: { condition: 'snow', intensity: 0.6 }, valid_for_seconds: 3600 } });
+  assert.deepEqual(r.clock.pending, [WEATHER_TIMING.renew]);
+  r.driver.state({ req: 1, character: 'pelica', phase: 'rejected', reason: 'switching' });
+  r.clock.advance(WEATHER_TIMING.retry);
+  assert.equal(r.sent.length, 2);
+  r.driver.saved();
+  r.driver.state({ req: 1, character: 'pelica', phase: 'rejected', reason: 'switching' });
+  r.driver.state({ req: 2, character: 'pelica', phase: 'rejected', reason: 'weather_not_prepared' });
+  r.clock.advance(WEATHER_TIMING.retry);
+  assert.equal(r.sent.length, 3);
+  assert.deepEqual(r.clock.pending, [WEATHER_TIMING.renew - WEATHER_TIMING.retry]);
+});
+
 test('saving 天气 or 强度 plans the weather effect, and neither restarts her', () => {
   for (const changes of [{ render_weather: 'rain' }, { render_weather_intensity: 0.3 }] as Record<string, string | number>[]) {
     const plan = planSave({}, null, changes);

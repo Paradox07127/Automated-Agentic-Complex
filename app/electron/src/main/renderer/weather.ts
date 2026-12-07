@@ -9,6 +9,8 @@ export const WEATHER_TIMING = {
   hold: 3600,
   /** Seconds after a send that it is sent again, inside `hold`. */
   renew: 3000,
+  /** Seconds after a `switching` rejection that the send is tried once more: no link event says her new face is drawn. */
+  retry: 1,
 } as const;
 
 export interface WeatherPorts {
@@ -31,6 +33,8 @@ export class WeatherDriver {
   private cancel: (() => void) | null = null;
   /** The last weather the renderer took is clear; each character starts clear. */
   private clear = true;
+  /** The last send is the retry of a `switching` rejection. */
+  private retried = false;
 
   constructor(ports: WeatherPorts) {
     this.ports = ports;
@@ -47,7 +51,12 @@ export class WeatherDriver {
 
   /** The link's onPresentationState. */
   state(s: Record<string, unknown>): void {
-    if (s.phase === 'rejected') this.ports.log(`weather rejected req=${String(s.req)} character=${String(s.character)} reason=${String(s.reason)}`);
+    if (s.phase !== 'rejected') return;
+    this.ports.log(`weather rejected req=${String(s.req)} character=${String(s.character)} reason=${String(s.reason)}`);
+    // Windows refuses until the first frame of a switched-to character; the `changed` send can come before it.
+    if (s.reason !== 'switching' || s.req !== this.req - 1 || this.retried) return;
+    this.stop();
+    this.cancel = (this.ports.schedule ?? timer)(WEATHER_TIMING.retry, () => this.send(true));
   }
 
   stop(): void {
@@ -55,8 +64,9 @@ export class WeatherDriver {
     this.cancel = null;
   }
 
-  private send(): void {
+  private send(retry = false): void {
     this.stop();
+    this.retried = retry;
     const link = this.ports.link, character = link.currentCharacter;
     if (!link.connected || character === null) return;
     const values = current(settingValues(this.ports.settings()), null).values;
