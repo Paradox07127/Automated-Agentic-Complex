@@ -6,24 +6,14 @@ A chain is ActorMotionPolicy.chain: from a clip to its source auto-return, else 
 loop's exit chain follows it. A gap is pose_family.gap_cm between the pose a clip is left from (a loop's first frame,
 else its last) and the first frame of the clip it enters. Families and runtime gaps are the pack's pose-families.json;
 a clip that file lacks is measured here the same way. Runtime constants are the native runtime's, listed in RUNTIME.
-
-    python3 -I characters/build.py motion_graph --catalog LIBRARY/current.json --character ID --output FILE
-    python3 -I characters/build.py motion_graph --catalog LIBRARY/current.json --output NEW_DIR
-
-The second writes NEW_DIR/library: the library with every character pack's graph (re)written and registered.
 """
-import argparse
 import json
 import re
-import shutil
 from collections import defaultdict
 from pathlib import Path
 
 from character import pack_rows
-from character_library import Library, Package, need, read_json, write_json
-import native_bundle
 from .mmd.rig_math import pack_humanoid
-from .package_copy import bump_patch, finish, new_output, publish_generation, staged
 from .pose_family import Poses, gap_cm, nearest
 
 
@@ -990,62 +980,3 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
     return graph(character, documents, clips, read(root/archive['rig']['file']), ends, meta,
                  failed + [n for n in (added or {}) if n not in ends], previous, humanoid)
 
-
-def graft(package_path, output):
-    """The character package at `package_path` copied to the NEW directory `output` with animation/motion-graph.json
-    (re)written and registered in its pack and the version's patch bumped; returns the counts."""
-    package = Package(package_path); output = new_output(package, output)
-    with staged(package, output, '.motion-graph-') as stage:
-        native_path = stage/package.native_ref['file']; root = native_path.parent; native = read_json(native_path); entry = native['characters'][0]
-        pack_path = root/entry['presentation']['file']; animation = pack_path.parent/'animation'
-        document = pack_graph(package.id, pack_path, root/entry['actor_archive']['file'])
-        path = animation/FILE; path.write_text(text(document), encoding='utf-8')
-        pack = read_json(pack_path)
-        pack['animation']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'animation') if x != FILE] + [dict(file=FILE)]
-        write_json(pack_path, pack); entry['presentation'] = dict(file=pack_path.relative_to(root).as_posix())
-        native_bundle.prune(root, native)
-        write_json(native_path, native); native_bundle.verify(root)
-        definition = read_json(stage/'character.json'); definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-        definition['version'] = bump_patch(definition['version'])
-        finish(stage, definition, output)
-        return document['counts']
-
-
-def graft_library(catalog, output):
-    """A NEW library at output/library: every character of the library `catalog` (its current.json), each package with a
-    renderer through graft (built under output/packages-built), the same default character. Returns {id: counts}."""
-    catalog, output = Path(catalog).resolve(), Path(output).resolve()
-    need(not output.exists() and not output.is_relative_to(catalog.parent), 'invalid_motion_graph_output')
-    source = Library(catalog.parent, catalog.name)
-    packages = source.packages()
-    output.mkdir(parents=True)
-    try:
-        counts, grafted = {}, {}
-        for original in packages:
-            if original.render_enabled:
-                grafted[original.id] = output/'packages-built'/original.id
-                counts[original.id] = graft(original.root, grafted[original.id])
-        publish_generation(source, output/'library', grafted)
-        write_json(output/'result.json', dict(passed=True, characters=counts))
-        return counts
-    except BaseException:
-        shutil.rmtree(output)
-        raise
-
-
-if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--catalog', type=Path, required=True)
-    p.add_argument('--character', help='write that character\'s graph to the file --output; without it, --output is the new library\'s directory')
-    p.add_argument('--output', type=Path, required=True)
-    a = p.parse_args()
-    catalog = a.catalog.resolve()
-    if a.character is None:
-        print(json.dumps(graft_library(catalog, a.output), ensure_ascii=False))
-    else:
-        native = catalog.parent/read(catalog)['native_bundle']['file']
-        entry = next(e for e in read(native)['characters'] if e['id'] == a.character)
-        document = pack_graph(a.character, native.parent/entry['presentation']['file'], native.parent/entry['actor_archive']['file'])
-        a.output.parent.mkdir(parents=True, exist_ok=True)
-        a.output.write_text(text(document))
-        print(json.dumps(document['counts'], ensure_ascii=False))

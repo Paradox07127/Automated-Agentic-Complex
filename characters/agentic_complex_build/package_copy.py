@@ -2,7 +2,7 @@
 
 An import never rewrites the package file: it writes the entries it changes or adds into a stage, a directory holding a copy of
 the package's overlay that the package reads as its overlay (overlay_stage); Library.publish_overlay then makes the stage the
-overlay. motion_graph.graft still derives whole package directories (new_output, staged, finish, bump_patch).
+overlay. new_output, staged, finish and bump_patch derive whole package directories.
 """
 from contextlib import contextmanager
 from pathlib import Path
