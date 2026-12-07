@@ -34,11 +34,11 @@ class WhereTest(unittest.TestCase):
             lines = {os.path.basename(w["worktree"]): where.worktree_line(repo, w)
                      for w in where.worktrees(repo)[1:]}
             self.assertIn("已在main", lines["wt-merged"])
-            self.assertIn("可清理", lines["wt-merged"])
+            self.assertIn("已合入无改动", lines["wt-merged"])
             self.assertIn("领先1/落后0", lines["wt-ahead"])
             self.assertIn("未合入", lines["wt-ahead"])
             self.assertIn("未提交1", lines["wt-ahead"])
-            self.assertNotIn("可清理", lines["wt-ahead"])
+            self.assertNotIn("已合入无改动", lines["wt-ahead"])
 
     def test_own_private_with_changes_blocks_cleanup(self):
         with tempfile.TemporaryDirectory() as d:
@@ -51,8 +51,19 @@ class WhereTest(unittest.TestCase):
                 f.write("a")
             line = where.worktree_line(repo, where.worktrees(repo)[1])
             self.assertIn("自有private 未提交1", line)
-            self.assertNotIn("可清理", line)
+            self.assertNotIn("已合入无改动", line)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunnerCheckoutTest(unittest.TestCase):
+    def test_the_gate_runner_checkouts_are_not_listed(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            g(repo, "worktree", "add", "-q", "--detach", repo + "/.claude/worktrees/gr")
+            g(repo, "worktree", "add", "-q", "-b", "s", repo + "/.claude/worktrees/session")
+            out = where.report(repo)
+            self.assertNotRegex(out, r"(?<![\w-])gr(?![\w-])")
+            self.assertIn("session", out)
