@@ -17,11 +17,10 @@ import stat
 import tempfile
 from types import SimpleNamespace
 import unicodedata
-from uuid import uuid4
 import zipfile
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
-from infra.platform import lock_file, open_private_file, plain_path, sync_directory
+from infra.platform import lock_file, long_path, open_private_file, plain_path, sync_directory
 from resource_store import ResourceRepository, clone_or_copy, digest
 
 ID = re.compile(r"^[a-z0-9_]+$")
@@ -29,7 +28,8 @@ UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 CURRENT_CATALOG = "current.json"
-IMPORT_STAGE = re.compile(r"\.importing-[0-9a-f]{32}")
+# tempfile.mkdtemp's name: the prefix and 8 characters of its random name sequence.
+IMPORT_STAGE = re.compile(r"\.import-[a-z0-9_]{8}")
 NATIVE_CATALOG = re.compile(r"native-[0-9a-f]{64}\.json")
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
 NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
@@ -354,7 +354,8 @@ def _file_lock(path, blocking=True, *, create=False):
 
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
-        self.root = Path(root).resolve()
+        # On Windows the \\?\ form: a package's deepest files pass MAX_PATH, which only it opens without the system's long-path switch.
+        self.root = Path(long_path(Path(root).resolve()))
         relative(catalog_name)
         need("/" not in catalog_name, "invalid_catalog_name")
         self.catalog_name = catalog_name
@@ -484,8 +485,7 @@ class Library:
     def _import_stage(self):
         self.root.mkdir(parents=True, exist_ok=True)
         with _file_lock(self.root / ".lock", create=True):
-            stage = self.root / (".importing-" + uuid4().hex)
-            stage.mkdir(mode=0o700)
+            stage = Path(tempfile.mkdtemp(prefix=".import-", dir=self.root))
             try:
                 lease = (stage / "lease").open("x+b")
                 try:

@@ -14,6 +14,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from character_library import Library, Package, copy_without_voice_model, need, read_json, write_json
+from infra.platform import long_path
 from motion.zip_import import Failure
 from resource_store import clone_or_copy, digest
 
@@ -95,7 +96,8 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
     """seed_build: the build number of the app whose seed this is.
     progress(done, total): called before the first character is installed and after each one; not called when output exists."""
     progress = progress or (lambda done, total: None)
-    seed_catalog, existing_catalog, output = map(lambda p: Path(p).resolve(), (seed_catalog, existing_catalog, output))
+    # The \\?\ form on Windows, as Library's root: the stage beside output holds whole packages.
+    seed_catalog, existing_catalog, output = map(lambda p: Path(long_path(Path(p).resolve())), (seed_catalog, existing_catalog, output))
     need(digest(existing_catalog) == existing_sha256, 'existing_catalog_changed')
     if output.exists():
         marker = read_json(output / 'distribution-seed.json')
