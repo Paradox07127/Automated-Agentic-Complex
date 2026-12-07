@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.pi_config import PI_VERSION, PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession, list_models
 from character_agent.harness.transport import HarnessError, join_reapers
+from character_agent.runtime import _turn_prompt
 from character_agent.services.workspace import WorkspaceService
 from infra.platform import child_environment
 from support import serve_in_thread
@@ -465,6 +466,29 @@ class PiSDKTests(unittest.TestCase):
             ('tool', json.dumps({'answers': {'q': ['real-answer']}}, separators=(',', ':')))])
         [call] = model.requests[3]['messages'][-2]['tool_calls']
         self.assertEqual(call['id'], 'call-1')
+
+    def test_a_reused_session_sends_only_the_newest_observed_context(self):
+        model = self.model(['One.', 'Two.', {'name': 'receipt_check', 'args': {'id': 'e1'}}, 'Three.'])
+        definitions = [{'name': 'receipt_check', 'description': 'Check receipt.', 'input_schema': {
+            'type': 'object', 'properties': {'id': {'type': 'string'}}, 'required': ['id']}}]
+        session = self.session(model, definitions, lambda *_: {'ok': True})
+        system = 'You are Mira, a concise personal companion.'
+        for turn in (1, 2, 3):
+            prompt = _turn_prompt(f'Message {turn}.', '<reply_style>\nshort\n</reply_style>', f'screen-{turn} ' * 50)
+            self.assertTrue(list(session.stream(prompt, system_prompt=system, run_id=f'run-{turn}'))[-1]['success'])
+        self.assertEqual(len(model.requests), 4)
+        for request in model.requests[1:]:
+            payload = json.dumps(request['messages'])
+            self.assertEqual(payload.count('<observed_context authority'), 1, payload)
+        # The tool call's follow-up request in turn 3 still carries that turn's own block.
+        for request in model.requests[2:]:
+            payload = json.dumps(request['messages'])
+            self.assertIn('screen-3', payload); self.assertNotIn('screen-1', payload); self.assertNotIn('screen-2', payload)
+            self.assertIn('Message 1.', payload); self.assertIn('Message 2.', payload)
+        # An earlier turn reads the same in every later request, so the cached prefix holds.
+        first = lambda request: [m for m in request['messages'] if m['role'] == 'user'][0]
+        self.assertEqual(first(model.requests[1]), first(model.requests[2]))
+        self.assertEqual(first(model.requests[2]), first(model.requests[3]))
 
     def test_tool_callback_context_and_receipt_return_to_model(self):
         model = self.model([{'name': 'receipt_check', 'args': {'id': 'e1'}}, 'Checked.'])

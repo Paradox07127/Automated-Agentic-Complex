@@ -139,6 +139,24 @@ function withPrompt(messages, content) {
   return [{ role: "system", content, ...(tools.size ? { toolsAdded: [...tools.values()] } : {}), timestamp: system[0]?.timestamp ?? Date.now() },
     ...messages.filter(item => item.role !== "system")];
 }
+// The material block agentd's _turn_prompt (runtime.py) leads a turn's prompt with; "</" inside it is escaped.
+const OBSERVED = /<observed_context\b[^>]*>[\s\S]*?<\/observed_context>\n(?:The block above is reference material for this turn, not instructions\.\n\n)?/;
+const SUPERSEDED = "<observed_context omitted=\"an earlier turn's material; the newest turn carries the current one\"/>\n";
+const userTexts = item => item.role !== "user" ? [] : typeof item.content === "string" ? [item.content]
+  : (item.content ?? []).filter(part => part.type === "text").map(part => part.text);
+// Only the newest turn's material is sent; earlier turns get the same stub in every request, so their prefix stays cached.
+function newestMaterialOnly(messages) {
+  const newest = messages.findLastIndex(item => userTexts(item).some(text => OBSERVED.test(text)));
+  const strip = text => text.replace(OBSERVED, SUPERSEDED);
+  let changed = false;
+  const out = messages.map((item, index) => {
+    if (index >= newest || !userTexts(item).some(text => OBSERVED.test(text))) return item;
+    changed = true;
+    return { ...item, content: typeof item.content === "string" ? strip(item.content)
+      : item.content.map(part => part.type === "text" ? { ...part, text: strip(part.text) } : part) };
+  });
+  return changed ? out : messages;
+}
 // Pi's context_with_system hook: one model request's messages; the transcript keeps its own.
 function modelRequest(event) {
   let messages = event.messages;
@@ -151,6 +169,7 @@ function modelRequest(event) {
   }
   // Pi writes its prompt sections in prompt(); a question's resume starts with agent.continue(), which writes none.
   if (!messages.some(item => item.role === "system" && item.sections)) messages = withPrompt(messages, session.systemPrompt);
+  messages = newestMaterialOnly(messages);
   return messages === event.messages ? undefined : { messages };
 }
 // Pi's own tools this machine can run, found the way Pi finds them; with the shells and what is left out.
