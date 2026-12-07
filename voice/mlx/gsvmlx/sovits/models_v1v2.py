@@ -239,19 +239,6 @@ class PosteriorEncoder(nn.Module):
         return stats, x_mask
 
 
-class RVQLayer:
-    """ResidualVectorQuantizer inference pieces (n_q=1): nearest-codebook lookup + decode."""
-
-    def __init__(self, codebook: mx.array):
-        # codebook: (1, 1024, 768)
-        self.codebook = codebook
-
-    def decode(self, codes: mx.array) -> mx.array:
-        # codes: (B, 1, T) int -> quantized (B, 768, T)
-        cb = self.codebook[0]  # (K, C)
-        return mx.transpose(cb[codes[:, 0]], (0, 2, 1))
-
-
 class SynthesizerTrn(nn.Module):
     """v1 / v2 / v2Pro / v2ProPlus inference SynthesizerTrn."""
 

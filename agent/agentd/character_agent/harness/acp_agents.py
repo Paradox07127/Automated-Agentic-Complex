@@ -100,9 +100,15 @@ def launch(agent, native_tools):
     return command, {**env, **lock.get("env", {})}, lock.get("session_meta"), lock.get("mode")
 
 
+_registry_cache = {}
+
+
 def registry():
-    with open(REGISTRY, encoding="utf-8") as f:
-        return json.load(f)
+    """The shipped snapshot, parsed once per path; callers only read it."""
+    if REGISTRY not in _registry_cache:
+        with open(REGISTRY, encoding="utf-8") as f:
+            _registry_cache[REGISTRY] = json.load(f)
+    return _registry_cache[REGISTRY]
 
 
 def search_path(paths=None):

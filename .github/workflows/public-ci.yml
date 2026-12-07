@@ -4,10 +4,10 @@ name: public-ci
 # The paths tools/qa/suites.json "no_suite" names select no suite, so a change to only these runs nothing.
 on:
   pull_request:
-    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE', 'TODO.md']
+    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE']
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE', 'TODO.md']
+    paths-ignore: ['docs/**', 'README.md', 'README.en.md', 'LICENSE']
 
 permissions:
   contents: read

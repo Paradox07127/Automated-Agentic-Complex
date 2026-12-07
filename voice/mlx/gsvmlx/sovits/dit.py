@@ -16,19 +16,6 @@ def sequence_mask_2d(lengths, max_length) -> mx.array:
     return (ids[None, :] < lengths[:, None]).astype(mx.float32)  # (B, T)
 
 
-class SinusPositionEmbedding(nn.Module):
-    def __init__(self, dim: int):
-        super().__init__()
-        self.dim = dim
-
-    def __call__(self, x: mx.array, scale: float = 1000.0) -> mx.array:
-        half_dim = self.dim // 2
-        emb = math.log(10000) / (half_dim - 1)
-        emb = mx.exp(mx.arange(half_dim, dtype=mx.float32) * -emb)
-        emb = scale * x[:, None] * emb[None, :]
-        return mx.concatenate([mx.sin(emb), mx.cos(emb)], axis=-1)
-
-
 class TimestepEmbedding(nn.Module):
     def __init__(self, dim: int, freq_embed_dim: int = 256):
         super().__init__()

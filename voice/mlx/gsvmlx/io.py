@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import gc
 import json
-import os
 from collections.abc import Mapping
 
 import mlx.core as mx
@@ -72,25 +71,6 @@ def release(*_discarded) -> None:
     gc.collect()
 
 
-def trim_metal() -> None:
-    """Return MLX's cached Metal buffers to the OS (no-op on CPU builds).
-
-    Freed mx arrays go to MLX's internal buffer cache, NOT back to the OS,
-    so the physical footprint only drops when the cache is flushed. Call at
-    STAGE BOUNDARIES (after the stage's outputs are realized and its
-    temporaries dropped) — clearing per-step would defeat buffer reuse and
-    slow the loop down. Pure allocator hygiene: no math effect.
-    """
-    try:
-        import mlx.core as _mx
-
-        metal = getattr(_mx, "metal", None)
-        if metal is not None and hasattr(metal, "clear_cache"):
-            metal.clear_cache()
-    except Exception:
-        pass
-
-
 def eval_tree(*roots) -> None:
     """mx.eval a whole object graph of arrays / containers / modules.
 
@@ -137,24 +117,3 @@ def load_config(path: str) -> dict:
     with open(path) as f:
         return json.load(f)
 
-
-def model_dir_paths(model_dir: str, component: str) -> tuple[str, str]:
-    """Returns (weights, config) paths in converted model dir."""
-    w = os.path.join(model_dir, f"{component}.safetensors")
-    c = os.path.join(model_dir, f"{component}.json")
-    return w, c
-
-
-def save_safetensors(path: str, arrays: dict[str, object], metadata: dict | None = None) -> None:
-    """Save a dictionary of numpy or MLX arrays to a safetensors file."""
-    import numpy as np
-    from safetensors.numpy import save_file
-
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    np_arrays = {}
-    for k, v in arrays.items():
-        if isinstance(v, mx.array):
-            np_arrays[k] = np.ascontiguousarray(np.array(v))
-        else:
-            np_arrays[k] = np.ascontiguousarray(v)
-    save_file(np_arrays, path, metadata=metadata or None)

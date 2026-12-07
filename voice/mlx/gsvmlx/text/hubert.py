@@ -19,27 +19,6 @@ def _gelu(x: mx.array) -> mx.array:
     return nn.gelu(x)
 
 
-class GroupNorm1d:
-    """torch GroupNorm over channels; input (B, T, C)."""
-
-    def __init__(self, num_groups: int, dim: int, eps: float = 1e-5):
-        self.groups = num_groups
-        self.dim = dim
-        self.eps = eps
-        self.weight = mx.ones((dim,))
-        self.bias = mx.zeros((dim,))
-
-    def __call__(self, x: mx.array) -> mx.array:
-        b, t, c = x.shape
-        g = self.groups
-        xr = x.reshape(b, t, g, c // g)
-        mean = xr.mean(axis=(1, 3), keepdims=True)
-        var = xr.var(axis=(1, 3), keepdims=True)
-        xr = (xr - mean) / mx.sqrt(var + self.eps)
-        xr = xr.reshape(b, t, c)
-        return xr * self.weight + self.bias
-
-
 class HubertLayer:
     def __init__(self, arrays, i: int, dim: int, heads: int, inter: int, eps: float):
         g = arrays.get

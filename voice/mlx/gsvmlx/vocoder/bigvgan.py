@@ -56,11 +56,6 @@ def _sinc(x: mx.array) -> mx.array:
     return mx.where(mx.abs(x) < 1e-30, mx.array(1.0, x.dtype), mx.sin(safe) / safe)
 
 
-def _sinc_safe(x: mx.array) -> mx.array:
-    out = mx.sin(math.pi * x) / (math.pi * x)
-    return mx.where(mx.abs(x) < 1e-6, mx.array(1.0, x.dtype), out)
-
-
 class LowPassFilter1d(nn.Module):
     def __init__(self, cutoff=0.5, half_width=0.6, stride: int = 1, padding: bool = True,
                  padding_mode: str = "replicate", kernel_size: int = 12):

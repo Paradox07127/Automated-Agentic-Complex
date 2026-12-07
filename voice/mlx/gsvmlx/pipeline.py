@@ -10,22 +10,16 @@ Reference: TTS_infer_pack/TTS.py using_vocoder_synthesis / batched_infer.
 
 from __future__ import annotations
 
-import json
-import os
-
 import numpy as np
 
 import mlx.core as mx
 import mlx.nn as nn
 
 from .gpt.t2s import Text2SemanticDecoder
-from .io import eval_tree, load_mlx_safetensors, release
-from .model_cache import resident_model
-from .sovits.models_v1v2 import SynthesizerTrn
+from .io import eval_tree
 from .sovits.models_v3 import SynthesizerTrnV3
 from .sovits.dit import load_dit_params
 from .text.mel_frontend import mel_spectrogram, spectrogram
-from .vocoder.bigvgan import BigVGAN
 
 SPEC_MIN = -12.0
 SPEC_MAX = 2.0
@@ -48,96 +42,9 @@ def resample_linear(x: np.ndarray, sr_in: int, sr_out: int) -> np.ndarray:
     return np.interp(idx, np.arange(len(x)), x).astype(np.float32)
 
 
-def load_audio_16k(path: str) -> np.ndarray:
-    """Decode any audio file to float32 mono 16 kHz.
-
-    Uses soundfile (libsndfile) with numpy linear resampling. ffmpeg f32le
-    output on this machine produced out-of-range samples (max 1.52 on a
-    clean int16 file), so it is avoided.
-    """
-    import soundfile as sf
-    data, sr = sf.read(path, dtype="float32", always_2d=True)
-    mono = data.mean(axis=1)
-    if sr != 16000:
-        mono = resample_linear(mono, sr, 16000)
-    return mono
-
-
 # ---------------------------------------------------------------------------
 # Model loading
 # ---------------------------------------------------------------------------
-
-@resident_model("sovits")
-def _load_sovits_v1v2(path: str, version: str):
-    arrays = load_mlx_safetensors(os.path.join(path, "sovits.safetensors"))
-    meta = json.load(open(os.path.join(path, "sovits.json")))
-    hps = meta["model_hps"]
-    g = arrays.get
-    m = SynthesizerTrn(1025, 20, hps["inter_channels"], hps["hidden_channels"],
-                       hps["filter_channels"], hps["n_heads"], hps["n_layers"],
-                       hps["kernel_size"], hps["p_dropout"], hps["resblock"],
-                       hps["resblock_kernel_sizes"], hps["resblock_dilation_sizes"],
-                       hps["upsample_rates"], hps["upsample_initial_channel"],
-                       hps["upsample_kernel_sizes"], gin_channels=hps["gin_channels"],
-                       semantic_frame_rate=hps["semantic_frame_rate"], version=version)
-    _load_text_encoder_shared(m.enc_p, g, arrays)
-    _load_ref_enc(m.ref_enc, g)
-    m.ssl_proj.weight, m.ssl_proj.bias = g("ssl_proj.weight"), g("ssl_proj.bias")
-    m.quantizer.embed = g("quantizer.codebook")
-    # flow (v2 checkpoints have no top-level flow.pre/post)
-    fl = m.flow
-    if "flow.pre.weight" in arrays:
-        fl.pre.weight, fl.pre.bias = g("flow.pre.weight"), g("flow.pre.bias")
-        fl.post.weight, fl.post.bias = g("flow.post.weight"), g("flow.post.bias")
-    wn_layers = [f for f in m.flow.flows if hasattr(f, "enc")]
-    has_cond = "flow.0.enc.cond" in arrays
-    for fi, rc_layer in enumerate(wn_layers):
-        rc_layer.pre.weight, rc_layer.pre.bias = g(f"flow.{fi}.pre.weight"), g(f"flow.{fi}.pre.bias")
-        rc_layer.post.weight, rc_layer.post.bias = g(f"flow.{fi}.post.weight"), g(f"flow.{fi}.post.bias")
-        enc = rc_layer.enc
-        if has_cond:
-            enc.cond_layer.weight = g(f"flow.{fi}.enc.cond")
-            enc.cond_layer.bias = g(f"flow.{fi}.enc.cond.b")
-        wn = enc
-        for wi in range(len(wn.in_layers)):
-            wn.in_layers[wi].weight = g(f"flow.{fi}.enc.in.{wi}")
-            wn.in_layers[wi].bias = g(f"flow.{fi}.enc.in.{wi}.b")
-            wn.res_skip_layers[wi].weight = g(f"flow.{fi}.enc.skip.{wi}")
-            wn.res_skip_layers[wi].bias = g(f"flow.{fi}.enc.skip.{wi}.b")
-    # dec
-    dec = m.dec
-    dec.conv_pre.weight, dec.conv_pre.bias = g("dec.conv_pre.weight"), g("dec.conv_pre.bias")
-    for i in range(len(dec.ups)):
-        dec.ups[i].weight = g(f"dec.ups.{i}.weight"); dec.ups[i].bias = g(f"dec.ups.{i}.bias")
-    for i, rb in enumerate(dec.resblocks):
-        for cn, blocks in (("convs1", rb.convs1), ("convs2", rb.convs2)):
-            for j, cv in enumerate(blocks):
-                cv.weight = g(f"dec.resblocks.{i}.{cn}.{j}.weight")
-                cv.bias = g(f"dec.resblocks.{i}.{cn}.{j}.bias")
-    dec.cond.weight, dec.cond.bias = g("dec.cond.weight"), g("dec.cond.bias")
-    dec.conv_post.weight, dec.conv_post.bias = g("dec.conv_post.weight"), g("dec.conv_post.bias")
-    if version in ("v2Pro", "v2ProPlus"):
-        m.sv_emb.weight, m.sv_emb.bias = g("sv_emb.weight"), g("sv_emb.bias")
-        m.ge_to512.weight, m.ge_to512.bias = g("ge_to512.weight"), g("ge_to512.bias")
-        m.prelu_weight = g("prelu.weight").reshape(1, -1, 1)
-    # m.param holds array copies; the mmap-backed mapping can be dropped now.
-    m.param = None
-    eval_tree(m)
-    release(arrays)
-    return m, meta
-
-
-@resident_model("gpt")
-def load_gpt(path: str) -> Text2SemanticDecoder:
-    arrays = load_mlx_safetensors(os.path.join(path, "gpt.safetensors"))
-    meta = json.load(open(os.path.join(path, "gpt.json")))
-    gpt = Text2SemanticDecoder(meta["config"])
-    gpt.load(dict(arrays))
-    eval_tree(gpt)
-    release(arrays)
-    _prewarm_ar_batch(gpt)
-    return gpt
-
 
 def _prewarm_ar_batch(gpt: Text2SemanticDecoder) -> None:
     """Shape-prewarm for batched AR (cold-start mitigation).
@@ -298,130 +205,9 @@ def build_vocoder_v4(arrays, h):
     return voc
 
 
-@resident_model("sv")
-def load_sv_encoder(path: str):
-    """Converted ERes2NetV2 speaker encoder (sv.safetensors + sv.json)."""
-    from .sovits.sv_encoder import AFF, BN2d, BasicAFFBlock, BasicResBlock, Conv2d, ERes2NetV2
-    arrays = load_mlx_safetensors(os.path.join(path, "sv.safetensors"))
-    h = json.load(open(os.path.join(path, "sv.json")))
-    g = arrays.get
-    m = ERes2NetV2(base_width=h["base_width"], scale=h["scale"], expansion=h["expansion"],
-                   num_blocks=tuple(h["num_blocks"]), m_channels=h["m_channels"])
-
-    def load_bn(bn: BN2d, prefix: str):
-        bn.weight, bn.bias = g(prefix + ".weight"), g(prefix + ".bias")
-        bn.running_mean, bn.running_var = g(prefix + ".running_mean"), g(prefix + ".running_var")
-
-    def load_conv(c: Conv2d, prefix: str):
-        c.weight = g(prefix + ".weight")
-        c.bias = g(prefix + ".bias")
-
-    def load_block(blk, prefix: str, aff: bool):
-        load_conv(blk.conv1, prefix + ".conv1"); load_bn(blk.bn1, prefix + ".bn1")
-        for i, (cv, bn) in enumerate(zip(blk.convs, blk.bns)):
-            load_conv(cv, f"{prefix}.convs.{i}"); load_bn(bn, f"{prefix}.bns.{i}")
-        if aff:
-            for j, fu in enumerate(blk.fuses):
-                load_conv(fu.c0, f"{prefix}.fuse_models.{j}.local_att.0")
-                load_bn(fu.bn0, f"{prefix}.fuse_models.{j}.local_att.1")
-                load_conv(fu.c1, f"{prefix}.fuse_models.{j}.local_att.3")
-                load_bn(fu.bn1, f"{prefix}.fuse_models.{j}.local_att.4")
-        load_conv(blk.conv3, prefix + ".conv3"); load_bn(blk.bn3, prefix + ".bn3")
-        if blk.sc_conv is not None:
-            load_conv(blk.sc_conv, prefix + ".shortcut.0")
-            load_bn(blk.sc_bn, prefix + ".shortcut.1")
-
-    load_conv(m.conv1, "conv1"); load_bn(m.bn1, "bn1")
-    n_l1 = len(m.layer1)
-    for i, blk in enumerate(m.layer1):
-        load_block(blk, f"layer1.{i}", aff=False)
-    for i, blk in enumerate(m.layer2):
-        load_block(blk, f"layer2.{i}", aff=False)
-    for i, blk in enumerate(m.layer3):
-        load_block(blk, f"layer3.{i}", aff=True)
-    for i, blk in enumerate(m.layer4):
-        load_block(blk, f"layer4.{i}", aff=True)
-    load_conv(m.layer3_ds, "layer3_ds")
-    fu = m.fuse34
-    load_conv(fu.c0, "fuse34.local_att.0"); load_bn(fu.bn0, "fuse34.local_att.1")
-    load_conv(fu.c1, "fuse34.local_att.3"); load_bn(fu.bn1, "fuse34.local_att.4")
-    # verify all arrays consumed
-    missing = [k for k in arrays if ("running" in k or k.endswith(".weight") or k.endswith(".bias"))
-               and not k.endswith("num_batches_tracked")
-               and all(a.get(k) is None for a in [arrays])]
-    eval_tree(m)
-    release(arrays)
-    return m, h
-
-
-@resident_model("vocoder")
-def load_bigvgan(path: str):
-    """Converted BigVGAN v2 (bigvgan.safetensors + bigvgan.json)."""
-    arrays = load_mlx_safetensors(os.path.join(path, "bigvgan.safetensors"))
-    h = json.load(open(os.path.join(path, "bigvgan.json")))
-    g = arrays.get
-    voc = BigVGAN(h)
-    voc.conv_pre.weight, voc.conv_pre.bias = g("conv_pre.weight"), g("conv_pre.bias")
-    for i in range(len(voc.ups)):
-        voc.ups[i].weight = g(f"ups.{i}.weight")
-        voc.ups[i].bias = g(f"ups.{i}.bias")
-    n_rb = len(voc.resblocks)
-    for b in range(n_rb):
-        rb = voc.resblocks[b]
-        for j in range(len(rb.convs1)):
-            rb.convs1[j].weight = g(f"resblocks.{b}.convs1.{j}.weight")
-            rb.convs1[j].bias = g(f"resblocks.{b}.convs1.{j}.bias")
-            rb.convs2[j].weight = g(f"resblocks.{b}.convs2.{j}.weight")
-            rb.convs2[j].bias = g(f"resblocks.{b}.convs2.{j}.bias")
-        for a, act in enumerate(rb.activations):
-            core = act.act
-            core.alpha = g(f"resblocks.{b}.act.{a}.alpha")
-            if hasattr(core, "beta"):
-                core.beta = g(f"resblocks.{b}.act.{a}.beta")
-    post = voc.activation_post.act
-    post.alpha = g("post.alpha")
-    if hasattr(post, "beta"):
-        post.beta = g("post.beta")
-    voc.conv_post.weight = g("conv_post.weight")
-    if voc.use_bias_at_final:
-        voc.conv_post.bias = g("conv_post.bias")
-    eval_tree(voc)
-    release(arrays)
-    return voc
-
-
 # ---------------------------------------------------------------------------
 # v3/v4 chunked CFM decode (TTS.py using_vocoder_synthesis)
 # ---------------------------------------------------------------------------
-
-def decode_encp_v3(model: SynthesizerTrnV3, codes: mx.array, text: mx.array,
-                   refer: mx.array, ge: mx.array | None = None,
-                   speed: float = 1.0):
-    """SynthesizerTrnV3.decode_encp — codes (B,1,T), text (B,Tph), refer (B,Cspec,T)."""
-    if ge is None:
-        refer_mask = mx.ones((refer.shape[0], 1, refer.shape[2]), dtype=refer.dtype)
-        ge = model.ref_enc(refer[:, :704] * refer_mask, refer_mask)
-    return model.decode_encp(codes, text, refer=refer, ge=ge, speed=speed)
-
-
-def cfm_chunked_decode_v3(model: SynthesizerTrnV3, fea_ref: mx.array, fea_todo: mx.array,
-                          mel2: mx.array, sample_steps: int = 32,
-                          inference_cfg_rate: float = 0.0,
-                          key: mx.array | None = None) -> mx.array:
-    """TTS.py v3 chunked CFM loop (T_ref=468, T_chunk=934, 100-mel). Returns the
-    predicted mel (B, 100, T_target); denorm NOT applied."""
-    return _cfm_chunked_decode(model, fea_ref, fea_todo, mel2, sample_steps,
-                               inference_cfg_rate, key, T_ref=468, T_chunk=934)
-
-
-def cfm_chunked_decode_v4(model: SynthesizerTrnV3, fea_ref: mx.array, fea_todo: mx.array,
-                          mel2: mx.array, sample_steps: int = 32,
-                          inference_cfg_rate: float = 0.0,
-                          key: mx.array | None = None) -> mx.array:
-    """TTS.py v4 chunked CFM loop (vocoder_configs: T_ref=500, T_chunk=1000)."""
-    return _cfm_chunked_decode(model, fea_ref, fea_todo, mel2, sample_steps,
-                               inference_cfg_rate, key, T_ref=500, T_chunk=1000)
-
 
 def _cfm_chunked_decode(model: SynthesizerTrnV3, fea_ref: mx.array, fea_todo: mx.array,
                         mel2: mx.array, sample_steps: int,

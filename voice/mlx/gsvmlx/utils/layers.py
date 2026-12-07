@@ -86,24 +86,8 @@ def generate_path(duration: mx.array, mask: mx.array) -> mx.array:
 _MK_FLAG = {"on": False}
 
 
-def set_metal_kernels(on: bool) -> None:
-    _MK_FLAG["on"] = bool(on) and _mk_importable()
-
-
 def _mk_enabled() -> bool:
     return _MK_FLAG["on"]
-
-
-def _mk_importable() -> bool:
-    try:
-        from ..gsovits_mlx.train import metal_kernels as _mk  # noqa: F401
-    except Exception:
-        try:
-            from gsovits_mlx.train import metal_kernels as _mk  # noqa: F401
-            return _mk.available()
-        except Exception:
-            return False
-    return _mk.available()
 
 
 # ---------------------------------------------------------------------------

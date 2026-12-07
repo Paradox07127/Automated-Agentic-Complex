@@ -1,6 +1,6 @@
 {
  "schema": "endfield-gate-suites/v1",
- "no_suite": ["docs/", ".claude/", "README.md", "README.en.md", "AGENTS.md", "LICENSE", "TODO.md"],
+ "no_suite": ["docs/", ".claude/", "README.md", "README.en.md", "AGENTS.md", "LICENSE"],
  "full_on": ["tools/qa/gate.py", "tools/release/gate_receipt.py", "tools/release/source_fingerprint.py", "tools/platform/", ".gitignore"],
  "suites": {
   "c3-validate": {"paths": ["protocol/errors/", "protocol/C3-host-ipc/"], "run": ["python3", "-I", "validate.py"], "cwd": "protocol/C3-host-ipc", "parse": "tail1"},

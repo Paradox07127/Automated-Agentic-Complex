@@ -26,9 +26,6 @@ MOVES = ("attend", "quiet", "hard", "routine", "idle")  # levels at which her bo
 SHOTS = ("quiet", "routine", "idle")  # levels at which a one-shot may show over her activity
 FACING = ("speech", "attend", "hard", "routine")  # levels at which a face toward the user that is due goes out
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
-# admit's refusals whose intent waits for a condition to clear (Director._lasts); any other waits while the same intent
-# is offered
-LASTS = ("user_play", "local", "speech", "posture", "switch_off", "typing", "stage")
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 RENEWED = ("accompany", "sit", "listen", "attend_session")
 # reasons that hold a target back while its window stays as it was and the user does not move her (_place)
