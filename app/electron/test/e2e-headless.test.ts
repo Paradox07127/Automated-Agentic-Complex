@@ -36,7 +36,7 @@ import { helperExecutable } from '../src/main/platform/index.ts';
 import { HostLink, hostPipePath, hostSocketPath } from '../src/main/renderer/link.ts';
 import { RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { e2ePort } from './port.ts';
-import { sleep, until } from './wait.ts';
+import { until } from './wait.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const FIXTURES = join(REPO, 'app/Tests/Fixtures/HeadlessE2E');
@@ -98,6 +98,8 @@ class Stack {
     : execFileSync('bash', [join(REPO, 'tools/platform/agentd-python.sh')], { encoding: 'utf8' }).trim();
   readonly mockHost = join(this.dir, 'mock_host');
   readonly states: string[] = [];
+  /** Times the supervisor found the agentd port held by another process and scheduled its next check. */
+  portChecks = 0;
   config!: Config;
   supervisor!: AgentdSupervisor;
   renderer!: ChildState;
@@ -136,9 +138,15 @@ class Stack {
       ...options.config,
     }));
     this.config = loadConfig(this.configPath);
+    const stack = this;
     this.supervisor = new AgentdSupervisor({
       config: this.config, launcherScript: join(FIXTURES, 'agentd_e2e_launcher.py'),
       character: launchCharacter(this.config, undefined), privacyConfigPath: this.configPath,
+      // Read once per held-port check.
+      get portRecheck() {
+        stack.portChecks += 1;
+        return 0.5;
+      },
       onStatus: (s) => {
         this.states.push(stateText(s));
         this.onAgentd?.(s);
@@ -316,14 +324,13 @@ e2e('a port held by another process is checked again and agentd starts once it i
   try {
     stack.start();
     assert.ok(await until(5, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
-    await sleep(3000);
+    assert.ok(await until(5, () => stack.portChecks >= 3), `held-port checks ${stack.portChecks}`);
     assert.equal(stack.agentdLaunches, 0);
     assert.deepEqual(stack.stateTexts(), ['stopped', 'portInUse']);
   } finally {
     await new Promise((r) => holder.close(r));
   }
-  // The supervisor checks the port again every 30 s.
-  assert.ok(await stack.waitRunning(30 + START_TIMEOUT), `agentd not running after the port's release: ${stack.states}`);
+  assert.ok(await stack.waitRunning(), `agentd not running after the port's release: ${stack.states}`);
   assert.equal(stack.agentdLaunches, 1);
 });
 

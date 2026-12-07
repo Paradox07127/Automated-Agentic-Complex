@@ -54,9 +54,21 @@ test('a migration opens the window at its first progress line, updates it, and c
     'progress 0 2\r\nprogress 1 2\r\nprogress 2 2\r\n{"revision": "r2", "ids": ["fixture"]}\r\n');
 });
 
-test('a launch still preparing after the delay opens the window without progress and closes it when done', async (t) => {
-  const app = packagedApp(temp(t)), tools = slowTools({ version: '1' }, 'character_tool.py', sleep(1500)), { events, view } = recorder();
-  await preparePackaged(app.options, tools.ports, view);
+test('a launch still preparing after the delay opens the window without progress and closes it when done', { timeout: 10_000 }, async (t) => {
+  const app = packagedApp(temp(t)), tools = fakeTools(), { events, view } = recorder();
+  // character_tool.py runs until the window is open.
+  const opened = new Promise<void>((resolve) => {
+    const open = view.open;
+    view.open = () => { open(); resolve(); };
+  });
+  const ports: PackagedPorts = {
+    async run(file, args, log) {
+      const r = await tools.ports.run(file, args, log);
+      if (args.some((a) => a.endsWith('character_tool.py'))) await opened;
+      return r;
+    },
+  };
+  await preparePackaged(app.options, ports, view, 1);
   assert.deepEqual(events, ['open', 'close']);
 });
 

@@ -79,6 +79,8 @@ export interface SupervisorOptions {
   /** The host manifest's `requires.C6`: a ready agentd reporting another `c6_contract` is stopped and failed. Absent without a
    *  host manifest. */
   c6Contract?: string;
+  /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
+  portRecheck?: number;
   onStatus?: (state: ChildState) => void;
   /** /health's stage and degraded subsystems while starting, each time either changes;
    *  then, just after `running`, a null stage with the ready reply's degraded list. */
@@ -223,7 +225,7 @@ export class AgentdSupervisor {
       }
       if (gen !== this.generation) return;
       this.setState({ kind: 'portInUse' });
-      this.after(TIMING.portRecheck, () => {
+      this.after(this.options.portRecheck ?? TIMING.portRecheck, () => {
         if (gen === this.generation && this.current.kind === 'portInUse') void this.startAgentd();
       });
       return;

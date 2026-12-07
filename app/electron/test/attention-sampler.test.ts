@@ -10,7 +10,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionPorts, NO_ANSWER, startAttention } from '../src/main/attention/sampler.ts';
-import { settle, sleep } from './wait.ts';
+import { settle } from './wait.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -54,6 +54,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
+  const timers = new Set<() => void>();
   const requests: [string, Record<string, unknown>][] = [];
   const posts: Record<string, unknown>[] = [];
   const coarse: Record<string, unknown>[] = [];
@@ -88,6 +89,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     ownPids: () => [4000],
     now: () => clock,
     every: (ms, fn) => { interval = ms; fire = fn; return () => { fire = null; }; },
+    after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
     log: (line) => logs.push(line),
     onSample: (s) => samples.push(s),
     onSystemPaused: (p) => pauses.push(p),
@@ -99,6 +101,14 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     get running() { return fire !== null; },
     now: () => clock,
     async second() { clock += 1000; fire?.(); await settle(20); },
+    /** The window-event debounce runs out. */
+    async debounce() {
+      await settle(20);
+      const due = [...timers];
+      timers.clear();
+      for (const fn of due) fn();
+      await settle(20);
+    },
     advance(ms: number) { clock += ms; },
     ops: () => requests.map(([op]) => op),
     async edge(edge: string) { sampler.event('presence.edge', { edge }); await settle(20); },
@@ -250,9 +260,7 @@ test('a lock seen by both the event and the beat\'s own read goes out once (Pres
   assert.deepEqual(t.posts.map((p) => p.edge), [undefined, 'lock']);
 });
 
-test('display sleep and wake are sent as sleep and wake with asleep set', async (c) => {
-  // The window-event debounce must not fire a beat while a loaded machine runs the settle turns.
-  c.mock.timers.enable({ apis: ['setTimeout'] });
+test('display sleep and wake are sent as sleep and wake with asleep set', async () => {
   const t = setup();
   t.sampler.agentd(true);
   await t.second();
@@ -431,7 +439,7 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
   assert.equal(t.sampler.user.paused, true);
   const tabs = t.ops().filter((op) => op === 'browser.front_tab').length;
   t.sampler.refresh();
-  await sleep(180);
+  await t.debounce();
   await t.second();
   assert.deepEqual(titles().slice(3), [false, false]);
   assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, tabs);
@@ -561,12 +569,12 @@ test('while agentd\'s answer says paused the attention watch is off; once it is 
   await t.second();
   assert.deepEqual(watches(), [702, null]);
   t.sampler.refresh();
-  await sleep(180);
+  await t.debounce();
   await t.second();
   assert.deepEqual(watches(), [702, null]);
   paused = false;
   await t.second();
-  await sleep(180);
+  await t.debounce();
   assert.deepEqual(watches(), [702, null, 702]);
   t.sampler.agentd(false);
 });
@@ -582,13 +590,13 @@ test('after agentd restarts nothing reads titles or installs an AX watch until i
   t.sampler.agentd(false);
   t.sampler.agentd(true);
   await t.axWatch.set('activity', { pid: 702, notifications: ['value'], readValue: true, onNotification: () => {} });
-  await sleep(180);
+  await t.debounce();
   await t.second();
   assert.ok(titles().length >= 3);
   assert.deepEqual([titles().filter((x) => x !== false), watches(), t.posts.length], [[], [], 0]);
   paused = false;
   await t.second();
-  await sleep(180);
+  await t.debounce();
   assert.equal(titles().at(-1), true);
   assert.deepEqual(watches(), [702]);
   t.sampler.agentd(false);
@@ -605,12 +613,12 @@ test('the pause stops the whole ax.watch: another subscriber\'s value-reading wa
   paused = true;
   await t.second();
   t.sampler.refresh();
-  await sleep(180);
+  await t.debounce();
   await t.second();
   assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined]]);
   paused = false;
   await t.second();
-  await sleep(180);
+  await t.debounce();
   assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined], [702, true]]);
   t.sampler.agentd(false);
 });
@@ -658,7 +666,7 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
   const queries = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.signals_only);
   t.sampler.agentd(true);
   try {
-    await sleep(180);
+    await t.debounce();
     assert.deepEqual(queries(), [false, false]);
     await t.second();
     await t.second();
@@ -666,7 +674,7 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
     assert.equal(t.samples.at(-1)?.front?.windowId, 640);
     t.sampler.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
-    await sleep(180);
+    await t.debounce();
     assert.deepEqual(queries(), [false, false, true, true, false]);
   } finally {
     t.sampler.agentd(false);
@@ -690,7 +698,7 @@ test('a window event between media samples judges screen capture by when the reu
     assert.equal(t.samples.at(-1)?.screenCaptured, null, 'the indicator still lingers from the mic');
     t.advance(2100);
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
-    await sleep(180);
+    await t.debounce();
     assert.equal(t.samples.at(-1)?.screenCaptured, null, 'the reused indicator is as old as its media sample');
     await t.second();
     assert.equal(t.samples.at(-1)?.screenCaptured, true);
@@ -711,14 +719,14 @@ test('window events reuse recent device data and never carry GPU activity across
   const probes = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_media);
   t.sampler.agentd(true);
   try {
-    await sleep(180);
+    await t.debounce();
     assert.deepEqual(probes(), [true, false]);
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
-    await sleep(180);
+    await t.debounce();
     assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
     front = { ...front, pid: 703, window: { ...(front.window as object), pid: 703 } };
     t.sampler.event('workspace.changed', { reason: 'front_app', front_pid: 703 });
-    await sleep(180);
+    await t.debounce();
     assert.equal(t.samples.at(-1)?.cameraActive, true);
     assert.equal(t.samples.at(-1)?.frontGpu, null);
     assert.deepEqual(probes(), [true, false, false, false]);
@@ -727,7 +735,7 @@ test('window events reuse recent device data and never carry GPU activity across
     assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
     t.advance(4001);
     t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 703 });
-    await sleep(180);
+    await t.debounce();
     assert.equal(t.samples.at(-1)?.cameraActive, null);
     assert.deepEqual(probes(), [true, false, false, false, true, false]);
   } finally {

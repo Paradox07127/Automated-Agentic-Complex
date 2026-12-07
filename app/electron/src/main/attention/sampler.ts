@@ -74,6 +74,8 @@ export interface AttentionPorts {
   now(): number;
   /** Runs `fn` every `ms` until the returned function is called. */
   every(ms: number, fn: () => void): () => void;
+  /** Runs `fn` once after `ms` unless the returned function is called first. */
+  after(ms: number, fn: () => void): () => void;
   log(line: string): void;
   /** After each beat's sample. */
   onSample?(sample: AttentionSample, freshWorkspace: boolean): void;
@@ -124,7 +126,7 @@ export class AttentionSampler {
   /** `ts`: the helper's time of the read, which beats that reuse the signals judge them by. */
   private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number; ts: number } | null = null;
   private mediaDue = false;
-  private workspaceTimer: ReturnType<typeof setTimeout> | null = null;
+  private workspaceTimer: (() => void) | null = null;
   private videoRect: Rect | null = null;
   private videoActive = false;
   private cachedScreens: Record<string, unknown>[] | null = null;
@@ -212,7 +214,7 @@ export class AttentionSampler {
     } else {
       this.beatGeneration += 1;
       this.beats.stop();
-      if (this.workspaceTimer !== null) clearTimeout(this.workspaceTimer);
+      this.workspaceTimer?.();
       this.workspaceTimer = null;
       this.workspaceDirty = true;
       this.workspaceSample = null;
@@ -266,10 +268,10 @@ export class AttentionSampler {
 
   private queueRefresh(): void {
     if (!this.beats.running || this.paused || this.workspaceTimer !== null) return;
-    this.workspaceTimer = setTimeout(() => {
+    this.workspaceTimer = this.ports.after(WINDOW_EVENT_DEBOUNCE_MS, () => {
       this.workspaceTimer = null;
       this.tick();
-    }, WINDOW_EVENT_DEBOUNCE_MS);
+    });
   }
 
   /** A beat for the edge now, or as soon as the beat in flight returns; dropped while not sending. The edge that pauses

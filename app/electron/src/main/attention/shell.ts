@@ -60,6 +60,10 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
       const timer = setInterval(fn, ms);
       return () => clearInterval(timer);
     },
+    after: (ms, fn) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
     log: o.log,
     onSystemPaused: o.onSystemPaused,
     ...(o.onSample && { onSample: o.onSample }),

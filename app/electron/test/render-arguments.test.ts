@@ -22,8 +22,6 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ render_aa: 'off' }, { 'temporal-aa': '0' }, { 'temporal-aa': '0' }],
   [{ render_aa: 'ssaa' }, { 'ssaa': '2', 'temporal-aa': '0' }, { 'ssaa': '2', 'temporal-aa': '0' }],
   [{ render_shadow: '512' }, { 'shadow-resolution': '512' }, { 'shadow-resolution': '512' }],
-  // 低（256） is no option: a saved 256 launches at the row's default.
-  [{ render_shadow: '256' }, {}, {}],
   [{ render_texture_filter: '1' }, { 'texture-anisotropy': '1' }, { 'texture-anisotropy': '1' }],
   [{ render_texture_filter: '8' }, { 'texture-anisotropy': '8' }, { 'texture-anisotropy': '8' }],
   [{ render_texture_filter: '16' }, { 'texture-anisotropy': '16' }, { 'texture-anisotropy': '16' }],

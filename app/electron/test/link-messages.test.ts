@@ -281,7 +281,6 @@ test('outbound: every valid example of the eleven messages goes out as written',
       assert.ok(valid.length >= 33, `${valid.length} examples`);
       for (const { file, m } of valid) {
         const before = a.got.length;
-        await sleep(50);
         const sent = sendExample(link, m, touch);
         if (typeof sent === 'boolean') assert.ok(sent, `${file} ${JSON.stringify(m)} ${log.at(-1)}`);
         else sent.catch(() => {});
