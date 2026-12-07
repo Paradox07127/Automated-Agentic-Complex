@@ -29,6 +29,7 @@ import {
   type WireTaskRow,
 } from '../domain';
 import { failureText } from '../domain/errorText';
+import i18next from '../i18n';
 import { usePlugins } from '../shell/plugins';
 
 /** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
@@ -103,13 +104,13 @@ async function pages<K extends string, T>(
 }
 
 /** Kinds of each reply; throws on a disconnect, or on any failure other than 404 (`what` names the read). */
-function check(all: Array<Got<unknown>>, conn: AgentdConnection, what: string): Array<LoadFail | null> {
+function check(all: Array<Got<unknown>>, conn: AgentdConnection, what: 'tasks' | 'pending'): Array<LoadFail | null> {
   const kinds = all.map((r) => classify(r, conn));
-  if (kinds.includes('disconnected')) throw new TasksLoadError('disconnected', '后台服务已断开');
+  if (kinds.includes('disconnected')) throw new TasksLoadError('disconnected', i18next.t('shell:agentdOffline'));
   const bad = all.find((_, i) => kinds[i] === 'other');
   if (bad) {
     const f = failureText({ status: bad.status, code: bad.error?.code, detail: bad.error?.detail });
-    throw new TasksLoadError('other', `读取${what}失败：${f.text}`, f.code, f.text);
+    throw new TasksLoadError('other', i18next.t(`shell:readFailed.${what}`, { reason: f.text }), f.code, f.text);
   }
   return kinds;
 }
@@ -146,7 +147,7 @@ export async function loadPending(on: PendingReads = { approvals: true, interact
   ]);
   const fails = [on.approvals && approvals, on.interactions && questions].filter((p) => p !== false).map(({ res }) => {
     try {
-      check([res], conn, '待处理');
+      check([res], conn, 'pending');
       return null;
     } catch (e) {
       return e as TasksLoadError;
@@ -242,7 +243,7 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
     on.agent ? get<{ goals: WireGoal[] }>('/agent/goals') : off({ goals: [] }),
     on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
   ]);
-  const kinds = check([role, versions, ledger, sessions, goals, runs], conn, '任务');
+  const kinds = check([role, versions, ledger, sessions, goals, runs], conn, 'tasks');
   const wire: ListWire = {
     rows: role.body?.tasks ?? [],
     versions: versions.body?.deliveries ?? [],
@@ -262,7 +263,7 @@ export async function loadRestOfList(first: TasksListPage, roleFail: boolean, de
     first.next.tasks ? pages('tasks', readRoles(roleFail, demo), true, first.next.tasks) : none,
     first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : none,
   ]);
-  check([role, versions], conn, '任务');
+  check([role, versions], conn, 'tasks');
   const w = first.wire;
   const wire = { ...w, rows: [...w.rows, ...(role.body?.tasks ?? [])], versions: [...w.versions, ...(versions.body?.deliveries ?? [])] };
   return buildList(wire, first.roleMissing, conn === 'offline', { tasks: null, deliveries: null });

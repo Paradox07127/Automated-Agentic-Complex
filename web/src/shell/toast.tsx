@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import i18next from '../i18n';
 import { Toast, type ToastProps } from '../ui';
 import styles from './Toast.module.css';
 
@@ -13,12 +14,11 @@ interface Item extends ToastOptions {
 }
 
 const MAX = 3;
-const UNDO = '撤销';
 let seq = 0;
 
 const useQueue = create<{ items: Item[] }>(() => ({ items: [] }));
 
-const isUndo = (x: ToastOptions) => x.action?.label === UNDO;
+const isUndo = (x: ToastOptions) => x.action?.label === i18next.t('common:actions.undo');
 
 /** A new 撤销 toast replaces the one still showing: only the latest change can be undone from here. */
 export const toast: PushToast = (message, opts = {}) => {

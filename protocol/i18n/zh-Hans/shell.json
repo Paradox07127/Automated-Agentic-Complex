@@ -1,0 +1,134 @@
+{
+  "listSep": "、",
+  "agentdOffline": "后台服务已断开",
+  "switches": {
+    "harnessBridge": "外部执行内核接入（Codex / Claude Code / ACP）",
+    "offReason": "已关闭：请在设置中开启「{{name}}」"
+  },
+  "desktop": {
+    "unsupported": "当前平台或版本暂不支持此功能",
+    "notAccepted": "后台服务未接收该请求",
+    "lookWhy": {
+      "secure_input": "当前处于安全输入状态",
+      "blacklisted": "前台窗口位于排除名单内",
+      "paused": "屏幕观察已暂停",
+      "vision_off": "屏幕截图附带功能未开启",
+      "no_focus": "未检测到有效前台窗口",
+      "daily_cap": "今日截图识读次数已达上限",
+      "hourly_cap": "本小时截图识读次数已达上限",
+      "min_interval": "触发过于频繁，请稍后再试"
+    },
+    "look": {
+      "done": "正在识读前台窗口",
+      "fail": "屏幕识读未完成：{{reason}}"
+    },
+    "quickInput": {
+      "done": "已打开快速输入",
+      "fail": "无法打开快速输入"
+    },
+    "stopSpeech": {
+      "done": "已停止语音输出",
+      "fail": "未能停止语音输出：{{reason}}",
+      "notConnected": "角色渲染进程未连接",
+      "notResponding": "角色渲染进程无响应"
+    }
+  },
+  "palette": {
+    "groups": {
+      "pages": "跳页",
+      "actions": "动作"
+    },
+    "mmdWords": "MMD 舞蹈 视频复刻",
+    "quickInput": {
+      "label": "快速输入",
+      "hint": "打开桌面快速输入框",
+      "words": "input quick 输入 桌面"
+    },
+    "look": {
+      "hint": "识读前台窗口",
+      "words": "look observe 屏幕 识读"
+    },
+    "quiet": {
+      "label": "免打扰 30 分钟",
+      "hint": "暂停非紧急提醒，到期自动恢复",
+      "words": "quiet dnd 安静 勿扰",
+      "done": "已进入免打扰 30 分钟，提醒暂停",
+      "fail": "免打扰失败：{{reason}}"
+    },
+    "recheck": {
+      "label": "重新检测内核",
+      "words": "kernel runtime recheck 运行时 执行内核",
+      "noEngine": "重新检测失败：未选中执行内核",
+      "notSignedIn": "已重新检测：{{name}} 未登录",
+      "notReady": "已重新检测：{{name}} 尚未就绪",
+      "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
+      "ready": "已重新检测：{{name}} 已就绪",
+      "fail": "重新检测失败：{{reason}}"
+    },
+    "stopTask": {
+      "label": "停止任务 │ {{title}}",
+      "hint": "需确认",
+      "words": "stop 取消",
+      "done": "已停止「{{title}}」",
+      "fail": "停止失败：{{reason}}"
+    },
+    "stopSpeech": {
+      "label": "停止语音输出",
+      "hint": "中止当前语音输出",
+      "words": "stop speech mute 停止语音 停止播报"
+    },
+    "delivery_other": "交付 │ {{count}} 个产物",
+    "placeholder": "搜索任务、记忆、交付，或输入动作…",
+    "inputLabel": "命令",
+    "loading": "正在加载",
+    "loadingIndex": "正在加载任务、记忆与交付记录…",
+    "empty": "未找到匹配结果",
+    "missing": "部分数据源暂未加载（{{sources}}），相应分类未纳入搜索",
+    "missingSource": {
+      "agentTasks": "后台任务",
+      "operatorTasks": "角色任务",
+      "other": "其他数据"
+    },
+    "foot": "↑ ↓ 选择 │ ⏎ 执行 │ esc 关闭"
+  },
+  "commandBar": {
+    "nav": "主导航",
+    "home": "回主页",
+    "scrollPrev": "向左滚动页签",
+    "scrollNext": "向右滚动页签"
+  },
+  "computerUse": {
+    "scope": {
+      "observation": "观察控件",
+      "text": "读取文字",
+      "image": "查看截图",
+      "control": "执行操作"
+    },
+    "title": "电脑操作进行中",
+    "granted": "已允许：{{scopes}}",
+    "stopFailed": "未能停止：应用无响应"
+  },
+  "errorPage": {
+    "window": "主窗口发生错误，已写入日志",
+    "page": "当前页面发生错误，已写入日志",
+    "copy": "复制错误",
+    "copied": "已复制"
+  },
+  "notFound": {
+    "title": "页面不存在",
+    "home": "返回主页"
+  },
+  "saveRefused": "桌面端没有接受这次修改",
+  "readFailed": {
+    "tasks": "读取任务失败：{{reason}}",
+    "pending": "读取待处理失败：{{reason}}"
+  },
+  "platform": {
+    "mac": {
+      "fileManager": "在 Finder 中"
+    },
+    "win": {
+      "fileManager": "在资源管理器中"
+    }
+  }
+}

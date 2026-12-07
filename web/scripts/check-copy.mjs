@@ -33,7 +33,17 @@ export const RULES = [
 const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部字段名', '· 分隔']);
 
 /** Source (relative to web/) whose on-screen text has moved to protocol/i18n. */
-export const MIGRATED = ['../app/electron/src/main/menus', '../app/electron/src/common/settings.ts'];
+export const MIGRATED = [
+  '../app/electron/src/main/menus',
+  '../app/electron/src/common/settings.ts',
+  'src/shell',
+  'src/data',
+  // src/bridge but its fake/, which is demo data.
+  ...['adopt.ts', 'agentd-routes.generated.ts', 'agentd.ts', 'appInfo.ts', 'avatar.ts', 'avatarDetails.ts', 'camera.ts', 'character.ts', 'clock.ts',
+    'components.ts', 'computerUse.ts', 'desktop.ts', 'index.ts', 'logs.ts', 'mmd.ts', 'modSettings.ts', 'motionChain.ts', 'motionGroups.ts',
+    'motionOverrides.ts', 'onboarding.ts', 'permissions.ts', 'photo.ts', 'platformText.ts', 'protocol.ts', 'resize.ts', 'runtimeSnapshot.ts',
+    'services.ts', 'settings.ts', 'stackCards.ts', 'traceEvents.ts'].map((f) => `src/bridge/${f}`),
+];
 
 /** Key-cap tokens the shell and the page exchange, not text. */
 const KEY_CAPS = /^右[⌥⌃]$/;

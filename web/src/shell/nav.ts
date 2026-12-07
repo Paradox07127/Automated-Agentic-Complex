@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import type { AnyRouter } from '@tanstack/react-router';
+import i18next from '../i18n';
 import type { BriefTab } from '../pages/overview/briefTabs';
+import type { PageRoute } from './types';
 
 /**
  * Where a jump lands: page, then the page's own selection / tab, then `focus`, the landing's `data-nav-target`
@@ -68,6 +70,25 @@ export type NavTarget =
 export type PageId = NavTarget['page'];
 
 export type Go = (target: NavTarget) => void;
+
+/** The `common:nav` name of each page. */
+const PAGE_NAME = {
+  home: 'home',
+  chat: 'chat',
+  overview: 'dailyReport',
+  tasks: 'tasks',
+  memory: 'memory',
+  character: 'operator',
+  diag: 'diagnostics',
+  settings: 'settings',
+  onboarding: 'firstTimeSetup',
+} as const;
+
+/** A page's name in the display language; a route without one in `common:nav` keeps its own title. */
+export function pageTitle(r: Pick<PageRoute, 'id' | 'title'>): string {
+  const name = PAGE_NAME[r.id as keyof typeof PAGE_NAME] as (typeof PAGE_NAME)[keyof typeof PAGE_NAME] | undefined;
+  return name ? i18next.t(`common:nav.${name}`) : r.title;
+}
 
 /** View flags a jump keeps, so a light-theme or still screenshot session stays in that mode. */
 const CARRY = ['theme', 'still'];

@@ -1,9 +1,11 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime } from '../data/runtime';
+import i18next from '../i18n';
 import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task } from '../domain';
 import { useHotkeyLabels } from '../domain/hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
@@ -21,9 +23,9 @@ import styles from './CmdPalette.module.css';
 async function quiet() {
   try {
     await put('/observation/quiet', quietBody(appNow() + 30 * 60_000));
-    toast('已进入免打扰 30 分钟，提醒暂停');
+    toast(i18next.t('shell:palette.quiet.done'));
   } catch (e) {
-    toast(`免打扰失败：${errText(e)}`, { severity: 'danger' });
+    toast(i18next.t('shell:palette.quiet.fail', { reason: errText(e) }), { severity: 'danger' });
   }
 }
 
@@ -32,12 +34,14 @@ async function recheck(qc: QueryClient) {
   try {
     const view = fromRuntimePublic(await refreshRuntime(qc));
     const rt = view.runtimes.find((x) => x.id === view.selected);
-    if (!rt) toast('重新检测失败：未选中执行内核', { severity: 'danger' });
-    else if (rt.authenticated === false) toast(`已重新检测：${rt.name} 未登录`, { severity: 'warning' });
-    else if (!view.ready) toast(`已重新检测：${rt.name} 尚未就绪${view.error ? ` │ ${(RUNTIME_ERROR[view.error] ?? RUNTIME_ERROR_UNKNOWN).label}` : ''}`, { severity: 'warning' });
-    else toast(`已重新检测：${rt.name} 已就绪`, { severity: 'success' });
+    if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
+    else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
+    else if (!view.ready) {
+      const why = view.error ? (RUNTIME_ERROR[view.error] ?? RUNTIME_ERROR_UNKNOWN).label : null;
+      toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
+    } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
-    toast(`重新检测失败：${errText(e)}`, { severity: 'danger' });
+    toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
   }
   navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
 }
@@ -55,22 +59,25 @@ export async function stopTask(task: Task) {
     } else if (task.target === 'character') await post(`/tasks/${seg(raw)}/cancel`, {});
     else if (task.run_id) await post(`/agent/runs/${seg(task.run_id)}/cancel`, runCancel(task));
     else return;
-    toast(`已停止「${task.title}」`);
+    toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
   } catch (e) {
-    toast(`停止失败：${errText(e)}`, { severity: 'danger' });
+    toast(i18next.t('shell:palette.stopTask.fail', { reason: errText(e) }), { severity: 'danger' });
   }
 }
 
-const MISSING_LABEL: Readonly<Record<string, string>> = {
-  '/agent/tasks': '后台任务',
-  '/tasks': '角色任务',
-  '/memory': '记忆',
-};
+/** The name of an index path that did not answer. */
+function missingLabel(path: string): string {
+  if (path === '/agent/tasks') return i18next.t('shell:palette.missingSource.agentTasks');
+  if (path === '/tasks') return i18next.t('shell:palette.missingSource.operatorTasks');
+  if (path === '/memory') return i18next.t('common:nav.memory');
+  return i18next.t('shell:palette.missingSource.other');
+}
 
 const optionId = (i: number) => `ef-cmd-opt-${i}`;
 
 /** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. */
 export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
+  const { t } = useTranslation(['shell', 'common']);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [stopping, setStopping] = useState<Task | null>(null);
@@ -137,13 +144,13 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={styles.panel} role="dialog" aria-label="命令面板">
+      <div className={styles.panel} role="dialog" aria-label={t('common:nav.quickSearch')}>
         <input
           className={styles.input}
           autoFocus
           value={query}
-          placeholder="搜索任务、记忆、交付，或输入动作…"
-          aria-label="命令"
+          placeholder={t('palette.placeholder')}
+          aria-label={t('palette.inputLabel')}
           role="combobox"
           aria-expanded="true"
           aria-controls="ef-cmd-list"
@@ -155,7 +162,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           onKeyDown={onKey}
         />
         <div className={styles.list} role="listbox" id="ef-cmd-list">
-          {hits.length === 0 && <p className={styles.empty}>{searching && data.isPending ? <><Spinner label="正在加载" /> 正在加载任务、记忆与交付记录…</> : '未找到匹配结果'}</p>}
+          {hits.length === 0 && <p className={styles.empty}>{searching && data.isPending ? <><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</> : t('palette.empty')}</p>}
           {hits.map((h, i) => (
             <Fragment key={h.key}>
               {h.group !== hits[i - 1]?.group && (
@@ -174,7 +181,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
                 onMouseEnter={() => setIndex(i)}
                 onClick={() => run(h)}
               >
-                {h.group === '跳页' && (
+                {h.key.startsWith('page-') && (
                   <span className={styles.icon} aria-hidden="true">
                     {h.icon && <Icon name={h.icon} size={16} />}
                   </span>
@@ -186,10 +193,10 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
             </Fragment>
           ))}
           {searching && data.data && data.data.missing.length > 0 && (
-            <p className={styles.empty}>部分数据源暂未加载（{[...new Set(data.data.missing.map((m) => MISSING_LABEL[m] ?? '其他数据'))].join('、')}），相应分类未纳入搜索</p>
+            <p className={styles.empty}>{t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })}</p>
           )}
         </div>
-        <div className={styles.foot}>↑ ↓ 选择 │ ⏎ 执行 │ esc 关闭</div>
+        <div className={styles.foot}>{t('palette.foot')}</div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 // The bridge's `settings` ops: the editable rows' schema, the saved values, and the checks a save or a destructive change needs.
+import i18next from '../i18n';
 import type { Unsubscribe } from './protocol';
 
 export type SettingId = string;
@@ -33,7 +34,7 @@ export interface SettingsSaveResult {
  *  message: logged, not shown. */
 export function saveRefused(error: string): string {
   console.warn('settings.save refused', error);
-  return '桌面端没有接受这次修改';
+  return i18next.t('shell:saveRefused');
 }
 
 /** `settings.onChange`: saved values changed, by any page, window or menu. */

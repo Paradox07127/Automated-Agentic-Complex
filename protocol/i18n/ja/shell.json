@@ -1,0 +1,134 @@
+{
+  "listSep": "、",
+  "agentdOffline": "バックグラウンドサービスとの接続が切れました",
+  "switches": {
+    "harnessBridge": "外部AIエンジン接続（Codex / Claude Code / ACP）",
+    "offReason": "OFF：設定で「{{name}}」をONにしてください"
+  },
+  "desktop": {
+    "unsupported": "このプラットフォームまたはバージョンでは使用できません",
+    "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした",
+    "lookWhy": {
+      "secure_input": "セキュア入力中です",
+      "blacklisted": "前面のウィンドウが除外リストに入っています",
+      "paused": "画面の観察は一時停止中です",
+      "vision_off": "スクリーンショットの添付がOFFです",
+      "no_focus": "有効な前面ウィンドウが見つかりません",
+      "daily_cap": "本日の画面読み取り回数が上限に達しました",
+      "hourly_cap": "この1時間の画面読み取り回数が上限に達しました",
+      "min_interval": "操作が多すぎます。しばらくしてからお試しください"
+    },
+    "look": {
+      "done": "前面のウィンドウを読み取り中",
+      "fail": "画面読み取りが完了しませんでした：{{reason}}"
+    },
+    "quickInput": {
+      "done": "クイック入力を開きました",
+      "fail": "クイック入力を開けません"
+    },
+    "stopSpeech": {
+      "done": "音声出力を停止しました",
+      "fail": "音声出力を停止できませんでした：{{reason}}",
+      "notConnected": "オペレーター描画プロセス未接続",
+      "notResponding": "オペレーター描画プロセス応答なし"
+    }
+  },
+  "palette": {
+    "groups": {
+      "pages": "ページ",
+      "actions": "アクション"
+    },
+    "mmdWords": "MMD ダンス 動画 モーションキャプチャ dance video",
+    "quickInput": {
+      "label": "クイック入力",
+      "hint": "デスクトップのクイック入力を開く",
+      "words": "input quick 入力 デスクトップ"
+    },
+    "look": {
+      "hint": "前面のウィンドウを読み取る",
+      "words": "look observe 画面 読み取り"
+    },
+    "quiet": {
+      "label": "サイレント 30分",
+      "hint": "緊急でないリマインダーを止め、終了後に自動で再開",
+      "words": "quiet dnd サイレント 静か",
+      "done": "30分間サイレントにしました。リマインダーは一時停止中です",
+      "fail": "サイレントにできませんでした：{{reason}}"
+    },
+    "recheck": {
+      "label": "AIエンジンを再検出",
+      "words": "kernel runtime recheck AIエンジン 再検出",
+      "noEngine": "再検出に失敗しました：AIエンジンが選択されていません",
+      "notSignedIn": "再検出しました：{{name}} は未ログインです",
+      "notReady": "再検出しました：{{name}} はまだ準備中です",
+      "notReadyWhy": "再検出しました：{{name}} はまだ準備中です │ {{why}}",
+      "ready": "再検出しました：{{name}} は準備完了です",
+      "fail": "再検出に失敗しました：{{reason}}"
+    },
+    "stopTask": {
+      "label": "タスクを停止 │ {{title}}",
+      "hint": "確認あり",
+      "words": "stop 停止 キャンセル",
+      "done": "「{{title}}」を停止しました",
+      "fail": "停止できませんでした：{{reason}}"
+    },
+    "stopSpeech": {
+      "label": "音声出力を停止",
+      "hint": "再生中の音声を止める",
+      "words": "stop speech mute 音声 停止"
+    },
+    "delivery_other": "納品 │ ファイル {{count}} 件",
+    "placeholder": "タスク・記憶・納品を検索、またはアクションを入力…",
+    "inputLabel": "コマンド",
+    "loading": "読み込み中",
+    "loadingIndex": "タスク・記憶・納品記録を読み込み中…",
+    "empty": "一致する結果はありません",
+    "missing": "一部のデータを読み込めていません（{{sources}}）。該当する分類は検索対象外です",
+    "missingSource": {
+      "agentTasks": "バックグラウンドタスク",
+      "operatorTasks": "オペレータータスク",
+      "other": "その他のデータ"
+    },
+    "foot": "↑ ↓ 選択 │ ⏎ 実行 │ esc 閉じる"
+  },
+  "commandBar": {
+    "nav": "メインナビゲーション",
+    "home": "ホームへ",
+    "scrollPrev": "タブを左へスクロール",
+    "scrollNext": "タブを右へスクロール"
+  },
+  "computerUse": {
+    "scope": {
+      "observation": "コントロールの観察",
+      "text": "テキストの読み取り",
+      "image": "スクリーンショットの確認",
+      "control": "操作の実行"
+    },
+    "title": "PC操作中",
+    "granted": "許可済み：{{scopes}}",
+    "stopFailed": "停止できませんでした：アプリが応答しません"
+  },
+  "errorPage": {
+    "window": "メインウィンドウでエラーが発生しました。ログに記録済みです",
+    "page": "このページでエラーが発生しました。ログに記録済みです",
+    "copy": "エラーをコピー",
+    "copied": "コピー済み"
+  },
+  "notFound": {
+    "title": "ページが見つかりません",
+    "home": "ホームへ戻る"
+  },
+  "saveRefused": "デスクトップアプリがこの変更を受け付けませんでした",
+  "readFailed": {
+    "tasks": "タスクを読み込めませんでした：{{reason}}",
+    "pending": "未対応の項目を読み込めませんでした：{{reason}}"
+  },
+  "platform": {
+    "mac": {
+      "fileManager": "Finder"
+    },
+    "win": {
+      "fileManager": "エクスプローラー"
+    }
+  }
+}

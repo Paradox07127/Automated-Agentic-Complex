@@ -6,7 +6,7 @@ import { CommandBar } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { HeaderSlotContext } from './headerSlot';
-import { navigate, useLandingFocus, type PageId } from './nav';
+import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import { GuideLayer } from '../guide/GuideLayer';
@@ -138,7 +138,7 @@ export function Layout() {
     <HeaderSlotContext.Provider value={slot}>
       <div className={styles.window} data-bare={route?.id === 'home' || undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
-        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route?.title ?? ''} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
+        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
         {route?.id !== 'home' && <div className={styles.tri} data-shell="tri" aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>

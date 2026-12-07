@@ -1,0 +1,135 @@
+{
+  "listSep": ", ",
+  "agentdOffline": "Background service disconnected",
+  "switches": {
+    "harnessBridge": "External AI Engines (Codex / Claude Code / ACP)",
+    "offReason": "Off: turn on “{{name}}” in Settings"
+  },
+  "desktop": {
+    "unsupported": "Not available on this platform or version",
+    "notAccepted": "The background service did not accept the request",
+    "lookWhy": {
+      "secure_input": "Secure input is on",
+      "blacklisted": "The front window is on the exclusion list",
+      "paused": "Screen watching is paused",
+      "vision_off": "Screenshot attachments are off",
+      "no_focus": "No usable front window found",
+      "daily_cap": "Today’s screen reading limit is reached",
+      "hourly_cap": "This hour’s screen reading limit is reached",
+      "min_interval": "Too frequent; try again later"
+    },
+    "look": {
+      "done": "Reading the front window",
+      "fail": "Read My Screen didn’t finish: {{reason}}"
+    },
+    "quickInput": {
+      "done": "Quick Input opened",
+      "fail": "Couldn’t open Quick Input"
+    },
+    "stopSpeech": {
+      "done": "Voice output stopped",
+      "fail": "Couldn’t stop voice output: {{reason}}",
+      "notConnected": "the Operator’s renderer is not connected",
+      "notResponding": "the Operator’s renderer is not responding"
+    }
+  },
+  "palette": {
+    "groups": {
+      "pages": "Pages",
+      "actions": "Actions"
+    },
+    "mmdWords": "MMD dance video motion capture",
+    "quickInput": {
+      "label": "Quick Input",
+      "hint": "Open the desktop input box",
+      "words": "input quick desktop type"
+    },
+    "look": {
+      "hint": "Read the front window",
+      "words": "look observe screen read"
+    },
+    "quiet": {
+      "label": "Do Not Disturb for 30 Min",
+      "hint": "Pause non-urgent reminders until it ends",
+      "words": "quiet dnd do not disturb silence mute",
+      "done": "Do Not Disturb on for 30 minutes; reminders paused",
+      "fail": "Couldn’t turn on Do Not Disturb: {{reason}}"
+    },
+    "recheck": {
+      "label": "Recheck AI Engine",
+      "words": "kernel runtime recheck ai engine",
+      "noEngine": "Recheck failed: no AI engine selected",
+      "notSignedIn": "Rechecked: {{name}} is not signed in",
+      "notReady": "Rechecked: {{name}} is not ready yet",
+      "notReadyWhy": "Rechecked: {{name}} is not ready yet │ {{why}}",
+      "ready": "Rechecked: {{name}} is ready",
+      "fail": "Recheck failed: {{reason}}"
+    },
+    "stopTask": {
+      "label": "Stop Task │ {{title}}",
+      "hint": "Asks first",
+      "words": "stop cancel",
+      "done": "Stopped “{{title}}”",
+      "fail": "Couldn’t stop: {{reason}}"
+    },
+    "stopSpeech": {
+      "label": "Stop Voice Output",
+      "hint": "Stop what is being spoken now",
+      "words": "stop speech mute voice silence"
+    },
+    "delivery_one": "Delivery │ {{count}} file",
+    "delivery_other": "Delivery │ {{count}} files",
+    "placeholder": "Search tasks, memory, deliveries, or type an action…",
+    "inputLabel": "Command",
+    "loading": "Loading",
+    "loadingIndex": "Loading tasks, memory and deliveries…",
+    "empty": "No matches",
+    "missing": "Some sources haven’t loaded ({{sources}}), so those categories aren’t searched",
+    "missingSource": {
+      "agentTasks": "background tasks",
+      "operatorTasks": "Operator tasks",
+      "other": "other data"
+    },
+    "foot": "↑ ↓ Select │ ⏎ Run │ esc Close"
+  },
+  "commandBar": {
+    "nav": "Main navigation",
+    "home": "Back to Home",
+    "scrollPrev": "Scroll tabs left",
+    "scrollNext": "Scroll tabs right"
+  },
+  "computerUse": {
+    "scope": {
+      "observation": "observe controls",
+      "text": "read text",
+      "image": "view screenshots",
+      "control": "take actions"
+    },
+    "title": "Computer Control in Progress",
+    "granted": "Allowed: {{scopes}}",
+    "stopFailed": "Couldn’t stop: the app is not responding"
+  },
+  "errorPage": {
+    "window": "The main window ran into an error; it was written to the log",
+    "page": "This page ran into an error; it was written to the log",
+    "copy": "Copy Error",
+    "copied": "Copied"
+  },
+  "notFound": {
+    "title": "Page Not Found",
+    "home": "Back to Home"
+  },
+  "saveRefused": "The desktop app didn’t accept this change",
+  "readFailed": {
+    "tasks": "Couldn’t load tasks: {{reason}}",
+    "pending": "Couldn’t load pending items: {{reason}}"
+  },
+  "platform": {
+    "mac": {
+      "fileManager": "in Finder"
+    },
+    "win": {
+      "fileManager": "in File Explorer"
+    }
+  }
+}

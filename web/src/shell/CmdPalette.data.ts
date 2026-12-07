@@ -3,11 +3,12 @@ import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { fromDelivery, fromFact, fromLedgerTask, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireFact, type WireLedgerTask, type WireTaskRow } from '../domain';
 import type { HotkeyLabels } from '../domain/hotkeys';
+import i18next from '../i18n';
 import { settingPath } from '../pages/settings/groups';
 import { stoppable as canStop } from '../pages/tasks/model';
 import type { DesktopOp } from './desktopOps';
 import { isDevMode } from './devMode';
-import type { NavTarget, PageId } from './nav';
+import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
 import { offReason, routeOff } from './switches';
 import type { IconName } from '../ui/Icon';
@@ -55,8 +56,6 @@ export function usePaletteIndex() {
   return useQuery({ queryKey: ['cmd-palette', usePlugins().personal_agent], queryFn: loadPaletteIndex, staleTime: 30_000 });
 }
 
-export type PaletteGroup = '跳页' | '搜索' | '动作';
-
 export type PaletteRun =
   | { kind: 'nav'; target: NavTarget }
   | { kind: 'stop'; task: Task }
@@ -68,7 +67,8 @@ export type PaletteRun =
 
 export interface PaletteItem {
   key: string;
-  group: PaletteGroup;
+  /** The group's heading: pages, search hits or actions. */
+  group: string;
   label: string;
   /** Pages: the page's icon before the label. */
   icon?: IconName;
@@ -94,7 +94,7 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
 const closed = (id: PluginId) => ({ hint: offReason(id), run: { kind: 'off' as const, reason: offReason(id) } });
 
 /** MMD is a pane of 角色, listed after it. */
-const MMD_PAGE: PaletteItem = { key: 'page-mmd', group: '跳页', label: 'MMD', icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } };
+const mmdPage = (group: string): PaletteItem => ({ key: 'page-mmd', group, label: 'MMD', icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } });
 
 /** Items in display order: pages, then search hits (only with a query), then actions; `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭. */
 export function paletteItems(
@@ -107,29 +107,33 @@ export function paletteItems(
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
+  const t = i18next.t;
+  const pageGroup = t('shell:palette.groups.pages');
+  const actionGroup = t('shell:palette.groups.actions');
+  const searchGroup = t('common:actions.search');
   const pages: PaletteItem[] = routes
     .filter((r) => r.nav !== false && (!r.devOnly || isDevMode()))
     .flatMap((r): PaletteItem[] => [
-      ...(has(`${r.title} ${r.en} ${r.id}`)
-        ? [{ key: `page-${r.id}`, group: '跳页' as const, label: r.title, ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? '已关闭' : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
+      ...(has(`${pageTitle(r)} ${r.en} ${r.id}`)
+        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? t('common:status.off') : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
-      ...(r.id === 'character' && has('MMD 舞蹈 视频复刻') ? [MMD_PAGE] : []),
+      ...(r.id === 'character' && has(t('shell:palette.mmdWords')) ? [mmdPage(pageGroup)] : []),
     ]);
   const actions: PaletteItem[] = [
-    { key: 'quick-input', group: '动作' as const, label: '快速输入', shortcut: keys.hk_quick, words: 'input quick 输入 桌面', ...desktop('quickInput', '打开桌面快速输入框', off) },
-    { key: 'look', group: '动作' as const, label: '屏幕识读', shortcut: keys.hk_look, words: 'look observe 屏幕 识读', ...(plugins.screen_reading ? desktop('look', '识读前台窗口', off) : closed('screen_reading')) },
-    { key: 'quiet', group: '动作' as const, label: '免打扰 30 分钟', hint: '暂停非紧急提醒，到期自动恢复', words: 'quiet dnd 安静 勿扰', run: { kind: 'quiet' as const } },
-    { key: 'recheck', group: '动作' as const, label: '重新检测内核', words: 'kernel runtime recheck 运行时 执行内核', ...(plugins.harness_bridge ? { hint: settingPath('kernel'), run: { kind: 'recheck' as const } } : closed('harness_bridge')) },
-    ...(index?.tasks ?? []).filter(stoppable).map((t) => ({
-      key: `stop-${t.id}`,
-      group: '动作' as const,
-      label: `停止任务 │ ${t.title}`,
-      hint: '需确认',
-      words: 'stop 取消',
-      run: { kind: 'stop' as const, task: t },
+    { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
+    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...(plugins.screen_reading ? desktop('look', t('shell:palette.look.hint'), off) : closed('screen_reading')) },
+    { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
+    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(plugins.harness_bridge ? { hint: settingPath('kernel'), run: { kind: 'recheck' as const } } : closed('harness_bridge')) },
+    ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
+      key: `stop-${task.id}`,
+      group: actionGroup,
+      label: t('shell:palette.stopTask.label', { title: task.title }),
+      hint: t('shell:palette.stopTask.hint'),
+      words: t('shell:palette.stopTask.words'),
+      run: { kind: 'stop' as const, task },
     })),
     // After the task stops, so 「停止」 still lands on a task first.
-    { key: 'stop-speech', group: '动作' as const, label: '停止语音输出', words: 'stop speech mute 停止语音 停止播报', ...desktop('stopSpeech', '中止当前语音输出', off) },
+    { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...desktop('stopSpeech', t('shell:palette.stopSpeech.hint'), off) },
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);
@@ -138,19 +142,19 @@ export function paletteItems(
   const tasks: PaletteItem[] = index.tasks
     .filter((t) => has(t.title))
     .slice(0, MAX_HITS)
-    .map((t) => ({ key: `task-${t.id}`, group: '搜索', label: t.title, hint: '任务', run: { kind: 'nav', target: { page: 'tasks', sel: t.id } } }));
+    .map((task) => ({ key: `task-${task.id}`, group: searchGroup, label: task.title, hint: t('common:nav.tasks'), run: { kind: 'nav', target: { page: 'tasks', sel: task.id } } }));
   const facts: PaletteItem[] = index.facts
     .filter((f) => has(f.text))
     .slice(0, MAX_HITS)
-    .map((f) => ({ key: `fact-${f.id}`, group: '搜索', label: f.text, hint: '记忆', run: { kind: 'nav', target: { page: 'memory', view: 'about', sel: f.id } } }));
+    .map((f) => ({ key: `fact-${f.id}`, group: searchGroup, label: f.text, hint: t('common:nav.memory'), run: { kind: 'nav', target: { page: 'memory', view: 'about', sel: f.id } } }));
   const deliveries: PaletteItem[] = index.deliveries
     .filter((d) => has(`${taskTitle(d.task_id)} ${d.artifacts.map((a) => a.name).join(' ')}`))
     .slice(0, MAX_HITS)
     .map((d) => ({
       key: `dlv-${d.id}`,
-      group: '搜索',
+      group: searchGroup,
       label: `${taskTitle(d.task_id)} v${d.version}`,
-      hint: `交付 │ ${d.artifacts.length} 个产物`,
+      hint: t('shell:palette.delivery', { count: d.artifacts.length }),
       run: { kind: 'nav', target: { page: 'tasks', sel: d.task_id } },
     }));
   return [...pages, ...tasks, ...facts, ...deliveries, ...actions];

@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { REPLAY_GUIDE } from '../guide/GuideLayer';
 import { pageTour } from '../guide/tours';
 import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { useDevMode } from './devMode';
-import { navigate, type PageId } from './nav';
+import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
 import { routeOff } from './switches';
 import type { PageRoute } from './types';
@@ -44,12 +45,13 @@ const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect
 
 /** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then the 设置 gear. */
 export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, actionRef }: CommandBarProps) {
+  const { t } = useTranslation(['shell', 'common']);
   const devMode = useDevMode();
   const plugins = usePlugins();
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false);
   const toItem = (r: PageRoute): MenuItem => ({
     kind: 'item',
-    label: r.title,
+    label: pageTitle(r),
     ...(r.icon ? { icon: r.icon } : {}),
     ...(r.hotkey ? { hint: keyText(r.hotkey) } : {}),
     ...(routeOff(r, plugins) ? { off: routeOff(r, plugins) } : {}),
@@ -184,11 +186,11 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
   }, [activeId]);
 
   return (
-    <nav ref={nav} className={styles.cmdbar} aria-label="主导航" data-theme="dark">
+    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme="dark">
       <div className={styles.lead}>
-        <button type="button" className={styles.back} onClick={home} aria-label="回主页" title="回主页">
+        <button type="button" className={styles.back} onClick={home} aria-label={t('commandBar.home')} title={t('commandBar.home')}>
           <Icon name="chevl" size={16} />
-          <span>主页</span>
+          <span>{t('common:nav.home')}</span>
           <Kbd>esc</Kbd>
         </button>
         <div className={styles.tools}>
@@ -199,11 +201,11 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         <span className={`${styles.key} ${styles.keyQ}`} aria-hidden="true">
           <Kbd>Q</Kbd>
         </span>
-        <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label="向左滚动页签" title="向左滚动页签" onClick={() => page(-1)}>
+        <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
           <Icon name="chevl" size={16} />
         </button>
         <div className={styles.plate} ref={tabsRef} data-slot="tabs" data-guide="page-tabs" />
-        <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label="向右滚动页签" title="向右滚动页签" onClick={() => page(1)}>
+        <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label={t('commandBar.scrollNext')} title={t('commandBar.scrollNext')} onClick={() => page(1)}>
           <Icon name="chev" size={16} />
         </button>
         <span className={`${styles.key} ${styles.keyE}`} aria-hidden="true">
@@ -220,7 +222,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         )}
         {activeId !== 'settings' && (
           <span className={styles.gear}>
-            <IconBtn icon="settings" label="设置" shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
+            <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
           </span>
         )}
       </div>

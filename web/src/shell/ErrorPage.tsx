@@ -1,6 +1,8 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../bridge';
+import i18next from '../i18n';
 import { Btn, ErrBar, Fold } from '../ui';
 import styles from './ErrorPage.module.css';
 
@@ -35,7 +37,7 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { fail
     if (!this.state.failed) return this.props.children;
     return (
       <section className={styles.root}>
-        <ErrBar message="主窗口发生错误，已写入日志" onRetry={() => this.setState({ failed: false })} />
+        <ErrBar message={i18next.t('shell:errorPage.window')} onRetry={() => this.setState({ failed: false })} />
       </section>
     );
   }
@@ -43,6 +45,7 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { fail
 
 /** A page's render error, inside the content area: one Chinese line, 重试 and 复制错误; the original text stays folded. */
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
+  const { t } = useTranslation(['shell', 'common']);
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const text = errorText(error);
@@ -57,18 +60,18 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
   return (
     <section className={styles.root}>
       <ErrBar
-        message="当前页面发生错误，已写入日志"
+        message={t('errorPage.page')}
         onRetry={() => {
           reset();
           void router.invalidate();
         }}
         extra={
           <Btn size="sm" variant="ghost" icon="copy" onClick={() => void copy()}>
-            {copied ? '已复制' : '复制错误'}
+            {copied ? t('errorPage.copied') : t('errorPage.copy')}
           </Btn>
         }
       />
-      <Fold label="详情">
+      <Fold label={t('common:actions.details')}>
         <pre className={styles.raw} data-selectable="">
           {text}
         </pre>

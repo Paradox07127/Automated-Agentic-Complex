@@ -1,13 +1,15 @@
+import { useTranslation } from 'react-i18next';
 import { Btn } from '../ui';
 import { navigate } from './nav';
 import styles from './Placeholder.module.css';
 
 export function NotFound() {
+  const { t } = useTranslation('shell');
   return (
     <section className={styles.root}>
-      <h1 className={styles.title}>页面不存在</h1>
+      <h1 className={styles.title}>{t('notFound.title')}</h1>
       <Btn variant="secondary" onClick={() => navigate({ page: 'home' })}>
-        返回主页
+        {t('notFound.home')}
       </Btn>
     </section>
   );

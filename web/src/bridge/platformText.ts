@@ -1,4 +1,5 @@
 // Key and file-manager wording on the shell's platform: the macOS text is the source, Windows gets its own words.
+import i18next from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
 
 export type ShellPlatform = AgenticComplexBridge['platform'];
@@ -30,5 +31,5 @@ export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform
 
 /** 「在 Finder 中显示」 and its toasts name 资源管理器 on Windows. */
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? text.replace('在 Finder 中', '在资源管理器中') : text;
+  return platform === 'windows' ? text.replace(i18next.t('shell:platform.mac.fileManager'), i18next.t('shell:platform.win.fileManager')) : text;
 }
