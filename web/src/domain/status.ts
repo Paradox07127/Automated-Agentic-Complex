@@ -1,3 +1,4 @@
+import i18next from '../i18n';
 import type { EffectiveState, RunState, SessionState, VisualShape, VisualStateKey, VisualTone } from './states';
 import type { Delivery, Task } from './work';
 
@@ -98,52 +99,53 @@ const SHAPE: Record<VisualTone, VisualShape> = {
   cancelled: 'hollow-square',
 };
 
-const MAP: Record<VisualStateKey, [VisualTone, string]> = {
-  queued: ['idle', '排队中'],
-  thinking: ['running', '思考中'],
-  running_tool: ['running', '工具执行中'],
-  verifying: ['running', '验证中'],
-  running: ['running', '进行中'],
-  in_progress: ['running', '进行中'],
-  current: ['running', '当前'],
-  awaiting_input: ['waiting', '待回答'],
-  waiting_user: ['waiting', '待回答'],
-  proposed: ['waiting', '待批准'],
-  approved: ['idle', '已批准'],
-  returned: ['running', '已返回'],
-  denied: ['failed', '已拒绝'],
-  expired: ['cancelled', '已过期'],
-  awaiting_approval: ['waiting', '待批准'],
-  needs_review: ['waiting', '待复核'],
-  waiting: ['waiting', '待处理'],
-  produced: ['waiting', '已产出'],
-  presented: ['waiting', '已送达'],
-  viewed: ['waiting', '已查看'],
-  warning: ['warning', '注意'],
-  blocked: ['warning', '已阻塞'],
-  paused: ['cancelled', '已暂停'],
-  succeeded: ['ok', '已完成'],
-  completed: ['ok', '已完成'],
-  accepted: ['ok', '已接受'],
-  ok: ['ok', '成功'],
-  done: ['ok', '已完成'],
-  failed: ['failed', '失败'],
-  error: ['failed', '出错'],
-  broken: ['failed', '断开'],
-  cancelled: ['cancelled', '已取消'],
-  interrupted: ['cancelled', '已中断'],
-  stopped: ['cancelled', '已停止'],
-  rejected: ['cancelled', '已驳回'],
-  idle: ['idle', '空闲'],
-  pending: ['idle', '未开始'],
-  todo: ['idle', '未到达'],
-  unreachable: ['idle', '不可达'],
-  skipped: ['idle', '跳过'],
-  unknown: ['warning', '状态未知'],
-};
+/** Each state's tone and the key of its label. */
+const MAP = {
+  queued: ['idle', 'domain:state.queued'],
+  thinking: ['running', 'common:status.thinking'],
+  running_tool: ['running', 'domain:state.runningTool'],
+  verifying: ['running', 'domain:state.verifying'],
+  running: ['running', 'common:status.inProgress'],
+  in_progress: ['running', 'common:status.inProgress'],
+  current: ['running', 'domain:state.current'],
+  awaiting_input: ['waiting', 'common:status.awaitingAnswer'],
+  waiting_user: ['waiting', 'common:status.awaitingAnswer'],
+  proposed: ['waiting', 'common:status.awaitingApproval'],
+  approved: ['idle', 'domain:state.approved'],
+  returned: ['running', 'domain:state.returned'],
+  denied: ['failed', 'domain:state.denied'],
+  expired: ['cancelled', 'domain:state.expired'],
+  awaiting_approval: ['waiting', 'common:status.awaitingApproval'],
+  needs_review: ['waiting', 'domain:state.needsReview'],
+  waiting: ['waiting', 'common:status.pending'],
+  produced: ['waiting', 'domain:state.produced'],
+  presented: ['waiting', 'domain:state.presented'],
+  viewed: ['waiting', 'domain:state.viewed'],
+  warning: ['warning', 'domain:state.warning'],
+  blocked: ['warning', 'domain:state.blocked'],
+  paused: ['cancelled', 'common:status.paused'],
+  succeeded: ['ok', 'common:status.completed'],
+  completed: ['ok', 'common:status.completed'],
+  accepted: ['ok', 'domain:state.accepted'],
+  ok: ['ok', 'domain:state.ok'],
+  done: ['ok', 'common:status.completed'],
+  failed: ['failed', 'common:status.failed'],
+  error: ['failed', 'common:status.error'],
+  broken: ['failed', 'domain:state.broken'],
+  cancelled: ['cancelled', 'common:status.canceled'],
+  interrupted: ['cancelled', 'domain:state.interrupted'],
+  stopped: ['cancelled', 'common:status.stopped'],
+  rejected: ['cancelled', 'domain:state.rejected'],
+  idle: ['idle', 'common:status.idle'],
+  pending: ['idle', 'domain:state.notStarted'],
+  todo: ['idle', 'domain:state.notReached'],
+  unreachable: ['idle', 'domain:state.unreachable'],
+  skipped: ['idle', 'domain:state.skipped'],
+  unknown: ['warning', 'domain:state.unknown'],
+} as const satisfies Record<VisualStateKey, readonly [VisualTone, string]>;
 
 /** Colour + shape + text for a state. Interrupted and cancelled share the hollow square. */
 export function stateVisual(state: VisualStateKey): StateVisual {
   const [tone, label] = MAP[state];
-  return { tone, shape: SHAPE[tone], label, token: TOKEN[tone] };
+  return { tone, shape: SHAPE[tone], label: i18next.t(label), token: TOKEN[tone] };
 }

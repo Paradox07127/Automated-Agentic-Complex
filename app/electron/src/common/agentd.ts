@@ -5,6 +5,7 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
+import { i18n } from './i18n.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 
 /** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
@@ -18,9 +19,11 @@ const FAILURES = new Map((errors as FailureTable).errors.map((e) => [e.code as s
 /** `code` is one of protocol/errors/errors.json's. */
 export const knownFailure = (code: string): boolean => FAILURES.has(code);
 
-/** protocol/errors/errors.json's `user_reason` of `code`, or of `generic` for a code the table lacks. */
+/** The reason of `code` in protocol/errors/errors.json (its words in the display language, protocol/i18n `errors`), or of
+ *  `generic` for a code the table lacks. */
 export function failureReason(code: string, generic = code): string {
-  return (FAILURES.get(code) ?? FAILURES.get(generic))?.user_reason ?? code;
+  const entry = FAILURES.get(code) ?? FAILURES.get(generic);
+  return entry ? i18n.t(`errors:${entry.code}.reason`) : code;
 }
 
 /** The failed state of `failure`, its `reason` failureReason's. */

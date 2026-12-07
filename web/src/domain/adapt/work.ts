@@ -1,5 +1,6 @@
 // agentd task, pending, session and goal rows → domain objects.
 // Pure functions: anything clock-dependent takes the clock as an argument.
+import i18next from '../../i18n';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from '../ids';
 import { toCanonical } from '../ids';
 import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '../states';
@@ -86,7 +87,7 @@ export function fromInteraction(w: WireInteraction, nowMs: number): Question {
     kind: 'question',
     task_id: jobId ? `job:${jobId}` : null,
     title: first?.question ?? '',
-    source: w.kind === 'approval' ? '角色 │ 请求批准' : '角色',
+    source: i18next.t(w.kind === 'approval' ? 'domain:pending.operatorApproval' : 'common:nav.operator'),
     since: secToMs(w.created_at),
     resolved: w.state !== 'pending',
     revision: w.revision,
@@ -247,7 +248,7 @@ export function fromCodingReview(t: Task & { task_id: string; delivery_id: Deliv
     task_id: t.id as CanonicalTaskId,
     delivery_id: t.delivery_id,
     title: t.title,
-    source: `${t.agent ?? '智能体工具'} │ ${t.title}`,
+    source: `${t.agent ?? i18next.t('domain:pending.agentTool')} │ ${t.title}`,
     since: t.updated_at,
     revision: 0,
     generation: 0,

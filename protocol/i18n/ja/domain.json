@@ -1,0 +1,360 @@
+{
+  "errorText": {
+    "unfinished": {
+      "any": "この操作は完了しませんでした",
+      "renderer": "オペレーター描画プログラムがこの操作を完了しませんでした",
+      "preview": "ライブプレビューがこの操作を完了しませんでした",
+      "agentd": "バックグラウンドサービスがこの操作を完了しませんでした",
+      "shell": "アプリがこの操作を完了しませんでした",
+      "helper": "システムヘルパーがこの操作を完了しませんでした",
+      "import": "インポート処理がこの操作を完了しませんでした",
+      "library": "オペレーターライブラリがこの操作を完了しませんでした"
+    },
+    "checkLogDetails": "ログで詳細を確認してください",
+    "line": {
+      "reasonNext": "{{reason}}。{{next}}",
+      "reasonCode": "{{reason}}（コード {{code}}）",
+      "reasonCodeNext": "{{reason}}（コード {{code}}）。{{next}}"
+    },
+    "conflict": "別の場所で更新されました",
+    "catalogSyncWarning": "オペレーターライブラリの変更は反映されましたが、ディスクへの同期はまだ確認されていません",
+    "code": {
+      "auth_expired": "ログインの有効期限が切れました。もう一度ログインしてください",
+      "quota_exhausted": "利用可能な枠を使い切りました。アカウントの利用枠を確認してください",
+      "rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください",
+      "network": "サービスに接続できませんでした。しばらくしてから再試行してください",
+      "timeout": "リクエストがタイムアウトしました。再試行してください",
+      "refusal": "モデルがこのリクエストを拒否しました。依頼内容を調整してください",
+      "tool_failed": "ツールの実行に失敗しました。操作を確認して再試行してください",
+      "usage_cap": "利用上限に達しました。しばらくしてから再試行するか、利用設定を調整してください",
+      "native_login_required": "現在のAIエンジンにログインしていません。ターミナルで codex login または claude auth login を実行し、完了後に「設定 › AIエンジン」で再チェックしてください",
+      "bundled_cli_missing": "内蔵AIエンジンのファイルが不完全です。アプリを再インストールしてください",
+      "bundled_runtime_missing": "アプリにはこのAIエンジンが内蔵されていません。「設定 › AIエンジン」で実行元を切り替えてください",
+      "runtime_protocol_unavailable": "AIエンジンの入口が利用できません。ツールを更新してから「設定 › AIエンジン」で再チェックしてください",
+      "api_error": "AIエンジンの呼び出しに失敗しました。「設定 › AIエンジン」で再チェックしてください",
+      "pi_connection_missing": "モデル接続がまだ設定されていません。「設定 › AIエンジン」で API Key を入力してください",
+      "product_login_required": "AIエンジンにアプリ内でまだログインしていません。「設定 › AIエンジン」でログインしてから再試行してください",
+      "acp_auth_required": "ACP エージェントにまだログインしていません。ログイン後に「設定 › AIエンジン」で再チェックしてください",
+      "missing_provider_api_key": "モデルサービスの API Key がまだ入力されていません。「設定 › AIエンジン」で入力してください",
+      "local_node_missing": "ローカルの Node.js が見つかりません。インストール後に「設定 › AIエンジン」で再チェックしてください",
+      "pi_provider_model_required": "モデルがまだ選択されていません。「設定 › AIエンジン」でプロバイダーとモデルを選択してください",
+      "character_context_unavailable": "オペレーターの資料がまだ準備できていません。しばらくしてから再試行してください",
+      "acp_agent_missing": "ACP エージェントがまだ選択されていません。「設定 › AIエンジン」で選択してください",
+      "local_runtime_missing": "使用できる Claude Code、Codex、ACP エージェントが見つかりません。インストールしてログインした後、「設定 › AIエンジン」で再チェックしてください",
+      "runtime_version_not_verified": "AIエンジンのバージョンが互換性チェックを通過しませんでした。更新後に「設定 › AIエンジン」で再チェックしてください",
+      "no_llm": "AIエンジンの準備ができていません",
+      "no_character": "オペレーターライブラリが空です。「オペレーター」ページでオペレーターをインポートしてください",
+      "output_truncated": "返答がモデルの出力上限を超えたため途中で切れました。分けて生成するか、出力上限の高いモデルに切り替えてください",
+      "version_conflict": "この記録は更新されています。更新してから再試行してください",
+      "job_not_resumable": "このタスクは現在の状態では続行できません。状態を更新してから再試行してください",
+      "goal_not_active": "関連する目標が一時停止中または終了しています。先に目標を再開してください",
+      "busy": "オペレーターが実行中です。先に現在のターンを停止してください",
+      "character_busy": "オペレーターが実行中です。先に現在のターンを停止してください",
+      "task_still_running": "オペレーターが実行中です。先に現在のターンを停止してください",
+      "archived": "先にこの会話をアーカイブから復元してください",
+      "conversation_not_active": "先に「この会話を続ける」を選んでからメッセージを送信してください",
+      "no_history": "会話履歴がOFFのため、履歴を読み込んだり管理したりできません",
+      "invalid_goal": "目標のタイトルまたは説明が空か長すぎます。修正してから再試行してください",
+      "invalid_job": "タスクのタイトルが空か長すぎます。修正してから再試行してください",
+      "background_queue_full": "バックグラウンドのタスクキューがいっぱいです。いくつかのタスクが終わるのを待ってから再試行してください",
+      "unknown_goal": "この記録はもう存在しません。更新して確認してください",
+      "unknown_job": "この記録はもう存在しません。更新して確認してください",
+      "unknown_task": "この記録はもう存在しません。更新して確認してください",
+      "unknown_run": "この実行記録はもう存在しません。更新して確認してください",
+      "unknown_character_task": "この記録はもう存在しません。更新して確認してください",
+      "invalid_verify_cmd": "チェックコマンドが安全チェックを通過しませんでした。読み取り専用または安全なコマンドを使ってください",
+      "invalid_state": "タスクの現在の状態ではこの操作はできません",
+      "no_tasks": "バックグラウンドサービスでタスク記録が有効になっていません",
+      "invalid_query": "クエリパラメーターが無効なため、バックグラウンドサービスに受け付けられませんでした",
+      "invalid_cursor": "リストのページ位置が無効になりました。更新してください",
+      "task_hypothesis_changed": "このタスクの推定が変更されました。更新してから再試行してください",
+      "unauthorized": "バックグラウンドサービスがアクセスを拒否しました",
+      "resetting": "バックグラウンドサービスをリセット中です。しばらくしてから再試行してください",
+      "shutting_down": "バックグラウンドサービスを終了中です",
+      "character_runtime_unavailable": "AIエンジンがまだ起動していません",
+      "delivery_store_unavailable": "タスクの納品記録は現在利用できません",
+      "interaction_expired": "このリクエストは期限切れです。もう一度やり直してください",
+      "approval_expired": "このリクエストは期限切れです。もう一度やり直してください",
+      "invalid_answers": "回答の形式が無効です。もう一度入力してください",
+      "offline": "バックグラウンドサービスとの接続が切れました",
+      "declined": "リクエストはアプリに承認されませんでした",
+      "unclassified_route": "リクエストはアプリに承認されませんでした",
+      "route_class": "リクエストはアプリに承認されませんでした",
+      "surface_not_allowed": "リクエストはアプリに承認されませんでした",
+      "invalid_method": "リクエストはアプリに承認されませんでした",
+      "invalid_path": "リクエストはアプリに承認されませんでした",
+      "invalid_body": "リクエストはアプリに承認されませんでした",
+      "handle_required": "リクエストはアプリに承認されませんでした",
+      "not_implemented": "現在のプラットフォームはこの操作にまだ対応していません",
+      "no_cwd": "作業フォルダーが指定されていないため、タスクを依頼できません",
+      "no_memory_dispatch": "シークレット会話モードではタスクを依頼できません。会話内容が外部AIエンジンの記録に残るためです",
+      "no_reminder_time": "リマインダーの時刻または内容を認識できませんでした",
+      "no_commitments": "リマインダーの作成にはまだ対応していません",
+      "invalid_text": "内容が空か長すぎます。修正してから再試行してください",
+      "no_pending_approval": "承認待ちのリクエストがないため、拒否する必要はありません",
+      "ambiguous_approval": "承認待ちのリクエストが複数あるため、どれを拒否するか判断できません",
+      "no_task": "実行中のタスクがないため、停止する必要はありません",
+      "ambiguous_task": "実行中のタスクが複数あります。「日報」または「タスク」ページで停止してください",
+      "op_not_allowed": "現在のプラットフォームはこの操作にまだ対応していません"
+    },
+    "byStatus": {
+      "notSent": "アプリはこのリクエストを完了できませんでした",
+      "notFound": "該当する記録が見つかりません",
+      "unavailable": "この機能は現在利用できません",
+      "invalid": "リクエストのパラメーターが無効か、受け付けられませんでした",
+      "server": "バックグラウンドサービスで処理エラーが発生しました"
+    },
+    "serverFault": {
+      "route": "バックグラウンドサービスの処理エラー：{{route}}",
+      "status": "バックグラウンドサービスの処理エラー（{{status}}）"
+    },
+    "verify": {
+      "reason": {
+        "no_verify_cmd": "チェックコマンドが設定されていません",
+        "timeout": "チェックコマンドがタイムアウトしました",
+        "not_started": "チェックコマンドを実行できませんでした。コマンドとフォルダーを確認してください",
+        "interrupted": "このターンは中断されました",
+        "restart": "バックグラウンドの再起動で中断されました",
+        "stop_task": "停止されました"
+      },
+      "unfinished": "チェックが完了しませんでした",
+      "passed": "チェック合格",
+      "failed": "チェック不合格"
+    },
+    "read": {
+      "failed": "読み込みに失敗しました",
+      "notSent": "リクエストを送信できませんでした",
+      "status": "バックグラウンドサービスがステータスコード {{status}} を返しました"
+    },
+    "call": {
+      "unfinished": "操作が完了しませんでした",
+      "refused": "バックグラウンドサービスがリクエストを拒否しました（{{status}}）"
+    }
+  },
+  "errorNotice": {
+    "titled": "{{title}}：{{reason}}",
+    "reimport": "再インポート",
+    "openLogs": "ログを開く",
+    "codeSummary": "コード {{code}}",
+    "code": "コード",
+    "none": "なし",
+    "raw": "原文",
+    "copyDiagnostics": "診断情報をコピー",
+    "copied": "コピーしました（会話内容は含みません）",
+    "copyFailed": "コピーに失敗しました",
+    "demoTitle": "例丙への切り替えが完了しませんでした"
+  },
+  "state": {
+    "queued": "順番待ち",
+    "runningTool": "ツール実行中",
+    "verifying": "検証中",
+    "current": "現在",
+    "approved": "承認済み",
+    "returned": "返却済み",
+    "denied": "拒否済み",
+    "expired": "期限切れ",
+    "needsReview": "レビュー待ち",
+    "produced": "生成済み",
+    "presented": "送達済み",
+    "viewed": "確認済み",
+    "warning": "注意",
+    "blocked": "ブロック中",
+    "accepted": "受け入れ済み",
+    "ok": "成功",
+    "broken": "切断",
+    "interrupted": "中断",
+    "rejected": "差し戻し済み",
+    "notStarted": "未開始",
+    "notReached": "未到達",
+    "unreachable": "到達不可",
+    "skipped": "スキップ",
+    "unknown": "状態不明"
+  },
+  "voice": {
+    "state": {
+      "unknown": "未チェック",
+      "probing": "チェック中",
+      "cold": "コールドスタート（最初の一言は遅め）"
+    },
+    "result": {
+      "connectionLost": "接続が切れました",
+      "ttsUnavailable": "サービス利用不可",
+      "timeout": "応答タイムアウト",
+      "badStream": "音声ストリームの破損",
+      "emptyStream": "音声が返されませんでした",
+      "http401": "トークンが無効",
+      "http503": "サービスが一時的に利用できないか、モデルの準備ができていません",
+      "startFailed": "音声モジュールの起動エラー",
+      "secretStoreUnavailable": "システムの認証情報ストアにアクセスできません",
+      "baseFailed": "ベースモデルのダウンロードに失敗",
+      "noModel": "現在のオペレーターには音声モデルがありません",
+      "noVoice": "現在のオペレーターには声質がありません",
+      "noApiVoice": "GPT-SoVITS インターフェースの声質がまだ指定されていません",
+      "noOpenaiVoice": "OpenAI 互換インターフェースの音色がまだ選ばれていません",
+      "pluginOff": "ボイスはOFFです",
+      "syncNoAddress": "リップシンクインターフェースのアドレスが未入力",
+      "gsvEngineMissing": "GPT-SoVITS エンジンが未インストール",
+      "gsvNoAddress": "GPT-SoVITS インターフェースのアドレスが未入力",
+      "openaiNoAddress": "OpenAI 互換インターフェースのアドレスが未入力",
+      "missingBase_other": "フォルダーにベースモデルファイルが {{count}} 個足りません",
+      "httpStatus": "サービスがエラー {{status}} を返しました",
+      "other": "その他の理由"
+    },
+    "source": {
+      "gsvBuiltIn": "GPT-SoVITS インターフェース │ アプリ内蔵",
+      "gsv": "GPT-SoVITS インターフェース",
+      "openai": "OpenAI 互換インターフェース",
+      "sync": "リップシンクインターフェース"
+    },
+    "baseAbsent": "ベースモデル未ダウンロード",
+    "baseDownloading": "ベースモデルをダウンロード中",
+    "unsupported": "非対応：{{why}}",
+    "startFailed": "起動失敗：{{why}}",
+    "unreachableBecause": "接続できません：{{why}}",
+    "retryIn_other": "{{text}} │ {{count}}秒後に再試行できます",
+    "speaks": "音声あり",
+    "speaksVia": "音声あり │ {{name}}",
+    "short": {
+      "cold": "起動待ち",
+      "baseAbsent": "ベースモデルなし",
+      "baseDownloading": "ダウンロード中",
+      "unsupported": "非対応",
+      "startFailed": "起動失敗"
+    },
+    "baseOffer": "約 {{size}}、{{sources}} から",
+    "listSeparator": "、"
+  },
+  "time": {
+    "duration": {
+      "seconds": "{{count}}秒",
+      "minutes": "{{count}}分",
+      "minutesSeconds": "{{minutes}}分{{seconds}}秒",
+      "hoursMinutes": "{{hours}}時間{{minutes}}分"
+    },
+    "ago": {
+      "justNow": "たった今",
+      "minutes": "{{count}}分前",
+      "hours_other": "{{count}}時間前",
+      "days_other": "{{count}}日前"
+    },
+    "remaining": {
+      "unlimited": "時間制限なし",
+      "over": "タイムアウト",
+      "seconds": "残り{{count}}秒",
+      "minutesSeconds": "残り{{minutes}}分{{seconds}}秒"
+    }
+  },
+  "schedules": {
+    "weekday": {
+      "mon": "月",
+      "tue": "火",
+      "wed": "水",
+      "thu": "木",
+      "fri": "金",
+      "sat": "土",
+      "sun": "日"
+    }
+  },
+  "activity": {
+    "editing_code": "コーディング",
+    "build_failed": "ビルド失敗",
+    "comparing_sources": "資料の照合",
+    "watching_video": "動画視聴",
+    "waiting_approval": "承認待ち",
+    "typing": "入力",
+    "reading": "閲覧",
+    "meeting": "会議",
+    "gaming": "ゲーム",
+    "switching": "アプリ切り替え",
+    "away": "離席",
+    "unreadable": "判別不可",
+    "unknown": "まだ不明",
+    "other": "その他の活動"
+  },
+  "reply": {
+    "signIn": "ログインへ",
+    "viewUsage": "利用状況を確認",
+    "noReply": "返答がありませんでした"
+  },
+  "conversation": {
+    "group": {
+      "pinned": "ピン留め",
+      "today": "今日",
+      "earlier": "それ以前"
+    }
+  },
+  "tool": "ツール",
+  "fact": {
+    "source": {
+      "asserted_by_user": "ユーザーの発言",
+      "confirmed_by_user": "ユーザーが確認",
+      "observed_context": "観察から",
+      "inferred_hypothesis": "推測"
+    }
+  },
+  "session": {
+    "subtask": "サブタスク",
+    "fallback": "セッション",
+    "excludedApp": "除外したアプリ"
+  },
+  "run": {
+    "error": {
+      "scope_revoked": "資料へのアクセス許可が取り消されました",
+      "timeout": "実行がタイムアウトしました",
+      "interrupted": "タスクが中断されました",
+      "character_busy": "オペレーターは別のタスクを実行中です"
+    },
+    "restoreAccess": "設定へ移動して許可を戻す",
+    "failed": "実行失敗"
+  },
+  "modelCall": {
+    "mouth": "会話の返答",
+    "character_agent": "オペレーターの実行",
+    "observe_summary": "観察の要約",
+    "decision": "モーションの決定",
+    "judge": "自発的な判断"
+  },
+  "held": {
+    "category": {
+      "comment": "コメント",
+      "back": "おかえりの挨拶",
+      "break": "休憩リマインダー",
+      "water": "水分補給リマインダー",
+      "stuck": "行き詰まり時の声かけ",
+      "thought": "思いつき",
+      "session": "セッションリマインダー",
+      "task": "タスクリマインダー",
+      "repeat": "繰り返しの用件"
+    },
+    "until": {
+      "typing_stops": "入力が止まる",
+      "stage_normal": "忙しくなくなる",
+      "user_speech_ends": "音声入力が終わる",
+      "speech_ends": "オペレーターが話し終わる",
+      "meeting_ends": "会議が終わる",
+      "fullscreen_ends": "全画面が終わる",
+      "focus_ends": "集中が終わる",
+      "quiet_hours_end": "サイレント時間が終わる",
+      "user_turn": "次にオペレーターに話しかけたとき",
+      "subject_changes": "新しい話題が出る",
+      "scene_changes": "現在の画面に割り込める",
+      "unmuted": "ミュート解除",
+      "proactive_on": "自発的な交流をONにする",
+      "companion_on": "コンパニオンモードをONにする"
+    }
+  },
+  "phase": {
+    "received": "入力受信",
+    "waiting_observation": "観察待ち",
+    "assembling": "コンテキスト構築",
+    "calling_model": "モデル呼び出し",
+    "streaming": "ストリーミング出力",
+    "synthesizing": "音声合成",
+    "playing": "音声再生",
+    "ended": "終了"
+  },
+  "pending": {
+    "operatorApproval": "オペレーター │ 承認リクエスト",
+    "agentTool": "エージェントツール"
+  }
+}

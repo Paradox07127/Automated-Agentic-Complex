@@ -1,5 +1,5 @@
 import { AgentdCallError, isConflict } from '../../bridge/agentd';
-import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
+import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 
 /** Short reasons for agentd's codes on this page; anything else says the request was refused. */
 const REASONS: Record<string, string> = {
@@ -43,6 +43,6 @@ export function reasonOf(e: unknown): string {
   const fault = serverFaultText(e);
   if (fault) return fault;
   if (e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null) return '执行内核未就绪';
-  if (e.code !== 'busy' && isConflict(e)) return CONFLICT_TEXT;
+  if (e.code !== 'busy' && isConflict(e)) return conflictText();
   return REASONS[e.code] ?? codeText(e.code) ?? '后台服务拒绝了该请求';
 }

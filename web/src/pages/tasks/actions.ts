@@ -19,7 +19,7 @@ import {
   type WireInteraction,
 } from '../../domain';
 import { DECIDE_FAIL, notStopped, type DecideFailCode, type TaskAction } from '../../features/task';
-import { CONFLICT_TEXT, codeText, failureText } from '../../domain/errorText';
+import { codeText, conflictText, failureText } from '../../domain/errorText';
 import { isPluginOff } from '../../shell/plugins';
 import type { PushToast } from '../../shell/toast';
 import { nextAfter, stopMark, type TasksLocal, type TasksView } from './model';
@@ -94,7 +94,7 @@ export function failMessage(e: unknown): string | null {
   if (!(e instanceof AgentdCallError)) return e instanceof Error && e.message ? `操作未完成：${e.message}` : '操作未完成';
   if (isPluginOff(e)) return null;
   if (e.code === 'offline') return '后台服务已断开';
-  if (isConflict(e)) return CONFLICT_TEXT;
+  if (isConflict(e)) return conflictText();
   return REASON[e.code] ?? failureText(e).text;
 }
 

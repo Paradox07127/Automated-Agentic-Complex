@@ -1,7 +1,10 @@
 // 界面语言 in the shell: what `ui_language` resolves to, the settings rows and menus in each language, and what a save of it does.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { i18n } from '../src/common/i18n.ts';
+import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
+import type { FailureTable } from '../../../protocol/errors/errors.generated.ts';
+import { failureReason } from '../src/common/agentd.ts';
+import { i18n, tKey } from '../src/common/i18n.ts';
 import { systemLanguage, UI_LANGUAGES, uiLanguage } from '../src/common/language.ts';
 import { MENU_STATE_DEFAULTS } from '../src/common/menus.ts';
 import { planSave, schema } from '../src/common/settings.ts';
@@ -59,6 +62,23 @@ test('the tray and app menus are worded in the language set when they are built'
   await i18n.changeLanguage('ja');
   assert.ok(['ホームを開く', 'オペレーター切り替え', 'サイレント', '日報'].every((w) => words().includes(w)));
   assert.equal(trayMenu({ ...state, configError: 'x' }, ports)[0]!.label, '設定エラー：x');
+});
+
+test('a failure code reads in the display language, every code of the table in each language', async (t) => {
+  t.after(() => i18n.changeLanguage('zh-Hans'));
+  assert.equal(failureReason('host_exit'), '角色渲染程序意外退出');
+  await i18n.changeLanguage('en');
+  assert.equal(failureReason('host_exit'), 'The Operator renderer quit unexpectedly');
+  assert.equal(failureReason('bundle_mismatch', 'load_failed'), failureReason('load_failed'));
+  for (const lng of UI_LANGUAGES) {
+    await i18n.changeLanguage(lng);
+    for (const { code } of (errors as FailureTable).errors) {
+      for (const part of ['reason', 'next']) {
+        const text = tKey(`errors:${code}.${part}`);
+        assert.ok(text !== '' && text !== `${code}.${part}`, `${lng} ${code}.${part}`);
+      }
+    }
+  }
 });
 
 test('a saved 界面语言 relabels the shell and goes to agentd', () => {

@@ -1,0 +1,254 @@
+{
+  "switching": {
+    "reason": "Another Operator switch hasn’t finished yet",
+    "next": "Try again after the current switch finishes"
+  },
+  "load_failed": {
+    "reason": "The Operator renderer couldn’t load this Operator",
+    "next": "Check the details in the log; if it keeps happening, re-import this Operator pack"
+  },
+  "pack_rejected": {
+    "reason": "The Operator pack didn’t pass the Operator renderer’s checks",
+    "next": "Re-import this Operator pack"
+  },
+  "pack_frame_missing": {
+    "reason": "The Operator pack is missing its render data file (frame.bin)",
+    "next": "Re-import this Operator pack"
+  },
+  "pack_clip_missing": {
+    "reason": "The Operator pack is missing a motion file it needs",
+    "next": "Re-import this Operator pack"
+  },
+  "pack_rest_loop_missing": {
+    "reason": "The Operator pack is missing its idle loop motion",
+    "next": "Re-import this Operator pack"
+  },
+  "pack_abi_mismatch": {
+    "reason": "The Operator pack’s data format version doesn’t match this app",
+    "next": "Update the app, or import an Operator pack made for this app version"
+  },
+  "pack_corrupt": {
+    "reason": "The data in the Operator pack is damaged and can’t be read",
+    "next": "Re-import this Operator pack"
+  },
+  "expression_mapping_unadaptable": {
+    "reason": "The Operator pack’s expression mapping doesn’t match this app’s expression driver",
+    "next": "Update the app, or re-import this Operator pack"
+  },
+  "player_core_rejected": {
+    "reason": "The animation core rejected this Operator pack’s data",
+    "next": "Check the details in the log, then re-import this Operator pack"
+  },
+  "gpu_unavailable": {
+    "reason": "This computer’s graphics card can’t run the Operator renderer right now",
+    "next": "Update the graphics driver, then reopen the app"
+  },
+  "host_exit": {
+    "reason": "The Operator renderer quit unexpectedly",
+    "next": "Check the log; the app restarts it automatically"
+  },
+  "startup_timeout": {
+    "reason": "The Operator renderer didn’t finish starting in time",
+    "next": "Reopen the app; if it still fails, check the log"
+  },
+  "unknown_character": {
+    "reason": "This Operator isn’t in the Operator library",
+    "next": "Re-import this Operator pack"
+  },
+  "file_length_mismatch": {
+    "reason": "A file size in the Operator pack doesn’t match its manifest; the pack may be damaged",
+    "next": "Re-import this Operator pack"
+  },
+  "catalog_character_identity_mismatch": {
+    "reason": "The Operator library entry points to another Operator’s pack",
+    "next": "Re-import this Operator pack"
+  },
+  "missing_or_escaping_file": {
+    "reason": "The Operator pack is missing files, or a file points outside the pack",
+    "next": "Re-import this Operator pack"
+  },
+  "invalid_persona_or_lore": {
+    "reason": "The persona or background data in the Operator pack is damaged",
+    "next": "Re-import this Operator pack"
+  },
+  "missing_character_definition": {
+    "reason": "The Operator pack is missing character.json",
+    "next": "Import a complete Operator pack instead"
+  },
+  "invalid_json": {
+    "reason": "A JSON file in the Operator pack can’t be parsed",
+    "next": "Re-import this Operator pack"
+  },
+  "invalid_character_id": {
+    "reason": "The Operator ID in the Operator pack is invalid",
+    "next": "Import a valid Operator pack instead"
+  },
+  "invalid_character_version": {
+    "reason": "The Operator pack’s version number is invalid",
+    "next": "Import a valid Operator pack instead"
+  },
+  "missing_display_name": {
+    "reason": "The Operator pack is missing the Operator’s name",
+    "next": "Import a valid Operator pack instead"
+  },
+  "character_definition_too_large": {
+    "reason": "The Operator pack’s character.json is too large",
+    "next": "Import a valid Operator pack instead"
+  },
+  "invalid_package": {
+    "reason": "The Operator pack is damaged or in the wrong format",
+    "next": "Re-import this Operator pack"
+  },
+  "upgrade_base_changed": {
+    "reason": "This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect",
+    "next": "Upgrade again"
+  },
+  "upgrade_requires_higher_version": {
+    "reason": "This Operator pack isn’t newer than the installed one, so it can’t be used to upgrade",
+    "next": "Upgrade with a newer version of the Operator pack"
+  },
+  "runtime_symlink": {
+    "reason": "The Operator pack contains links or shortcuts",
+    "next": "Import an Operator pack without links instead"
+  },
+  "archive_unindexed_payload": {
+    "reason": "The Operator pack contains files not listed in its manifest",
+    "next": "Import a valid Operator pack instead"
+  },
+  "file_manager_metadata_in_inventory": {
+    "reason": "The Operator pack’s file list includes system files such as .DS_Store",
+    "next": "Repack it, then import it again"
+  },
+  "unsupported_package_file": {
+    "reason": "The selected file isn’t an Operator pack",
+    "next": "Select an Operator pack file and try again"
+  },
+  "duplicate_character_in_selection": {
+    "reason": "The selection has several packs of the same Operator; only one of them was imported",
+    "next": "Select only one version of the pack, then import"
+  },
+  "character_installed_requires_replace": {
+    "reason": "This Operator is already installed",
+    "next": "Turn on Overwrite, then import"
+  },
+  "same_version_different_content": {
+    "reason": "Same version as the installed Operator, but with different content",
+    "next": "To replace it, turn on Overwrite, then import"
+  },
+  "alias_collision": {
+    "reason": "The Operator’s alias conflicts with an installed Operator",
+    "next": "Delete the conflicting Operator first, or use another Operator pack"
+  },
+  "preview_adapter_mismatch": {
+    "reason": "The live preview isn’t on the same graphics card as this window, so the image can’t be shared",
+    "next": "Check the log; set the app to one graphics card in the system graphics settings, then try again"
+  },
+  "preview_first_frame_timeout": {
+    "reason": "The live preview didn’t send its first frame in time",
+    "next": "Click Retry"
+  },
+  "preview_shared_texture_failed": {
+    "reason": "The live preview’s image can’t be passed to the window for display",
+    "next": "Click Retry; if it still fails, check the log"
+  },
+  "preview_pack_load_failed": {
+    "reason": "The live preview couldn’t load this Operator pack",
+    "next": "Re-import this Operator pack"
+  },
+  "preview_request_invalid": {
+    "reason": "The live preview received a request it can’t carry out",
+    "next": "Try again; if it still fails, check the log"
+  },
+  "preview_render_failed": {
+    "reason": "The live preview hit an error while drawing this frame",
+    "next": "Click Retry; if it keeps happening, check the log"
+  },
+  "preview_disconnected": {
+    "reason": "The live preview service disconnected",
+    "next": "Click Retry"
+  },
+  "superseded": {
+    "reason": "This request was replaced by a later one",
+    "next": "No action needed"
+  },
+  "not_connected": {
+    "reason": "The app hasn’t connected to the Operator renderer yet",
+    "next": "Try again once the Operator appears"
+  },
+  "connection_lost": {
+    "reason": "The app lost its connection to the Operator renderer",
+    "next": "Try again later; the app reconnects automatically"
+  },
+  "switch_timeout": {
+    "reason": "The Operator renderer didn’t finish switching Operators in time",
+    "next": "Try again; if it still fails, check the log"
+  },
+  "same_character": {
+    "reason": "This Operator is already the current one",
+    "next": "No action needed"
+  },
+  "wrong_character": {
+    "reason": "A different Operator is loaded on the desktop",
+    "next": "Check the log for why the requested Operator failed"
+  },
+  "pipe_in_use": {
+    "reason": "The Operator connection channel is in use by another process",
+    "next": "Quit other running copies of the app, then reopen it"
+  },
+  "link_start_failed": {
+    "reason": "The app couldn’t set up its connection channel to the Operator renderer",
+    "next": "Reopen the app; if it still fails, check the log"
+  },
+  "crash_loop": {
+    "reason": "This process crashed 5 times within 300 seconds, so automatic restarts have stopped",
+    "next": "Check the log, then reopen the app"
+  },
+  "no_state": {
+    "reason": "The background service isn’t ready yet",
+    "next": "Try again later"
+  },
+  "no_library": {
+    "reason": "The background service has no Operator library",
+    "next": "Import an Operator pack"
+  },
+  "character_changed": {
+    "reason": "The Operator’s state has changed",
+    "next": "Refresh and try again"
+  },
+  "unknown_switch": {
+    "reason": "The background service can’t find a record of this switch",
+    "next": "Start the switch again"
+  },
+  "commit_failed": {
+    "reason": "The background service couldn’t finish switching Operators",
+    "next": "Check the log, then try again"
+  },
+  "internal_error": {
+    "reason": "The background service hit an error while handling this request",
+    "next": "Check the log"
+  },
+  "agentd_exit": {
+    "reason": "The background service quit unexpectedly",
+    "next": "Check the log; the app restarts it automatically"
+  },
+  "local_data_newer_version": {
+    "reason": "Local data comes from a newer version of the app, which this version can’t read",
+    "next": "Reset local data, or reinstall the newer version of the app"
+  },
+  "task_already_accepted": {
+    "reason": "This task has already been accepted and can’t continue",
+    "next": "Use Assign Again on the Tasks page to assign it again"
+  },
+  "helper_exit": {
+    "reason": "The system helper quit unexpectedly",
+    "next": "Check the log; the app restarts it automatically"
+  },
+  "helper_protocol_mismatch": {
+    "reason": "The system helper’s version doesn’t match this app",
+    "next": "Reinstall the app"
+  },
+  "permission_denied": {
+    "reason": "The system hasn’t given the app the permission this action needs",
+    "next": "Allow it in System Settings, then try again"
+  }
+}

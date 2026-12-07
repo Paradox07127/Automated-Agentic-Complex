@@ -1,5 +1,6 @@
 // protocol/i18n: `--write` writes resources.d.ts from the zh-Hans tables; without it, checks that every language has the
-// same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is empty, and resources.d.ts is current.
+// same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is empty, zh-Hans errors.json holds the failure
+// table's words, and resources.d.ts is current.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +63,21 @@ for (const file of files) {
     for (const key of other.keys()) if (!source.has(key)) faults.push(`${lng}/${file} has ${key}, which ${SOURCE} lacks`);
   }
 }
+// protocol/errors/errors.json stays the source of the failure words agentd and the C3 validator read; the errors namespace's
+// zh-Hans table must hold exactly its codes with the same text.
+const table = JSON.parse(readFileSync(new URL('../../protocol/errors/errors.json', import.meta.url), 'utf8'));
+const zhErrors = files.includes('errors.json') ? read(SOURCE, 'errors.json') : {};
+const tableCodes = new Set(table.errors.map((e) => e.code));
+for (const e of table.errors) {
+  const row = zhErrors[e.code];
+  if (!row) faults.push(`I18N FAIL errors ${e.code}: missing from ${SOURCE}/errors.json`);
+  else {
+    if (row.reason !== e.user_reason) faults.push(`I18N FAIL errors ${e.code}: reason differs from protocol/errors/errors.json user_reason`);
+    if (row.next !== e.user_next) faults.push(`I18N FAIL errors ${e.code}: next differs from protocol/errors/errors.json user_next`);
+  }
+}
+for (const code of Object.keys(zhErrors).filter((c) => !tableCodes.has(c))) faults.push(`I18N FAIL errors ${code}: not in protocol/errors/errors.json`);
+
 let current = '';
 try {
   current = readFileSync(TYPES, 'utf8');

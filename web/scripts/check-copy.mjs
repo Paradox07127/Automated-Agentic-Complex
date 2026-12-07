@@ -38,6 +38,8 @@ export const MIGRATED = [
   '../app/electron/src/common/settings.ts',
   'src/shell',
   'src/data',
+  'src/domain',
+  'src/ui/ErrorNotice.tsx',
   // src/bridge but its fake/, which is demo data.
   ...['adopt.ts', 'agentd-routes.generated.ts', 'agentd.ts', 'appInfo.ts', 'avatar.ts', 'avatarDetails.ts', 'camera.ts', 'character.ts', 'clock.ts',
     'components.ts', 'computerUse.ts', 'desktop.ts', 'index.ts', 'logs.ts', 'mmd.ts', 'modSettings.ts', 'motionChain.ts', 'motionGroups.ts',

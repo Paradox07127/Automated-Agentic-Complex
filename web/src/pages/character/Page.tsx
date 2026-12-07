@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import { formatClock, type CharacterProfile } from '../../domain';
-import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, parseFailure } from '../../domain/errorText';
+import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
@@ -227,7 +227,7 @@ export function CharacterPage() {
           if (r.reason === 'cancelled') return;
           if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
             void qc.invalidateQueries({ queryKey: ['character'] });
-            return fb.toast(CATALOG_SYNC_WARNING, { severity: 'warning', persistent: true });
+            return fb.toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
           }
           return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
         }
@@ -256,7 +256,7 @@ export function CharacterPage() {
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
-          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: `${c.name}：${CATALOG_SYNC_WARNING}` };
+          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: `${c.name}：${catalogSyncWarning()}` };
           return { removed: false, line: `${c.name}：${failureLine(parseFailure(r.reason))}`, danger: true };
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);

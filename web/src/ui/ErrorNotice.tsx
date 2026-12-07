@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FailureComponent } from '../../../protocol/errors/errors.generated.ts';
 import { getBridge } from '../bridge';
 import { failureWords, type Failure } from '../domain/errorText';
+import i18next from '../i18n';
 import { Btn } from './Btn';
 import { ErrBar } from './ErrBar';
 import { Fold } from './Fold';
@@ -33,11 +35,12 @@ export interface ErrorNoticeProps {
 type Copy = 'idle' | 'busy' | 'done' | 'failed';
 
 export function ErrorNotice({ failure, component, title, inline = false, onDark = false, onRetry, onReimport, onLogs }: ErrorNoticeProps) {
+  const { t } = useTranslation(['domain', 'common']);
   const [copy, setCopy] = useState<Copy>('idle');
   const w = failureWords(failure, component);
-  const reason = title ? `${title}：${w.reason}` : w.reason;
+  const reason = title ? t('errorNotice.titled', { title, reason: w.reason }) : w.reason;
   // The table's next step says when the log is where to look; a code it lacks always points there.
-  const logs = onLogs === null || !w.next.includes('日志') ? null : (onLogs ?? (() => void getBridge().app.action('reveal_logs').catch(() => {})));
+  const logs = onLogs === null || !w.logs ? null : (onLogs ?? (() => void getBridge().app.action('reveal_logs').catch(() => {})));
   const copyDiag = () => {
     setCopy('busy');
     getBridge()
@@ -52,39 +55,39 @@ export function ErrorNotice({ failure, component, title, inline = false, onDark 
     <>
       {onRetry && (
         <Btn size="sm" variant={inline ? 'text' : 'secondary'} icon="refresh" onClick={onRetry}>
-          重试
+          {t('common:actions.retry')}
         </Btn>
       )}
       {onReimport && (
         <Btn size="sm" variant={variant} icon="upload" onClick={onReimport}>
-          重新导入
+          {t('errorNotice.reimport')}
         </Btn>
       )}
       {logs && (
         <Btn size="sm" variant={variant} icon="file" onClick={logs}>
-          打开日志
+          {t('errorNotice.openLogs')}
         </Btn>
       )}
     </>
   );
   const details = (
-    <Fold label="详情" summary={failure.code ? `代码 ${failure.code}` : undefined}>
+    <Fold label={t('common:actions.details')} summary={failure.code ? t('errorNotice.codeSummary', { code: failure.code }) : undefined}>
       <dl className={styles.facts}>
-        <dt>代码</dt>
-        <dd data-part="code">{failure.code || '无'}</dd>
+        <dt>{t('errorNotice.code')}</dt>
+        <dd data-part="code">{failure.code || t('errorNotice.none')}</dd>
         {failure.detail && (
           <>
-            <dt>原文</dt>
+            <dt>{t('errorNotice.raw')}</dt>
             <dd data-part="raw">{failure.detail}</dd>
           </>
         )}
       </dl>
       <span className={styles.copy}>
         <Btn size="sm" variant="text" icon="copy" loading={copy === 'busy'} onClick={copyDiag}>
-          复制诊断信息
+          {t('errorNotice.copyDiagnostics')}
         </Btn>
-        {copy === 'done' && <small role="status">已复制，不含对话内容</small>}
-        {copy === 'failed' && <small role="status">复制失败</small>}
+        {copy === 'done' && <small role="status">{t('errorNotice.copied')}</small>}
+        {copy === 'failed' && <small role="status">{t('errorNotice.copyFailed')}</small>}
       </span>
     </Fold>
   );
@@ -123,7 +126,16 @@ export function ErrorNotice({ failure, component, title, inline = false, onDark 
 
 export const ErrorNoticeDemos: Array<{ name: string; props: ErrorNoticeProps }> = [
   { name: 'known', props: { failure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in D:\\Characters\\si' }, onRetry: () => {}, onReimport: () => {} } },
-  { name: 'unknown', props: { failure: { code: 'bundle_mismatch', detail: 'Bundle hash does not match' }, component: 'renderer', title: '切换至 示例丙 未完成' } },
+  {
+    name: 'unknown',
+    props: {
+      failure: { code: 'bundle_mismatch', detail: 'Bundle hash does not match' },
+      component: 'renderer',
+      get title() {
+        return i18next.t('domain:errorNotice.demoTitle');
+      },
+    },
+  },
   { name: 'warning', props: { failure: { code: 'switching' } } },
   { name: 'inline', props: { failure: { code: 'host_exit', detail: 'error: Invalid(reason: "unexpected_keys")' }, inline: true } },
 ];

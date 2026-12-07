@@ -1,5 +1,5 @@
 import { AgentdCallError, BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
-import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
+import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import { isPluginOff } from '../../shell/plugins';
 
 /** A read of a route whose plug-in agentd does not run (yet) answers `none`: the page shows nothing for it. */
@@ -15,7 +15,7 @@ export function errText(e: unknown): string {
   if (e.code === 'offline') return '后台服务已断开';
   const fault = serverFaultText(e);
   if (fault) return fault;
-  if (isConflict(e)) return CONFLICT_TEXT;
+  if (isConflict(e)) return conflictText();
   if (e.status === 0) return BRIDGE_REFUSED.has(e.code) ? '客户端拒绝了该请求' : '客户端未完成该请求';
   const known = codeText(e.code);
   if (known) return known;

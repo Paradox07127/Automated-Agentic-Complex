@@ -1,4 +1,5 @@
 import type { SchedulesResponse } from '../bridge/agentd-routes.generated';
+import i18next, { intlLocale } from '../i18n';
 import { formatClock } from './time';
 import { secToMsOrNull } from './units';
 
@@ -39,28 +40,19 @@ export type WireSchedule = Omit<SchedulesResponse['schedules'][number], 'trigger
   last_error?: string | null;
 };
 
-export const WEEKDAYS: ReadonlyArray<{ readonly day: number; readonly label: string }> = [
-  { day: 1, label: '一' },
-  { day: 2, label: '二' },
-  { day: 3, label: '三' },
-  { day: 4, label: '四' },
-  { day: 5, label: '五' },
-  { day: 6, label: '六' },
-  { day: 7, label: '日' },
-];
+/** Weekday ids by ISO day number (1 = Monday). */
+const WEEKDAY_ID = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
-const WEEKDAY_MAP: Readonly<Record<number, string>> = {
-  1: '一',
-  2: '二',
-  3: '三',
-  4: '四',
-  5: '五',
-  6: '六',
-  7: '日',
-};
+/** Each weekday with its label, read in the display language. */
+export const WEEKDAYS: ReadonlyArray<{ readonly day: number; readonly label: string }> = WEEKDAY_ID.map((_, i) => ({
+  day: i + 1,
+  get label() {
+    return weekdayLabel(i + 1);
+  },
+}));
 
 export function weekdayLabel(day: number): string {
-  return WEEKDAY_MAP[day] ?? '一';
+  return i18next.t(`domain:schedules.weekday.${WEEKDAY_ID[day - 1] ?? 'mon'}`);
 }
 
 function adaptTrigger(w: WireScheduleTrigger): ScheduleTrigger {
@@ -101,6 +93,6 @@ export function fromSchedule(w: WireSchedule): Schedule {
 
 export function formatScheduleTime(ms: number | null): string | null {
   if (ms == null) return null;
-  const d = new Date(ms);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${formatClock(ms)}`;
+  const day = new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(ms);
+  return `${day} ${formatClock(ms)}`;
 }

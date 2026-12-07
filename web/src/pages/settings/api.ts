@@ -1,7 +1,7 @@
 // The settings page's agentd calls: literal paths through the shared helper, so check:routes sees each one.
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
+import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import { getBridge, type PickedHandle } from '../../bridge';
 import type { ObservationBriefsSettingsResponse } from '../../bridge/agentd-routes.generated';
 import type { AllowField, BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
@@ -179,7 +179,7 @@ export function failure(e: unknown): { text: string; conflict: boolean } {
   if (e.code === 'offline') return { text: '后台已断开', conflict: false };
   const fault = serverFaultText(e);
   if (fault) return { text: fault, conflict: false };
-  if (isConflict(e)) return { text: CONFLICT_TEXT, conflict: true };
+  if (isConflict(e)) return { text: conflictText(), conflict: true };
   return { text: REASON[e.code] ?? codeText(e.code) ?? RUNTIME_ERROR[e.code]?.label ?? '后台没有接受这次修改',
     conflict: false };
 }

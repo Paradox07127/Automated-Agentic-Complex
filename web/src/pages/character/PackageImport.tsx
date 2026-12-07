@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { getBridge, type BridgeError } from '../../bridge';
 import { checkPackages, installPackages, type PackageCandidate, type PackageRelation } from '../../bridge/character';
-import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, parseFailure } from '../../domain/errorText';
+import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import type { Toast } from '../../features/character/feedback';
 import { Btn, Dialog, Switch } from '../../ui';
 import { ErrorNotice } from '../../ui/ErrorNotice';
@@ -117,7 +117,7 @@ export function usePackageImport(toast: Toast, onRosterChanged: (installed: stri
       if (installed.length > 0 || pending.length > 0) onRosterChanged(installed);
       const failed = unfinished.filter((x) => x.reason !== CATALOG_SYNC_UNCONFIRMED);
       const pendingCount = pending.length > 0 ? `、同步待确认 ${pending.length}` : '';
-      const details = unfinished.map((x) => `；${x.name}：${x.reason === CATALOG_SYNC_UNCONFIRMED ? CATALOG_SYNC_WARNING : packageReason(x.reason)}`);
+      const details = unfinished.map((x) => `；${x.name}：${x.reason === CATALOG_SYNC_UNCONFIRMED ? catalogSyncWarning() : packageReason(x.reason)}`);
       const lost = r.results.flatMap((x) => x.notCarriedOver ?? []).map((name) => `；「${name}」没能装到新版本上`);
       const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${pendingCount}${details.join('')}${lost.join('')}`;
       if (failed.length > 0) toast(sum, { severity: 'danger', persistent: true });

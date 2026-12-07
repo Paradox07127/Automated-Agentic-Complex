@@ -1,4 +1,5 @@
 // agentd run rows → domain objects.
+import i18next from '../../i18n';
 import { codeText } from '../errorText';
 import type { RunPhase, RunState } from '../states';
 import { secToMs, secToMsOrNull } from '../units';
@@ -17,14 +18,21 @@ export function fromRun(w: WireRun): Run {
   };
 }
 
-/** Error codes a run ends with (runtime.py) that the user can act on. */
-const RUN_ERROR: Readonly<Record<string, { reason: string; fix?: string }>> = {
-  scope_revoked: { reason: '资料访问授权已撤销', fix: '前往设置恢复授权' },
-  timeout: { reason: '运行超时' },
-  cancelled: { reason: '已取消' },
-  interrupted: { reason: '任务已中断' },
-  character_busy: { reason: '角色正在执行其他任务' },
-};
+/** Error codes a run ends with (runtime.py) that the user can act on, in words. */
+function runError(code: string): { reason: string; fix?: string } | null {
+  switch (code) {
+    case 'scope_revoked':
+      return { reason: i18next.t('domain:run.error.scope_revoked'), fix: i18next.t('domain:run.restoreAccess') };
+    case 'timeout':
+    case 'interrupted':
+    case 'character_busy':
+      return { reason: i18next.t(`domain:run.error.${code}`) };
+    case 'cancelled':
+      return { reason: i18next.t('common:status.canceled') };
+    default:
+      return null;
+  }
+}
 
 const record = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' ? (v as Record<string, unknown>) : null);
 
@@ -35,10 +43,10 @@ export function runFailure(w: WireRun | undefined): { reason: string; fix?: stri
   const code = typeof result.error === 'string' ? result.error : '';
   const failure = record(result.failure);
   const message = failure?.public_message;
-  const known = RUN_ERROR[code];
+  const known = runError(code);
   if (known) return known;
   if (code === 'api_error' && !codeText(typeof failure?.code === 'string' ? failure.code : null)) return { reason: codeText(code)! };
-  return { reason: typeof message === 'string' ? message : code || '运行失败' };
+  return { reason: typeof message === 'string' ? message : code || i18next.t('domain:run.failed') };
 }
 
 const RUN_PHASE: Readonly<Record<string, RunPhase>> = {

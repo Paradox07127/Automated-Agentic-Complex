@@ -1,4 +1,5 @@
 // Time formatting shared by every readout. Inputs are epoch ms or durations in ms.
+import i18next from '../i18n';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -33,19 +34,23 @@ export function formatElapsed(ms: number): string {
 /** Static duration: `42 秒`, `6 分`, `1 小时 12 分`; with `seconds`: `6 分 05 秒`. Floors like `formatElapsed`. */
 export function formatDuration(ms: number, opts: { seconds?: boolean } = {}): string {
   const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return `${s} 秒`;
+  if (s < 60) return i18next.t('domain:time.duration.seconds', { count: s });
   const m = Math.floor(s / 60);
-  if (m < 60) return opts.seconds ? `${m} 分 ${pad2(s % 60)} 秒` : `${m} 分`;
-  return `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
+  if (m < 60) {
+    return opts.seconds
+      ? i18next.t('domain:time.duration.minutesSeconds', { minutes: m, seconds: pad2(s % 60) })
+      : i18next.t('domain:time.duration.minutes', { count: m });
+  }
+  return i18next.t('domain:time.duration.hoursMinutes', { hours: Math.floor(m / 60), minutes: m % 60 });
 }
 
 /** Time ago in its largest whole unit: `刚刚`, `6 分前`, `3 小时前`, `22 天前`. Floors. */
 export function formatAgo(ms: number): string {
   const m = Math.floor(Math.max(0, ms) / 60_000);
-  if (m < 1) return '刚刚';
-  if (m < 60) return `${m} 分前`;
+  if (m < 1) return i18next.t('domain:time.ago.justNow');
+  if (m < 60) return i18next.t('domain:time.ago.minutes', { count: m });
   const h = Math.floor(m / 60);
-  return h < 24 ? `${h} 小时前` : `${Math.floor(h / 24)} 天前`;
+  return h < 24 ? i18next.t('domain:time.ago.hours', { count: h }) : i18next.t('domain:time.ago.days', { count: Math.floor(h / 24) });
 }
 
 /** Sub-second precision readout: `880 ms`, `1.2 s`, `42 s`. */
@@ -56,11 +61,11 @@ export function formatMs(ms: number): string {
 
 /** Countdown text: `剩余 41 秒`, `剩余 2 分 05 秒`, `已超时`; null means no deadline. A part second left still counts as one. */
 export function formatRemaining(secondsLeft: number | null | undefined): string {
-  if (secondsLeft == null) return '不限时';
-  if (secondsLeft <= 0) return '已超时';
+  if (secondsLeft == null) return i18next.t('domain:time.remaining.unlimited');
+  if (secondsLeft <= 0) return i18next.t('domain:time.remaining.over');
   const s = Math.ceil(secondsLeft);
-  if (s < 60) return `剩余 ${s} 秒`;
-  return `剩余 ${Math.floor(s / 60)} 分 ${pad2(s % 60)} 秒`;
+  if (s < 60) return i18next.t('domain:time.remaining.seconds', { count: s });
+  return i18next.t('domain:time.remaining.minutesSeconds', { minutes: Math.floor(s / 60), seconds: pad2(s % 60) });
 }
 
 /** Remaining time is short enough to switch to danger (≤ 10 s). */

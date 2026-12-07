@@ -1,0 +1,364 @@
+{
+  "errorText": {
+    "unfinished": {
+      "any": "This action didn’t finish",
+      "renderer": "The Operator renderer didn’t finish this action",
+      "preview": "The live preview didn’t finish this action",
+      "agentd": "The background service didn’t finish this action",
+      "shell": "The app didn’t finish this action",
+      "helper": "The system helper didn’t finish this action",
+      "import": "The import didn’t finish this action",
+      "library": "The Operator library didn’t finish this action"
+    },
+    "checkLogDetails": "Check the details in the log",
+    "line": {
+      "reasonNext": "{{reason}}. {{next}}",
+      "reasonCode": "{{reason}} (code {{code}})",
+      "reasonCodeNext": "{{reason}} (code {{code}}). {{next}}"
+    },
+    "conflict": "Updated elsewhere",
+    "catalogSyncWarning": "The Operator library change is visible, but the disk sync isn’t confirmed yet",
+    "code": {
+      "auth_expired": "Your sign-in has expired; please sign in again",
+      "quota_exhausted": "Your quota is used up; check your account quota",
+      "rate_limited": "Too many requests; try again later",
+      "network": "Couldn’t connect to the service; try again later",
+      "timeout": "The request timed out; try again",
+      "refusal": "The model refused this request; adjust what you asked for",
+      "tool_failed": "A tool failed; check the action and try again",
+      "usage_cap": "Usage limit reached; try again later or adjust the usage settings",
+      "native_login_required": "The current AI Engine isn’t signed in. Run codex login or claude auth login in a terminal, then check again in Settings › AI Engine",
+      "bundled_cli_missing": "The built-in AI Engine files are incomplete; reinstall the app",
+      "bundled_runtime_missing": "The app doesn’t include this AI Engine; switch where it runs from in Settings › AI Engine",
+      "runtime_protocol_unavailable": "The AI Engine’s entry point isn’t available; update the tool, then check again in Settings › AI Engine",
+      "api_error": "The AI Engine call failed; check again in Settings › AI Engine",
+      "pi_connection_missing": "No model connection is set up yet; go to Settings › AI Engine and enter an API key",
+      "product_login_required": "The AI Engine isn’t signed in within the app yet; sign in at Settings › AI Engine, then try again",
+      "acp_auth_required": "The ACP agent isn’t signed in yet; sign in, then check again in Settings › AI Engine",
+      "missing_provider_api_key": "The model service’s API key isn’t filled in yet; enter it in Settings › AI Engine",
+      "local_node_missing": "Node.js wasn’t found on this computer; install it, then check again in Settings › AI Engine",
+      "pi_provider_model_required": "No model is selected yet; choose a provider and model in Settings › AI Engine",
+      "character_context_unavailable": "The Operator’s profile isn’t ready yet; try again later",
+      "acp_agent_missing": "No ACP agent is selected yet; choose one in Settings › AI Engine",
+      "local_runtime_missing": "No usable Claude Code, Codex or ACP agent was found; install one and sign in, then check again in Settings › AI Engine",
+      "runtime_version_not_verified": "The AI Engine version didn’t pass the compatibility check; update it, then check again in Settings › AI Engine",
+      "no_llm": "The AI Engine isn’t ready yet",
+      "no_character": "The Operator library is empty; import an Operator on the Operator page",
+      "output_truncated": "The reply was cut off at the model’s output limit; generate it in parts or switch to a model with a higher output limit",
+      "version_conflict": "This record has been updated; refresh and try again",
+      "job_not_resumable": "This task can’t continue in its current state; refresh its status and try again",
+      "goal_not_active": "The linked goal is paused or finished; resume the goal first",
+      "busy": "The Operator is busy; stop the current turn first",
+      "character_busy": "The Operator is busy; stop the current turn first",
+      "task_still_running": "The Operator is busy; stop the current turn first",
+      "archived": "Restore this chat from the archive first",
+      "conversation_not_active": "Choose Continue This Chat first, then send your message",
+      "no_history": "Chat history is off, so history can’t be read or managed",
+      "invalid_goal": "The goal’s title or description is empty or too long; edit it and try again",
+      "invalid_job": "The task title is empty or too long; edit it and try again",
+      "background_queue_full": "The background task queue is full; wait for some tasks to finish, then try again",
+      "unknown_goal": "This record no longer exists; refresh to see the latest",
+      "unknown_job": "This record no longer exists; refresh to see the latest",
+      "unknown_task": "This record no longer exists; refresh to see the latest",
+      "unknown_run": "This run record no longer exists; refresh to see the latest",
+      "unknown_character_task": "This record no longer exists; refresh to see the latest",
+      "invalid_verify_cmd": "The check command didn’t pass the safety check; use a read-only or safe command",
+      "invalid_state": "The task’s current state doesn’t allow this action",
+      "no_tasks": "The background service doesn’t have task records turned on",
+      "invalid_query": "The query parameters are invalid and weren’t accepted by the background service",
+      "invalid_cursor": "The list position is no longer valid; refresh",
+      "task_hypothesis_changed": "The guess about this task has changed; refresh and try again",
+      "unauthorized": "The background service denied access",
+      "resetting": "The background service is resetting; try again later",
+      "shutting_down": "The background service is shutting down",
+      "character_runtime_unavailable": "The AI Engine hasn’t started yet",
+      "delivery_store_unavailable": "Task delivery records aren’t available right now",
+      "interaction_expired": "This request has expired; start it again",
+      "approval_expired": "This request has expired; start it again",
+      "invalid_answers": "The answer format is invalid; fill it in again",
+      "offline": "The background service is disconnected",
+      "declined": "The app didn’t approve the request",
+      "unclassified_route": "The app didn’t approve the request",
+      "route_class": "The app didn’t approve the request",
+      "surface_not_allowed": "The app didn’t approve the request",
+      "invalid_method": "The app didn’t approve the request",
+      "invalid_path": "The app didn’t approve the request",
+      "invalid_body": "The app didn’t approve the request",
+      "handle_required": "The app didn’t approve the request",
+      "not_implemented": "This platform doesn’t support this action yet",
+      "no_cwd": "No working folder was given, so the task can’t be assigned",
+      "no_memory_dispatch": "Tasks can’t be assigned in incognito chat: the chat would stay in the external AI Engine’s records",
+      "no_reminder_time": "Couldn’t find a reminder time or content",
+      "no_commitments": "Creating reminders isn’t supported yet",
+      "invalid_text": "The text is empty or too long; edit it and try again",
+      "no_pending_approval": "There’s no request awaiting approval, so there’s nothing to deny",
+      "ambiguous_approval": "Several requests are awaiting approval, so it’s unclear which one to deny",
+      "no_task": "No task is running, so there’s nothing to stop",
+      "ambiguous_task": "Several tasks are running; stop one on the Daily Report or Tasks page",
+      "op_not_allowed": "This platform doesn’t support this action yet"
+    },
+    "byStatus": {
+      "notSent": "The app couldn’t complete this request",
+      "notFound": "No matching record found",
+      "unavailable": "This feature isn’t available right now",
+      "invalid": "The request parameters are invalid or weren’t accepted",
+      "server": "The background service hit an error"
+    },
+    "serverFault": {
+      "route": "Background service error: {{route}}",
+      "status": "Background service error ({{status}})"
+    },
+    "verify": {
+      "reason": {
+        "no_verify_cmd": "No check command is set",
+        "timeout": "The check command timed out",
+        "not_started": "The check command couldn’t run; check the command and folder",
+        "interrupted": "This turn was interrupted",
+        "restart": "Interrupted when the background service restarted",
+        "stop_task": "Stopped"
+      },
+      "unfinished": "The check didn’t finish",
+      "passed": "Check passed",
+      "failed": "Check failed"
+    },
+    "read": {
+      "failed": "Couldn’t load",
+      "notSent": "Couldn’t send the request",
+      "status": "The background service returned status {{status}}"
+    },
+    "call": {
+      "unfinished": "The action didn’t finish",
+      "refused": "The background service refused the request ({{status}})"
+    }
+  },
+  "errorNotice": {
+    "titled": "{{title}}: {{reason}}",
+    "reimport": "Re-import",
+    "openLogs": "Open Logs",
+    "codeSummary": "Code {{code}}",
+    "code": "Code",
+    "none": "None",
+    "raw": "Original",
+    "copyDiagnostics": "Copy Diagnostics",
+    "copied": "Copied, without chat content",
+    "copyFailed": "Copy failed",
+    "demoTitle": "Switch to Example C didn’t finish"
+  },
+  "state": {
+    "queued": "Queued",
+    "runningTool": "Running Tool",
+    "verifying": "Verifying",
+    "current": "Current",
+    "approved": "Approved",
+    "returned": "Returned",
+    "denied": "Denied",
+    "expired": "Expired",
+    "needsReview": "Needs Review",
+    "produced": "Produced",
+    "presented": "Delivered",
+    "viewed": "Viewed",
+    "warning": "Attention",
+    "blocked": "Blocked",
+    "accepted": "Accepted",
+    "ok": "Succeeded",
+    "broken": "Disconnected",
+    "interrupted": "Interrupted",
+    "rejected": "Rejected",
+    "notStarted": "Not Started",
+    "notReached": "Not Reached",
+    "unreachable": "Unreachable",
+    "skipped": "Skipped",
+    "unknown": "Status Unknown"
+  },
+  "voice": {
+    "state": {
+      "unknown": "Not Checked",
+      "probing": "Checking",
+      "cold": "Cold Start (first line is slow)"
+    },
+    "result": {
+      "connectionLost": "Connection lost",
+      "ttsUnavailable": "Service unavailable",
+      "timeout": "Response timed out",
+      "badStream": "Audio stream damaged",
+      "emptyStream": "No audio returned",
+      "http401": "Invalid token",
+      "http503": "Service unavailable or model not ready",
+      "startFailed": "Voice module failed to start",
+      "secretStoreUnavailable": "Can’t access the system credential store",
+      "baseFailed": "Base model download failed",
+      "noModel": "The current Operator has no voice model",
+      "noVoice": "The current Operator has no voice style",
+      "noApiVoice": "No voice style chosen for the GPT-SoVITS interface yet",
+      "noOpenaiVoice": "No voice chosen for the OpenAI-compatible interface yet",
+      "pluginOff": "Voice is off",
+      "syncNoAddress": "Lip sync interface has no address",
+      "gsvEngineMissing": "GPT-SoVITS engine not installed",
+      "gsvNoAddress": "GPT-SoVITS interface has no address",
+      "openaiNoAddress": "OpenAI-compatible interface has no address",
+      "missingBase_one": "{{count}} base model file missing from the folder",
+      "missingBase_other": "{{count}} base model files missing from the folder",
+      "httpStatus": "Service returned error {{status}}",
+      "other": "Other reason"
+    },
+    "source": {
+      "gsvBuiltIn": "GPT-SoVITS Interface │ Built In",
+      "gsv": "GPT-SoVITS Interface",
+      "openai": "OpenAI-Compatible Interface",
+      "sync": "Lip Sync Interface"
+    },
+    "baseAbsent": "Base model not downloaded",
+    "baseDownloading": "Downloading base model",
+    "unsupported": "Not supported: {{why}}",
+    "startFailed": "Failed to start: {{why}}",
+    "unreachableBecause": "Can’t connect: {{why}}",
+    "retryIn_one": "{{text}} │ retry in {{count}} second",
+    "retryIn_other": "{{text}} │ retry in {{count}} seconds",
+    "speaks": "Speaks Aloud",
+    "speaksVia": "Speaks Aloud │ {{name}}",
+    "short": {
+      "cold": "Waiting to Wake",
+      "baseAbsent": "No Base Model",
+      "baseDownloading": "Downloading",
+      "unsupported": "Not Supported",
+      "startFailed": "Start Failed"
+    },
+    "baseOffer": "About {{size}}, from {{sources}}",
+    "listSeparator": ", "
+  },
+  "time": {
+    "duration": {
+      "seconds": "{{count}} sec",
+      "minutes": "{{count}} min",
+      "minutesSeconds": "{{minutes}} min {{seconds}} sec",
+      "hoursMinutes": "{{hours}} hr {{minutes}} min"
+    },
+    "ago": {
+      "justNow": "Just now",
+      "minutes": "{{count}} min ago",
+      "hours_one": "{{count}} hour ago",
+      "hours_other": "{{count}} hours ago",
+      "days_one": "{{count}} day ago",
+      "days_other": "{{count}} days ago"
+    },
+    "remaining": {
+      "unlimited": "No time limit",
+      "over": "Timed out",
+      "seconds": "{{count}} sec left",
+      "minutesSeconds": "{{minutes}} min {{seconds}} sec left"
+    }
+  },
+  "schedules": {
+    "weekday": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    }
+  },
+  "activity": {
+    "editing_code": "Writing Code",
+    "build_failed": "Build Failed",
+    "comparing_sources": "Comparing Sources",
+    "watching_video": "Watching Video",
+    "waiting_approval": "Waiting for Approval",
+    "typing": "Typing",
+    "reading": "Reading",
+    "meeting": "In a Meeting",
+    "gaming": "Gaming",
+    "switching": "Switching Apps",
+    "away": "Away",
+    "unreadable": "Can’t Tell",
+    "unknown": "Not Sure Yet",
+    "other": "Other Activity"
+  },
+  "reply": {
+    "signIn": "Sign In",
+    "viewUsage": "View Usage",
+    "noReply": "No reply was returned"
+  },
+  "conversation": {
+    "group": {
+      "pinned": "Pinned",
+      "today": "Today",
+      "earlier": "Earlier"
+    }
+  },
+  "tool": "Tool",
+  "fact": {
+    "source": {
+      "asserted_by_user": "Stated by User",
+      "confirmed_by_user": "Confirmed by User",
+      "observed_context": "Observed",
+      "inferred_hypothesis": "Inferred"
+    }
+  },
+  "session": {
+    "subtask": "Subtask",
+    "fallback": "Session",
+    "excludedApp": "Excluded app"
+  },
+  "run": {
+    "error": {
+      "scope_revoked": "Data access permission was revoked",
+      "timeout": "Run timed out",
+      "interrupted": "Task interrupted",
+      "character_busy": "The Operator is running another task"
+    },
+    "restoreAccess": "Go to Settings to restore access",
+    "failed": "Run failed"
+  },
+  "modelCall": {
+    "mouth": "Chat Replies",
+    "character_agent": "Operator Runs",
+    "observe_summary": "Observation Summaries",
+    "decision": "Motion Decisions",
+    "judge": "Proactive Decisions"
+  },
+  "held": {
+    "category": {
+      "comment": "Comments",
+      "back": "Welcome Back",
+      "break": "Break Reminders",
+      "water": "Water Reminders",
+      "stuck": "Check-Ins When Stuck",
+      "thought": "Thoughts",
+      "session": "Session Reminders",
+      "task": "Task Reminders",
+      "repeat": "Recurring Items"
+    },
+    "until": {
+      "typing_stops": "Typing stops",
+      "stage_normal": "No longer busy",
+      "user_speech_ends": "Voice input ends",
+      "speech_ends": "The Operator finishes speaking",
+      "meeting_ends": "Meeting ends",
+      "fullscreen_ends": "Full screen ends",
+      "focus_ends": "Focus ends",
+      "quiet_hours_end": "Do Not Disturb hours end",
+      "user_turn": "You next talk to the Operator",
+      "subject_changes": "A new topic comes up",
+      "scene_changes": "The current screen can be interrupted",
+      "unmuted": "Unmuted",
+      "proactive_on": "Proactive Interaction turned on",
+      "companion_on": "Companion mode turned on"
+    }
+  },
+  "phase": {
+    "received": "Receive Input",
+    "waiting_observation": "Wait for Observation",
+    "assembling": "Assemble Context",
+    "calling_model": "Call Model",
+    "streaming": "Stream Output",
+    "synthesizing": "Voice Synthesis",
+    "playing": "Voice Playback",
+    "ended": "End"
+  },
+  "pending": {
+    "operatorApproval": "Operator │ Approval Request",
+    "agentTool": "Agent Tool"
+  }
+}

@@ -93,8 +93,8 @@ export interface Conversation {
   id: string;
   character_id: string;
   title: string;
-  /** Derived from pinned and updated_at against the adapter's clock. */
-  group: '置顶' | '今天' | '更早';
+  /** Derived from pinned and updated_at against the adapter's clock, in the display language. */
+  group: string;
   updated_at: number;
   created_at: number;
   /** Send back as expected_version; goes up by one on every PUT. */

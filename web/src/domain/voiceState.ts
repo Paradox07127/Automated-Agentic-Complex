@@ -1,4 +1,5 @@
 // `/diag/state` connections.tts → the voice state every surface shows.
+import i18next from '../i18n';
 import type { VisualStateKey } from './states';
 import type { Health } from './system';
 import type { WireVoice } from './wire';
@@ -10,84 +11,105 @@ export function voiceState(tts: WireVoice): Voice {
   return { state: tts.state, retryAfterS: tts.retry_after_s, reason: tts.reason };
 }
 
-const TEXT: Record<VoiceState, string> = {
-  unknown: '未检测',
-  probing: '检测中',
-  ready: '就绪',
-  cold: '冷启动（第一句会慢）',
-  unreachable: '无法连接',
-  off: '未配置',
-};
+const TEXT = {
+  unknown: 'domain:voice.state.unknown',
+  probing: 'domain:voice.state.probing',
+  ready: 'common:status.ready',
+  cold: 'domain:voice.state.cold',
+  unreachable: 'common:status.cantConnect',
+  off: 'common:status.notSetUp',
+} as const satisfies Record<VoiceState, string>;
+
+const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
+
+type ResultKey = 'connectionLost' | 'ttsUnavailable' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
+  | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'pluginOff' | 'syncNoAddress'
+  | 'gsvEngineMissing' | 'gsvNoAddress' | 'openaiNoAddress';
+
+const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
 /** tts last result codes (server.py `_tts_last`) and why agentd runs text only (voice_provider.py NoVoice, main.py). */
-const TTS_RESULT: Readonly<Record<string, string>> = {
-  connection_lost: '连接断开',
-  unreachable: '无法连接',
-  tts_unavailable: '服务不可用',
-  timeout: '响应超时',
-  bad_stream: '音频流损坏',
-  empty_stream: '未返回音频',
-  http_401: '令牌无效',
-  http_503: '服务暂不可用或模型未就绪',
-  start_failed: '语音模块启动出错',
-  secret_store_unavailable: '系统凭据存储无法访问',
-  base_failed: '底模下载失败',
-  'unsupported:no_model': '当前角色没带声音模型',
-  'unsupported:no_voice': '当前角色没有声线',
-  'unsupported:no_api_voice': '还没指定 GPT-SoVITS 接口下的声线',
-  'unsupported:no_openai_voice': '还没选 OpenAI 兼容接口下的音色',
-  plugin_off: '语音已关闭',
+const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = {
+  connection_lost: 'connectionLost',
+  unreachable: 'unreachable',
+  tts_unavailable: 'ttsUnavailable',
+  timeout: 'timeout',
+  bad_stream: 'badStream',
+  empty_stream: 'emptyStream',
+  http_401: 'http401',
+  http_503: 'http503',
+  start_failed: 'startFailed',
+  secret_store_unavailable: 'secretStoreUnavailable',
+  base_failed: 'baseFailed',
+  'unsupported:no_model': 'noModel',
+  'unsupported:no_voice': 'noVoice',
+  'unsupported:no_api_voice': 'noApiVoice',
+  'unsupported:no_openai_voice': 'noOpenaiVoice',
+  plugin_off: 'pluginOff',
 };
 
 /** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
-const UNSUPPORTED: Readonly<Record<string, string>> = {
-  'unsupported:no_model': TTS_RESULT['unsupported:no_model']!,
-  'unsupported:no_voice': TTS_RESULT['unsupported:no_voice']!,
-  'unsupported:no_api_voice': TTS_RESULT['unsupported:no_api_voice']!,
-  'unsupported:no_openai_voice': TTS_RESULT['unsupported:no_openai_voice']!,
-  not_configured: '口型同步接口未填写地址',
-  'not_configured:gsv_cpp': 'GPT-SoVITS 引擎未安装',
-  'not_configured:gsv_api': 'GPT-SoVITS 接口未填写地址',
-  'not_configured:openai_speech': 'OpenAI 兼容接口未填写地址',
+const UNSUPPORTED: Readonly<Record<string, ResultKey>> = {
+  'unsupported:no_model': 'noModel',
+  'unsupported:no_voice': 'noVoice',
+  'unsupported:no_api_voice': 'noApiVoice',
+  'unsupported:no_openai_voice': 'noOpenaiVoice',
+  not_configured: 'syncNoAddress',
+  'not_configured:gsv_cpp': 'gsvEngineMissing',
+  'not_configured:gsv_api': 'gsvNoAddress',
+  'not_configured:openai_speech': 'openaiNoAddress',
+};
+
+const unsupportedText = (reason: string): string | null => {
+  const key = UNSUPPORTED[reason];
+  return key ? resultText(key) : null;
 };
 
 /** Why a character cannot be read out, as 不支持 says it; null for a reason that is not a refusal. */
-export const voiceUnsupported = (reason: string): string | null => UNSUPPORTED[reason] ?? null;
+export const voiceUnsupported = (reason: string): string | null => unsupportedText(reason);
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
   const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
-  if (missing) return `文件夹里缺 ${missing} 个底模文件`;
+  if (missing) return i18next.t('domain:voice.result.missingBase', { count: Number(missing) });
   const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
-  return TTS_RESULT[c] ?? (/^http_\d+$/.test(c) ? `服务返回错误 ${c.slice(5)}` : '其他原因');
+  const key = TTS_RESULT[c];
+  if (key === 'unreachable') return stateText('unreachable');
+  if (key) return resultText(key);
+  return /^http_\d+$/.test(c) ? i18next.t('domain:voice.result.httpStatus', { status: c.slice(5) }) : i18next.t('domain:voice.result.other');
 };
 
-const SOURCE: Partial<Record<WireVoice['provider'], string>> = {
-  'local-gsv': 'GPT-SoVITS 接口 │ 应用内置',
-  'gsv-api': 'GPT-SoVITS 接口',
-  'openai-speech': 'OpenAI 兼容接口',
-  'remote-ws': '口型同步接口',
+type SourceKey = 'gsvBuiltIn' | 'gsv' | 'openai' | 'sync';
+
+const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
+  'local-gsv': 'gsvBuiltIn',
+  'gsv-api': 'gsv',
+  'openai-speech': 'openai',
+  'remote-ws': 'sync',
 };
+
+const sourceText = (key: SourceKey): string => i18next.t(`domain:voice.source.${key}`);
 
 /** The label of agentd's voice `provider`; null for none. */
 export function voiceSource(provider: WireVoice['provider']): string | null {
-  return SOURCE[provider] ?? null;
+  const key = SOURCE[provider];
+  return key ? sourceText(key) : null;
 }
 
-/** The `voice_provider` setting's values and their names. */
-export const VOICE_PROVIDERS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'gsv_cpp', label: SOURCE['local-gsv']! },
-  { value: 'gsv_api', label: SOURCE['gsv-api']! },
-  { value: 'openai_speech', label: SOURCE['openai-speech']! },
-  { value: 'gsv_remote', label: SOURCE['remote-ws']! },
+/** The `voice_provider` setting's values and their names, read in the display language. */
+export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
+  { value: 'gsv_cpp', get label() { return sourceText('gsvBuiltIn'); } },
+  { value: 'gsv_api', get label() { return sourceText('gsv'); } },
+  { value: 'openai_speech', get label() { return sourceText('openai'); } },
+  { value: 'gsv_remote', get label() { return sourceText('sync'); } },
 ];
 
 export type VoiceInterface = 'gsv' | 'openai' | 'sync';
 
 /** The interfaces the user picks between; the GPT-SoVITS one runs built in (gsv_cpp) or as a service (gsv_api). */
-export const VOICE_INTERFACES: ReadonlyArray<{ value: VoiceInterface; label: string }> = [
-  { value: 'gsv', label: 'GPT-SoVITS 接口' },
-  { value: 'openai', label: 'OpenAI 兼容接口' },
-  { value: 'sync', label: '口型同步接口' },
+export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; readonly label: string }> = [
+  { value: 'gsv', get label() { return sourceText('gsv'); } },
+  { value: 'openai', get label() { return sourceText('openai'); } },
+  { value: 'sync', get label() { return sourceText('sync'); } },
 ];
 
 /** The interface a `voice_provider` value speaks through; null for an unknown value. */
@@ -101,14 +123,14 @@ export function voiceInterface(provider: unknown): VoiceInterface | null {
 /** The synthesis' lamp: ready or cold is ok, a probe or the base model, absent or downloading, waits, anything that keeps it
  *  silent is broken. */
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
-  if (v.state === 'cold' && v.reason === 'base_absent') return ['waiting', '底模未下载'];
-  if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', '底模下载中'];
-  if (v.state === 'ready' || v.state === 'cold') return ['ok', TEXT[v.state]];
-  if (v.state === 'unknown' || v.state === 'probing') return ['waiting', TEXT.probing];
-  if (v.state === 'off' && v.reason === 'plugin_off') return ['stopped', TTS_RESULT.plugin_off!];
+  if (v.state === 'cold' && v.reason === 'base_absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
+  if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', i18next.t('domain:voice.baseDownloading')];
+  if (v.state === 'ready' || v.state === 'cold') return ['ok', stateText(v.state)];
+  if (v.state === 'unknown' || v.state === 'probing') return ['waiting', stateText('probing')];
+  if (v.state === 'off' && v.reason === 'plugin_off') return ['stopped', resultText('pluginOff')];
   // A voice off without a reason was never set up: no service address.
-  const why = v.state === 'off' ? UNSUPPORTED[v.reason ?? 'not_configured'] : undefined;
-  return ['broken', why ? `不支持：${why}` : voiceText(v.state, retryLeft, v.reason)];
+  const why = v.state === 'off' ? unsupportedText(v.reason ?? 'not_configured') : null;
+  return ['broken', why ? i18next.t('domain:voice.unsupported', { why }) : voiceText(v.state, retryLeft, v.reason)];
 }
 
 /** Whether a reply is read out: 会出声 │ <provider> when it is, else the synthesis' own lamp. */
@@ -116,33 +138,41 @@ export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null, r
   const [tone, text] = voiceLamp(v, retryLeft);
   if (tone !== 'ok') return [tone, text];
   const name = provider && voiceSource(provider);
-  return ['ok', name ? `会出声 │ ${name}` : '会出声'];
+  return ['ok', name ? i18next.t('domain:voice.speaksVia', { name }) : i18next.t('domain:voice.speaks')];
 }
 
 /** The state's label with agentd's reason: an off voice that was configured failed to start, one the character or the plug-in
  *  rules out says so, an unreachable one says what failed and the whole seconds left until a retry. */
 export function voiceText(state: VoiceState, retryLeft: number | null, reason?: string | null): string {
   if (state === 'off') {
-    if (reason === 'plugin_off') return TTS_RESULT.plugin_off!;
-    if (!reason || reason === 'not_configured') return TEXT.off;
-    return UNSUPPORTED[reason] ? `不支持：${UNSUPPORTED[reason]}` : `启动失败：${ttsText(reason)}`;
+    if (reason === 'plugin_off') return resultText('pluginOff');
+    if (!reason || reason === 'not_configured') return stateText('off');
+    const why = unsupportedText(reason);
+    return why ? i18next.t('domain:voice.unsupported', { why }) : i18next.t('domain:voice.startFailed', { why: ttsText(reason) });
   }
-  if (state === 'cold' && reason === 'base_absent') return '底模未下载';
-  if (state === 'cold' && reason === 'base_downloading') return '底模下载中';
-  if (state !== 'unreachable') return TEXT[state];
-  const text = reason ? `${TEXT.unreachable}：${ttsText(reason)}` : TEXT.unreachable;
-  return retryLeft != null && retryLeft > 0 ? `${text} │ ${Math.ceil(retryLeft)} 秒后可重试` : text;
+  if (state === 'cold' && reason === 'base_absent') return i18next.t('domain:voice.baseAbsent');
+  if (state === 'cold' && reason === 'base_downloading') return i18next.t('domain:voice.baseDownloading');
+  if (state !== 'unreachable') return stateText(state);
+  const text = reason ? i18next.t('domain:voice.unreachableBecause', { why: ttsText(reason) }) : stateText('unreachable');
+  return retryLeft != null && retryLeft > 0 ? i18next.t('domain:voice.retryIn', { text, count: Math.ceil(retryLeft) }) : text;
 }
 
-const SHORT: Record<VoiceState, string> = { unknown: '检测中', probing: '检测中', ready: '就绪', cold: '待唤醒', unreachable: '无法连接', off: '未配置' };
+const SHORT = {
+  unknown: 'domain:voice.state.probing',
+  probing: 'domain:voice.state.probing',
+  ready: 'common:status.ready',
+  cold: 'domain:voice.short.cold',
+  unreachable: 'common:status.cantConnect',
+  off: 'common:status.notSetUp',
+} as const satisfies Record<VoiceState, string>;
 
 /** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败, one ruled out 不支持. */
 export function voiceShort(state: VoiceState, reason?: string | null): string {
-  if (state === 'cold' && reason === 'base_absent') return '未下载底模';
-  if (state === 'cold' && reason === 'base_downloading') return '下载底模';
-  if (state === 'off' && reason === 'plugin_off') return '已关闭';
-  if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return '不支持';
-  return state === 'off' && reason && reason !== 'not_configured' ? '启动失败' : SHORT[state];
+  if (state === 'cold' && reason === 'base_absent') return i18next.t('domain:voice.short.baseAbsent');
+  if (state === 'cold' && reason === 'base_downloading') return i18next.t('domain:voice.short.baseDownloading');
+  if (state === 'off' && reason === 'plugin_off') return i18next.t('common:status.off');
+  if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return i18next.t('domain:voice.short.unsupported');
+  return state === 'off' && reason && reason !== 'not_configured' ? i18next.t('domain:voice.short.startFailed') : i18next.t(SHORT[state]);
 }
 
 /** The base model's download hosts (agentd's `sources`) in words; any other host as is. */
@@ -151,5 +181,6 @@ const BASE_SOURCES: Readonly<Record<string, string>> = { 'huggingface.co': 'Hugg
 /** What the absent base model's download takes, from agentd's `bytes_total` and `sources`: 约 2.6 GB (whole MB under 1 GB)，来自 …. */
 export function voiceBaseOffer(bytes: number, sources: readonly string[]): string {
   const size = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-  return `约 ${size}，来自 ${sources.map((s) => BASE_SOURCES[s] ?? s).join('、')}`;
+  const list = sources.map((s) => BASE_SOURCES[s] ?? s).join(i18next.t('domain:voice.listSeparator'));
+  return i18next.t('domain:voice.baseOffer', { size, sources: list });
 }

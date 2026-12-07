@@ -1,19 +1,30 @@
-/** activity.py ACTIVITIES in Chinese; `unknown` cannot be chosen as a correction. */
-export const ACTIVITY_LABEL: Readonly<Record<string, string>> = {
-  editing_code: '写代码',
-  build_failed: '构建失败',
-  comparing_sources: '对照资料',
-  watching_video: '看视频',
-  waiting_approval: '等审批',
-  typing: '打字',
-  reading: '阅读',
-  meeting: '开会',
-  gaming: '玩游戏',
-  switching: '来回切换',
-  away: '离开',
-  unreadable: '看不清',
-  unknown: '还不确定',
-};
+import i18next from '../i18n';
 
-/** Chinese name of an activity id; one this list does not know reads 其他活动. */
-export const activityLabel = (id: string): string => ACTIVITY_LABEL[id] ?? '其他活动';
+/** activity.py ACTIVITIES; `unknown` cannot be chosen as a correction. */
+const ACTIVITIES = [
+  'editing_code',
+  'build_failed',
+  'comparing_sources',
+  'watching_video',
+  'waiting_approval',
+  'typing',
+  'reading',
+  'meeting',
+  'gaming',
+  'switching',
+  'away',
+  'unreadable',
+  'unknown',
+] as const;
+type Activity = (typeof ACTIVITIES)[number];
+
+const isActivity = (id: string): id is Activity => (ACTIVITIES as readonly string[]).includes(id);
+
+/** activity.py ACTIVITIES with their names, read in the display language. */
+export const ACTIVITY_LABEL: Readonly<Record<string, string>> = Object.defineProperties(
+  {},
+  Object.fromEntries(ACTIVITIES.map((id) => [id, { enumerable: true, get: () => i18next.t(`domain:activity.${id}`) }])),
+);
+
+/** Name of an activity id; one this list does not know reads 其他活动. */
+export const activityLabel = (id: string): string => i18next.t(isActivity(id) ? `domain:activity.${id}` : 'domain:activity.other');

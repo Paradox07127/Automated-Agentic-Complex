@@ -103,6 +103,620 @@ export interface Resources {
       "unread": "未读"
     }
   };
+  "domain": {
+    "errorText": {
+      "unfinished": {
+        "any": "这项操作没有完成",
+        "renderer": "角色渲染程序没有完成这项操作",
+        "preview": "实时预览没有完成这项操作",
+        "agentd": "后台服务没有完成这项操作",
+        "shell": "app 没有完成这项操作",
+        "helper": "系统助手没有完成这项操作",
+        "import": "导入流程没有完成这项操作",
+        "library": "角色库没有完成这项操作"
+      },
+      "checkLogDetails": "查看日志里的详情",
+      "line": {
+        "reasonNext": "{{reason}}，{{next}}",
+        "reasonCode": "{{reason}}（代码 {{code}}）",
+        "reasonCodeNext": "{{reason}}（代码 {{code}}），{{next}}"
+      },
+      "conflict": "已在其他位置更新",
+      "catalogSyncWarning": "角色库变更已可见，磁盘同步尚未确认",
+      "code": {
+        "auth_expired": "登录已过期，请重新登录",
+        "quota_exhausted": "可用额度已用完，请检查账户额度",
+        "rate_limited": "请求过于频繁，请稍后重试",
+        "network": "连接服务失败，请稍后重试",
+        "timeout": "请求超时，请重试",
+        "refusal": "模型拒绝了这次请求，请调整请求内容",
+        "tool_failed": "工具执行失败，请检查操作后重试",
+        "usage_cap": "已达到用量上限，请稍后再试或调整用量设置",
+        "native_login_required": "当前执行内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › 内核」重新检测",
+        "bundled_cli_missing": "内置执行内核文件不完整，请重新安装应用",
+        "bundled_runtime_missing": "应用未内置该执行内核，请在「设置 › 内核」切换运行来源",
+        "runtime_protocol_unavailable": "执行内核入口不可用，请更新工具后在「设置 › 内核」重新检测",
+        "api_error": "执行内核调用失败，请在「设置 › 内核」重新检测",
+        "pi_connection_missing": "尚未配置模型连接，请前往「设置 › 内核」填写 API Key",
+        "product_login_required": "执行内核尚未在应用内登录，请前往「设置 › 内核」登录后重试",
+        "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › 内核」重新检测",
+        "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › 内核」填写",
+        "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › 内核」重新检测",
+        "pi_provider_model_required": "尚未选择模型，请前往「设置 › 内核」选择服务提供方和模型",
+        "character_context_unavailable": "角色资料尚未就绪，请稍后重试",
+        "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › 内核」选择",
+        "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › 内核」重新检测",
+        "runtime_version_not_verified": "执行内核版本未通过兼容检查，请更新后在「设置 › 内核」重新检测",
+        "no_llm": "执行内核尚未就绪",
+        "no_character": "当前角色库为空，请前往「角色」页导入角色",
+        "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
+        "version_conflict": "该记录已更新，请刷新后重试",
+        "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
+        "goal_not_active": "关联目标已暂停或结束，请先恢复目标",
+        "busy": "角色正在执行中，请先停止当前轮次",
+        "character_busy": "角色正在执行中，请先停止当前轮次",
+        "task_still_running": "角色正在执行中，请先停止当前轮次",
+        "archived": "请先从归档中恢复该对话",
+        "conversation_not_active": "请先选择「继续此对话」后再发送消息",
+        "no_history": "尚未开启对话记录，无法读取或管理历史",
+        "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
+        "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
+        "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
+        "unknown_goal": "该记录已不存在，请刷新后查看",
+        "unknown_job": "该记录已不存在，请刷新后查看",
+        "unknown_task": "该记录已不存在，请刷新后查看",
+        "unknown_run": "该运行记录已不存在，请刷新后查看",
+        "unknown_character_task": "该记录已不存在，请刷新后查看",
+        "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令",
+        "invalid_state": "任务当前状态不支持此操作",
+        "no_tasks": "后台服务未启用任务记录",
+        "invalid_query": "查询参数无效，未被后台服务接受",
+        "invalid_cursor": "列表分页位置已失效，请刷新",
+        "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
+        "unauthorized": "后台服务拒绝访问",
+        "resetting": "后台服务正在重置，请稍后重试",
+        "shutting_down": "后台服务正在退出",
+        "character_runtime_unavailable": "执行内核尚未启动",
+        "delivery_store_unavailable": "任务交付记录暂不可用",
+        "interaction_expired": "该请求已过期，请重新发起",
+        "approval_expired": "该请求已过期，请重新发起",
+        "invalid_answers": "回答格式无效，请重新填写",
+        "offline": "后台服务已断开",
+        "declined": "请求未获应用批准",
+        "unclassified_route": "请求未获应用批准",
+        "route_class": "请求未获应用批准",
+        "surface_not_allowed": "请求未获应用批准",
+        "invalid_method": "请求未获应用批准",
+        "invalid_path": "请求未获应用批准",
+        "invalid_body": "请求未获应用批准",
+        "handle_required": "请求未获应用批准",
+        "not_implemented": "当前平台暂不支持此操作",
+        "no_cwd": "未指定工作目录，无法派发任务",
+        "no_memory_dispatch": "当前处于无痕对话模式，无法派发任务：对话内容会保留在外部内核记录中",
+        "no_reminder_time": "未识别到提醒时间或内容",
+        "no_commitments": "当前暂不支持创建提醒",
+        "invalid_text": "内容为空或超出长度上限，请修改后重试",
+        "no_pending_approval": "当前没有待批准的请求，无需拒绝",
+        "ambiguous_approval": "存在多项待批准请求，无法判断要拒绝哪一项",
+        "no_task": "当前没有运行中的任务，无需停止",
+        "ambiguous_task": "存在多个运行中的任务，请前往「每日简报」或「任务」页面停止",
+        "op_not_allowed": "当前平台暂不支持此操作"
+      },
+      "byStatus": {
+        "notSent": "应用未能完成该请求",
+        "notFound": "未找到对应记录",
+        "unavailable": "该功能模块暂不可用",
+        "invalid": "请求参数无效或不被接受",
+        "server": "后台服务处理出错"
+      },
+      "serverFault": {
+        "route": "后台服务处理出错：{{route}}",
+        "status": "后台服务处理出错（{{status}}）"
+      },
+      "verify": {
+        "reason": {
+          "no_verify_cmd": "没有设置检查命令",
+          "timeout": "检查命令超时",
+          "not_started": "检查命令没能运行，请检查命令和目录",
+          "interrupted": "这一轮被中断",
+          "restart": "后台重启时中断",
+          "stop_task": "已被停止"
+        },
+        "unfinished": "检查没有完成",
+        "passed": "检查通过",
+        "failed": "检查没通过"
+      },
+      "read": {
+        "failed": "读取失败",
+        "notSent": "未能发送请求",
+        "status": "后台服务返回状态码 {{status}}"
+      },
+      "call": {
+        "unfinished": "操作未完成",
+        "refused": "后台服务拒绝了该请求（{{status}}）"
+      }
+    },
+    "errorNotice": {
+      "titled": "{{title}}：{{reason}}",
+      "reimport": "重新导入",
+      "openLogs": "打开日志",
+      "codeSummary": "代码 {{code}}",
+      "code": "代码",
+      "none": "无",
+      "raw": "原文",
+      "copyDiagnostics": "复制诊断信息",
+      "copied": "已复制，不含对话内容",
+      "copyFailed": "复制失败",
+      "demoTitle": "切换至 示例丙 未完成"
+    },
+    "state": {
+      "queued": "排队中",
+      "runningTool": "工具执行中",
+      "verifying": "验证中",
+      "current": "当前",
+      "approved": "已批准",
+      "returned": "已返回",
+      "denied": "已拒绝",
+      "expired": "已过期",
+      "needsReview": "待复核",
+      "produced": "已产出",
+      "presented": "已送达",
+      "viewed": "已查看",
+      "warning": "注意",
+      "blocked": "已阻塞",
+      "accepted": "已接受",
+      "ok": "成功",
+      "broken": "断开",
+      "interrupted": "已中断",
+      "rejected": "已驳回",
+      "notStarted": "未开始",
+      "notReached": "未到达",
+      "unreachable": "不可达",
+      "skipped": "跳过",
+      "unknown": "状态未知"
+    },
+    "voice": {
+      "state": {
+        "unknown": "未检测",
+        "probing": "检测中",
+        "cold": "冷启动（第一句会慢）"
+      },
+      "result": {
+        "connectionLost": "连接断开",
+        "ttsUnavailable": "服务不可用",
+        "timeout": "响应超时",
+        "badStream": "音频流损坏",
+        "emptyStream": "未返回音频",
+        "http401": "令牌无效",
+        "http503": "服务暂不可用或模型未就绪",
+        "startFailed": "语音模块启动出错",
+        "secretStoreUnavailable": "系统凭据存储无法访问",
+        "baseFailed": "底模下载失败",
+        "noModel": "当前角色没带声音模型",
+        "noVoice": "当前角色没有声线",
+        "noApiVoice": "还没指定 GPT-SoVITS 接口下的声线",
+        "noOpenaiVoice": "还没选 OpenAI 兼容接口下的音色",
+        "pluginOff": "语音已关闭",
+        "syncNoAddress": "口型同步接口未填写地址",
+        "gsvEngineMissing": "GPT-SoVITS 引擎未安装",
+        "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
+        "openaiNoAddress": "OpenAI 兼容接口未填写地址",
+        "missingBase_other": "文件夹里缺 {{count}} 个底模文件",
+        "httpStatus": "服务返回错误 {{status}}",
+        "other": "其他原因"
+      },
+      "source": {
+        "gsvBuiltIn": "GPT-SoVITS 接口 │ 应用内置",
+        "gsv": "GPT-SoVITS 接口",
+        "openai": "OpenAI 兼容接口",
+        "sync": "口型同步接口"
+      },
+      "baseAbsent": "底模未下载",
+      "baseDownloading": "底模下载中",
+      "unsupported": "不支持：{{why}}",
+      "startFailed": "启动失败：{{why}}",
+      "unreachableBecause": "无法连接：{{why}}",
+      "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
+      "speaks": "会出声",
+      "speaksVia": "会出声 │ {{name}}",
+      "short": {
+        "cold": "待唤醒",
+        "baseAbsent": "未下载底模",
+        "baseDownloading": "下载底模",
+        "unsupported": "不支持",
+        "startFailed": "启动失败"
+      },
+      "baseOffer": "约 {{size}}，来自 {{sources}}",
+      "listSeparator": "、"
+    },
+    "time": {
+      "duration": {
+        "seconds": "{{count}} 秒",
+        "minutes": "{{count}} 分",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分"
+      },
+      "ago": {
+        "justNow": "刚刚",
+        "minutes": "{{count}} 分前",
+        "hours_other": "{{count}} 小时前",
+        "days_other": "{{count}} 天前"
+      },
+      "remaining": {
+        "unlimited": "不限时",
+        "over": "已超时",
+        "seconds": "剩余 {{count}} 秒",
+        "minutesSeconds": "剩余 {{minutes}} 分 {{seconds}} 秒"
+      }
+    },
+    "schedules": {
+      "weekday": {
+        "mon": "一",
+        "tue": "二",
+        "wed": "三",
+        "thu": "四",
+        "fri": "五",
+        "sat": "六",
+        "sun": "日"
+      }
+    },
+    "activity": {
+      "editing_code": "写代码",
+      "build_failed": "构建失败",
+      "comparing_sources": "对照资料",
+      "watching_video": "看视频",
+      "waiting_approval": "等审批",
+      "typing": "打字",
+      "reading": "阅读",
+      "meeting": "开会",
+      "gaming": "玩游戏",
+      "switching": "来回切换",
+      "away": "离开",
+      "unreadable": "看不清",
+      "unknown": "还不确定",
+      "other": "其他活动"
+    },
+    "reply": {
+      "signIn": "前往登录",
+      "viewUsage": "查看用量",
+      "noReply": "未返回回复"
+    },
+    "conversation": {
+      "group": {
+        "pinned": "置顶",
+        "today": "今天",
+        "earlier": "更早"
+      }
+    },
+    "tool": "工具",
+    "fact": {
+      "source": {
+        "asserted_by_user": "用户陈述",
+        "confirmed_by_user": "用户确认",
+        "observed_context": "观察所得",
+        "inferred_hypothesis": "推断"
+      }
+    },
+    "session": {
+      "subtask": "子任务",
+      "fallback": "会话",
+      "excludedApp": "已排除的应用"
+    },
+    "run": {
+      "error": {
+        "scope_revoked": "资料访问授权已撤销",
+        "timeout": "运行超时",
+        "interrupted": "任务已中断",
+        "character_busy": "角色正在执行其他任务"
+      },
+      "restoreAccess": "前往设置恢复授权",
+      "failed": "运行失败"
+    },
+    "modelCall": {
+      "mouth": "对话回复",
+      "character_agent": "角色运行",
+      "observe_summary": "观察摘要",
+      "decision": "动作决策",
+      "judge": "主动判断"
+    },
+    "held": {
+      "category": {
+        "comment": "评论",
+        "back": "回来问候",
+        "break": "休息提醒",
+        "water": "喝水提醒",
+        "stuck": "卡住时询问",
+        "thought": "想法",
+        "session": "会话提醒",
+        "task": "任务提醒",
+        "repeat": "重复事项"
+      },
+      "until": {
+        "typing_stops": "停止打字",
+        "stage_normal": "不再忙碌",
+        "user_speech_ends": "语音输入结束",
+        "speech_ends": "角色说完话",
+        "meeting_ends": "会议结束",
+        "fullscreen_ends": "退出全屏",
+        "focus_ends": "专注结束",
+        "quiet_hours_end": "免打扰时段结束",
+        "user_turn": "你下次和角色说话",
+        "subject_changes": "出现新话题",
+        "scene_changes": "当前画面可以打断",
+        "unmuted": "取消静音",
+        "proactive_on": "打开主动发言",
+        "companion_on": "打开陪伴模式"
+      }
+    },
+    "phase": {
+      "received": "接收输入",
+      "waiting_observation": "等待观察",
+      "assembling": "组装上下文",
+      "calling_model": "调用模型",
+      "streaming": "流式输出",
+      "synthesizing": "语音合成",
+      "playing": "语音播放",
+      "ended": "结束"
+    },
+    "pending": {
+      "operatorApproval": "角色 │ 请求批准",
+      "agentTool": "智能体工具"
+    }
+  };
+  "errors": {
+    "switching": {
+      "reason": "另一次角色切换还没有完成",
+      "next": "等当前切换结束后再试"
+    },
+    "load_failed": {
+      "reason": "角色渲染程序没能载入这个角色",
+      "next": "查看日志里的详情；反复出现时重新导入这个角色包"
+    },
+    "pack_rejected": {
+      "reason": "角色包没有通过角色渲染程序的检查",
+      "next": "重新导入这个角色包"
+    },
+    "pack_frame_missing": {
+      "reason": "角色包缺少渲染数据文件（frame.bin）",
+      "next": "重新导入这个角色包"
+    },
+    "pack_clip_missing": {
+      "reason": "角色包缺少它要用的动作文件",
+      "next": "重新导入这个角色包"
+    },
+    "pack_rest_loop_missing": {
+      "reason": "角色包缺少待机循环动作",
+      "next": "重新导入这个角色包"
+    },
+    "pack_abi_mismatch": {
+      "reason": "角色包的数据格式版本与当前 app 不一致",
+      "next": "更新 app，或导入与当前 app 版本配套的角色包"
+    },
+    "pack_corrupt": {
+      "reason": "角色包里的数据已损坏，无法读取",
+      "next": "重新导入这个角色包"
+    },
+    "expression_mapping_unadaptable": {
+      "reason": "角色包的表情映射与当前 app 的表情驱动不匹配",
+      "next": "更新 app，或重新导入这个角色包"
+    },
+    "player_core_rejected": {
+      "reason": "动画核心拒绝了这个角色包的数据",
+      "next": "查看日志里的详情，再重新导入这个角色包"
+    },
+    "gpu_unavailable": {
+      "reason": "这台电脑的显卡现在无法运行角色渲染",
+      "next": "更新显卡驱动后重新打开 app"
+    },
+    "host_exit": {
+      "reason": "角色渲染程序意外退出",
+      "next": "查看日志；app 会自动重启它"
+    },
+    "startup_timeout": {
+      "reason": "角色渲染程序没有在限定时间内完成启动",
+      "next": "重新打开 app；仍失败时查看日志"
+    },
+    "unknown_character": {
+      "reason": "角色库里没有这个角色",
+      "next": "重新导入这个角色包"
+    },
+    "file_length_mismatch": {
+      "reason": "角色包里的文件大小与清单不一致，包可能已损坏",
+      "next": "重新导入这个角色包"
+    },
+    "catalog_character_identity_mismatch": {
+      "reason": "角色库条目指向的是另一个角色的包",
+      "next": "重新导入这个角色包"
+    },
+    "missing_or_escaping_file": {
+      "reason": "角色包缺少文件，或有文件指向包外",
+      "next": "重新导入这个角色包"
+    },
+    "invalid_persona_or_lore": {
+      "reason": "角色包里的人设或设定资料已损坏",
+      "next": "重新导入这个角色包"
+    },
+    "missing_character_definition": {
+      "reason": "角色包缺少 character.json",
+      "next": "换一个完整的角色包再导入"
+    },
+    "invalid_json": {
+      "reason": "角色包里的 JSON 文件无法解析",
+      "next": "重新导入这个角色包"
+    },
+    "invalid_character_id": {
+      "reason": "角色包里的角色 ID 无效",
+      "next": "换一个正确的角色包再导入"
+    },
+    "invalid_character_version": {
+      "reason": "角色包的版本号无效",
+      "next": "换一个正确的角色包再导入"
+    },
+    "missing_display_name": {
+      "reason": "角色包缺少角色名",
+      "next": "换一个正确的角色包再导入"
+    },
+    "character_definition_too_large": {
+      "reason": "角色包的 character.json 过大",
+      "next": "换一个正确的角色包再导入"
+    },
+    "invalid_package": {
+      "reason": "角色包内容损坏或格式不对",
+      "next": "重新导入这个角色包"
+    },
+    "upgrade_base_changed": {
+      "reason": "升级时这个角色同时在别处被改动了，这次升级没有生效",
+      "next": "再升级一次"
+    },
+    "upgrade_requires_higher_version": {
+      "reason": "这个角色包的版本不比已有的新，不能用来升级",
+      "next": "换一个版本更新的角色包再升级"
+    },
+    "runtime_symlink": {
+      "reason": "角色包里有链接或快捷方式",
+      "next": "换一个不含链接的角色包再导入"
+    },
+    "archive_unindexed_payload": {
+      "reason": "角色包里有清单之外的文件",
+      "next": "换一个正确的角色包再导入"
+    },
+    "file_manager_metadata_in_inventory": {
+      "reason": "角色包的文件清单含 .DS_Store 等系统文件",
+      "next": "重新打包后再导入"
+    },
+    "unsupported_package_file": {
+      "reason": "所选文件不是角色包",
+      "next": "选择角色包文件后重试"
+    },
+    "duplicate_character_in_selection": {
+      "reason": "所选位置里有多个同一角色的包，只导入了其中一个",
+      "next": "只选一个版本的包再导入"
+    },
+    "character_installed_requires_replace": {
+      "reason": "已装有同一角色",
+      "next": "打开「覆盖」后再导入"
+    },
+    "same_version_different_content": {
+      "reason": "与已装角色版本相同、内容不同",
+      "next": "确认要替换时打开「覆盖」后再导入"
+    },
+    "alias_collision": {
+      "reason": "角色别名与已装角色冲突",
+      "next": "先删除冲突的角色，或换一个角色包"
+    },
+    "preview_adapter_mismatch": {
+      "reason": "实时预览与本窗口不在同一块显卡上，画面无法共享",
+      "next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试"
+    },
+    "preview_first_frame_timeout": {
+      "reason": "实时预览没有按时送来第一帧画面",
+      "next": "点击重试"
+    },
+    "preview_shared_texture_failed": {
+      "reason": "实时预览的画面无法交给窗口显示",
+      "next": "点击重试；仍失败时查看日志"
+    },
+    "preview_pack_load_failed": {
+      "reason": "实时预览没能载入这个角色包",
+      "next": "重新导入这个角色包"
+    },
+    "preview_request_invalid": {
+      "reason": "实时预览收到了它不能执行的请求",
+      "next": "重试；仍失败时查看日志"
+    },
+    "preview_render_failed": {
+      "reason": "实时预览画这一帧时出错",
+      "next": "点击重试；反复出现时查看日志"
+    },
+    "preview_disconnected": {
+      "reason": "实时预览服务断开了",
+      "next": "点击重试"
+    },
+    "superseded": {
+      "reason": "这次请求已被之后的请求取代",
+      "next": "无需处理"
+    },
+    "not_connected": {
+      "reason": "app 还没有连上角色渲染程序",
+      "next": "等角色出现后再试"
+    },
+    "connection_lost": {
+      "reason": "app 与角色渲染程序的连接中断了",
+      "next": "稍后重试；app 会自动重连"
+    },
+    "switch_timeout": {
+      "reason": "角色渲染程序没有在限定时间内完成角色切换",
+      "next": "重试；仍失败时查看日志"
+    },
+    "same_character": {
+      "reason": "当前已是这个角色",
+      "next": "无需处理"
+    },
+    "wrong_character": {
+      "reason": "桌面上载入的是另一个角色",
+      "next": "查看日志里所请求角色的失败原因"
+    },
+    "pipe_in_use": {
+      "reason": "角色连接通道被另一个进程占用",
+      "next": "退出其他正在运行的 app 后重新打开"
+    },
+    "link_start_failed": {
+      "reason": "app 没能建立与角色渲染程序的连接通道",
+      "next": "重新打开 app；仍失败时查看日志"
+    },
+    "crash_loop": {
+      "reason": "这个进程在 300 秒内崩溃了 5 次，已停止自动重启",
+      "next": "查看日志后重新打开 app"
+    },
+    "no_state": {
+      "reason": "后台服务尚未就绪",
+      "next": "稍后重试"
+    },
+    "no_library": {
+      "reason": "后台服务没有角色库",
+      "next": "导入一个角色包"
+    },
+    "character_changed": {
+      "reason": "角色状态已变更",
+      "next": "刷新后重试"
+    },
+    "unknown_switch": {
+      "reason": "后台服务找不到这次切换的记录",
+      "next": "重新发起切换"
+    },
+    "commit_failed": {
+      "reason": "后台服务没能完成角色切换",
+      "next": "查看日志后重试"
+    },
+    "internal_error": {
+      "reason": "后台服务处理这项请求时出错",
+      "next": "查看日志"
+    },
+    "agentd_exit": {
+      "reason": "后台服务意外退出",
+      "next": "查看日志；app 会自动重启它"
+    },
+    "local_data_newer_version": {
+      "reason": "本地数据来自更新版本的 app，当前版本无法读取",
+      "next": "重置本地数据，或装回更新版本的 app"
+    },
+    "task_already_accepted": {
+      "reason": "这项任务已被接受，不能再继续",
+      "next": "在任务页用「再派一次」重新派发"
+    },
+    "helper_exit": {
+      "reason": "系统助手进程意外退出",
+      "next": "查看日志；app 会自动重启它"
+    },
+    "helper_protocol_mismatch": {
+      "reason": "系统助手与当前 app 的版本不一致",
+      "next": "重新安装 app"
+    },
+    "permission_denied": {
+      "reason": "系统没有授予 app 这项操作所需的权限",
+      "next": "在系统设置里授权后重试"
+    }
+  };
   "menus": {
     "tray": {
       "home": "打开主页",

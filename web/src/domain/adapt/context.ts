@@ -1,5 +1,6 @@
 // agentd step, conversation and memory rows → domain objects.
 // Pure functions: anything clock-dependent takes the clock as an argument.
+import i18next from '../../i18n';
 import type { AppTime, AttentionSummary, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind, ItemStatus, StepPhase } from '../states';
 import { localMidnight } from '../time';
@@ -63,7 +64,7 @@ export function fromToolItem(w: WireRunItem): ToolItem | null {
   const status: ItemStatus = w.status === 'completed' || w.status === 'failed' ? w.status : 'in_progress';
   return {
     kind: 'tool_call',
-    name: w.name ?? '工具',
+    name: w.name ?? i18next.t('domain:tool'),
     status,
     created_at: secToMs(w.created_at),
     updated_at: status === 'in_progress' ? null : secToMs(w.updated_at),
@@ -79,7 +80,7 @@ export function fromConversation(w: WireConversation, nowMs: number): Conversati
     id: w.id,
     character_id: w.character_id,
     title: w.title,
-    group: w.pinned ? '置顶' : sameLocalDay(updated, nowMs) ? '今天' : '更早',
+    group: i18next.t(`domain:conversation.group.${w.pinned ? 'pinned' : sameLocalDay(updated, nowMs) ? 'today' : 'earlier'}`),
     updated_at: updated,
     created_at: secToMs(w.created_at),
     revision: w.revision,
@@ -115,12 +116,6 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
 
 // ---- memory ----
 
-const FACT_HOW: Readonly<Record<WireFact['source'], string>> = {
-  asserted_by_user: '用户陈述',
-  confirmed_by_user: '用户确认',
-  observed_context: '观察所得',
-  inferred_hypothesis: '推断',
-};
 const STALE_AFTER_MS = 30 * DAY_MS;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
@@ -151,7 +146,7 @@ export function fromFact(w: WireFact, nowMs: number): Fact {
     source: w.source,
     ...(w.state === 'candidate' ? { state: 'candidate' as const } : {}),
     recorded_at: recorded,
-    how: FACT_HOW[w.source],
+    how: i18next.t(`domain:fact.source.${w.source}`),
     uses_today: w.uses_today,
     last_used_at: lastUsed,
     uses,

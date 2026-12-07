@@ -1,6 +1,7 @@
 // agentd character, runtime, trace and diagnostics rows → domain objects.
 // Pure functions: anything clock-dependent takes the clock as an argument.
 import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
+import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
 import type { Budget, CharacterState, HeldLines, Health, ModelCall, RuntimeInfo, StatePoint, TurnNow } from '../system';
@@ -122,16 +123,11 @@ export function fromTraceTurn(w: WireTraceTurn): Turn {
   };
 }
 
-const CALL_LABEL: Readonly<Record<string, string>> = {
-  mouth: '对话回复',
-  character_agent: '角色运行',
-  observe_summary: '观察摘要',
-  decision: '动作决策',
-  judge: '主动判断',
-};
+/** The label under `key` of protocol/i18n domain's `group`, or `id` itself when the table has none. */
+const labelOr = (group: string, id: string): string => (i18next.exists(`domain:${group}.${id}`) ? tKey(`domain:${group}.${id}`) : id);
 
 const modelCall = (key: string, u: WireUsage): ModelCall => ({
-  label: CALL_LABEL[key] ?? key,
+  label: labelOr('modelCall', key),
   calls: u.calls,
   input_tokens: u.input_tokens,
   cache_tokens: u.cache_creation_input_tokens + u.cache_read_input_tokens,
@@ -159,62 +155,24 @@ export function fromDiagBudget(budget: WireDiagBudget, gate: WireDiagGate): Budg
   };
 }
 
-const CATEGORY_LABEL: Readonly<Record<string, string>> = {
-  comment: '评论',
-  back: '回来问候',
-  break: '休息提醒',
-  water: '喝水提醒',
-  stuck: '卡住时询问',
-  thought: '想法',
-  session: '会话提醒',
-  task: '任务提醒',
-  repeat: '重复事项',
-};
-
-const WAIT_LABEL: Readonly<Record<string, string>> = {
-  typing_stops: '停止打字',
-  stage_normal: '不再忙碌',
-  user_speech_ends: '语音输入结束',
-  speech_ends: '角色说完话',
-  meeting_ends: '会议结束',
-  fullscreen_ends: '退出全屏',
-  focus_ends: '专注结束',
-  quiet_hours_end: '免打扰时段结束',
-  user_turn: '你下次和角色说话',
-  subject_changes: '出现新话题',
-  scene_changes: '当前画面可以打断',
-  unmuted: '取消静音',
-  proactive_on: '打开主动发言',
-  companion_on: '打开陪伴模式',
-};
-
 /** gate.waiting {category: events} → rows in words. */
 export function fromWaiting(gate: WireDiagGate): HeldLines[] {
   return Object.entries(gate.waiting).map(([key, waits]) => ({
     key,
-    label: CATEGORY_LABEL[key] ?? key,
-    waits: [...new Set(waits)].map((w) => WAIT_LABEL[w] ?? w),
+    label: labelOr('held.category', key),
+    waits: [...new Set(waits)].map((w) => labelOr('held.until', w)),
   }));
 }
 
-/** server.py PHASES order with their display labels. */
-const PHASE_LABEL: ReadonlyArray<[string, string]> = [
-  ['received', '接收输入'],
-  ['waiting_observation', '等待观察'],
-  ['assembling', '组装上下文'],
-  ['calling_model', '调用模型'],
-  ['streaming', '流式输出'],
-  ['synthesizing', '语音合成'],
-  ['playing', '语音播放'],
-  ['ended', '结束'],
-];
+/** server.py PHASES in order; their display labels are domain's `phase`. */
+const PHASES = ['received', 'waiting_observation', 'assembling', 'calling_model', 'streaming', 'synthesizing', 'playing', 'ended'] as const;
 
 /** `/diag/state` turn block; null before the first turn. */
 export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
   if (w.trace_id == null || w.turn_id == null) return null;
-  const known = PHASE_LABEL.filter(([k]) => k in w.phases_ms).map(([key, label]) => ({ key, label, ms: w.phases_ms[key] ?? 0 }));
+  const known = PHASES.filter((k) => k in w.phases_ms).map((key) => ({ key, label: i18next.t(`domain:phase.${key}`), ms: w.phases_ms[key] ?? 0 }));
   const other = Object.keys(w.phases_ms)
-    .filter((k) => !PHASE_LABEL.some(([p]) => p === k))
+    .filter((k) => !PHASES.some((p) => p === k))
     .map((key) => ({ key, label: key, ms: w.phases_ms[key] ?? 0 }));
   return {
     id: w.trace_id,

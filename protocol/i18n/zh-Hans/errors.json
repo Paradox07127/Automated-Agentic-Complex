@@ -1,0 +1,254 @@
+{
+  "switching": {
+    "reason": "另一次角色切换还没有完成",
+    "next": "等当前切换结束后再试"
+  },
+  "load_failed": {
+    "reason": "角色渲染程序没能载入这个角色",
+    "next": "查看日志里的详情；反复出现时重新导入这个角色包"
+  },
+  "pack_rejected": {
+    "reason": "角色包没有通过角色渲染程序的检查",
+    "next": "重新导入这个角色包"
+  },
+  "pack_frame_missing": {
+    "reason": "角色包缺少渲染数据文件（frame.bin）",
+    "next": "重新导入这个角色包"
+  },
+  "pack_clip_missing": {
+    "reason": "角色包缺少它要用的动作文件",
+    "next": "重新导入这个角色包"
+  },
+  "pack_rest_loop_missing": {
+    "reason": "角色包缺少待机循环动作",
+    "next": "重新导入这个角色包"
+  },
+  "pack_abi_mismatch": {
+    "reason": "角色包的数据格式版本与当前 app 不一致",
+    "next": "更新 app，或导入与当前 app 版本配套的角色包"
+  },
+  "pack_corrupt": {
+    "reason": "角色包里的数据已损坏，无法读取",
+    "next": "重新导入这个角色包"
+  },
+  "expression_mapping_unadaptable": {
+    "reason": "角色包的表情映射与当前 app 的表情驱动不匹配",
+    "next": "更新 app，或重新导入这个角色包"
+  },
+  "player_core_rejected": {
+    "reason": "动画核心拒绝了这个角色包的数据",
+    "next": "查看日志里的详情，再重新导入这个角色包"
+  },
+  "gpu_unavailable": {
+    "reason": "这台电脑的显卡现在无法运行角色渲染",
+    "next": "更新显卡驱动后重新打开 app"
+  },
+  "host_exit": {
+    "reason": "角色渲染程序意外退出",
+    "next": "查看日志；app 会自动重启它"
+  },
+  "startup_timeout": {
+    "reason": "角色渲染程序没有在限定时间内完成启动",
+    "next": "重新打开 app；仍失败时查看日志"
+  },
+  "unknown_character": {
+    "reason": "角色库里没有这个角色",
+    "next": "重新导入这个角色包"
+  },
+  "file_length_mismatch": {
+    "reason": "角色包里的文件大小与清单不一致，包可能已损坏",
+    "next": "重新导入这个角色包"
+  },
+  "catalog_character_identity_mismatch": {
+    "reason": "角色库条目指向的是另一个角色的包",
+    "next": "重新导入这个角色包"
+  },
+  "missing_or_escaping_file": {
+    "reason": "角色包缺少文件，或有文件指向包外",
+    "next": "重新导入这个角色包"
+  },
+  "invalid_persona_or_lore": {
+    "reason": "角色包里的人设或设定资料已损坏",
+    "next": "重新导入这个角色包"
+  },
+  "missing_character_definition": {
+    "reason": "角色包缺少 character.json",
+    "next": "换一个完整的角色包再导入"
+  },
+  "invalid_json": {
+    "reason": "角色包里的 JSON 文件无法解析",
+    "next": "重新导入这个角色包"
+  },
+  "invalid_character_id": {
+    "reason": "角色包里的角色 ID 无效",
+    "next": "换一个正确的角色包再导入"
+  },
+  "invalid_character_version": {
+    "reason": "角色包的版本号无效",
+    "next": "换一个正确的角色包再导入"
+  },
+  "missing_display_name": {
+    "reason": "角色包缺少角色名",
+    "next": "换一个正确的角色包再导入"
+  },
+  "character_definition_too_large": {
+    "reason": "角色包的 character.json 过大",
+    "next": "换一个正确的角色包再导入"
+  },
+  "invalid_package": {
+    "reason": "角色包内容损坏或格式不对",
+    "next": "重新导入这个角色包"
+  },
+  "upgrade_base_changed": {
+    "reason": "升级时这个角色同时在别处被改动了，这次升级没有生效",
+    "next": "再升级一次"
+  },
+  "upgrade_requires_higher_version": {
+    "reason": "这个角色包的版本不比已有的新，不能用来升级",
+    "next": "换一个版本更新的角色包再升级"
+  },
+  "runtime_symlink": {
+    "reason": "角色包里有链接或快捷方式",
+    "next": "换一个不含链接的角色包再导入"
+  },
+  "archive_unindexed_payload": {
+    "reason": "角色包里有清单之外的文件",
+    "next": "换一个正确的角色包再导入"
+  },
+  "file_manager_metadata_in_inventory": {
+    "reason": "角色包的文件清单含 .DS_Store 等系统文件",
+    "next": "重新打包后再导入"
+  },
+  "unsupported_package_file": {
+    "reason": "所选文件不是角色包",
+    "next": "选择角色包文件后重试"
+  },
+  "duplicate_character_in_selection": {
+    "reason": "所选位置里有多个同一角色的包，只导入了其中一个",
+    "next": "只选一个版本的包再导入"
+  },
+  "character_installed_requires_replace": {
+    "reason": "已装有同一角色",
+    "next": "打开「覆盖」后再导入"
+  },
+  "same_version_different_content": {
+    "reason": "与已装角色版本相同、内容不同",
+    "next": "确认要替换时打开「覆盖」后再导入"
+  },
+  "alias_collision": {
+    "reason": "角色别名与已装角色冲突",
+    "next": "先删除冲突的角色，或换一个角色包"
+  },
+  "preview_adapter_mismatch": {
+    "reason": "实时预览与本窗口不在同一块显卡上，画面无法共享",
+    "next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试"
+  },
+  "preview_first_frame_timeout": {
+    "reason": "实时预览没有按时送来第一帧画面",
+    "next": "点击重试"
+  },
+  "preview_shared_texture_failed": {
+    "reason": "实时预览的画面无法交给窗口显示",
+    "next": "点击重试；仍失败时查看日志"
+  },
+  "preview_pack_load_failed": {
+    "reason": "实时预览没能载入这个角色包",
+    "next": "重新导入这个角色包"
+  },
+  "preview_request_invalid": {
+    "reason": "实时预览收到了它不能执行的请求",
+    "next": "重试；仍失败时查看日志"
+  },
+  "preview_render_failed": {
+    "reason": "实时预览画这一帧时出错",
+    "next": "点击重试；反复出现时查看日志"
+  },
+  "preview_disconnected": {
+    "reason": "实时预览服务断开了",
+    "next": "点击重试"
+  },
+  "superseded": {
+    "reason": "这次请求已被之后的请求取代",
+    "next": "无需处理"
+  },
+  "not_connected": {
+    "reason": "app 还没有连上角色渲染程序",
+    "next": "等角色出现后再试"
+  },
+  "connection_lost": {
+    "reason": "app 与角色渲染程序的连接中断了",
+    "next": "稍后重试；app 会自动重连"
+  },
+  "switch_timeout": {
+    "reason": "角色渲染程序没有在限定时间内完成角色切换",
+    "next": "重试；仍失败时查看日志"
+  },
+  "same_character": {
+    "reason": "当前已是这个角色",
+    "next": "无需处理"
+  },
+  "wrong_character": {
+    "reason": "桌面上载入的是另一个角色",
+    "next": "查看日志里所请求角色的失败原因"
+  },
+  "pipe_in_use": {
+    "reason": "角色连接通道被另一个进程占用",
+    "next": "退出其他正在运行的 app 后重新打开"
+  },
+  "link_start_failed": {
+    "reason": "app 没能建立与角色渲染程序的连接通道",
+    "next": "重新打开 app；仍失败时查看日志"
+  },
+  "crash_loop": {
+    "reason": "这个进程在 300 秒内崩溃了 5 次，已停止自动重启",
+    "next": "查看日志后重新打开 app"
+  },
+  "no_state": {
+    "reason": "后台服务尚未就绪",
+    "next": "稍后重试"
+  },
+  "no_library": {
+    "reason": "后台服务没有角色库",
+    "next": "导入一个角色包"
+  },
+  "character_changed": {
+    "reason": "角色状态已变更",
+    "next": "刷新后重试"
+  },
+  "unknown_switch": {
+    "reason": "后台服务找不到这次切换的记录",
+    "next": "重新发起切换"
+  },
+  "commit_failed": {
+    "reason": "后台服务没能完成角色切换",
+    "next": "查看日志后重试"
+  },
+  "internal_error": {
+    "reason": "后台服务处理这项请求时出错",
+    "next": "查看日志"
+  },
+  "agentd_exit": {
+    "reason": "后台服务意外退出",
+    "next": "查看日志；app 会自动重启它"
+  },
+  "local_data_newer_version": {
+    "reason": "本地数据来自更新版本的 app，当前版本无法读取",
+    "next": "重置本地数据，或装回更新版本的 app"
+  },
+  "task_already_accepted": {
+    "reason": "这项任务已被接受，不能再继续",
+    "next": "在任务页用「再派一次」重新派发"
+  },
+  "helper_exit": {
+    "reason": "系统助手进程意外退出",
+    "next": "查看日志；app 会自动重启它"
+  },
+  "helper_protocol_mismatch": {
+    "reason": "系统助手与当前 app 的版本不一致",
+    "next": "重新安装 app"
+  },
+  "permission_denied": {
+    "reason": "系统没有授予 app 这项操作所需的权限",
+    "next": "在系统设置里授权后重试"
+  }
+}
