@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import container  # noqa: E402
 import package_format as pf  # noqa: E402
 
-EXTENSION = '.endfield-character'
+EXTENSION = '.acchar'
 V1_EXTENSION = '.endfield-character'
 HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objects|ProductObjects|AAObjects))/[^/]+')
 DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json|lighting/environment/evidence/.*')
