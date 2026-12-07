@@ -87,7 +87,7 @@ export interface CameraModeCallbacks {
   onFinish(): void;
 }
 
-/** Camera mode: a drag turns her, scroll and pinch zoom, 全身 / 近景 / 复位 / 完成; bust has no 全身 or 近景. */
+/** Camera mode: a drag turns her, scroll and pinch zoom, the panel sets fields, 全身 / 近景 / 复位 / 完成; bust has no 全身 or 近景. */
 export class CameraMode {
   readonly framing: Framing;
   readonly initial: CameraValue;
@@ -123,8 +123,12 @@ export class CameraMode {
   /** `magnification` as `NSEvent.magnification` reports it. */
   magnify(magnification: number): void { this.zoomBy(Math.max(1 + magnification * MAGNIFY_GAIN, 0)); }
 
-  /** 视场角 in degrees, kept in its row's range; nothing in 全身. */
-  setFov(fov: number): void { if (this.framing === 'bust' && this.phase === 'editing') this.apply({ ...this.value, fov }); }
+  /** The panel's rows and view cube: each given field of this framing, kept in its row's range; the others are ignored. */
+  set(fields: Partial<CameraValue>): void {
+    if (this.phase !== 'editing') return;
+    const own = (Object.keys(KEYS[this.framing]) as Field[]).filter((f) => fields[f] !== undefined);
+    this.apply({ ...this.value, ...Object.fromEntries(own.map((f) => [f, fields[f]])) });
+  }
 
   /** 全身. */
   fullBody(): void { this.setZoom(1); }

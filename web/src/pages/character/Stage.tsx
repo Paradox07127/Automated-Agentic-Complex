@@ -143,7 +143,7 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {p.cube && p.characterId && !blocked && !p.bare && <ViewCube inspect={inspect} />}
+        {p.cube && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
         {p.characterId && inspect.moved && !p.bare && <ResetKey onClick={inspect.reset} />}
       </div>
       {mode === 'detail' ? (

@@ -1,4 +1,4 @@
-/* The page covers her screen's visible frame; only the area and the bar take the pointer (data-region). */
+/* The page covers her screen's visible frame; only the area and the panel take the pointer (data-region). */
 .root {
   position: fixed;
   inset: 0;
@@ -20,14 +20,56 @@
   cursor: grabbing;
 }
 
-/* The capsule bar: glass over ink, 6 pt padding, 8 pt between buttons. */
-.bar {
-  position: absolute;
+/* The card's head: the small view cube at the left, the presets as small capsules beside it. */
+.top {
   display: flex;
-  gap: 8px;
-  padding: 6px;
-  border-radius: var(--ef-r-pill);
-  background: var(--ef-ink-s1);
-  backdrop-filter: blur(20px);
-  white-space: nowrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 4px 6px;
+}
+
+/* The cube in the card's flow at half the character stage's size. */
+.top .cube {
+  --vc: 22px;
+
+  position: relative;
+  top: auto;
+  right: auto;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.presets {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.preset {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ef-surface-3);
+  color: var(--ef-text-1);
+  font: 500 12px / 1 var(--ef-font-sans);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--ef-line);
+}
+
+.preset:hover:not(:disabled) {
+  background: var(--ef-paper);
+  color: var(--ef-paper-text);
+}
+
+.preset:focus-visible {
+  outline: 2px solid var(--ef-paper);
+  outline-offset: 1px;
+}
+
+.preset:disabled {
+  color: var(--ef-text-disabled);
+  cursor: default;
 }

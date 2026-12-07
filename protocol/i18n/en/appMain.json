@@ -21,7 +21,9 @@
     "ended": "Adjust View has ended"
   },
   "photo": {
-    "ended": "Take Photo has ended"
+    "ended": "Take Photo has ended",
+    "noShot": "No photo taken yet",
+    "readFailed": "Couldn't read the photo"
   },
   "resize": {
     "ended": "Resizing has ended"

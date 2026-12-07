@@ -226,24 +226,29 @@ test('in 半身 the page gets the framing and the lens, a pinch moves the distan
   assert.deepEqual(o.camera, ['live 0,0,0.5,40', 'commit 0,0,0.5,40']);
 });
 
-test('in 半身 视场角 goes out live kept in 20…60 and in the pushed value, 完成 commits it; in 全身 it moves nothing', () => {
+test('camera.set: each field of the framing goes out live kept in its row and in the pushed value; other fields are ignored', () => {
   const o = overlayWith();
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, null, 'bust');
   o.call('camera.onState', 1);
-  o.call('camera.fov', 99);
+  o.call('camera.set', { fov: 99 });
   assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 1, fov: 60 });
-  o.call('camera.fov', 3);
-  o.call('camera.fov', 47);
-  assert.throws(() => o.call('camera.fov', 'x'), /invalid_args/);
+  o.call('camera.set', { yaw: 30, pitch: 80 });
+  o.call('camera.set', { distance: 9, zoom: 3 });
+  o.call('camera.set', { zoom: 2 });
+  for (const bad of [undefined, null, [], { fov: 'x' }, { fov: Infinity }, { tilt: 3 }]) {
+    assert.throws(() => o.call('camera.set', bad), /invalid_args/, JSON.stringify(bad));
+  }
   o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,1,60', 'live 0,0,1,20', 'live 0,0,1,47', 'commit 0,0,1,47']);
+  assert.deepEqual(o.camera, ['live 0,0,1,60', 'live 30,30,1,60', 'live 30,30,3,60', 'commit 30,30,3,60']);
   const f = overlayWith();
   f.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   f.call('camera.onState', 1);
-  f.call('camera.fov', 50);
-  assert.equal(f.pushed.length, 1);
+  f.call('camera.set', { fov: 50 });
+  assert.equal(f.pushed.length, 1, '全身 has no 视场角');
+  f.call('camera.set', { yaw: -200, pitch: -40, zoom: 2.5 });
   f.call('camera.act', 'commit');
-  assert.deepEqual(f.camera, ['commit 0,0,1']);
+  assert.deepEqual(f.camera, ['live -180,-20,2.5', 'commit -180,-20,2.5']);
+  assert.throws(() => f.call('camera.set', { yaw: 1 }), /failed/);
 });
 
 test('半身 视场角 through shellCamera: a set_render with the clamped fov live, saved as bust_camera_fov on 完成; none in 全身', () => {
@@ -263,7 +268,7 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
     });
     writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
     assert.equal(shell.camera.begin(), true);
-    o.call('camera.fov', 75);
+    o.call('camera.set', { fov: 75 });
     assert.deepEqual(sent, [{ yaw: 0, pitch: 0, zoom: undefined, distance: 1.5, fov: 60 }]);
     o.call('camera.act', 'commit');
     assert.deepEqual(saved, [{ bust_camera_fov: 60 }]);
@@ -271,7 +276,7 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
     writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
     sent.length = 0;
     assert.equal(shell.camera.begin(), true);
-    o.call('camera.fov', 30);
+    o.call('camera.set', { fov: 30 });
     o.call('camera.act', 'cancel');
     assert.deepEqual(sent, []);
   } finally {
@@ -294,7 +299,7 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
     });
     writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
     assert.equal(shell.camera.begin(), true);
-    o.call('camera.fov', 50);
+    o.call('camera.set', { fov: 50 });
     writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
     o.call('camera.act', 'commit');
     assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50 }]);
@@ -303,7 +308,7 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
   }
 });
 
-test('Esc cancels and Return finishes once the overlay is key; a press outside the area and the bar cancels, one inside does not', () => {
+test('Esc cancels once the overlay is key and Return is left to the page; a press outside the area and the panel cancels, one inside does not', () => {
   const o = overlayWith();
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
@@ -319,7 +324,9 @@ test('Esc cancels and Return finishes once the overlay is key; a press outside t
   o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Escape' });
   assert.deepEqual([o.overlay.open, prevented, o.camera.at(-1)], [false, 1, 'cancelled']);
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
-  o.emit('before-input-event', { preventDefault: () => {} }, { type: 'keyDown', key: 'Enter' });
+  o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Enter' });
+  assert.deepEqual([o.overlay.open, prevented], [true, 1], 'Return reaches the page, whose number boxes take it');
+  o.call('camera.act', 'commit');
   assert.deepEqual([o.overlay.open, o.camera.at(-1)], [false, 'commit 0,0,1']);
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);

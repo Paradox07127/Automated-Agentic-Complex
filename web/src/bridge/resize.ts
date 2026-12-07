@@ -2,16 +2,12 @@
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
 
-export type ResizeCorner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
-
 export interface ResizeOverlayState {
   /** Her frame in page points. */
   frame: Region;
   scale: number;
-  /** 最小 at 50 %, 最大 at 200 %. */
-  limit: 'min' | 'max' | null;
-  /** The handle being dragged. */
-  dragging: ResizeCorner | null;
+  /** Her standing line's height above the bottom of the visible frame, in page points. */
+  ground: number;
 }
 
 /** 恢复默认, 完成 and leaving without saving. */
@@ -20,8 +16,9 @@ export type ResizeAction = 'restoreDefault' | 'done' | 'cancel';
 export interface ResizeOps {
   /** The current state first, then each change. */
   onState(cb: (s: ResizeOverlayState) => void): Unsubscribe;
-  /** The pointer's travel since the press on `corner`'s handle, in page points (y down). */
-  drag(corner: ResizeCorner, dx: number, dy: number): Promise<void>;
-  endDrag(): Promise<void>;
+  /** Her size, kept in 0.5–2 and below what her screen holds. */
+  set(scale: number): Promise<void>;
+  /** Her standing line's height above the bottom of the visible frame, in page points from 0, kept below half of it. */
+  setGround(px: number): Promise<void>;
   act(action: ResizeAction): Promise<void>;
 }

@@ -4,10 +4,10 @@ import type { Region } from '../../src/bridge';
 import type { ResizeOverlayState } from '../../src/bridge/resize';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { ResizeRoot } from '../../src/surfaces/desktop/ResizeRoot';
-import { percentText, resizeLayout, rulerPosition } from '../../src/surfaces/desktop/resizeLayout';
+import { panelBeside, snapPercent } from '../../src/surfaces/desktop/resizeLayout';
 
-// `stack.html#/resize`: the brackets, the four handles on her
-// corners, the percentage chip, the 恢复默认 / 取消 / 完成 bar and where the bar and the chip go.
+// `stack.html#/resize`: the brackets round her and one small card beside her: 大小 (slider under its marks, snapping to them on a
+// drag; box), 地面高度 (slider, box, the dashed line while it is edited), 恢复默认 / 取消 / 完成; and where the card goes.
 
 afterEach(() => {
   cleanup();
@@ -15,53 +15,57 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-/** AvatarLayerTests: a 1440 × 875 visible frame, her size at 100 % 120 × 200; here y down. */
-const PAGE = { width: 1440, height: 875 };
-const base = { width: 120, height: 200 };
-/** Roughly the bar (恢复默认 and 完成 in 13 pt, 6 pt padding) and chip sizes. */
-const BAR = { width: 162, height: 40 };
-const CHIP = { width: 134, height: 22 };
-const frame = (scale: number, x = 700, top = 375): Region => ({ x, y: top, width: base.width * scale, height: base.height * scale });
-const intersects = (a: Region, b: Region) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const PAGE = { width: 960, height: 640 };
+const PANEL = { width: 320, height: 250 };
 const inside = (r: Region) => r.x >= 0 && r.y >= 0 && r.x + r.width <= PAGE.width && r.y + r.height <= PAGE.height;
-const grown = (r: Region, d: number) => ({ x: r.x - d, y: r.y - d, width: r.width + 2 * d, height: r.height + 2 * d });
+/** Her bracketed frame and the panel do not meet. */
+const clear = (r: Region, f: Region) => r.x >= f.x + f.width + 8 || r.x + r.width <= f.x - 8 || r.y + r.height <= f.y - 8;
 
-describe('AvatarResizeLayout', () => {
-  it('testExitReachableAtLimits: at 50 % and 200 % in the top-left and bottom-right corners the bar stays on screen, clear of her', () => {
-    for (const scale of [0.5, 2]) {
-      const w = base.width * scale, h = base.height * scale;
-      for (const [avatar, corner] of [[{ x: 0, y: 0, width: w, height: h }, 'bottomRight'],
-        [{ x: PAGE.width - w, y: PAGE.height - h, width: w, height: h }, 'bottomLeft']] as const) {
-        const layout = resizeLayout(avatar, PAGE, CHIP, BAR);
-        expect(layout.barCorner, `scale ${scale}`).toBe(corner);
-        expect(inside(layout.bar)).toBe(true);
-        expect(intersects(layout.bar, grown(avatar, 8))).toBe(false);
-        expect(inside(layout.chip)).toBe(true);
-        expect(intersects(layout.bar, layout.chip)).toBe(false);
-      }
-    }
+describe('snapPercent', () => {
+  it('lands on a mark within 3 %, both sides and at the edge of the dead zone', () => {
+    expect([snapPercent(98), snapPercent(102), snapPercent(97), snapPercent(103), snapPercent(72), snapPercent(153)]).toEqual([100, 100, 100, 100, 75, 150]);
   });
 
-  it('testBarPositionRule: bottom-right by default, under the menu bar when she spans the bottom, on screen when she is bigger', () => {
-    const middle = resizeLayout(frame(1), PAGE, CHIP, BAR);
-    expect(middle.barCorner).toBe('bottomRight');
-    expect(middle.bar).toEqual({ x: PAGE.width - 12 - BAR.width, y: PAGE.height - 14 - BAR.height, ...BAR });
-    const top = resizeLayout({ x: 0, y: PAGE.height - 300, width: PAGE.width, height: 300 }, PAGE, CHIP, BAR);
-    expect(top.barCorner).toBe('topRight');
-    expect(top.bar.y).toBe(14);
-    expect(inside(resizeLayout(grown({ x: 0, y: 0, ...PAGE }, 50), PAGE, CHIP, BAR).bar)).toBe(true);
-    // No room above her: the chip goes 12 pt below.
-    expect(resizeLayout(frame(1, 700, 0), PAGE, CHIP, BAR).chip.y).toBe(200 + 12);
-    expect(middle.chip).toEqual({ x: 760 - CHIP.width / 2, y: 375 - 12 - 22, ...CHIP });
+  it('leaves a size outside every dead zone as it is, and the ends of the range', () => {
+    expect([snapPercent(96.9), snapPercent(103.1), snapPercent(112), snapPercent(50), snapPercent(200), snapPercent(160)]).toEqual([96.9, 103.1, 112, 50, 200, 160]);
   });
 
-  it('the percentage and the ruler', () => {
-    expect([percentText(1.5), percentText(0.5), percentText(0.755)]).toEqual(['150 %', '50 %', '76 %']);
-    expect([rulerPosition(0.2), rulerPosition(1), rulerPosition(2)]).toEqual([0, 1 / 3, 1]);
+  it('takes the nearer mark and any marks and width given', () => {
+    expect([snapPercent(112, [100, 125], 13), snapPercent(113, [100, 125], 13), snapPercent(5, [], 3)]).toEqual([100, 125, 5]);
   });
 });
 
-const STATE: ResizeOverlayState = { frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, limit: null, dragging: null };
+describe('panelBeside', () => {
+  it('goes at her right when it fits there, 16 pt off her brackets, centred on her height', () => {
+    const her = { x: 300, y: 300, width: 180, height: 288 };
+    const at = panelBeside(her, PAGE, PANEL);
+    expect(at).toEqual({ x: 300 + 180 + 8 + 16, y: 300 + 144 - 125, ...PANEL, side: 'right' });
+    expect(inside(at) && clear(at, her)).toBe(true);
+  });
+
+  it('goes at her left when she stands against the right edge', () => {
+    const her = { x: PAGE.width - 180, y: 304, width: 180, height: 288 };
+    const at = panelBeside(her, PAGE, PANEL);
+    expect([at.side, at.x]).toEqual(['left', PAGE.width - 180 - 8 - 16 - 320]);
+    expect(inside(at) && clear(at, her)).toBe(true);
+  });
+
+  it('goes above her head when neither side has room, centred on her and kept in the page', () => {
+    const her = { x: 300, y: 330, width: 380, height: 300 };
+    const at = panelBeside(her, PAGE, PANEL);
+    expect([at.side, at.y, at.x]).toEqual(['top', 330 - 8 - 16 - 250, 300 + 190 - 160]);
+    expect(inside(at) && clear(at, her)).toBe(true);
+  });
+
+  it('stays in the page over her when no side has room', () => {
+    const her = { x: 100, y: 20, width: 700, height: 600 };
+    const at = panelBeside(her, PAGE, PANEL);
+    expect(inside(at)).toBe(true);
+    expect(at.side).toBe('right');
+  });
+});
+
+const STATE: ResizeOverlayState = { frame: { x: 300, y: 300, width: 120, height: 200 }, scale: 1, ground: 40 };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
@@ -72,51 +76,97 @@ function mount() {
   });
   const calls = {
     act: vi.spyOn(bridge.resize, 'act'),
-    drag: vi.spyOn(bridge.resize, 'drag'),
-    endDrag: vi.spyOn(bridge.resize, 'endDrag'),
+    set: vi.spyOn(bridge.resize, 'set'),
+    setGround: vi.spyOn(bridge.resize, 'setGround'),
   };
   window.agenticComplex = bridge;
   render(<ResizeRoot />);
   return { calls, show: (s: ResizeOverlayState) => act(() => push(s)) };
 }
 
+const box = (name: string) => screen.getByRole('spinbutton', { name }) as HTMLInputElement;
+const type = (el: HTMLInputElement, text: string) => {
+  act(() => el.focus());
+  fireEvent.change(el, { target: { value: text } });
+};
+
 describe('the resize overlay page', () => {
-  it('shows nothing before the state, then a handle on each of her corners, the chip and the three buttons', () => {
+  it('shows nothing before the state, then her brackets and the panel without corner handles', () => {
     const { show } = mount();
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('region')).toBeNull();
     show(STATE);
-    const handles = screen.getAllByRole('slider', { name: '调整大小手柄' });
-    expect(handles.map((h) => [h.style.left, h.style.top])).toEqual([['688px', '363px'], ['808px', '363px'], ['688px', '563px'],
-      ['808px', '563px']]);
-    expect(handles[0]!.getAttribute('aria-valuetext')).toBe('100 %');
-    expect(screen.getByRole('group', { name: '大小' }).textContent).toBe('100 %');
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['恢复默认', '取消esc', '完成']);
-    show({ ...STATE, frame: { x: 700, y: 375, width: 240, height: 400 }, scale: 2, limit: 'max' });
-    expect(screen.getByRole('group', { name: '大小' }).textContent).toBe('200 %最大');
-    expect(handles.every((h) => h.dataset.limit === 'max')).toBe(true);
+    expect(screen.getByRole('region', { name: '调整大小' }).hasAttribute('data-region')).toBe(true);
+    expect(screen.queryByRole('slider', { name: '调整大小手柄' })).toBeNull();
+    expect(box('大小').value).toBe('100');
+    expect(box('地面高度').value).toBe('40');
+    for (const name of ['恢复默认', '取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
-  it('a press on a handle starts its drag, the pointer sends its travel since the press, the release ends it', () => {
+  it('the 大小 box takes a typed percentage on Enter or blur, kept in 50–200', () => {
     const { calls, show } = mount();
     show(STATE);
-    const topRight = screen.getAllByRole('slider')[1]!;
-    fireEvent.mouseDown(topRight, { clientX: 820, clientY: 375, button: 0 });
-    fireEvent.mouseMove(window, { clientX: 830, clientY: 360 });
-    fireEvent.mouseMove(window, { clientX: 850, clientY: 340 });
-    fireEvent.mouseUp(window, { clientX: 850, clientY: 340 });
-    fireEvent.mouseMove(window, { clientX: 900, clientY: 300 });
-    expect(calls.drag.mock.calls).toEqual([['topRight', 0, 0], ['topRight', 10, -15], ['topRight', 30, -35]]);
-    expect(calls.endDrag).toHaveBeenCalledTimes(1);
-    fireEvent.mouseDown(topRight, { clientX: 820, clientY: 375, button: 2 });
-    expect(calls.drag).toHaveBeenCalledTimes(3);
+    type(box('大小'), '250');
+    fireEvent.keyDown(box('大小'), { key: 'Enter' });
+    type(box('大小'), '10');
+    fireEvent.blur(box('大小'));
+    type(box('大小'), '137');
+    fireEvent.blur(box('大小'));
+    type(box('大小'), 'abc');
+    fireEvent.blur(box('大小'));
+    expect(calls.set.mock.calls).toEqual([[2], [0.5], [1.37]]);
+    // Enter in the box is not 完成.
+    expect(calls.act).not.toHaveBeenCalled();
   });
 
-  it('恢复默认 and 完成 ask native for their action', () => {
+  it('the 大小 slider: its marks over it, a drag within 3 % of one lands on it, a key steps without snapping', () => {
+    const { calls, show } = mount();
+    show({ ...STATE, scale: 1.25 });
+    const marks = [...document.querySelectorAll('[data-marks] > i')];
+    expect(marks.map((m) => m.textContent)).toEqual(['75', '100', '125', '150']);
+    expect(marks.filter((m) => m.hasAttribute('data-on')).map((m) => m.textContent)).toEqual(['125']);
+    const slider = screen.getByRole('slider', { name: '大小' });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: '98' } });
+    fireEvent.change(slider, { target: { value: '110' } });
+    fireEvent.change(slider, { target: { value: '153' } });
+    expect(calls.set.mock.calls).toEqual([[1], [1.1], [1.5]]);
+    show({ ...STATE, scale: 1 });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(calls.set.mock.calls.at(-1)).toEqual([1.01]);
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: '102' } });
+    expect(calls.set.mock.calls.at(-1)).toEqual([1]);
+  });
+
+  it('地面高度: box and slider from 0 to a third of the page, the dashed line at her standing line while it is edited', () => {
+    const { calls, show } = mount();
+    show(STATE);
+    expect(screen.getByRole('group', { name: '地面高度' }).getAttribute('aria-description')).toBe('角色站立的水平线离屏幕底边的高度');
+    expect(screen.queryByText('角色站立的水平线离屏幕底边的高度')).toBeNull();
+    const top = Math.floor(window.innerHeight / 3);
+    const slider = screen.getByRole('slider', { name: '地面高度' });
+    expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual(['0', String(top)]);
+    expect(document.querySelector('[data-line="ground"]')).toBeNull();
+    type(box('地面高度'), '9999');
+    fireEvent.keyDown(box('地面高度'), { key: 'Enter' });
+    type(box('地面高度'), '-5');
+    fireEvent.blur(box('地面高度'));
+    expect(calls.setGround.mock.calls).toEqual([[top], [0]]);
+    act(() => slider.focus());
+    expect((document.querySelector('[data-line="ground"]') as HTMLElement).style.top).toBe(`${window.innerHeight - 40}px`);
+    fireEvent.change(slider, { target: { value: '120' } });
+    expect(calls.setGround.mock.calls.at(-1)).toEqual([120]);
+    act(() => slider.blur());
+    expect(document.querySelector('[data-line="ground"]')).toBeNull();
+  });
+
+  it('恢复默认 and 完成 ask native for their action; Enter is 完成', () => {
     const { calls, show } = mount();
     show(STATE);
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
-    expect(calls.act.mock.calls).toEqual([['restoreDefault'], ['done']]);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(calls.act.mock.calls).toEqual([['restoreDefault'], ['done'], ['done']]);
   });
 
   it('Esc and 取消 leave without saving, back to the size before this session', () => {

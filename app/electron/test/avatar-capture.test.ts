@@ -49,7 +49,6 @@ class FakeLink implements AvatarLink {
   playChain(_p: string, _c: string, _s: string, _speed?: number, _r?: (r: CommandResult) => void) { return false; }
   send(_m: C3Message) { return true; }
   on(_l: (e: LinkEvent) => void) { return () => {}; }
-  sendPhoto() { return false; }
   async capture(): Promise<Shot> { return { file: 'Endfield-si-20261120-101010.png', width: 1080, height: 1920 }; }
 }
 

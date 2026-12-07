@@ -8,6 +8,8 @@ export interface CameraValue {
   pitch: number;
   /** Only in full. */
   zoom?: number;
+  /** 半身's camera distance in metres, 0.5 to 3; only in bust. */
+  distance?: number;
   /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
   fov?: number;
 }
@@ -37,7 +39,7 @@ export interface CameraOps {
   scroll(deltaY: number): Promise<void>;
   /** A pinch step, positive zooms in. */
   magnify(magnification: number): Promise<void>;
-  /** 视场角 in bust, degrees kept in 20 to 60; nothing in full. */
-  fov(value: number): Promise<void>;
+  /** Puts the given fields live, each kept in its range; a field the framing does not have is ignored. */
+  set(v: Partial<CameraValue>): Promise<void>;
   act(action: CameraAction): Promise<void>;
 }

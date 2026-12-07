@@ -930,9 +930,11 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
     assert.equal(link.sendSetPlacement({}), false, 'at least one field');
     assert.ok(link.sendSetPlacement({ x: 1200, y: 70 }));
     assert.ok(link.sendSetPlacement({ scale: 1.5 }));
-    assert.ok(await until(1, () => v9.got.filter((m) => m.type === 'set_placement').length === 2));
-    const [move, resize] = v9.got.filter((m) => m.type === 'set_placement');
-    assert.deepEqual([move, resize], [{ v: 1, type: 'set_placement', x: 1200, y: 70, req: 2 }, { v: 1, type: 'set_placement', scale: 1.5, req: 3 }]);
+    assert.ok(link.sendSetPlacement({ ground: 64 }));
+    assert.ok(await until(1, () => v9.got.filter((m) => m.type === 'set_placement').length === 3));
+    const [move, resize, ground] = v9.got.filter((m) => m.type === 'set_placement');
+    assert.deepEqual([move, resize, ground], [{ v: 1, type: 'set_placement', x: 1200, y: 70, req: 2 },
+      { v: 1, type: 'set_placement', scale: 1.5, req: 3 }, { v: 1, type: 'set_placement', ground: 64, req: 4 }]);
     v9.send({ type: 'ack', req: 2, ok: true });
     v9.send({ type: 'ack', req: 3, ok: false, error: 'busy' });
     assert.ok(await until(1, () => lines.some((l) => l.includes('ack type=set_placement req=3 error=busy'))), lines.join('\n'));

@@ -582,7 +582,7 @@ test('cursor: cursorMoved and an attach send the next sample though the pointer 
   }
 });
 
-test('camera: sendCameraLive merges samples within 1/30 s and a set_render camera drops the waiting one; sendCloseup, sendPhoto', { skip: UNIX_LINK }, async () => {
+test('camera: sendCameraLive merges samples within 1/30 s and a set_render camera drops the waiting one; sendCloseup', { skip: UNIX_LINK }, async () => {
   await withLink({ offers: OFFERS }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     const renders = () => a.got.filter((m) => m.type === 'set_render');
@@ -600,22 +600,17 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.deepEqual(renders().slice(2).map((m) => m.camera), [{ yaw: 10, pitch: 0, zoom: 1, live: true }, { yaw: 0, pitch: 0 }]);
 
     assert.ok(link.sendCloseup(true));
-    assert.ok(link.sendPhoto(true, 2.8, null));
-    assert.ok(link.sendPhoto(false, 32, 1.5));
-    assert.ok(await until(1, () => renders().length === 7));
+    assert.ok(await until(1, () => renders().length === 5));
     const sent = renders().slice(4).map(({ req, ...m }) => {
       assert.ok(Number.isInteger(req));
       return m;
     });
-    assert.deepEqual(sent, [{ v: 1, type: 'set_render', camera: { closeup: true } },
-      { v: 1, type: 'set_render', photo: { active: true, aperture: 2.8, focus: 'auto' } },
-      { v: 1, type: 'set_render', photo: { active: false, aperture: 32, focus: 1.5 } }]);
+    assert.deepEqual(sent, [{ v: 1, type: 'set_render', camera: { closeup: true } }]);
     a.socket.destroy();
 
     const b = await attach(link, { pid: 100, capabilities: ['ack', 'render_live'] });
     assert.equal(link.sendCameraLive(0, 0, 1), false, 'camera_free');
     assert.equal(link.sendCloseup(true), false, 'camera_free');
-    assert.equal(link.sendPhoto(true, 2.8, null), false, 'photo');
     b.socket.destroy();
 
     // 半身's framing only to an avatar that lists camera_bust, its distance and fov only to one that lists camera_lens.
@@ -635,7 +630,6 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     assert.equal(link.sendCameraLive(0, 0, 1), false, 'this link does not list render_live');
     assert.equal(link.sendCloseup(false), false);
-    assert.equal(link.sendPhoto(false, 32, null), false);
     a.socket.destroy();
   });
 });

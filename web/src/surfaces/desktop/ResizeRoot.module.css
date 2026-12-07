@@ -1,5 +1,7 @@
-/* The page covers her screen's visible frame; only the handles and the bar take the pointer (data-region). */
+/* The page covers her screen's visible frame; only the panel takes the pointer (data-region). */
 .root {
+  --label-w: 4em;
+
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -35,102 +37,55 @@
   border-right-width: 1.5px;
 }
 
-/* ResizeHandle: a 14 pt paper dot with a 1.5 pt switch-outline ring in a 24 pt hit area. */
-.handle {
+/* Her standing line while 地面高度 is edited: a dashed paper line across the page. */
+.ground {
   position: absolute;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-}
-
-.dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--ef-hud-ink);
-  box-shadow: 0 0 0 1.5px var(--ef-paper-toggle-knob-ring);
-}
-
-.root:not([data-dragging]) .handle:not([data-limit]):hover .dot {
-  transform: scale(1.15);
-}
-
-.handle[data-active] .dot {
-  background: var(--ef-hud-handle-press);
-  box-shadow: 0 0 0 1.5px var(--ef-hud-handle-press-ring);
-}
-
-.handle[data-limit] .dot {
-  background: var(--ef-g-btn-light-off);
-  box-shadow: 0 0 0 1.5px var(--ef-paper-toggle-knob-ring);
-}
-
-/* The percentage chip: ink-tip card, 9 pt padding, 6 pt between the parts. */
-.chip {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 2.5px;
-  background: var(--ef-hud-tip);
-  white-space: nowrap;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1.5px dashed color-mix(in srgb, var(--ef-paper) 80%, transparent);
   pointer-events: none;
 }
 
-.percent {
-  color: var(--ef-hud-ink);
-  font-family: var(--ef-font-mono);
-  font-size: 14px;
-}
-
-/* AvatarScaleRuler: a 2 pt row track over 50–200 %, paper up to the scale, one tick at 100 %. */
-.ruler {
+/* The 大小 slider with its marks over it: each mark's figure and a short tick, at the slider's place for it. */
+.scale {
   position: relative;
-  width: 40px;
-  height: 8px;
+  padding-top: 11px;
 }
 
-.track,
-.fill {
-  position: absolute;
-  top: 3px;
-  left: 0;
-  height: 2px;
-}
-
-.track {
-  width: 40px;
-  background: var(--ef-hud-ink-rule);
-}
-
-.fill {
-  background: var(--ef-hud-ink);
-}
-
-.tick {
+.marks {
   position: absolute;
   top: 0;
+  right: 0;
+  left: 0;
+  height: 11px;
+  pointer-events: none;
+}
+
+.marks i {
+  position: absolute;
+  top: 0;
+  left: calc(19px + (100% - 38px) * var(--at));
+  font: 600 9px / 1 var(--ef-font-num);
+  font-style: normal;
+  color: var(--ef-text-3);
+  translate: -50% 0;
+}
+
+.marks i::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 50%;
   width: 1px;
   height: 8px;
-  background: var(--ef-hud-ink-2);
+  background: var(--ef-text-3);
 }
 
-.limit {
-  color: var(--ef-hud-ink-2);
-  font-size: 12px;
+.marks i[data-on] {
+  color: var(--ef-accent);
 }
 
-/* The capsule bar: glass over ink, 6 pt padding, 8 pt between buttons. */
-.bar {
-  position: absolute;
-  display: flex;
-  gap: 8px;
-  padding: 6px;
-  border-radius: var(--ef-r-pill);
-  background: var(--ef-ink-s1);
-  backdrop-filter: blur(20px);
-  white-space: nowrap;
+.marks i[data-on]::after {
+  background: var(--ef-accent);
 }

@@ -31,10 +31,14 @@
     "kind": "undefined"
   },
   {
-    "op": "camera.fov",
+    "op": "camera.set",
     "surface": "stack",
     "args": [
-      40
+      {
+        "yaw": 30,
+        "pitch": 10,
+        "zoom": 1.5
+      }
     ],
     "kind": "undefined"
   },

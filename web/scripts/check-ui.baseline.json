@@ -698,8 +698,12 @@
     "btn": 1
   },
   "src/surfaces/desktop/CameraRoot.module.css": {
-    "space": 2,
-    "radius": 1
+    "fontPx": 1,
+    "space": 5,
+    "radius": 2
+  },
+  "src/surfaces/desktop/CameraRoot.tsx": {
+    "btn": 1
   },
   "src/surfaces/desktop/ChipRoot.module.css": {
     "fontPx": 1,
@@ -713,17 +717,20 @@
   "src/surfaces/desktop/ComputerUseRoot.module.css": {
     "space": 10
   },
-  "src/surfaces/desktop/PhotoRoot.module.css": {
-    "fontPx": 7,
-    "space": 16
+  "src/surfaces/desktop/DeskPanel.module.css": {
+    "fontPx": 4,
+    "space": 11
   },
-  "src/surfaces/desktop/PhotoRoot.tsx": {
+  "src/surfaces/desktop/DeskPanel.tsx": {
     "btn": 1
   },
-  "src/surfaces/desktop/ResizeRoot.module.css": {
+  "src/surfaces/desktop/PhotoRoot.module.css": {
     "fontPx": 2,
-    "space": 4,
-    "radius": 1
+    "space": 7
+  },
+  "src/surfaces/desktop/ResizeRoot.module.css": {
+    "fontPx": 1,
+    "space": 1
   },
   "src/surfaces/desktop/TitleRoot.module.css": {
     "color": 4

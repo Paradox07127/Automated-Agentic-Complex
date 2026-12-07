@@ -8,7 +8,7 @@ export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThrough
 
 /** The link's hello lists these; the ops send their messages. */
 export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 'play_chain', 'action_transport'];
-/** The hello lists these too: 拍照's window sends `set_render.photo` and `capture`. */
+/** The hello lists these too: 拍照's window sends `capture`; `photo` lets `set_render` carry `dof`. */
 export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 
 /** What the shell does around the link's own. */
@@ -35,7 +35,6 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
     playChain: (playId, character, start, speed, onResult) => link.playChain(playId, character, start, speed, onResult),
     send: (m) => link.send(m), on: (listener) => link.on(listener),
     get clickThroughAll() { return link.clickThroughAll; }, get speaking() { return link.speaking; },
-    sendPhoto: (active, aperture, focus) => link.sendPhoto(active, aperture, focus),
     ...(captureDir === undefined ? {} : {
       capture: async (background: string) => {
         mkdirSync(captureDir, { recursive: true });

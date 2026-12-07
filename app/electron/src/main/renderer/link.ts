@@ -1303,14 +1303,16 @@ export class HostLink {
     return c?.hello != null && this.command(c, { v: 1, type: 'move_window', x, y });
   }
 
-  /** The anchor (`x` and `y` together) and/or the scale; false without either, or an avatar that lists `placement`. */
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number }): boolean {
+  /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her
+   *  floor's front line; false without any, or an avatar that lists `placement`. */
+  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }): boolean {
     const c = this.conn;
-    if ((p.x === undefined) !== (p.y === undefined) || (p.x === undefined && p.scale === undefined)) return false;
+    if ((p.x === undefined) !== (p.y === undefined) || (p.x === undefined && p.scale === undefined && p.ground === undefined)) return false;
     if (c?.hello == null || !c.capabilities.includes('placement')) return false;
     const m: C3Message = { v: 1, type: 'set_placement' };
     if (p.x !== undefined) Object.assign(m, { x: p.x, y: p.y });
     if (p.scale !== undefined) m.scale = p.scale;
+    if (p.ground !== undefined) m.ground = p.ground;
     return this.command(c, m);
   }
 
@@ -1693,12 +1695,6 @@ export class HostLink {
   sendCloseup(on: boolean): boolean {
     const c = this.listing('render_live', 'camera_free');
     return c !== null && this.command(c, { v: 1, type: 'set_render', camera: { closeup: on } });
-  }
-
-  /** The photo panel's `photo` group; `focus` null is `auto`. */
-  sendPhoto(active: boolean, aperture: number, focus: number | null): boolean {
-    const c = this.listing('render_live', 'photo');
-    return c !== null && this.command(c, { v: 1, type: 'set_render', photo: { active, aperture, focus: focus ?? 'auto' } });
   }
 
   /** `id` null goes back to automatic. `onResult` as command's. */

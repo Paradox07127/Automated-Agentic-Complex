@@ -1,48 +1,59 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type CameraAction, type CameraOverlayState } from '../../bridge';
+import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
+import { ViewCube } from '../../pages/character/ViewCube';
 import { Btn, Slider } from '../../ui';
+import { MicroLabel } from '../../ui/game';
+import { clampTo, DeskRow, ValueBox } from './DeskPanel';
+import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
+import { panelBeside } from './resizeLayout';
 import styles from './CameraRoot.module.css';
 
-/** AvatarCameraLayout.barGap: the bar's distance from the area. */
-const BAR_GAP = 12;
 /** AvatarCameraModel.pointsPerScrollLine. */
 const POINTS_PER_LINE = 10;
-/** AvatarCameraLayout.bar: centred under the area, above it when that leaves the page, kept inside the page. */
-function barPosition(area: CameraOverlayState['area'], w: number, h: number) {
-  let top = area.y + area.height + BAR_GAP;
-  if (top + h > window.innerHeight) top = area.y - BAR_GAP - h;
-  return {
-    left: Math.min(Math.max(area.x + area.width / 2 - w / 2, 0), window.innerWidth - w),
-    top: Math.min(Math.max(top, 0), window.innerHeight - h),
-  };
-}
+/** The pitch each framing's camera keeps to (render_camera_pitch, bust_camera_pitch). */
+const PITCH_MAX = { full: 20, bust: 30 } as const;
+
+/** `turn` brought into −180–180 by one whole turn; the cube's faces land at most one turn off. */
+export const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
+
+/** The cube's turn and tilt for `v`: a positive pitch looks down on her, as the cube's positive tilt shows its top. */
+export const cubeView = (v: CameraValue) => ({ turn: v.yaw, tilt: v.pitch });
+
+/** The camera `set` for the cube's `turn` and `tilt`, the tilt kept in the framing's pitch. */
+export const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
+  ({ yaw: wrapYaw(turn), pitch: clampTo(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the
- *  page draws the receiving area and the bar and sends the pointer and the buttons. Esc is 取消: the camera goes back to
- *  what it was before this session. */
+ *  page draws the receiving area over her (drag turns, wheel and pinch zoom) and one panel beside her: the view cube, the
+ *  presets, 水平角 / 俯仰 / 远近 (半身: 视场角), then 取消 / 完成. Esc is 取消: the camera goes back to what it was before
+ *  this session; Enter is 完成. */
 export function CameraRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<CameraOverlayState | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => getBridge().camera.onState(setState), []);
-  // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
+  // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      void getBridge().camera.act('cancel');
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        void getBridge().camera.act('cancel');
+      } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
+        e.preventDefault();
+        void getBridge().camera.act('commit');
+      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
   useLayoutEffect(() => {
-    const el = bar.current;
-    if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
+    const el = box.current;
+    if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
   });
   const camera = getBridge().camera;
 
@@ -68,16 +79,21 @@ export function CameraRoot() {
   };
 
   if (!state) return <div ref={ref} className={styles.root} />;
-  const { area, editing, closeup } = state;
-  const bust = state.framing === 'bust';
-  const fov = bust ? state.value.fov : undefined;
-  const button = (title: string, action: CameraAction, enabled: boolean, primary = false) => (
-    <Btn size="sm" variant={primary ? 'primary' : 'secondary'} disabled={!enabled} onClick={() => void camera.act(action)}>
-      {title}
-    </Btn>
-  );
+  const { area, editing, closeup, value, framing } = state;
+  const bust = framing === 'bust';
+  const pitchMax = PITCH_MAX[framing];
+  const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, size);
+  const set = (v: Partial<CameraValue>) => void camera.set(v).catch(() => {});
+  const view = cubeView(value);
+  const zoom = Math.round((value.zoom ?? 1) * 100);
+  const presets: Array<{ value: CameraAction; label: string; disabled: boolean }> = [
+    ...(bust ? [] : [{ value: 'fullBody' as const, label: t('camera.fullBody'), disabled: !editing },
+      { value: 'closeup' as const, label: t('camera.closeup'), disabled: !closeup }]),
+    { value: 'reset', label: t('camera.reset'), disabled: !editing },
+  ];
+  const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov');
   return (
-    <div ref={ref} className={styles.root} data-theme="dark" onWheel={wheel}>
+    <div ref={ref} className={styles.root} data-theme="dark">
       <div
         role="application"
         aria-label={t('camera.area')}
@@ -85,17 +101,51 @@ export function CameraRoot() {
         data-region
         style={{ left: area.x, top: area.y, width: area.width, height: area.height }}
         onMouseDown={drag}
+        onWheel={wheel}
       />
-      <div ref={bar} role="toolbar" className={styles.bar} data-region style={barPosition(area, size.w, size.h)}>
-        {!bust && button(t('camera.fullBody'), 'fullBody', editing)}
-        {!bust && button(t('camera.closeup'), 'closeup', closeup)}
-        {fov !== undefined && <Slider label={t('camera.fov')} min={20} max={60} step={1} value={fov} unit="°" onChange={(v) => void camera.fov(v)} />}
-        {button(t('camera.reset'), 'reset', editing)}
-        <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
-          {t('common:actions.cancel')}
-        </Btn>
-        {button(t('common:actions.finish'), 'commit', editing, true)}
-      </div>
+      <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('camera.title')} style={{ left: at.x, top: at.y }}>
+        <div className={styles.top}>
+          <ViewCube
+            className={styles.cube}
+            turn={view.turn}
+            tilt={view.tilt}
+            aim={(turn, tilt) => set(fromCube(turn, tilt, framing))}
+            spin={(dx, dy) => void camera.drag(dx, dy)}
+            spinEnd={() => void camera.endDrag()}
+          />
+          <div className={styles.presets} role="group" aria-label={t('camera.presets')}>
+            {presets.map((p) => (
+              <button key={p.value} type="button" className={styles.preset} disabled={p.disabled} onClick={() => void camera.act(p.value)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" onCommit={(yaw) => set({ yaw })} />}>
+          <Slider label={yawLabel} min={-180} max={180} step={0.5} value={value.yaw} defaultValue={0} unit="°" onChange={(yaw) => set({ yaw })} />
+        </DeskRow>
+        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" onCommit={(pitch) => set({ pitch })} />}>
+          <Slider label={pitchLabel} min={-pitchMax} max={pitchMax} step={0.5} value={value.pitch} defaultValue={0} unit="°" onChange={(pitch) => set({ pitch })} />
+        </DeskRow>
+        {bust ? (
+          <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} />}>
+            <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
+          </DeskRow>
+        ) : (
+          <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} />}>
+            <Slider label={zoomLabel} min={100} max={400} step={5} value={zoom} defaultValue={100} unit="%" onChange={(p) => set({ zoom: p / 100 })} />
+          </DeskRow>
+        )}
+        <div className={panel.foot}>
+          <MicroLabel>Camera</MicroLabel>
+          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
+            {t('common:actions.cancel')}
+          </Btn>
+          <Btn size="sm" variant="primary" disabled={!editing} onClick={() => void camera.act('commit')}>
+            {t('common:actions.finish')}
+          </Btn>
+        </div>
+      </section>
     </div>
   );
 }

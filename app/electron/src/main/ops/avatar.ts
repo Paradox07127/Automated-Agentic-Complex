@@ -61,8 +61,6 @@ export interface AvatarHost {
   readonly clickThroughAll?: boolean;
   /** HostLink.speaking, reported by `avatar.state`. */
   readonly speaking?: boolean;
-  /** HostLink.sendPhoto, for 拍照's window: false when not sent (both sides list `render_live` and `photo`). */
-  sendPhoto?(active: boolean, aperture: number, focus: number | null): boolean;
   /** HostLink.capture: her `captured` file name and size; without it `photo.capture` is `not_implemented`. */
   capture?(background: string): Promise<{ file: string; width: number; height: number }>;
   /** HostLink.controlAction and actionProgress; without them `avatar.controlAction` is `not_implemented`. */

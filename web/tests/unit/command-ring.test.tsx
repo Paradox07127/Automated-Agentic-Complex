@@ -154,7 +154,7 @@ describe('the action table', () => {
 
   it('02 is 调整大小; the toggles follow the desktop state', () => {
     const now = 1_800_000_000_000;
-    expect(wheelItems(STATE, now)[1]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动四角调整角色大小' });
+    expect(wheelItems(STATE, now)[1]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动或输入比例，调整大小和地面高度' });
     const on = wheelItems({ ...STATE, freeRoam: true, quietUntil: now + 60_000 }, now);
     expect(on[2]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
     expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]?.id).toBe('quiet');

@@ -1,123 +1,121 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type Region } from '../../bridge';
-import type { ResizeCorner, ResizeOverlayState } from '../../bridge/resize';
-import { Btn } from '../../ui';
+import type { ResizeOverlayState } from '../../bridge/resize';
+import { Btn, Slider } from '../../ui';
+import { DeskRow, ValueBox } from './DeskPanel';
+import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
-import { BRACKET_OUTSET, CORNERS, cornerPoint, isRight, isTop, percentText, resizeLayout, rulerPosition } from './resizeLayout';
+import { BRACKET_OUTSET, CORNERS, type Corner, isRight, isTop, panelBeside, SIZE_STOPS, snapPercent } from './resizeLayout';
 import styles from './ResizeRoot.module.css';
 
-/** AvatarResizeOverlayFace.handleHit: the hit area around the 14 pt dot. */
-const HANDLE_HIT = 24;
 /** The bracket's arms. */
 const BRACKET_ARM = 7;
-const RULER_WIDTH = 40;
+const PERCENT_MIN = 50;
+const PERCENT_MAX = 200;
 
-function bracketStyle(c: ResizeCorner, f: Region) {
+function bracketStyle(c: Corner, f: Region) {
   return {
     left: isRight(c) ? f.x + f.width + BRACKET_OUTSET - BRACKET_ARM : f.x - BRACKET_OUTSET,
     top: isTop(c) ? f.y - BRACKET_OUTSET : f.y + f.height + BRACKET_OUTSET - BRACKET_ARM,
   };
 }
 
-/** `stack.html#/resize`: 调整大小 (AvatarResizeOverlayView). Native covers her screen with the page and owns her size; the page
- *  draws the brackets, the four handles, the percentage chip and the 恢复默认 / 取消 / 完成 bar, and sends the drags and the buttons.
- *  Esc is 取消: her size goes back to what it was before this session. */
+/** The highest standing line, in page points: a third of the page. */
+export const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
+
+/** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
+ *  the brackets round her and one small card beside her: 大小 (box; slider under its marks, a drag near one lands on it) and
+ *  地面高度 (slider, box, the dashed line across the page while it is edited), then 恢复默认 / 取消 / 完成. Esc is 取消: her
+ *  size and her line go back to before this session; Enter is 完成. */
 export function ResizeRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
-  const chip = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<ResizeOverlayState | null>(null);
-  const [sizes, setSizes] = useState({ chip: { width: 0, height: 0 }, bar: { width: 0, height: 0 } });
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [guide, setGuide] = useState({ hover: false, focus: false });
+  // The last input on the 大小 slider was a key: keys step by 1 % and do not snap.
+  const keyed = useRef(false);
   useEffect(() => getBridge().resize.onState(setState), []);
-  // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
+  // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      void getBridge().resize.act('cancel');
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        void getBridge().resize.act('cancel');
+      } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
+        e.preventDefault();
+        void getBridge().resize.act('done');
+      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
   useLayoutEffect(() => {
-    const c = chip.current, b = bar.current;
-    if (!c || !b) return;
-    if (c.offsetWidth !== sizes.chip.width || c.offsetHeight !== sizes.chip.height || b.offsetWidth !== sizes.bar.width
-      || b.offsetHeight !== sizes.bar.height) {
-      setSizes({ chip: { width: c.offsetWidth, height: c.offsetHeight }, bar: { width: b.offsetWidth, height: b.offsetHeight } });
-    }
+    const el = box.current;
+    if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
   });
   const resize = getBridge().resize;
 
-  // DragGesture(minimumDistance: 0): the press already starts the drag.
-  const press = (corner: ResizeCorner) => (e: MouseEvent) => {
-    if (e.button !== 0) return;
-    const start = { x: e.clientX, y: e.clientY };
-    void resize.drag(corner, 0, 0);
-    const move = (m: globalThis.MouseEvent) => void resize.drag(corner, m.clientX - start.x, m.clientY - start.y);
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      void resize.endDrag();
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
-
   if (!state) return <div ref={ref} className={styles.root} />;
-  const { frame, scale, limit, dragging } = state;
-  const layout = resizeLayout(frame, { width: window.innerWidth, height: window.innerHeight }, sizes.chip, sizes.bar);
-  const percent = percentText(scale);
+  const { frame, ground } = state;
+  const page = { width: window.innerWidth, height: window.innerHeight };
+  const at = panelBeside(frame, page, size);
+  const percent = Math.round(state.scale * 100);
+  const top = groundMax(page.height);
+  const scaleTo = (p: number) => void resize.set(p / 100).catch(() => {});
+  const groundTo = (px: number) => void resize.setGround(px).catch(() => {});
+  const sizeLabel = t('resize.size'), groundLabel = t('resize.ground');
   return (
-    <div ref={ref} className={styles.root} data-theme="dark" data-dragging={dragging ?? undefined}>
+    <div ref={ref} className={styles.root} data-theme="dark">
       {CORNERS.map((c) => (
         <span key={c} aria-hidden="true" className={`${styles.bracket} ${styles[c]}`} style={bracketStyle(c, frame)} />
       ))}
-      {CORNERS.map((c) => {
-        const p = cornerPoint(c, frame);
-        return (
-          <div
-            key={c}
-            role="slider"
-            aria-label={t('resize.handle')}
-            aria-valuenow={Math.round(scale * 100)}
-            aria-valuemin={50}
-            aria-valuemax={200}
-            aria-valuetext={percent}
-            className={styles.handle}
-            data-region
-            data-limit={limit ?? undefined}
-            data-active={limit === null && dragging === c ? '' : undefined}
-            style={{ left: p.x - HANDLE_HIT / 2, top: p.y - HANDLE_HIT / 2 }}
-            onMouseDown={press(c)}
-          >
-            <span className={styles.dot} />
-          </div>
-        );
-      })}
-      <div ref={chip} role="group" aria-label={t('resize.size')} className={styles.chip} style={{ left: layout.chip.x, top: layout.chip.y }}>
-        <span className={styles.percent}>{percent}</span>
-        <span className={styles.ruler} aria-hidden="true">
-          <span className={styles.track} />
-          <span className={styles.fill} style={{ width: RULER_WIDTH * rulerPosition(scale) }} />
-          <span className={styles.tick} style={{ left: RULER_WIDTH * rulerPosition(1) - 0.5 }} />
-        </span>
-        {limit && <span className={styles.limit}>{limit === 'min' ? t('resize.min') : t('resize.max')}</span>}
-      </div>
-      <div ref={bar} role="toolbar" className={styles.bar} data-region style={{ left: layout.bar.x, top: layout.bar.y }}>
-        <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
-          {t('common:actions.resetToDefault')}
-        </Btn>
-        <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void resize.act('cancel')}>
-          {t('common:actions.cancel')}
-        </Btn>
-        <Btn size="sm" variant="primary" onClick={() => void resize.act('done')}>
-          {t('common:actions.finish')}
-        </Btn>
-      </div>
+      {(guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
+      <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('resize.title')} style={{ left: at.x, top: at.y }}>
+        <DeskRow
+          label={sizeLabel}
+          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={PERCENT_MAX} unit="%" onCommit={scaleTo} />}
+          below={
+            <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
+              <span className={styles.marks} data-marks aria-hidden="true">
+                {SIZE_STOPS.map((p) => (
+                  <i key={p} data-on={p === percent || undefined} style={{ '--at': (p - PERCENT_MIN) / (PERCENT_MAX - PERCENT_MIN) } as CSSProperties}>
+                    {p}
+                  </i>
+                ))}
+              </span>
+              <Slider label={sizeLabel} min={PERCENT_MIN} max={PERCENT_MAX} value={percent} unit="%" onChange={(p) => scaleTo(keyed.current ? p : snapPercent(p))} />
+            </div>
+          }
+        />
+        <DeskRow
+          label={groundLabel}
+          value={<ValueBox label={groundLabel} value={ground} min={0} max={top} unit="px" onCommit={groundTo} />}
+          role="group"
+          aria-label={groundLabel}
+          aria-description={t('resize.groundHint')}
+          onPointerEnter={() => setGuide((g) => ({ ...g, hover: true }))}
+          onPointerLeave={() => setGuide((g) => ({ ...g, hover: false }))}
+          onFocus={() => setGuide((g) => ({ ...g, focus: true }))}
+          onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
+        >
+          <Slider label={groundLabel} min={0} max={top} value={Math.min(ground, top)} unit="px" onChange={groundTo} />
+        </DeskRow>
+        <div className={panel.foot}>
+          <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
+            {t('common:actions.resetToDefault')}
+          </Btn>
+          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void resize.act('cancel')}>
+            {t('common:actions.cancel')}
+          </Btn>
+          <Btn size="sm" variant="primary" onClick={() => void resize.act('done')}>
+            {t('common:actions.finish')}
+          </Btn>
+        </div>
+      </section>
     </div>
   );
 }

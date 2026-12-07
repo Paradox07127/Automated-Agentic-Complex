@@ -65,7 +65,6 @@ class FakeLink implements AvatarLink {
   }
   clickThroughAll = false;
   speaking = false;
-  sendPhoto() { return false; }
   capture(): Promise<{ file: string; width: number; height: number }> { return Promise.reject(new Error('unsupported')); }
   emit(e: LinkEvent): void {
     for (const l of [...this.listeners]) l(e);

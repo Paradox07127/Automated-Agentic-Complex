@@ -50,6 +50,15 @@ export const saveLastAppearance = (supportDir: string, character: string, appear
   savePerCharacter(supportDir, 'last_appearance', character, appearance);
 export const saveHiddenLayers = (supportDir: string, character: string, hidden: string[]) =>
   savePerCharacter(supportDir, 'hidden_layers', character, hidden);
+/** 调整大小's 地面高度: her standing line above the bottom of the visible frame, in placement points. */
+export const saveGround = (supportDir: string, character: string, ground: number) =>
+  savePerCharacter(supportDir, 'ground', character, ground);
+
+/** The saved 地面高度 of `character`; null when none is saved. */
+export function readGround(supportDir: string, character: string): number | null {
+  const per = readState(supportDir).ground, g = isObject(per) ? per[character] : undefined;
+  return typeof g === 'number' && Number.isFinite(g) && g >= 0 ? g : null;
+}
 
 /** Max(last + 1, now in Unix ms), saved so it never goes back across restarts. */
 export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {

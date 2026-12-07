@@ -1,7 +1,7 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
   shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
@@ -1739,6 +1739,17 @@ void app.whenReady().then(async () => {
         return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarBodyBox;
       },
       link: linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), { captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved }),
+      copyCapture: async (file) => {
+        let png: Buffer;
+        try {
+          png = readFileSync(join(CAPTURE_DIR, file));
+        } catch {
+          return false;
+        }
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })]);
+        return true;
+      },
+      revealCapture: (file) => shell.showItemInFolder(join(CAPTURE_DIR, file)),
     });
     screen.on('display-added', () => p.screensChanged());
     screen.on('display-removed', () => p.screensChanged());

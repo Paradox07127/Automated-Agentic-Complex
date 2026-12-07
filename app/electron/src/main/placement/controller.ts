@@ -11,8 +11,8 @@ import {
   type ScreenInfo, windowTarget,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
-import type { LinkEvent } from '../renderer/link.ts';
-import { PlacementFiles, readPlacements, readState } from './store.ts';
+import type { CommandResult, LinkEvent } from '../renderer/link.ts';
+import { PlacementFiles, readGround, readPlacements, readState, saveGround } from './store.ts';
 
 /** What the placement needs of the host link. */
 export interface PlacementLink {
@@ -22,7 +22,7 @@ export interface PlacementLink {
   on(listener: (e: LinkEvent) => void): () => void;
   send(m: C3Message): boolean;
   sendMoveWindow(x: number, y: number): boolean;
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number }): boolean;
+  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean;
 }
 
 export interface PlacerOptions {
@@ -46,6 +46,10 @@ export interface PlacerOptions {
 const TICK = 0.1;
 /** Seconds between reads of the keep-clear sources. */
 const SOURCES_READ = 0.25;
+/** A `ground` the renderer answered `busy` (a drag or a switch) or `unsupported` (no frame yet) goes again this much later, at
+ *  most GROUND_TRIES times in a row. */
+const GROUND_RETRY = 0.5;
+const GROUND_TRIES = 60;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -78,6 +82,11 @@ export class AvatarPlacer {
   /** The size slider's last value, or the reported scale. */
   private scaleSetting: number | null = null;
   private keepClearOfMainOn = false;
+  /** Her standing line the renderer should hold, in placement points; null while none is saved or set. */
+  private ground: number | null = null;
+  /** When the refused `ground` goes again, and how many times it went in a row. */
+  private groundRetryAt: number | null = null;
+  private groundTries = 0;
 
   constructor(options: PlacerOptions) {
     this.o = options;
@@ -116,9 +125,16 @@ export class AvatarPlacer {
     if (known) this.o.link.sendSetPlacement({ scale });
   }
 
-  /** 调整大小's start; null before a `window_frame`. */
-  resizeStart(): ResizeStart | null {
-    return resizeStart(this.viewport === 'fullscreen', this.placement, this.frame, this.o.space.screens());
+  /** 调整大小's start with her standing line; null before a `window_frame`. */
+  resizeStart(): (ResizeStart & { ground: number }) | null {
+    const start = resizeStart(this.viewport === 'fullscreen', this.placement, this.frame, this.o.space.screens());
+    return start && { ...start, ground: this.ground ?? 0 };
+  }
+
+  /** She stands on the 地面高度 row's line, its rollback on Esc too. */
+  resizeGround(ground: number): void {
+    this.ground = ground;
+    this.sendGround();
   }
 
   /** She follows the resize frame, its rollback on Esc too. */
@@ -126,10 +142,26 @@ export class AvatarPlacer {
     this.applyResize(scale, preview);
   }
 
-  /** 完成: she ends where the preview was; a window remembers it. */
-  resizeCommit(scale: number, preview: Rect): void {
+  /** 完成: she ends where the preview was; a window remembers it. Her standing line is remembered per character. */
+  resizeCommit(scale: number, preview: Rect, ground: number): void {
     this.applyResize(scale, preview);
     if (this.viewport !== 'fullscreen') this.recordPosition(preview);
+    if (ground !== (this.ground ?? 0)) this.resizeGround(ground);
+    else this.ground = ground;
+    const character = this.o.link.currentCharacter;
+    if (character !== null) saveGround(this.o.supportDir, character, ground);
+  }
+
+  /** `ground` as set_placement; again after a `busy` or `unsupported` answer while it is still the one she should hold. */
+  private sendGround(retry = false): void {
+    const g = this.ground;
+    this.groundRetryAt = null;
+    this.groundTries = retry ? this.groundTries + 1 : 0;
+    if (g === null) return;
+    this.o.link.sendSetPlacement({ ground: g }, (r) => {
+      if (r.ok || (r.reason !== 'busy' && r.reason !== 'unsupported') || this.ground !== g || this.groundTries >= GROUND_TRIES) return;
+      this.groundRetryAt = this.clock() + GROUND_RETRY;
+    });
   }
 
   private applyResize(scale: number, preview: Rect): void {
@@ -208,12 +240,17 @@ export class AvatarPlacer {
     this.keepClear = new KeepClearState();
     this.sources = [];
     this.sourcesAt = -Infinity;
+    this.groundRetryAt = null;
   }
 
   private event(e: LinkEvent): void {
     if (e.kind === 'hello') {
       this.reset();
       this.needsPlacement = true;
+      // A new renderer stands her on the bottom until it is told her saved line.
+      const character = this.o.link.currentCharacter;
+      this.ground = character === null ? null : readGround(this.o.supportDir, character);
+      this.sendGround();
     } else if (e.kind === 'lost') {
       this.reset();
     } else if (e.kind === 'message') {
@@ -251,9 +288,14 @@ export class AvatarPlacer {
         if (character !== null) this.files.recordReported(this.placement, this.viewport, character);
         break;
       }
-      case 'character_changed':
+      case 'character_changed': {
         this.placeWindow();
+        // The renderer keeps the last line: a character without a saved one goes back to the bottom.
+        const character = this.o.link.currentCharacter;
+        const saved = character === null ? null : readGround(this.o.supportDir, character);
+        if (saved !== null || this.ground !== null) this.resizeGround(saved ?? 0);
         break;
+      }
       case 'hit_capsules': {
         if (!Array.isArray(m.capsules)) return;
         const box = capsuleBounds(m.capsules);
@@ -315,8 +357,9 @@ export class AvatarPlacer {
   /** Use screen targets and the main window as keep-clear areas. */
   tick(): void {
     const link = this.o.link;
-    if (!link.capabilities.includes('keep_clear')) return;
     const now = this.clock();
+    if (this.groundRetryAt !== null && now >= this.groundRetryAt) this.sendGround(true);
+    if (!link.capabilities.includes('keep_clear')) return;
     // Give-way only acts in the fullscreen viewport.
     const blocked = this.dragging || link.hidden || this.viewport !== 'fullscreen' || this.o.stayInPlace();
     if (!blocked && now - this.sourcesAt >= SOURCES_READ) {

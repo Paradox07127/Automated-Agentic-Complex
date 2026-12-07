@@ -115,27 +115,27 @@
     "fullBody": "全身",
     "closeup": "クローズアップ",
     "fov": "視野角",
-    "reset": "視点リセット"
+    "reset": "視点リセット",
+    "title": "視点移動",
+    "presets": "プリセット",
+    "yaw": "水平角",
+    "pitch": "仰角",
+    "zoom": "ズーム"
   },
   "photo": {
-    "saved": "{{file}} に保存しました",
+    "saved": "保存しました",
     "failed": "撮影失敗：{{reason}}",
     "unsupported": "このバージョンでは未対応",
     "noResponse": "オペレーターの描画プロセスが応答しません",
     "title": "写真撮影",
-    "camera": "カメラ",
-    "noDepth": "被写界深度はまだ使えません：オペレーターのレンダラーが対応すると絞りとフォーカスを調整できます",
-    "aperture": "絞り",
-    "focus": "フォーカス",
-    "manual": "マニュアル",
-    "focusDistance": "フォーカス距離",
-    "lead": "デスクトップのオペレーターを撮影（透過背景）"
+    "copy": "コピー",
+    "reveal": "Finder で表示"
   },
   "resize": {
-    "handle": "サイズ変更ハンドル",
     "size": "サイズ",
-    "min": "最小",
-    "max": "最大"
+    "title": "サイズ調整",
+    "ground": "地面の高さ",
+    "groundHint": "オペレーターが立つ位置の画面下端からの高さ"
   },
   "console": {
     "label": "Agentic Complex メニュー",
@@ -183,7 +183,7 @@
     "goChat": "会話を開く",
     "goChatDesc": "メインウィンドウで会話ページを開く",
     "resize": "サイズ調整",
-    "resizeDesc": "四隅をドラッグしてオペレーターのサイズを調整",
+    "resizeDesc": "ドラッグまたは数値入力でサイズと地面の高さを調整",
     "quietEnd": "サイレント終了",
     "quietEndDesc": "自発的な交流を再開",
     "quiet": "サイレント",

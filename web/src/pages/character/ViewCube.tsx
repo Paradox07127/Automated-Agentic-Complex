@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TILT_MAX, type Inspect } from './useInspect';
+import { TILT_MAX } from './useInspect';
 import styles from './ViewCube.module.css';
 
 /** Each face's view; without `turn` the camera keeps its own. The right face is turn −90, where a drag to the left takes the camera. */
@@ -19,8 +19,22 @@ const DRAG_SLOP = 4;
 /** `to` plus whole turns, the nearest to `from`. */
 const nearest = (to: number, from: number) => to + 360 * Math.round((from - to) / 360);
 
-/** 视角方块: a cube turned with the inspection camera, the X, Y and Z axes on its corner; a face pressed turns the camera to it, a drag on it turns the camera as one on her does. */
-export function ViewCube({ inspect }: { inspect: Inspect }) {
+export interface ViewCubeProps {
+  /** The camera's turn and tilt now, in degrees. */
+  turn: number;
+  tilt: number;
+  /** Puts the camera at `turn` and `tilt`. */
+  aim: (turn: number, tilt: number) => void;
+  /** Turns the camera as a drag of (dx, dy) px on her does; (dx, dy) is the travel since the last call. */
+  spin: (dx: number, dy: number) => void;
+  /** The drag on the cube is over. */
+  spinEnd?: () => void;
+  /** Places the cube; the character stage's top-right corner without it. */
+  className?: string;
+}
+
+/** 视角方块: a cube turned with the camera, the X, Y and Z axes on its corner; a face pressed turns the camera to it, a drag on it turns the camera as one on her does. */
+export function ViewCube({ turn, tilt, aim, spin, spinEnd, className }: ViewCubeProps) {
   const { t } = useTranslation('character');
   const drag = useRef<{ id: number; x: number; y: number; on: boolean } | null>(null);
   // The last press was a drag: its release makes no press on a face.
@@ -45,16 +59,18 @@ export function ViewCube({ inspect }: { inspect: Inspect }) {
     }
     d.x = e.clientX;
     d.y = e.clientY;
-    inspect.spin(dx, dy);
+    spin(dx, dy);
   };
   const up = (e: ReactPointerEvent) => {
     if (drag.current?.id !== e.pointerId) return;
+    const on = drag.current.on;
     drag.current = null;
     setTurning(false);
+    if (on) spinEnd?.();
   };
   return (
     <div
-      className={styles.cube}
+      className={className ? `${styles.cube} ${className}` : styles.cube}
       role="group"
       aria-label={t('viewCube.label')}
       data-turning={turning || undefined}
@@ -68,7 +84,7 @@ export function ViewCube({ inspect }: { inspect: Inspect }) {
         dragged.current = false;
       }}
     >
-      <div className={styles.box} style={{ '--turn': `${inspect.turn}deg`, '--tilt': `${inspect.tilt}deg` } as CSSProperties}>
+      <div className={styles.box} style={{ '--turn': `${turn}deg`, '--tilt': `${tilt}deg` } as CSSProperties}>
         {FACES.map((f) => (
           <button
             key={f.face}
@@ -76,7 +92,7 @@ export function ViewCube({ inspect }: { inspect: Inspect }) {
             className={styles.face}
             data-face={f.face}
             aria-label={t(`viewCube.to.${f.face}`)}
-            onClick={() => inspect.aim('turn' in f ? nearest(f.turn, inspect.turn) : inspect.turn, f.tilt)}
+            onClick={() => aim('turn' in f ? nearest(f.turn, turn) : turn, f.tilt)}
           />
         ))}
         {AXES.map((a) => (

@@ -1,5 +1,5 @@
-// 拍照's window (src/main/camera/photo-overlay.ts): the photo state it holds on her renderer while open, the page's
-// `photo.*` ops, and what closes it.
+// 拍照's window (src/main/camera/photo-overlay.ts): the page's `photo.*` ops, what its last capture is given to, and what
+// closes it.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,7 +53,6 @@ const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, vi
 class Target implements PhotoTarget {
   hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['ack', 'render_live', 'photo', 'capture'] };
   companionCapabilities = ['render_live', 'photo', 'capture'];
-  photos: [boolean, number, number | null][] = [];
   listeners = new Set<(e: LinkEvent) => void>();
   shot: () => Promise<{ file: string; width: number; height: number }> = async () => ({ file: 'Endfield-si-20261120-101010.png', width: 1080, height: 1920 });
   backgrounds: string[] = [];
@@ -61,10 +60,6 @@ class Target implements PhotoTarget {
     this.backgrounds.push(background);
     return this.shot();
   };
-  sendPhoto(active: boolean, aperture: number, focus: number | null): boolean {
-    this.photos.push([active, aperture, focus]);
-    return true;
-  }
   on(l: (e: LinkEvent) => void) {
     this.listeners.add(l);
     return () => { this.listeners.delete(l); };
@@ -78,6 +73,7 @@ function overlayWith(figure: Box | null = { x: 700, y: 300, w: 180, h: 280 }, li
   let cursor = { x: 0, y: 0 };
   const listeners = new Set<(at: { x: number; y: number }) => void>();
   let made = 0;
+  const files = { copied: [] as string[], revealed: [] as string[], readable: true };
   const overlay = new PhotoOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/photo',
     makeWindow: () => {
@@ -93,12 +89,17 @@ function overlayWith(figure: Box | null = { x: 700, y: 300, w: 180, h: 280 }, li
     },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map([['window.close', () => null]]),
     figure: () => figure, link,
+    copyCapture: async (file) => {
+      files.copied.push(file);
+      return files.readable;
+    },
+    revealCapture: (file) => { files.revealed.push(file); },
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
   const press = (at: { x: number; y: number }) => { for (const l of [...listeners]) l(at); };
-  return { overlay, calls, emit, call, ops: () => ops, pushed, press, listeners, made: () => made,
+  return { overlay, calls, emit, call, ops: () => ops, pushed, press, listeners, files, made: () => made,
     setCursor: (p: { x: number; y: number }) => { cursor = p; } };
 }
 
@@ -112,26 +113,24 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
   assert.fail('did not throw');
 }
 
-test('begin covers her screen\'s visible frame without taking the front app, opens the photo state at f/32 auto and pushes her figure', () => {
+test('begin covers her screen\'s visible frame without taking the front app and pushes her figure', () => {
   const link = new Target();
   const o = overlayWith(undefined, link);
   assert.equal(o.overlay.open, false);
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.overlay.open, true);
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/photo', 'bounds 0,25 1440x875', 'showInactive']);
-  assert.deepEqual(link.photos, [[true, 32, null]]);
   o.call('photo.onState', 1);
   // Her figure in the page: top-left of the visible frame, y down.
-  assert.deepEqual(o.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, photo: true, capture: true }]);
+  assert.deepEqual(o.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: true }]);
   // 拍照 again while it is open changes nothing.
   assert.equal(o.overlay.begin(), true);
-  assert.deepEqual(link.photos, [[true, 32, null]]);
+  assert.equal(o.pushed.length, 1);
   // Only this page has the photo ops, next to the stack surface's own.
-  assert.deepEqual([...o.ops().keys()].sort(), ['photo.capture', 'photo.close', 'photo.onState', 'photo.set', 'window.close',
+  assert.deepEqual([...o.ops().keys()].sort(), ['photo.capture', 'photo.close', 'photo.copy', 'photo.onState', 'photo.reveal', 'window.close',
     'window.setInteractiveRegions']);
   assert.equal(o.call('photo.close'), null);
   assert.equal(o.overlay.open, false);
-  assert.deepEqual(link.photos, [[true, 32, null], [false, 32, null]]);
   assert.equal(o.calls.at(-1), 'destroy');
   assert.equal(o.listeners.size, 0);
   assert.equal(link.listeners.size, 0);
@@ -140,7 +139,6 @@ test('begin covers her screen\'s visible frame without taking the front app, ope
   assert.equal(o.made(), 2);
   o.overlay.stop();
   assert.equal(o.overlay.open, false);
-  assert.deepEqual(link.photos.at(-1), [false, 32, null]);
   assert.equal(o.calls.at(-1), 'destroy');
 });
 
@@ -149,49 +147,28 @@ test('on her other screen it covers that screen\'s visible frame', () => {
   o.overlay.begin();
   assert.equal(o.calls[2], 'bounds 1440,-150 1920x1050');
   o.call('photo.onState', 1);
-  assert.deepEqual(o.pushed, [{ anchor: { x: 560, y: 650, width: 200, height: 300 }, photo: true, capture: true }]);
+  assert.deepEqual(o.pushed, [{ anchor: { x: 560, y: 650, width: 200, height: 300 }, capture: true }]);
   o.overlay.stop();
 });
 
-test('without her figure 拍照 opens nothing; a renderer without `photo` never gets the photo state', () => {
+test('without her figure 拍照 opens nothing; the shutter counts only when both sides list `capture`', () => {
   const none = overlayWith(null);
   assert.equal(none.overlay.begin(), false);
   assert.deepEqual([none.overlay.open, none.made(), none.calls], [false, 0, []]);
   const link = new Target();
-  link.hello = { ...link.hello!, capabilities: ['ack', 'render_live', 'capture'] };
+  link.hello = { ...link.hello!, capabilities: ['ack', 'render_live', 'photo'] };
   const bare = overlayWith(undefined, link);
-  assert.equal(bare.overlay.begin(), true);
+  bare.overlay.begin();
   bare.call('photo.onState', 1);
-  assert.deepEqual(bare.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, photo: false, capture: true }]);
-  bare.call('photo.close');
-  assert.deepEqual(link.photos, []);
-  // Each counts only when this app lists it too.
+  assert.deepEqual(bare.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: false }]);
+  bare.overlay.stop();
   const unoffered = new Target();
   unoffered.companionCapabilities = ['render_live', 'photo'];
   const shy = overlayWith(undefined, unoffered);
   shy.overlay.begin();
   shy.call('photo.onState', 1);
-  assert.deepEqual(shy.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, photo: true, capture: false }]);
+  assert.deepEqual(shy.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: false }]);
   shy.overlay.stop();
-});
-
-test('photo.set takes set_render.photo\'s ranges and sends it active; out of range or once closed it fails', async () => {
-  const link = new Target();
-  const o = overlayWith(undefined, link);
-  o.overlay.begin();
-  assert.equal(o.call('photo.set', { aperture: 2.8, focus: 'auto' }), null);
-  assert.equal(o.call('photo.set', { aperture: 1.4, focus: 0.1 }), null);
-  assert.equal(o.call('photo.set', { aperture: 32, focus: 10 }), null);
-  assert.deepEqual(link.photos.slice(1), [[true, 2.8, null], [true, 1.4, 0.1], [true, 32, 10]]);
-  const invalid = { code: 'invalid_args', detail: '{aperture 1.4–32, focus auto or 0.1–10}' };
-  for (const bad of [undefined, null, [], { aperture: 1.3, focus: 'auto' }, { aperture: 33, focus: 'auto' }, { aperture: '2.8', focus: 'auto' },
-    { aperture: 2.8 }, { aperture: 2.8, focus: 0.05 }, { aperture: 2.8, focus: 11 }, { aperture: 2.8, focus: 'near' }, { aperture: 2.8, focus: null }]) {
-    assert.deepEqual(await failure((async () => o.call('photo.set', bad))()), invalid, JSON.stringify(bad));
-  }
-  assert.equal(link.photos.length, 4);
-  o.call('photo.close');
-  assert.deepEqual(await failure((async () => o.call('photo.set', { aperture: 4, focus: 'auto' }))()), { code: 'failed', detail: '拍照已结束' });
-  assert.equal(link.photos.length, 5);
 });
 
 test('photo.capture: a transparent capture answers the file name of her `captured`; every failure `failed`', async () => {
@@ -211,11 +188,32 @@ test('photo.capture: a transparent capture answers the file name of her `capture
   assert.deepEqual(await failure(o.call('photo.capture')), { code: 'failed', detail: '拍照已结束' });
 });
 
-test('Esc, a press outside the bar, a page that is gone or hung and a lost renderer close it and end the photo state', () => {
+test('拷贝 and the file manager take this opening\'s last capture; before one, or once closed, they fail', async () => {
+  const link = new Target();
+  const o = overlayWith(undefined, link);
+  o.overlay.begin();
+  assert.deepEqual(await failure((async () => o.call('photo.copy'))()), { code: 'failed', detail: '还没有拍照' });
+  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '还没有拍照' });
+  await o.call('photo.capture');
+  link.shot = async () => ({ file: 'Endfield-si-20261120-101011.png', width: 1080, height: 1920 });
+  await o.call('photo.capture');
+  assert.equal(await o.call('photo.copy'), null);
+  assert.equal(o.call('photo.reveal'), null);
+  assert.deepEqual([o.files.copied, o.files.revealed], [['Endfield-si-20261120-101011.png'], ['Endfield-si-20261120-101011.png']]);
+  o.files.readable = false;
+  assert.deepEqual(await failure(o.call('photo.copy')), { code: 'failed', detail: '照片读取失败' });
+  // A new opening starts without a capture.
+  o.call('photo.close');
+  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '拍照已结束' });
+  o.overlay.begin();
+  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '还没有拍照' });
+  o.overlay.stop();
+});
+
+test('Esc, a press outside the bar, a page that is gone or hung and a lost renderer close it', () => {
   const link = new Target();
   const o = overlayWith(undefined, link);
   const bar = { x: 600, y: 600, width: 400, height: 120 };
-  const ends = () => link.photos.filter(([active]) => !active).length;
 
   o.overlay.begin();
   o.call('window.setInteractiveRegions', [bar]);
@@ -229,26 +227,24 @@ test('Esc, a press outside the bar, a page that is gone or hung and a lost rende
   o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Enter' });
   assert.equal(o.overlay.open, true);
   o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Escape' });
-  assert.deepEqual([o.overlay.open, prevented, ends()], [false, 1, 1]);
+  assert.deepEqual([o.overlay.open, prevented], [false, 1]);
   assert.deepEqual(o.calls.slice(-2), ['focusable false', 'destroy']);
 
   o.overlay.begin();
   o.call('window.setInteractiveRegions', [bar]);
   o.press({ x: 100, y: 600 });
-  assert.deepEqual([o.overlay.open, ends()], [false, 2]);
+  assert.equal(o.overlay.open, false);
 
   for (const event of ['render-process-gone', 'unresponsive']) {
     o.overlay.begin();
     o.emit(event);
-    assert.deepEqual([o.overlay.open, ends()], [false, event === 'unresponsive' ? 4 : 3], event);
+    assert.equal(o.overlay.open, false, event);
   }
 
   o.overlay.begin();
   for (const l of [...link.listeners]) l({ kind: 'lost', reason: 'eof' });
-  assert.deepEqual([o.overlay.open, ends(), link.listeners.size], [false, 5, 0]);
-  // Closing twice ends the photo state once.
-  o.call('photo.close');
-  assert.equal(ends(), 5);
+  assert.deepEqual([o.overlay.open, link.listeners.size], [false, 0]);
+  assert.equal(o.call('photo.close'), null, 'closing twice is fine');
 });
 
 test('the pointer poll takes clicks over the bar only', () => {
@@ -266,7 +262,7 @@ test('the pointer poll takes clicks over the bar only', () => {
   o.overlay.stop();
 });
 
-test('over C3: photo.set sends set_render.photo, photo.capture sends `capture` and answers her `captured`', { skip: UNIX_LINK }, async () => {
+test('over C3: photo.capture sends `capture` and answers her `captured`; the overlay sends no photo state', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
@@ -280,13 +276,6 @@ test('over C3: photo.set sends set_render.photo, photo.capture sends `capture` a
     assert.ok(await until(2, () => link.hello?.pid === 99));
 
     assert.equal(o.overlay.begin(), true);
-    assert.ok(await until(1, () => a.last('set_render') !== undefined));
-    assert.deepEqual(a.last('set_render')!.photo, { active: true, aperture: 32, focus: 'auto' });
-    assert.equal(o.call('photo.set', { aperture: 2.8, focus: 1.5 }), null);
-    assert.ok(await until(1, () => (a.last('set_render')!.photo as { aperture: number }).aperture === 2.8));
-    assert.deepEqual(a.last('set_render')!.photo, { active: true, aperture: 2.8, focus: 1.5 });
-    assert.equal(typeof a.last('set_render')!.req, 'number');
-
     const shot = o.call('photo.capture') as Promise<unknown>;
     assert.ok(await until(1, () => a.last('capture') !== undefined));
     const req = a.last('capture')!.req;
@@ -298,7 +287,7 @@ test('over C3: photo.set sends set_render.photo, photo.capture sends `capture` a
     assert.deepEqual(saved, ['Endfield-aster-20261120-101010.png']);
 
     o.call('photo.close');
-    assert.ok(await until(1, () => (a.last('set_render')!.photo as { active: boolean }).active === false));
+    assert.equal(a.last('set_render'), undefined);
     a.socket.destroy();
   } finally {
     o.overlay.stop();

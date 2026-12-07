@@ -3,105 +3,92 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { type AvatarCorner, cornerPoint, ResizeMode, resizeStart } from '../src/common/avatar-resize.ts';
+import { ResizeMode, resizeStart } from '../src/common/avatar-resize.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { ResizeOverlayWindow } from '../src/main/placement/resize-overlay.ts';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
-const nearPoint = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-  near(a.x, b.x);
-  near(a.y, b.y);
-};
 /** AvatarLayerTests: her size at 100 % and her frame at `scale`, y up. */
 const base = { w: 120, h: 200 };
 const frame = (scale: number, x = 700, y = 300): Rect => ({ x, y, w: base.w * scale, h: base.h * scale });
+const foot = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y });
 
-function mode(f: Rect, scale: number, maximumScale = 2) {
-  const changes: number[] = [], commits: number[] = [];
+function mode(f: Rect, scale: number, maximumScale = 2, ground = 0, visibleHeight = 875) {
+  const changes: number[] = [], grounds: number[] = [], commits: [number, number][] = [];
   let finished = 0;
-  const m = new ResizeMode(f, scale, maximumScale, { onScaleChange: (s) => changes.push(s), onCommit: (s) => commits.push(s),
-    onFinish: () => { finished += 1; } });
-  return { m, changes, commits, finished: () => finished };
+  const m = new ResizeMode(f, scale, maximumScale, ground, visibleHeight, { onScaleChange: (s) => changes.push(s),
+    onGroundChange: (g) => grounds.push(g), onCommit: (s, _f, g) => commits.push([s, g]), onFinish: () => { finished += 1; } });
+  return { m, changes, grounds, commits, finished: () => finished };
 }
 
-test('AvatarLayerTests.testDragBottomRightGrowsClampsAndKeepsOppositeCorner', () => {
+test('the 大小 row sets the scale in 0.5–2 with her foot\'s midpoint fixed', () => {
   const { m, changes } = mode(frame(1), 1);
-  const anchor = { x: 700, y: 500 };
-  m.drag('bottomRight', 60, -100);
-  near(m.scale, 1.5);
-  m.drag('bottomRight', 2000, -2000);
-  assert.equal(m.scale, 2);
-  assert.equal(m.limit, 'max');
-  near(m.frame.w, 240);
-  nearPoint(cornerPoint('topLeft', m.frame), anchor);
-  m.drag('bottomRight', -2000, 2000);
-  assert.equal(m.scale, 0.5);
-  assert.equal(m.limit, 'min');
-  nearPoint(cornerPoint('topLeft', m.frame), anchor);
-  m.endDrag();
-  assert.equal(m.dragging, null);
-  assert.equal(changes.length, 3);
-  near(changes[0]!, 1.5);
-  assert.deepEqual(changes.slice(1), [2, 0.5]);
+  const at = foot(m.frame);
+  m.set(1.5);
+  assert.deepEqual([m.scale, m.frame.w, m.frame.h], [1.5, 180, 300]);
+  assert.deepEqual(foot(m.frame), at);
+  m.set(9);
+  m.set(1e-3);
+  m.set(0.5);
+  assert.deepEqual(changes, [1.5, 2, 0.5], 'a value already held sends nothing');
+  assert.deepEqual(foot(m.frame), at);
 });
 
-test('AvatarLayerTests.testDragTopLeftKeepsBottomRight', () => {
-  const { m } = mode(frame(1), 1);
-  const anchor = { x: 820, y: 300 };
-  m.drag('topLeft', -12, 20);
-  near(m.scale, 1.1);
-  nearPoint(cornerPoint('bottomRight', m.frame), anchor);
-  m.drag('topLeft', 500, -900);
-  assert.equal(m.scale, 0.5);
-  nearPoint(cornerPoint('bottomRight', m.frame), anchor);
+test('the 地面高度 row keeps her line in 0 to half the visible frame, and sends a change once', () => {
+  const { m, grounds } = mode(frame(1), 1, 2, 40, 875);
+  assert.equal(m.groundMax, 437.5);
+  m.setGround(120);
+  m.setGround(120);
+  m.setGround(9999);
+  m.setGround(-5);
+  assert.deepEqual(grounds, [120, 437.5, 0]);
+  assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 300, 'the entry line too');
 });
 
 test('AvatarLayerTests.testDoneCancelRestore', () => {
-  const done = mode(frame(1), 1);
-  done.m.drag('bottomRight', 60, -100);
-  done.m.endDrag();
+  const done = mode(frame(1), 1, 2, 10);
+  done.m.set(1.5);
+  done.m.setGround(64);
   done.m.done();
   done.m.done();
-  done.m.drag('bottomRight', 60, -100);
-  assert.equal(done.commits.length, 1);
-  near(done.commits[0]!, 1.5);
-  assert.deepEqual([done.m.phase, done.finished()], ['committed', 1]);
+  done.m.set(1.2);
+  assert.deepEqual([done.commits, done.m.phase, done.finished()], [[[1.5, 64]], 'committed', 1]);
 
   const start = frame(0.8);
-  const cancel = mode(start, 0.8);
-  cancel.m.drag('topRight', 500, 500);
-  assert.equal(cancel.m.scale, 2);
+  const cancel = mode(start, 0.8, 2, 30);
+  cancel.m.set(2);
+  cancel.m.setGround(90);
   cancel.m.cancel();
-  assert.deepEqual([cancel.m.scale, cancel.m.frame, cancel.m.phase], [0.8, start, 'cancelled']);
-  assert.deepEqual([cancel.changes, cancel.commits, cancel.finished()], [[2, 0.8], [], 1]);
-  const still = mode(start, 0.8);
+  assert.deepEqual([cancel.m.scale, cancel.m.frame, cancel.m.ground, cancel.m.phase], [0.8, start, 30, 'cancelled']);
+  assert.deepEqual([cancel.changes, cancel.grounds, cancel.commits, cancel.finished()], [[2, 0.8], [90, 30], [], 1]);
+  const still = mode(start, 0.8, 2, 30);
   still.m.cancel();
-  assert.deepEqual([still.changes, still.finished()], [[], 1], 'a cancel without a change sends nothing');
+  assert.deepEqual([still.changes, still.grounds, still.finished()], [[], [], 1], 'a cancel without a change sends nothing');
 
-  const restore = mode(frame(2), 2);
-  const foot = { x: restore.m.frame.x + restore.m.frame.w / 2, y: restore.m.frame.y };
+  const restore = mode(frame(2), 2, 2, 50);
+  const at = foot(restore.m.frame);
   restore.m.restoreDefault();
-  assert.deepEqual([restore.m.scale, restore.m.phase], [1, 'editing']);
-  nearPoint({ x: restore.m.frame.x + restore.m.frame.w / 2, y: restore.m.frame.y }, foot);
+  assert.deepEqual([restore.m.scale, restore.m.ground, restore.m.phase], [1, 0, 'editing']);
+  assert.deepEqual(foot(restore.m.frame), at);
   assert.deepEqual([restore.m.frame.w, restore.m.frame.h], [base.w, base.h]);
 });
 
 test('RenderControlsTests.testWindowResizePreviewUsesTheSameVisibleScreenLimitAsTheAvatar', () => {
   const { m, changes } = mode({ x: 100, y: 0, w: 270, h: 390 }, 0.5, 1050 / 780);
-  m.drag('topRight', 2000, 2000);
+  m.set(2);
   near(m.scale, 1050 / 780);
   near(m.frame.h, 1050);
   assert.equal(changes.at(-1), m.scale);
-  assert.equal(m.limit, 'max');
   m.cancel();
   assert.equal(changes.at(-1), 0.5);
   assert.deepEqual(m.frame, m.initialFrame);
 });
 
 test('the entry scale and the largest are clamped into 0.5–2 and 0.5–2', () => {
-  assert.deepEqual([new ResizeMode(frame(1), 9, Infinity, { onScaleChange() {}, onCommit() {}, onFinish() {} }).scale,
-    new ResizeMode(frame(1), 0.1, 0.2, { onScaleChange() {}, onCommit() {}, onFinish() {} }).maximumScale], [2, 0.5]);
+  const none = { onScaleChange() {}, onGroundChange() {}, onCommit() {}, onFinish() {} };
+  assert.deepEqual([new ResizeMode(frame(1), 9, Infinity, 0, 875, none).scale, new ResizeMode(frame(1), 0.1, 0.2, 0, 875, none).maximumScale],
+    [2, 0.5]);
 });
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
@@ -150,8 +137,9 @@ function fakeWindow() {
 }
 
 const rect = (r: Rect) => `${r.x},${r.y} ${r.w}x${r.h}`;
+type Start = (NonNullable<ReturnType<typeof resizeStart>> & { ground: number }) | null;
 
-function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame },
+function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 0 },
   o: { toDip?: (r: Rect) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   const placed: string[] = [];
@@ -176,7 +164,8 @@ function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), 
     target: {
       resizeStart: () => start,
       resizePreview: (s, f) => placed.push(`preview ${s} ${rect(f)}`),
-      resizeCommit: (s, f) => placed.push(`commit ${s} ${rect(f)}`),
+      resizeGround: (g) => placed.push(`ground ${g}`),
+      resizeCommit: (s, f, g) => placed.push(`commit ${s} ${rect(f)} ${g}`),
     },
   });
   const pushed: unknown[] = [];
@@ -187,36 +176,37 @@ function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), 
     setCursor: (p: { x: number; y: number }) => { cursor = p; } };
 }
 
-test('begin covers her screen\'s visible frame without taking the front app; the page drags a corner and 完成 commits', () => {
-  const o = overlayWith();
+test('begin covers her screen\'s visible frame without taking the front app; the page sets her size and line and 完成 commits', () => {
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 24 });
   assert.equal(o.overlay.open, false);
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.overlay.open, true);
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/resize', 'bounds 0,25 1440x875', 'showInactive']);
   o.call('resize.onState', 1);
   // Her frame in the page: top-left of the visible frame, y down.
-  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, limit: null, dragging: null }]);
-  // Page drags are y down: 60 right and 100 down from the bottom-right grow her to 150 %, the top-left fixed.
-  o.call('resize.drag', 'bottomRight', 60, 100);
-  assert.deepEqual(o.placed, ['preview 1.5 700,200 180x300']);
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 700, y: 375, width: 180, height: 300 }, scale: 1.5, limit: null, dragging: 'bottomRight' });
+  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, ground: 24 }]);
+  // 150 % about her foot's midpoint.
+  assert.equal(o.call('resize.set', 1.5), null);
+  assert.deepEqual(o.placed, ['preview 1.5 670,300 180x300']);
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 24 });
   // 调整大小 again while it is open keeps the edit.
   assert.equal(o.overlay.begin(), true);
-  o.call('resize.endDrag');
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 700, y: 375, width: 180, height: 300 }, scale: 1.5, limit: null, dragging: null });
-  o.call('resize.drag', 'topLeft', -1000, -1000);
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 640, y: 275, width: 240, height: 400 }, scale: 2, limit: 'max', dragging: 'topLeft' });
+  assert.equal(o.call('resize.setGround', 64), null);
+  assert.deepEqual(o.placed.at(-1), 'ground 64');
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64 });
+  o.call('resize.setGround', 5000);
+  assert.deepEqual(o.placed.at(-1), 'ground 437.5', 'half the visible frame at most');
   o.call('resize.act', 'restoreDefault');
-  assert.deepEqual(o.placed.at(-1), 'preview 1 700,200 120x200');
-  assert.throws(() => o.call('resize.act', 'zoom'), /invalid_args/);
-  assert.throws(() => o.call('resize.drag', 'middle', 1, 1), /invalid_args/);
-  assert.throws(() => o.call('resize.drag', 'topLeft', 'x', 1), /invalid_args/);
+  assert.deepEqual(o.placed.slice(-2), ['preview 1 700,300 120x200', 'ground 0']);
+  for (const [op, arg] of [['resize.act', 'zoom'], ['resize.set', 'x'], ['resize.set', Infinity], ['resize.setGround', null]] as const) {
+    assert.throws(() => o.call(op, arg), /invalid_args/, `${op} ${String(arg)}`);
+  }
   o.call('resize.act', 'done');
-  assert.deepEqual(o.placed.at(-1), 'commit 1 700,200 120x200');
+  assert.deepEqual(o.placed.at(-1), 'commit 1 700,300 120x200 0');
   assert.equal(o.overlay.open, false);
   assert.equal(o.calls.at(-1), 'destroy');
   assert.equal(o.listeners.size, 0);
-  assert.throws(() => o.call('resize.endDrag'), /failed/);
+  assert.throws(() => o.call('resize.set', 1), /failed/);
   // The next 调整大小 creates a fresh window since end() destroyed the transient overlay.
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.made(), 2);
@@ -230,50 +220,42 @@ test('without her frame 调整大小 opens nothing, as beginResize returns', () 
   assert.deepEqual([o.overlay.open, o.made(), o.calls], [false, 0, []]);
 });
 
-test('AvatarLayerTests.testControllerKeysAndOutsideClick: Esc cancels back to the entry, Return finishes, a press outside cancels', () => {
+test('AvatarLayerTests.testControllerKeysAndOutsideClick: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
   const o = overlayWith();
   o.overlay.begin();
-  const bar = { x: 1200, y: 800, width: 200, height: 40 };
-  o.call('window.setInteractiveRegions', [bar]);
+  const panel = { x: 1000, y: 600, width: 260, height: 140 };
+  o.call('window.setInteractiveRegions', [panel]);
   // A press in a region keys the window, as a desktop panel's requestKey does.
-  o.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 1210, y: 810 });
+  o.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 1010, y: 610 });
   assert.deepEqual(o.calls.slice(-2), ['focusable true', 'focus']);
-  // C3 y up: page y 820 is 875 − 820 = 55.
-  o.press({ x: 1300, y: 55 });
+  // C3 y up: page y 650 is 875 − 650 = 225.
+  o.press({ x: 1100, y: 225 });
   assert.equal(o.overlay.open, true);
-  o.call('resize.drag', 'bottomLeft', -60, 100);
+  o.call('resize.set', 1.5);
+  o.call('resize.setGround', 80);
   let prevented = 0;
-  o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'a' });
-  assert.equal(o.overlay.open, true);
+  for (const key of ['a', 'Enter']) o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key });
+  assert.deepEqual([o.overlay.open, prevented], [true, 0], 'Return reaches the page, whose number boxes take it');
   o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Escape' });
-  assert.deepEqual([o.overlay.open, prevented, o.placed.at(-1)], [false, 1, 'preview 1 700,300 120x200']);
+  assert.deepEqual([o.overlay.open, prevented, o.placed.slice(-2)], [false, 1, ['preview 1 700,300 120x200', 'ground 0']]);
   assert.equal(o.placed.filter((l) => l.startsWith('commit')).length, 0);
 
   o.overlay.begin();
-  o.emit('before-input-event', { preventDefault: () => {} }, { type: 'keyDown', key: 'Enter' });
-  assert.deepEqual([o.overlay.open, o.placed.at(-1)], [false, 'commit 1 700,300 120x200']);
-
-  o.overlay.begin();
-  o.call('window.setInteractiveRegions', [bar]);
+  o.call('window.setInteractiveRegions', [panel]);
   o.press({ x: 100, y: 600 });
   assert.equal(o.overlay.open, false);
-  assert.equal(o.placed.at(-1), 'commit 1 700,300 120x200', 'a cancel without a change previews nothing');
+  assert.deepEqual(o.placed.at(-1), 'ground 0', 'a cancel without a change sends nothing');
 });
 
-test('the pointer poll takes clicks over the handles and the bar only, and never lets go mid-drag', () => {
+test('the pointer poll takes clicks over the panel only', () => {
   const o = overlayWith();
   o.overlay.begin();
-  const corners: AvatarCorner[] = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
-  o.call('window.setInteractiveRegions', corners.map((_c, i) => ({ x: 688 + i * 10, y: 363, width: 24, height: 24 })));
+  o.call('window.setInteractiveRegions', [{ x: 688, y: 363, width: 260, height: 140 }]);
   // The window's DIP bounds start at y 25 (900 − 875).
   o.setCursor({ x: 700, y: 400 });
   o.overlay.tick();
   assert.equal(o.calls.at(-1), 'ignore false');
-  o.call('resize.drag', 'topLeft', 0, 0);
   o.setCursor({ x: 100, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.call('resize.endDrag');
   o.overlay.tick();
   assert.equal(o.calls.at(-1), 'ignore true');
   o.call('resize.act', 'cancel');
@@ -281,17 +263,15 @@ test('the pointer poll takes clicks over the handles and the bar only, and never
 });
 
 for (const event of ['render-process-gone', 'unresponsive']) {
-  test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} mid-drag cancels the edit and lets clicks through again`, () => {
+  test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} cancels the edit and lets clicks through again`, () => {
     const o = overlayWith();
     try {
       o.overlay.begin();
-      o.call('window.setInteractiveRegions', [{ x: 688, y: 363, width: 24, height: 24 }]);
+      o.call('window.setInteractiveRegions', [{ x: 688, y: 363, width: 260, height: 140 }]);
       o.setCursor({ x: 700, y: 400 });
       o.overlay.tick();
-      o.call('resize.drag', 'bottomRight', 60, 100);
+      o.call('resize.set', 1.5);
       o.emit(event);
-      o.setCursor({ x: 100, y: 400 });
-      o.overlay.tick();
       assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true', 'the window takes the pointer');
       assert.equal(o.overlay.open, false);
       assert.deepEqual(o.calls.slice(-3), ['focusable false', 'ignore true', 'destroy']);
@@ -302,18 +282,18 @@ for (const event of ['render-process-gone', 'unresponsive']) {
   });
 }
 
-test('on a HiDPI display (200% Windows placement units), resize pushes CSS px and scales drag deltas back to placement px', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame }, {
+test('on a HiDPI display (200% Windows placement units), resize pushes CSS px and takes the line back in placement px', () => {
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 40 }, {
     toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
   });
   try {
     assert.equal(o.overlay.begin(), true);
     o.call('resize.onState', 1);
-    const initial = o.pushed.at(-1) as { frame: { x: number; y: number; width: number; height: number } };
-    assert.deepEqual(initial.frame, { x: 350, y: 187.5, width: 60, height: 100 });
-    // Dragging +30/+50 CSS px on a 200% display is +60/+100 placement px (same as dragging +60/+100 at 100%).
-    o.call('resize.drag', 'bottomRight', 30, 50);
-    assert.equal(o.placed.at(-1), 'preview 1.5 700,200 180x300');
+    assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 20 });
+    // 30 CSS px on a 200% display is 60 placement px.
+    o.call('resize.setGround', 30);
+    assert.equal(o.placed.at(-1), 'ground 60');
+    assert.equal((o.pushed.at(-1) as { ground: number }).ground, 30);
   } finally {
     o.overlay.stop();
   }

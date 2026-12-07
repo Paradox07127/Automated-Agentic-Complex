@@ -270,7 +270,9 @@ export interface Resources {
       "ended": "调整镜头已结束"
     },
     "photo": {
-      "ended": "拍照已结束"
+      "ended": "拍照已结束",
+      "noShot": "还没有拍照",
+      "readFailed": "照片读取失败"
     },
     "resize": {
       "ended": "调整大小已结束"
@@ -8426,27 +8428,27 @@ export interface Resources {
       "fullBody": "全身",
       "closeup": "近景",
       "fov": "视场角",
-      "reset": "复位"
+      "reset": "复位",
+      "title": "调整镜头",
+      "presets": "预设",
+      "yaw": "水平角",
+      "pitch": "俯仰",
+      "zoom": "远近"
     },
     "photo": {
-      "saved": "已保存至 {{file}}",
+      "saved": "已保存",
       "failed": "拍摄失败：{{reason}}",
       "unsupported": "当前版本暂不支持",
       "noResponse": "角色渲染进程无响应",
       "title": "拍照",
-      "camera": "相机",
-      "noDepth": "景深能力尚未就绪：角色渲染器支持拍照景深后即可调节光圈与对焦",
-      "aperture": "光圈",
-      "focus": "对焦",
-      "manual": "手动",
-      "focusDistance": "对焦距离",
-      "lead": "拍摄桌面角色图像（透明背景）"
+      "copy": "拷贝",
+      "reveal": "在 Finder 中显示"
     },
     "resize": {
-      "handle": "调整大小手柄",
       "size": "大小",
-      "min": "最小",
-      "max": "最大"
+      "title": "调整大小",
+      "ground": "地面高度",
+      "groundHint": "角色站立的水平线离屏幕底边的高度"
     },
     "console": {
       "label": "Agentic Complex 菜单",
@@ -8494,7 +8496,7 @@ export interface Resources {
       "goChat": "打开对话",
       "goChatDesc": "在主窗口打开对话页",
       "resize": "调整大小",
-      "resizeDesc": "拖动四角调整角色大小",
+      "resizeDesc": "拖动或输入比例，调整大小和地面高度",
       "quietEnd": "结束免打扰",
       "quietEndDesc": "恢复主动交互",
       "quiet": "免打扰",

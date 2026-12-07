@@ -1,9 +1,9 @@
-// 调整大小's window: `stack.html#/resize` in a transparent overlay
-// over the visible frame of the screen under her foot, shown without taking the front app. Only the four handles and the button
-// bar the page reports take the pointer; Esc and a press outside them cancel, Return finishes. Only this page gets the
-// `resize.*` ops. Frames are in the placement space (y up) unless named DIP or page.
+// 调整大小's window: `stack.html#/resize` in a transparent overlay over the visible frame of the screen under her foot, shown
+// without taking the front app. Only the panel the page reports takes the pointer; Esc and a press outside it cancel; Return
+// reaches the page, whose number boxes keep their own and which finishes otherwise. Only this page gets the `resize.*` ops.
+// Frames are in the placement space (y up) unless named DIP or page.
 import { i18n } from '../../common/i18n.ts';
-import { type AvatarCorner, CORNERS, limitOf, ResizeMode } from '../../common/avatar-resize.ts';
+import { ResizeMode } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
@@ -13,7 +13,7 @@ import { watch } from '../ops/events.ts';
 import type { AvatarPlacer } from './controller.ts';
 
 /** Where resize mode starts and where its values go. */
-export type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeCommit'>;
+export type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit'>;
 
 export interface ResizeOverlayOptions extends OverlayOptions {
   /** `stack.html#/resize`. */
@@ -24,13 +24,11 @@ export interface ResizeOverlayOptions extends OverlayOptions {
 const ACTIONS = ['restoreDefault', 'done', 'cancel'] as const;
 
 export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions> {
-  /** `resize.onState`: her frame in the page, the scale, 最小 / 最大 and the dragged corner; the last one replayed to a new page. */
+  /** `resize.onState`: her frame in the page, the scale and her standing line; the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private mode: ResizeMode | null = null;
 
   get open(): boolean { return this.mode !== null; }
-
-  protected get dragging(): boolean { return this.mode !== null && this.mode.dragging !== null; }
 
   /** False when there is no frame of hers to start on. */
   begin(): boolean {
@@ -39,9 +37,10 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     if (!start) return false;
     const win = this.window();
     this.visible = start.visible;
-    this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, {
+    this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, start.ground, start.visible.h, {
       onScaleChange: (scale, frame) => this.o.target.resizePreview(scale, frame),
-      onCommit: (scale, frame) => this.o.target.resizeCommit(scale, frame),
+      onGroundChange: (ground) => this.o.target.resizeGround(ground),
+      onCommit: (scale, frame, ground) => this.o.target.resizeCommit(scale, frame, ground),
       onFinish: () => this.end(),
     });
     this.push();
@@ -56,17 +55,15 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     };
     return {
       'resize.onState': watch('resize.onState', this.states),
-      'resize.drag': ([corner, dx, dy]) => {
-        if (!(CORNERS as readonly unknown[]).includes(corner) || !finite(dx, dy)) {
-          throw new BridgeFailure('invalid_args', `${CORNERS.join(' | ')}, dx, dy: finite page points, y down`);
-        }
-        const k = this.scale();
-        editing().drag(corner as AvatarCorner, (dx as number) * k, -(dy as number) * k);
+      'resize.set': ([scale]) => {
+        if (!finite(scale)) throw new BridgeFailure('invalid_args', 'scale: finite, kept in 0.5–2');
+        editing().set(scale as number);
         this.push();
         return null;
       },
-      'resize.endDrag': () => {
-        editing().endDrag();
+      'resize.setGround': ([ground]) => {
+        if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept in 0 to half the page');
+        editing().setGround((ground as number) * this.scale());
         this.push();
         return null;
       },
@@ -80,9 +77,8 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
   }
 
   protected key(name: string): boolean {
-    if (name === 'Escape') this.cancel();
-    else if (name === 'Enter') this.mode?.done();
-    else return false;
+    if (name !== 'Escape') return false;
+    this.cancel();
     return true;
   }
 
@@ -90,13 +86,13 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     this.mode?.cancel();
   }
 
-  /** Her frame in the top-left space of the visible frame (CSS px). */
+  /** Her frame and standing line in the top-left space of the visible frame (CSS px). */
   private push(): void {
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
     const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
     this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
-      limit: limitOf(m.scale), dragging: m.dragging });
+      ground: m.ground / k });
   }
 
   /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */

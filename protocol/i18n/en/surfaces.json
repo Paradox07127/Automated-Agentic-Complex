@@ -120,27 +120,27 @@
     "fullBody": "Full Body",
     "closeup": "Close-Up",
     "fov": "Field of View",
-    "reset": "Reset Camera"
+    "reset": "Reset Camera",
+    "title": "Adjust View",
+    "presets": "Presets",
+    "yaw": "Yaw",
+    "pitch": "Pitch",
+    "zoom": "Zoom"
   },
   "photo": {
-    "saved": "Saved to {{file}}",
+    "saved": "Saved",
     "failed": "Couldn't take the photo: {{reason}}",
     "unsupported": "Not supported in this version",
     "noResponse": "The Operator's renderer isn't responding",
     "title": "Take Photo",
-    "camera": "Camera",
-    "noDepth": "Depth of field isn't ready yet: aperture and focus can be adjusted once the Operator's renderer supports it",
-    "aperture": "Aperture",
-    "focus": "Focus",
-    "manual": "Manual",
-    "focusDistance": "Focus Distance",
-    "lead": "Capture the desktop Operator (transparent background)"
+    "copy": "Copy",
+    "reveal": "Show in Finder"
   },
   "resize": {
-    "handle": "Resize handle",
     "size": "Size",
-    "min": "Min",
-    "max": "Max"
+    "title": "Resize",
+    "ground": "Ground",
+    "groundHint": "How high above the bottom of the screen the Operator stands"
   },
   "console": {
     "label": "Agentic Complex Menu",
@@ -190,7 +190,7 @@
     "goChat": "Open Chat",
     "goChatDesc": "Opens Chat in the main window",
     "resize": "Resize",
-    "resizeDesc": "Drag the corners to resize the Operator",
+    "resizeDesc": "Drag or type a scale to set the size and the ground height",
     "quietEnd": "End DND",
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
     "quiet": "DND",

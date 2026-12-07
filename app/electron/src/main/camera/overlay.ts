@@ -1,11 +1,13 @@
 // 调整镜头's window: `stack.html#/camera` in a transparent overlay over the visible frame
-// of the screen under her foot, shown without taking the front app. Only the receiving area and the button bar the page
-// reports take the pointer; Esc and a press outside them cancel, Return finishes. Only this page gets the `camera.*` ops.
+// of the screen under her foot, shown without taking the front app. Only the receiving area and the panel the page
+// reports take the pointer; Esc and a press outside them cancel; Return reaches the page, whose number boxes keep their own
+// and which finishes otherwise. Only this page gets the `camera.*` ops.
 // Frames are in the placement space (y up) unless named DIP.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
+import { asObject } from '../../common/json.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
@@ -28,6 +30,8 @@ export interface CameraOverlayOptions extends OverlayOptions {
 const ACTIONS = ['fullBody', 'closeup', 'reset', 'commit', 'cancel'] as const;
 /** 半身 has no 全身 or 近景. */
 const BUST_ACTIONS: readonly (typeof ACTIONS)[number][] = ['reset', 'commit', 'cancel'];
+/** What `camera.set` may name. */
+const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov'];
 
 export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions> implements CameraOverlay {
   /** `camera.onState`: the area, the value and what the buttons may do; the last one replayed to a new page. */
@@ -89,8 +93,12 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         editing().magnify(numbers(args, 1, 'magnification: finite')[0]!);
         return null;
       },
-      'camera.fov': (args) => {
-        editing().setFov(numbers(args, 1, 'fov: finite degrees')[0]!);
+      'camera.set': ([fields]) => {
+        const o = asObject(fields);
+        if (!o || !Object.entries(o).every(([k, v]) => (FIELDS as readonly string[]).includes(k) && finite(v))) {
+          throw new BridgeFailure('invalid_args', `{${FIELDS.join(', ')}}: finite, each optional`);
+        }
+        editing().set(o as Partial<CameraValue>);
         return null;
       },
       'camera.act': ([name]) => {
@@ -103,9 +111,8 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
   }
 
   protected key(name: string): boolean {
-    if (name === 'Escape') this.cancel();
-    else if (name === 'Enter') this.mode?.commit();
-    else return false;
+    if (name !== 'Escape') return false;
+    this.cancel();
     return true;
   }
 

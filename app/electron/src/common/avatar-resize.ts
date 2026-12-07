@@ -1,36 +1,24 @@
-// 调整大小's resize mode (board 07 P–R): one uniform scale in 0.5–2, dragged from any corner with the opposite corner
-// fixed; and where it starts. Rects are in the placement space (y up).
+// 调整大小's resize mode: one uniform scale in 0.5–2, set from the panel with her foot's midpoint fixed, and the height of
+// her standing line; and where it starts. Rects are in the placement space (y up).
 import { type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
-export const CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const;
-export type AvatarCorner = (typeof CORNERS)[number];
 export type ResizePhase = 'editing' | 'committed' | 'cancelled';
 
 /** Metrics.avatarScale. */
 const SCALE_MIN = 0.5, SCALE_MAX = 2;
 const DEFAULT_SCALE = 1;
+/** Her standing line on the bottom of the visible frame. */
+const DEFAULT_GROUND = 0;
 
-const isRight = (c: AvatarCorner) => c === 'topRight' || c === 'bottomRight';
-const isTop = (c: AvatarCorner) => c === 'topLeft' || c === 'topRight';
-const OPPOSITE: Record<AvatarCorner, AvatarCorner> = { topLeft: 'bottomRight', topRight: 'bottomLeft', bottomLeft: 'topRight',
-  bottomRight: 'topLeft' };
 const clampScale = (s: number) => Math.min(Math.max(s, SCALE_MIN), SCALE_MAX);
-
-/** The corner's point of `r`. */
-export const cornerPoint = (c: AvatarCorner, r: Rect): Point => ({ x: isRight(c) ? r.x + r.w : r.x, y: isTop(c) ? r.y + r.h : r.y });
-
-/** 最小 and 最大 of the range. */
-export function limitOf(s: number): 'min' | 'max' | null {
-  if (s <= SCALE_MIN + 1e-9) return 'min';
-  if (s >= SCALE_MAX - 1e-9) return 'max';
-  return null;
-}
 
 export interface ResizeCallbacks {
   /** Live scale and frame while editing; also the entry values on a cancel that undoes a change. */
   onScaleChange(scale: number, frame: Rect): void;
-  /** Final scale and frame, once, on 完成. */
-  onCommit(scale: number, frame: Rect): void;
+  /** Live standing line while editing; also the entry one on a cancel that undoes a change. */
+  onGroundChange(ground: number): void;
+  /** Final scale, frame and standing line, once, on 完成. */
+  onCommit(scale: number, frame: Rect, ground: number): void;
   /** After 完成 or a cancel. */
   onFinish(): void;
 }
@@ -38,76 +26,77 @@ export interface ResizeCallbacks {
 export class ResizeMode {
   readonly initialScale: number;
   readonly initialFrame: Rect;
+  readonly initialGround: number;
   readonly maximumScale: number;
+  /** The highest standing line: half the visible frame's height. */
+  readonly groundMax: number;
   /** Her size at scale 1. */
   private readonly base: { w: number; h: number };
   scale: number;
   frame: Rect;
-  dragging: AvatarCorner | null = null;
+  ground: number;
   phase: ResizePhase = 'editing';
-  private dragStart: Rect;
   private readonly c: ResizeCallbacks;
 
-  /** `frame` is her rect at `scale`. */
-  constructor(frame: Rect, scale: number, maximumScale: number, callbacks: ResizeCallbacks) {
+  /** `frame` is her rect at `scale`; `ground` her standing line above the bottom of a visible frame `visibleHeight` high. */
+  constructor(frame: Rect, scale: number, maximumScale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
     const upper = Number.isFinite(maximumScale) ? Math.min(Math.max(maximumScale, SCALE_MIN), SCALE_MAX) : SCALE_MAX;
     const s = Math.min(clampScale(scale), upper);
     this.maximumScale = upper;
     this.initialScale = this.scale = s;
-    this.initialFrame = this.frame = this.dragStart = frame;
+    this.initialFrame = this.frame = frame;
+    this.groundMax = Math.max(visibleHeight / 2, 0);
+    this.initialGround = this.ground = this.clampGround(ground);
     this.base = { w: frame.w / s, h: frame.h / s };
     this.c = callbacks;
   }
 
-  get limit(): 'min' | 'max' | null {
-    return this.scale >= this.maximumScale - 1e-9 ? 'max' : limitOf(this.scale);
-  }
-
-  /** `dx`, `dy`: the pointer's movement since the drag began, in points (y up). */
-  drag(corner: AvatarCorner, dx: number, dy: number): void {
+  /** The 大小 row: `scale` kept in 0.5–2 and below the largest, anchored at the foot's midpoint. */
+  set(scale: number): void {
     if (this.phase !== 'editing') return;
-    if (this.dragging !== corner) {
-      this.dragging = corner;
-      this.dragStart = this.frame;
-    }
-    const anchorCorner = OPPOSITE[corner], anchor = cornerPoint(anchorCorner, this.dragStart), start = cornerPoint(corner, this.dragStart);
-    const p = { x: start.x + dx, y: start.y + dy };
-    // Project the pointer onto the frame's diagonal through the anchor.
-    const ux = (isRight(corner) ? 1 : -1) * this.base.w, uy = (isTop(corner) ? 1 : -1) * this.base.h;
-    const s = ((p.x - anchor.x) * ux + (p.y - anchor.y) * uy) / (ux * ux + uy * uy);
-    this.apply(Math.min(clampScale(s), this.maximumScale), (w, h) => ({ x: isRight(anchorCorner) ? anchor.x - w : anchor.x,
-      y: isTop(anchorCorner) ? anchor.y - h : anchor.y }));
-  }
-
-  endDrag(): void { this.dragging = null; }
-
-  /** 恢复默认: back to 100 %, anchored at the foot's midpoint; stays in resize mode. */
-  restoreDefault(): void {
-    if (this.phase !== 'editing') return;
-    this.dragging = null;
     const foot = { x: this.frame.x + this.frame.w / 2, y: this.frame.y };
-    this.apply(Math.min(DEFAULT_SCALE, this.maximumScale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
+    this.apply(Math.min(clampScale(scale), this.maximumScale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
+  }
+
+  /** The 地面高度 row: `ground` kept in 0 to half the visible frame's height. */
+  setGround(ground: number): void {
+    if (this.phase !== 'editing') return;
+    const g = this.clampGround(ground);
+    if (g === this.ground) return;
+    this.ground = g;
+    this.c.onGroundChange(g);
+  }
+
+  /** 恢复默认: back to 100 % anchored at the foot's midpoint, and the line to the bottom of the visible frame; stays in resize mode. */
+  restoreDefault(): void {
+    this.set(DEFAULT_SCALE);
+    this.setGround(DEFAULT_GROUND);
   }
 
   /** 完成 or Return. */
   done(): void {
     if (this.phase !== 'editing') return;
-    this.dragging = null;
     this.phase = 'committed';
-    this.c.onCommit(this.scale, this.frame);
+    this.c.onCommit(this.scale, this.frame, this.ground);
     this.c.onFinish();
   }
 
-  /** Esc or a press outside: back to the entry scale, no commit. */
+  /** Esc or a press outside: back to the entry scale and line, no commit. */
   cancel(): void {
     if (this.phase !== 'editing') return;
-    this.dragging = null;
-    const changed = this.scale !== this.initialScale || !sameRect(this.frame, this.initialFrame);
+    const resized = this.scale !== this.initialScale || !sameRect(this.frame, this.initialFrame);
+    const moved = this.ground !== this.initialGround;
     this.scale = this.initialScale;
     this.frame = this.initialFrame;
+    this.ground = this.initialGround;
     this.phase = 'cancelled';
-    if (changed) this.c.onScaleChange(this.scale, this.frame);
+    if (resized) this.c.onScaleChange(this.scale, this.frame);
+    if (moved) this.c.onGroundChange(this.ground);
     this.c.onFinish();
+  }
+
+  private clampGround(g: number): number {
+    return Math.min(Math.max(g, 0), this.groundMax);
   }
 
   private apply(scale: number, origin: (w: number, h: number) => Point): void {

@@ -22,7 +22,7 @@ import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { PlacementFiles, readState, saveLastDisplay, saveWindowScale } from '../src/main/placement/store.ts';
 import { placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
-import type { LinkEvent } from '../src/main/renderer/link.ts';
+import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
@@ -161,9 +161,12 @@ class FakeLink implements PlacementLink {
   hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: [] } }); }
   send(m: C3Message): boolean { this.sent.push(m); return true; }
   sendMoveWindow(x: number, y: number): boolean { this.sent.push({ v: 1, type: 'move_window', x, y }); return true; }
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number }): boolean {
+  /** What the next set_placement is answered; `ok` without one. */
+  readonly answers: CommandResult[] = [];
+  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {
     if (!this.capabilities.includes('placement')) return false;
     this.sent.push({ v: 1, type: 'set_placement', ...p });
+    onResult?.(this.answers.shift() ?? { ok: true });
     return true;
   }
   take(): C3Message[] { return this.sent.splice(0); }
@@ -347,11 +350,11 @@ test('调整大小 starts on her window frame or her fullscreen anchor at the re
     assert.equal(s.p.resizeStart(), null, 'no frame yet');
     s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
     assert.deepEqual(s.p.resizeStart(), { frame: { x: 300, y: 200, w: 540, h: 780 }, scale: 1, maximumScale: 805 / 780,
-      visible: main.visibleFrame });
+      visible: main.visibleFrame, ground: 0 });
     s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 2000, y: 100, scale: 1.25, display_id: 2, reason: 'drag' });
     assert.deepEqual(s.p.resizeStart(), { frame: { x: 1662.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2,
-      visible: side.visibleFrame });
+      visible: side.visibleFrame, ground: 0 });
   } finally {
     s.done();
   }
@@ -367,16 +370,69 @@ test('HostLinkTests.testResizeCommitKeepsThePreviewFrame and testResizePreviewUp
     s.p.resizePreview(1.25, preview);
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'move_window', x: 167.5, y: 50 }, { v: 1, type: 'set_placement', scale: 1.25 }]);
     assert.deepEqual(new PlacementFiles(s.dir).positions, {}, 'a preview is not remembered');
-    s.p.resizeCommit(1.25, preview);
+    s.p.resizeCommit(1.25, preview, 0);
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'move_window', x: 167.5, y: 50 }, { v: 1, type: 'set_placement', scale: 1.25 }]);
     assert.deepEqual(new PlacementFiles(s.dir).positions, { aster: { 1: { x: 100, y: 50 } } });
 
     s.windowFrame({ x: 0, y: 0, w: 1920, h: 1080 }, 'fullscreen');
     s.p.resizePreview(0.5, { x: 400, y: 100, w: 270, h: 390 });
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 535, y: 100, scale: 0.5 }]);
-    s.p.resizeCommit(1.25, preview);
+    s.p.resizeCommit(1.25, preview, 0);
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 437.5, y: 50, scale: 1.25 }]);
     assert.deepEqual(new PlacementFiles(s.dir).positions, { aster: { 1: { x: 100, y: 50 } } }, 'fullscreen remembers no window');
+  } finally {
+    s.done();
+  }
+});
+
+test('地面高度: live as set_placement {ground}, saved per character on 完成, sent on every connect and switch, again after busy or unsupported', () => {
+  const s = placer();
+  try {
+    s.link.hello();
+    assert.deepEqual(s.link.take(), [], 'nothing saved: the renderer keeps its own line');
+    s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
+    s.link.take();
+    s.p.resizeGround(64);
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', ground: 64 }]);
+    assert.equal(readState(s.dir).ground, undefined, 'a live line is not saved');
+    s.p.resizeCommit(1, { x: 300, y: 200, w: 540, h: 780 }, 80);
+    assert.deepEqual(s.link.take().filter((m) => m.ground !== undefined), [{ v: 1, type: 'set_placement', ground: 80 }]);
+    assert.deepEqual(readState(s.dir).ground, { aster: 80 });
+    assert.equal(s.p.resizeStart()?.ground, 80);
+
+    // A new renderer is told the saved line; one that is mid-drag or has no frame yet is told again 0.5 s later.
+    s.link.answers.push({ ok: false, reason: 'busy' }, { ok: false, reason: 'unsupported' });
+    s.link.hello();
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', ground: 80 }]);
+    s.clock.now = 0.4;
+    s.p.tick();
+    assert.deepEqual(s.link.take(), []);
+    s.clock.now = 0.5;
+    s.p.tick();
+    s.clock.now = 1;
+    s.p.tick();
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', ground: 80 }, { v: 1, type: 'set_placement', ground: 80 }]);
+    s.clock.now = 2;
+    s.p.tick();
+    assert.deepEqual(s.link.take(), [], 'accepted');
+    // Any other refusal, or a newer line meanwhile, is not sent again.
+    s.link.answers.push({ ok: false, reason: 'invalid' });
+    s.p.resizeGround(10);
+    s.link.answers.push({ ok: false, reason: 'busy' });
+    s.p.resizeGround(20);
+    s.p.resizeGround(30);
+    s.link.take();
+    s.clock.now = 5;
+    s.p.tick();
+    assert.deepEqual(s.link.take(), []);
+
+    // A switch tells the renderer the new character's line, the bottom when it has none saved.
+    s.link.currentCharacter = 'birch';
+    s.link.message({ type: 'character_changed', id: 'birch' });
+    assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'), [{ v: 1, type: 'set_placement', ground: 0 }]);
+    s.link.currentCharacter = 'aster';
+    s.link.message({ type: 'character_changed', id: 'aster' });
+    assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'), [{ v: 1, type: 'set_placement', ground: 80 }]);
   } finally {
     s.done();
   }

@@ -1,18 +1,18 @@
 [
   {
-    "op": "resize.drag",
+    "op": "resize.set",
     "surface": "stack",
     "args": [
-      "bottomRight",
-      60,
-      100
+      1.25
     ],
     "kind": "undefined"
   },
   {
-    "op": "resize.endDrag",
+    "op": "resize.setGround",
     "surface": "stack",
-    "args": [],
+    "args": [
+      64
+    ],
     "kind": "undefined"
   },
   {

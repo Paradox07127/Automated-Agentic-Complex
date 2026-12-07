@@ -21,7 +21,9 @@
     "ended": "调整镜头已结束"
   },
   "photo": {
-    "ended": "拍照已结束"
+    "ended": "拍照已结束",
+    "noShot": "还没有拍照",
+    "readFailed": "照片读取失败"
   },
   "resize": {
     "ended": "调整大小已结束"
