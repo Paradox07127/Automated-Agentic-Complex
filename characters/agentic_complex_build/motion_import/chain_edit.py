@@ -118,10 +118,10 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
 def plan(package, proposal):
     """{problems, graph_changes, documents: {section/file: rewritten document}, graph: the rewritten motion graph or None}."""
     refused = lambda reason: dict(problems=[dict(edit=None, reason=reason)], graph_changes=NO_CHANGES, documents={}, graph=None)
-    if not (isinstance(proposal, dict) and set(proposal) == {'schema', 'character', 'package_sha256', 'edits'} and proposal['schema'] == SCHEMA
+    if not (isinstance(proposal, dict) and set(proposal) == {'schema', 'character', 'package_key', 'edits'} and proposal['schema'] == SCHEMA
             and proposal['character'] == package.id and isinstance(proposal['edits'], list) and proposal['edits']):
         return refused('bad_proposal')
-    if proposal['package_sha256'] != package.sha256: return refused('stale')
+    if proposal['package_key'] != package.key_text: return refused('stale')
     runtime = package.root/Path(package.native_ref['file']).parent
     pack_path, archive_path = runtime/package.native_entry['presentation']['file'], runtime/package.native_entry['actor_archive']['file']
     pack = read_json(pack_path); animation, interaction = pack_path.parent/'animation', pack_path.parent/'interaction'

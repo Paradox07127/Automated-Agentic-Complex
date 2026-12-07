@@ -276,7 +276,7 @@ def landing(pack):
         encoding="utf-8")
     path = pack / "presentation.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["animation"]["data"].append({"file": "motion-graph.json"})
+    doc["animation"]["data"].append({"file": "animation/motion-graph.json"})
     path.write_text(json.dumps(doc), encoding="utf-8")
     return pack
 

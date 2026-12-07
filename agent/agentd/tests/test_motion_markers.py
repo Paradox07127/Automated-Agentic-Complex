@@ -18,8 +18,7 @@ PERFORM = {"event": "behavior", "seq": 4, "behavior_id": "b-gm-0123456789abcdef"
            "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
            "turn_generation": 2, "priority": 1, "expires_at_ms": 1760900010000, "intensity": 1.0,
            "channels": ["full_body"], "exit": [], "replaces": None, "trace_id": "t-1",
-           "motion": {"id": "gm-0123456789abcdef", "meta_sha256": "a" * 64, "keys_sha256": "b" * 64,
-                      "rig_sha256": "c" * 64, "length_s": 3.0}}
+           "motion": {"id": "gm-0123456789abcdef", "package": "yvonne@1.0.14", "length_s": 3.0}}
 
 
 def run(chunks):
@@ -129,9 +128,10 @@ class PerformBehaviorTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m.pop("motion")))
         self.assertTrue(self.broken(lambda m: m["motion"].update(id="gm-0123456789ABCDEF")))
         self.assertTrue(self.broken(lambda m: m["motion"].update(id="0123456789abcdef")))
-        for key in ("meta_sha256", "keys_sha256", "rig_sha256"):
-            self.assertTrue(self.broken(lambda m: m["motion"].update({key: "A" * 64})), key)
-            self.assertTrue(self.broken(lambda m: m["motion"].pop(key)), key)
+        self.assertTrue(self.broken(lambda m: m["motion"].pop("package")))
+        for package in ("yvonne", "@1.0.14", "yvonne@", "yvonne@1.0@14", "yv onne@1.0.14", "a" * 60 + "@1.0.0", 3):
+            self.assertTrue(self.broken(lambda m: m["motion"].update(package=package)), package)
+        self.assertEqual(self.broken(lambda m: m["motion"].update(package="a" * 58 + "@1.0.0")), [])
         for length in (0.1, 10.5, True, "3", None):
             self.assertTrue(self.broken(lambda m: m["motion"].update(length_s=length)), length)
         self.assertEqual(self.broken(lambda m: m["motion"].update(length_s=10)), [])

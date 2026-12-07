@@ -35,7 +35,7 @@
     "aster": {
      "reason": "missing_bones",
      "detail": "aster's rig cannot take MMD motion",
-     "package_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     "package_key": "aster@1.0.0#0"
     }
    }
   }

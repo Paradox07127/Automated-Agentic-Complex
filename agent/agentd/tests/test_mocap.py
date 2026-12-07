@@ -1,6 +1,5 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py mock backend."""
 import base64
-import hashlib
 import io
 import json
 import os
@@ -9,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +21,7 @@ if str(AGENTD / "tests") not in sys.path:
 
 import support  # noqa: E402
 from api.handler import Handler  # noqa: E402
+from character_library import Package  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -54,8 +55,8 @@ class MocapRoutesTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.pkg = root / "pkg"
-        motion_fixture(self.pkg, rig=twisted_rig())
+        motion_fixture(root / "pkg", rig=twisted_rig())
+        self.pkg = Package(support.pack(root / "pkg"))
         self.state = root / "state"
         self.state.mkdir()
 
@@ -155,10 +156,10 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertLessEqual(clip["quality"]["finger_lateral_max_deg"], 5.0)
             self.assertEqual(clip["quality"]["self_collision_frames"], 0)
 
-            for part, key in (("meta", "meta_sha256"), ("keys", "keys_sha256")):
+            self.assertEqual(clip["package"], "fixture@1.0.0")
+            for part in ("meta", "keys"):
                 pcode, praw = _req(self.server, "GET", f"/mocap/clips/{clip['id']}/{part}")
                 self.assertEqual(pcode, 200)
-                self.assertEqual(hashlib.sha256(praw).hexdigest(), clip[key])
                 if part == "keys":
                     self.assertTrue(praw.startswith(keys_v2.MAGIC1))
 
@@ -208,11 +209,12 @@ class CaptureCharacterTests(unittest.TestCase):
                 current[0] = "b"  # switched to another character before the reply
                 return b"npz", {}
 
-            def retarget(pkg_root, cache_dir):
-                retargeted.append(pkg_root.name)
+            def retarget(package, cache_dir):
+                retargeted.append(package.id)
                 fit = lambda npz, clip_id, anime_style: ({"length": 1.0}, b"keys", None, {"frames": 30})  # noqa: E731
-                return type("Fit", (), {"rig_sha256": "r", "retarget_npz": staticmethod(fit)})()
-            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: root / current[0], root / "cache",
+                return type("Fit", (), {"rig_package": package.id + "@1.0.0", "retarget_npz": staticmethod(fit)})()
+            packages = {cid: SimpleNamespace(id=cid, key=(cid, "1.0.0", cid, None)) for cid in "ab"}
+            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
                                    service_url="http://127.0.0.1:1", retarget=retarget,
                                    client=type("Client", (), {"analyze": staticmethod(analyze)})())
             service.capture_video(root / "sample.mp4")

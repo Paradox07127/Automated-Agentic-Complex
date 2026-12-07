@@ -1,6 +1,5 @@
 """The mouth: the current character's persona, lorebook and chat history; the character kernel writes its lines."""
 import json
-from pathlib import Path
 
 from brain import characters
 from brain.persona import SECTIONS, render_persona
@@ -19,18 +18,18 @@ def chat_system(card, binding, motion_phrases=None, *, service_available=True):
 class Mouth:
     """No tools: the mouth can only talk. History keeps the last max_turns finished turns."""
 
-    def __init__(self, character=None, persona_path=None, lore_path=None, max_turns=8, motion_phrases=None):
+    def __init__(self, character=None, persona=None, lore=None, max_turns=8, motion_phrases=None):
         """motion_phrases: the character's game gestures render_persona lists for [motion:] (motion.catalog.phrases).
-        persona_path / lore_path None: the character's own; lore_path False: no lorebook.
-        character None: the development default."""
+        persona / lore: the card and lore documents, Traversables (a package entry or a pathlib.Path); None: the
+        character's own; lore False: no lorebook. character None: the development default."""
         if character is None:
             character = characters.default()
-        self.card = json.loads(Path(persona_path or characters.card_path(character)).read_text(encoding="utf-8"))
+        self.card = json.loads((persona or characters.card_file(character)).read_text(encoding="utf-8"))
         self.motion_phrases = motion_phrases
         self.refresh_system()
-        if lore_path is None:
-            lore_path = characters.lore_path(character)
-        self.lore = Lorebook(lore_path) if lore_path else None
+        if lore is None:
+            lore = characters.lore_file(character)
+        self.lore = Lorebook(lore) if lore else None
         self.max_turns = max_turns
         self.history = []  # finished turns: [user, assistant]; live context never enters it
 

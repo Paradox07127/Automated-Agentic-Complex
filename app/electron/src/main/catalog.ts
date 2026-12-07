@@ -1,14 +1,17 @@
-// Shared character library catalog and package definition loader with path-containment helpers.
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+// Shared character library catalog and package definition loader: each catalog entry is one package file read in place with
+// its overlay directory (character-package.ts).
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import { isPackagePath } from '../common/character.ts';
 import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
+import { CharacterPackage } from './character-package.ts';
 
 export interface CatalogEntry {
   id: string;
-  definition: string;
+  version: string;
+  /** The package file, relative to the library: `packages/<id>/<version>[-N].acchar`. */
+  package: string;
 }
 
 export interface CatalogDocument {
@@ -20,58 +23,12 @@ export interface CatalogDocument {
 }
 
 export interface CharacterDefinition {
-  pkgDir: string;
+  package: CharacterPackage;
   json: Record<string, unknown>;
 }
 
 export interface LoadDefinitionOptions {
-  /** Resolve symlinks and require realpath containment under `realpathSync(root)`. */
-  realpath?: boolean;
-  /** Reject any symlink segment along `entry.definition` under `realpathSync(root)`. */
-  strictSymlinks?: boolean;
-  onEscape?: () => Error;
   onNonObject?: () => Error;
-}
-
-/** `base`/`file` when it resolves lexically inside `base`; throws `onEscape()` otherwise. */
-export function containedPath(
-  base: string,
-  file: string,
-  onEscape: () => Error = () => new CatalogError('missing_or_escaping_file'),
-): string {
-  const root = resolve(base);
-  const path = resolve(root, file);
-  if (!inside(root, path)) throw onEscape();
-  return path;
-}
-
-/** `path` is below `root`, not `root` itself. */
-function inside(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
-}
-
-/** `base`/`file` resolved through `realpathSync` when it stays under `realpathSync(base)`; throws `onEscape()` otherwise. */
-export function containedRealPath(
-  base: string,
-  file: string,
-  onEscape: () => Error = () => new CatalogError('missing_or_escaping_file'),
-): string {
-  const root = realpathSync(base);
-  const real = realpathSync(resolve(root, file));
-  if (!inside(root, real)) throw onEscape();
-  return real;
-}
-
-/** `file` under `root` as a relative package path with no symbolic link on any segment; throws otherwise. */
-export function containedPackagePath(root: string, file: string): string {
-  if (!isPackagePath(file)) throw new Error('escaping_or_executable_path');
-  let path = root;
-  for (const part of file.split('/')) {
-    path = join(path, part);
-    if (lstatSync(path).isSymbolicLink()) throw new Error('runtime_symlink');
-  }
-  return path;
 }
 
 /** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
@@ -94,6 +51,11 @@ export function readJsonObject(file: string, onNonObject?: () => Error): Record<
   return parseJsonObject(readFileSync(file, 'utf8'), onNonObject);
 }
 
+/** Reads and parses package entry `name` as a JSON object. */
+export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?: () => Error): Record<string, unknown> {
+  return parseJsonObject(pkg.read(name).toString('utf8'), onNonObject);
+}
+
 /** Reads and validates a library catalog document and its resolved root directory. */
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
   const raw = readJsonObject(catalogPath, () => new CatalogError('unsupported_catalog_schema'));
@@ -102,23 +64,20 @@ export function readCatalogDocument(catalogPath: string): CatalogDocument {
     revision: typeof raw.revision === 'string' ? raw.revision : '' };
 }
 
-/** Reads one catalog entry's definition file after applying the requested path-containment check. */
-export function readCatalogEntry(
-  root: string,
-  entry: CatalogEntry,
-  options: LoadDefinitionOptions = {},
-): CharacterDefinition {
-  const onEscape = options.onEscape ?? (() => new CatalogError('missing_or_escaping_file'));
-  let file: string;
-  if (options.strictSymlinks) {
-    file = containedPackagePath(realpathSync(root), entry.definition);
-  } else if (options.realpath) {
-    file = containedRealPath(root, entry.definition, onEscape);
-  } else {
-    file = containedPath(root, entry.definition, onEscape);
-    if (!existsSync(file)) throw onEscape();
-  }
-  return { pkgDir: dirname(file), json: readJsonObject(file, options.onNonObject) };
+/** The package file of `entry` in the library at `root`. */
+export function packageFile(root: string, entry: CatalogEntry): string {
+  return join(root, ...entry.package.split('/'));
+}
+
+/** The overlay directory of `entry` in the library at `root`, `user/<id>/<version>`; it need not exist. */
+export function overlayDir(root: string, entry: CatalogEntry): string {
+  return join(root, 'user', entry.id, entry.version);
+}
+
+/** Opens one catalog entry's package with its overlay and reads its `character.json`. */
+export function readCatalogEntry(root: string, entry: CatalogEntry, options: LoadDefinitionOptions = {}): CharacterDefinition {
+  const pkg = CharacterPackage.open(packageFile(root, entry), overlayDir(root, entry));
+  return { package: pkg, json: readEntryJson(pkg, 'character.json', options.onNonObject) };
 }
 
 /** Finds `id` in `catalogPath` and reads its definition; returns null when the id is not in the catalog. */

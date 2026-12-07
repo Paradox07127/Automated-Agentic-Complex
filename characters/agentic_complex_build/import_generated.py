@@ -190,7 +190,7 @@ def import_generated(package_path, output, skeleton, clips, model=DEFAULT_MODEL,
     """clips: dicts of npz, slot, name (action name) and title."""
     package = Package(package_path); output = new_output(package, output)
     sk = read_skeleton(skeleton); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
-    convert = SomaToRig(rig, sk, style_retarget.load_stand(), style_retarget.rig_reference(package.root)); prepared = []; rows = []
+    convert = SomaToRig(rig, sk, style_retarget.load_stand(), style_retarget.rig_reference(package)); prepared = []; rows = []
     fitted = read_json(secondary) if secondary else None
     for clip in clips:
         xyz, rot, contacts = read_motion(clip['npz'], clip['slot'], len(sk['names']))

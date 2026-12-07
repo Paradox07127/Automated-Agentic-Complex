@@ -1,8 +1,6 @@
-"""GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the pack's character.json sha256.
+"""GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the package's key_text.
 GET /characters/<id>/motion-groups: an installed character's proposed pool members (motion.groups.propose)."""
-from pathlib import PurePosixPath
-
-from character_library import PackageError, read_json
+from character_library import read_json
 from motion.chooser import Pack
 from motion.groups import propose
 from route_registry import CHARACTER_MOTION_GRAPH_PATH, CHARACTER_MOTION_GROUPS_PATH
@@ -20,15 +18,12 @@ def route(h, method, path):
     except ValueError:
         h.json(404, {"error": "unknown_character"})
         return True
-    graph = None
-    if package.native_entry is not None:  # a text-only package has no presentation document
-        pack = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
-        try: graph = package.resolve(dict(file=str(pack.parent / "animation" / "motion-graph.json")))
-        except PackageError: pass  # a presentation path out of the package
+    # A text-only package has no presentation document.
+    graph = package.root / "animation" / "motion-graph.json" if package.native_entry is not None else None
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
     else:
-        h.json(200, dict(read_json(graph), package_sha256=package.sha256))
+        h.json(200, dict(read_json(graph), package_key=package.key_text))
     return True
 
 
@@ -48,14 +43,11 @@ def _groups(h, cid):
     except ValueError:
         h.json(404, {"error": "motion_graph_missing" if cid == h.server.character else "unknown_character"})
         return True
-    pack_dir = None
-    if package.native_entry is not None:  # a text-only package has no presentation document
-        pres_rel = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
-        try: pack_dir = package.resolve(dict(package.native_entry["presentation"], file=str(pres_rel))).parent
-        except PackageError: pass  # a presentation path out of the package
-    graph = pack_dir / "animation" / "motion-graph.json" if pack_dir is not None else None
-    if graph is None or not graph.is_file() or not (pack_dir / "actor" / "manifest.json").is_file():
+    root = package.root
+    # A text-only package has no presentation document.
+    graph = root / "animation" / "motion-graph.json" if package.native_entry is not None else None
+    if graph is None or not graph.is_file() or not (root / "actor" / "manifest.json").is_file():
         h.json(404, {"error": "motion_graph_missing"})
     else:
-        h.json(200, propose(Pack(pack_dir), read_json(graph)))
+        h.json(200, propose(Pack(root), read_json(graph)))
     return True
