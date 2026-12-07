@@ -102,6 +102,19 @@ describe('the resize overlay page', () => {
     for (const name of ['恢复默认', '取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
+  it('the panel stays where it opened while her frame grows and shrinks under a drag of 大小', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(260);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(139);
+    const { show } = mount();
+    show(STATE);
+    const panel = screen.getByRole('region', { name: '调整大小' });
+    const opened = { left: panel.style.left, top: panel.style.top };
+    expect(opened.left).toBe(`${STATE.frame.x + STATE.frame.width + 8 + 16}px`);
+    show({ ...STATE, frame: { x: 270, y: 200, width: 180, height: 300 }, scale: 1.5 });
+    show({ ...STATE, frame: { x: 330, y: 400, width: 60, height: 100 }, scale: 0.5 });
+    expect({ left: panel.style.left, top: panel.style.top }).toEqual(opened);
+  });
+
   it('the 大小 box takes a typed percentage on Enter or blur, kept in 50–200', () => {
     const { calls, show } = mount();
     show(STATE);

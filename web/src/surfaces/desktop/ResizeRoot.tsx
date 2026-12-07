@@ -37,6 +37,9 @@ export function ResizeRoot() {
   const [guide, setGuide] = useState({ hover: false, focus: false });
   // The last input on the 大小 slider was a key: keys step by 1 % and do not snap.
   const keyed = useRef(false);
+  // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
+  // the slider away from the pointer.
+  const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
   useEffect(() => getBridge().resize.onState(setState), []);
   // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
@@ -62,7 +65,8 @@ export function ResizeRoot() {
   if (!state) return <div ref={ref} className={styles.root} />;
   const { frame, ground } = state;
   const page = { width: window.innerWidth, height: window.innerHeight };
-  const at = panelBeside(frame, page, size);
+  if (!placed.current && size.width > 0) placed.current = panelBeside(frame, page, size);
+  const at = placed.current ?? panelBeside(frame, page, size);
   const percent = Math.round(state.scale * 100);
   const top = groundMax(page.height);
   const scaleTo = (p: number) => void resize.set(p / 100).catch(() => {});
