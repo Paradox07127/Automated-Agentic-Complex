@@ -21,28 +21,31 @@ export interface ChatBarProps {
   onStopSpeech?: () => void;
 }
 
-/** The page header: character tabs, and at the right the run state with 停止 (and 停止朗读 while she speaks). */
+/** The page header: character tabs, and at the right the run state, then 停止 (and 停止朗读 while she speaks). */
 export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, totalSteps, onStop, onStopSpeech }: ChatBarProps) {
   const cur = Math.min(totalSteps, doneSteps + 1);
   const right = status ? (
+    <span className={styles.run}>
+      <RunRing state={run?.state ?? (canStop ? 'running' : 'idle')} phase={run?.phase ?? undefined} />
+      {canStop ? (
+        <span>
+          执行中
+          {totalSteps > 0 && (
+            <span data-fold="1">
+              {' │ 第 '}
+              <b className="num">{cur}</b>
+              <small className="num">/{totalSteps}</small> 步
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className={styles.idle}>{elsewhere ? '角色在其他对话中执行' : '空闲'}</span>
+      )}
+    </span>
+  ) : undefined;
+  // The bar's action slot never cuts: the readout before it drops its steps, then folds away, in a narrow window.
+  const action = status ? (
     <span className={styles.head}>
-      <span className={styles.run}>
-        <RunRing state={run?.state ?? (canStop ? 'running' : 'idle')} phase={run?.phase ?? undefined} />
-        {canStop ? (
-          <span>
-            执行中
-            {totalSteps > 0 && (
-              <>
-                {' │ 第 '}
-                <b className="num">{cur}</b>
-                <small className="num">/{totalSteps}</small> 步
-              </>
-            )}
-          </span>
-        ) : (
-          <span className={styles.idle}>{elsewhere ? '角色在其他对话中执行' : '空闲'}</span>
-        )}
-      </span>
       {onStopSpeech && (
         <Btn size="sm" variant="ghost" icon="stop" onClick={onStopSpeech}>
           停止朗读
@@ -53,5 +56,5 @@ export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, tota
       </Btn>
     </span>
   ) : undefined;
-  return <PageHeaderSlot tabs={tabs} right={right} />;
+  return <PageHeaderSlot tabs={tabs} right={right} action={action} />;
 }

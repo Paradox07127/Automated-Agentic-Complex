@@ -46,6 +46,8 @@ async function lengthen(page: Page) {
       const t = map.reduce((s, [a, b]) => s.split(a).join(b), (n as Text).data);
       if (t !== (n as Text).data) (n as Text).data = t;
     }
+    // The bar refits its readouts in a ResizeObserver, which runs at the next frame.
+    return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   }, LONG as Array<[string, string]>);
 }
 
