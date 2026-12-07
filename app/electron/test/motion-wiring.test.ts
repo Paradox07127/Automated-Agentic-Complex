@@ -120,7 +120,7 @@ test('with the link given to the ops, motionOverrides.set, playChain and the pla
 
 test('the hello lists motion_overrides and play_chain with the offers index.ts gives the link', () => {
   const link = new HostLink({ path: join(tmpdir(), 'never-started.sock'), transport: 'unix', pid: 1, build: {},
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS] });
   const listed = link.companionCapabilities;
   assert.ok(listed.includes('motion_overrides') && listed.includes('play_chain'), listed.join(','));
 });

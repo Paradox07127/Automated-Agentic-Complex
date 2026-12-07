@@ -16,7 +16,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
   { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'] },
-  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.sharpen'] },
+  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen'] },
   { tab: 'render', id: 'render/light', title: '主光与轮廓', rows: ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline'] },
   { tab: 'render', id: 'render/ground', title: '阴影与景深', rows: ['rnd.ground', 'rnd.dof'] },
   // SHOWN_WHEN keeps one framing's camera.
@@ -84,6 +84,7 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
   'rnd.sway': '镜头放大到脚部出画后，画面缓慢轻微浮动',
   'rnd.quality': '一次设定画面增强、自阴影精度与锐化；单独改其中一项即为自定义',
   'rnd.aa': '抚平角色边缘与发丝的锯齿；时域 TAA 更省 GPU',
+  'rnd.texture': '斜着看的衣服和饰品纹理更清楚',
   'rnd.sharpen': '最终合成前加强边缘清晰度，0 与游戏默认一致',
 };
 
@@ -91,6 +92,8 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
 export const ROW_TIP: Readonly<Record<string, string>> = {
   'rnd.aa':
     '超采样 SSAA 以两倍分辨率绘制再缩小，边缘与发丝最平滑，GPU 占用最高；时域 TAA 以原分辨率绘制，每帧微移镜头并与前几帧混合，GPU 占用更低，快速动作时边缘可能略有拖影；关闭后边缘可见锯齿。修改后角色重新载入。',
+  'rnd.texture':
+    '原作沿用游戏自身的纹理采样；倍数越高，斜着看时布料与饰品的花纹越清楚，不再糊成一片。在 Mac 上测不出额外的 GPU 耗时（低于 0.05 毫秒），也不占用额外内存。修改后角色重新载入。',
 };
 
 export const OTHER_TITLE = '其他';

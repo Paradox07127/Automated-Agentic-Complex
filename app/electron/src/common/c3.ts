@@ -158,17 +158,9 @@ export function companionHello(pid: number, build: Record<string, string>, capab
   return hello;
 }
 
-export type FpsTier = 'interactive' | 'working';
-
-/** `interactive` while `idle_low_fps` is off or `active` (her drag, the pointer on
- *  her, her speech or line, a conversation or her bubble on screen), else `working`. */
-export function fpsTierFor(o: { idleLowFps: boolean; active: boolean }): FpsTier {
-  return !o.idleLowFps || o.active ? 'interactive' : 'working';
-}
-
-/** and the fps table: `paused` 0 while hidden or paused, else `interactive` 60 or `working` 30. */
-export function fpsTier(o: { paused: boolean; tier: FpsTier; userFps: number; batteryLow: boolean }): C3Message {
-  const tier = o.paused ? { tier: 'paused', fps: 0 } : { tier: o.tier, fps: o.tier === 'interactive' ? 60 : 30 };
+/** `paused` 0 while hidden or paused, else `interactive` 60; `user_fps` and `battery_low` cap it. */
+export function fpsTier(o: { paused: boolean; userFps: number; batteryLow: boolean }): C3Message {
+  const tier = o.paused ? { tier: 'paused', fps: 0 } : { tier: 'interactive', fps: 60 };
   return { v: 1, type: 'fps_tier', ...tier, user_fps: o.userFps, battery_low: o.batteryLow };
 }
 

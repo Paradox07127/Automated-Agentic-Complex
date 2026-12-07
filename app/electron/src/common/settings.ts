@@ -96,7 +96,8 @@ const ITEMS: Item[] = [
   dropdown('render_quality', ['ultra', 'high', 'medium', 'low', 'custom'], 'high'),
   dropdown('render_aa', ['ssaa', 'taa', 'off'], 'taa', 'avatar'),
   slider('render_sharpen', 0, 1, 0.05, 'percent', 0, 'avatar'),
-  dropdown('render_shadow', ['2048', '1024', '512', '256'], '1024', 'avatar'),
+  dropdown('render_shadow', ['2048', '1024', '512'], '1024', 'avatar'),
+  dropdown('render_texture_filter', ['1', '2', '4', '8', '16'], '4', 'avatar'),
   dropdown('render_fps', ['120', '60', '45', '30'], '60'),
   dropdown('render_outline', ['original', 'subtle', 'contrast'], 'original'),
   dropdown('render_ground_shadow', ['off', 'contact', 'cast'], 'cast'),
@@ -118,7 +119,6 @@ const ITEMS: Item[] = [
   toggle('render_camera_sway', false),
   choice('render_camera_auto_closeup', ['off', 'session'], 'off'),
   choice('render_camera_track', ['off', 'stage'], 'stage'),
-  toggle('idle_low_fps', false),
   toggle('battery_low_fps', true),
   hotkey('hotkey_toggle_avatar', 'control+option+h'),
   hotkey('hotkey_click_through', 'control+option+p'),
@@ -197,7 +197,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['beh.rail', 'desktop_presence'], ['beh.bubble', 'desktop_bubble'], ['beh.bubbleOpacity', 'desktop_bubble_opacity'],
   ['beh.hint', 'desktop_hover_hints'],
   ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_aa'],
-  ['rnd.shadow', 'render_shadow'], ['rnd.idle', 'idle_low_fps'],
+  ['rnd.shadow', 'render_shadow'], ['rnd.texture', 'render_texture_filter'],
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
   ['rnd.lightPitch', 'render_light_pitch'], ['rnd.lightStrength', 'render_light_strength'],
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'],
@@ -221,7 +221,7 @@ const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFOR
 export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
 /** 画质总档: the 画面增强, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
  *  Only 极高 draws at 2× SSAA and only 低 turns 画面增强 off: on a Mac frame 1× changed 15% of her pixels, each shadow step
- *  about 3.5%. 低 keeps the 512 shadow: 256 holds the same memory and shows steps. */
+ *  about 3.5%. */
 const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
   ultra: { render_aa: 'ssaa', render_shadow: '2048', render_sharpen: 0 },
   high: { render_aa: 'taa', render_shadow: '1024', render_sharpen: 0 },
@@ -560,7 +560,7 @@ export type SaveEffect =
   | { kind: 'behaviorSwitches'; keys: string[] }
   /** The renderer takes these settings only at launch. */
   | { kind: 'restartAvatar' }
-  /** `render_fps`, `battery_low_fps` or `idle_low_fps` changed. */
+  /** `render_fps` or `battery_low_fps` changed. */
   | { kind: 'fps' }
   /** Each changed hot key with its new name, sorted by key; one moved onto another changed one's old key again after them. */
   | { kind: 'hotkeys'; saved: [string, string][] }
@@ -643,7 +643,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   }
   const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));
   if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
-  if (['render_fps', 'battery_low_fps', 'idle_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
+  if (['render_fps', 'battery_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k) && typeof next[k] === 'string').sort();
   if (hotkeysChanged.length > 0) {
     const retries = hotkeysChanged.filter((k) => {

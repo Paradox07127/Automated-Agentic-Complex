@@ -27,7 +27,7 @@ async function linked(wired: ('onReaction' | 'onDragBegin')[],
   const options: Partial<LinkOptions> = { ...(wired.includes('onReaction') && { onReaction: forwarding.onReaction }),
     ...(wired.includes('onDragBegin') && { onDragBegin: forwarding.onDragBegin }) };
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), ...options });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), ...options });
   await link.start();
   const a = new FakeAvatar(link.path);
   try {

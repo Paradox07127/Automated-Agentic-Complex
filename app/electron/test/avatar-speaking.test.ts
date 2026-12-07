@@ -21,7 +21,7 @@ const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to th
 test('an open speech makes avatar.state speaking until it ends, and avatar.onState pushes each change', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'speak-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: false, userFps: 60, batteryLow: false }), log: () => {}, onPlayback: () => {} });
+    fps: () => ({ userFps: 60, batteryLow: false }), log: () => {}, onPlayback: () => {} });
   await link.start();
   const a = new FakeAvatar(link.path);
   const pushed: boolean[] = [];

@@ -32,7 +32,7 @@ const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_lo
 async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, lines: string[]) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), lines: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => lines.push(l), ...extra });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), ...extra });
   await link.start();
   try {
     await body(link, lines);

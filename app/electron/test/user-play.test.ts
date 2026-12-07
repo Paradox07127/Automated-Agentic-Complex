@@ -27,7 +27,7 @@ async function linked(answer: (m: C3Message, n: number) => Record<string, unknow
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-up-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale,
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale,
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUserPlay: forwarding.onUserPlay });
   await link.start();
   const a = new FakeAvatar(link.path);

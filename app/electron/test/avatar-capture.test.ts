@@ -175,7 +175,7 @@ test('psCpuSeconds reads a process\'s user + system CPU time from ps; a gone pro
 test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'capture-l-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
   const f = fixture(linkAvatarHost(link, () => true));
   try {

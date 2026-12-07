@@ -237,7 +237,7 @@ test('through the link: hello lists touch and sends the switches, and each messa
   const { reports, calls, state, strokes } = setup({ settings: { head_pat: false } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
   await link.start();
   const a = new FakeAvatar(link.path);
@@ -364,7 +364,7 @@ test('through the link: each set_action_switches and set_motion_overrides also r
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS) });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   await link.start();
   const a = new FakeAvatar(link.path);

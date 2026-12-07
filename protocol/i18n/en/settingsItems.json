@@ -26,6 +26,7 @@
     "render_aa": "Image Enhancement",
     "render_sharpen": "Sharpening",
     "render_shadow": "Shadow Quality",
+    "render_texture_filter": "Texture Filtering",
     "render_fps": "FPS Limit",
     "render_outline": "Operator Outline",
     "render_ground_shadow": "Ground Shadow",
@@ -46,7 +47,6 @@
     "render_camera_sway": "Breathing Sway",
     "render_camera_auto_closeup": "Auto Close-Up",
     "render_camera_track": "Dance Playback",
-    "idle_low_fps": "Drop to 30 fps When Idle",
     "battery_low_fps": "Lower Frame Rate on Battery",
     "hotkey_toggle_avatar": "Show or Hide Operator",
     "hotkey_click_through": "Toggle Click-Through",
@@ -126,8 +126,14 @@
     "render_shadow": {
       "2048": "Very High (2048)",
       "1024": "High (1024)",
-      "512": "Medium (512)",
-      "256": "Low (256)"
+      "512": "Medium (512)"
+    },
+    "render_texture_filter": {
+      "1": "Original",
+      "2": "2×",
+      "4": "4×",
+      "8": "8×",
+      "16": "16×"
     },
     "render_fps": {
       "120": "120 fps",

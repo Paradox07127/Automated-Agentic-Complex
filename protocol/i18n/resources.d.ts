@@ -1784,6 +1784,7 @@ export interface Resources {
       "render_aa": "画面增强",
       "render_sharpen": "锐化",
       "render_shadow": "自阴影精度",
+      "render_texture_filter": "纹理过滤",
       "render_fps": "帧率上限",
       "render_outline": "角色描边",
       "render_ground_shadow": "地面阴影",
@@ -1804,7 +1805,6 @@ export interface Resources {
       "render_camera_sway": "呼吸微动",
       "render_camera_auto_closeup": "自动近景切换",
       "render_camera_track": "舞蹈播放",
-      "idle_low_fps": "空闲时降至 30 fps",
       "battery_low_fps": "使用电池供电时降低帧率",
       "hotkey_toggle_avatar": "显示或隐藏角色",
       "hotkey_click_through": "切换全局鼠标穿透",
@@ -1882,10 +1882,16 @@ export interface Resources {
         "off": "关闭"
       },
       "render_shadow": {
-        "256": "低（256）",
         "512": "中（512）",
         "1024": "高（1024）",
         "2048": "极高（2048）"
+      },
+      "render_texture_filter": {
+        "1": "原作",
+        "2": "2×",
+        "4": "4×",
+        "8": "8×",
+        "16": "16×"
       },
       "render_fps": {
         "30": "30 fps",

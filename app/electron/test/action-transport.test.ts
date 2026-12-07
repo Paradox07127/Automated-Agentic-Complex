@@ -25,7 +25,7 @@ async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvata
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
   const log: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: 0.05, offers: [...MOTION_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: 0.05, offers: [...MOTION_OFFERS] });
   link.on((e) => { if (e.kind === 'actionProgress') events.push(e); });
   await link.start();
   const a = new FakeAvatar(link.path);

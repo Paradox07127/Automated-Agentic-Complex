@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
-  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, encodeLine, failureOf, fpsTier, fpsTierFor,
+  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, encodeLine, failureOf, fpsTier,
   type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_LINE, touchSettings,
   Watchdog,
 } from '../src/common/c3.ts';
@@ -81,15 +81,8 @@ test("the Companion's hello and fps_tier", () => {
   assert.deepEqual(companionHello(7, { version: '1' }), { v: 1, type: 'hello', role: 'companion', pid: 7, protocol: 1,
     capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: '1' } });
   const fps = { userFps: 45, batteryLow: true };
-  assert.deepEqual(fpsTier({ paused: false, tier: 'working', ...fps }), { v: 1, type: 'fps_tier', tier: 'working', fps: 30, user_fps: 45, battery_low: true });
-  assert.deepEqual(fpsTier({ paused: false, tier: 'interactive', ...fps }), { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 45, battery_low: true });
-  assert.deepEqual(fpsTier({ paused: true, tier: 'interactive', ...fps }), { v: 1, type: 'fps_tier', tier: 'paused', fps: 0, user_fps: 45, battery_low: true });
-});
-
-test('fps tier: interactive while idle_low_fps is off or she is active, else working', () => {
-  assert.equal(fpsTierFor({ idleLowFps: false, active: false }), 'interactive');
-  assert.equal(fpsTierFor({ idleLowFps: true, active: true }), 'interactive');
-  assert.equal(fpsTierFor({ idleLowFps: true, active: false }), 'working');
+  assert.deepEqual(fpsTier({ paused: false, ...fps }), { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 45, battery_low: true });
+  assert.deepEqual(fpsTier({ paused: true, ...fps }), { v: 1, type: 'fps_tier', tier: 'paused', fps: 0, user_fps: 45, battery_low: true });
 });
 
 test('touch settings: a missing key keeps its default, pinch off and the rest on; anything but a boolean is false', () => {

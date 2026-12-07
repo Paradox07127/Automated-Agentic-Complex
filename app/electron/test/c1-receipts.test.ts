@@ -42,7 +42,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
     } });
     const dir = mkdtempSync(join(tmpdir(), 'c1-r-')), log: string[] = [];
     const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-      fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
+      fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
     await link.start();
     try {
       const a = new FakeAvatar(link.path);
@@ -83,7 +83,7 @@ test('a receipt\'s detail and the new cancel reasons reach agentd unchanged', { 
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c1-d-')), log: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
   await link.start();
   const a = new FakeAvatar(link.path);
   try {

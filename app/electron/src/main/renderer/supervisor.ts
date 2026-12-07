@@ -65,6 +65,7 @@ export function lookArguments(s: Record<string, unknown>): string[] {
     '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
     '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
     '--agentic-complex-shadow-resolution', option('render_shadow'),
+    '--agentic-complex-texture-anisotropy', option('render_texture_filter'),
     '--agentic-complex-outline', option('render_outline'),
     '--agentic-complex-light-yaw', option('render_light_yaw'),
     '--agentic-complex-light-pitch', option('render_light_pitch'),

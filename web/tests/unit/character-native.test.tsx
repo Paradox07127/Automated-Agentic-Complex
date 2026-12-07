@@ -91,17 +91,24 @@ describe('render settings (rnd.*)', () => {
     const save = vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'avatar', notApplied: [] });
     await tune();
     const shadow = await screen.findByRole('radiogroup', { name: '自阴影精度' });
-    expect(within(shadow).getAllByRole('radio').map((r) => r.textContent)).toEqual(['高（1024）', '中（512）', '低（256）']);
+    expect(within(shadow).getAllByRole('radio').map((r) => r.textContent)).toEqual(['极高（2048）', '高（1024）', '中（512）']);
     const aa = screen.getByRole('button', { name: '画面增强' });
-    expect(aa.textContent).toBe('超采样 SSAA');
+    expect(aa.textContent).toBe('时域 TAA');
     await click(aa);
     const picks = screen.getByRole('listbox', { name: '画面增强' });
     expect(within(picks).getAllByRole('option').map((o) => o.textContent)).toEqual(['超采样 SSAA', '时域 TAA', '关闭']);
-    await click(within(picks).getByRole('option', { name: '时域 TAA' }));
-    expect(save).toHaveBeenLastCalledWith({ 'rnd.aa': 'taa' });
-    await click(within(shadow).getByRole('radio', { name: '低（256）' }));
-    expect(save).toHaveBeenLastCalledWith({ 'rnd.shadow': '256' });
-    expect(toasts()).toEqual(['已保存 │ 正在重载角色进程', '已保存 │ 正在重载角色进程']);
+    await click(within(picks).getByRole('option', { name: '超采样 SSAA' }));
+    expect(save).toHaveBeenLastCalledWith({ 'rnd.aa': 'ssaa' });
+    await click(within(shadow).getByRole('radio', { name: '中（512）' }));
+    expect(save).toHaveBeenLastCalledWith({ 'rnd.shadow': '512' });
+    const texture = screen.getByRole('button', { name: '纹理过滤' });
+    expect(texture.textContent).toBe('4×');
+    await click(texture);
+    const levels = screen.getByRole('listbox', { name: '纹理过滤' });
+    expect(within(levels).getAllByRole('option').map((o) => o.textContent)).toEqual(['原作', '2×', '4×', '8×', '16×']);
+    await click(within(levels).getByRole('option', { name: '8×' }));
+    expect(save).toHaveBeenLastCalledWith({ 'rnd.texture': '8' });
+    expect(toasts()).toEqual(['已保存 │ 正在重载角色进程', '已保存 │ 正在重载角色进程', '已保存 │ 正在重载角色进程']);
   });
 
   it('says the save was refused in fixed Chinese, logs the shell error and keeps the saved value', async () => {

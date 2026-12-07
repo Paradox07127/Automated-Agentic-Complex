@@ -378,8 +378,7 @@ const hostLink = config && new HostLink({
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
     const s = readObject(configPath);
-    return { idleLowFps: s.idle_low_fps === true, userFps: [30, 45, 60, 120].includes(Number(s.render_fps)) ? Number(s.render_fps) : 60,
-      batteryLow: s.battery_low_fps !== false };
+    return { userFps: [30, 45, 60, 120].includes(Number(s.render_fps)) ? Number(s.render_fps) : 60, batteryLow: s.battery_low_fps !== false };
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
@@ -1447,7 +1446,6 @@ function startDesktop(): void {
     request: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
     feed: feedSource,
-    noteLine: () => hostLink?.noteLine(),
     mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),
     // Read on each announcement.
     notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
@@ -1511,7 +1509,6 @@ function startDesktop(): void {
     recent: { rows: () => recent.rows(), open: (id) => openAnnouncement(recent, openMainAt, id), markAllRead: () => recent.markAllRead() },
     dockChanged: () => reports?.dockChanged(),
     systemPaused: () => attention?.systemPaused ?? false,
-    onTypingChanged: (typing) => hostLink?.setInteractionVisible(typing, false),
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
   drops?.desktopReady();

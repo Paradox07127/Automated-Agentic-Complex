@@ -465,7 +465,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   await link.start();
   let avatar: FakeAvatar | undefined, second: FakeAvatar | undefined;
@@ -478,7 +478,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     assert.ok(await until(2, () => avatar!.got.length >= 2), `${avatar.types()}`);
     assert.deepEqual(avatar.got[0], { v: 1, type: 'hello', role: 'companion', pid: 4242, protocol: 1,
       capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: 't' } });
-    assert.deepEqual({ ...avatar.got[1], req: 0 }, { v: 1, type: 'fps_tier', tier: 'working', fps: 30, user_fps: 60, battery_low: true, req: 0 });
+    assert.deepEqual({ ...avatar.got[1], req: 0 }, { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 60, battery_low: true, req: 0 });
     assert.ok(link.connected);
     assert.ok(!events.some((e) => e.kind === 'message' && e.message.type === 'heartbeat'), 'the heartbeat before hello is dropped');
     avatar.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3 });
@@ -549,7 +549,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
 test('host link: a new connection numbers its req from 1 again and does not inherit the last connection\'s placement', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
   const avatars: FakeAvatar[] = [];
   const attach = async () => {
@@ -591,7 +591,7 @@ test('host link: a new connection numbers its req from 1 again and does not inhe
 test('host link: stats belong to their connection; the next renderer and a dropped one leave none', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 's-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
   const avatars: FakeAvatar[] = [];
   const attach = async () => {
@@ -626,7 +626,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
   let at = { x: 1150, y: 1200 };
   const traces: unknown[] = [], receipts: Record<string, unknown>[] = [], motions: unknown[] = [], lines: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => lines.push(l), cursor: () => at, traceEpoch: () => 77,
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), cursor: () => at, traceEpoch: () => 77,
     onTrace: (e) => traces.push(e), onBehaviorReceipt: (r) => receipts.push(r), onMotionRequest: (m) => motions.push(m) });
   await link.start();
   const avatar = new FakeAvatar(link.path, true);
@@ -659,7 +659,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
     assert.ok(link.setSystemPaused(true));
     assert.ok(await until(1, () => avatar.got.some((m) => m.type === 'fps_tier' && m.tier === 'paused')));
     assert.ok(link.setSystemPaused(false));
-    assert.ok(await until(1, () => avatar.got.filter((m) => m.type === 'fps_tier').at(-1)!.tier === 'working'));
+    assert.ok(await until(1, () => avatar.got.filter((m) => m.type === 'fps_tier').at(-1)!.tier === 'interactive'));
     assert.deepEqual(avatar.got.find((m) => m.type === 'point_at'), { v: 1, type: 'point_at', nudge_id: 'n1', kind: 'alert',
       rect: { x: -40, y: 100, w: 200, h: 60 } });
     assert.deepEqual(avatar.got.find((m) => m.type === 'stop_speech'), { v: 1, type: 'stop_speech', reason: 'barge_in', turn_generation: 7 });
@@ -689,7 +689,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
 test('host link: characterSwitching while a set_character waits for its reply; lastCursorHit is the last cursor sent\'s hit', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
   const avatar = new FakeAvatar(link.path, true);
   try {
@@ -725,7 +725,7 @@ test('host link: character_change_failed\'s detail and the hello\'s fallback rea
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
   const lines: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (line) => lines.push(line), timeScale: 0.01 });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => lines.push(line), timeScale: 0.01 });
   await link.start();
   const events: unknown[] = [];
   link.on((e) => { if (e.kind === 'character') events.push(e.event); });
@@ -759,11 +759,11 @@ test('host link: a socket that cannot be listened on is pipe_in_use when another
     return this;
   });
   try {
-    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 1, build: {}, fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 1, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
     await link.start();
     assert.deepEqual(link.startFailure, { code: 'pipe_in_use', detail: 'listen EADDRINUSE: address already in use /x/avatar.sock' });
     listen.mock.restore();
-    const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: {}, fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
     await long.start();
     assert.equal(long.startFailure?.code, 'link_start_failed');
     assert.match(long.startFailure?.detail ?? '', /socket 路径超过 103 字节/);
@@ -829,7 +829,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(dir, 'avatar.pipe');
   const lines: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   let pid = 700;
   const renderer = new PipeRenderer(path, () => pid);
@@ -877,7 +877,7 @@ test('pipe link: after stop it dials no more', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'p-'));
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(dir, 'avatar.pipe');
   const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   const renderer = new PipeRenderer(path, () => 1);
   try {
     await link.start();
@@ -903,7 +903,7 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   await link.start();
   const avatars: FakeAvatar[] = [];
   const connectV9 = async (capabilities: string[]) => {
@@ -963,7 +963,7 @@ test('host link: uses defaultCharacter instead of aster fallback, skips cursor p
     path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     defaultCharacter: () => 'birch',
     cursor: () => { cursorReads += 1; return { x: 1100, y: 1100 }; },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {},
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
     offers: ['render_live'],
   });
   await link.start();

@@ -91,7 +91,7 @@ describe('CharGroup', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
       const undo = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
       undo.onClick();
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'ssaa', 'rnd.shadow': '1024', 'rnd.sharpen': 0 }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.sharpen': 0 }));
     } finally {
       save.mockRestore();
     }

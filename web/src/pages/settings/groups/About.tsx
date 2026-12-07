@@ -108,7 +108,7 @@ export function AboutGroup() {
           id="dev"
           title={labelOf('dev')}
           desc="显示诊断页与开发者设置项"
-          info="开启后将显示「诊断」页面、开发者专属设置项、高级画质选项（画面增强、自阴影精度），以及轮次编号与截图配额等内部运行指标。"
+          info="开启后将显示「诊断」页面、开发者专属设置项，以及轮次编号与截图配额等内部运行指标。"
           control={<Switch checked={devMode} label={labelOf('dev')} onChange={setDevMode} />}
         />
         {shown('agentd') && (

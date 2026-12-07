@@ -160,7 +160,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const log = (l: string) => lines.push(l);
   const remembered = rememberedLooks(support, configPath);
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log, remembered, timeScale: 0.01 });
+    fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, timeScale: 0.01 });
   const looks = new AvatarLooks({ link, supportDir: support, configPath, log });
   looks.start();
   const agentd = fakeAgentd();

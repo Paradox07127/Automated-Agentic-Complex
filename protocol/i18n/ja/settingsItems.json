@@ -26,6 +26,7 @@
     "render_aa": "画質向上",
     "render_sharpen": "シャープネス",
     "render_shadow": "影の品質",
+    "render_texture_filter": "テクスチャフィルタリング",
     "render_fps": "フレームレート上限",
     "render_outline": "オペレーターの輪郭線",
     "render_ground_shadow": "地面の影",
@@ -46,7 +47,6 @@
     "render_camera_sway": "呼吸の揺れ",
     "render_camera_auto_closeup": "自動クローズアップ",
     "render_camera_track": "ダンス再生",
-    "idle_low_fps": "待機中は30 fpsに下げる",
     "battery_low_fps": "バッテリー駆動時はフレームレートを下げる",
     "hotkey_toggle_avatar": "オペレーターの表示・非表示",
     "hotkey_click_through": "クリック透過の切り替え",
@@ -126,8 +126,14 @@
     "render_shadow": {
       "2048": "最高（2048）",
       "1024": "高（1024）",
-      "512": "中（512）",
-      "256": "低（256）"
+      "512": "中（512）"
+    },
+    "render_texture_filter": {
+      "1": "原作",
+      "2": "2×",
+      "4": "4×",
+      "8": "8×",
+      "16": "16×"
     },
     "render_fps": {
       "120": "120 fps",

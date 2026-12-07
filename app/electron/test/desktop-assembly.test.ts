@@ -2,7 +2,7 @@
 // agentd: the 快速输入 hot key is not registered with `--no-attention` (as hotkeys/shell.ts); `pushState` sends
 // `desktop.onState` at once, with the hover buttons' `dock`; `desktop.action`'s openStack and talk; the bubble's
 // notice; the bubble's presentation for an approval; the hover buttons opening after a rest on her; a mouse down
-// outside closes the wheel and the console; her lines' `noteLine` and the `typing` the frame rate reads.
+// outside closes the wheel and the console.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows with `extra` arguments until `done`, with config.json in a temporary support dir. */
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; marks?: TurnMarks; mouse?: () => { x: number; y: number };
-  mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; noteLine?: () => void; makeWindow?: (kind: string) => void;
+  mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
   recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
@@ -78,7 +78,6 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     screens: o.screens ?? (() => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }]),
     cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false,
     ...(o.mouseDowns && { mouseDowns: o.mouseDowns }),
-    ...(o.noteLine && { noteLine: o.noteLine }),
     ...(o.recent && { recent: o.recent }),
     ...(o.dockChanged && { dockChanged: o.dockChanged }),
     register: (contents, page, ops) => {
@@ -643,33 +642,6 @@ test('a mouse down outside the console closes it; one in it, or on the menu bar 
   h.press({ x: -500, y: -500 });
   assert.equal(h.desktop.consoleOpen, false);
   h.done();
-});
-
-test('fps tier: each `line` of the feed is a noteLine; `typing` is the desktop\'s typing', () => {
-  let feedListener: ((e: StreamEvent) => void) | null = null;
-  const feed: EventSource = { subscribe: (_after, onEvent) => {
-    feedListener = onEvent;
-    return () => { feedListener = null; };
-  } };
-  let lines = 0;
-  const h = setup(['--no-attention'], { feed, noteLine: () => { lines += 1; } });
-  h.desktop.start();
-  feedListener!({ event: 'line', id: null, data: '{"line_id":"l1","text_delta":"你"}' });
-  feedListener!({ event: 'announce', id: null, data: '{}' });
-  assert.equal(lines, 1);
-  assert.equal(h.desktop.typing, false);
-  h.desktop.open('ring');
-  assert.equal(h.desktop.typing, true);
-  h.desktop.close();
-  h.desktop.openConsole(null);
-  assert.equal(h.desktop.typing, true);
-  h.desktop.closeConsole();
-  h.desktop.openQuickInput();
-  assert.equal(h.desktop.typing, true);
-  h.desktop.closeQuickInput();
-  assert.equal(h.desktop.typing, false);
-  h.done();
-  assert.equal(feedListener, null);
 });
 
 test('the presence poll timer runs only while there is no feed or /desktop/presence fails; the panels get the same presence', async () => {

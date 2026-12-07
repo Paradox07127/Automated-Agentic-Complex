@@ -1,8 +1,8 @@
 // The desktop panels this shell has (the bubble `#/bubble`, her hover buttons `#/dock`, the wheel `#/cmd`, the console
 // `#/console` and the status chip `#/chip`): the card source, each panel's `stack` bridge ops, `desktop.onState`, `desktop.onPresence`,
 // `desktop.action` and `desktop.say`, the keyboard (`window.releaseKey`), the 快速输入 hot key, the hover buttons'
-// dead zone, the mouse downs that close the wheel and the console (`syncClickMonitors`), her
-// lines' `noteLine` (`lineWatch`), and the follower that moves the panels after her.
+// dead zone, the mouse downs that close the wheel and the console (`syncClickMonitors`), and the follower that moves the
+// panels after her.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -59,8 +59,6 @@ export interface DesktopOptions {
   notifier?: StackSourceOptions['notifier'];
   /** agentd's `/feed`, for the `announce`s and her `line`s. */
   feed: EventSource | null;
-  /** HostLink.noteLine, at each `line` of `feed`. */
-  noteLine?(): void;
   /** `listener` hears each mouse press of the user's, anywhere, until the returned function is called. */
   mouseDowns?(listener: () => void): () => void;
   notify(): Notify;
@@ -97,8 +95,6 @@ export interface DesktopOptions {
   dockChanged?(): void;
   /** System screen is locked or asleep. */
   systemPaused?(): boolean;
-  /** Typing state changed (`typing`). */
-  onTypingChanged?(typing: boolean): void;
   log(line: string): void;
 }
 
@@ -180,7 +176,6 @@ export class DesktopAssembly {
   /** The held right press that opened the wheel, since when (ms); null when a click or the hot key opened it. */
   private ringPress: number | null = null;
   private failingSince: number | null = null;
-  private lastTyping = false;
   private readonly hotkey: QuickInputHotkey;
   /** `--no-attention` (test and host runs) registers no hot key, so none is taken from the user. */
   private readonly hotkeyOn: boolean;
@@ -268,22 +263,8 @@ export class DesktopAssembly {
   /** The command layer's mode; null while it is closed. */
   get cmdMode(): CmdMode | null { return this.follow.cmdMode; }
 
-  /** The command layer, the console or 快速输入 is open, or a shown panel has the keyboard: the user types in the console
-   *  or 快速输入. */
-  get typing(): boolean {
-    return this.follow.cmdMode !== null || this.follow.consoleOpen || this.follow.quickInputOpen
-      || Object.values(this.panels).some((p) => p.isShown && p.isKey);
-  }
-
   /** `hotkey_quick_input`'s name when it did not register; null otherwise. */
   get quickInputFailed(): string | null { return this.hotkey.failed; }
-
-  private notifyTyping(): void {
-    const next = this.typing;
-    if (next === this.lastTyping) return;
-    this.lastTyping = next;
-    this.o.onTypingChanged?.(next);
-  }
 
   /** Panel windows start when their model has something to show. */
   start(): void {
@@ -303,13 +284,10 @@ export class DesktopAssembly {
     this.syncPresenceDemand();
     this.syncHoverTimer();
     if (this.unlisten.length > 0) return;
-    const { noteLine } = this.o;
     if (this.o.feed) {
       this.unlisten.push(this.o.feed.subscribe(null, (e) => {
-        if (e.event === 'line' || e.event === 'turn_accepted') {
-          if (e.event === 'line') noteLine?.();
-          this.wakeForLine(e);
-        } else if (e.event === 'presence') void this.pollPresence();
+        if (e.event === 'line' || e.event === 'turn_accepted') this.wakeForLine(e);
+        else if (e.event === 'presence') void this.pollPresence();
         else if (e.event === 'reset' || e.event === 'gap') {
           delete this.openingFeed.bubble;
           delete this.openingFeed.chip;
@@ -641,7 +619,6 @@ export class DesktopAssembly {
 
   /** One tick now, and the 30 Hz timer running while a panel shows. */
   private kick(): void {
-    this.notifyTyping();
     this.tick();
     this.syncPresenceDemand();
     if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns?.(() => this.mouseDown()) ?? null;

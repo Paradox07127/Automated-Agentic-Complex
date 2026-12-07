@@ -11,7 +11,7 @@ import {
   type Capsule, capsuleHit, capsulesBox, COMPANION_CAPABILITIES, companionHello, CURSOR,
   CursorKinematics, decodeLine, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, readCapsules, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
-  fpsTier, type FpsTier, fpsTierFor, type Heartbeat, LineFramer, MAX_LINE, type Stats, Watchdog,
+  fpsTier, type Heartbeat, LineFramer, MAX_LINE, type Stats, Watchdog,
 } from '../../common/c3.ts';
 import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
@@ -106,7 +106,7 @@ const OVERRIDE_FAILURES = { unsupported: '当前版本角色不支持动作设�
 
 /** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
-  appearance: 10, capture: 10, cameraLive: 1 / 30, lineInteractive: 8, playBusy: 10, playRetry: 0.25 } as const;
+  appearance: 10, capture: 10, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25 } as const;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -149,9 +149,8 @@ export interface LinkOptions {
   transport: 'unix' | 'pipe';
   pid: number;
   build: Record<string, string>;
-  /** config.json `idle_low_fps`, `render_fps`, `battery_low_fps`, read at each `fps_tier` that has to go out (the hello, a
-   *  saved setting, hiding, showing, a pause); the tier changes between them use the values last read. */
-  fps(): { idleLowFps: boolean; userFps: number; batteryLow: boolean };
+  /** config.json `render_fps`, `battery_low_fps`, read at each `fps_tier` (the hello, a saved setting, hiding, showing, a pause). */
+  fps(): { userFps: number; batteryLow: boolean };
   log(line: string): void;
   /** Her window came to the front: a renderer that is not hidden said hello, or acked a `set_visible` true. */
   onAvatarShown?(): void;
@@ -237,8 +236,6 @@ class Connection {
   /** The right button is held after `down` and before `up`. `moving` tracks the last renderer report. */
   rightHeld = false;
   moving = false;
-  /** The tier she runs at when neither hidden nor paused, as last worked out. */
-  tier: FpsTier = 'working';
   /** Where `cursor.hit` stays false, in global points (setHitExclusions). */
   above: Box[] = [];
   passThrough: Box[] = [];
@@ -308,11 +305,6 @@ export class HostLink {
   private cursorMovedPending = false;
   /** Lock or sleep, as setSystemPaused last said; kept across reconnects. */
   private systemPaused = false;
-  /** For the fps tier, as setInteractionVisible and noteLine last said. */
-  private conversationVisible = false;
-  private bubbleVisible = false;
-  private lineAt = -Infinity;
-  private fpsValues: ReturnType<LinkOptions['fps']> | null = null;
   private lastTraceEpoch = 0;
   private character: string | null = null;
   private appearance: string | null = null;
@@ -804,7 +796,7 @@ export class HostLink {
     if (this._hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
     else this.options.onAvatarShown?.();
     this.syncLinkTimers();
-    this.updateFpsTier(c, true);
+    this.sendFpsTier(c);
     // The touch switches after the tier.
     this.sendTouchSettings(c);
     this.options.log(`hello character=${character ?? ''} capabilities=${c.capabilities.join(',')}`);
@@ -1065,7 +1057,6 @@ export class HostLink {
 
   private tick(): void {
     const c = this.conn;
-    if (c) this.updateFpsTier(c, false);
     if (!c?.watchdog || c.watchdogFired) return;
     const verdict = c.watchdog.check(now(), this._hidden);
     if (verdict === null) return;
@@ -1172,42 +1163,18 @@ export class HostLink {
     pending.done?.(m.ok === false ? { ok: false, reason: error } : { ok: true });
   }
 
-  /** `force` sends the tier, `paused` while hidden or paused; otherwise it goes out
-   *  only when it changed and she is neither. */
-  private updateFpsTier(c: Connection, force: boolean): void {
-    if (force || this.fpsValues === null) this.fpsValues = this.options.fps();
-    const t = now(), { idleLowFps, userFps, batteryLow } = this.fpsValues;
-    const origin = c.capsulesGlobal ? { x: 0, y: 0 } : c.frame;
-    const g = t - c.capsulesAt <= CURSOR.fresh && origin !== null ? this.options.cursor?.() : undefined;
-    const hovering = g !== undefined && capsuleHit({ x: g.x - origin!.x, y: g.y - origin!.y }, c.capsules);
-    const speaking = c.openSpeech.size > 0 || t - this.lineAt < LINK_TIMING.lineInteractive * (this.options.timeScale ?? 1);
-    const tier = fpsTierFor({ idleLowFps, active: c.dragging || hovering || speaking || this.conversationVisible || this.bubbleVisible });
-    const changed = c.tier !== tier;
-    c.tier = tier;
-    const paused = this.systemPaused || this._hidden;
-    if (force || (changed && !paused)) this.command(c, fpsTier({ paused, tier, userFps, batteryLow }));
+  /** The tier, `paused` while hidden or paused. */
+  private sendFpsTier(c: Connection): void {
+    const { userFps, batteryLow } = this.options.fps();
+    this.command(c, fpsTier({ paused: this.systemPaused || this._hidden, userFps, batteryLow }));
   }
 
   /** HostLink.updateFpsSettings: `fps()` changed (a saved setting); the tier and caps go out again. False without an avatar. */
   fpsSettingsChanged(): boolean {
     const c = this.conn;
     if (c?.hello == null) return false;
-    this.updateFpsTier(c, true);
+    this.sendFpsTier(c);
     return true;
-  }
-
-  /** HostLink.setInteractionVisible: `conversation`, the user has a quick input, comm or console open to type in; `bubble`,
-   *  her bubble shows a line. Either keeps the `interactive` tier; a window merely on screen passes neither. */
-  setInteractionVisible(conversation: boolean, bubble: boolean): void {
-    this.conversationVisible = conversation;
-    this.bubbleVisible = bubble;
-    if (this.conn) this.updateFpsTier(this.conn, false);
-  }
-
-  /** HostLink.noteLine: a part of her line streamed or showed; the `interactive` tier for LINK_TIMING.lineInteractive. */
-  noteLine(): void {
-    this.lineAt = now();
-    if (this.conn) this.updateFpsTier(this.conn, false);
   }
 
   /** HostLink.setSystemPaused: lock or sleep sends the `paused` tier, and the tier again after it unless hidden; kept for
@@ -1217,7 +1184,7 @@ export class HostLink {
     this.syncLinkTimers();
     const c = this.conn;
     if (c?.hello == null) return false;
-    this.updateFpsTier(c, true);
+    this.sendFpsTier(c);
     return true;
   }
 
@@ -1327,7 +1294,7 @@ export class HostLink {
     const c = this.conn;
     if (c?.hello == null) return false;
     this.command(c, { v: 1, type: 'set_visible', visible }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });
-    this.updateFpsTier(c, true);
+    this.sendFpsTier(c);
     return true;
   }
 

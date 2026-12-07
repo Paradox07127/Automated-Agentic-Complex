@@ -2,7 +2,9 @@
 // starts at the machine's tier.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, firstQuality, gpuDevices, machineQuality, planSave, type SettingValue } from '../src/common/settings.ts';
+import {
+  current, firstQuality, gpuDevices, machineQuality, parseChanges, planSave, Rejection, schema, type SettingValue,
+} from '../src/common/settings.ts';
 
 const HIGH = { render_quality: 'high', render_aa: 'taa', render_shadow: '1024', render_sharpen: 0 };
 
@@ -58,8 +60,26 @@ test('the machine\'s tier: Apple M1 中, later Apple chips 高; Windows 高 with
 
 test('the first launch writes the machine\'s tier and its rows only when none of them is stored', () => {
   assert.deepEqual(firstQuality({}, 'medium'), { render_quality: 'medium', render_aa: 'taa', render_shadow: '512', render_sharpen: 0 });
-  assert.deepEqual(firstQuality({ render_shadow: '256' }, 'medium'), {});
+  assert.deepEqual(firstQuality({ render_shadow: '2048' }, 'medium'), {});
   assert.deepEqual(firstQuality({ render_quality: 'custom' }, 'ultra'), {});
+});
+
+test('自阴影精度 has no 低（256）: a saved 256 reads as the row\'s default 高（1024）, and the page cannot save it', () => {
+  assert.deepEqual((schema().find((r) => r.id === 'rnd.shadow')!.options as { value: string }[]).map((o) => o.value), ['2048', '1024', '512']);
+  assert.equal(current({ render_shadow: '256' }, null).values.render_shadow, '1024');
+  assert.equal(current({ render_quality: 'low', render_aa: 'off', render_shadow: '256' }, null).values.render_quality, 'custom');
+  assert.throws(() => parseChanges({ 'rnd.shadow': '256' }, () => {}), Rejection);
+});
+
+test('纹理过滤 is 4× unless saved, lies outside 画质总档 and restarts her', () => {
+  assert.deepEqual(schema().find((r) => r.id === 'rnd.texture'), {
+    id: 'rnd.texture', group: '@character', label: '纹理过滤', default: '4', kind: 'select',
+    options: [{ value: '1', label: '原作' }, { value: '2', label: '2×' }, { value: '4', label: '4×' }, { value: '8', label: '8×' },
+      { value: '16', label: '16×' }], restart: 'avatar' });
+  assert.equal(current({ render_texture_filter: '8' }, null).values.render_texture_filter, '8');
+  assert.deepEqual(planSave(HIGH, null, { render_texture_filter: '16' }, 'mac'),
+    { write: { render_texture_filter: '16' }, effects: [{ kind: 'restartAvatar' }], restart: 'avatar' });
+  assert.equal(planSave(HIGH, null, { render_quality: 'low' }, 'mac').write.render_texture_filter, undefined);
 });
 
 test('gpuDevices reads app.getGPUInfo\'s devices, the ids unsigned', () => {

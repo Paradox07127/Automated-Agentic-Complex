@@ -269,7 +269,7 @@ test('the pointer poll takes clicks over the bar only', () => {
 test('over C3: photo.set sends set_render.photo, photo.capture sends `capture` and answers her `captured`', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
   await link.start();
   const saved: string[] = [];
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');

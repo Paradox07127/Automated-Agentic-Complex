@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 
 MAX_LINE = 65536
-TIERS = {"interactive": 60, "working": 30, "idle": 15, "sleep": 5, "paused": 0}
+TIERS = {"interactive": 60, "idle": 15, "sleep": 5, "paused": 0}
 MAX_CAPSULES = 64
 SPEECH_CANCEL_REASONS = {"client_cancel", "playback_failed"}
 ERRORS = json.loads((Path(__file__).resolve().parents[1] / "errors" / "errors.json").read_text(encoding="utf-8"))

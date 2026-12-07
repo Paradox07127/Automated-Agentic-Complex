@@ -29,7 +29,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_auto_closeup: 'session', pose_lock: { aster: 'pose_sit' } }));
     let camera: ShellCamera | null = null;
     const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-      fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
+      fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
       onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g), offers: ['render_live', ...CAMERA_OFFERS] });
     camera = shellCamera({ link, configPath, avatarPid: () => 99,
       save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
@@ -78,7 +78,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
 test('CAMERA_OFFERS: a 半身 settings save reaches her with the framing, the lens and the dance track', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cam-')), restarts: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: [...CAPTURE_OFFERS, ...CAMERA_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...CAPTURE_OFFERS, ...CAMERA_OFFERS] });
   await link.start();
   const a = new FakeAvatar(link.path, true);
   try {
