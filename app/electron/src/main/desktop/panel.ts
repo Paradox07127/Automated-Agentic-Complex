@@ -42,6 +42,8 @@ export interface PanelOptions {
 const FREEZE_SLOP = 12;
 const HIDE_DELAY_MS = 1000;
 const IDLE_WINDOW_MS = 12_000;
+/** The wheel and the console open often and load slowly cold: their hidden windows stay this long. */
+const COMMAND_IDLE_WINDOW_MS = 10 * 60_000;
 const THAW_DELAY_MS = 400;
 const SIZE_STEP = 2;
 /** Pointer travel (pt) past which a press in a drag region drags; a shorter one is a click on the page. */
@@ -251,7 +253,7 @@ export class DesktopPanel implements FollowPanel {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (!this.isShown) this.stop();
-    }, IDLE_WINDOW_MS);
+    }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
   }
 
   /** The page subscribed to `op`. */

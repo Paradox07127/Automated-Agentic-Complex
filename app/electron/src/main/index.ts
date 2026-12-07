@@ -78,6 +78,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
+import { hideOnClose } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -880,6 +881,10 @@ const pageContents = new WeakMap<PageSession, WebContents>();
 let desktop: DesktopAssembly | null = null;
 let controlPanel: ControlPanel | null = null;
 let mainWindow: BrowserWindow | null = null;
+/** Every quit (the menus' 退出, Cmd+Q, a signal, an update, the system's shutdown on macOS) passes `before-quit` before it
+ *  closes the windows: the main window then closes instead of hiding. */
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
 /** Held so the tray icon is not garbage collected. */
 let tray: Tray | null = null;
 /** null when web/dist is missing: the main window then shows `webMissingPage`. */
@@ -1021,6 +1026,10 @@ function openMain(activate = true): void {
   // Subscriptions end with the document that made them.
   contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
   contents.on('render-process-gone', () => page.end());
+  // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
+  hideOnClose(win, () => quitting || mocapLiveActive || win.isFullScreen());
+  // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
+  win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
     if (mocapLiveActive) {
       mocapLiveActive = false;
@@ -1046,7 +1055,8 @@ function trayIcon(icon: IconBitmap): NativeImage {
 /** Asks on the main window; true to go on. */
 async function confirm(text: string): Promise<boolean> {
   const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
-  const { response } = mainWindow ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
+  // A sheet on a hidden main window never shows.
+  const { response } = mainWindow?.isVisible() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
   return response === 1;
 }
 
@@ -1172,7 +1182,7 @@ function opsContext(surface: Surface): OpsContext {
         [fileFilter(i18n.t('appMain:picker.packageFilter'), ['endfield-character', 'json'])]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
-        const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+        const result = mainWindow?.isVisible() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
         if (result.canceled || !result.filePath) return false;
         writeFileSync(result.filePath, data, { mode: 0o600 });
         return true;

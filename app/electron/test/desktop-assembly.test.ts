@@ -739,3 +739,55 @@ test('an unused bubble is destroyed and can be opened again', (t) => {
     h.done();
   }
 });
+
+test('a hidden wheel or console window is used again for 10 minutes and destroyed after', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const kinds: string[] = [];
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
+  try {
+    h.desktop.start();
+    const openBoth = () => {
+      h.desktop.openWheel({ x: 700, y: 500 });
+      h.desktop.close();
+      h.desktop.openConsole(null);
+      h.desktop.closeConsole();
+    };
+    openBoth();
+    assert.deepEqual(kinds, ['cmd', 'console']);
+    t.mock.timers.tick(9 * 60_000);
+    openBoth();
+    assert.deepEqual(kinds, ['cmd', 'console'], 'reused after 9 minutes hidden');
+    t.mock.timers.tick(10 * 60_000 + 1);
+    openBoth();
+    assert.deepEqual(kinds, ['cmd', 'console', 'cmd', 'console'], 'made anew after 10 minutes hidden');
+  } finally {
+    h.done();
+  }
+});
+
+test('a push of cards the bubble already had does not load a reaped bubble again; a new card or one brought back does', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const kinds: string[] = [];
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
+  const bubbles = () => kinds.filter((k) => k === 'bubble').length;
+  try {
+    h.desktop.start();
+    h.desktop.source.onPush(['a']);
+    assert.equal(bubbles(), 1);
+    t.mock.timers.tick(12_001);
+    h.desktop.source.onPush(['a']);
+    assert.equal(bubbles(), 1, 'nothing new to show');
+    h.desktop.source.onPush(['a', 'b']);
+    assert.equal(bubbles(), 2, 'a new card');
+    assert.equal(h.desktop.testCard('approval'), true);
+    const id = (h.desktop.source.snapshot().cards[0] as { id: string }).id;
+    h.call('/bubble', 'stack.collapse', [id]);
+    t.mock.timers.tick(12_001);
+    h.desktop.source.onPush([id]);
+    assert.equal(bubbles(), 2, 'a card put away');
+    assert.equal(h.desktop.testCard('approval'), true);
+    assert.equal(bubbles(), 3, 'the card brought back');
+  } finally {
+    h.done();
+  }
+});

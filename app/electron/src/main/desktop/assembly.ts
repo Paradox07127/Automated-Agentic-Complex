@@ -192,6 +192,8 @@ export class DesktopAssembly {
   private wokenThought: unknown = null;
   /** `showPresence` at the last `pushState`; null before the first. */
   private presenceShown: boolean | null = null;
+  /** The pushed cards not put away at the last push. */
+  private openCards = new Set<string>();
 
   constructor(options: DesktopOptions) {
     this.o = options;
@@ -489,7 +491,11 @@ export class DesktopAssembly {
   /** A hidden bubble that gets an approval shows its card with her snap; once none waits the snap ends. */
   private pushed(ids: string[]): void {
     this.stackCards = ids.length;
-    if (ids.length > 0) this.wakeBubble();
+    // A push comes at each change of any card: only a card that was not up at the last one wakes a reaped bubble.
+    const away = new Set(this.source.snapshot().cards.filter((c) => c.collapsed === true).map((c) => c.id));
+    const open = ids.filter((id) => !away.has(id));
+    if (open.some((id) => !this.openCards.has(id))) this.wakeBubble();
+    this.openCards = new Set(open);
     const presenting = ids.some((id) => this.source.presents(id));
     if (presenting && !this.panels.bubble.isShown) this.follow.present('bubble', randomUUID());
     else if (!presenting) this.follow.dismissPresent('bubble');

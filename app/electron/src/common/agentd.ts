@@ -53,7 +53,8 @@ export const TIMING = {
   readyTimeout: 90,
   /** Between checks of an agentd port held by another process. */
   portRecheck: 30,
-  probeInterval: 0.25,
+  /** Between /health probes while agentd starts: `running` follows ready by half of it on average. */
+  probeInterval: 0.05,
   /** agentd's SIGTERM cleanup stops its session process groups in up to 5 s; SIGKILL before that orphans them. */
   agentdStop: 6,
 } as const;
