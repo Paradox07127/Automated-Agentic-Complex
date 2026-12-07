@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18next from '../i18n';
 import { stateVisual, type NodeState } from '../domain';
 import { useChartLabel } from './ChartLabel';
 import common from './chart.module.css';
@@ -42,15 +44,17 @@ function chainStates(nodes: ReadonlyArray<Pick<ChainNode, 'state'>>): NodeState[
   return nodes.map((n, i) => (broken >= 0 && i > broken ? 'unreachable' : n.state));
 }
 
-const subOf = (n: ChainNode, st: NodeState) => (st === 'unreachable' && n.state !== 'unreachable' ? '不可达' : n.sub);
+const subOf = (n: ChainNode, st: NodeState) => (st === 'unreachable' && n.state !== 'unreachable' ? i18next.t('charts:node.unreachable') : n.sub);
 
 /** Read-out of one node: name, state (or 等你) and its sub line. */
 function nodeText(n: ChainNode, st: NodeState): string {
   const sub = subOf(n, st);
-  return `${n.label}：${n.waiting || st === 'waiting' ? '待处理' : stateVisual(st).label}${sub ? `，${sub}` : ''}`;
+  const state = n.waiting || st === 'waiting' ? i18next.t('common:status.pending') : stateVisual(st).label;
+  return sub ? i18next.t('charts:node.textSub', { label: n.label, state, sub }) : i18next.t('charts:node.text', { label: n.label, state });
 }
 
 export function NodeChain({ nodes, label, segments, size = 'main', category, recovery }: NodeChainProps) {
+  const { t } = useTranslation(['charts', 'common']);
   const states = chainStates(nodes);
   const broken = states.indexOf('broken');
   // Narrow chains: a span label between two close nodes would be clipped, so durations go on a second line.
@@ -64,7 +68,7 @@ export function NodeChain({ nodes, label, segments, size = 'main', category, rec
         const span = segBelow ? undefined : segments?.[i - 1]?.label;
         return span ? [span, nodeText(n, states[i] ?? n.state)] : [nodeText(n, states[i] ?? n.state)];
       })
-      .join('；'),
+      .join(t('sep.group')),
   );
   // Nodes with a tip are focusable: role=img would hide them from assistive tech.
   const named = nodes.some((n) => n.tip) ? { 'aria-labelledby': lbl.img['aria-labelledby'], 'aria-describedby': lbl.img['aria-describedby'] } : lbl.img;
@@ -95,7 +99,7 @@ export function NodeChain({ nodes, label, segments, size = 'main', category, rec
                 </span>
                 {(sub || wait) && (
                   <span className={styles.sub} aria-hidden="true">
-                    {sub ?? '待处理'}
+                    {sub ?? t('common:status.pending')}
                   </span>
                 )}
               </span>
@@ -115,25 +119,3 @@ export function NodeChain({ nodes, label, segments, size = 'main', category, rec
     </div>
   );
 }
-
-const DELIVERY: ChainNode[] = [
-  { label: '产出', state: 'done', sub: '14:26' },
-  { label: '送达', state: 'done', sub: '14:27' },
-  { label: '查看', state: 'done', sub: '14:30' },
-  { label: '决定', state: 'current', waiting: true, sub: '待处理' },
-];
-const DELIVERY_SEGS: ChainSegment[] = [
-  { weight: 1, label: '1 m' },
-  { weight: 3, label: '3 m' },
-  { weight: 2, label: '等待 2 m', open: true },
-];
-
-export const NodeChainDemos: Array<{ name: string; props: NodeChainProps }> = [
-  { name: 'delivery', props: { label: '交付状态', nodes: DELIVERY, segments: DELIVERY_SEGS } },
-  { name: 'compact', props: { label: '交付状态', size: 'compact', nodes: DELIVERY, segments: DELIVERY_SEGS } },
-  { name: 'broken', props: { label: '内核就绪', nodes: [{ label: '已安装', state: 'done' }, { label: '版本可用', state: 'done' }, { label: '已登录', state: 'broken', sub: '未登录' }, { label: '可运行', state: 'todo' }], recovery: '在终端执行 codex login' } },
-  { name: 'desk', props: { label: '交付状态', size: 'desk', nodes: [{ label: '产出', state: 'done' }, { label: '送达', state: 'done' }, { label: '查看', state: 'todo' }, { label: '决定', state: 'todo' }] } },
-  { name: 'accepted', props: { label: '交付状态', nodes: [{ label: '产出', state: 'done', sub: '14:26' }, { label: '送达', state: 'done', sub: '14:27' }, { label: '查看', state: 'done', sub: '14:30' }, { label: '已接受', state: 'ok', sub: '14:31' }], segments: [{ weight: 1, label: '1 m' }, { weight: 3, label: '3 m' }, { weight: 1, label: '1 m' }] } },
-  { name: 'running', props: { label: '运行阶段', category: 'neutral', nodes: [{ label: '准备', state: 'done' }, { label: '执行', state: 'current', sub: '06:12', tip: '执行 │ 已 6 分 12 秒' }, { label: '验证', state: 'todo' }, { label: '结束', state: 'todo' }] } },
-  { name: 'hooks', props: { label: 'Hook 链路', nodes: [{ label: '已安装', state: 'done' }, { label: '有回调', state: 'todo', sub: '还没有回调' }] } },
-];

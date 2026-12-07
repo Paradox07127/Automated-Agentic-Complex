@@ -1,10 +1,13 @@
 import type { KeyboardEvent, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import styles from './chart.module.css';
 
 /** 「以表格查看」/「以图查看」 switch shown by every axis chart; `icon` is the corner button. */
 export function TableToggle({ on, onToggle, icon = false }: { on: boolean; onToggle: (on: boolean) => void; icon?: boolean }) {
+  const { t } = useTranslation('charts');
+  const text = on ? t('table.viewChart') : t('table.viewTable');
   if (icon) {
-    const text = on ? '以图查看' : '以表格查看';
     return (
       <button type="button" className={styles.tableIcon} aria-pressed={on} aria-label={text} title={text} data-table-toggle="" onClick={() => onToggle(!on)}>
         <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
@@ -15,7 +18,7 @@ export function TableToggle({ on, onToggle, icon = false }: { on: boolean; onTog
   }
   return (
     <button type="button" className={styles.tableToggle} aria-pressed={on} data-table-toggle="" onClick={() => onToggle(!on)}>
-      {on ? '以图查看' : '以表格查看'}
+      {text}
     </button>
   );
 }

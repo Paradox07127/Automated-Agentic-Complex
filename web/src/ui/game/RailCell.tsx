@@ -1,4 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
 import { Icon, type IconName } from '../Icon';
 import { playClip } from '../ToggleClip';
@@ -19,6 +21,7 @@ export interface RailCellProps {
 }
 
 export function RailCell({ label, icon, micro, current = false, mark = false, onClick }: RailCellProps) {
+  const { t } = useTranslation('game');
   const ref = useRef<HTMLButtonElement>(null);
   const id = useId();
   // charMenuSelectIn on the cell that becomes current (white plate slides out, icon and deco fade in); charMenuSelectOut on the one that stops being it.
@@ -43,16 +46,10 @@ export function RailCell({ label, icon, micro, current = false, mark = false, on
         <>
           <i className={styles.dia} aria-hidden="true" />
           <span id={`${id}-mark`} hidden>
-            有改动
+            {t('hasChanges')}
           </span>
         </>
       )}
     </button>
   );
 }
-
-export const RailCellDemos: Array<{ name: string; props: RailCellProps }> = [
-  { name: 'normal', props: { label: '外观', icon: 'look', micro: 'Look' } },
-  { name: 'current', props: { label: '动作', icon: 'play', micro: 'Mot', current: true } },
-  { name: 'mmd', props: { label: 'MMD', icon: 'file', micro: 'Mmd' } },
-];

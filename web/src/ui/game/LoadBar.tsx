@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { fxCalm, tokenMs } from '../fx/motion';
 import styles from './LoadBar.module.css';
 
@@ -25,6 +27,7 @@ export interface LoadBarProps {
 }
 
 export function LoadBar({ fraction, name, variant = 'load', label, thresholds = [], indeterminate, tone, onDone, bare }: LoadBarProps) {
+  const { t } = useTranslation('game');
   const dark = tone === 'dark' || undefined;
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   const done = variant === 'load' && !indeterminate && pct >= 100;
@@ -48,12 +51,12 @@ export function LoadBar({ fraction, name, variant = 'load', label, thresholds = 
       </span>
     );
   return (
-    <div ref={barRef} className={styles.bar} data-stub="LoadBar" data-tone={tone} data-indeterminate={indeterminate || undefined} data-done={done || undefined} role="progressbar" aria-label={name ? `正在载入 ${name}` : '正在载入'}
+    <div ref={barRef} className={styles.bar} data-stub="LoadBar" data-tone={tone} data-indeterminate={indeterminate || undefined} data-done={done || undefined} role="progressbar" aria-label={name ? t('loadBar.loadingName', { name }) : t('loadBar.loading')}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : pct}>
       {!bare && (
         <div className={styles.text}>
           {name && <b className={styles.name}>{name}</b>}
-          <span className={styles.state}>正在载入</span>
+          <span className={styles.state}>{t('loadBar.loading')}</span>
           {!indeterminate && <span className={styles.pct}>{pct}%</span>}
         </div>
       )}
@@ -64,13 +67,3 @@ export function LoadBar({ fraction, name, variant = 'load', label, thresholds = 
     </div>
   );
 }
-
-export const LoadBarDemos: Array<{ name: string; props: LoadBarProps }> = [
-  { name: 'start', props: { fraction: 0, name: '示例乙' } },
-  { name: 'half', props: { fraction: 0.56, name: '示例乙' } },
-  { name: 'no-name', props: { fraction: 0.85 } },
-  { name: 'dark', props: { fraction: 0.56, name: '示例乙', tone: 'dark', thresholds: [0.8] } },
-  { name: 'port', props: { fraction: 12 / 40, variant: 'port', label: '截图额度' } },
-  { name: 'port-full', props: { fraction: 1, variant: 'port', label: '截图额度' } },
-  { name: 'port-dark', props: { fraction: 12 / 40, variant: 'port', label: '截图额度', tone: 'dark', thresholds: [0.75] } },
-];

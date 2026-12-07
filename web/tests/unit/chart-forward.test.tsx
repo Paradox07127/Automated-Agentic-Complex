@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   LineChart,
-  LineChartDemos,
   type ChartCommonProps,
 } from '../../src/charts';
+import { LineChartDemos } from '../../src/charts/LineChart.demos';
 
 afterEach(cleanup);
 

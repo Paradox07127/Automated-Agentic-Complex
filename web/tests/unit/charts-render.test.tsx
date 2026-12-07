@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BarList, BracketMeter, HourArea, NodeChain, RunRing, SegMeter, Waterfall, WaterfallDemos } from '../../src/charts';
+import { BarList, BracketMeter, HourArea, NodeChain, RunRing, SegMeter, Waterfall } from '../../src/charts';
+import { WaterfallDemos } from '../../src/charts/Waterfall.demos';
 import { StateMark } from '../../src/charts/StateMark';
 import { stateVisual, type VisualStateKey } from '../../src/domain';
 

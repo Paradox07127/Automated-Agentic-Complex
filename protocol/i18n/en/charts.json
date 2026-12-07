@@ -1,0 +1,102 @@
+{
+  "sep": {
+    "clause": ", ",
+    "group": "; ",
+    "names": ", "
+  },
+  "box": {
+    "empty": "{{label}}: no data"
+  },
+  "state": {
+    "dataAt": "data from <num>{{time}}</num>",
+    "failed": "Couldn't load",
+    "unsupported": "Not available from the background service yet"
+  },
+  "table": {
+    "viewChart": "View as Chart",
+    "viewTable": "View as Table",
+    "time": "Time"
+  },
+  "barList": {
+    "other": "Other",
+    "empty": "{{label}}: nothing to rank",
+    "otherTip": "Other: {{names}}",
+    "otherTipMore": "Other: {{names}} and more"
+  },
+  "bracket": {
+    "baseline": "baseline {{value}}",
+    "reserved": "reserved {{value}}"
+  },
+  "usage": {
+    "over": "Over limit",
+    "near": "Near limit",
+    "high": "High",
+    "ok": "Normal"
+  },
+  "countdown": {
+    "urgent": "Timing out",
+    "window": "{{seconds}} s window",
+    "tip": "{{seconds}} s window │ {{left}}\nHovering doesn't pause the countdown"
+  },
+  "hourArea": {
+    "label": "Hourly",
+    "total": "{{label}}: {{total}} in total",
+    "peak": "peak at {{hour}}:00",
+    "pauses_one": "{{count}} pause",
+    "pauses_other": "{{count}} pauses",
+    "reminders_one": "{{count}} reminder",
+    "reminders_other": "{{count}} reminders",
+    "paused": "Paused",
+    "reminder": "Reminder"
+  },
+  "line": {
+    "label": "Line chart",
+    "aria": "{{label}}: {{series}}",
+    "stats": "{{label}} latest {{last}}, high {{max}}, low {{min}}",
+    "limit": "Limit"
+  },
+  "node": {
+    "unreachable": "Unreachable",
+    "text": "{{label}}: {{state}}",
+    "textSub": "{{label}}: {{state}}, {{sub}}"
+  },
+  "runRing": {
+    "glyph": {
+      "prepare": "P",
+      "tool": "T",
+      "verify": "V",
+      "awaiting": "W"
+    },
+    "phase": {
+      "prepare": "Preparing",
+      "verify": "Verifying"
+    }
+  },
+  "seg": {
+    "label": "Steps",
+    "unknown": "Status unknown",
+    "current": "{{state}}: {{text}}",
+    "reconnect": "Steps after reconnect"
+  },
+  "waterfall": {
+    "current": "Current",
+    "interrupted": "Interrupted",
+    "summary_one": "{{count}} stage, {{total}} in total",
+    "summary_other": "{{count}} stages, {{total}} in total",
+    "slowestClause": "slowest {{name}} {{duration}}",
+    "ok": "Succeeded",
+    "empty": "{{label}}: no stages yet",
+    "total": "Total <num>{{duration}}</num>",
+    "slowest": "Slowest: {{name}} <num>{{duration}}</num>",
+    "colRow": "Row",
+    "colStage": "Stage",
+    "colStart": "Start",
+    "colDuration": "Duration",
+    "colStatus": "Status",
+    "gridLabel": "{{label}}, arrow keys move between stages",
+    "finalOk": "Succeeded in the end",
+    "finalFailed": "Failed in the end",
+    "rowOk": "{{row}} succeeded",
+    "rowFailed": "{{row}} failed"
+  }
+}

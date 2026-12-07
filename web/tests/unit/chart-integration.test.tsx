@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Waterfall, WaterfallDemos } from '../../src/charts';
+import { Waterfall } from '../../src/charts';
+import { WaterfallDemos } from '../../src/charts/Waterfall.demos';
 import { navRoute } from '../../src/shell/nav';
 import { T1 } from '../../src/mock/fixtures/ids';
 

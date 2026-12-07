@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BarList, CountdownRing, Waterfall, WaterfallDemos } from '../../src/charts';
+import { BarList, CountdownRing, Waterfall } from '../../src/charts';
 import { DataTable } from '../../src/charts/ChartTable';
-import { NodeChain, NodeChainDemos } from '../../src/charts/NodeChain';
+import { NodeChain } from '../../src/charts/NodeChain';
+import { NodeChainDemos } from '../../src/charts/NodeChain.demos';
+import { WaterfallDemos } from '../../src/charts/Waterfall.demos';
 import { chartCatalog } from '../fixtures/catalog/catalog';
 
 afterEach(cleanup);

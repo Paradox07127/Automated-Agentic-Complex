@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import type { PlanStep, StepStatus } from '../domain';
 import { stateVisual } from '../domain';
 import common from './chart.module.css';
@@ -28,7 +30,9 @@ export function cellKind(status: StepStatus, snapshot?: 'unknown' | 'complete'):
   return status;
 }
 
-export function SegMeter({ steps, category = 'mission', size = 'main', snapshot, label = '步骤', hideFraction }: SegMeterProps) {
+export function SegMeter({ steps, category = 'mission', size = 'main', snapshot, label: given, hideFraction }: SegMeterProps) {
+  const { t } = useTranslation(['charts', 'common']);
+  const label = given ?? t('seg.label');
   const kinds = steps.map((s) => cellKind(s.status, snapshot));
   const n = steps.length;
   const done = kinds.filter((k) => k === 'completed').length;
@@ -36,7 +40,7 @@ export function SegMeter({ steps, category = 'mission', size = 'main', snapshot,
   const cur = curIdx >= 0 ? steps[curIdx] : undefined;
   const curKind = curIdx >= 0 ? kinds[curIdx] : undefined;
   const shown = snapshot === 'unknown' ? '—' : String(done);
-  const aria = `${label} ${snapshot === 'unknown' ? '逐步状态未知' : `${done}/${n}`}${cur && curKind ? `，${stateVisual(curKind).label}：${cur.text}` : ''}`;
+  const aria = [`${label} ${snapshot === 'unknown' ? t('seg.unknown') : `${done}/${n}`}`, cur && curKind && t('seg.current', { state: stateVisual(curKind).label, text: cur.text })].filter(Boolean).join(t('sep.clause'));
   const mode = n > MAX_CELLS[size] ? (size === 'desk' ? 'fraction' : 'bar') : 'cells';
   const pad = String(n).length < 2 ? 2 : String(n).length;
   return (
@@ -45,7 +49,7 @@ export function SegMeter({ steps, category = 'mission', size = 'main', snapshot,
         <span className={styles.cells} aria-hidden="true">
           {steps.map((s, i) => {
             const k = kinds[i] ?? 'pending';
-            const tip = `${String(i + 1).padStart(pad, '0')} │ ${s.text}\n${snapshot === 'unknown' ? '逐步状态未知' : stateVisual(k).label}${s.detail ? `\n${s.detail}` : ''}`;
+            const tip = `${String(i + 1).padStart(pad, '0')} │ ${s.text}\n${snapshot === 'unknown' ? t('seg.unknown') : stateVisual(k).label}${s.detail ? `\n${s.detail}` : ''}`;
             return <i key={i} className={`${styles.cell} ${common.tip}`} data-kind={k} data-tip={tip} />;
           })}
         </span>
@@ -64,25 +68,9 @@ export function SegMeter({ steps, category = 'mission', size = 'main', snapshot,
           <small>/{n}</small>
         </span>
       )}
-      {cur && curKind === 'waiting' && size === 'main' && <span className={styles.waitText}>◆ 待处理</span>}
-      {cur && curKind === 'failed' && size === 'main' && <span className={styles.failText}>✕ 失败</span>}
-      {snapshot === 'unknown' && size !== 'desk' && <span className={styles.note}>重连后显示步骤</span>}
+      {cur && curKind === 'waiting' && size === 'main' && <span className={styles.waitText}>◆ {t('common:status.pending')}</span>}
+      {cur && curKind === 'failed' && size === 'main' && <span className={styles.failText}>✕ {t('common:status.failed')}</span>}
+      {snapshot === 'unknown' && size !== 'desk' && <span className={styles.note}>{t('seg.reconnect')}</span>}
     </span>
   );
 }
-
-const step = (text: string, status: StepStatus): PlanStep => ({ text, status, since: null });
-const many = (n: number, done: number): PlanStep[] => Array.from({ length: n }, (_, i) => step(`第 ${i + 1} 步`, i < done ? 'completed' : i === done ? 'in_progress' : 'pending'));
-
-export const SegMeterDemos: Array<{ name: string; props: SegMeterProps }> = [
-  { name: 'plan', props: { steps: [step('读取 10 月账单', 'completed'), step('按类别归类', 'completed'), step('汇总金额', 'in_progress'), step('生成开销表', 'pending'), step('自检', 'pending')] } },
-  { name: 'waiting', props: { category: 'neutral', size: 'mini', steps: [step('改代码', 'completed'), step('跑测试', 'waiting'), step('提交', 'pending')] } },
-  { name: 'waiting-main', props: { category: 'neutral', steps: [step('改代码', 'completed'), step('跑测试', 'waiting'), step('提交', 'pending')] } },
-  { name: 'failed', props: { steps: [step('下载索引', 'completed'), step('解析资源', 'failed'), step('写入报告', 'pending')] } },
-  { name: 'snapshot', props: { snapshot: 'unknown', steps: [step('一', 'pending'), step('二', 'pending'), step('三', 'pending')] } },
-  { name: 'complete', props: { snapshot: 'complete', steps: [step('一', 'pending'), step('二', 'pending'), step('三', 'pending'), step('四', 'pending')] } },
-  { name: 'zero', props: { steps: [step('读取', 'pending'), step('整理', 'pending'), step('输出', 'pending')] } },
-  { name: 'over-16', props: { steps: many(22, 9) } },
-  { name: 'desk-over-12', props: { size: 'desk', steps: many(14, 5) } },
-  { name: 'desk', props: { size: 'desk', category: 'neutral', steps: many(6, 2) } },
-];

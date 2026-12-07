@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import '../i18n';
 import { formatClock } from '../domain';
 import { InfoTip, SkelShapes } from '../ui';
 import { ShapeGlyph } from './StateMark';
@@ -29,10 +31,11 @@ export interface ChartStateProps {
 const isMock = () => typeof window !== 'undefined' && window.agenticComplex == null;
 
 export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need, children }: ChartStateProps) {
+  const { t } = useTranslation(['charts', 'common']);
   const tag = stoppedAt != null && (
     <>
       {' │ '}
-      <span className={styles.num}>{formatClock(stoppedAt)}</span> 的数据
+      <Trans t={t} i18nKey="state.dataAt" values={{ time: formatClock(stoppedAt) }} components={{ num: <span className={styles.num} /> }} />
     </>
   );
   if (need != null && !isMock()) {
@@ -40,7 +43,7 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
       <div data-stub="ChartState" data-state="missing" className={styles.root}>
         <p className={styles.missing}>
           <span className={styles.num}>—</span>
-          <InfoTip>后台暂不提供</InfoTip>
+          <InfoTip>{t('state.unsupported')}</InfoTip>
         </p>
       </div>
     );
@@ -61,10 +64,10 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
       {state === 'error' && (
         <p role="alert" className={styles.error}>
           <ShapeGlyph shape="square" token="--ef-state-failed" />
-          <span>读取失败{tag}</span>
+          <span>{t('state.failed')}{tag}</span>
           {onRetry && (
             <button type="button" className={styles.retry} onClick={onRetry}>
-              重试
+              {t('common:actions.retry')}
             </button>
           )}
         </p>
@@ -72,7 +75,7 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
       {state === 'disconnected' && (
         <p role="status" className={styles.offline}>
           <ShapeGlyph shape="hollow-square" token="--ef-text-3" />
-          <span>已断开{tag}</span>
+          <span>{t('common:status.disconnected')}{tag}</span>
         </p>
       )}
       {(state === 'ok' || state === 'error' || state === 'disconnected') && (
@@ -81,14 +84,3 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
     </div>
   );
 }
-
-const STOP = new Date(2026, 9, 29, 14, 31).getTime();
-
-export const ChartStateDemos: Array<{ name: string; props: ChartStateProps }> = [
-  { name: 'ok', props: { state: 'ok', emptyText: '当前无运行中的任务', children: '图本体' } },
-  { name: 'loading', props: { state: 'loading', emptyText: '当前无运行中的任务', height: 48, children: '图本体' } },
-  { name: 'empty', props: { state: 'empty', emptyText: '今天还没有活动 │ 派发一个任务后这里会出现运行条', children: '图本体' } },
-  { name: 'error', props: { state: 'error', emptyText: '今天还没有活动', stoppedAt: STOP, onRetry: () => undefined, children: '图本体（旧数据）' } },
-  { name: 'disconnected', props: { state: 'disconnected', emptyText: '今天还没有活动', stoppedAt: STOP, children: '图本体（旧数据）' } },
-  { name: 'need', props: { state: 'ok', emptyText: '今天还没有活动', need: 16, children: '图本体（mock 数据）' } },
-];

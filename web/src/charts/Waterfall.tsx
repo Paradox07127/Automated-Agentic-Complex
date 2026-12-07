@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18next from '../i18n';
 import { formatDuration, formatMs, stateVisual, type TurnStage } from '../domain';
 import { useChartLabel } from './ChartLabel';
 import { ChartLegend, type LegendItem } from './ChartLegend';
@@ -73,22 +75,23 @@ export function rowSpan(r: WaterfallRow): number {
   return Math.max(...r.stages.map((s) => s.start_ms + s.duration_ms)) - Math.min(...r.stages.map((s) => s.start_ms));
 }
 
-const LEGEND: Array<[TurnStage['status'], string]> = [
-  ['done', '已完成'],
-  ['current', '当前'],
-  ['failed', '失败'],
-  ['interrupted', '打断'],
-];
+const LEGEND = [
+  ['done', 'common:status.completed'],
+  ['current', 'charts:waterfall.current'],
+  ['failed', 'common:status.failed'],
+  ['interrupted', 'charts:waterfall.interrupted'],
+] as const satisfies ReadonlyArray<readonly [TurnStage['status'], string]>;
 
 /** Legend items: one per stage status present, with the drawn swatch. */
 export function waterfallLegend(segs: ReadonlyArray<WaterfallSegment>): LegendItem[] {
   return LEGEND.flatMap(([status, label]) => {
     const count = segs.filter((s) => s.stage.status === status).length;
-    return count > 0 ? [{ key: status, label, count, mark: <i className={styles.sw} data-status={status} aria-hidden="true" /> }] : [];
+    return count > 0 ? [{ key: status, label: i18next.t(label), count, mark: <i className={styles.sw} data-status={status} aria-hidden="true" /> }] : [];
   });
 }
 
 export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], terminal = null, selected = null, table = false, onPick, emph }: WaterfallProps) {
+  const { t } = useTranslation(['charts', 'common']);
   const [tbl, setTbl] = useState(table);
   const segs = waterfallSegments(rows, marks);
   const span = Math.max(1, totalMs, ...segs.map((s) => s.stage.start_ms + s.stage.duration_ms));
@@ -115,11 +118,20 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
   const anyHl = ticks.some((tk) => tk.highlight);
   const endOf = (id: string) => Math.max(...segs.filter((s) => s.row === id).map((s) => s.stage.start_ms + s.stage.duration_ms), 0);
   const legend = waterfallLegend(segs);
-  const lbl = useChartLabel(label, `${segs.length} 个阶段，总 ${stageDuration(totalMs)}${longest ? `，最慢 ${longest.stage.name} ${stageDuration(longest.stage.duration_ms)}` : ''}${terminal ? `，${terminal === 'ok' ? '成功' : '失败'}` : ''}`);
+  const lbl = useChartLabel(
+    label,
+    [
+      t('waterfall.summary', { count: segs.length, total: stageDuration(totalMs) }),
+      longest && t('waterfall.slowestClause', { name: longest.stage.name, duration: stageDuration(longest.stage.duration_ms) }),
+      terminal && (terminal === 'ok' ? t('waterfall.ok') : t('common:status.failed')),
+    ]
+      .filter(Boolean)
+      .join(t('sep.clause')),
+  );
   if (segs.length === 0) {
     return (
       <figure data-stub="Waterfall" data-total={totalMs} data-empty="" className={styles.root}>
-        <p className={common.emptyLine}>{label}：还没有阶段</p>
+        <p className={common.emptyLine}>{t('waterfall.empty', { label })}</p>
       </figure>
     );
   }
@@ -127,14 +139,14 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
     <figure data-stub="Waterfall" data-total={totalMs} data-terminal={terminal ?? undefined} data-selected={selKey ?? undefined} data-table={tbl || undefined} aria-label={label} className={`${palette.palette} ${styles.root}`}>
       <div className={common.head}>
         <span className={common.headText}>
-          总 <span className={common.num}>{stageDuration(totalMs)}</span>
+          <Trans t={t} i18nKey="waterfall.total" values={{ duration: stageDuration(totalMs) }} components={{ num: <span className={common.num} /> }} />
           {longest && (
             <>
               {' '}
-              │ 最慢：{longest.stage.name} <span className={common.num}>{stageDuration(longest.stage.duration_ms)}</span>
+              │ <Trans t={t} i18nKey="waterfall.slowest" values={{ name: longest.stage.name, duration: stageDuration(longest.stage.duration_ms) }} components={{ num: <span className={common.num} /> }} />
             </>
           )}
-          {terminal && <> │ {terminal === 'ok' ? '✓ 成功' : '✕ 失败'}</>}
+          {terminal && <> │ {terminal === 'ok' ? `✓ ${t('waterfall.ok')}` : `✕ ${t('common:status.failed')}`}</>}
         </span>
         <span className={common.spacer} />
         <TableToggle on={tbl} onToggle={setTbl} />
@@ -142,7 +154,7 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
       {tbl ? (
         <DataTable
           caption={label}
-          columns={[{ label: '行' }, { label: '阶段' }, { label: '开始' }, { label: '时长', align: 'right' }, { label: '状态' }]}
+          columns={[{ label: t('waterfall.colRow') }, { label: t('waterfall.colStage') }, { label: t('waterfall.colStart') }, { label: t('waterfall.colDuration'), align: 'right' }, { label: t('waterfall.colStatus') }]}
           selected={selKey}
           onRow={(k) => {
             const s = segs.find((x) => `${x.row}:${x.index}` === k);
@@ -154,7 +166,7 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
           }))}
         />
       ) : (
-        <div className={styles.grid} role="group" tabIndex={0} aria-label={`${label}，方向键在段间移动`} onKeyDown={onKey}>
+        <div className={styles.grid} role="group" tabIndex={0} aria-label={t('waterfall.gridLabel', { label })} onKeyDown={onKey}>
           {marks.length > 0 && (
             <div className={styles.row} aria-hidden="true">
               <span />
@@ -193,7 +205,7 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
                         data-start={s.stage.start_ms}
                         data-duration={s.stage.duration_ms}
                         data-tip={tip(s)}
-                        aria-label={tip(s).replace(/\n/g, '，')}
+                        aria-label={tip(s).replace(/\n/g, t('sep.clause'))}
                         style={{ left: `${X(s.stage.start_ms) * 100}%`, width: `max(3px, calc(${X(s.stage.duration_ms) * 100}% - 2px))` }}
                         onClick={() => pick(s)}
                       />
@@ -202,7 +214,7 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
                     <i key={`${tk.atMs}-${tk.label}`} className={`${styles.tool} ${common.tip}`} data-hl={anyHl ? (tk.highlight ? 'on' : 'off') : undefined} data-tip={`${tk.label}\n+${offsetTickLabel(tk.atMs, span)} │ ${stageDuration(tk.durationMs)}`} style={{ left: `${X(tk.atMs) * 100}%`, width: `max(2px, ${X(tk.durationMs) * 100}%)` }} />
                   ))}
                   {end && (
-                    <span className={styles.terminal} data-terminal={end} role="img" aria-label={`${r === lastRow ? '最终' : r.label}${end === 'ok' ? '成功' : '失败'}`} style={{ left: `${X(endOf(r.id)) * 100}%` }}>
+                    <span className={styles.terminal} data-terminal={end} role="img" aria-label={r === lastRow ? t(end === 'ok' ? 'waterfall.finalOk' : 'waterfall.finalFailed') : t(end === 'ok' ? 'waterfall.rowOk' : 'waterfall.rowFailed', { row: r.label })} style={{ left: `${X(endOf(r.id)) * 100}%` }}>
                       {end === 'ok' ? '✓' : '✕'}
                     </span>
                   )}
@@ -234,52 +246,3 @@ export function Waterfall({ rows, totalMs, label, ticks = [], marks = [], termin
     </figure>
   );
 }
-
-const stage = (name: string, start_ms: number, duration_ms: number, status: TurnStage['status']): TurnStage => ({ name, start_ms, duration_ms, status });
-const MIN = 60_000;
-
-export const WaterfallDemos: Array<{ name: string; props: WaterfallProps }> = [
-  {
-    name: 'turn',
-    props: {
-      label: '轮次瀑布',
-      totalMs: 3100,
-      rows: [
-        { id: 'in', label: '接收输入', stages: [stage('接收输入', 0, 80, 'done')] },
-        { id: 'ctx', label: '读取上下文', stages: [stage('读取上下文', 80, 300, 'done')] },
-        { id: 'model', label: '模型调用', stages: [stage('模型调用', 380, 2400, 'done')] },
-        { id: 'tts', label: '语音输出', stages: [stage('语音输出', 2780, 320, 'interrupted')] },
-      ],
-      marks: [{ atMs: 1240, label: '首字 1.24 s（模型后 0.86 s）' }, { atMs: 3100, label: '打断 │ ptt' }],
-      selected: { row: 'model', index: 0 },
-    },
-  },
-  {
-    name: 'failed',
-    props: { label: '运行瀑布', totalMs: 3 * MIN, terminal: 'failed', emph: 'g1', rows: [{ id: 'g1', label: '第 1 次', stages: [stage('准备', 0, 15_000, 'done'), stage('执行', 15_000, 165_000, 'failed')] }] },
-  },
-  {
-    name: 'run-ok',
-    props: {
-      label: '运行瀑布',
-      totalMs: 9 * MIN,
-      terminal: 'ok',
-      rows: [
-        { id: 'g1', label: '第 1 次', terminal: 'failed', stages: [stage('准备', 0, 20_000, 'done'), stage('执行', 20_000, 100_000, 'failed')] },
-        { id: 'g2', label: '第 2 次', stages: [stage('准备', 150_000, 15_000, 'done'), stage('执行', 165_000, 300_000, 'done'), stage('验证', 465_000, 60_000, 'done')] },
-      ],
-      ticks: [
-        { row: 'g2', atMs: 170_000, durationMs: 41_000, label: 'Bash │ npm test', highlight: true },
-        { row: 'g2', atMs: 260_000, durationMs: 6_000, label: 'Write │ report.md' },
-      ],
-    },
-  },
-  {
-    name: 'current',
-    props: { label: '运行瀑布', totalMs: 6 * MIN, table: false, rows: [{ id: 'g1', label: '第 1 次', terminal: 'failed', stages: [stage('准备', 0, 30_000, 'done'), stage('执行', 30_000, 60_000, 'failed')] }, { id: 'g2', label: '第 2 次', stages: [stage('准备', 100_000, 30_000, 'done'), stage('执行', 130_000, 230_000, 'current')] }] },
-  },
-  {
-    name: 'table',
-    props: { label: '轮次瀑布', totalMs: 900, table: true, rows: [{ id: 'obs', label: '观察摘要', stages: [stage('接收观察', 0, 40, 'done'), stage('模型调用', 40, 860, 'failed')] }] },
-  },
-];

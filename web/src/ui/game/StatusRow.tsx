@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { placeAt, type Box } from './WatchKey';
 import styles from './StatusRow.module.css';
 
@@ -23,9 +25,10 @@ export interface StatusRowProps {
   label?: string;
 }
 
-export function StatusRow({ items, box, label = '组件状态' }: StatusRowProps) {
+export function StatusRow({ items, box, label }: StatusRowProps) {
+  const { t } = useTranslation('game');
   return (
-    <div className={styles.status} {...(box && placeAt(box))} role="group" aria-label={label} data-stub="StatusRow">
+    <div className={styles.status} {...(box && placeAt(box))} role="group" aria-label={label ?? t('statusRow.label')} data-stub="StatusRow">
       {items.map((it) =>
         it.onClick ? (
           <button key={it.name} type="button" className={styles.item} data-failed={it.failed || undefined} onClick={it.onClick}>
@@ -42,16 +45,3 @@ export function StatusRow({ items, box, label = '组件状态' }: StatusRowProps
     </div>
   );
 }
-
-export const StatusRowDemos: Array<{ name: string; props: StatusRowProps }> = [
-  {
-    name: 'default',
-    props: {
-      items: [
-        { name: '后台', state: '运行中' },
-        { name: '角色', state: '运行中' },
-        { name: '语音', state: '连不上', failed: true },
-      ],
-    },
-  },
-];

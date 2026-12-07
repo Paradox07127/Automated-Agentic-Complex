@@ -1,0 +1,67 @@
+{
+  "hasChanges": "有改动",
+  "changed": "已改",
+  "charCard": {
+    "label": "角色：{{name}}"
+  },
+  "closeKey": {
+    "label": "关闭窗口"
+  },
+  "darkRow": {
+    "missing": "缺资源",
+    "auto": "自动触发",
+    "markSuffix": "，{{word}}"
+  },
+  "gameTabs": {
+    "more_other": "另外 {{count}} 个页签"
+  },
+  "wheel": {
+    "label": "快捷轮盘",
+    "cancelHint": "松开或点一下就关",
+    "run": "直接执行",
+    "select": "选"
+  },
+  "indexCell": {
+    "pending": "有待处理"
+  },
+  "loadBar": {
+    "loading": "正在载入",
+    "loadingName": "正在载入 {{name}}"
+  },
+  "mood": {
+    "troubled": "烦恼",
+    "asking": "等待回应",
+    "busy": "在处理任务",
+    "asleep": "睡着了",
+    "normal": "平静",
+    "happy": "开心",
+    "sad": "难过",
+    "surprised": "惊讶",
+    "sleepy": "困了",
+    "low": "低落"
+  },
+  "news": {
+    "unreadOf": "{{index}} / {{total}} 未读",
+    "item": "{{kind}}：{{title}} {{at}}",
+    "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
+    "empty": "没有新消息",
+    "readAll": "全部已读",
+    "prev": "上一条",
+    "next": "下一条"
+  },
+  "stationCard": {
+    "label": "{{name}}：{{state}}",
+    "labelWhy": "{{name}}：{{state}}，{{why}}"
+  },
+  "statusRow": {
+    "label": "组件状态"
+  },
+  "stepper": {
+    "decrease": "{{label}}：减少",
+    "increase": "{{label}}：增加",
+    "prev": "{{label}}：上一个",
+    "next": "{{label}}：下一个",
+    "value": "{{label}}：{{value}}",
+    "default": "默认"
+  }
+}

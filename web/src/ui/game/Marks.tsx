@@ -15,11 +15,6 @@ export function MicroLabel({ children }: MicroLabelProps) {
   );
 }
 
-export const MicroLabelDemos: Array<{ name: string; props: MicroLabelProps }> = [
-  { name: 'default', props: { children: 'Agentic Complex / Appearance' } },
-  { name: 'short', props: { children: 'MOD CFG' } },
-];
-
 /** 菱形标：橙（新 / 有改动 / 断点，游戏 red-dot）、黄（已改）、白（已完成的一步）、空心（未选 / 未到）。 */
 export interface DiamondProps {
   /** 默认 orange */
@@ -31,13 +26,6 @@ export interface DiamondProps {
 export function Diamond({ tone = 'orange', size = 9 }: DiamondProps) {
   return <i className={styles.diamond} data-stub="Diamond" data-tone={tone} style={{ '--d': `${size}px` } as CSSProperties} aria-hidden="true" />;
 }
-
-export const DiamondDemos: Array<{ name: string; props: DiamondProps }> = [
-  { name: 'orange', props: { tone: 'orange' } },
-  { name: 'yellow', props: { tone: 'yellow', size: 8 } },
-  { name: 'white', props: { tone: 'white', size: 8 } },
-  { name: 'hollow', props: { tone: 'hollow', size: 10 } },
-];
 
 /** Bar widths in px, bar then gap, repeating; a fixed pattern so every barcode reads the same. */
 const BARS = [1, 2, 2, 1, 1, 1, 3, 2, 1, 1, 2, 1, 1, 3, 1, 1, 3, 1, 1, 2, 1, 1, 2, 1, 3, 2];
@@ -70,8 +58,3 @@ export function Barcode({ width = 34, height = 10, label }: BarcodeProps) {
     </span>
   );
 }
-
-export const BarcodeDemos: Array<{ name: string; props: BarcodeProps }> = [
-  { name: 'row-end', props: { width: 34, height: 9, label: 'AGENTIC' } },
-  { name: 'wide', props: { width: 64, height: 14 } },
-];

@@ -1,5 +1,6 @@
 // Pure scale, tick and threshold helpers shared by the charts.
 import { formatElapsed, formatMs } from '../domain';
+import i18next from '../i18n';
 
 export const MAX_TICKS = 6;
 
@@ -74,8 +75,8 @@ export function usageLevel(value: number, max: number): UsageLevel {
 /** Words for a usage meter: the ≥ 90 % band says 接近上限 while still within the limit, 超限 only above it. */
 export function usageText(value: number, max: number): string {
   const level = usageLevel(value, max);
-  if (level === 'over') return max > 0 && value > max ? '超限' : '接近上限';
-  return level === 'high' ? '偏高' : '正常';
+  if (level === 'over') return i18next.t(max > 0 && value > max ? 'charts:usage.over' : 'charts:usage.near');
+  return i18next.t(level === 'high' ? 'charts:usage.high' : 'charts:usage.ok');
 }
 
 /** SVG path through the points; null values break the line, and a value alone between breaks is a zero-length dot (needs a round or square linecap). `step` holds each value until the next point. */

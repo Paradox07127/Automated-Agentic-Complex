@@ -204,6 +204,8 @@ export const MIGRATED = [
   'src/ui/popup.ts',
   'src/ui/useControlled.ts',
   'src/ui/useRegion.ts',
+  'src/ui/game',
+  'src/charts',
 ];
 
 /** Key-cap tokens the shell and the page exchange, not text. */

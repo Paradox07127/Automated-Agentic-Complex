@@ -1,0 +1,67 @@
+{
+  "hasChanges": "変更あり",
+  "changed": "変更済み",
+  "charCard": {
+    "label": "オペレーター：{{name}}"
+  },
+  "closeKey": {
+    "label": "ウィンドウを閉じる"
+  },
+  "darkRow": {
+    "missing": "リソースなし",
+    "auto": "自動発動",
+    "markSuffix": "、{{word}}"
+  },
+  "gameTabs": {
+    "more_other": "ほか {{count}} 個のタブ"
+  },
+  "wheel": {
+    "label": "クイックメニュー",
+    "cancelHint": "離すかクリックで閉じる",
+    "run": "直接実行",
+    "select": "選択"
+  },
+  "indexCell": {
+    "pending": "未対応あり"
+  },
+  "loadBar": {
+    "loading": "読み込み中",
+    "loadingName": "{{name}} を読み込み中"
+  },
+  "mood": {
+    "troubled": "困っている",
+    "asking": "返事待ち",
+    "busy": "タスク処理中",
+    "asleep": "睡眠中",
+    "normal": "穏やか",
+    "happy": "うれしい",
+    "sad": "悲しい",
+    "surprised": "驚き",
+    "sleepy": "眠い",
+    "low": "落ち込み"
+  },
+  "news": {
+    "unreadOf": "{{index}} / {{total}} 未読",
+    "item": "{{kind}}：{{title}} {{at}}",
+    "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
+    "empty": "新着メッセージはありません",
+    "readAll": "すべて既読",
+    "prev": "前へ",
+    "next": "次へ"
+  },
+  "stationCard": {
+    "label": "{{name}}：{{state}}",
+    "labelWhy": "{{name}}：{{state}}、{{why}}"
+  },
+  "statusRow": {
+    "label": "コンポーネントの状態"
+  },
+  "stepper": {
+    "decrease": "{{label}}：減らす",
+    "increase": "{{label}}：増やす",
+    "prev": "{{label}}：前へ",
+    "next": "{{label}}：次へ",
+    "value": "{{label}}：{{value}}",
+    "default": "デフォルト"
+  }
+}

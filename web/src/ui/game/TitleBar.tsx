@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { Diamond, MicroLabel } from './Marks';
-import { WhiteCapsule } from './WhiteCapsule';
 import styles from './TitleBar.module.css';
 
 /** 组标题条（游戏「能力值 ···」条）：半透明灰条加毛玻璃，白字标题、微型英文、计数（可带总数）、一行说明、「已改 n」，斜纹线饰 `\\──□`，右侧动作槽。 */
@@ -25,7 +26,8 @@ export interface TitleBarProps {
   actions?: ReactNode;
 }
 
-export function TitleBar({ title, micro, count, total, countAccent, changed, changedLabel = '已改', note, actions }: TitleBarProps) {
+export function TitleBar({ title, micro, count, total, countAccent, changed, changedLabel, note, actions }: TitleBarProps) {
+  const { t } = useTranslation('game');
   return (
     <div className={styles.bar} data-stub="TitleBar">
       <h3 className={styles.title}>{title}</h3>
@@ -39,7 +41,7 @@ export function TitleBar({ title, micro, count, total, countAccent, changed, cha
       {changed ? (
         <span className={styles.chg}>
           <Diamond tone="yellow" size={6} />
-          {changedLabel} {changed}
+          {changedLabel ?? t('changed')} {changed}
         </span>
       ) : null}
       {note != null && <span className={styles.note}>{note}</span>}
@@ -52,19 +54,3 @@ export function TitleBar({ title, micro, count, total, countAccent, changed, cha
     </div>
   );
 }
-
-export const TitleBarDemos: Array<{ name: string; props: TitleBarProps }> = [
-  { name: 'plain', props: { title: '外观', micro: 'Outfits' } },
-  { name: 'count-changed', props: { title: '衣服', micro: 'Clothing / 01', count: 3, changed: 2 } },
-  { name: 'fraction-note', props: { title: '说话', micro: 'Sec / Talk', count: 2, total: 5, note: '开口说话时随机抽一个' } },
-  { name: 'count-accent', props: { title: '舞曲库', micro: 'MMD Library / Shared', count: 6, countAccent: true } },
-  {
-    name: 'actions',
-    props: {
-      title: '说话',
-      micro: 'Sec / Talk',
-      count: 3,
-      actions: <WhiteCapsule label="恢复默认" icon="refresh" />,
-    },
-  },
-];

@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { useControlled } from '../useControlled';
@@ -77,6 +79,7 @@ export function fitTabs(widths: number[], avail: number, gap: number, more: numb
 }
 
 export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) {
+  const { t: tr } = useTranslation('game');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const head = useRef<HTMLDivElement>(null);
@@ -227,7 +230,7 @@ export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) 
         </div>
         {/* Drawn while every tab fits too, hidden, so its width is known before a tab leaves the bar. */}
         <div ref={moreBox} className={styles.moreBox} hidden={away.length === 0}>
-          <button ref={moreKey} type="button" className={styles.more} aria-label={`另外 ${away.length} 个页签`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+          <button ref={moreKey} type="button" className={styles.more} aria-label={tr('gameTabs.more', { count: away.length })} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
             +{Math.max(1, away.length)}
             <Icon name="chevd" size={14} />
           </button>
@@ -261,33 +264,9 @@ export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) 
       )}
       {tabs.some((t) => t.changed) && (
         <span id={`${id}-chg`} hidden>
-          有改动
+          {tr('hasChanges')}
         </span>
       )}
     </div>
   );
 }
-
-const LOOK: GameTab[] = [
-  { id: 'look', label: '外观', icon: 'look', micro: 'OUTFIT' },
-  { id: 'show', label: '显示', icon: 'eye', micro: 'LAYERS' },
-  { id: 'mod', label: '模组设置', icon: 'tune', micro: 'MOD CFG', count: 9 },
-  { id: 'import', label: '导入', icon: 'plus', micro: 'IMPORT' },
-];
-
-export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
-  { name: 'look', props: { label: '外观页签', value: 'mod', tabs: LOOK, tail: 'Agentic Complex / Appearance' } },
-  {
-    name: 'motion-changed',
-    props: {
-      label: '动作页签',
-      value: 'motions',
-      tail: 'Agentic Complex / Motion',
-      tabs: [
-        { id: 'motions', label: '动作表', icon: 'play', micro: 'MOTIONS' },
-        { id: 'chain', label: '编排', icon: 'hub', micro: 'CHAIN', changed: true },
-        { id: 'import', label: '导入', icon: 'plus', micro: 'IMPORT' },
-      ],
-    },
-  },
-];

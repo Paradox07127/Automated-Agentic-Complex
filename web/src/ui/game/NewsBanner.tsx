@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { Icon } from '../Icon';
 import { Diamond } from './Marks';
 import { Slab, unit, type Pt } from './Slab';
@@ -35,6 +37,7 @@ const OUTLINE: readonly Pt[] = [[0.062, 0.029], [0.033, 0.058], [0.016, 0.099], 
 const NEWS_MS = 6000;
 
 export function NewsBanner({ box, items, still = false, count, onReadAll }: NewsBannerProps) {
+  const { t } = useTranslation(['game', 'common']);
   const [i, setI] = useState(0);
   // Turning by hand restarts the wait, so the item just picked stays its full time.
   const [turned, setTurned] = useState(0);
@@ -65,7 +68,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
     setI((v) => v + d);
     setTurned((v) => v + 1);
   };
-  const unread = count == null ? null : count > 1 ? `${at0 + 1} / ${count} 未读` : '未读';
+  const unread = count == null ? null : count > 1 ? t('news.unreadOf', { index: at0 + 1, total: count }) : t('common:status.unread');
   return (
     <div
       className={styles.bannerNode}
@@ -79,7 +82,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
     >
       <Slab pts={unit(OUTLINE, box.width, box.height)} w={box.width} h={box.height} depth={7} tone="dark" accent>
-        <button type="button" className={styles.banner} onClick={item?.go} disabled={!item} aria-label={item ? `${item.kind}：${item.title} ${item.at}${unread ? ` ${unread}` : ''}` : '没有新消息'}>
+        <button type="button" className={styles.banner} onClick={item?.go} disabled={!item} aria-label={item ? (unread ? t('news.itemUnread', { kind: item.kind, title: item.title, at: item.at, unread }) : t('news.item', { kind: item.kind, title: item.title, at: item.at })) : t('news.empty')}>
           <span className={styles.bannerIn} aria-hidden="true">
             {item ? (
               <>
@@ -92,25 +95,25 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
                 <span className={styles.newsTitle}>{item.title}</span>
               </>
             ) : (
-              <span className={styles.newsCalm}>没有新消息</span>
+              <span className={styles.newsCalm}>{t('news.empty')}</span>
             )}
           </span>
         </button>
         {onReadAll && item && (
           <button type="button" className={styles.readAll} onClick={onReadAll}>
             <Icon name="check" size={14} />
-            全部已读
+            {t('news.readAll')}
           </button>
         )}
         {items.length > 1 && (
           <span className={styles.pages}>
-            <button type="button" className={styles.turn} aria-label="上一条" onClick={() => step(-1)}>
+            <button type="button" className={styles.turn} aria-label={t('news.prev')} onClick={() => step(-1)}>
               <Icon name="chev" size={12} />
             </button>
             {items.map((x, j) => (
               <i key={`${x.kind}-${j}`} data-on={j === at0 || undefined} />
             ))}
-            <button type="button" className={styles.turn} aria-label="下一条" onClick={() => step(1)}>
+            <button type="button" className={styles.turn} aria-label={t('news.next')} onClick={() => step(1)}>
               <Icon name="chev" size={12} />
             </button>
           </span>
@@ -119,18 +122,3 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
     </div>
   );
 }
-
-const noop = () => undefined;
-const NEWS: NewsItem[] = [
-  { kind: '提醒', title: '15:30 和设计组对一下评审', at: '15:30', go: noop },
-  { kind: '交付', title: '整理构建脚本：测试全部通过', at: '14:02', go: noop },
-];
-
-export const NewsBannerDemos: Array<{ name: string; props: NewsBannerProps }> = [
-  { name: 'home', props: { box: { width: 236, height: 60 }, items: NEWS, still: true } },
-  { name: 'empty', props: { box: { width: 236, height: 60 }, items: [], still: true } },
-  {
-    name: 'unread',
-    props: { box: { width: 320, height: 70 }, items: [{ kind: '消息', title: '构建跑完了，3 个测试没过', at: '14:21', go: noop }, ...NEWS], still: true, count: 3, onReadAll: noop },
-  },
-];

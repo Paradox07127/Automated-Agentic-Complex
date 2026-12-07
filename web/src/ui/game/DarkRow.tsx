@@ -1,10 +1,9 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
-import { Switch } from '../Switch';
-import { GameSeg } from './GameSeg';
 import { Diamond, MicroLabel } from './Marks';
-import { Stepper } from './Stepper';
 import styles from './DarkRow.module.css';
 
 /** 左格状态：可播 ▶、缺资源 ⊘、由行为自动触发、已改（可恢复默认）↺、空心菱形（未选的选项）、出错 ⚠（橙色左边，状态行和失败行）、完成 ✓（黄）、新的待处理（红点橙菱形，橙色左边）。 */
@@ -51,7 +50,7 @@ export interface DarkRowProps {
 }
 
 /** What a screen reader hears after the name for each mark. */
-const SAY: Record<DarkRowMark, string> = { play: '', missing: '缺资源', auto: '自动触发', changed: '已改', hollow: '', warn: '出错', ok: '', new: '待处理' };
+const SAY = { missing: 'game:darkRow.missing', auto: 'game:darkRow.auto', changed: 'game:changed', warn: 'common:status.error', new: 'common:status.pending' } as const satisfies Partial<Record<DarkRowMark, string>>;
 
 function Glyph({ mark }: { mark: DarkRowMark }) {
   if (mark === 'hollow') return <Diamond tone="hollow" size={10} />;
@@ -98,6 +97,8 @@ function Breath() {
 }
 
 export function DarkRow({ title, sub, mark = 'play', lead, leadAction, state, focused, compact, subFirst, leadWidth, selected = false, end, onPress }: DarkRowProps) {
+  const { t } = useTranslation(['game', 'common']);
+  const say = mark in SAY ? t(SAY[mark as keyof typeof SAY]) : '';
   const face = (
     <>
       {selected && <Breath />}
@@ -115,7 +116,7 @@ export function DarkRow({ title, sub, mark = 'play', lead, leadAction, state, fo
         {subFirst && sub != null && <span className={styles.sub}>{sub}</span>}
         <span className={styles.title}>{title}</span>
         {!subFirst && sub != null && <span className={styles.sub}>{sub}</span>}
-        {SAY[mark] && <span className={styles.vh}>{`，${SAY[mark]}`}</span>}
+        {say && <span className={styles.vh}>{t('darkRow.markSuffix', { word: say })}</span>}
       </span>
     </>
   );
@@ -153,37 +154,3 @@ export function DarkRow({ title, sub, mark = 'play', lead, leadAction, state, fo
     </div>
   );
 }
-
-const SHOWN = [
-  { value: 'on', label: '显示' },
-  { value: 'off', label: '隐藏' },
-];
-const LENGTH = [
-  { value: 'short', label: '短' },
-  { value: 'mid', label: '中' },
-  { value: 'long', label: '长' },
-];
-
-export const DarkRowDemos: Array<{ name: string; props: DarkRowProps }> = [
-  {
-    name: 'play',
-    props: {
-      title: '开口说话',
-      sub: '说话时',
-      onPress: () => undefined,
-      end: <Switch size="compact" checked label="开口说话" />,
-    },
-  },
-  { name: 'selected', props: { title: '点头附和', sub: '批准之后', selected: true, onPress: () => undefined } },
-  { name: 'missing', props: { title: '思考', sub: '缺 think_02', mark: 'missing', onPress: () => undefined } },
-  { name: 'auto', props: { title: '站立待机', sub: '空闲', mark: 'auto' } },
-  { name: 'changed', props: { title: '裙摆', mark: 'changed', end: <Stepper label="裙摆" value="short" defaultValue="long" options={LENGTH} /> } },
-  { name: 'hollow', props: { title: '夏装', sub: '导入的外观', mark: 'hollow', onPress: () => undefined } },
-  { name: 'warn', props: { title: '角色未运行', sub: '退避 8 秒后重试', mark: 'warn' } },
-  { name: 'ok', props: { title: '已导入「挥手」', mark: 'ok' } },
-  { name: 'reset-lead', props: { title: '亮度', sub: '默认：1.0', mark: 'changed', leadAction: { label: '恢复「亮度」的默认', title: '恢复这一行的默认', onPress: () => undefined } } },
-  { name: 'custom-lead', props: { title: '外套', lead: '01', state: 'busy', focused: true, end: <GameSeg label="外套" value="on" options={SHOWN} /> } },
-  { name: 'compact', props: { title: '开口说话', sub: '说话时', compact: true, onPress: () => undefined } },
-  { name: 'new', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, onPress: () => undefined, end: '还有 2 项' } },
-  { name: 'sub-first', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, subFirst: true, leadWidth: 28, onPress: () => undefined } },
-];

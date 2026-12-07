@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LineChart, LineChartDemos } from '../../src/charts';
+import { LineChart } from '../../src/charts';
+import { LineChartDemos } from '../../src/charts/LineChart.demos';
 
 afterEach(cleanup);
 

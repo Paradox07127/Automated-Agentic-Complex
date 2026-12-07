@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { CharacterArt } from '../CharacterArt';
 import { Icon } from '../Icon';
 import { Slab } from './Slab';
@@ -26,8 +28,9 @@ export interface CharCardProps {
 export function CharCard({ box, name, en, head, doing, meta, compact, onClick }: CharCardProps) {
   const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
+  const { t } = useTranslation('game');
   return (
-    <button type="button" className={styles.char} {...placeAt(box)} aria-label={`角色：${name}`} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
+    <button type="button" className={styles.char} {...placeAt(box)} aria-label={t('charCard.label', { name })} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
       <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
         <span className={styles.charIn}>
           <span className={styles.charHead} aria-hidden="true">
@@ -66,11 +69,3 @@ export function CharMeta({ outfit, fps }: { outfit: string | null; fps?: string 
     </span>
   );
 }
-
-const noop = () => undefined;
-
-export const CharCardDemos: Array<{ name: string; props: CharCardProps }> = [
-  { name: 'home', props: { box: { width: 224, height: 76 }, name: '示例乙', en: 'Sample', doing: '正在看 Terminal', meta: <CharMeta outfit="夏装" fps="59" />, onClick: noop } },
-  { name: 'compact', props: { box: { width: 320, height: 66 }, name: '示例乙', doing: '在桌面上 │ 空闲', compact: true, onClick: noop } },
-  { name: 'outfit-only', props: { box: { width: 224, height: 76 }, name: '示例乙', doing: '正在看 Terminal', meta: <CharMeta outfit="夏装" />, onClick: noop } },
-];

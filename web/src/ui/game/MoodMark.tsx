@@ -1,23 +1,29 @@
 import type { ReactNode } from 'react';
+import i18next from '../../i18n';
 import type { MoodKey } from '../../surfaces/desktop/tags/presence';
 import styles from './MoodMark.module.css';
 
 export type { MoodKey };
 
 /** 每种表情的一个词：悬停提示和读屏名称 */
-export const MOOD_WORD: Record<MoodKey, string> = {
-  troubled: '烦恼',
-  asking: '等待回应',
-  thinking: '思考中',
-  busy: '在处理任务',
-  asleep: '睡着了',
-  normal: '平静',
-  happy: '开心',
-  sad: '难过',
-  surprised: '惊讶',
-  sleepy: '困了',
-  low: '低落',
-};
+const MOOD_KEY = {
+  troubled: 'game:mood.troubled',
+  asking: 'game:mood.asking',
+  thinking: 'common:status.thinking',
+  busy: 'game:mood.busy',
+  asleep: 'game:mood.asleep',
+  normal: 'game:mood.normal',
+  happy: 'game:mood.happy',
+  sad: 'game:mood.sad',
+  surprised: 'game:mood.surprised',
+  sleepy: 'game:mood.sleepy',
+  low: 'game:mood.low',
+} as const satisfies Record<MoodKey, string>;
+// Getters: each read gives the word in the current display language.
+export const MOOD_WORD: Readonly<Record<MoodKey, string>> = Object.defineProperties(
+  {} as Record<MoodKey, string>,
+  Object.fromEntries((Object.keys(MOOD_KEY) as MoodKey[]).map((k) => [k, { get: () => i18next.t(MOOD_KEY[k]), enumerable: true }])),
+);
 
 // Features on a 32 grid: eyes at x 11 and 21, mouth around y 21; the accent marks sit top right.
 const dots = (
@@ -130,5 +136,3 @@ export function MoodMark({ mood, label }: MoodMarkProps) {
     </span>
   );
 }
-
-export const MoodMarkDemos: Array<{ name: string; props: MoodMarkProps }> = (Object.keys(MOOD_WORD) as MoodKey[]).map((mood) => ({ name: mood, props: { mood } }));

@@ -1,4 +1,6 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import { ChartState, type ChartStatus } from './ChartState';
 import { DataTable, TableToggle } from './ChartTable';
 import { useWidth } from './useWidth';
@@ -74,6 +76,7 @@ interface ChartBoxProps {
 
 /** Frame of every chart: ChartState, table switch, hover readout and the legend below; stale data keeps all of them. */
 export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, label = '', table, foot, className, style, children }: ChartBoxProps) {
+  const { t } = useTranslation('charts');
   const [tb, setTb] = useState(false);
   const drawn = st === 'ok' || st === 'error' || st === 'disconnected';
   const tbl = tb && !!table && drawn;
@@ -90,7 +93,7 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
           }}
         />
       )}
-      <ChartState state={st} emptyText={empty ?? `${label}：没有数据`} stoppedAt={stoppedAt} onRetry={onRetry} height={h}>
+      <ChartState state={st} emptyText={empty ?? t('box.empty', { label })} stoppedAt={stoppedAt} onRetry={onRetry} height={h}>
         {tbl ? <DataTable caption={label} columns={table.cols.map((col, i) => ({ label: col, align: i ? 'right' : undefined }))} rows={table.rows.map((cells, i) => ({ key: String(i), cells }))} /> : children}
       </ChartState>
       {drawn && !tbl && foot}

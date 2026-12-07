@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import styles from './IndexCell.module.css';
 
 /** 百科索引格（游戏百科 TabCell）：46 高的浮起板子，左图标、名称、右端计数；按下时深色板、黄竖条、黄图标；有待处理时右上一个红点菱形。 */
@@ -20,6 +21,7 @@ export interface IndexCellProps {
 }
 
 export function IndexCell({ icon, label, count, pending, pressed = false, i, onClick }: IndexCellProps) {
+  const { t } = useTranslation('game');
   return (
     <button
       type="button"
@@ -39,16 +41,7 @@ export function IndexCell({ icon, label, count, pending, pressed = false, i, onC
           {count}
         </span>
       )}
-      {pending && <i className={styles.rd} role="img" aria-label="有待处理" />}
+      {pending && <i className={styles.rd} role="img" aria-label={t('indexCell.pending')} />}
     </button>
   );
 }
-
-export const IndexCellDemos: Array<{ name: string; props: IndexCellProps }> = [
-  { name: 'rest', props: { icon: <Icon name="g-memory" size={20} />, label: '全部记忆', count: 128 } },
-  { name: 'pressed', props: { icon: <Icon name="g-memory" size={20} />, label: '全部记忆', count: 128, pressed: true } },
-  { name: 'pending', props: { icon: <Icon name="bell" size={20} />, label: '待确认', count: 3, pending: true } },
-  { name: 'pending-pressed', props: { icon: <Icon name="bell" size={20} />, label: '待确认', count: 3, pending: true, pressed: true } },
-  { name: 'no-count', props: { icon: <Icon name="star" size={20} />, label: '收藏' } },
-  { name: 'unknown-count', props: { icon: <Icon name="g-file" size={20} />, label: '文件', count: '—' } },
-];

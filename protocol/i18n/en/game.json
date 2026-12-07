@@ -1,0 +1,68 @@
+{
+  "hasChanges": "Has changes",
+  "changed": "Changed",
+  "charCard": {
+    "label": "Operator: {{name}}"
+  },
+  "closeKey": {
+    "label": "Close Window"
+  },
+  "darkRow": {
+    "missing": "Missing asset",
+    "auto": "Triggered automatically",
+    "markSuffix": ", {{word}}"
+  },
+  "gameTabs": {
+    "more_one": "{{count}} more tab",
+    "more_other": "{{count}} more tabs"
+  },
+  "wheel": {
+    "label": "Quick Wheel",
+    "cancelHint": "Release or click to close",
+    "run": "Run",
+    "select": "Select"
+  },
+  "indexCell": {
+    "pending": "Has pending items"
+  },
+  "loadBar": {
+    "loading": "Loading",
+    "loadingName": "Loading {{name}}"
+  },
+  "mood": {
+    "troubled": "Troubled",
+    "asking": "Waiting for a reply",
+    "busy": "Working on a task",
+    "asleep": "Asleep",
+    "normal": "Calm",
+    "happy": "Happy",
+    "sad": "Sad",
+    "surprised": "Surprised",
+    "sleepy": "Sleepy",
+    "low": "Down"
+  },
+  "news": {
+    "unreadOf": "{{index}} / {{total}} unread",
+    "item": "{{kind}}: {{title}} {{at}}",
+    "itemUnread": "{{kind}}: {{title}} {{at}} {{unread}}",
+    "empty": "No new messages",
+    "readAll": "Read All",
+    "prev": "Previous",
+    "next": "Next"
+  },
+  "stationCard": {
+    "label": "{{name}}: {{state}}",
+    "labelWhy": "{{name}}: {{state}}, {{why}}"
+  },
+  "statusRow": {
+    "label": "Component Status"
+  },
+  "stepper": {
+    "decrease": "{{label}}: decrease",
+    "increase": "{{label}}: increase",
+    "prev": "{{label}}: previous",
+    "next": "{{label}}: next",
+    "value": "{{label}}: {{value}}",
+    "default": "Default"
+  }
+}

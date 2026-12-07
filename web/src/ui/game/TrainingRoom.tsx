@@ -72,7 +72,3 @@ export function TrainingRoom({ stage }: TrainingRoomProps) {
     </div>
   );
 }
-
-export const TrainingRoomDemos: Array<{ name: string; props: TrainingRoomProps }> = [
-  { name: 'default', props: {} },
-];

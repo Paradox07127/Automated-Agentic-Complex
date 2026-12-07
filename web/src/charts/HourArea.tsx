@@ -1,4 +1,6 @@
 import { useState, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import { ChartBox, Hatch, useChart, useSvgId, type ChartCommonProps } from './ChartBox';
 import { clampN, cx, pad2 } from './v3';
 import s from './ChartBox.module.css';
@@ -48,7 +50,9 @@ const clock = (t: number) => {
   return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
 };
 
-export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks = [], lines = [], lineRange = [0, 1], h = 200, w, label = '每小时', st = 'ok', empty, stoppedAt, onRetry, frame }: HourAreaProps) {
+export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks = [], lines = [], lineRange = [0, 1], h = 200, w, label: given, st = 'ok', empty, stoppedAt, onRetry, frame }: HourAreaProps) {
+  const { t } = useTranslation('charts');
+  const label = given ?? t('hourArea.label');
   const c = useChart(w);
   const uid = useSvgId();
   const [hv, setHv] = useState<number | null>(null);
@@ -85,7 +89,14 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
   };
   const leave = () => setHv(null);
   const total = hours.reduce((x, y) => x + y, 0);
-  const aria = `${label}：共 ${total}${total ? `，最多在 ${pad2(hours.indexOf(Math.max(...hours)))}:00` : ''}${pauses.length ? `，暂停 ${pauses.length} 段` : ''}${marks.length ? `，提醒 ${marks.length} 个` : ''}`;
+  const aria = [
+    t('hourArea.total', { label, total }),
+    !!total && t('hourArea.peak', { hour: pad2(hours.indexOf(Math.max(...hours))) }),
+    pauses.length > 0 && t('hourArea.pauses', { count: pauses.length }),
+    marks.length > 0 && t('hourArea.reminders', { count: marks.length }),
+  ]
+    .filter(Boolean)
+    .join(t('sep.clause'));
   const foot = (
     <div className={s.lg}>
       <span>
@@ -101,7 +112,7 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
       {pauses.length > 0 && (
         <span>
           <i className={s.hatch} />
-          暂停
+          {t('hourArea.paused')}
         </span>
       )}
       {marks.length > 0 && (
@@ -109,12 +120,12 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
           <b className={a.tri} aria-hidden="true">
             ▼
           </b>
-          提醒
+          {t('hourArea.reminder')}
         </span>
       )}
     </div>
   );
-  const table = { cols: ['时间', unit], rows: hours.slice(0, last + 1).map((v, k) => [`${pad2(k)}:00`, String(v)]) };
+  const table = { cols: [t('table.time'), unit], rows: hours.slice(0, last + 1).map((v, k) => [`${pad2(k)}:00`, String(v)]) };
   return (
     <ChartBox name="HourArea" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table} frame={frame}>
       <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={aria} onMouseMove={move} onMouseLeave={leave}>
@@ -149,7 +160,7 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
           <g key={`p${p0}`} data-pause="">
             <rect x={X(p0)} y={T} width={Math.max(1, X(p1) - X(p0))} height={YB - T} fill={`url(#${uid})`} />
             <text x={(X(p0) + X(p1)) / 2} y={T + 12} textAnchor="middle" className={s.zh}>
-              暂停
+              {t('hourArea.paused')}
             </text>
           </g>
         ))}
@@ -180,13 +191,3 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
     </ChartBox>
   );
 }
-
-const DEMO_FG = [0, 0, 0, 0, 0, 0, 0, 0, 12, 48, 55, 52, 20, 35, 58, 54, 50, 41, 18, 0, 22, 35, 10, 0];
-const DEMO_LINE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 5, 0, 6, 8, 5, 3, 2, 0, 2, 4, 1, 0, 0];
-const wave = (f: (t: number) => number, until: number): Array<[number, number]> => Array.from({ length: Math.floor(until * 4) + 1 }, (_, q) => [q / 4, +f(q / 4).toFixed(3)]);
-
-export const HourAreaDemos: Array<{ name: string; props: HourAreaProps }> = [
-  { name: 'today', props: { label: '每小时在电脑前的分钟数', name: '在电脑前', unit: '分钟 / 小时', hours: DEMO_FG.map((v, k) => (k < 16 ? v : 0)), max: 60, now: 15 + 40 / 60, pauses: [[12.17, 12.83]], marks: [{ h: 15.5, label: '提醒 1 个' }], tip: (v) => `在电脑前 ${v} 分钟` } },
-  { name: 'lines', props: { label: '每小时发言和精力、心情', name: '发言', unit: '句 / 小时', hours: DEMO_LINE, max: 10, lineRange: [-0.4, 1], lines: [{ id: 'e', label: '精力', pts: wave((t) => 0.55 + 0.25 * Math.sin((t - 9) / 4), 24) }, { id: 'v', label: '心情', dash: true, pts: wave((t) => 0.2 + 0.15 * Math.sin((t - 6) / 5), 24) }], tip: (v) => `发言 ${v} 句` } },
-  { name: 'empty-day', props: { label: '每小时在电脑前的分钟数', name: '在电脑前', unit: '分钟 / 小时', hours: Array.from({ length: 24 }, () => 0), max: 60, tip: (v) => `在电脑前 ${v} 分钟` } },
-];

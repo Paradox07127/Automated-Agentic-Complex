@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
 import { Icon, type IconName } from '../Icon';
@@ -40,6 +42,7 @@ export interface StationCardProps {
 const clip = (x: ReactNode) => (typeof x === 'string' ? <span className={styles.clip}>{x}</span> : x);
 
 export function StationCard({ no, micro, icon, name, value, unit, note, sub, state, stateLabel, why, selected = false, tab, compact, onSelect }: StationCardProps) {
+  const { t } = useTranslation('game');
   const word = stateLabel ?? stateVisual(state).label;
   return (
     <button
@@ -51,7 +54,7 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       role={tab ? 'tab' : undefined}
       aria-selected={tab ? selected : undefined}
       aria-pressed={tab ? undefined : selected}
-      aria-label={`${name}：${word}${typeof why === 'string' ? `，${why}` : ''}`}
+      aria-label={typeof why === 'string' ? t('stationCard.labelWhy', { name, state: word, why }) : t('stationCard.label', { name, state: word })}
       onClick={onSelect}
     >
       <span className={styles.no}>
@@ -76,12 +79,3 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
     </button>
   );
 }
-
-const noop = () => undefined;
-
-export const StationCardDemos: Array<{ name: string; props: StationCardProps }> = [
-  { name: 'running', props: { no: '01', micro: 'OBSERVE', icon: 'look', name: '观察', value: '12', unit: '/40', sub: '今日截图 │ 最近 6 次', state: 'running', stateLabel: '运行中', why: '排队 2 个请求', onSelect: noop } },
-  { name: 'selected', props: { no: '02', micro: 'INTERPRET', icon: 'kernel', name: '理解', value: '18', note: '今日理解', sub: '推断当前活动：编程', state: 'idle', why: '上次 14:02', selected: true, onSelect: noop } },
-  { name: 'failed', props: { no: '03', micro: 'CONSOLIDATE', icon: 'data', name: '整理', value: '4', note: '今日整理批次', sub: '写入 7 条', state: 'failed', stateLabel: '出错', why: '整理失败', onSelect: noop } },
-  { name: 'waiting', props: { no: '04', micro: 'MEMORY', icon: 'hub', name: '记忆库', value: '326', note: '已存储', sub: '今日 +5', state: 'waiting', stateLabel: '待确认', why: '3 条', onSelect: noop } },
-];

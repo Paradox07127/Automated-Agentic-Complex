@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SegMeter, SegMeterDemos } from '../../src/charts';
+import { SegMeter } from '../../src/charts';
+import { SegMeterDemos } from '../../src/charts/SegMeter.demos';
 import { ApprovalCard, DecisionBar, QuestionBox } from '../../src/features/approval';
 import { PlanProgress } from '../../src/features/plan';
 import { PlanProgressDemos } from '../../src/features/plan/PlanProgress.demos';

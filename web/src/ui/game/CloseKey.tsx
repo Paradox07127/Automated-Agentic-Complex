@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import '../../i18n';
 import { Icon, type IconName } from '../Icon';
 import { placeAt, type Box } from './WatchKey';
 import styles from './CloseKey.module.css';
@@ -16,7 +18,9 @@ export interface CloseKeyProps {
   danger?: boolean;
 }
 
-export function CloseKey({ box, label = '关闭窗口', onClick = () => window.close(), icon = 'close', danger = false }: CloseKeyProps) {
+export function CloseKey({ box, label: given, onClick = () => window.close(), icon = 'close', danger = false }: CloseKeyProps) {
+  const { t } = useTranslation('game');
+  const label = given ?? t('closeKey.label');
   return (
     <span className={styles.closeNode} {...placeAt(box)} data-stub="CloseKey">
       <button type="button" className={styles.close} aria-label={label} title={label} data-danger={danger || undefined} onClick={onClick}>
@@ -25,9 +29,3 @@ export function CloseKey({ box, label = '关闭窗口', onClick = () => window.c
     </span>
   );
 }
-
-export const CloseKeyDemos: Array<{ name: string; props: CloseKeyProps }> = [
-  { name: 'default', props: { box: { width: 32, height: 32 }, onClick: () => undefined } },
-  { name: 'small', props: { box: { width: 26, height: 26 }, label: '关闭', onClick: () => undefined } },
-  { name: 'quit', props: { box: { width: 32, height: 32 }, label: '退出', icon: 'power', danger: true, onClick: () => undefined } },
-];

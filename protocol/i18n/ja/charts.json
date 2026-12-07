@@ -1,0 +1,99 @@
+{
+  "sep": {
+    "clause": "、",
+    "group": " / ",
+    "names": "、"
+  },
+  "box": {
+    "empty": "{{label}}：データがありません"
+  },
+  "state": {
+    "dataAt": "<num>{{time}}</num> 時点のデータ",
+    "failed": "読み込み失敗",
+    "unsupported": "バックグラウンドサービスが未対応です"
+  },
+  "table": {
+    "viewChart": "グラフで表示",
+    "viewTable": "表で表示",
+    "time": "時刻"
+  },
+  "barList": {
+    "other": "その他",
+    "empty": "{{label}}：ランキングできるデータがありません",
+    "otherTip": "その他：{{names}}",
+    "otherTipMore": "その他：{{names}} など"
+  },
+  "bracket": {
+    "baseline": "基準 {{value}}",
+    "reserved": "予約 {{value}}"
+  },
+  "usage": {
+    "over": "上限超過",
+    "near": "上限間近",
+    "high": "高め",
+    "ok": "正常"
+  },
+  "countdown": {
+    "urgent": "まもなくタイムアウト",
+    "window": "ウィンドウ {{seconds}} 秒",
+    "tip": "ウィンドウ {{seconds}} s │ {{left}}\nホバーしてもカウントダウンは止まりません"
+  },
+  "hourArea": {
+    "label": "1時間ごと",
+    "total": "{{label}}：合計 {{total}}",
+    "peak": "最多 {{hour}}:00",
+    "pauses_other": "一時停止 {{count}} 回",
+    "reminders_other": "リマインダー {{count}} 件",
+    "paused": "一時停止",
+    "reminder": "リマインダー"
+  },
+  "line": {
+    "label": "折れ線グラフ",
+    "aria": "{{label}}：{{series}}",
+    "stats": "{{label}} 最新 {{last}}、最高 {{max}}、最低 {{min}}",
+    "limit": "上限"
+  },
+  "node": {
+    "unreachable": "到達不可",
+    "text": "{{label}}：{{state}}",
+    "textSub": "{{label}}：{{state}}、{{sub}}"
+  },
+  "runRing": {
+    "glyph": {
+      "prepare": "準",
+      "tool": "実",
+      "verify": "検",
+      "awaiting": "待"
+    },
+    "phase": {
+      "prepare": "準備",
+      "verify": "検証"
+    }
+  },
+  "seg": {
+    "label": "ステップ",
+    "unknown": "各ステップの状態は不明",
+    "current": "{{state}}：{{text}}",
+    "reconnect": "再接続後に表示"
+  },
+  "waterfall": {
+    "current": "現在",
+    "interrupted": "中断",
+    "summary_other": "{{count}} 段階、合計 {{total}}",
+    "slowestClause": "最遅 {{name}} {{duration}}",
+    "ok": "成功",
+    "empty": "{{label}}：まだ段階がありません",
+    "total": "合計 <num>{{duration}}</num>",
+    "slowest": "最遅：{{name}} <num>{{duration}}</num>",
+    "colRow": "行",
+    "colStage": "段階",
+    "colStart": "開始",
+    "colDuration": "所要時間",
+    "colStatus": "状態",
+    "gridLabel": "{{label}}、矢印キーで段階間を移動",
+    "finalOk": "最終的に成功",
+    "finalFailed": "最終的に失敗",
+    "rowOk": "{{row}} 成功",
+    "rowFailed": "{{row}} 失敗"
+  }
+}

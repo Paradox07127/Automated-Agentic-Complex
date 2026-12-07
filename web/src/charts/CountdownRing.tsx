@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import { formatRemaining, isUrgent } from '../domain';
 import { fraction } from './scale';
 import styles from './CountdownRing.module.css';
@@ -20,7 +22,9 @@ export interface CountdownRingProps {
 
 const GEOM = { md: { d: 28, w: 2 }, mini: { d: 14, w: 2 } } as const;
 
-export function CountdownRing({ secondsLeft, windowS, size = 'md', onPaper, label, urgentText = '即将超时' }: CountdownRingProps) {
+export function CountdownRing({ secondsLeft, windowS, size = 'md', onPaper, label, urgentText: given }: CountdownRingProps) {
+  const { t } = useTranslation('charts');
+  const urgentText = given ?? t('countdown.urgent');
   const urgent = isUrgent(secondsLeft);
   const soon = urgent && secondsLeft != null && secondsLeft > 0;
   const ring = windowS != null && windowS > 0 && secondsLeft != null;
@@ -29,7 +33,7 @@ export function CountdownRing({ secondsLeft, windowS, size = 'md', onPaper, labe
   const r = (d - w) / 2;
   const c = 2 * Math.PI * r;
   const text = formatRemaining(secondsLeft);
-  const aria = `${label ? `${label} ` : ''}${text}${ring ? `，窗口 ${windowS} 秒` : ''}${soon ? `，${urgentText}` : ''}`;
+  const aria = [`${label ? `${label} ` : ''}${text}`, ring && t('countdown.window', { seconds: windowS }), soon && urgentText].filter(Boolean).join(t('sep.clause'));
   return (
     <span
       role="timer"
@@ -41,7 +45,7 @@ export function CountdownRing({ secondsLeft, windowS, size = 'md', onPaper, labe
       data-fraction={ring ? left.toFixed(2) : undefined}
       className={styles.root}
       aria-label={aria}
-      title={ring ? `窗口 ${windowS} s │ ${text}\n悬停不会暂停倒计时` : undefined}
+      title={ring ? t('countdown.tip', { seconds: windowS, left: text }) : undefined}
     >
       {ring && (
         <svg className={styles.ring} width={d} height={d} viewBox={`0 0 ${d} ${d}`} aria-hidden="true">
@@ -60,14 +64,3 @@ export function CountdownRing({ secondsLeft, windowS, size = 'md', onPaper, labe
     </span>
   );
 }
-
-export const CountdownRingDemos: Array<{ name: string; props: CountdownRingProps }> = [
-  { name: 'approval', props: { secondsLeft: 23, windowS: 55 } },
-  { name: 'urgent', props: { secondsLeft: 8, windowS: 45, onPaper: true } },
-  { name: 'no-window', props: { secondsLeft: 41, windowS: null } },
-  { name: 'unlimited', props: { secondsLeft: null, windowS: null, size: 'mini' } },
-  { name: 'full', props: { secondsLeft: 55, windowS: 55 } },
-  { name: 'expired', props: { secondsLeft: 0, windowS: 55 } },
-  { name: 'backoff', props: { secondsLeft: 130, windowS: 300, label: '后重启' } },
-  { name: 'mini', props: { secondsLeft: 6, windowS: 50, size: 'mini' } },
-];
