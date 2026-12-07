@@ -19,6 +19,7 @@ import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_gsv
 from test_package_app import character_fixture, electron_fields, synthetic_fbx_tool
+from support import pack
 
 
 class PortableComponentStageTests(unittest.TestCase):
@@ -41,12 +42,11 @@ class PortableComponentStageTests(unittest.TestCase):
         (art / 'art-manifest.json').write_text(json.dumps(dict(files=[
             dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])))
         library = self.root / 'library'
-        packages = []
+        installed = package_app.Library(library)
         for id in ['aaa', 'fixture']:
-            payload = library / 'selected' / id
-            character_fixture(payload, id)
-            packages.append(package_app.Package(payload))
-        self.catalog = package_app.Library(library).publish(packages, default='fixture')
+            character_fixture(self.root / 'sources' / id, id)
+            installed.install(pack(self.root / 'sources' / id))
+        self.catalog = installed.publish(installed.packages(), default='fixture')
         self.args = SimpleNamespace(output=self.root / 'out',
             library=library,
             id='local.agenticcomplex.components-test', port=19123,

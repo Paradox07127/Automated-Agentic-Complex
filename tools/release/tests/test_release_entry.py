@@ -22,6 +22,7 @@ import package_windows
 import release
 from release import release_guard,source_state,sources_moved
 from source_fingerprint import shipping_path
+from character_library import container
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -652,6 +653,15 @@ class LocalPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=self.library(Path(tmp),{'packages/a/program.air':b'\x00\x01built from /Users/someone/x.metal\x00','packages/a/image.png':b'\x89PNG /private/ is not a user folder'})
             self.assertEqual(local_paths.find(root),[dict(file='packages/a/program.air',key=None,value='/Users/ in the bytes')])
+
+    def test_the_entries_of_a_package_file_are_searched_by_their_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'packages/a').mkdir(parents=True)
+            container.write(root/'packages/a/1.0.0.acchar',{'source/manifest.json':json.dumps(dict(root='/Volumes/disk/x')).encode(),
+                                                            'programs/v.air':b'\x00built from /Users/someone/x.metal'})
+            self.assertEqual(local_paths.find(root),[
+                dict(file='packages/a/1.0.0.acchar/programs/v.air',key=None,value='/Users/ in the bytes'),
+                dict(file='packages/a/1.0.0.acchar/source/manifest.json',key='root',value='/Volumes/disk/x')])
 
     def test_a_clean_library_passes_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:
