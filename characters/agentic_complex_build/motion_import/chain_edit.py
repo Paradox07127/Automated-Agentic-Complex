@@ -1,4 +1,4 @@
-"""Rebuild a character package with a motion-chain proposal (endfield-motion-chain-proposal/v1), as edit.py rebuilds one.
+"""Apply a motion-chain proposal (endfield-motion-chain-proposal/v1) in a character's overlay stage, as edit.py edits one.
 
 An edit rewrites a clip's intent-motion-map next, exit or hold_seconds, or its blend-times blend_in_s. A chain is a
 motion-graph chains key and motion_graph.policy_chain from it; replace and insert at index i (>= 1) rewrite the next of its
@@ -13,12 +13,9 @@ import math
 from pathlib import Path
 
 from character import pack_rows
-from character_library import Package, PackageError, need, read_json, write_json
-import native_bundle
-from ..common import canonical_json, sha256_bytes
+from character_library import PackageError, need, read_json
 from ..motion_families import chain_timing, check_families, pooled
 from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text
-from ..package_copy import finish, local_change, new_output, staged
 from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
@@ -122,15 +119,15 @@ def plan(package, proposal):
             and proposal['character'] == package.id and isinstance(proposal['edits'], list) and proposal['edits']):
         return refused('bad_proposal')
     if proposal['package_key'] != package.key_text: return refused('stale')
-    runtime = package.root/Path(package.native_ref['file']).parent
-    pack_path, archive_path = runtime/package.native_entry['presentation']['file'], runtime/package.native_entry['actor_archive']['file']
-    pack = read_json(pack_path); animation, interaction = pack_path.parent/'animation', pack_path.parent/'interaction'
+    root = package.root
+    pack_path, archive_path = root/package.native_entry['presentation']['file'], root/package.native_entry['actor_archive']['file']
+    pack = read_json(pack_path); animation, interaction = root/'animation', root/'interaction'
     mapping, blending = read_json(animation/'intent-motion-map.json'), read_json(interaction/'blend-times.json')
     metadata = read_json(interaction/'motion-metadata.json')['clips']
-    acted = {name: read_json(pack_path.parent/name) for name in ['animation/actions.json', 'interaction/actions.json']}
+    acted = {name: read_json(root/name) for name in ['animation/actions.json', 'interaction/actions.json']}
     actions = [row for document in acted.values() for row in document['actions']]
-    families = next((d for d in (read_json(pack_rows.resolve(animation, x)) for x in pack_rows.names(pack, 'animation')) if d.get('schema') == POSE_FAMILIES), None)
-    rules = {r['name']: r for r in read_json(pack_rows.resolve(animation, pack_rows.single(pack, 'animation', 'palette_contract')))['clips']}
+    families = next((d for d in (read_json(pack_rows.resolve(root, x)) for x in pack_rows.names(pack, 'animation')) if d.get('schema') == POSE_FAMILIES), None)
+    rules = {r['name']: r for r in read_json(pack_rows.resolve(root, pack_rows.single(pack, 'animation', 'palette_contract')))['clips']}
     if (animation/'supplemental-clips.json').exists():
         rules.update({r['name']: r for r in read_json(animation/'supplemental-clips.json')['clips']})
     returns = {n: r['auto_return_clip'] for n, r in rules.items() if r.get('auto_return_clip')}
@@ -159,30 +156,22 @@ def plan(package, proposal):
     return dict(problems=problems, graph_changes=changes, documents=documents, graph=new if previous is not None else None)
 
 
-def check(package_root, proposal):
-    """The proposal checked against the package at package_root without writing: {ok, problems, graph_changes}."""
-    result = plan(Package(package_root), proposal)
+def check(package, proposal):
+    """The proposal checked against package without writing: {ok, problems, graph_changes}."""
+    result = plan(package, proposal)
     return dict(ok=not result['problems'], problems=result['problems'], graph_changes=result['graph_changes'])
 
 
-def chain_package(package_root, output, proposal):
-    """Clone the package to the NEW directory output with the proposal applied; returns the provenance/edit-<16hex>.json document.
+def chain_package(package, stage, proposal):
+    """Write the documents the proposal changes into stage, the overlay package reads (package_copy.overlay_stage); returns the
+    endfield-motion-edit/v1 report.
 
     Raises Refused with the proposal's problems, writing nothing."""
-    package = Package(package_root); output = new_output(package, output)
     result = plan(package, proposal)
     if result['problems']: raise Refused(result['problems'])
-    with staged(package, output, '.edit-') as stage:
-        definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
-        native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
-        pack_path = runtime/entry['presentation']['file']
-        for name, document in result['documents'].items(): write_document(pack_path.parent/name, document)
-        if result['graph'] is not None: (pack_path.parent/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
-        native_bundle.prune(runtime, native)
-        write_json(native_path, native); native_bundle.verify(runtime)
-        definition['components']['render']['native_bundle'] = dict(file=package.native_ref['file'])
-        local_change(definition, package)
-        report = dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)
-        write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        finish(stage, definition, output)
-        return report
+    stage = Path(stage)
+    for name, document in result['documents'].items(): write_document(stage/name, document)
+    if result['graph'] is not None:
+        (stage/'animation').mkdir(parents=True, exist_ok=True)
+        (stage/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
+    return dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)

@@ -10,7 +10,6 @@ from urllib.parse import unquote, urlsplit
 
 import numpy as np
 
-from resource_store import digest
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
 from .take import FPS, Expression, MotionTake, bad_source, frame_count
 
@@ -277,7 +276,7 @@ def load(path, take=0, options=None):
         for i in range(values.shape[1]):
             expressions.append(Expression('%s#%s' % (names[node], targets[i] if i < len(targets) else i), values[:, i]))
     warnings += (['unmapped_bones'] if unmapped else []) + (['expressions_not_applied'] if expressions else [])
-    return MotionTake(format='gltf', source_name=Path(path).name, source_sha256=digest(path), frame_rate=float(FPS),
+    return MotionTake(format='gltf', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(s['times']),
                       fingers=fingers, expressions=tuple(expressions), unmapped=unmapped, warnings=warnings + ['fingers_rest'])
 

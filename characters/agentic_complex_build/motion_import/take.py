@@ -46,7 +46,6 @@ class MotionTake:
     """One source take on the canonical joints: positions and global rotations relative to the neutral pose."""
     format: str
     source_name: str
-    source_sha256: str
     frame_rate: float
     neutral: np.ndarray  # (J, 3)
     xyz: np.ndarray  # (F, J, 3)
@@ -108,7 +107,7 @@ def resample(take, fps=FPS):
 def audio_track(music_info, identity):
     """tracks.audio from import_vmd.prepare_music's return."""
     if music_info is None: return None
-    return {'file': 'animation/music/' + identity + '.wav', 'source_sha256': music_info['source_sha256'],
+    return {'file': 'animation/music/' + identity + '.wav', 'source': music_info['source'],
             'offset_s': music_info['source_start_seconds'], 'padded_frames': music_info['padded_frames'],
             'sample_rate': music_info['sample_rate'], 'channels': 2,
             'length_s': music_info['frames'] / music_info['sample_rate'], 'rate': 1.0}
@@ -152,16 +151,16 @@ def _check(kind, path, doc, spec, optional=None):
 
 
 _ACTION = dict(id=_string, clip=_string, title=_string, duration_s=_number, frames=_int, has_bgm=_bool)
-_SOURCE = dict(name=_string, sha256=_string, take=_int, takes=_int, frame_rate=_number, frames=_int, zip=_optional_object,
+_SOURCE = dict(name=_string, take=_int, takes=_int, frame_rate=_number, frames=_int, zip=_optional_object,
                expressions=_strings)
 _TRACKS = dict(body=_object, face=_optional_object, camera=_optional_object, audio=_optional_object)
 _BODY = dict(retarget=lambda x: x in ('mmd-vmd', 'humanoid-bone-direction'), unmapped=_strings,
              fingers=lambda x: x in ('rest', 'retargeted'), foot_lock=_bool)
 _FACE = dict(facial_animation=_string, file=_string, mapping=lambda x: x in ('package', 'default'), mapped=_strings,
              unmapped=_strings, applied=_bool)
-_CAMERA = dict(file=_string, source_sha256=_string, frames=_int, cuts=lambda x: isinstance(x, list) and all(map(_int, x)),
+_CAMERA = dict(file=_string, source=_string, frames=_int, cuts=lambda x: isinstance(x, list) and all(map(_int, x)),
                perspective=_bool, coordinate_boundary=_string, applied=_bool)
-_AUDIO = dict(file=_string, source_sha256=_string, offset_s=_number, padded_frames=_int, sample_rate=_int, channels=_int,
+_AUDIO = dict(file=_string, source=_string, offset_s=_number, padded_frames=_int, sample_rate=_int, channels=_int,
               length_s=_number, rate=_number)
 # Report-only diagnostics motion-mmd may add to face and camera.
 _DIAGNOSTICS = dict(controls=_any, keys=_any, tolerance=_any)
@@ -184,13 +183,15 @@ def check_result(doc, report=False):
     _check('result', 'playback', doc['playback'], _PLAYBACK)
 
 
+# take and foot_lock with the kept files are the parameters motion_tool compares to find a re-import.
 _ENTRY = dict(action=_optional_string, clip=_optional_string, format=lambda x: x in FORMATS, title=_string, source=_object,
-              bgm=_optional_object, camera=_optional_object, zip=_optional_object, morphs_mapped=_strings,
-              morphs_unmapped=_strings, created_at=_string, removed_at=_optional_string)
-_FILES = dict(source=dict(file=_string, sha256=_string, name=_optional_string),
-              bgm=dict(file=_string, sha256=_string, offset_s=lambda x: x is None or _number(x)),
-              camera=dict(file=_string, sha256=_string, name=_string),
-              zip=dict(file=_string, sha256=_string, name=_string))
+              take=_int, foot_lock=_bool, bgm=_optional_object, camera=_optional_object, zip=_optional_object,
+              morphs_mapped=_strings, morphs_unmapped=_strings, created_at=_string, removed_at=_optional_string)
+# file: the kept copy's name in the import folder; name: the user's file name.
+_FILES = dict(source=dict(file=_string, name=_optional_string),
+              bgm=dict(file=_string, name=_string, offset_s=lambda x: x is None or _number(x)),
+              camera=dict(file=_string, name=_string),
+              zip=dict(file=_string, name=_string))
 
 
 def check_index(doc):
@@ -203,7 +204,7 @@ def check_index(doc):
 
 
 MMD_SCHEMA = 'endfield-mmd-library/v2'
-_MMD_FILE = dict(file=_string, sha256=_string, name=_string)
+_MMD_FILE = dict(file=_string, name=_string)
 _MMD_FILES = dict(source=_MMD_FILE, morph=_MMD_FILE, camera=_MMD_FILE,
                   bgm=dict(_MMD_FILE, offset_s=lambda x: x is None or _number(x)))
 _PROJECT = dict(title=_string, role=_optional_string, place_frame=lambda x: x is None or _int(x))
@@ -221,4 +222,4 @@ def check_mmd_index(doc):
             if entry[key] is not None: _check('index', path + '.' + key, entry[key], fields)
         if entry['project'] is not None: _check('index', path + '.project', entry['project'], _PROJECT)
         for character, failure in entry['failures'].items():
-            _check('index', path + '.failures.' + character, failure, dict(reason=_string, detail=_string, package_sha256=_string))
+            _check('index', path + '.failures.' + character, failure, dict(reason=_string, detail=_string, package_key=_string))

@@ -215,7 +215,10 @@ class BvhTests(unittest.TestCase):
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
         from test_motion_tool import motion_fixture
         from test_vmd_import import authored_rig
-        package=Path(self.tmp.name)/'package';motion_fixture(package,rig=authored_rig())
+        from support import pack
+        from character_library import Package
+        from agentic_complex_build.package_copy import overlay_stage
+        tree=Path(self.tmp.name)/'package';motion_fixture(tree,rig=authored_rig());package=Package(pack(tree))
         for frames,rate in ((2,60),(3,24),(2,24)):
             with self.subTest(frames=frames,rate=rate):
                 head,motion=cmu_bvh_text().split('MOTION\n')
@@ -226,7 +229,8 @@ class BvhTests(unittest.TestCase):
                 np.testing.assert_allclose(out.xyz[-1],take.xyz[-1],atol=1e-9)
                 np.testing.assert_allclose(out.R[-1],take.R[-1],atol=1e-9)
                 np.testing.assert_allclose(out.xyz[0],take.xyz[0],atol=1e-12)
-                import_take(package,take,Path(self.tmp.name)/('out-%d-%d'%(frames,rate)),title='walk')
+                stage=Path(self.tmp.name)/('out-%d-%d'%(frames,rate))
+                import_take(overlay_stage(package,stage),take,stage,title='walk')
 
     def test_probe(self):
         path=self.write(cmu_bvh_text())

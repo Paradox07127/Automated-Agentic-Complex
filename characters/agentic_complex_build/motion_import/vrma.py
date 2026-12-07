@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 
-from resource_store import digest
 from . import gltf
 from .humanoid_map import vrm_arrays, vrm_fingers
 from .take import FPS, Expression, MotionTake, bad_source
@@ -53,6 +52,6 @@ def load(path, take=0, options=None):
             expressions.append(Expression(kind + ':' + name, np.clip(x, 0, 1)))
     if expressions: warnings.append('expressions_not_applied')
     if extension.get('lookAt') is not None: warnings.append('look_at_ignored')
-    return MotionTake(format='vrma', source_name=Path(path).name, source_sha256=digest(path), frame_rate=float(FPS),
+    return MotionTake(format='vrma', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=F, fingers=fingers,
                       expressions=tuple(expressions), warnings=synthesized + warnings + ['fingers_rest'])

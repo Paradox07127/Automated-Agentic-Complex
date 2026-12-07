@@ -15,6 +15,8 @@ from agentic_complex_build import keys_v2  # noqa: E402
 from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
+from support import pack  # noqa: E402
+from character_library import Package  # noqa: E402
 
 
 def _synthetic_mhr70(frames=6):
@@ -52,8 +54,8 @@ class MocapRetargetTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.pkg = root / 'pkg'
-        motion_fixture(self.pkg, rig=twisted_rig())
+        motion_fixture(root / 'pkg', rig=twisted_rig())
+        self.pkg = Package(pack(root / 'pkg'))
         self.cache = root / 'cache'
         self.rt = MocapRetarget(self.pkg, self.cache)
 
