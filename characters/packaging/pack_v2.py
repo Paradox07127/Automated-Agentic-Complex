@@ -34,7 +34,7 @@ DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
 PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
-# Files of a chain build out that are not the package's (private/charbuild/chain/build.py).
+# Files of a build chain output that are not the package's: its receipt and scratch.
 CHAIN_ONLY = re.compile(r'chain-receipt\.json|_chain/.*')
 # A frame graph's sampler override key: [draw:<n>:]<stage>:<SPIR-V sha256>:<set>:<binding>.
 SAMPLER_KEY = re.compile(r'(?P<draw>draw:\d+:)?(?P<stage>\d+):(?P<sha>[0-9a-f]{64}):(?P<slot>\d+:\d+)')

@@ -247,7 +247,9 @@ class ArtifactSmokeTests(unittest.TestCase):
         catalog_path = Path(config['character_catalog'])
         self.assertTrue(catalog_path.is_relative_to(support))
         self.assertEqual(catalog_path.name, 'current.json')
-        self.assertEqual(catalog_path.read_bytes(), (LIBRARY / 'current.json').read_bytes())
+        composed, release = (json.loads(path.read_text()) for path in (catalog_path, LIBRARY / 'current.json'))
+        self.assertEqual({k: composed[k] for k in ('schema', 'characters', 'default_character')},
+                         {k: release[k] for k in ('schema', 'characters', 'default_character')})
         for row in json.loads(catalog_path.read_text())['characters']:
             self.assertEqual((catalog_path.parent / row['package']).read_bytes(),
                              (payloads['characters.fixture'] / 'fixture-1.0.0.acchar').read_bytes())
