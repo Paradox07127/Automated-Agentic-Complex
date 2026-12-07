@@ -16,6 +16,7 @@ import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
 import { rendererPreflight } from '../src/common/components.ts';
 import { type Config, launchCharacter } from '../src/common/config.ts';
+import { i18n } from '../src/common/i18n.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -619,6 +620,27 @@ function hookPost(port: number, token: string, path: string, json: unknown): Pro
     req.end(data);
   });
 }
+
+e2e('a fact agentd stores with redaction markers reads them in the display language through the bridge; zh-Hans gets the data as stored', 120, async (stack) => {
+  stack.start();
+  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
+  const ctx = { surface: 'main', routes, agentd: new AgentdClient(stack.runtimePath) } as unknown as OpsContext;
+  const ops = new Map(Object.entries(agentdOps(ctx)));
+  const bridge = async (...args: unknown[]) => await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'agentd.request', args }, ops,
+    new PageSession(() => {}));
+  const stored = await bridge('POST', '/memory/facts', { text: '同事的邮箱是 [已遮蔽:邮箱]，令牌 [凭据已遮蔽]', kind: 'fact' });
+  assert.equal((stored as { value: { status: number } }).value.status, 201, JSON.stringify(stored));
+  const fact = async () => JSON.stringify((await bridge('GET', '/memory') as { value: { body: unknown } }).value.body).match(/同事的邮箱是[^"]*/)?.[0];
+  try {
+    assert.equal(await fact(), '同事的邮箱是 [已遮蔽:邮箱]，令牌 [凭据已遮蔽]');
+    await i18n.changeLanguage('en');
+    assert.equal(await fact(), '同事的邮箱是 [hidden: email]，令牌 [hidden: credential]');
+    await i18n.changeLanguage('ja');
+    assert.equal(await fact(), '同事的邮箱是 [非表示:メール]，令牌 [非表示:認証情報]');
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
+});
 
 e2e('approval: a Claude PermissionRequest is pending in GET /approvals through the bridge, decided through it, answered to the hook as allow and no longer pending', 120, async (stack) => {
   stack.start();

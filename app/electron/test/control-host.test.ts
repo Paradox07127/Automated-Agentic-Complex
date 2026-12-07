@@ -12,6 +12,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import type { BrowserWindow } from 'electron';
 import { controlEndpoint } from '../src/common/agentd.ts';
+import { i18n } from '../src/common/i18n.ts';
 import type { ShellPlatform } from '../src/common/config.ts';
 import { ControlHost } from '../src/main/control/host.ts';
 import { ControlPanel } from '../src/main/control/panel.ts';
@@ -407,6 +408,23 @@ test('act: bad points and elements are refused before the helper', { skip: UNIX_
     assert.equal(h.host.state.phase, 'failed');
   } finally { h.cleanup(); }
 });
+
+for (const [lng, shown] of [['en', 'The point must be inside the allowed window'], ['ja', '座標は許可されたウィンドウ内でなければなりません']]) {
+  test(`a refused act: the panel says why in ${lng}, agentd still reads Chinese`, { skip: UNIX_SOCKET }, async () => {
+    await i18n.changeLanguage(lng);
+    const h = await setup();
+    try {
+      await h.granted(['observation', 'control']);
+      const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+      const r = await h.ask('desktop_act', { snapshot_id: id, action: 'click', x: 801, y: 1 });
+      assert.equal(r.error?.message, '坐标必须位于已授权窗口范围内');
+      assert.deepEqual([h.host.state.phase, h.host.state.action], ['failed', shown]);
+    } finally {
+      h.cleanup();
+      await i18n.changeLanguage('zh-Hans');
+    }
+  });
+}
 
 test('Windows: click and scroll are advertised and go to the helper as control.act', { skip: UNIX_SOCKET }, async () => {
   const h = await setup({ platform: 'windows' });
