@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MANUAL, parse, type ManualSource } from '../../src/features/help/manual';
+import { TOURS } from '../../src/guide/tours';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const manual = join(root, 'docs/manual');
@@ -80,6 +81,13 @@ describe('docs/manual', () => {
         if (t.group !== undefined) expect(rows.get(t.item), `${e.file}: ${t.item} in ${t.group}`).toBe(t.group);
       }
     }
+  });
+
+  it('names only strong tours that exist as its tour', () => {
+    const strong = new Set(TOURS.filter((t) => t.kind === 'strong').map((t) => t.id));
+    const named = entries.filter((e) => e.head.tour);
+    expect(named.length).toBeGreaterThan(0);
+    for (const e of named) expect(strong.has(e.head.tour!), `${e.file}: ${e.head.tour}`).toBe(true);
   });
 
   it('relates only to entries that exist', () => {

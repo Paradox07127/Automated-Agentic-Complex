@@ -21,15 +21,18 @@ export function boxOf(el: Element): Box {
   return { left, top, width: Math.max(...rects.map((r) => r.right)) - left, height: Math.max(...rects.map((r) => r.bottom)) - top };
 }
 
-/** The page's `[data-guide]` element, on screen; the leaving page's copy does not count. */
-export function anchorOf(id: string): HTMLElement | null {
-  const all = document.querySelectorAll<HTMLElement>(`[data-guide="${CSS.escape(id)}"]`);
-  for (const el of all) {
+function shownOf(sel: string): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
     if (el.closest('[data-page-exit]')) continue;
     const b = boxOf(el);
     if (b.width > 0 && b.height > 0) return el;
   }
   return null;
+}
+
+/** The page's `[data-guide]` element, or for `set-<row id>` the settings row, on screen; the leaving page's copy does not count. */
+export function anchorOf(id: string): HTMLElement | null {
+  return shownOf(`[data-guide="${CSS.escape(id)}"]`) ?? (id.startsWith('set-') ? shownOf(`[data-nav-target="${CSS.escape(id)}"]`) : null);
 }
 
 /** Whether the step can show now: it has no target, or its target is on screen. */

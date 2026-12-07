@@ -3,7 +3,7 @@ import index from '../../../../docs/manual/index.json' with { type: 'json' };
 import type { NavTarget } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 
-const KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'related']);
+const KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'tour', 'related']);
 
 export interface ManualSource {
   file: string;
@@ -41,6 +41,8 @@ export interface ManualEntry {
   order: number;
   plugin?: PluginId;
   target?: NavTarget;
+  /** A strong tour's id: 教我用 runs it. */
+  tour?: string;
   related: string[];
   /** Markdown: paragraphs, **bold**, `- ` and `1. ` lists, `[text](file.md)` links and `{key:hk_x}` tokens. */
   body: string;
@@ -58,6 +60,7 @@ function entryOf({ head, body }: ManualSource): ManualEntry {
     order: Number(head.order),
     ...(head.plugin ? { plugin: head.plugin as PluginId } : {}),
     ...(head.target ? { target: JSON.parse(head.target) as NavTarget } : {}),
+    ...(head.tour ? { tour: head.tour } : {}),
     related: (head.related ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     body: body.trim(),
   };

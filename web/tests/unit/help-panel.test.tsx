@@ -7,7 +7,7 @@ import type { ErrorRecordRow } from '../../src/bridge/logs';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HelpPanel, manualEntry, openHelp, recentErrors } from '../../src/features/help';
-import { REPLAY_GUIDE } from '../../src/guide/GuideLayer';
+import { REPLAY_GUIDE, START_GUIDE } from '../../src/guide/GuideLayer';
 import { navRoute } from '../../src/shell/nav';
 
 let bridge: ReturnType<typeof createFakeBridge>;
@@ -100,6 +100,23 @@ describe('HelpPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /带我去/ }));
     expect(window.location.hash).toBe(`#${navRoute(manualEntry('ai-chat')!.target!)}`);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes and starts the entry’s strong tour from 教我用; an entry without a tour has none', () => {
+    const start = vi.fn();
+    window.addEventListener(START_GUIDE, start);
+    show();
+    tab('手册');
+    fireEvent.click(row('导入角色包'));
+    fireEvent.click(screen.getByRole('button', { name: '教我用' }));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect((start.mock.calls[0]![0] as CustomEvent).detail).toBe('teach-import');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.removeEventListener(START_GUIDE, start);
+    act(() => openHelp());
+    tab('手册');
+    fireEvent.click(row('她不说话或没声音'));
+    expect(screen.queryByRole('button', { name: '教我用' })).toBeNull();
   });
 
   it('shows one fix card per error code under 排障, newest first', async () => {

@@ -8,6 +8,9 @@ import styles from './Guide.module.css';
 /** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
 export const ARM_MS = 600;
 
+/** A strong step whose target is not on screen (a pane still opening after the click that moved on) waits this long before the tour ends. */
+export const WAIT_MS = 1500;
+
 /** Room between a target and its frame. */
 const PAD = 6;
 
@@ -58,9 +61,14 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
     onEnd(how);
   };
   const go = (from: number) => {
+    if (strong) {
+      if (from < tour.steps.length) setIndex(from);
+      else end('done');
+      return;
+    }
     const n = nextStep(tour, from);
     if (n >= 0) setIndex(n);
-    else end(strong && from < tour.steps.length ? 'missing' : 'done');
+    else end('done');
   };
   const live = useRef({ go, end });
   live.current = { go, end };
@@ -80,12 +88,16 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
     anchor.current = null;
     setBox(null);
     let frame = 0;
+    let lost: number | null = null;
     const measure = () => {
       if (step.target) {
         if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) anchor.current = anchorOf(step.target);
-        if (!anchor.current) return live.current.go(index + 1);
-        const b = boxOf(anchor.current);
-        setBox((p) => (sameBox(p, b) ? p : b));
+        if (anchor.current) {
+          lost = null;
+          const b = boxOf(anchor.current);
+          setBox((p) => (sameBox(p, b) ? p : b));
+        } else if (!strong) return live.current.go(index + 1);
+        else if (Date.now() - (lost ??= Date.now()) > WAIT_MS) return live.current.end('missing');
       }
       setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
       frame = requestAnimationFrame(measure);
@@ -103,7 +115,7 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
   // The card shows once its target's box is known: focus goes to it then.
   const shown = step != null && (step.target == null || box != null);
   useEffect(() => {
-    if (shown) (strong ? cardRef.current : nextRef.current)?.focus();
+    if (shown) (strong && !step?.next ? cardRef.current : nextRef.current)?.focus();
   }, [index, shown]);
 
   useEffect(() => {
@@ -143,7 +155,8 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
   const who = isHer && her.name ? her.name : null;
   const tip = !isHer && frame ? placeTip(frame, card, view) : null;
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
-  const last = nextStep(tour, index + 1) < 0;
+  const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
+  const button = !strong || step.next === true;
   const text = fillKeys(step.text, saved);
   // A strong step without a target goes on with a click anywhere once armed.
   const anywhere = strong && !aimed ? () => armed && live.current.go(index + 1) : undefined;
@@ -190,11 +203,11 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
             {text}
           </p>
           <div className={styles.foot}>
-            {strong && <span className={styles.hint}>{aimed ? t('run.aimed') : armed ? t('run.armed') : ''}</span>}
+            {strong && <span className={styles.hint}>{button ? '' : aimed ? t('run.aimed') : armed ? t('run.armed') : ''}</span>}
             <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end('skip')}>
               {t('common:actions.skip')}
             </Btn>
-            {!strong && (
+            {button && (
               <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
                 {last ? t('common:actions.finish') : t('common:actions.next')}
               </Btn>

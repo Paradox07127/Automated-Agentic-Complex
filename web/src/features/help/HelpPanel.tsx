@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { fillKeys, stepShown } from '../../guide/engine';
-import { REPLAY_GUIDE } from '../../guide/GuideLayer';
+import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -83,7 +83,7 @@ function PageTab({ page, open, replay, browse }: { page: string | undefined; ope
   );
 }
 
-function EntryView({ entry, open, back, go }: { entry: ManualEntry; open: (id: string) => void; back: () => void; go: (e: ManualEntry) => void }) {
+function EntryView({ entry, open, back, go, teach }: { entry: ManualEntry; open: (id: string) => void; back: () => void; go: (e: ManualEntry) => void; teach: (tour: string) => void }) {
   const { t } = useTranslation('features');
   const plugins = usePlugins();
   const saved = useQuery({ queryKey: ['help', 'saved'], queryFn: async () => (await getBridge().settings.read()).saved });
@@ -101,11 +101,18 @@ function EntryView({ entry, open, back, go }: { entry: ManualEntry; open: (id: s
         {on != null && <StatusTag state={on ? 'ok' : 'idle'} label={t(on ? 'help.on' : 'help.off')} />}
       </header>
       <ManualBody text={fillKeys(entry.body, saved.data ?? {})} open={open} />
-      {entry.target && (
+      {(entry.target || entry.tour) && (
         <div className={styles.acts}>
-          <Btn variant="secondary" onClick={() => go(entry)}>
-            {t('help.go')}
-          </Btn>
+          {entry.tour && (
+            <Btn variant="primary" icon="play" onClick={() => teach(entry.tour!)}>
+              {t('help.teach')}
+            </Btn>
+          )}
+          {entry.target && (
+            <Btn variant="secondary" onClick={() => go(entry)}>
+              {t('help.go')}
+            </Btn>
+          )}
         </div>
       )}
       {related.length > 0 && (
@@ -192,6 +199,10 @@ export function HelpPanel({ page }: { page: string | undefined }) {
     setOpen(false);
     if (e.target) navigate(e.target);
   };
+  const teach = (tour: string) => {
+    setOpen(false);
+    startTour(tour);
+  };
   const entry = entryId ? manualEntry(entryId) : undefined;
   const tabs: Array<{ id: HelpTab; label: string }> = [
     { id: 'page', label: t('help.tabs.page') },
@@ -205,7 +216,7 @@ export function HelpPanel({ page }: { page: string | undefined }) {
           <Tabs label={t('help.tabsLabel')} keys={false} value={tab} tabs={tabs} onChange={(id) => setTab(id as HelpTab)} />
         </div>
         {tab === 'page' && <PageTab page={page} open={show} replay={replay} browse={() => setTab('manual')} />}
-        {tab === 'manual' && (entry ? <EntryView key={entry.id} entry={entry} open={show} back={() => setEntryId(null)} go={go} /> : <ManualTab open={show} />)}
+        {tab === 'manual' && (entry ? <EntryView key={entry.id} entry={entry} open={show} back={() => setEntryId(null)} go={go} teach={teach} /> : <ManualTab open={show} />)}
         {tab === 'trouble' && <TroubleTab open={show} />}
       </div>
     </Sheet>

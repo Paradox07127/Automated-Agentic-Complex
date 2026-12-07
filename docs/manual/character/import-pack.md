@@ -4,6 +4,7 @@ group: character
 title: 导入角色包
 order: 2
 target: {"page":"character","pane":"manage"}
+tour: teach-import
 related: switch-character, avatar-missing
 ---
 

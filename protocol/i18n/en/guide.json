@@ -23,6 +23,29 @@
     "memory": {
       "1": "These are the things I remember about you. If one is wrong, open it to edit it, or delete it.",
       "2": "「Recap」 sorts what you did on your computer by time. It records only while Screen Awareness is on."
+    },
+    "teach-voice": {
+      "title": "Voice",
+      "1": "This is the Voice switch. While it is on, I read my answers aloud and can hear you.",
+      "2": "Pick the voice service here. It decides what voice I speak in.",
+      "3": "All set. Hold {key:hk_ptt} and talk to me; let go and I'll have heard you."
+    },
+    "teach-reading": {
+      "title": "Read My Screen",
+      "1": "This is the Read My Screen switch. With it on I can look at your screen; the first time, your system may ask you to allow it.",
+      "2": "From now on, press {key:hk_look} and I'll take a look at your screen, then answer you."
+    },
+    "teach-import": {
+      "title": "Import Operator Pack",
+      "1": "Click here to open 「Manage Operators」.",
+      "2": "Click 「Import Operator Pack…」 and choose the pack file you got. You can pick several at once.",
+      "3": "Installed Operators are listed here. To change who keeps you company, just click one."
+    },
+    "teach-model": {
+      "title": "Connect a Model",
+      "1": "This is the AI Chat switch. Only while it is on can I chat with you and remember what you said. If it is off, turn it on first.",
+      "2": "This is the AI Engine I use now. If it is not ready, this says what is missing; follow the link beside it to sign in or pick an account.",
+      "3": "Once a model is connected, go to the 「Chat」 page and say something to me."
     }
   },
   "run": {

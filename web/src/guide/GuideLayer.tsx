@@ -5,10 +5,17 @@ import { GUIDE_DEMO } from '../shell/demo';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
 import { GuideRun, type GuideEnd } from './GuideRun';
-import { pageTour, type GuideTour } from './tours';
+import { navigate } from '../shell/nav';
+import { pageTour, TOURS, type GuideTour } from './tours';
 
 /** Window event the top bar's 「?」 sends: the open page's tour again. */
 export const REPLAY_GUIDE = 'endfield:guide-replay';
+
+/** Window event a manual entry's 教我用 sends; its detail is a strong tour's id. */
+export const START_GUIDE = 'endfield:guide-start';
+
+/** Goes to the strong tour's `start` and runs it there once its first target is on screen. */
+export const startTour = (id: string): void => void window.dispatchEvent(new CustomEvent(START_GUIDE, { detail: id }));
 
 /** A page's tour waits this long after the page opens, so the page's entrance has played. */
 const SETTLE_MS = 600;
@@ -23,13 +30,18 @@ export interface GuideLayerProps {
   demo: string | null;
 }
 
-/** The main window's page tours: each opens by itself on its page's first visit after first-run setup, not over a dialog or drawer. */
+/**
+ * The main window's page tours: each opens by itself on its page's first visit after first-run setup, not over a dialog or drawer.
+ * A strong tour opens only on START_GUIDE.
+ */
 export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const tour = pageTour(page);
   const [seen, setSeen] = useState<readonly string[] | null>(null);
   const [run, setRun] = useState<{ tour: GuideTour; saved: Readonly<Record<string, unknown>> } | null>(null);
   // The tour that ended on this visit of the page: a `demo=guide` still opens it once.
   const [endedHere, setEndedHere] = useState<string | null>(null);
+  // The strong tour 教我用 asked for, until it opens or the user goes to another page.
+  const [asked, setAsked] = useState<GuideTour | null>(null);
   const current = useRef(page);
   current.current = page;
   const starting = useRef(false);
@@ -55,7 +67,9 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     starting.current = true;
     const open = (saved: Readonly<Record<string, unknown>>) => {
       starting.current = false;
-      if (current.current === t.page && canOpen(t)) setRun({ tour: t, saved });
+      if (current.current !== t.page || !canOpen(t)) return;
+      setRun({ tour: t, saved });
+      setAsked((a) => (a === t ? null : a));
     };
     void getBridge().settings.read().then(
       (r) => open(r.saved),
@@ -67,18 +81,49 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     if (!run) return;
     const id = run.tour.id;
     setRun(null);
+    // A strong tour is never marked seen, and the page's own tour does not open right after it.
+    if (run.tour.kind === 'strong') return setEndedHere(tour?.id ?? id);
     setEndedHere(id);
     if (how === 'missing') return;
     setSeen((s) => [...(s ?? []), id]);
     void getBridge().guide.mark(id).catch(() => {});
   };
 
-  // Leaving the page ends its tour as a skip.
+  // Leaving the page ends its tour as a skip, and drops a strong tour that has not opened yet.
   useEffect(() => {
     if (run && run.tour.page !== page) end('skip');
+    if (asked && asked.page !== page) setAsked(null);
   }, [page]);
 
-  const wanted = tour != null && run == null && endedHere !== tour.id && (still ? demo === GUIDE_DEMO : seen != null && !seen.includes(tour.id));
+  useEffect(() => {
+    const onStart = (e: Event) => {
+      const t = TOURS.find((x) => x.kind === 'strong' && x.id === (e as CustomEvent<unknown>).detail);
+      if (!t) return;
+      if (run) end('skip');
+      setAsked(t);
+      if (t.start) navigate(t.start);
+    };
+    window.addEventListener(START_GUIDE, onStart);
+    return () => window.removeEventListener(START_GUIDE, onStart);
+  }, [run]);
+
+  useEffect(() => {
+    if (!asked || run) return;
+    const check = () => {
+      if (current.current === asked.page && !overlayOpen() && canOpen(asked)) start(asked);
+    };
+    let poll = 0;
+    const first = window.setTimeout(() => {
+      check();
+      poll = window.setInterval(check, RETRY_MS);
+    }, SETTLE_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(poll);
+    };
+  }, [asked, run, start]);
+
+  const wanted = tour != null && run == null && asked == null && endedHere !== tour.id && (still ? demo === GUIDE_DEMO : seen != null && !seen.includes(tour.id));
   useEffect(() => {
     if (!wanted || !tour) return;
     const check = () => {

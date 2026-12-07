@@ -5,6 +5,7 @@ title: 语音：听她说、对她说
 order: 2
 plugin: voice
 target: {"page":"settings","group":"speak","item":"plugins.voice"}
+tour: teach-voice
 related: ai-chat, reply-language, no-voice
 ---
 

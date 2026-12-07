@@ -5,6 +5,7 @@ title: AI 对话
 order: 1
 plugin: light_ai
 target: {"page":"settings","group":"kernel","item":"plugins.light_ai"}
+tour: teach-model
 related: voice, reply-language, other-kernels, model-offline
 ---
 

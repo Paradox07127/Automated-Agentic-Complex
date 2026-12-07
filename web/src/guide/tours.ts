@@ -1,7 +1,7 @@
-// The page tours. A step points at the element carrying `data-guide="<target>"`; `{key:<setting id>}` in its text shows the
+// The page tours. A step points at the element carrying `data-guide="<target>"`, or `set-<row id>` at a settings row; `{key:<setting id>}` in its text shows the
 // user's current key for that setting. tests/e2e/guide.spec.ts opens every step of every tour, so a renamed or removed anchor fails it.
 import i18next from 'i18next';
-import type { PageId } from '../shell/nav';
+import type { NavTarget, PageId } from '../shell/nav';
 
 /** `tip`: a card beside the target, its arrow toward it; `her`: the character's own box at the window's lower left. */
 export type GuideSpeaker = 'tip' | 'her';
@@ -15,24 +15,30 @@ export interface GuideStep {
   shape?: 'square' | 'circle';
   /** A hand over the target that shows how to use it. */
   gesture?: 'click' | 'drag';
+  /** A strong step that also moves on with 下一步: its target is a switch the user may already have on. */
+  next?: boolean;
 }
 
 /**
  * `weak`: opens by itself on the page's first visit, dims without taking clicks, at most 3 steps; a step whose target is not on
- * screen is passed over. `strong`: lets only the framed target take clicks, at most 4 steps, `title` names the feature at its start.
+ * screen is passed over. `strong`: lets only the framed target take clicks, at most 4 steps, `title` names the feature at its start;
+ * it opens only from a manual entry's 教我用 and is never marked seen.
  */
 export interface GuideTour {
   id: string;
   page: PageId;
   kind: 'weak' | 'strong';
   title?: string;
+  /** Where a strong tour opens. */
+  start?: NavTarget;
   steps: readonly GuideStep[];
 }
 
-/** A tour whose step `n` (from 1) reads `guide:tours.<id>.<n>` in the current language. */
-function tour(t: Omit<GuideTour, 'steps'> & { steps: ReadonlyArray<Omit<GuideStep, 'text'>> }): GuideTour {
+/** A tour whose step `n` (from 1) reads `guide:tours.<id>.<n>` in the current language, a strong one's title `guide:tours.<id>.title`. */
+function tour(t: Omit<GuideTour, 'steps' | 'title'> & { steps: ReadonlyArray<Omit<GuideStep, 'text'>> }): GuideTour {
   const say = i18next.t as unknown as (key: string) => string;
-  return { ...t, steps: t.steps.map((s, i) => ({ ...s, get text() { return say(`guide:tours.${t.id}.${i + 1}`); } })) };
+  const out: GuideTour = { ...t, steps: t.steps.map((s, i) => ({ ...s, get text() { return say(`guide:tours.${t.id}.${i + 1}`); } })) };
+  return t.kind === 'strong' ? { ...out, get title() { return say(`guide:tours.${t.id}.title`); } } : out;
 }
 
 export const TOURS: readonly GuideTour[] = [
@@ -83,6 +89,50 @@ export const TOURS: readonly GuideTour[] = [
     steps: [
       { target: 'memory-facts', speaker: 'her' },
       { target: 'memory-review', speaker: 'tip' },
+    ],
+  }),
+  tour({
+    id: 'teach-voice',
+    page: 'settings',
+    kind: 'strong',
+    start: { page: 'settings', group: 'speak' },
+    steps: [
+      { target: 'set-plugins.voice', speaker: 'tip', next: true },
+      { target: 'set-tts', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-reading',
+    page: 'settings',
+    kind: 'strong',
+    start: { page: 'settings', group: 'privacy' },
+    steps: [
+      { target: 'set-plugins.screen_reading', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-import',
+    page: 'character',
+    kind: 'strong',
+    start: { page: 'character' },
+    steps: [
+      { target: 'char-manage', speaker: 'tip', shape: 'circle', gesture: 'click' },
+      { target: 'char-import', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-model',
+    page: 'settings',
+    kind: 'strong',
+    start: { page: 'settings', group: 'kernel' },
+    // 当前执行内核 shows only while AI 对话 is on.
+    steps: [
+      { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
+      { target: 'set-kcur', speaker: 'tip', next: true },
+      { speaker: 'her' },
     ],
   }),
 ];

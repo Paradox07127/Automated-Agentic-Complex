@@ -5,6 +5,7 @@ title: 屏幕识读
 order: 2
 plugin: screen_reading
 target: {"page":"settings","group":"privacy","item":"plugins.screen_reading"}
+tour: teach-reading
 related: quick-input, screen-awareness
 ---
 

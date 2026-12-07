@@ -120,7 +120,7 @@ export function Manage(p: ManageProps) {
         <div className={styles.tools}>
           {p.onImport && (
             <>
-              <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+              <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
                 {t('manage.import')}
               </Btn>
               {!getBridge().capabilities.filesOrFolderPicker && (

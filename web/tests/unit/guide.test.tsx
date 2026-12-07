@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
-import { canOpen, fillKeys } from '../../src/guide/engine';
-import { GuideLayer, REPLAY_GUIDE } from '../../src/guide/GuideLayer';
-import { ARM_MS, GuideRun } from '../../src/guide/GuideRun';
+import { anchorOf, canOpen, fillKeys } from '../../src/guide/engine';
+import { GuideLayer, REPLAY_GUIDE, startTour } from '../../src/guide/GuideLayer';
+import { ARM_MS, GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
 import type { GuideTour } from '../../src/guide/tours';
 
 /** A `[data-guide]` element the page laid out at a box on screen. */
@@ -111,15 +111,102 @@ describe('strong tour', () => {
     expect(onEnd).toHaveBeenCalledWith('done');
   });
 
-  it('ends at a step whose target is missing instead of passing over it', () => {
+  it('ends at a step whose target is missing instead of passing over it', async () => {
     const onEnd = vi.fn();
     render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
     expect(card()).toBeNull();
     anchor('here');
     cleanup();
-    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'gone', speaker: 'tip', text: '二' }, { speaker: 'her', text: '三' }] }} saved={{}} her={her} onEnd={onEnd} />);
     fireEvent.click(document.querySelector('[data-guide="here"]')!);
-    expect(onEnd).toHaveBeenCalledWith('missing');
+    await waitFor(() => expect(onEnd).toHaveBeenCalledWith('missing'), { timeout: WAIT_MS + 1500 });
+    expect(screen.queryByText('三')).toBeNull();
+  });
+
+  it('waits for a target that shows only after the click that moved on', async () => {
+    const onEnd = vi.fn();
+    const here = anchor('here');
+    here.addEventListener('click', () => void anchor('later', { left: 400, top: 300, width: 120, height: 32 }));
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'later', speaker: 'tip', text: '二' }] }} saved={{}} her={her} onEnd={onEnd} />);
+    fireEvent.click(here);
+    await waitFor(() => expect(card()?.textContent).toContain('二'));
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('a step with `next` shows 下一步, which moves on, and its target still moves on when clicked', () => {
+    const onEnd = vi.fn();
+    const row = anchor('switch');
+    const own = vi.fn();
+    row.addEventListener('click', own);
+    render(
+      <GuideRun
+        tour={{ ...tour, steps: [{ target: 'switch', speaker: 'tip', text: '一', next: true }, { target: 'switch', speaker: 'tip', text: '二', next: true }, { speaker: 'her', text: '三' }] }}
+        saved={{}}
+        her={her}
+        onEnd={onEnd}
+      />,
+    );
+    expect(card()?.textContent).toContain('一');
+    expect(card()?.textContent).not.toContain('点亮起的位置继续');
+    expect(document.activeElement?.textContent).toContain('下一步');
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(card()?.textContent).toContain('二');
+    fireEvent.click(row);
+    expect(own).toHaveBeenCalledOnce();
+    expect(card()?.textContent).toContain('三');
+    // The last step has no target and no `next`: no button, a click anywhere once armed.
+    expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('a step without `next` shows no 下一步', () => {
+    anchor('here');
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }] }} saved={{}} her={her} onEnd={() => {}} />);
+    expect(card()?.textContent).toContain('点亮起的位置继续');
+    expect(screen.queryByRole('button', { name: '下一步' })).toBeNull();
+  });
+});
+
+describe('anchorOf', () => {
+  it('finds a settings row by `set-<row id>` through its data-nav-target', () => {
+    const row = anchor('unused');
+    delete row.dataset.guide;
+    row.dataset.navTarget = 'set-plugins.voice';
+    expect(anchorOf('set-plugins.voice')).toBe(row);
+    expect(anchorOf('plugins.voice')).toBeNull();
+  });
+
+  it('prefers a `data-guide` of the same name', () => {
+    const row = anchor('x');
+    row.dataset.navTarget = 'set-perm';
+    const tab = anchor('set-perm');
+    expect(anchorOf('set-perm')).toBe(tab);
+  });
+});
+
+describe('startTour', () => {
+  it('goes to the tour’s start, runs it there and does not mark it seen', async () => {
+    window.location.hash = '#/chat';
+    const mark = vi.spyOn(getBridge().guide, 'mark');
+    vi.spyOn(getBridge().guide, 'state').mockResolvedValue({ seen: ['home', 'chat', 'settings'] });
+    const view = (page: string) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <GuideLayer page={page} still={false} demo={null} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view('chat'));
+    act(() => startTour('teach-model'));
+    expect(window.location.hash).toContain('#/settings?group=kernel');
+    rerender(view('settings'));
+    const row = anchor('unused', { left: 200, top: 200, width: 600, height: 48 });
+    delete row.dataset.guide;
+    row.dataset.navTarget = 'set-plugins.light_ai';
+    await waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
+    expect(card()?.getAttribute('data-guide-card')).toBe('teach-model');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(card()).toBeNull();
+    expect(mark).not.toHaveBeenCalled();
+    window.location.hash = '';
   });
 });
 
