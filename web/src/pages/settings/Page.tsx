@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
+import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
@@ -57,12 +59,18 @@ const GROUPS: Record<GroupId, ComponentType> = {
 const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: ['settings', 'scopes'] };
 
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
-const NATIVE_RO = '读取设置失败，这一组暂不能修改';
+const nativeRoText = () => i18next.t('settings:page.nativeRo');
 
 /** `?state=loading` / `?state=error` stand in for the config.json read; the agentd reads stay real. */
 const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
   loading: { status: 'pending', data: undefined },
-  error: { status: 'error', data: undefined, error: new Error('config.json 读不到') },
+  error: {
+    status: 'error',
+    data: undefined,
+    get error() {
+      return new Error(i18next.t('settings:page.configUnreadable'));
+    },
+  },
 };
 
 function useSearchParams() {
@@ -91,6 +99,7 @@ export function SettingsPage() {
 }
 
 function SettingsBody() {
+  const { t } = useTranslation(['settings', 'common']);
   const { state, demo, still } = useDemo();
   const { group, item, q: urlQ } = useSearchParams();
   const navigate = useNavigate();
@@ -187,21 +196,21 @@ function SettingsBody() {
   };
 
   const attention: Record<string, string> = {};
-  if (data.view.voice?.state === 'unreachable') attention.tts = '语音合成未连接';
-  for (const p of perms) if (p.state === 'denied' || p.state === 'notDetermined') attention[p.kind] = `${p.label}未授予`;
-  if (runtime && !runtime.ready) attention.kcur = '执行内核未就绪';
+  if (data.view.voice?.state === 'unreachable') attention.tts = t('page.attention.voice');
+  for (const p of perms) if (p.state === 'denied' || p.state === 'notDetermined') attention[p.kind] = t('page.attention.perm', { perm: p.label });
+  if (runtime && !runtime.ready) attention.kcur = t('page.attention.engine');
   const reasons: Partial<Record<GroupId, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);
     if (g) (reasons[g] ??= []).push(why);
   }
-  const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, `有需要注意的设置（${list.join('、')}）`])) as Partial<Record<GroupId, string>>;
+  const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, t('page.attention.group', { list: list.join(t('listSep')) })])) as Partial<Record<GroupId, string>>;
   const drafts = [...new Set(Object.keys(model.draft).map((k) => SECTION_GROUP[DRAFT_SECTION[k] ?? ''] ?? null))].filter((g): g is GroupId => g != null);
 
   const ctx: SettingsCtxValue = {
     model,
     ro,
-    roReason: nativeRo ? NATIVE_RO : '后台服务未连接，该分组暂为只读',
+    roReason: nativeRo ? nativeRoText() : t('page.agentdRo'),
     agentdOff,
     hl,
     demo,
@@ -226,7 +235,7 @@ function SettingsBody() {
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()
     ? searchSettings(q).filter((r) => !((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
-      && (r.section !== '系统权限' || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
+      && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
     : null;
   const view = results ? 'search' : group;
 
@@ -241,8 +250,8 @@ function SettingsBody() {
   const Group = GROUPS[group];
   const openConfig = () =>
     void bridge.app.action('open_config').then(
-      () => model.notify({ message: '已打开配置文件' }),
-      () => model.notify({ message: '当前客户端环境暂不支持直接打开配置文件', severity: 'warning' }),
+      () => model.notify({ message: t('page.configOpened') }),
+      () => model.notify({ message: t('page.configCannotOpen'), severity: 'warning' }),
     );
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
@@ -250,7 +259,7 @@ function SettingsBody() {
   if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
   else if (NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending')
     body = (
-      <Region q={nativeQ} what="设置" reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
+      <Region q={nativeQ} what={t('common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
         {() => null}
       </Region>
     );
@@ -259,9 +268,9 @@ function SettingsBody() {
       <PowerState
         state="unlinked"
         mode="block"
-        title="后台服务"
-        reason="后台服务已断开，执行内核相关配置暂为只读"
-        action={{ label: '重启后台服务', onClick: () => void model.restartBackend() }}
+        title={t('page.agentdTitle')}
+        reason={t('page.agentdOff')}
+        action={{ label: t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }}
       >
         <Group />
       </PowerState>
@@ -273,7 +282,7 @@ function SettingsBody() {
       <div ref={page} className={styles.page} data-group={group} data-demo={demo ?? undefined}>
         <div className={styles.wall} data-theme="dark" aria-hidden="true" />
         <PageHeaderSlot
-          sub={results ? '搜索' : undefined}
+          sub={results ? t('common:actions.search') : undefined}
           tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
           right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
         />
@@ -281,10 +290,10 @@ function SettingsBody() {
           <div className={styles.inner} data-g="content">
             {nativeRo && (
               <ErrBar
-                message={NATIVE_RO}
+                message={nativeRoText()}
                 extra={
                   <Btn go onClick={openConfig}>
-                    打开配置文件
+                    {t('page.openConfig')}
                   </Btn>
                 }
               />

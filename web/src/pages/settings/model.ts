@@ -3,12 +3,13 @@ import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
+import i18next from '../../i18n';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
 import { loadPendingRestart, type Pending, savePendingRestart } from './pendingRestart';
 import { DELETE_WHAT, DRAFT_SECTION, labelOf } from './registry';
-import { applyService, serviceOf, TOKEN_CLEARED, type ServiceDraft, type ServiceRejected } from './servicesDraft';
+import { applyService, serviceOf, tokenCleared, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
 
 export type { Vals };
@@ -54,21 +55,29 @@ export interface Sources {
 
 /** The one danger-confirm wording for switching off a schema row marked destructive; `count` is undefined while counting, null when unknown. */
 export function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: number | null): ConfirmSpec {
-  const what = DELETE_WHAT[id] ?? '内容';
-  const gone = count === undefined ? `正在统计将删除的${what}…` : count === null ? `将删除已收集的${what}，条数未知。` : `将删除 ${count} 条已收集的${what}。`;
+  const what = DELETE_WHAT[id] ?? i18next.t('settings:deleteWhat.default');
+  const note = count === undefined ? i18next.t('settings:deleteConfirm.counting', { what }) : count === null ? i18next.t('settings:deleteConfirm.unknown', { what })
+    : i18next.t('settings:deleteConfirm.counted', { what, count });
   return {
-    title: `关闭「${labelOf(id)}」并删除已收集的内容？`,
+    title: i18next.t('settings:deleteConfirm.title', { label: labelOf(id) }),
     danger: true,
-    warning: '删除后不能恢复',
-    note: `${gone}采集立即停止。`,
-    confirmLabel: '关闭并删除',
+    warning: i18next.t('settings:deleteConfirm.warning'),
+    note,
+    confirmLabel: i18next.t('settings:deleteConfirm.confirm'),
     onConfirm,
   };
 }
 
 const VOICE_PROVIDER = 'voiceProvider';
 
-const NO_READ: Record<Target, string> = { runtime: '还没读到角色内核设置', models: '还没读到模型设置' };
+const NO_READ: Record<Target, string> = {
+  get runtime() {
+    return i18next.t('settings:model.noRuntime');
+  },
+  get models() {
+    return i18next.t('settings:model.noModels');
+  },
+};
 
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const bridge = getBridge();
@@ -127,11 +136,11 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       try {
         res = await bridge.settings.save(changes);
       } catch {
-        setToast({ message: `没有保存「${what}」：原生设置服务没有响应`, severity: 'danger', persistent: true });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger', persistent: true });
         return failed;
       }
       if (res.error) {
-        setToast({ message: `没有保存「${what}」：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));
@@ -146,7 +155,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
           }
           return next;
         });
-      if (res.notApplied.length) setToast({ message: `已保存，${res.notApplied.map(labelOf).join('、')}要重启 Agentic Complex 后生效`, severity: 'warning', persistent: true });
+      if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning', persistent: true });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
     [bridge],
@@ -189,7 +198,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     } catch (e) {
       const f = e instanceof Error && Object.values(NO_READ).includes(e.message) ? { text: e.message, conflict: false } : failure(e);
       if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => cur.reload?.(t));
-      setToast({ message: `没有保存「${what}」：${f.text}`, severity: 'danger', persistent: true });
+      setToast({ message: i18next.t('settings:model.notSaved', { what, reason: f.text }), severity: 'danger', persistent: true });
       return false;
     }
     return true;
@@ -213,9 +222,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       if (r.notApplied) return;
       const undo = () => {
         if (now.current[id] === v) setLatest.current(id, old ?? null);
-        else setToast({ message: `「${labelOf(id)}」已经又改过，没有撤销` });
+        else setToast({ message: i18next.t('settings:model.undoStale', { label: labelOf(id) }) });
       };
-      setToast({ message: `已更改「${labelOf(id)}」`, action: { label: '撤销', onClick: undo } });
+      setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
     },
     [commit, flash],
   );
@@ -274,12 +283,12 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     setApplying(true);
     try {
       const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
-      if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
+      if (Object.keys(agentd).length && !(await saveAgentd(agentd, i18next.t('settings:model.nChanges', { count: n })))) return false;
       // A config.json row drafted with them (e.g. plugins.harness_bridge) is saved only once agentd took the kernel it serves.
       const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id) && id !== VOICE_PROVIDER));
       let nativeNotApplied = false;
       if (Object.keys(native).length) {
-        const res = await saveNative(native, `${n} 项改动`);
+        const res = await saveNative(native, i18next.t('settings:model.nChanges', { count: n }));
         if (!res.saved) return false;
         nativeNotApplied = res.notApplied;
         settle(native, {});
@@ -298,7 +307,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
             const { [row]: _sent, ...rest } = d;
             return rest;
           });
-          if (r.tokenCleared) note = { message: TOKEN_CLEARED, severity: 'warning', persistent: true };
+          if (r.tokenCleared) note = { message: tokenCleared(), severity: 'warning', persistent: true };
           continue;
         }
         left += 1;
@@ -315,7 +324,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       setRejected(refused);
       const done = n - left;
-      if (note || !nativeNotApplied) setToast(note ?? (done ? { message: `已应用 ${done} 项`, severity: 'success' } : null));
+      if (note || !nativeNotApplied) setToast(note ?? (done ? { message: i18next.t('settings:model.applied', { count: done }), severity: 'success' } : null));
       return left === 0;
     } finally {
       applyingNow.current = false;
@@ -335,12 +344,12 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     try {
       await bridge.supervisor.restart('agentd');
     } catch {
-      setToast({ message: '没能重启后台服务：桌面端没有响应', severity: 'danger', persistent: true });
+      setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger', persistent: true });
       return false;
     } finally {
       setRestarting(false);
     }
-    setToast({ message: '后台服务正在重启，完成后改动生效', severity: 'success' });
+    setToast({ message: i18next.t('settings:model.restarting'), severity: 'success' });
     return true;
   }, [bridge]);
 
@@ -350,7 +359,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     if (Object.keys(back).length === 0) return true;
     const res = await bridge.settings.save(back).catch(() => ({ error: 'no reply' }));
     if (res.error) {
-      setToast({ message: `没能撤销等重启的改动：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
+      setToast({ message: i18next.t('settings:model.discardFailed', { reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
       return false;
     }
     setVals((v) => ({ ...v, ...back }));
@@ -365,7 +374,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       for (const id of Object.keys(changes)) {
         if (s.current.native?.rows[id]?.destructive && vals[id] === true && !(await bridge.settings.confirmDestructive(id))) return false;
       }
-      return Object.keys(changes).length === 0 || (await saveNative(changes, '默认设置')).saved;
+      return Object.keys(changes).length === 0 || (await saveNative(changes, i18next.t('settings:model.defaults'))).saved;
     },
     [bridge, vals, saveNative],
   );

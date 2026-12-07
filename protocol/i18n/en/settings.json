@@ -4,5 +4,891 @@
       "desc": "The language of the main window, desktop bubbles and menus",
       "info": "Match System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat, replies also start in this language."
     }
+  },
+  "listSep": ", ",
+  "groups": {
+    "general": {
+      "label": "General",
+      "desc": "Theme, reply language, desktop display, startup and notifications"
+    },
+    "behavior": {
+      "label": "Behavior",
+      "desc": "How the desktop Operator moves, plays with windows, reacts to touch and shows overlays (shared by all Operators)"
+    },
+    "render": {
+      "label": "Graphics",
+      "desc": "The desktop Operator’s graphics, frame rate, lighting, shadows, camera and weather (shared by all Operators)"
+    },
+    "speak": {
+      "label": "Communication",
+      "desc": "Voice and proactive interaction"
+    },
+    "perm": {
+      "label": "Abilities",
+      "desc": "What the Operator can do on your computer and the system permissions it needs"
+    },
+    "privacy": {
+      "label": "Awareness",
+      "desc": "What screen reading covers and what data leaves this computer"
+    },
+    "kernel": {
+      "label": "AI Engine",
+      "desc": "The AI Engine, account and model for chat and tasks (shared by all Operators)"
+    },
+    "services": {
+      "label": "Services",
+      "desc": "Connections and status of voice synthesis, motion and model APIs"
+    },
+    "keys": {
+      "label": "Shortcuts",
+      "desc": "System-wide shortcuts"
+    },
+    "data": {
+      "label": "Data",
+      "desc": "Data retention, storage location and clearing local data"
+    },
+    "about": {
+      "label": "About",
+      "desc": "Version info and troubleshooting tools"
+    }
+  },
+  "path": {
+    "group": "Settings › {{group}}"
+  },
+  "deleteWhat": {
+    "wintext": "window text",
+    "web": "web page summaries and the memories drawn from them",
+    "typing": "typing records",
+    "agent_sessions": "agent session content",
+    "default": "content"
+  },
+  "draftLabel": {
+    "acpLauncher": "ACP Launch Method",
+    "piProvider": "Pi Catalog Provider"
+  },
+  "keywordsWindows": {
+    "ver": "dev build release system Windows copy version info"
+  },
+  "fields": {
+    "runsrc": {
+      "bundled": "Bundled with the App",
+      "local": "Installed on This Computer"
+    },
+    "acct": {
+      "deepseekLogin": "DeepSeek Account",
+      "apiKey": "Use API Credentials",
+      "modelAccount": "Model Service Account",
+      "localNoAuth": "Local, No Key Needed",
+      "cliLogin": "Reuse Local CLI Sign-In",
+      "productLogin": "Sign In Within the App"
+    },
+    "defaultAccount": "Default Account",
+    "inherit": "Use AI Engine’s Settings",
+    "archive": {
+      "7d": "7 days",
+      "30d": "30 days",
+      "keep": "Keep"
+    },
+    "replyLanguage": {
+      "auto": "Follow the Chat",
+      "harness": "Per AI Engine Settings"
+    },
+    "appDefault": "App Default",
+    "level": {
+      "off": "Off",
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Very High",
+      "max": "Max"
+    },
+    "kernelDefault": "Engine Default",
+    "kernelDefaultNamed": "Engine Default ({{name}})",
+    "svc": {
+      "compatible": "Compatible API",
+      "piCatalog": "Other (Pi Catalog)",
+      "chatgpt": "ChatGPT Subscription"
+    },
+    "noKey": "No Key Needed",
+    "caps": {
+      "context": "Context {{n}}",
+      "maxOut": "Max output {{n}}",
+      "images": "Image input",
+      "thinking": "Thinking",
+      "priced": "Catalog price",
+      "unpriced": "Not priced"
+    },
+    "modelDefault": "Model Default"
+  },
+  "api": {
+    "reason": {
+      "invalid_runtime_settings": "The settings are not valid",
+      "provider_not_supported_by_harness": "This AI Engine doesn’t support that provider",
+      "handle_required": "Pick the executable again with “Choose…”",
+      "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
+      "invalid_output_budget": "Reply length must be between 128 and 32768",
+      "invalid_pattern": "The title rule isn’t a valid regular expression",
+      "invalid_payload": "The content is not valid",
+      "credentials_rejected": "Credentials rejected",
+      "model_access_denied": "No access to this model",
+      "usage_limit": "Usage limit reached",
+      "provider_unreachable": "Can’t reach the model service",
+      "provider_request_failed": "The model service returned an error",
+      "sign_in_pending": "A sign-in is already in progress",
+      "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet",
+      "hook_settings_unreadable_or_changed": "Another program is changing the config",
+      "invalid_scope": "The folder isn’t available",
+      "scope_expired": "This access has expired",
+      "no_attention": "The background observation module isn’t running",
+      "acp_install_unsupported": "This agent has no package to install",
+      "acp_installer_missing": "npm or uv isn’t installed on this computer",
+      "runtime_unavailable": "The AI Engine is unavailable",
+      "auth_required": "The AI Engine isn’t signed in",
+      "models_unavailable": "The AI Engine didn’t provide a model list"
+    },
+    "noNative": "The settings service isn’t responding",
+    "offline": "Background service disconnected",
+    "refused": "The background service didn’t accept this change"
+  },
+  "perms": {
+    "screenRecording": {
+      "label": "Screen Recording",
+      "purpose": "For Read My Screen, Screen Awareness and Computer Control",
+      "tip": "Lets the app capture the screen. Read My Screen, attached screenshots, Screen Awareness and Computer Control all need it; without it they can’t capture what’s on screen."
+    },
+    "accessibility": {
+      "label": "Accessibility",
+      "purpose": "For reading window text and Computer Control",
+      "tip": "Lets the app read the text in window controls and click and type in windows you authorize; without it, window text can’t be read and Computer Control can’t act."
+    },
+    "microphone": {
+      "label": "Microphone & Speech Recognition",
+      "purpose": "For Hold to Talk",
+      "tip": "Records audio while you hold to talk and turns it into text; without it, only keyboard input works."
+    },
+    "inputMonitoring": {
+      "label": "Input Monitoring",
+      "purpose": "For the Hold to Talk shortcut",
+      "tip": "When Hold to Talk is set to the right Option key, this permission lets the app catch the key system-wide in the background; a regular key combination doesn’t need it."
+    },
+    "automation": {
+      "label": "Automation (Terminal)",
+      "purpose": "For controlling Terminal to jump to agent sessions",
+      "feature": "Jump to Terminal",
+      "tip": "macOS grants Automation separately for each target app. This only checks whether Agentic Complex may control Terminal (checkable only while Terminal is running). Permissions for other apps in System Settings are separate."
+    },
+    "browserAutomation": {
+      "label": "Automation (Browser)",
+      "purpose": "For reading the current tab’s URL in Safari and Chrome",
+      "feature": "Reading browser URLs",
+      "tip": "Lets the app read the URL of the front tab in Safari and Chrome and whether it’s a private window; page content is never read. With Screen Awareness on, it asks each running browser once; a browser that isn’t running asks the first time it comes to the front. Checkable only while the browser is running."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "purpose": "For sending system notifications",
+      "feature": "System notifications",
+      "tip": "Lets the app send system notifications. When system notifications are on in Settings › Communication and the Operator is hidden or an app is full screen, reminders arrive through the system’s Notification Center."
+    }
+  },
+  "diag": {
+    "redaction": {
+      "key": "Keys",
+      "email": "Emails",
+      "phone": "Phone numbers"
+    }
+  },
+  "kit": {
+    "recording": "Press the new shortcut, Esc to cancel",
+    "unset": "Not Set"
+  },
+  "marks": {
+    "attention": "Needs Attention",
+    "deletes": "Turning Off Deletes Data",
+    "restart": "⟳ Applies After Restart",
+    "draft": "Not Applied"
+  },
+  "helper": {
+    "title": "System Helper",
+    "reason": "The system helper features this needs weren’t found. Check that the matching system permissions are granted.",
+    "action": "View System Permissions"
+  },
+  "search": {
+    "placeholder": "Search settings",
+    "deletes": "Deletes Data",
+    "crumb": "Settings › {{group}} › {{section}}",
+    "empty": "Nothing found for “{{q}}”. Try “screenshot”, “shortcut” or “outbound”.",
+    "found_one": "Found <num>{{count}}</num> setting │ Enter opens the first",
+    "found_other": "Found <num>{{count}}</num> settings │ Enter opens the first",
+    "results_one": "{{count}} search result",
+    "results_other": "{{count}} search results",
+    "elsewhere": "On Other Pages"
+  },
+  "nav": {
+    "label": "Settings groups"
+  },
+  "controls": {
+    "days": " days",
+    "offReason": "The background service isn’t running, so this is read-only for now",
+    "unreadTip": "{{label}}: not read from the background service yet",
+    "unread": "Not Read"
+  },
+  "overlays": {
+    "gotIt": "Got It",
+    "failed": "Couldn’t finish “{{action}}”",
+    "typeWord": "Type “{{word}}” to confirm",
+    "typeFirst": "Type “{{word}}” first",
+    "busy": "Working…"
+  },
+  "page": {
+    "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
+    "configUnreadable": "Can’t read config.json",
+    "attention": {
+      "voice": "Voice synthesis not connected",
+      "perm": "{{perm}} not granted",
+      "engine": "AI Engine not ready",
+      "group": "Settings need attention ({{list}})"
+    },
+    "agentdRo": "The background service isn’t connected, so this group is read-only for now",
+    "configOpened": "Opened the config file",
+    "configCannotOpen": "The config file can’t be opened directly here",
+    "agentdTitle": "Background Service",
+    "agentdOff": "The background service is disconnected, so AI Engine settings are read-only for now",
+    "openConfig": "Open Config File"
+  },
+  "deleteConfirm": {
+    "counting": "Counting the {{what}} to delete… Collection stops right away.",
+    "unknown": "The collected {{what}} will be deleted; how much is unknown. Collection stops right away.",
+    "counted_one": "{{count}} collected record of {{what}} will be deleted. Collection stops right away.",
+    "counted_other": "{{count}} collected records of {{what}} will be deleted. Collection stops right away.",
+    "title": "Turn off “{{label}}” and delete what it collected?",
+    "warning": "This can’t be undone",
+    "confirm": "Turn Off and Delete"
+  },
+  "model": {
+    "noRuntime": "AI Engine settings haven’t been read yet",
+    "noModels": "Model settings haven’t been read yet",
+    "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
+    "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
+    "undoStale": "“{{label}}” has changed again, so it wasn’t undone",
+    "changed": "Changed “{{label}}”",
+    "nChanges_one": "{{count}} change",
+    "nChanges_other": "{{count}} changes",
+    "applied_one": "Applied {{count}} change",
+    "applied_other": "Applied {{count}} changes",
+    "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
+    "restarting": "The background service is restarting; changes take effect when it’s done",
+    "discardFailed": "Couldn’t undo the changes waiting for a restart: {{reason}}",
+    "defaults": "Default settings"
+  },
+  "services": {
+    "problem": {
+      "scheme": "The URL must start with http:// or https://",
+      "parts": "The URL can’t contain a user name, password, query or fragment",
+      "loopback": "Local and SSH modes need a loopback address with a port",
+      "sshHost": "Enter the SSH host",
+      "command": "Enter the start command"
+    },
+    "saveReason": {
+      "config_unreadable": "Can’t read the config file",
+      "write_failed": "Couldn’t write the config file",
+      "token_not_cleared": "Couldn’t clear the old voice token, so the service URL wasn’t changed",
+      "unknown_service": "The app doesn’t recognize this service"
+    },
+    "tokenCleared": "The Lip Sync API URL changed and its old token was cleared. Save the token again in Settings › Services › Voice Synthesis.",
+    "notSaved": "Couldn’t save {{name}}: {{why}}",
+    "noReply": "The app isn’t responding"
+  },
+  "kernelActions": {
+    "copied": "Copied: {{cmd}}",
+    "ran": "Running in Terminal: {{cmd}} │ After signing in, click “Check Again”",
+    "pasteToRun": "Copied “{{cmd}}” │ A terminal can’t be opened here; paste it into a terminal, run it, then click “Check Again”",
+    "switchTo": "Use {{name}}",
+    "switched": "Now using {{name}}",
+    "recheckFailed": "Check failed: the background service isn’t responding",
+    "stuck": {
+      "installed": "Checked: {{name}} executable still not found (stopped at “Installed”)",
+      "entry": "Checked: {{name}} entry still unavailable (stopped at “Entry Ready”)",
+      "signedIn": "Checked: {{name}} still not signed in (stopped at “Signed In”)"
+    },
+    "notReady": "Checked: {{name}} is not ready yet",
+    "notReadyWhy": "Checked: {{name}} is not ready yet │ {{problem}}",
+    "ready": "Checked again: {{name}} is ready"
+  },
+  "leave": {
+    "skipRestart": "Not Now",
+    "discard": "Discard Changes",
+    "title_one": "{{count}} change hasn’t taken effect yet",
+    "title_other": "{{count}} changes haven’t taken effect yet",
+    "stay": "Stay in Settings",
+    "pending": "Takes effect after the background service restarts: {{list}}",
+    "drafts": "Not applied yet: {{list}}",
+    "agentdOff": "The background service isn’t running, so these changes can’t be applied now; discarding undoes the changes that haven’t taken effect.",
+    "restartNote": "Chat and Screen Awareness pause for a few seconds during the restart; choosing Not Now undoes the changes above.",
+    "applyNote": "Leaving before applying undoes the changes above."
+  },
+  "applyBar": {
+    "pending_one": "<num>{{count}}</num> setting applies after the background service restarts:",
+    "pending_other": "<num>{{count}}</num> settings apply after the background service restarts:",
+    "drafts_one": "<num>{{count}}</num> change not applied │ Click “Apply” to save them together",
+    "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
+    "readOnly": "AI settings are read-only for now",
+    "instant": "Changes apply right away │ Undo from the notice within a few seconds",
+    "agentdDown": "The background service isn’t running",
+    "restartNow": "Restart Background Now",
+    "applying": "Applying",
+    "regionDrafts": "Changes not applied",
+    "regionInstant": "How changes take effect"
+  },
+  "bandRow": {
+    "missingPerm": "{{perm}} is off; go to System Permissions",
+    "unread": "Settings not read yet",
+    "fold": "Turn on to set: {{rows}}"
+  },
+  "lists": {
+    "field": {
+      "app_names": {
+        "label": "App Name",
+        "hint": "e.g. WeChat"
+      },
+      "bundle_ids": {
+        "label": "App ID",
+        "hint": "e.g. com.tencent.xinWeChat"
+      },
+      "domains": {
+        "label": "Website",
+        "hint": "e.g. mail.qq.com"
+      },
+      "title_patterns": {
+        "label": "Window Title",
+        "hint": "Regex, e.g. salary"
+      }
+    },
+    "prefix": {
+      "app_names": "App",
+      "bundle_ids": "App",
+      "domains": "Site",
+      "title_patterns": "Title"
+    },
+    "mode": {
+      "allow": "Allow List Only",
+      "deny": "Exclude List"
+    },
+    "failed": "{{what}}: {{reason}}",
+    "added": "Added “{{value}}”",
+    "addFailed": "Couldn’t add “{{value}}”",
+    "removeLabel": "Remove {{value}}",
+    "rest": "Others",
+    "add": "Add"
+  },
+  "allow": {
+    "removed": "Removed “{{value}}”; it won’t be read from now on",
+    "removeFailed": "Couldn’t remove “{{value}}”",
+    "title": "Apps and Sites Allowed to Be Read",
+    "empty": "The list is empty, so no app or site is read",
+    "type": "Read Type",
+    "value": "What to Read"
+  },
+  "exclude": {
+    "addedPurged_one": "Added “{{value}}” and deleted {{count}} record already kept, with the related activity summaries, work records and memories",
+    "addedPurged_other": "Added “{{value}}” and deleted {{count}} records already kept, with the related activity summaries, work records and memories",
+    "purgeTitle": "Add “{{value}}” and delete what was already kept?",
+    "purgeWarning": "This can’t be undone",
+    "purgeNote": "Deletes the activity, context, observation records and action timeline kept from these windows, along with the activity summaries, work records and memories made from them. This can’t be undone.",
+    "purgeConfirm": "Add and Delete",
+    "removed": "Removed “{{value}}”; it will be read normally again",
+    "removeFailed": "Couldn’t remove “{{value}}”",
+    "restoreTitle": "Restore the default exclude list?",
+    "restoreNote": "Adds back the preset exclusions (password managers, messaging apps, bank and payment sites). Your own entries stay as they are.",
+    "restored_one": "Restored {{count}} default exclusion",
+    "restored_other": "Restored {{count}} default exclusions",
+    "restoredNone": "All default exclusions are already there",
+    "restoreFailed": "Couldn’t restore the default exclude list",
+    "modeSet": "Switched to “{{mode}}” mode",
+    "modeFailed": "Couldn’t switch the list mode",
+    "mode": "List Mode",
+    "title": "Excluded Apps and Sites",
+    "descIncognito": "Listed apps, sites and private windows are never read or sent out",
+    "desc": "Listed apps and sites are never read or sent out",
+    "type": "Exclude Type",
+    "value": "What to Exclude",
+    "purge": "Also delete what’s kept",
+    "restore": "Restore Default Exclusions"
+  },
+  "outbound": {
+    "shot": "Screenshots",
+    "wintext": "Window text",
+    "web": "Web page text",
+    "typing": "Typed text",
+    "modelService": "Model service",
+    "label": "Outbound Overview",
+    "goRow": "Go to this setting",
+    "withDetail": "{{label}} ({{detail}})",
+    "unread": "Not Read",
+    "none": "None",
+    "mask": "Redact before sending {{state}}",
+    "off": "Off",
+    "shots": "View today’s screenshots in Daily Report ›"
+  },
+  "scope": {
+    "noFolder": "No folder chosen",
+    "noOutput": "No output folder chosen, so access wasn’t granted",
+    "granted": "Granted access to “{{name}}”; it expires in {{duration}}",
+    "grantFailed": "Couldn’t grant access to “{{name}}”",
+    "revokeTitle": "Revoke access to “{{name}}”?",
+    "revokeWarning": "Takes effect right away",
+    "revokeList": {
+      "runs": "Every running task and chat stops (not only those in this folder)",
+      "context": "The analysis context and summaries of ongoing observation are cleared",
+      "report": "Observation summaries in Daily Report are cleared",
+      "memory": "Quotes in memory organizing records are removed"
+    },
+    "revokeNote": "After revoking, the Operator can no longer read these folders.",
+    "revoke": "Revoke Access",
+    "revoked": "Access revoked",
+    "revokeFailed": "Couldn’t revoke access",
+    "noPicker": "This platform has no native folder picker",
+    "add": "Add Folder…",
+    "desc": "Access lasts 24 hours; revoking takes effect right away",
+    "folder": "Folder",
+    "outputTo": "Output goes to {{path}}",
+    "left": "{{duration}} left",
+    "default": "Default",
+    "defaultScope": "Default folder access",
+    "setDefault": "Set as Default",
+    "empty": "No folder granted yet; the Operator can only read files you give it in chat"
+  },
+  "sections": {
+    "voice": "Voice",
+    "language": "Language",
+    "proactive": "Proactive Interaction",
+    "notifications": "Notifications",
+    "questions": "Questions",
+    "web": "Internet",
+    "abilities": "Abilities",
+    "permissions": "System Permissions",
+    "outbound": "Outbound",
+    "screenAwareness": "Screen Awareness",
+    "screenReading": "Read My Screen",
+    "agentSessions": "Agent Sessions",
+    "dailyReport": "Daily Report",
+    "masking": "Masking & Exclusions",
+    "appearance": "Appearance",
+    "desktop": "Desktop Display",
+    "engine": "Choose AI Engine",
+    "account": "Account",
+    "model": "Model",
+    "piRun": "Pi Runs",
+    "usageLimit": "Usage Limit",
+    "run": "Run",
+    "services": "Services",
+    "network": "Network",
+    "globalShortcuts": "Global Shortcuts",
+    "inWindow": "In the Main Window",
+    "retention": "Retention",
+    "delete": "Delete",
+    "about": "About",
+    "startup": "Startup",
+    "troubleshooting": "Troubleshooting",
+    "reportPause": "Daily Report › Pause",
+    "reportDnd": "Daily Report › Do Not Disturb",
+    "common": "Common",
+    "quality": "Graphics & Performance",
+    "scene": "Scene",
+    "windowInteraction": "Window Interaction",
+    "expression": "Presentation",
+    "touch": "Touch & Gaze",
+    "overlays": "Desktop Overlays",
+    "camera": "Camera",
+    "light": "Main Light & Outline",
+    "shadow": "Shadows & Depth of Field",
+    "weather": "Weather",
+    "mmd": "MMD",
+    "memoryProfile": "Memory › Profile"
+  },
+  "rows": {
+    "mute": "Voice Output",
+    "replyLang": "Reply Language",
+    "quiet_hours": "Do Not Disturb Hours",
+    "testcard": "Send Test Card",
+    "k_ask": "Allow the Operator to Ask You via Question Cards",
+    "webAccess": "Allow the Operator Online",
+    "scope": "Folders with Access",
+    "perms": "System Permissions",
+    "screenRecording": "Screen Recording",
+    "accessibility": "Accessibility",
+    "microphone": "Microphone & Speech Recognition",
+    "inputMonitoring": "Input Monitoring",
+    "automation": "Automation (Terminal)",
+    "browserAutomation": "Automation (Browser)",
+    "notifications": "Notification Permission",
+    "out": "Where Data Goes",
+    "hooks": "Claude Code Desktop Approvals",
+    "plugins": {
+      "daily_brief": "Daily Report Feature"
+    },
+    "brief_daily": "Enable Daily Report",
+    "brief_weekly": "Enable Weekly Report",
+    "briefHour": "Report Time",
+    "exclude": "Exclude List & Allow List",
+    "kcur": "Current AI Engine │ Check Again",
+    "kernel": "AI Engine",
+    "acpAgent": "ACP Agent",
+    "svc": "Model Provider",
+    "apiBase": "API URL",
+    "apikey": "API Key",
+    "acct": "Account Source",
+    "kernelLogin": "Sign In",
+    "provider": "Service Provider",
+    "chatModel": "Model",
+    "think": "Thinking Level",
+    "mtest": "Test Connection",
+    "ctxWindow": "Context Length",
+    "maxOut": "Max Output",
+    "images": "Image Input",
+    "reasoning": "Thinking",
+    "mainModel": "Main Session Model",
+    "mainEffort": "Main Session Effort",
+    "routes": "AI Engine by Purpose",
+    "piApproval": "Ask Before Writing Files or Running Commands",
+    "maxCost": "Spending Limit per Run",
+    "runsrc": "Runtime Source",
+    "piTools": "Pi Built-in Tools",
+    "capUsd": "Daily Spending Limit",
+    "capTokens": "Daily Token Limit",
+    "unpricedIn": "Input Price for Unpriced Models",
+    "unpricedOut": "Output Price for Unpriced Models",
+    "workspace": "Workspace",
+    "exe": "Executable",
+    "svc_motion": "Motion Service",
+    "motionBackend": "Live Motion Generation in Chat",
+    "motionToken": "Motion Service Token",
+    "svc_mocap": "Motion Capture Service",
+    "mocapToken": "Motion Capture Service Token",
+    "svc_llm": "Self-Hosted Model API (Compatible API)",
+    "archive": "History Retention",
+    "datadir": "Data Folder",
+    "delrecent": "Clear Recent Observations",
+    "delact": "Clear Activity Records",
+    "reset": "Restore Default Settings",
+    "delall": "Delete All Local Data",
+    "ver": "Version",
+    "desktopShortcut": "Desktop Shortcut",
+    "copydiag": "Copy Diagnostic Info",
+    "logdir": "Log Folder",
+    "onb": "Run First-Time Setup Again",
+    "fonts": "Font Licenses",
+    "dev": "Developer Mode",
+    "agentd": "Background Service",
+    "devparams": "Launch Parameters",
+    "pause": "Pause Observation for 1 Hour",
+    "dnd_quiet": "Do Not Disturb (30 Min / 1 Hour / Until Tomorrow / In Meetings)",
+    "about-you": "Name, Birthday and Other Basics"
+  },
+  "keywords": {
+    "plugins": {
+      "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
+      "computer_use": "computer use computer control click",
+      "personal_agent": "tasks schedules assign task scheduled task delivery workspace",
+      "external_access": "MCP CLI connect external agent",
+      "motion_generation": "Kimodo motion generate GPU",
+      "motion_capture": "video motion capture mocap hands face eyes",
+      "screen_awareness": "observe screen activity attention window text timeline browser",
+      "screen_reading": "read screenshot clipboard selected text",
+      "coding_sessions": "Claude Code Codex session log approval",
+      "daily_brief": "report today weekly report work record",
+      "light_ai": "chat talk light AI memory proactive model account",
+      "harness_bridge": "AI Engine bridge Claude Code Codex ACP engine"
+    },
+    "mute": "mute text only voice speech",
+    "voice_volume": "volume loudness loud quiet voice",
+    "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible lip sync built-in local engine provider token test can't connect reconnect",
+    "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
+    "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",
+    "speakWhen": "speak up proactive hints only reply in chat auto trigger",
+    "proactive": "proactive level frequency balanced frequent quiet",
+    "quiet_hours": "do not disturb night hours add hours",
+    "n_done": "notification alert style card sound card only",
+    "n_appr": "notification approval",
+    "n_err": "notification failure",
+    "n_brief": "notification",
+    "n_remind": "notification reminder alarm",
+    "sysnotify": "system notifications full screen",
+    "testcard": "test notification card",
+    "k_ask": "question question card clarify more info",
+    "webAccess": "internet online search web page read web web search fetch Brave Tavily Exa SearXNG key",
+    "scope": "folder access authorize revoke",
+    "perms": "permission TCC screen recording accessibility microphone input monitoring automation notifications",
+    "screenRecording": "TCC screenshot",
+    "accessibility": "TCC",
+    "microphone": "TCC",
+    "inputMonitoring": "TCC hold to talk shortcut",
+    "automation": "TCC automation terminal jump to terminal",
+    "browserAutomation": "TCC automation browser Safari Chrome URL",
+    "notifications": "TCC system notifications",
+    "out": "outbound overview cloud screenshot data flow",
+    "wintext": "screen text",
+    "grain": "detail app status only focused content window summary",
+    "web": "browser web page",
+    "typing": "keyboard typing input",
+    "actions": "timeline actions click window",
+    "keys": "keyboard mouse input counts",
+    "shot": "screenshot read quota",
+    "agent_sessions": "Claude Code Codex session log tool input output result",
+    "hooks": "hook approval permission install uninstall",
+    "brief_daily": "report daily report",
+    "brief_weekly": "report weekly report",
+    "briefHour": "report daily weekly time",
+    "mask": "redact mask key email",
+    "exclude": "exclude list allow list only",
+    "appTheme": "dark light match system appearance theme",
+    "winBg": "frosted glass transparent opaque background appearance vibrancy",
+    "glassAlpha": "frosted transparency strength background appearance",
+    "reduceMotion": "animation motion effects appearance",
+    "uiZoom": "zoom scale larger smaller font size text size appearance",
+    "capHide": "screen recording screen sharing hide",
+    "switchTitle": "switch operator name title show",
+    "kcur": "runtime codex claude sign in engine pi abilities check again",
+    "kernel": "codex claude pi acp engine choose engine",
+    "acpAgent": "acp claude gemini npx uvx agent launch method local launcher",
+    "svc": "pi anthropic deepseek grok xai openai compatible chatgpt subscription service provider model service openrouter groq mistral moonshot qwen zai catalog provider catalog",
+    "apiBase": "pi url address",
+    "apikey": "pi key credentials",
+    "acct": "sign in credentials",
+    "kernelLogin": "sign in sign out account browser ChatGPT Claude subscription",
+    "provider": "openai anthropic deepseek xai grok compatible",
+    "chatModel": "pi default model",
+    "think": "pi reasoning",
+    "mtest": "test connectivity",
+    "ctxWindow": "pi compatible context",
+    "maxOut": "pi compatible max tokens",
+    "images": "pi compatible image picture vision",
+    "reasoning": "pi compatible reasoning",
+    "mainModel": "model default model",
+    "mainEffort": "effort reasoning thinking",
+    "routes": "purpose chat background judge understand memory computer control model",
+    "piApproval": "tool approval approve confirm approval card bash powershell write edit pi_tool_approval",
+    "maxCost": "budget limit cost max_budget_usd",
+    "runsrc": "cli built-in",
+    "piTools": "read bash edit write grep find ls shell powershell rg fd",
+    "capUsd": "budget limit cost usage dollars daily_budget_usd",
+    "capTokens": "limit usage token daily_token_cap",
+    "unpricedIn": "estimate unit price price usage unpriced_usd_per_mtok",
+    "unpricedOut": "estimate unit price price usage unpriced_usd_per_mtok",
+    "workspace": "workspace working folder folder AgenticComplex",
+    "exe": "path",
+    "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
+    "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
+    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL ssh tunnel local command start script log token API Key test",
+    "svc_motion": "Kimodo motion URL ssh tunnel local command start script log",
+    "motionBackend": "motion generate chat motion generated",
+    "motionToken": "Kimodo motion token",
+    "svc_mocap": "video motion capture URL ssh tunnel local command start script log",
+    "mocapToken": "video motion capture token",
+    "proxy": "proxy HTTP_PROXY HTTPS_PROXY proxy server network",
+    "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",
+    "hk_ptt": "voice shortcut",
+    "hk_quick": "shortcut input",
+    "hk_look": "screenshot shortcut read",
+    "hk_hide": "shortcut",
+    "hk_pass": "click through pass-through shortcut",
+    "hk_wheel": "command ring wheel shortcut",
+    "hk_sel": "selection clipboard copy shortcut",
+    "hk_cmdk": "⌘K shortcut command palette",
+    "archive": "archive retention keep clean up 7 days 30 days trace usage",
+    "datadir": "folder open",
+    "delrecent": "delete recent screenshot observation",
+    "delact": "delete clear",
+    "reset": "reset default",
+    "delall": "clear delete",
+    "ver": "dev build release system macOS copy version info",
+    "login": "login item open app startup launch at login",
+    "desktopShortcut": "icon launch",
+    "copydiag": "diagnostics",
+    "logdir": "log",
+    "onb": "onboarding first time",
+    "fonts": "license font",
+    "dev": "diagnostics debug developer",
+    "agentd": "agentd restart",
+    "devparams": "agentd_port config file developer parameters",
+    "pause": "pause observation screenshot",
+    "dnd_quiet": "do not disturb meeting screen sharing quiet mute",
+    "beh": {
+      "stay": "behavior stay in place idle free roam",
+      "framing": "graphics camera upper body fixed bust full body framing view",
+      "range": "behavior",
+      "sit": "behavior window sit perch window top",
+      "depth": "window cover depth peek",
+      "push": "behavior window push drag",
+      "lean": "behavior window edge lean hold edge",
+      "inertia": "drag slide inertia",
+      "watch": "facing turn sideways turn around face gaze",
+      "mouse": "gaze look cursor mouse follow",
+      "touch": "touch body part region click reaction",
+      "pat": "head pat stroke touch",
+      "pinch": "cheek pinch hold cheek touch",
+      "greet": "welcome greet lock screen sleep wake",
+      "mood": "energy mood state linked behavior",
+      "face": "expression speaking tone chat linked",
+      "rail": "overhead task status icon overlay bar",
+      "bubble": "bubble chat lines thoughts overhead overlay",
+      "bubbleOpacity": "bubble transparent transparency opaque overlay",
+      "hint": "hover hint shortcut",
+      "physics": "physics hair clothing skirt sway"
+    },
+    "avatar_click": "operator interaction head pat greet open quick input typing",
+    "rnd": {
+      "fps": "fps graphics render display quality resolution performance",
+      "yaw": "camera orbit horizontal rotate facing yaw",
+      "pitch": "camera tilt angle facing pitch",
+      "lightYaw": "main light light source lighting horizontal angle fine-tune",
+      "lightPitch": "main light light source lighting tilt angle fine-tune",
+      "lightStrength": "main light light source lighting brightness intensity render",
+      "outline": "outline edge silhouette border render quality",
+      "ground": "shadow contact shadow real-time shadow ground feet render quality",
+      "dof": "depth of field blur close-up focus aperture render quality",
+      "weather": "weather weather effects rain snow clear wet snow cover",
+      "weatherLevel": "weather intensity rainfall snowfall heavy rain light rain",
+      "batt": "frame rate battery power saving lower fps render performance",
+      "aa": "anti-aliasing jaggies supersampling temporal ssaa taa edges hair quality",
+      "shadow": "shadow resolution quality",
+      "quality": "quality preset very high high medium low custom preset",
+      "sharpen": "sharpen clarity sharpness quality",
+      "zoom": "camera zoom closer close-up framing",
+      "sway": "camera sway breathing subtle motion handheld",
+      "closeup": "camera close-up auto chat session push in",
+      "track": "dance MMD full screen center in place camera camera track stage",
+      "bustYaw": "upper body camera orbit horizontal rotate facing yaw",
+      "bustPitch": "upper body camera tilt angle facing pitch",
+      "bustDistance": "upper body camera distance near far push in zoom framing",
+      "bustFov": "upper body camera field of view wide angle telephoto perspective fov",
+      "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality"
+    },
+    "scn": {
+      "mode": "scene display stand background display"
+    },
+    "about-you": "profile"
+  },
+  "runtimeError": {
+    "native_login_required": "This AI Engine isn’t signed in",
+    "missing_api_key": "No API key saved for this service",
+    "credentials_rejected": "The service rejected the current credentials; sign in again or update the API key",
+    "usage_limit": "This service’s quota is used up or requests are too frequent",
+    "subscription_sharing_usage_limit_exceeded": "The shared subscription quota is used up",
+    "subscription_sharing_usage_unavailable": "The shared subscription quota is unavailable for now",
+    "sign_in_required": "Sign in to ChatGPT first",
+    "plan_usage_not_enabled": "ChatGPT hasn’t allowed subscription usage yet",
+    "runtime_version_not_verified": "The AI Engine failed the compatibility check",
+    "runtime_protocol_unavailable": "The AI Engine’s entry is unavailable; go to Settings › AI Engine and click “Check Again”",
+    "sdk_protocol_unavailable": "The AI Engine lacks a required interface; update the CLI and check again",
+    "sdk_policy_capability_missing": "The AI Engine can’t control tool permissions as required",
+    "sdk_effort_capability_missing": "The AI Engine can’t set the reasoning effort this turn needs",
+    "codex_model_catalog_unavailable": "Can’t read the AI Engine’s model list; go to Settings › AI Engine and click “Check Again”",
+    "provider_profile_requires_api_key": "The selected model service needs an API key",
+    "local_runtime_missing": "No executable found on this computer",
+    "bundled_runtime_missing": "This AI Engine isn’t bundled with the app",
+    "runtime_missing": "Not installed",
+    "plugin_off": "Takes effect after the background service restarts",
+    "runtime_discovery_pending": "Looking for local AI Engines…",
+    "runtime_probe_pending": "Checking the selected executable…",
+    "character_context_unavailable": "The Operator’s chat context isn’t ready yet",
+    "product_login_required": "This AI Engine isn’t signed in within the app, or the sign-in has expired",
+    "product_login_checking": "Checking sign-in status…",
+    "product_login_not_selected": "The account source isn’t set to “Sign In Within the App”",
+    "login_pending": "A sign-in is already in progress; finish or cancel it first",
+    "login_denied": "Sign-in not completed: canceled or not authorized in the browser",
+    "login_timeout": "Sign-in timed out (not completed in the browser within 5 minutes); try again",
+    "login_rejected": "The AI Engine refused to start sign-in; update the tool and try again",
+    "login_failed": "The sign-in process quit unexpectedly; try again. If it still fails, sign in from a terminal and switch to “Reuse Local CLI Sign-In”",
+    "browser_unavailable": "Can’t open the system browser; set a default browser first",
+    "deepseek_desktop_missing": "DeepSeek app not found; download and install it from deepseek.com first",
+    "logout_failed": "Sign-out timed out (not completed within 30 seconds); try again",
+    "logout_unsupported": "This ACP agent can’t sign out within the app; sign out its own way",
+    "unknown_auth_method": "This ACP agent doesn’t offer this sign-in method; click “Check Again” and try again",
+    "local_node_missing": "No Node executable found on this computer",
+    "pi_provider_model_required": "Pi needs both a service provider and a model",
+    "pi_connection_missing": "Pi has no usable connection: set a service provider, or set up a ChatGPT subscription or API key in Settings › AI Engine",
+    "acp_agent_missing": "No ACP agent selected, or the selected agent no longer works",
+    "acp_auth_required": "This ACP agent isn’t signed in",
+    "missing_anthropic_api_key": "No Anthropic API key saved",
+    "missing_provider_api_key": "No API key saved for this service",
+    "unsupported_anthropic_endpoint": "API credentials only work with Anthropic’s official URL",
+    "unsupported_openai_endpoint": "API credentials only work with OpenAI’s official URL",
+    "secret_store_unavailable": "Can’t access the system credential store",
+    "credential_permissions": "Can’t read the local credentials file",
+    "runtime_settings_unreadable": "Can’t read the AI Engine settings file",
+    "local_no_auth_requires_compatible": "“Local, No Key Needed” only works with a compatible API",
+    "unauthenticated_provider_requires_loopback": "A connection without a key only works with a local loopback address",
+    "native_login_requires_native_provider": "A compatible API can’t reuse the local CLI sign-in",
+    "select_model": "No model selected",
+    "credentials_missing": "No API key set up for this connection",
+    "pi_model_unavailable": "Pi can’t find the selected model",
+    "pi_runtime_unavailable": "Pi failed to start; check again",
+    "sdk_startup_timeout": "The AI Engine took too long to start; check again",
+    "pi_runner_error": "Pi ran into an error; check again",
+    "pi_node_version_mismatch": "Node is too old; Pi needs 22.19 or later",
+    "unknown": "The background service reports this AI Engine is unavailable for now"
+  },
+  "runtimeFix": {
+    "apiKey": "Enter API Key",
+    "apiBase": "Change API URL",
+    "acct": "Switch Account Source",
+    "login": "Go to Sign In",
+    "provider": "Enter Service Provider and Model",
+    "exe": "Choose Executable",
+    "runsrc": "Switch Runtime Source",
+    "connection": "Choose Model Provider",
+    "acpAgent": "Choose ACP Agent",
+    "chatModel": "Choose Model"
+  },
+  "band": {
+    "light_ai": {
+      "desc": "Lets the Operator chat with you, remember what you’ve said and start a chat when the time is right.",
+      "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI Engine you choose). Chat content is sent to the selected AI Engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat. Takes effect after the background service restarts."
+    },
+    "voice": {
+      "desc": "Lets the Operator read replies aloud, and lets you talk to the Operator by holding a shortcut.",
+      "tip": "Replies are read aloud by the provider chosen in Settings › Services › Voice Synthesis, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
+    },
+    "screen_awareness": {
+      "desc": "Lets the Operator know which window you’re using and what you’re doing, to start chats and write the Daily Report.",
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; only the items turned on below are sent to the model. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no activity to work from. Takes effect after the background service restarts."
+    },
+    "screen_reading": {
+      "desc": "When you press the shortcut, the Operator reads the current screen, the selected text or the clipboard once.",
+      "tip": "Reads the screen, selected text or clipboard only when you press the Read My Screen shortcut; nothing is collected continuously. Needs Screen Recording permission. With “Attach Screenshots to Read My Screen” on, each read uses 1 of the daily screenshots. Takes effect after the background service restarts."
+    },
+    "coding_sessions": {
+      "desc": "Lets the Operator read the Claude Code and Codex sessions on this computer to follow the tasks you gave them.",
+      "tip": "With “Allow Reading Agent Sessions” on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning off “Allow Reading Agent Sessions” clears what was kept. Takes effect after the background service restarts."
+    },
+    "daily_brief": {
+      "desc": "Writes a daily and weekly report each day from the previous day’s Screen Awareness records.",
+      "tip": "At the set daily or weekly time, Screen Awareness records are summed up into a summary on the Daily Report page; each report calls the model once. Without Screen Awareness on, there is nothing to write about. Takes effect after the background service restarts."
+    },
+    "computer_use": {
+      "desc": "Lets the Operator click and type for you in windows you authorize.",
+      "tip": "Lets the Operator click and type in windows you explicitly authorize; needs Accessibility and Screen Recording permissions. Each step sends a window screenshot to the model, so it uses more of the model than regular chat. Takes effect after the background service restarts."
+    },
+    "personal_agent": {
+      "desc": "Lets the Operator finish longer tasks in the background, and set up scheduled tasks.",
+      "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Takes effect after the background service restarts."
+    },
+    "external_access": {
+      "desc": "Lets other agents on this computer talk to the Operator through MCP or the command line.",
+      "tip": "Lets other agents on this computer connect through MCP or the CLI and work with the Operator; no extra system permission needed. Each external call uses the model quota you’ve already set up. Takes effect after the background service restarts."
+    },
+    "motion_generation": {
+      "desc": "Generates new motions for the Operator from a one-line description.",
+      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Settings › Services. Takes effect after the background service restarts."
+    },
+    "motion_capture": {
+      "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video; in Settings › Services, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+    },
+    "harness_bridge": {
+      "desc": "Runs chats and tasks with the Claude Code, Codex or ACP agent installed on this computer instead.",
+      "tip": "When on, the AI Engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
+    }
   }
 }

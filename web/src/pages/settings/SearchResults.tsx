@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { Icon } from '../../ui';
 import { GROUP_LABEL, type RegEntry } from './registry';
 import { SetSection } from './SetSection';
@@ -24,6 +25,7 @@ function Hit({ text, q }: { text: string; q: string }) {
 }
 
 function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry) => void }) {
+  const { t } = useTranslation('settings');
   const away = r.group.startsWith('@');
   return (
     <li>
@@ -33,9 +35,9 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
             <span>
               <Hit text={r.label} q={q} />
             </span>
-            {r.deletesData && <span className={styles.danger}>删数据</span>}
+            {r.deletesData && <span className={styles.danger}>{t('search.deletes')}</span>}
           </span>
-          <span className={styles.crumb}>{away ? r.section : `设置 › ${GROUP_LABEL[r.group] ?? r.group} › ${r.section}`}</span>
+          <span className={styles.crumb}>{away ? r.section : t('search.crumb', { group: GROUP_LABEL[r.group] ?? r.group, section: r.section })}</span>
         </span>
         <span className={styles.go} aria-hidden="true">
           {away ? '↗' : '›'}
@@ -47,11 +49,12 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
 
 /** Settings search: the rows here (label with the hit, 「设置 › 组 › 分区」), then the ones on other pages; a click or Enter deep-links to the first. */
 export function SearchResults({ q, results, onPick }: SearchResultsProps) {
+  const { t } = useTranslation('settings');
   if (results.length === 0) {
     return (
       <div className={styles.empty} role="status">
         <Icon name="search" size={32} />
-        <span>未找到「{q.trim()}」，可尝试搜索「截图」「快捷键」「外发」</span>
+        <span>{t('search.empty', { q: q.trim() })}</span>
       </div>
     );
   }
@@ -60,18 +63,18 @@ export function SearchResults({ q, results, onPick }: SearchResultsProps) {
   return (
     <div className={styles.res}>
       <p className={styles.count}>
-        找到 <span className="num">{results.length}</span> 项 │ Enter 打开第一项
+        <Trans t={t} i18nKey="search.found" count={results.length} components={{ num: <span className="num" /> }} />
       </p>
       {here.length > 0 && (
-        <ul className={styles.list} aria-label={`搜索结果 ${results.length} 项`}>
+        <ul className={styles.list} aria-label={t('search.results', { count: results.length })}>
           {here.map((r) => (
             <Result key={r.id} r={r} q={q} onPick={onPick} />
           ))}
         </ul>
       )}
       {away.length > 0 && (
-        <SetSection title="在别的页">
-          <ul className={styles.list} aria-label="在别的页">
+        <SetSection title={t('search.elsewhere')}>
+          <ul className={styles.list} aria-label={t('search.elsewhere')}>
             {away.map((r) => (
               <Result key={r.id} r={r} q={q} onPick={onPick} />
             ))}

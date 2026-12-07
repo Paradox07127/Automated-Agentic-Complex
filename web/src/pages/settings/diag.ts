@@ -2,6 +2,7 @@
 import { isoToMsOrNull } from '../../domain/units';
 import { voiceBaseOffer, voiceState, type Voice } from '../../domain/voiceState';
 import type { WireVoice } from '../../domain/wire';
+import i18next from '../../i18n';
 import type { WireDiagSlice } from './wire';
 
 export interface Hook {
@@ -46,9 +47,9 @@ export function diagView(d: WireDiagSlice | null): DiagView {
   return {
     screenshots: budget?.screenshots ?? null,
     redactions: red && typeof red.key === 'number' ? [
-      { label: '密钥', count: red.key },
-      { label: '邮箱', count: red.email },
-      { label: '电话', count: red.phone },
+      { label: i18next.t('settings:diag.redaction.key'), count: red.key },
+      { label: i18next.t('settings:diag.redaction.email'), count: red.email },
+      { label: i18next.t('settings:diag.redaction.phone'), count: red.phone },
     ] : null,
     hooks: d?.hooks && 'claude' in d.hooks ? { claude: hook(d.hooks.claude) } : null,
     voice,

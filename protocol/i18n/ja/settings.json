@@ -4,5 +4,881 @@
       "desc": "メインウィンドウ、デスクトップの吹き出し、メニューの表示言語",
       "info": "「システムに合わせる」では、システムの優先言語のうち本アプリが対応する最初の言語を使います。どれにも対応していない場合は English になります。返答言語が「会話に合わせる」のときは、会話が始まる前もこの言語で返答します。"
     }
+  },
+  "listSep": "、",
+  "groups": {
+    "general": {
+      "label": "一般",
+      "desc": "テーマ、返答言語、デスクトップ表示、起動と通知を調整します"
+    },
+    "behavior": {
+      "label": "行動",
+      "desc": "デスクトップのオペレーターの動き方、ウィンドウとの触れ合い、タッチへの反応、頭上の表示を調整します（全オペレーター共通）"
+    },
+    "render": {
+      "label": "グラフィック",
+      "desc": "デスクトップのオペレーターの画質、フレームレート、ライト、影、カメラ、天候を調整します（全オペレーター共通）"
+    },
+    "speak": {
+      "label": "コミュニケーション",
+      "desc": "ボイスと自発的な交流を設定します"
+    },
+    "perm": {
+      "label": "機能",
+      "desc": "オペレーターがシステムで行えることと、必要なシステム権限を設定します"
+    },
+    "privacy": {
+      "label": "認識",
+      "desc": "画面を読み取る範囲と、外部に送るデータを管理します"
+    },
+    "kernel": {
+      "label": "AIエンジン",
+      "desc": "会話とタスクに使うAIエンジン、アカウント、モデルを設定します（全オペレーター共通）"
+    },
+    "services": {
+      "label": "サービス",
+      "desc": "音声合成、モーション、モデルAPIの接続と稼働状況を設定します"
+    },
+    "keys": {
+      "label": "ショートカット",
+      "desc": "システム全体のショートカットを設定します"
+    },
+    "data": {
+      "label": "データ",
+      "desc": "データの保存期間、保存場所、ローカルデータの消去を管理します"
+    },
+    "about": {
+      "label": "アプリ情報",
+      "desc": "バージョン情報とトラブルシューティングツールを確認します"
+    }
+  },
+  "path": {
+    "group": "設定 › {{group}}"
+  },
+  "deleteWhat": {
+    "wintext": "ウィンドウのテキスト",
+    "web": "Webページ本文の要約と、そこから得た記憶",
+    "typing": "入力記録",
+    "agent_sessions": "エージェントセッションの内容",
+    "default": "内容"
+  },
+  "draftLabel": {
+    "acpLauncher": "ACP の起動方法",
+    "piProvider": "Pi カタログのプロバイダー"
+  },
+  "keywordsWindows": {
+    "ver": "開発版 正式版 システム Windows バージョン情報をコピー"
+  },
+  "fields": {
+    "runsrc": {
+      "bundled": "アプリに同梱",
+      "local": "このPCにインストール済み"
+    },
+    "acct": {
+      "deepseekLogin": "DeepSeek アカウント",
+      "apiKey": "API 認証情報を使用",
+      "modelAccount": "モデルサービスのアカウント",
+      "localNoAuth": "ローカル・キー不要",
+      "cliLogin": "このPCの CLI ログインを使用",
+      "productLogin": "アプリ内でログイン"
+    },
+    "defaultAccount": "デフォルトのアカウント",
+    "inherit": "AIエンジンの設定に従う",
+    "archive": {
+      "7d": "7日",
+      "30d": "30日",
+      "keep": "無期限"
+    },
+    "replyLanguage": {
+      "auto": "会話に合わせる",
+      "harness": "AIエンジンの設定に従う"
+    },
+    "appDefault": "アプリのデフォルト",
+    "level": {
+      "off": "OFF",
+      "minimal": "最小",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "xhigh": "とても高い",
+      "max": "最高"
+    },
+    "kernelDefault": "エンジンのデフォルト",
+    "kernelDefaultNamed": "エンジンのデフォルト（{{name}}）",
+    "svc": {
+      "compatible": "互換API",
+      "piCatalog": "その他（Pi カタログ）",
+      "chatgpt": "ChatGPT サブスクリプション"
+    },
+    "noKey": "キー不要",
+    "caps": {
+      "context": "コンテキスト {{n}}",
+      "maxOut": "最大出力 {{n}}",
+      "images": "画像入力",
+      "thinking": "思考",
+      "priced": "カタログ価格あり",
+      "unpriced": "価格未設定"
+    },
+    "modelDefault": "モデルのデフォルト"
+  },
+  "api": {
+    "reason": {
+      "invalid_runtime_settings": "設定が正しくありません",
+      "provider_not_supported_by_harness": "このAIエンジンはそのサービスプロバイダーに対応していません",
+      "handle_required": "実行ファイルを「選択…」でもう一度選んでください",
+      "invalid_base_url": "API URL は https:// で始めてください（このPCでは http も使えます）",
+      "invalid_output_budget": "返答の長さは 128–32768 の範囲にしてください",
+      "invalid_pattern": "タイトルのルールが正しい正規表現ではありません",
+      "invalid_payload": "内容が正しくありません",
+      "credentials_rejected": "認証情報が拒否されました",
+      "model_access_denied": "このモデルを使う権限がありません",
+      "usage_limit": "利用量が上限に達しました",
+      "provider_unreachable": "モデルサービスに接続できません",
+      "provider_request_failed": "モデルサービスでエラーが発生しました",
+      "sign_in_pending": "ログイン処理がすでに進行中です",
+      "hook_file_unavailable": "バックグラウンドサービスがこのツールの設定ファイルをまだ見つけていません",
+      "hook_settings_unreadable_or_changed": "設定が別のプログラムによって変更されています",
+      "invalid_scope": "フォルダを使用できません",
+      "scope_expired": "このアクセス許可は期限切れです",
+      "no_attention": "バックグラウンドの観察モジュールが動いていません",
+      "acp_install_unsupported": "このエージェントにはインストールできるパッケージがありません",
+      "acp_installer_missing": "このPCに npm も uv もありません",
+      "runtime_unavailable": "AIエンジンを使用できません",
+      "auth_required": "AIエンジンにログインしていません",
+      "models_unavailable": "AIエンジンがモデル一覧を提供していません"
+    },
+    "noNative": "設定サービスが応答しません",
+    "offline": "バックグラウンドとの接続が切れました",
+    "refused": "バックグラウンドサービスがこの変更を受け付けませんでした"
+  },
+  "perms": {
+    "screenRecording": {
+      "label": "画面収録",
+      "purpose": "画面読み取り、画面認識、PC操作に使います",
+      "tip": "アプリが画面を取得できるようにします。画面読み取り、スクリーンショットの添付、画面認識、PC操作はすべてこの権限を使います。許可がないと画面の内容を取得できません。"
+    },
+    "accessibility": {
+      "label": "アクセシビリティ",
+      "purpose": "ウィンドウのテキストの読み取りとPC操作に使います",
+      "tip": "アプリがウィンドウ内のテキストを読み取り、許可したウィンドウでクリックや入力を行えるようにします。許可がないとウィンドウのテキストを読み取れず、PC操作もできません。"
+    },
+    "microphone": {
+      "label": "マイクと音声認識",
+      "purpose": "長押しで音声入力に使います",
+      "tip": "長押しで音声入力するときに録音し、文字に変換します。許可がない場合はキーボード入力のみになります。"
+    },
+    "inputMonitoring": {
+      "label": "入力監視",
+      "purpose": "長押しで音声入力のショートカットに使います",
+      "tip": "長押しで音声入力を右 Option キーに設定したとき、バックグラウンドでキーを受け取るためにこの権限が必要です。通常のキーの組み合わせにすれば不要です。"
+    },
+    "automation": {
+      "label": "オートメーション（ターミナル）",
+      "purpose": "ターミナルを操作してエージェントセッションへ移動するために使います",
+      "feature": "ターミナルへ移動",
+      "tip": "macOS のオートメーション権限は操作先のアプリごとに許可されます。ここでは Agentic Complex がターミナルを操作できるかだけを確認します（ターミナルの起動中のみ確認できます）。システム設定のほかのアプリの権限はそれぞれ独立しています。"
+    },
+    "browserAutomation": {
+      "label": "オートメーション（ブラウザ）",
+      "purpose": "Safari と Chrome で開いているタブの URL を読み取るために使います",
+      "feature": "ブラウザの URL の読み取り",
+      "tip": "Safari と Chrome の前面のタブの URL と、それがプライベートウィンドウかどうかを読み取ります。ページの内容は読み取りません。画面認識をONにしたとき起動中のブラウザに一度だけ許可を求め、起動していないブラウザには初めて前面に来たときに求めます。ブラウザの起動中のみ確認できます。"
+    },
+    "notifications": {
+      "label": "通知",
+      "purpose": "システム通知を送るために使います",
+      "feature": "システム通知",
+      "tip": "アプリがシステム通知を送れるようにします。「設定 › コミュニケーション」でシステム通知がONで、オペレーターが非表示またはアプリが全画面のとき、リマインダーは通知センターから届きます。"
+    }
+  },
+  "diag": {
+    "redaction": {
+      "key": "キー",
+      "email": "メールアドレス",
+      "phone": "電話番号"
+    }
+  },
+  "kit": {
+    "recording": "新しいショートカットを押してください。Esc でキャンセル",
+    "unset": "未設定"
+  },
+  "marks": {
+    "attention": "要確認",
+    "deletes": "OFFでデータ削除",
+    "restart": "⟳ 再起動後に反映",
+    "draft": "未適用"
+  },
+  "helper": {
+    "title": "システム補助コンポーネント",
+    "reason": "必要なシステム補助機能が見つかりません。対応するシステム権限が許可されているか確認してください",
+    "action": "システム権限を確認"
+  },
+  "search": {
+    "placeholder": "設定を検索",
+    "deletes": "データ削除",
+    "crumb": "設定 › {{group}} › {{section}}",
+    "empty": "「{{q}}」は見つかりませんでした。「スクリーンショット」「ショートカット」「外部送信」で検索してみてください",
+    "found_other": "<num>{{count}}</num> 件 │ Enter で最初の項目を開く",
+    "results_other": "検索結果 {{count}} 件",
+    "elsewhere": "ほかのページ"
+  },
+  "nav": {
+    "label": "設定グループ"
+  },
+  "controls": {
+    "days": "日",
+    "offReason": "バックグラウンドサービスが動いていないため、この項目は読み取り専用です",
+    "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み取っていません",
+    "unread": "未読み取り"
+  },
+  "overlays": {
+    "gotIt": "OK",
+    "failed": "「{{action}}」を完了できませんでした",
+    "typeWord": "「{{word}}」と入力して確定",
+    "typeFirst": "先に「{{word}}」と入力してください",
+    "busy": "処理中…"
+  },
+  "page": {
+    "nativeRo": "設定を読み込めなかったため、このグループは変更できません",
+    "configUnreadable": "config.json を読み込めません",
+    "attention": {
+      "voice": "音声合成が未接続",
+      "perm": "{{perm}}が未許可",
+      "engine": "AIエンジンが準備未完了",
+      "group": "確認が必要な設定があります（{{list}}）"
+    },
+    "agentdRo": "バックグラウンドサービスに接続していないため、このグループは読み取り専用です",
+    "configOpened": "設定ファイルを開きました",
+    "configCannotOpen": "この環境では設定ファイルを直接開けません",
+    "agentdTitle": "バックグラウンドサービス",
+    "agentdOff": "バックグラウンドサービスとの接続が切れたため、AIエンジンの設定は読み取り専用です",
+    "openConfig": "設定ファイルを開く"
+  },
+  "deleteConfirm": {
+    "counting": "削除する{{what}}を数えています…収集はすぐに止まります。",
+    "unknown": "収集済みの{{what}}を削除します（件数不明）。収集はすぐに止まります。",
+    "counted_other": "収集済みの{{what}} {{count}} 件を削除します。収集はすぐに止まります。",
+    "title": "「{{label}}」をOFFにして、収集済みの内容を削除しますか？",
+    "warning": "削除すると元に戻せません",
+    "confirm": "OFFにして削除"
+  },
+  "model": {
+    "noRuntime": "AIエンジンの設定をまだ読み込んでいません",
+    "noModels": "モデルの設定をまだ読み込んでいません",
+    "notSaved": "「{{what}}」を保存できませんでした：{{reason}}",
+    "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
+    "undoStale": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
+    "changed": "「{{label}}」を変更しました",
+    "nChanges_other": "{{count}} 件の変更",
+    "applied_other": "{{count}} 件を適用しました",
+    "restartFailed": "バックグラウンドサービスを再起動できませんでした：デスクトップアプリが応答しません",
+    "restarting": "バックグラウンドサービスを再起動中です。完了すると変更が反映されます",
+    "discardFailed": "再起動待ちの変更を元に戻せませんでした：{{reason}}",
+    "defaults": "デフォルト設定"
+  },
+  "services": {
+    "problem": {
+      "scheme": "URL は http:// または https:// で始めてください",
+      "parts": "URL にユーザー名、パスワード、クエリ、フラグメントは含められません",
+      "loopback": "ローカルまたは SSH モードでは、ループバックアドレスとポート番号を入力してください",
+      "sshHost": "SSH ホストを入力してください",
+      "command": "起動コマンドを入力してください"
+    },
+    "saveReason": {
+      "config_unreadable": "設定ファイルを読み込めません",
+      "write_failed": "設定ファイルに書き込めませんでした",
+      "token_not_cleared": "古いボイスのトークンを消去できなかったため、サービスの URL は変更していません",
+      "unknown_service": "アプリがこのサービスを認識できません"
+    },
+    "tokenCleared": "リップシンクAPIの URL が変わったため、以前のトークンを消去しました。「設定 › サービス › 音声合成」でトークンをもう一度保存してください",
+    "notSaved": "{{name}}を保存できませんでした：{{why}}",
+    "noReply": "アプリが応答しません"
+  },
+  "kernelActions": {
+    "copied": "コピーしました：{{cmd}}",
+    "ran": "ターミナルで実行しました：{{cmd}} │ ログイン後に「再検出」をクリックしてください",
+    "pasteToRun": "「{{cmd}}」をコピーしました │ この環境ではターミナルを開けません。ターミナルに貼り付けて実行してから「再検出」をクリックしてください",
+    "switchTo": "{{name}} に切り替え",
+    "switched": "{{name}} に切り替えました",
+    "recheckFailed": "再検出に失敗しました：バックグラウンドサービスが応答しません",
+    "stuck": {
+      "installed": "再検出：{{name}} の実行ファイルがまだ見つかりません（「インストール済み」で停止）",
+      "entry": "再検出：{{name}} の入口がまだ使えません（「入口使用可」で停止）",
+      "signedIn": "再検出：{{name}} にまだログインしていません（「ログイン済み」で停止）"
+    },
+    "notReady": "再検出：{{name}} はまだ準備できていません",
+    "notReadyWhy": "再検出：{{name}} はまだ準備できていません │ {{problem}}",
+    "ready": "再検出しました：{{name}} は準備完了です"
+  },
+  "leave": {
+    "skipRestart": "今は再起動しない",
+    "discard": "変更を破棄",
+    "title_other": "まだ反映されていない変更が {{count}} 件あります",
+    "stay": "設定に残る",
+    "pending": "バックグラウンドサービスの再起動後に反映：{{list}}",
+    "drafts": "未適用：{{list}}",
+    "agentdOff": "バックグラウンドサービスが動いていないため、今はこれらの変更を適用できません。破棄すると反映前の変更は取り消されます。",
+    "restartNote": "再起動中は会話と画面認識が数秒止まります。「今は再起動しない」を選ぶと上記の変更は取り消されます。",
+    "applyNote": "適用せずに離れると上記の変更は取り消されます。"
+  },
+  "applyBar": {
+    "pending_other": "<num>{{count}}</num> 件はバックグラウンドサービスの再起動後に反映：",
+    "drafts_other": "未適用 <num>{{count}}</num> 件 │ まとめて反映するには「適用」をクリック",
+    "readOnly": "AI 設定は一時的に読み取り専用です",
+    "instant": "変更はすぐに反映 │ 変更後数秒は通知から元に戻せます",
+    "agentdDown": "バックグラウンドサービスが動いていません",
+    "restartNow": "今すぐ再起動",
+    "applying": "適用中",
+    "regionDrafts": "未適用の変更",
+    "regionInstant": "変更の反映方法"
+  },
+  "bandRow": {
+    "missingPerm": "{{perm}}がOFFです。システム権限へ",
+    "unread": "設定をまだ読み込んでいません",
+    "fold": "ONにすると設定できます：{{rows}}"
+  },
+  "lists": {
+    "field": {
+      "app_names": {
+        "label": "アプリ名",
+        "hint": "例：WeChat"
+      },
+      "bundle_ids": {
+        "label": "アプリ ID",
+        "hint": "例：com.tencent.xinWeChat"
+      },
+      "domains": {
+        "label": "Webサイト",
+        "hint": "例：mail.qq.com"
+      },
+      "title_patterns": {
+        "label": "ウィンドウタイトル",
+        "hint": "正規表現。例：給与"
+      }
+    },
+    "prefix": {
+      "app_names": "アプリ",
+      "bundle_ids": "アプリ",
+      "domains": "サイト",
+      "title_patterns": "タイトル"
+    },
+    "mode": {
+      "allow": "許可リストのみ",
+      "deny": "除外リスト"
+    },
+    "failed": "{{what}}：{{reason}}",
+    "added": "「{{value}}」を追加しました",
+    "addFailed": "「{{value}}」を追加できませんでした",
+    "removeLabel": "{{value}} を削除",
+    "rest": "その他",
+    "add": "追加"
+  },
+  "allow": {
+    "removed": "「{{value}}」を削除しました。今後は読み取りません",
+    "removeFailed": "「{{value}}」を削除できませんでした",
+    "title": "読み取りを許可するアプリとサイト",
+    "empty": "リストが空のため、どのアプリやサイトも読み取りません",
+    "type": "読み取りの種類",
+    "value": "読み取る対象"
+  },
+  "exclude": {
+    "addedPurged_other": "「{{value}}」を追加し、記録済みの {{count}} 件を関連する活動要約、作業記録、記憶とあわせて削除しました",
+    "purgeTitle": "「{{value}}」を追加して記録済みの内容を削除しますか？",
+    "purgeWarning": "元に戻せません",
+    "purgeNote": "これらのウィンドウから記録した活動、コンテキスト、観察記録、操作タイムラインと、そこから作られた活動要約、作業記録、記憶を削除します。元に戻せません。",
+    "purgeConfirm": "追加して削除",
+    "removed": "「{{value}}」を削除しました。今後は通常どおり読み取ります",
+    "removeFailed": "「{{value}}」を削除できませんでした",
+    "restoreTitle": "除外リストをデフォルトに戻しますか？",
+    "restoreNote": "システムが用意した除外項目（パスワード管理、メッセージアプリ、銀行・決済サイト）をもう一度追加します。自分で追加した項目はそのままです。",
+    "restored_other": "デフォルトの除外項目を {{count}} 件戻しました",
+    "restoredNone": "デフォルトの除外項目はすべて登録済みです",
+    "restoreFailed": "除外リストをデフォルトに戻せませんでした",
+    "modeSet": "「{{mode}}」モードに切り替えました",
+    "modeFailed": "リストのモードを切り替えられませんでした",
+    "mode": "リストのモード",
+    "title": "除外するアプリとサイト",
+    "descIncognito": "リスト内のアプリとサイト、プライベートウィンドウは読み取らず、外部にも送りません",
+    "desc": "リスト内のアプリとサイトは読み取らず、外部にも送りません",
+    "type": "除外の種類",
+    "value": "除外する対象",
+    "purge": "記録済みの内容も削除",
+    "restore": "除外リストをデフォルトに戻す"
+  },
+  "outbound": {
+    "shot": "スクリーンショット",
+    "wintext": "ウィンドウのテキスト",
+    "web": "Webページ本文",
+    "typing": "入力したテキスト",
+    "modelService": "モデルサービス",
+    "label": "外部送信の概要",
+    "goRow": "この設定へ移動",
+    "withDetail": "{{label}}（{{detail}}）",
+    "unread": "未読み取り",
+    "none": "なし",
+    "mask": "送信前の伏せ字 {{state}}",
+    "off": "OFF",
+    "shots": "日報で今日のスクリーンショットを見る ›"
+  },
+  "scope": {
+    "noFolder": "フォルダが選ばれていません",
+    "noOutput": "成果物の保存先が選ばれていないため、許可を取り消しました",
+    "granted": "「{{name}}」へのアクセスを許可しました。{{duration}}後に期限切れになります",
+    "grantFailed": "「{{name}}」へのアクセスを許可できませんでした",
+    "revokeTitle": "「{{name}}」へのアクセス許可を取り消しますか？",
+    "revokeWarning": "すぐに反映されます",
+    "revokeList": {
+      "runs": "実行中のタスクと会話はすべて中止されます（このフォルダのものに限りません）",
+      "context": "継続観察の分析コンテキストと要約が消去されます",
+      "report": "日報の観察要約が消去されます",
+      "memory": "記憶整理の記録にある原文の引用が消去されます"
+    },
+    "revokeNote": "取り消すと、オペレーターはこれらのフォルダを読み取れなくなります。",
+    "revoke": "許可を取り消す",
+    "revoked": "許可を取り消しました",
+    "revokeFailed": "許可を取り消せませんでした",
+    "noPicker": "このプラットフォームにはネイティブのフォルダ選択がありません",
+    "add": "フォルダを追加…",
+    "desc": "許可の有効期間は24時間です。取り消すとすぐに反映されます",
+    "folder": "フォルダ",
+    "outputTo": "成果物の出力先 {{path}}",
+    "left": "残り {{duration}}",
+    "default": "デフォルト",
+    "defaultScope": "デフォルトのアクセス範囲",
+    "setDefault": "デフォルトにする",
+    "empty": "まだフォルダを許可していません。オペレーターが読めるのは会話で渡したファイルだけです"
+  },
+  "sections": {
+    "voice": "ボイス",
+    "language": "言語",
+    "proactive": "自発的な交流",
+    "notifications": "通知",
+    "questions": "質問",
+    "web": "インターネット",
+    "abilities": "機能",
+    "permissions": "システム権限",
+    "outbound": "外部送信",
+    "screenAwareness": "画面認識",
+    "screenReading": "画面読み取り",
+    "agentSessions": "エージェントセッション",
+    "dailyReport": "日報",
+    "masking": "伏せ字と除外",
+    "appearance": "外観",
+    "desktop": "デスクトップでの表示",
+    "engine": "AIエンジンの選択",
+    "account": "アカウント",
+    "model": "モデル",
+    "piRun": "Pi の実行",
+    "usageLimit": "利用上限",
+    "run": "実行",
+    "services": "サービス",
+    "network": "ネットワーク",
+    "globalShortcuts": "グローバルショートカット",
+    "inWindow": "メインウィンドウ内",
+    "retention": "保存",
+    "delete": "削除",
+    "about": "アプリ情報",
+    "startup": "起動",
+    "troubleshooting": "トラブルシューティング",
+    "reportPause": "日報 › 一時停止",
+    "reportDnd": "日報 › サイレント",
+    "common": "よく使う設定",
+    "quality": "グラフィックとパフォーマンス",
+    "scene": "シーン",
+    "windowInteraction": "ウィンドウとの触れ合い",
+    "expression": "表現",
+    "touch": "タッチと視線",
+    "overlays": "デスクトップ表示",
+    "camera": "カメラ",
+    "light": "メインライトと輪郭",
+    "shadow": "影と被写界深度",
+    "weather": "天候",
+    "mmd": "MMD",
+    "memoryProfile": "記憶 › プロファイル"
+  },
+  "rows": {
+    "mute": "音声出力",
+    "replyLang": "返答言語",
+    "quiet_hours": "サイレントの時間帯",
+    "testcard": "テストカードを送信",
+    "k_ask": "質問カードでのオペレーターからの質問を許可",
+    "webAccess": "オペレーターのインターネット接続を許可",
+    "scope": "アクセスを許可したフォルダ",
+    "perms": "システム権限",
+    "screenRecording": "画面収録",
+    "accessibility": "アクセシビリティ",
+    "microphone": "マイクと音声認識",
+    "inputMonitoring": "入力監視",
+    "automation": "オートメーション（ターミナル）",
+    "browserAutomation": "オートメーション（ブラウザ）",
+    "notifications": "通知の権限",
+    "out": "データの送信先",
+    "hooks": "Claude Code のデスクトップ承認",
+    "plugins": {
+      "daily_brief": "日報機能"
+    },
+    "brief_daily": "日報を有効にする",
+    "brief_weekly": "週報を有効にする",
+    "briefHour": "レポートの作成時刻",
+    "exclude": "除外リストと許可リスト",
+    "kcur": "現在のAIエンジン │ 再検出",
+    "kernel": "AIエンジン",
+    "acpAgent": "ACP エージェント",
+    "svc": "モデルプロバイダー",
+    "apiBase": "API URL",
+    "apikey": "API Key",
+    "acct": "アカウントの種類",
+    "kernelLogin": "ログイン",
+    "provider": "サービスプロバイダー",
+    "chatModel": "モデル",
+    "think": "思考の強さ",
+    "mtest": "接続テスト",
+    "ctxWindow": "コンテキスト長",
+    "maxOut": "最大出力",
+    "images": "画像入力",
+    "reasoning": "思考",
+    "mainModel": "メインセッションのモデル",
+    "mainEffort": "メインセッションの強度",
+    "routes": "用途別のAIエンジン",
+    "piApproval": "ファイル書き込みやコマンド実行の前に承認を求める",
+    "maxCost": "1回の実行の費用上限",
+    "runsrc": "実行元",
+    "piTools": "Pi 内蔵ツール",
+    "capUsd": "1日の利用上限額",
+    "capTokens": "1日の Token 上限",
+    "unpricedIn": "価格未設定モデルの入力単価",
+    "unpricedOut": "価格未設定モデルの出力単価",
+    "workspace": "ワークスペース",
+    "exe": "実行ファイル",
+    "svc_motion": "モーションサービス",
+    "motionBackend": "会話中のリアルタイムモーション生成",
+    "motionToken": "モーションサービスのトークン",
+    "svc_mocap": "モーションキャプチャサービス",
+    "mocapToken": "モーションキャプチャサービスのトークン",
+    "svc_llm": "自前のモデルAPI（互換API）",
+    "archive": "履歴の保存期間",
+    "datadir": "データフォルダ",
+    "delrecent": "最近の観察記録を消去",
+    "delact": "活動記録を消去",
+    "reset": "設定をデフォルトに戻す",
+    "delall": "ローカルデータをすべて削除",
+    "ver": "バージョン",
+    "desktopShortcut": "デスクトップのショートカット",
+    "copydiag": "診断情報をコピー",
+    "logdir": "ログフォルダ",
+    "onb": "初期設定をもう一度実行",
+    "fonts": "フォントのライセンス",
+    "dev": "開発者モード",
+    "agentd": "バックグラウンドサービス",
+    "devparams": "起動パラメータ",
+    "pause": "観察を1時間一時停止",
+    "dnd_quiet": "サイレント（30分 / 1時間 / 翌日まで / 会議中）",
+    "about-you": "呼び名・誕生日などの基本情報"
+  },
+  "keywords": {
+    "plugins": {
+      "voice": "ボイス プラグイン 読み上げ 長押しで音声入力 マイク TTS",
+      "computer_use": "computer use PC操作 操作 クリック",
+      "personal_agent": "タスクとスケジュール タスクを依頼 定期タスク 納品 ワークスペース",
+      "external_access": "MCP CLI 接続 外部エージェント",
+      "motion_generation": "Kimodo モーション 生成 GPU",
+      "motion_capture": "動画 モーションキャプチャ モーション キャプチャ 手 表情 視線",
+      "screen_awareness": "観察 画面 活動 注意 ウィンドウテキスト タイムライン ブラウザ",
+      "screen_reading": "読み取り スクリーンショット クリップボード 選択テキスト",
+      "coding_sessions": "Claude Code Codex セッション ログ 承認",
+      "daily_brief": "レポート 今日 週報 作業記録",
+      "light_ai": "会話 チャット 軽量 AI 記憶 自発的な交流 モデルアカウント",
+      "harness_bridge": "AIエンジン ブリッジ Claude Code Codex ACP エンジン"
+    },
+    "mute": "ミュート テキストのみ ボイス 音声",
+    "voice_volume": "音量 ボリューム 大きく 小さく ボイス",
+    "tts": "tts TTS 音声サービス GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 ローカルエンジン プロバイダー トークン テスト 接続できません 再接続",
+    "uiLang": "表示 言語 表示言語 中国語 英語 日本語 English ui_language",
+    "replyLang": "返答 言語 中国語 英語 日本語 English reply_language エンジン 音声認識 長押しで音声入力 音声の言語",
+    "speakWhen": "自発的 話しかけ ヒント 会話にだけ返答 自動",
+    "proactive": "積極性 頻度 標準 活発 控えめ",
+    "quiet_hours": "サイレント 夜間 時間帯 時間帯を追加",
+    "n_done": "通知 通知方法 カードと通知音 カードのみ",
+    "n_appr": "通知 承認",
+    "n_err": "通知 失敗",
+    "n_brief": "通知",
+    "n_remind": "通知 リマインダー アラーム",
+    "sysnotify": "システム通知 全画面",
+    "testcard": "テスト 通知カード",
+    "k_ask": "質問 質問カード 確認 補足",
+    "webAccess": "インターネット 検索 Webページ Webを読む web search fetch Brave Tavily Exa SearXNG キー",
+    "scope": "アクセス範囲 フォルダ 許可 許可を取り消す",
+    "perms": "権限 TCC 画面収録 アクセシビリティ マイク 入力監視 オートメーション 通知",
+    "screenRecording": "TCC スクリーンショット",
+    "accessibility": "TCC",
+    "microphone": "TCC",
+    "inputMonitoring": "TCC 長押しで音声入力 ショートカット",
+    "automation": "TCC オートメーション ターミナル ターミナルへ移動",
+    "browserAutomation": "TCC オートメーション ブラウザ Safari Chrome URL",
+    "notifications": "TCC システム通知",
+    "out": "外部送信 外部送信の概要 クラウド スクリーンショット 送信先",
+    "wintext": "画面 テキスト",
+    "grain": "詳しさ アプリの状態のみ フォーカス中の内容 ウィンドウの要約",
+    "web": "ブラウザ Webページ",
+    "typing": "キーボード タイピング 入力",
+    "actions": "タイムライン 操作 クリック ウィンドウ",
+    "keys": "キーボード マウス 操作回数",
+    "shot": "スクリーンショット 読み取り 枠",
+    "agent_sessions": "Claude Code Codex セッション ログ ツール 入力 出力 結果",
+    "hooks": "hook 承認 権限 インストール アンインストール",
+    "brief_daily": "レポート 日報",
+    "brief_weekly": "レポート 週報",
+    "briefHour": "レポート 日報 週報 時刻",
+    "mask": "伏せ字 マスク キー メールアドレス",
+    "exclude": "除外リスト 許可リストのみ",
+    "appTheme": "ダーク ライト システムに合わせる 外観 テーマ dark light",
+    "winBg": "すりガラス 透明 不透明 背景 外観 vibrancy",
+    "glassAlpha": "すりガラス 透明度 濃さ 背景 外観",
+    "reduceMotion": "アニメーション 動き 視差効果 外観",
+    "uiZoom": "拡大縮小 拡大 縮小 文字サイズ フォントサイズ 外観",
+    "capHide": "画面収録 画面共有 非表示",
+    "switchTitle": "オペレーター切り替え 名前 タイトル 表示",
+    "kcur": "ランタイム codex claude ログイン エンジン pi 機能 再検出",
+    "kernel": "codex claude pi acp エンジン AIエンジンの選択",
+    "acpAgent": "acp claude gemini npx uvx agent 起動方法 local launcher",
+    "svc": "pi anthropic deepseek grok xai openai 互換 chatgpt サブスクリプション サービスプロバイダー モデルサービス openrouter groq mistral moonshot qwen zai カタログのプロバイダー catalog",
+    "apiBase": "pi url アドレス",
+    "apikey": "pi キー 認証情報",
+    "acct": "ログイン 認証情報",
+    "kernelLogin": "ログイン ログアウト アカウント ブラウザ ChatGPT Claude サブスクリプション",
+    "provider": "openai anthropic deepseek xai grok 互換",
+    "chatModel": "pi デフォルトのモデル",
+    "think": "pi 推論",
+    "mtest": "テスト 接続確認",
+    "ctxWindow": "pi 互換 context",
+    "maxOut": "pi 互換 max tokens",
+    "images": "pi 互換 画像 ビジョン",
+    "reasoning": "pi 互換 推論 reasoning",
+    "mainModel": "モデル デフォルトのモデル",
+    "mainEffort": "強度 推論 思考 effort",
+    "routes": "用途 会話 バックグラウンド 判断 理解 記憶 PC操作 モデル",
+    "piApproval": "ツールの承認 承認 確認 承認カード bash powershell write edit pi_tool_approval",
+    "maxCost": "予算 上限 費用 max_budget_usd",
+    "runsrc": "cli 内蔵",
+    "piTools": "read bash edit write grep find ls shell powershell rg fd",
+    "capUsd": "予算 上限 費用 利用量 ドル daily_budget_usd",
+    "capTokens": "上限 利用量 token daily_token_cap",
+    "unpricedIn": "見積もり 単価 価格 利用量 unpriced_usd_per_mtok",
+    "unpricedOut": "見積もり 単価 価格 利用量 unpriced_usd_per_mtok",
+    "workspace": "workspace 作業フォルダ フォルダ AgenticComplex",
+    "exe": "パス",
+    "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
+    "gsvVariant": "高速 高精細 v5turbo v5dev アプリ内蔵 ベースモデル ステップ数 音声合成",
+    "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI リップシンク URL ssh トンネル ローカル コマンド 起動スクリプト ログ トークン API Key テスト",
+    "svc_motion": "Kimodo モーション URL ssh トンネル ローカル コマンド 起動スクリプト ログ",
+    "motionBackend": "モーション 生成 会話 motion generated",
+    "motionToken": "Kimodo モーション トークン token",
+    "svc_mocap": "動画 モーションキャプチャ URL ssh トンネル ローカル コマンド 起動スクリプト ログ",
+    "mocapToken": "動画 モーションキャプチャ トークン token",
+    "proxy": "proxy HTTP_PROXY HTTPS_PROXY プロキシサーバー ネットワーク",
+    "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ssh トンネル ローカル コマンド 起動スクリプト ログ key キー",
+    "hk_ptt": "ボイス ショートカット",
+    "hk_quick": "ショートカット 入力",
+    "hk_look": "スクリーンショット ショートカット 読み取り",
+    "hk_hide": "ショートカット",
+    "hk_pass": "クリック透過 透過 ショートカット",
+    "hk_wheel": "コマンドリング クイックメニュー ショートカット",
+    "hk_sel": "選択 クリップボード コピー ショートカット",
+    "hk_cmdk": "⌘K ショートカット クイック検索",
+    "archive": "アーカイブ 保存 整理 7日 30日 trace 利用量",
+    "datadir": "フォルダ 開く",
+    "delrecent": "削除 最近 スクリーンショット 観察",
+    "delact": "削除 消去",
+    "reset": "リセット デフォルト",
+    "delall": "消去 削除",
+    "ver": "開発版 正式版 システム macOS バージョン情報をコピー",
+    "login": "ログイン項目 アプリを起動 起動時 自動起動",
+    "desktopShortcut": "アイコン 起動",
+    "copydiag": "診断",
+    "logdir": "ログ",
+    "onb": "ガイド 初回",
+    "fonts": "ライセンス フォント",
+    "dev": "診断 デバッグ 開発",
+    "agentd": "agentd 再起動",
+    "devparams": "agentd_port 設定ファイル 開発者パラメータ",
+    "pause": "一時停止 観察 スクリーンショット",
+    "dnd_quiet": "サイレント 会議 画面共有 おやすみ ミュート",
+    "beh": {
+      "stay": "行動 その場で待機 自由行動",
+      "framing": "グラフィック カメラ 上半身固定 上半身 全身 アングル 表示",
+      "range": "行動",
+      "sit": "行動 ウィンドウ 座る 腰かける ウィンドウの上",
+      "depth": "ウィンドウ 隠れる 奥行き 覗く",
+      "push": "行動 ウィンドウ 押す ドラッグ",
+      "lean": "行動 ウィンドウの端 もたれる つかまる 端",
+      "inertia": "ドラッグ 滑る 慣性",
+      "watch": "向き 横向き 振り向く 正面 視線",
+      "mouse": "視線 見つめる カーソル マウス 追従",
+      "touch": "タッチ 触れる 部位 エリア クリック 反応",
+      "pat": "なでなで なでる タッチ",
+      "pinch": "ほっぺつまみ つまむ ほっぺ タッチ",
+      "greet": "お出迎え あいさつ ロック画面 スリープ 復帰",
+      "mood": "元気 気分 状態 連動 行動",
+      "face": "表情 話す 口調 会話 連動",
+      "rail": "頭上 タスク ステータス アイコン 表示 バー",
+      "bubble": "吹き出し 会話 セリフ 考え 頭上 表示",
+      "bubbleOpacity": "吹き出し 透明 透明度 不透明 表示",
+      "hint": "ホバー ヒント ショートカット",
+      "physics": "物理演算 髪 衣服 スカート 揺れ"
+    },
+    "avatar_click": "オペレーターとの触れ合い なでなで あいさつ クイック入力を開く 入力",
+    "rnd": {
+      "fps": "fps グラフィック レンダリング 表示 画質 解像度 パフォーマンス",
+      "yaw": "カメラ 回り込み 水平 回転 向き yaw",
+      "pitch": "カメラ 仰角 角度 向き pitch",
+      "lightYaw": "メインライト 光源 ライティング 水平 角度 微調整",
+      "lightPitch": "メインライト 光源 ライティング 仰角 角度 微調整",
+      "lightStrength": "メインライト 光源 ライティング 明るさ 強さ レンダリング",
+      "outline": "輪郭線 輪郭 外輪郭 境界 レンダリング 画質",
+      "ground": "影 接地影 リアルタイム影 接地 足元 レンダリング 画質",
+      "dof": "被写界深度 ぼかし クローズアップ フォーカス 絞り レンダリング 画質",
+      "weather": "天候 天候効果 雨 雪 晴れ 濡れ 積雪",
+      "weatherLevel": "天候 強さ 雨量 雪量 大雨 小雨",
+      "batt": "フレームレート バッテリー 省電力 fps を下げる レンダリング パフォーマンス",
+      "aa": "アンチエイリアス ジャギー スーパーサンプリング テンポラル ssaa taa エッジ 髪 画質",
+      "shadow": "影 精度 画質",
+      "quality": "画質 段階 最高 高 中 低 カスタマイズ プリセット",
+      "sharpen": "シャープ 鮮明さ シャープネス 画質",
+      "zoom": "カメラ ズーム 拡大 クローズアップ 構図",
+      "sway": "カメラ 揺れ 呼吸 微動 手持ち",
+      "closeup": "カメラ クローズアップ 自動 会話 セッション 寄る",
+      "track": "ダンス MMD 全画面 中央 その場 カメラ カメラトラック ステージ",
+      "bustYaw": "上半身 カメラ 回り込み 水平 回転 向き yaw",
+      "bustPitch": "上半身 カメラ 仰角 角度 向き pitch",
+      "bustDistance": "上半身 カメラ 距離 遠近 寄る ズーム 構図",
+      "bustFov": "上半身 カメラ 視野角 広角 望遠 パース fov",
+      "texture": "テクスチャ フィルタリング 異方性 くっきり ぼやけ 斜め 服 装飾 画質"
+    },
+    "scn": {
+      "mode": "シーン 展示台 背景 表示"
+    },
+    "about-you": "プロファイル"
+  },
+  "runtimeError": {
+    "native_login_required": "このAIエンジンにログインしていません",
+    "missing_api_key": "このサービスの API Key が保存されていません",
+    "credentials_rejected": "サービスが現在の認証情報を拒否しました。もう一度ログインするか API Key を更新してください",
+    "usage_limit": "このサービスの利用枠を使い切ったか、リクエストが多すぎます",
+    "subscription_sharing_usage_limit_exceeded": "サブスクリプションの共有利用枠を使い切りました",
+    "subscription_sharing_usage_unavailable": "サブスクリプションの共有利用枠は現在使えません",
+    "sign_in_required": "先に ChatGPT にログインしてください",
+    "plan_usage_not_enabled": "ChatGPT がサブスクリプションの利用をまだ許可していません",
+    "runtime_version_not_verified": "AIエンジンの互換性チェックに通りませんでした",
+    "runtime_protocol_unavailable": "AIエンジンの通信の入口が使えません。設定 › AIエンジン で「再検出」をクリックしてください",
+    "sdk_protocol_unavailable": "AIエンジンに必要なインターフェースがありません。CLI を更新してから再検出してください",
+    "sdk_policy_capability_missing": "AIエンジンに必要なツール権限の制御機能がありません",
+    "sdk_effort_capability_missing": "AIエンジンにこのターンで必要な推論の強さの設定機能がありません",
+    "codex_model_catalog_unavailable": "AIエンジンのモデル一覧を読み込めません。設定 › AIエンジン で「再検出」をクリックしてください",
+    "provider_profile_requires_api_key": "選んだモデルサービスには API Key の設定が必要です",
+    "local_runtime_missing": "このPCに実行ファイルが見つかりません",
+    "bundled_runtime_missing": "このAIエンジンはアプリに内蔵されていません",
+    "runtime_missing": "未インストール",
+    "plugin_off": "バックグラウンドサービスの再起動後に反映されます",
+    "runtime_discovery_pending": "ローカルのAIエンジンを検出中…",
+    "runtime_probe_pending": "選んだ実行ファイルを確認中…",
+    "character_context_unavailable": "オペレーターの会話コンテキストがまだ準備できていません",
+    "product_login_required": "このAIエンジンにアプリ内でログインしていないか、ログインの期限が切れています",
+    "product_login_checking": "ログイン状態を確認中…",
+    "product_login_not_selected": "アカウントの種類が「アプリ内でログイン」になっていません",
+    "login_pending": "ログイン処理がすでに進行中です。先に完了するかキャンセルしてください",
+    "login_denied": "ログインが完了していません：ブラウザでキャンセルされたか、許可されませんでした",
+    "login_timeout": "ログインがタイムアウトしました（5分以内にブラウザで完了しませんでした）。もう一度お試しください",
+    "login_rejected": "AIエンジンがログインの開始を拒否しました。ツールを更新してからもう一度お試しください",
+    "login_failed": "ログイン処理が異常終了しました。もう一度お試しください。それでも失敗する場合は、ターミナルでログインしてから「このPCの CLI ログインを使用」に切り替えてください",
+    "browser_unavailable": "システムのブラウザを開けません。先にデフォルトのブラウザを設定してください",
+    "deepseek_desktop_missing": "DeepSeek アプリが見つかりません。先に deepseek.com からダウンロードしてインストールしてください",
+    "logout_failed": "ログアウトがタイムアウトしました（30秒以内に完了しませんでした）。もう一度お試しください",
+    "logout_unsupported": "この ACP エージェントはアプリ内でのログアウトに対応していません。エージェント本来の方法でログアウトしてください",
+    "unknown_auth_method": "この ACP エージェントはこのログイン方法に対応していません。「再検出」をクリックしてからもう一度お試しください",
+    "local_node_missing": "このPCに Node の実行ファイルが見つかりません",
+    "pi_provider_model_required": "Pi にはサービスプロバイダーとモデルの両方の指定が必要です",
+    "pi_connection_missing": "Pi に使える接続がありません：サービスプロバイダーを入力するか、設定 › AIエンジン で ChatGPT サブスクリプションか API Key を設定してください",
+    "acp_agent_missing": "ACP エージェントが選ばれていないか、選んだエージェントが使えなくなっています",
+    "acp_auth_required": "この ACP エージェントにログインしていません",
+    "missing_anthropic_api_key": "Anthropic の API Key が保存されていません",
+    "missing_provider_api_key": "このサービスの API Key が保存されていません",
+    "unsupported_anthropic_endpoint": "API 認証情報は Anthropic 公式の URL でのみ使えます",
+    "unsupported_openai_endpoint": "API 認証情報は OpenAI 公式の URL でのみ使えます",
+    "secret_store_unavailable": "システムの認証情報ストアにアクセスできません",
+    "credential_permissions": "ローカルの認証情報ファイルを読み込めません",
+    "runtime_settings_unreadable": "AIエンジンの設定ファイルを読み込めません",
+    "local_no_auth_requires_compatible": "「ローカル・キー不要」は互換APIでのみ使えます",
+    "unauthenticated_provider_requires_loopback": "キーなしの接続はローカルのループバックアドレスでのみ使えます",
+    "native_login_requires_native_provider": "互換APIではこのPCの CLI ログインを使えません",
+    "select_model": "モデルが選ばれていません",
+    "credentials_missing": "この接続には API Key が設定されていません",
+    "pi_model_unavailable": "Pi が選んだモデルを見つけられません",
+    "pi_runtime_unavailable": "Pi を起動できませんでした。再検出してください",
+    "sdk_startup_timeout": "AIエンジンの起動がタイムアウトしました。再検出してください",
+    "pi_runner_error": "Pi の実行でエラーが発生しました。再検出してください",
+    "pi_node_version_mismatch": "Node のバージョンが古すぎます。Pi には 22.19 以降が必要です",
+    "unknown": "バックグラウンドサービスによると、このAIエンジンは現在使えません"
+  },
+  "runtimeFix": {
+    "apiKey": "API Key を入力",
+    "apiBase": "API URL を変更",
+    "acct": "アカウントの種類を切り替え",
+    "login": "ログインへ",
+    "provider": "サービスプロバイダーとモデルを入力",
+    "exe": "実行ファイルを選択",
+    "runsrc": "実行元を切り替え",
+    "connection": "モデルプロバイダーを選択",
+    "acpAgent": "ACP エージェントを選択",
+    "chatModel": "モデルを選択"
+  },
+  "band": {
+    "light_ai": {
+      "desc": "オペレーターと会話でき、話したことを覚え、ちょうどよいときに話しかけてくれます。",
+      "tip": "日常の会話、記憶、自発的な交流はすべてこのスイッチに依存します（選んだAIエンジンに関係なく）。会話の内容は現在のAIエンジンとモデルに送られ、モデルの実際の利用量に応じて課金されます。先にモデルのアカウントを設定してください。OFFにするとオペレーターは会話できません。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "voice": {
+      "desc": "オペレーターが返答を読み上げ、ショートカットを長押しして話しかけられます。",
+      "tip": "返答は「設定 › サービス › 音声合成」で選んだプロバイダーが読み上げます（全オペレーター共通）。長押しで音声入力にはマイクの権限が必要です。OFFにするとテキストのみ表示します。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "screen_awareness": {
+      "desc": "使っているウィンドウや作業内容をオペレーターが把握し、話しかけや日報の作成に使います。",
+      "tip": "ONにすると、このPCで前面のウィンドウと活動の要約を継続して読み取ります。CPU の負荷はわずかです。モデルに送るのは下でONにした項目だけです。アクセシビリティと画面収録の権限が必要です。OFFにすると自発的な交流のきっかけが減り、日報に使える活動がなくなります。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "screen_reading": {
+      "desc": "ショートカットを押したとき、オペレーターが今の画面、選択したテキスト、クリップボードを一度読み取ります。",
+      "tip": "画面読み取りのショートカットを押したときだけ、画面、選択テキスト、クリップボードを読み取ります。普段は収集しません。画面収録の権限が必要です。「画面読み取りにスクリーンショットを添付」をONにすると、1回ごとに1日のスクリーンショット枠を1枚使います。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "coding_sessions": {
+      "desc": "このPCの Claude Code と Codex のセッション記録をオペレーターが読み取り、任せたタスクの進み具合を追います。",
+      "tip": "「エージェントセッションの読み取りを許可」がONのとき、このPCの Claude Code と Codex のセッションログを読み取って進み具合を同期します。ターミナルで hook を一度インストールすると Claude Code の権限リクエストをデスクトップで承認でき、Codex は引き続き自身の画面で承認します。セッションの詳細はこのPCに48時間保存し、「エージェントセッションの読み取りを許可」をOFFにすると保存内容を消去します。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "daily_brief": {
+      "desc": "前日の画面認識の記録から、日報と週報を毎日自動で作ります。",
+      "tip": "毎日・毎週の設定時刻になると、画面認識の記録をまとめて「日報」ページに要約を作ります。作成ごとにモデルを1回呼び出します。画面認識がOFFのときは内容を作れません。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "computer_use": {
+      "desc": "許可したウィンドウで、オペレーターが代わりにクリックや入力を行います。",
+      "tip": "明示的に許可したウィンドウで、オペレーターがクリックやテキスト入力を行えるようにします。アクセシビリティと画面収録の権限が必要です。手順ごとにウィンドウのスクリーンショットをモデルに送るため、通常の会話よりモデルの利用量が多くなります。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "personal_agent": {
+      "desc": "長めのタスクをオペレーターがバックグラウンドで進め、定期タスクも設定できます。",
+      "tip": "複雑なタスクをバックグラウンドに任せたり、繰り返しの定期タスクを設定したりします。少なくとも1つのフォルダへのアクセス許可が必要で、オペレーターが読めるのは下で許可したフォルダ内のファイルだけです。実行はモデルの実際の利用量に応じて課金されます。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "external_access": {
+      "desc": "このPCのほかのエージェントが MCP やコマンドラインでオペレーターと会話できます。",
+      "tip": "このPCのほかのエージェントが MCP や CLI で接続し、オペレーターとやり取りできるようにします。追加のシステム権限は不要です。外部からの呼び出しごとに設定済みのモデルの利用枠を使います。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "motion_generation": {
+      "desc": "1行の文章から、オペレーターの新しいモーションを生成します。",
+      "tip": "テキストの説明からオペレーターのアニメーションを生成します。呼び出すのは自分で用意した外部のモーション生成サービス（通常は GPU のある環境）だけです。サービスの URL とトークンは「設定 › サービス」で設定できます。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "motion_capture": {
+      "desc": "動画から体、指、表情の動きを取り出し、今のオペレーターに当てはめます。",
+      "tip": "動画の体の姿勢、3D の指、顔の視線を解析し、アニメ調のリターゲットを経て今のオペレーターを直接動かします。モーションキャプチャサービスを呼び出すのは自分で動画から取り出すときだけです。「設定 › サービス」でローカルの高速版（CoreML）またはリモートの高精度 GPU 版に接続できます。変更はバックグラウンドサービスの再起動後に反映されます。"
+    },
+    "harness_bridge": {
+      "desc": "このPCにインストールした Claude Code、Codex、ACP エージェントで会話とタスクを実行します。",
+      "tip": "ONにすると、AIエンジンをこのPCの Codex、Claude Code、ACP エージェントに切り替えられます。先にこのPCで該当の CLI をインストールしてログインする必要があり、それぞれのアカウントと利用枠を使います。OFFのときは内蔵の Pi エンジンのみを使います。変更はバックグラウンドサービスの再起動後に反映されます。"
+    }
   }
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSettings } from './ctx';
 import { useRowShown } from './registry';
 import styles from './rows.module.css';
@@ -21,6 +22,7 @@ export interface SlabProps {
 /** Full-width block for lists, tables and readouts that do not fit the label + control layout; absent when its row is not shown. */
 export function Slab({ id, title, desc, right, variant = 'row', indent, label, children }: SlabProps) {
   const { hl, attention } = useSettings();
+  const { t } = useTranslation('settings');
   const shown = useRowShown();
   if (!shown(id)) return null;
   return (
@@ -44,7 +46,7 @@ export function Slab({ id, title, desc, right, variant = 'row', indent, label, c
           {title != null && <h4 className={styles.slabTitle}>{title}</h4>}
           {attention?.[id] && (
             <span className={styles.mark} data-k="attn" title={attention[id]}>
-              需要注意
+              {t('marks.attention')}
             </span>
           )}
           {right != null && <span className={styles.slabRight}>{right}</span>}

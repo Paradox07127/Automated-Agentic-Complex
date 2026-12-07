@@ -2,6 +2,8 @@
 import type { PickedHandle, SettingValue } from '../../bridge';
 import { runtimeSettings } from '../../domain/bodies';
 import { formatTokens } from '../../domain';
+import i18next from '../../i18n';
+import type { Resources } from '../../../../protocol/i18n/resources';
 import type { WireEffortLevel, WireKernelModel, WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type { ModelProvider, ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
@@ -67,26 +69,26 @@ export function targetOf(id: string): Target | null {
 export const KERNEL_LABEL: Readonly<Record<string, string>> = { codex: 'Codex', pi: 'Pi', acp: 'ACP', claude: 'Claude Code' };
 
 export const RUNSRC: Opt[] = [
-  { value: 'bundled', label: '随应用提供' },
-  { value: 'local', label: '本机已安装' },
+  { value: 'bundled', get label() { return i18next.t('settings:fields.runsrc.bundled'); } },
+  { value: 'local', get label() { return i18next.t('settings:fields.runsrc.local'); } },
 ];
 
 /** Pi reads only the credentials Agentic Complex holds, which its existing_login also means. Claude Code takes no API key. */
 export function acctOptions(backend: string, current?: unknown): Opt[] {
   if (backend === 'deepseek-harness')
     return [
-      { value: 'existing_login', label: 'DeepSeek 账号' },
-      { value: 'api_key', label: '使用 API 凭据' },
+      { value: 'existing_login', label: i18next.t('settings:fields.acct.deepseekLogin') },
+      { value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') },
     ];
   if (backend === 'pi')
     return [
-      { value: current === 'existing_login' ? 'existing_login' : 'api_key', label: '模型服务账号' },
-      { value: 'local_no_auth', label: '本地无需密钥' },
+      { value: current === 'existing_login' ? 'existing_login' : 'api_key', label: i18next.t('settings:fields.acct.modelAccount') },
+      { value: 'local_no_auth', label: i18next.t('settings:fields.acct.localNoAuth') },
     ];
   return [
-    { value: 'existing_login', label: '复用本机 CLI 登录' },
-    ...(backend === 'claude' ? [] : [{ value: 'api_key', label: '使用 API 凭据' }]),
-    { value: 'product_login', label: '在应用内登录' },
+    { value: 'existing_login', label: i18next.t('settings:fields.acct.cliLogin') },
+    ...(backend === 'claude' ? [] : [{ value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') }]),
+    { value: 'product_login', label: i18next.t('settings:fields.acct.productLogin') },
   ];
 }
 
@@ -101,44 +103,49 @@ export interface ProviderProfile {
 export function providerOptions(backend: string, profiles: readonly ProviderProfile[] = []): Opt[] {
   if (backend === 'pi') {
     const svc = (v: string) => ({ value: v, label: SVC.find((o) => o.value === v)?.label ?? v });
-    return [{ value: '', label: '默认账号' }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
+    return [{ value: '', label: i18next.t('settings:fields.defaultAccount') }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
   }
   const own = backend === 'claude' ? 'anthropic' : 'openai';
   return [
-    { value: '', label: '沿用内核配置' },
+    { value: '', label: i18next.t('settings:fields.inherit') },
     { value: own, label: own },
   ];
 }
 
-export const ARCHIVE: Opt[] = [
-  { value: '7d', label: '7 天' },
-  { value: '30d', label: '30 天' },
-  { value: 'keep', label: '长期保留' },
-];
+export const ARCHIVE: Opt[] = (['7d', '30d', 'keep'] as const).map((value) => ({
+  value,
+  get label() {
+    return i18next.t(`settings:fields.archive.${value}`);
+  },
+}));
 
 export const REPLY_LANGUAGE: Opt[] = [
-  { value: 'auto', label: '跟随对话' },
-  { value: 'zh-Hans', label: '简体中文' },
-  { value: 'en', label: 'English' },
-  { value: 'ja', label: '日本語' },
-  { value: 'harness', label: '按内核设置' },
+  { value: 'auto', get label() { return i18next.t('settings:fields.replyLanguage.auto'); } },
+  { value: 'zh-Hans', get label() { return i18next.t('settingsItems:options.ui_language.zh-Hans'); } },
+  { value: 'en', get label() { return i18next.t('settingsItems:options.ui_language.en'); } },
+  { value: 'ja', get label() { return i18next.t('settingsItems:options.ui_language.ja'); } },
+  { value: 'harness', get label() { return i18next.t('settings:fields.replyLanguage.harness'); } },
 ];
 
+/** An effort or thinking level's name. */
+const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`settings:fields.level.${l}`);
+
 export const RUNTIME_EFFORT: Opt[] = [
-  { value: '', label: '应用默认' },
-  { value: 'inherit', label: '沿用内核配置' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-  { value: 'xhigh', label: '很高' },
-  { value: 'max', label: '最高' },
+  { value: '', get label() { return i18next.t('settings:fields.appDefault'); } },
+  { value: 'inherit', get label() { return i18next.t('settings:fields.inherit'); } },
+  ...(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((value) => ({
+    value,
+    get label() {
+      return level(value);
+    },
+  })),
 ];
 
 /** A kernel's model select: '' named after its default model, then each listed model; a saved id the list lacks stays as itself. */
 export function modelOptions(models: readonly WireKernelModel[], saved: string): Opt[] {
   const def = models.find((m) => m.default);
   return [
-    { value: '', label: def ? `内核默认（${def.name || def.id}）` : '内核默认' },
+    { value: '', label: def ? i18next.t('settings:fields.kernelDefaultNamed', { name: def.name || def.id }) : i18next.t('settings:fields.kernelDefault') },
     ...models.map((m) => ({ value: m.id, label: m.name || m.id })),
     ...(saved && !models.some((m) => m.id === saved) ? [{ value: saved, label: saved }] : []),
   ];
@@ -156,9 +163,9 @@ export const SVC: Opt[] = [
   { value: 'deepseek', label: 'DeepSeek' },
   { value: 'xai', label: 'Grok / xAI' },
   { value: 'openai', label: 'OpenAI API' },
-  { value: 'compatible', label: '兼容 API' },
-  { value: 'pi_catalog', label: '其他（Pi 目录）' },
-  { value: 'chatgpt', label: 'ChatGPT 订阅' },
+  { value: 'compatible', get label() { return i18next.t('settings:fields.svc.compatible'); } },
+  { value: 'pi_catalog', get label() { return i18next.t('settings:fields.svc.piCatalog'); } },
+  { value: 'chatgpt', get label() { return i18next.t('settings:fields.svc.chatgpt'); } },
 ];
 
 /** model_backends.py LISTS_OWN_MODELS: the services whose list is their own /models; Pi's offline catalog lists the others. */
@@ -167,7 +174,7 @@ export const listsOwnModels = (svc: string) => svc === 'compatible' || svc === '
 /** The API key row of a compatible API on this machine: a key, or Pi's runtime auth_source local_no_auth. */
 export const keyOptions = (acct: unknown): Opt[] => [
   { value: acct === 'existing_login' ? 'existing_login' : 'api_key', label: 'API Key' },
-  { value: 'local_no_auth', label: '无需密钥' },
+  { value: 'local_no_auth', label: i18next.t('settings:fields.noKey') },
 ];
 
 /** The hosts integration.py takes a keyless connection on. */
@@ -183,11 +190,11 @@ export function isLoopback(url: string): boolean {
 export function modelCaps(m: WireCatalogModel): string {
   if (m.context_window == null) return '';
   return [
-    `上下文 ${formatTokens(m.context_window)}`,
-    m.max_tokens != null && `最大输出 ${formatTokens(m.max_tokens)}`,
-    m.input?.includes('image') && '图像输入',
-    m.reasoning && '思考',
-    m.priced ? '有目录价格' : '不计价',
+    i18next.t('settings:fields.caps.context', { n: formatTokens(m.context_window) }),
+    m.max_tokens != null && i18next.t('settings:fields.caps.maxOut', { n: formatTokens(m.max_tokens) }),
+    m.input?.includes('image') && i18next.t('settings:fields.caps.images'),
+    m.reasoning && i18next.t('settings:fields.caps.thinking'),
+    m.priced ? i18next.t('settings:fields.caps.priced') : i18next.t('settings:fields.caps.unpriced'),
   ]
     .filter(Boolean)
     .join(' │ ');
@@ -208,10 +215,8 @@ export function modelTestText(r: WireModelTest): string {
     .join(' │ ');
 }
 
-const THINK_LABEL: Readonly<Record<ThinkingLevel, string>> = { off: '关闭', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '很高', max: '最高' };
-
 /** 思考强度: the model's own levels, after 模型默认 (the route's effort, else off). */
-export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ value: '', label: '模型默认' }, ...levels.map((l) => ({ value: l, label: THINK_LABEL[l] }))];
+export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ value: '', label: i18next.t('settings:fields.modelDefault') }, ...levels.map((l) => ({ value: l, label: level(l) }))];
 
 /** pi-ai getSupportedThinkingLevels of a thinking model without a level map, which a compatible API's model is. */
 export const COMPATIBLE_THINKING: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high'];
@@ -314,76 +319,92 @@ export interface RuntimeError {
   fix?: { row: string; action: string };
 }
 
-const API_KEY = { row: 'apikey', action: '填写 API Key' };
-const API_BASE = { row: 'apiBase', action: '修改 API 地址' };
-const ACCT = { row: 'acct', action: '切换账号来源' };
-const LOGIN = { row: 'kernelLogin', action: '前往登录' };
-const PROVIDER = { row: 'provider', action: '填写服务提供方与模型' };
-const EXE = { row: 'exe', action: '选择可执行文件' };
-const RUNSRC_FIX = { row: 'runsrc', action: '切换运行来源' };
-const CONNECTION = { row: 'svc', action: '选择模型提供方' };
-const ACP_AGENT = { row: 'acpAgent', action: '选择 ACP 智能体' };
+type ErrorCode = keyof Resources['settings']['runtimeError'];
+type FixAction = keyof Resources['settings']['runtimeFix'];
+
+const fix = (row: string, action: FixAction) => ({
+  row,
+  get action() {
+    return i18next.t(`settings:runtimeFix.${action}`);
+  },
+});
+const err = (code: ErrorCode, f?: RuntimeError['fix']): RuntimeError => ({
+  get label() {
+    return i18next.t(`settings:runtimeError.${code}`);
+  },
+  ...(f ? { fix: f } : {}),
+});
+
+const API_KEY = fix('apikey', 'apiKey');
+const API_BASE = fix('apiBase', 'apiBase');
+const ACCT = fix('acct', 'acct');
+const LOGIN = fix('kernelLogin', 'login');
+const PROVIDER = fix('provider', 'provider');
+const EXE = fix('exe', 'exe');
+const RUNSRC_FIX = fix('runsrc', 'runsrc');
+const CONNECTION = fix('svc', 'connection');
+const ACP_AGENT = fix('acpAgent', 'acpAgent');
 
 /** Every code integration.py, settings.py and available_backends() send (character_agent). */
 export const RUNTIME_ERROR: Readonly<Record<string, RuntimeError>> = {
-  native_login_required: { label: '尚未登录该执行内核' },
-  missing_api_key: { label: '尚未保存该服务的 API Key', fix: API_KEY },
-  credentials_rejected: { label: '服务端拒绝当前凭据，请重新登录或更新 API Key' },
-  usage_limit: { label: '当前服务可用额度已耗尽或请求过于频繁' },
-  subscription_sharing_usage_limit_exceeded: { label: '订阅共享额度已用尽' },
-  subscription_sharing_usage_unavailable: { label: '订阅共享额度暂不可用' },
-  sign_in_required: { label: '请先登录 ChatGPT' },
-  plan_usage_not_enabled: { label: 'ChatGPT 尚未授权订阅用量' },
-  runtime_version_not_verified: { label: '内核兼容性检查未通过' },
-  runtime_protocol_unavailable: { label: '内核通信入口不可用，请前往 设置 › 内核 点击「重新检测」' },
-  sdk_protocol_unavailable: { label: '内核缺少必要接口，请更新 CLI 后重新检测' },
-  sdk_policy_capability_missing: { label: '内核缺少必要的工具权限控制能力' },
-  sdk_effort_capability_missing: { label: '内核缺少本轮所需的推理强度设置能力' },
-  codex_model_catalog_unavailable: { label: '无法读取内核模型目录，请前往 设置 › 内核 点击「重新检测」' },
-  provider_profile_requires_api_key: { label: '所选模型服务需要配置 API Key', fix: API_KEY },
-  local_runtime_missing: { label: '未找到本机可执行文件', fix: EXE },
-  bundled_runtime_missing: { label: '应用未内置该执行内核', fix: RUNSRC_FIX },
-  runtime_missing: { label: '未安装' },
-  plugin_off: { label: '需重启后台服务后生效' },
-  runtime_discovery_pending: { label: '正在检测本地执行内核…' },
-  runtime_probe_pending: { label: '正在检查所选可执行文件…' },
-  character_context_unavailable: { label: '角色对话上下文尚未就绪' },
-  product_login_required: { label: '尚未在应用内登录该内核，或登录已过期', fix: LOGIN },
-  product_login_checking: { label: '正在检查登录状态…' },
-  product_login_not_selected: { label: '当前账号来源未设置为「在应用内登录」', fix: ACCT },
-  login_pending: { label: '已有登录流程进行中，请先完成或取消' },
-  login_denied: { label: '登录未完成：已在浏览器取消或未授权', fix: LOGIN },
-  login_timeout: { label: '登录超时（5 分钟内未在浏览器完成），请重试', fix: LOGIN },
-  login_rejected: { label: '执行内核拒绝发起登录，请更新该工具后重试' },
-  login_failed: { label: '登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」', fix: LOGIN },
-  browser_unavailable: { label: '无法打开系统浏览器，请先设置默认浏览器' },
-  deepseek_desktop_missing: { label: '未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装' },
-  logout_failed: { label: '登出超时（30 秒内未完成），请重试' },
-  logout_unsupported: { label: '该 ACP 智能体不支持在应用内登出，请使用其原生方式登出' },
-  unknown_auth_method: { label: '该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试' },
-  local_node_missing: { label: '未找到本机 Node 可执行文件', fix: EXE },
-  pi_provider_model_required: { label: 'Pi 需要同时指定服务提供方与模型', fix: PROVIDER },
-  pi_connection_missing: { label: 'Pi 缺少可用连接：请填写服务提供方，或在 设置 › 内核 中配置 ChatGPT 订阅或 API Key', fix: CONNECTION },
-  acp_agent_missing: { label: '未选择 ACP 智能体，或所选智能体已失效', fix: ACP_AGENT },
-  acp_auth_required: { label: '该 ACP 智能体尚未登录', fix: LOGIN },
-  missing_anthropic_api_key: { label: '尚未保存 Anthropic API Key', fix: API_KEY },
-  missing_provider_api_key: { label: '尚未保存该服务的 API Key', fix: API_KEY },
-  unsupported_anthropic_endpoint: { label: 'API 凭据仅支持 Anthropic 官方地址', fix: API_BASE },
-  unsupported_openai_endpoint: { label: 'API 凭据仅支持 OpenAI 官方地址', fix: API_BASE },
-  secret_store_unavailable: { label: '系统凭据存储无法访问' },
-  credential_permissions: { label: '无法读取本地凭据文件', fix: API_KEY },
-  runtime_settings_unreadable: { label: '无法读取执行内核配置文件' },
-  local_no_auth_requires_compatible: { label: '「本地无需密钥」仅支持兼容 API', fix: PROVIDER },
-  unauthenticated_provider_requires_loopback: { label: '无密钥连接仅支持本地回环地址', fix: API_BASE },
-  native_login_requires_native_provider: { label: '兼容 API 不支持复用本机 CLI 登录', fix: ACCT },
-  select_model: { label: '尚未选择模型', fix: { row: 'chatModel', action: '选择模型' } },
-  credentials_missing: { label: '该连接尚未配置 API Key', fix: API_KEY },
-  pi_model_unavailable: { label: 'Pi 未找到所选模型' },
-  pi_runtime_unavailable: { label: 'Pi 启动失败，请重新检测' },
-  sdk_startup_timeout: { label: '执行内核启动超时，请重新检测' },
-  pi_runner_error: { label: 'Pi 运行异常，请重新检测' },
-  pi_node_version_mismatch: { label: 'Node 版本过低，Pi 需要 22.19 或更高版本', fix: RUNSRC_FIX },
+  native_login_required: err('native_login_required'),
+  missing_api_key: err('missing_api_key', API_KEY),
+  credentials_rejected: err('credentials_rejected'),
+  usage_limit: err('usage_limit'),
+  subscription_sharing_usage_limit_exceeded: err('subscription_sharing_usage_limit_exceeded'),
+  subscription_sharing_usage_unavailable: err('subscription_sharing_usage_unavailable'),
+  sign_in_required: err('sign_in_required'),
+  plan_usage_not_enabled: err('plan_usage_not_enabled'),
+  runtime_version_not_verified: err('runtime_version_not_verified'),
+  runtime_protocol_unavailable: err('runtime_protocol_unavailable'),
+  sdk_protocol_unavailable: err('sdk_protocol_unavailable'),
+  sdk_policy_capability_missing: err('sdk_policy_capability_missing'),
+  sdk_effort_capability_missing: err('sdk_effort_capability_missing'),
+  codex_model_catalog_unavailable: err('codex_model_catalog_unavailable'),
+  provider_profile_requires_api_key: err('provider_profile_requires_api_key', API_KEY),
+  local_runtime_missing: err('local_runtime_missing', EXE),
+  bundled_runtime_missing: err('bundled_runtime_missing', RUNSRC_FIX),
+  runtime_missing: err('runtime_missing'),
+  plugin_off: err('plugin_off'),
+  runtime_discovery_pending: err('runtime_discovery_pending'),
+  runtime_probe_pending: err('runtime_probe_pending'),
+  character_context_unavailable: err('character_context_unavailable'),
+  product_login_required: err('product_login_required', LOGIN),
+  product_login_checking: err('product_login_checking'),
+  product_login_not_selected: err('product_login_not_selected', ACCT),
+  login_pending: err('login_pending'),
+  login_denied: err('login_denied', LOGIN),
+  login_timeout: err('login_timeout', LOGIN),
+  login_rejected: err('login_rejected'),
+  login_failed: err('login_failed', LOGIN),
+  browser_unavailable: err('browser_unavailable'),
+  deepseek_desktop_missing: err('deepseek_desktop_missing'),
+  logout_failed: err('logout_failed'),
+  logout_unsupported: err('logout_unsupported'),
+  unknown_auth_method: err('unknown_auth_method'),
+  local_node_missing: err('local_node_missing', EXE),
+  pi_provider_model_required: err('pi_provider_model_required', PROVIDER),
+  pi_connection_missing: err('pi_connection_missing', CONNECTION),
+  acp_agent_missing: err('acp_agent_missing', ACP_AGENT),
+  acp_auth_required: err('acp_auth_required', LOGIN),
+  missing_anthropic_api_key: err('missing_anthropic_api_key', API_KEY),
+  missing_provider_api_key: err('missing_provider_api_key', API_KEY),
+  unsupported_anthropic_endpoint: err('unsupported_anthropic_endpoint', API_BASE),
+  unsupported_openai_endpoint: err('unsupported_openai_endpoint', API_BASE),
+  secret_store_unavailable: err('secret_store_unavailable'),
+  credential_permissions: err('credential_permissions', API_KEY),
+  runtime_settings_unreadable: err('runtime_settings_unreadable'),
+  local_no_auth_requires_compatible: err('local_no_auth_requires_compatible', PROVIDER),
+  unauthenticated_provider_requires_loopback: err('unauthenticated_provider_requires_loopback', API_BASE),
+  native_login_requires_native_provider: err('native_login_requires_native_provider', ACCT),
+  select_model: err('select_model', fix('chatModel', 'chatModel')),
+  credentials_missing: err('credentials_missing', API_KEY),
+  pi_model_unavailable: err('pi_model_unavailable'),
+  pi_runtime_unavailable: err('pi_runtime_unavailable'),
+  sdk_startup_timeout: err('sdk_startup_timeout'),
+  pi_runner_error: err('pi_runner_error'),
+  pi_node_version_mismatch: err('pi_node_version_mismatch', RUNSRC_FIX),
 };
 
 /** An unknown code still reads as a sentence; the code itself goes into the tooltip. */
-export const RUNTIME_ERROR_UNKNOWN: RuntimeError = { label: '后台服务报告该执行内核暂不可用' };
+export const RUNTIME_ERROR_UNKNOWN: RuntimeError = err('unknown');

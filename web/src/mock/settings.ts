@@ -6,7 +6,7 @@ import { isoWithOffset } from '../domain/units';
 import { VOICE_PROVIDERS } from '../domain/voiceState';
 import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireSummaryRun } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
-import { labelOf } from '../pages/settings/registry';
+import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
 import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
 import { at, atS, KERNEL_MODELS, NOW } from './fixtures';
@@ -21,96 +21,112 @@ const obj = (body: unknown): Record<string, unknown> => (body != null && typeof 
 
 // ---- native settings (rows of the registry and the character page) ----
 type Slide = Required<Pick<SchemaRow, 'min' | 'max' | 'step' | 'format'>>;
-type Row = [id: string, group: string, label: string, def: SettingValue, restart: SchemaRow['restart'], options?: Array<[string, string]> | Slide];
+/** `key` is the config.json item (or `plugins.<id>`) whose label the row shows; `options` its values. */
+type Row = [id: string, group: string, key: string, def: SettingValue, restart: SchemaRow['restart'], options?: string[] | Slide];
 const DEG = (max: number): Slide => ({ min: -max, max, step: 0.5, format: 'degrees' });
-const NOTIFY: Array<[string, string]> = [['sound', '卡片并提示音'], ['card', '仅显示卡片'], ['silent', '不提示']];
+const NOTIFY = ['sound', 'card', 'silent'];
 
 const ROWS: Row[] = [
   // AI 对话 has a row but no registry entry: the 插件 group shows no switch for it.
-  ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', p.id === 'light_ai' ? 'AI 对话' : labelOf(pluginKey(p.id)), p.default, 'backend']),
-  ['mute', 'speak', '静音（仅文字回复）', false, 'none'],
-  ['voice_volume', 'speak', '语音音量', 1, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['proactive', 'speak', '主动交互频率', 'balanced', 'none', [['quiet', '静默'], ['balanced', '均衡'], ['active', '高频']]],
-  ['speakUp', 'speak', '主动交互', true, 'none'],
-  ['n_done', 'general', '完成', 'card', 'none', NOTIFY],
-  ['n_appr', 'general', '待批准', 'sound', 'none', NOTIFY],
-  ['n_err', 'general', '出错', 'sound', 'none', NOTIFY],
-  ['n_brief', 'general', '简短消息', 'card', 'none', NOTIFY],
-  ['n_remind', 'general', '提醒', 'sound', 'none', NOTIFY],
-  ['sysnotify', 'general', '使用系统通知', true, 'none'],
-  ['uiLang', 'general', '界面语言', 'system', 'none', [['system', '跟随系统'], ['zh-Hans', '简体中文'], ['en', 'English'], ['ja', '日本語']]],
-  ['capHide', 'speak', '屏幕录制或共享时隐藏', true, 'none'],
-  ['switchTitle', 'speak', '切换角色时显示标题动画', true, 'none'],
-  ['avatar_click', '@character', '点击角色', 'interact', 'none', [['interact', '角色互动'], ['quick_input', '打开快速输入']]],
-  ['hk_ptt', 'keys', '按住语音输入', '右⌥', 'none'],
-  ['hk_quick', 'keys', '打开快速输入', '⌃Space', 'none'],
-  ['hk_look', 'keys', '触发屏幕识读', '⌃⌥L', 'none'],
-  ['hk_hide', 'keys', '显示或隐藏角色', '⌃⌥H', 'none'],
-  ['hk_pass', 'keys', '切换全局鼠标穿透', '⌃⌥P', 'none'],
-  ['hk_wheel', 'keys', '打开快捷轮盘', '⌃⌥R', 'none'],
-  ['hk_sel', 'keys', '读取当前选中文本', '⌃⌥S', 'none'],
-  ['wintext', 'privacy', '允许读取窗口文本', false, 'none'],
-  ['grain', 'privacy', '屏幕读取粒度', 'focused', 'none', [['status', '仅应用状态'], ['focused', '焦点内容'], ['window', '窗口摘要']]],
-  ['web', 'privacy', '允许读取网页正文', false, 'none'],
-  ['typing', 'privacy', '允许读取当前输入文本', false, 'none'],
-  ['actions', 'privacy', '记录操作时间线', false, 'none'],
-  ['agent_sessions', 'privacy', '允许读取智能体会话', false, 'none'],
-  ['shot', 'privacy', '屏幕识读时附带截图', false, 'none'],
-  ['keys', 'privacy', '记录键鼠交互频次', true, 'none'],
-  ['mask', 'privacy', '发送前脱敏敏感信息', true, 'none'],
-  ['login', 'about', '登录后自动启动', true, 'none'],
-  ['proxy', 'services', '代理', '', 'backend'],
-  ['voiceProvider', 'services', '语音合成', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p): [string, string] => [p.value, p.label])],
-  ['gsvVariant', 'services', '合成档位', 'v5turbo', 'backend', [['v5turbo', '快速 turbo'], ['v5dev', '细腻 dev']]],
-  ['appTheme', 'display', '界面主题', 'system', 'none', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]],
-  ['winBg', 'display', '窗口背景', 'glass', 'none', [['glass', '磨砂'], ['opaque', '不透明']]],
-  ['glassAlpha', 'display', '磨砂强度', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],
-  ['reduceMotion', 'display', '减弱动态效果', 'system', 'none', [['system', '跟随系统'], ['on', '开启']]],
-  ['uiZoom', 'display', '界面缩放', 100, 'none', { min: 90, max: 125, step: 1, format: 'points' }],
-  ['beh.stay', '@character', '活动模式', 'roam', 'none', [['stay', '原地停驻'], ['roam', '自由活动']]],
-  ['beh.framing', '@character', '展示方式', 'full', 'none', [['full', '全身'], ['bust', '半身']]],
-  ['beh.range', '@character', '活动范围', 'fullscreen', 'avatar', [['window', '小窗口'], ['fullscreen', '全屏']]],
-  ['rnd.fps', '@character', '帧率上限', '60', 'none', [['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']]],
-  ['beh.sit', '@character', '允许坐在窗口顶部', true, 'none'], ['beh.depth', '@character', '窗口遮挡与探身', true, 'none'], ['beh.push', '@character', '允许角色轻推窗口', false, 'none'], ['beh.lean', '@character', '允许扶靠窗口边缘', true, 'none'], ['beh.mouse', '@character', '注视鼠标指针', true, 'none'],
-  ['beh.touch', '@character', '分区域触碰响应', true, 'none'], ['beh.pat', '@character', '头部抚摸互动', true, 'none'],
-  ['beh.pinch', '@character', '脸颊捏持互动（按住脸颊拖动）', false, 'none'], ['beh.greet', '@character', '唤醒或解锁时问候', true, 'none'],
-  ['beh.inertia', '@character', '拖动惯性', true, 'none'], ['beh.physics', '@character', '头发与衣物物理模拟', true, 'avatar'],
-  ['beh.mood', '@character', '角色状态影响行为表现', true, 'none'], ['beh.face', '@character', '语音同步表情', true, 'avatar'],
-  ['beh.watch', '@character', '伴随朝向', 'auto', 'none', [['auto', '自动调整'], ['front', '面向用户'], ['side', '侧身 30°'], ['back', '背向（180°）']]],
-  ['beh.rail', '@character', '状态图标', true, 'none'], ['beh.bubble', '@character', '对话气泡', true, 'none'],
-  ['beh.bubbleOpacity', '@character', '气泡透明度', 0.9, 'none', { min: 0.6, max: 1, step: 0.05, format: 'percent' }],
-  ['beh.hint', '@character', '悬浮快捷键提示', true, 'none'],
-  ['rnd.yaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.pitch', '@character', '俯仰角度', 0, 'none', DEG(20)], ['rnd.aa', '@character', '画面增强', 'taa', 'avatar', [['ssaa', '超采样 SSAA'], ['taa', '时域 TAA'], ['off', '关闭']]],
-  ['rnd.shadow', '@character', '自阴影精度', '1024', 'avatar', [['2048', '极高（2048）'], ['1024', '高（1024）'], ['512', '中（512）']]],
-  ['rnd.texture', '@character', '纹理过滤', '4', 'avatar', [['1', '原作'], ['2', '2×'], ['4', '4×'], ['8', '8×'], ['16', '16×']]],
-  ['rnd.quality', '@character', '画质总档', 'high', 'none', [['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低'], ['custom', '自定义']]],
-  ['rnd.sharpen', '@character', '锐化', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['rnd.batt', '@character', '使用电池供电时降低帧率', true, 'none'],
-  ['rnd.outline', '@character', '角色描边', 'original', 'none', [['original', '原作'], ['subtle', '柔和外轮廓'], ['contrast', '增强外轮廓']]],
-  ['rnd.lightYaw', '@character', '主光源水平角度', 0, 'none', { min: -180, max: 180, step: 1, format: 'degrees' }],
-  ['rnd.lightPitch', '@character', '主光源俯仰角度', 0, 'none', { min: -60, max: 60, step: 1, format: 'degrees' }],
-  ['rnd.lightStrength', '@character', '主光源强度', 1, 'none', { min: 0.25, max: 2, step: 0.05, format: 'percent' }],
-  ['rnd.ground', '@character', '地面阴影', 'cast', 'none', [['off', '关闭'], ['contact', '接触阴影'], ['cast', '实时投影']]],
-  ['rnd.dof', '@character', '景深效果', 'off', 'none', [['off', '关闭'], ['closeup', '仅近景启用']]],
-  ['rnd.weather', '@character', '环境天气', 'clear', 'none', [['clear', '晴朗'], ['rain', '降雨'], ['snow', '降雪']]], ['rnd.weatherLevel', '@character', '强度', 0.6, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['scn.mode', '@character', '场景模式', 'off', 'avatar', [['off', '关闭'], ['box', '舞台盒'], ['stage', '展示台']]], ['scn.parallax', '@character', '背景视差', true, 'avatar'],
-  ['rnd.zoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', '呼吸微动', false, 'none'],
-  ['rnd.closeup', '@character', '自动近景切换', 'off', 'none', [['off', '关闭'], ['session', '总览任务进行时']]], ['rnd.track', '@mmd', '舞蹈播放', 'stage', 'none', [['off', '原地'], ['stage', '全屏居中']]],
-  ['rnd.bustYaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', '俯仰角度', 0, 'none', DEG(30)],
-  ['rnd.bustDistance', '@character', '镜头距离', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
-  ['rnd.bustFov', '@character', '视场角', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],
+  ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', pluginKey(p.id), p.default, 'backend']),
+  ['mute', 'speak', 'mute', false, 'none'],
+  ['voice_volume', 'speak', 'voice_volume', 1, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
+  ['proactive', 'speak', 'interaction_preset', 'balanced', 'none', ['quiet', 'balanced', 'active']],
+  ['speakUp', 'speak', 'proactive_speech', true, 'none'],
+  ['n_done', 'general', 'notify_done', 'card', 'none', NOTIFY],
+  ['n_appr', 'general', 'notify_approval', 'sound', 'none', NOTIFY],
+  ['n_err', 'general', 'notify_error', 'sound', 'none', NOTIFY],
+  ['n_brief', 'general', 'notify_brief', 'card', 'none', NOTIFY],
+  ['n_remind', 'general', 'notify_reminder', 'sound', 'none', NOTIFY],
+  ['sysnotify', 'general', 'system_notifications', true, 'none'],
+  ['uiLang', 'general', 'ui_language', 'system', 'none', ['system', 'zh-Hans', 'en', 'ja']],
+  ['capHide', 'speak', 'hide_on_screen_capture', true, 'none'],
+  ['switchTitle', 'speak', 'switch_title', true, 'none'],
+  ['avatar_click', '@character', 'avatar_click', 'interact', 'none', ['interact', 'quick_input']],
+  ['hk_ptt', 'keys', 'voice_hotkey', '右⌥', 'none'],
+  ['hk_quick', 'keys', 'hotkey_quick_input', '⌃Space', 'none'],
+  ['hk_look', 'keys', 'hotkey_look', '⌃⌥L', 'none'],
+  ['hk_hide', 'keys', 'hotkey_toggle_avatar', '⌃⌥H', 'none'],
+  ['hk_pass', 'keys', 'hotkey_click_through', '⌃⌥P', 'none'],
+  ['hk_wheel', 'keys', 'hotkey_radial_menu', '⌃⌥R', 'none'],
+  ['hk_sel', 'keys', 'hotkey_selection', '⌃⌥S', 'none'],
+  ['wintext', 'privacy', 'share_window_text', false, 'none'],
+  ['grain', 'privacy', 'screen_context_level', 'focused', 'none', ['status', 'focused', 'window']],
+  ['web', 'privacy', 'share_page_text', false, 'none'],
+  ['typing', 'privacy', 'share_typed_text', false, 'none'],
+  ['actions', 'privacy', 'share_actions', false, 'none'],
+  ['agent_sessions', 'privacy', 'share_agent_sessions', false, 'none'],
+  ['shot', 'privacy', 'share_screenshots', false, 'none'],
+  ['keys', 'privacy', 'sense_input_counts', true, 'none'],
+  ['mask', 'privacy', 'redact_sensitive', true, 'none'],
+  ['login', 'about', 'launch_at_login', true, 'none'],
+  ['proxy', 'services', 'proxy_url', '', 'backend'],
+  ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
+  ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
+  ['appTheme', 'display', 'app_theme', 'system', 'none', ['system', 'light', 'dark']],
+  ['winBg', 'display', 'window_background', 'glass', 'none', ['glass', 'opaque']],
+  ['glassAlpha', 'display', 'window_glass_alpha', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],
+  ['reduceMotion', 'display', 'reduce_motion', 'system', 'none', ['system', 'on']],
+  ['uiZoom', 'display', 'ui_zoom', 100, 'none', { min: 90, max: 125, step: 1, format: 'points' }],
+  ['beh.stay', '@character', 'stay_mode', 'roam', 'none', ['stay', 'roam']],
+  ['beh.framing', '@character', 'framing', 'full', 'none', ['full', 'bust']],
+  ['beh.range', '@character', 'viewport', 'fullscreen', 'avatar', ['window', 'fullscreen']],
+  ['rnd.fps', '@character', 'render_fps', '60', 'none', ['60', '45', '30']],
+  ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.depth', '@character', 'desktop_window_depth', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
+  ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],
+  ['beh.pinch', '@character', 'cheek_pinch', false, 'none'], ['beh.greet', '@character', 'greet_on_resume', true, 'none'],
+  ['beh.inertia', '@character', 'drag_inertia', true, 'none'], ['beh.physics', '@character', 'render_secondary_motion', true, 'avatar'],
+  ['beh.mood', '@character', 'state_affects_behavior', true, 'none'], ['beh.face', '@character', 'speech_expressions', true, 'avatar'],
+  ['beh.watch', '@character', 'render_facing_mode', 'auto', 'none', ['auto', 'front', 'side', 'back']],
+  ['beh.rail', '@character', 'desktop_presence', true, 'none'], ['beh.bubble', '@character', 'desktop_bubble', true, 'none'],
+  ['beh.bubbleOpacity', '@character', 'desktop_bubble_opacity', 0.9, 'none', { min: 0.6, max: 1, step: 0.05, format: 'percent' }],
+  ['beh.hint', '@character', 'desktop_hover_hints', true, 'none'],
+  ['rnd.yaw', '@character', 'render_camera_yaw', 0, 'none', DEG(180)], ['rnd.pitch', '@character', 'render_camera_pitch', 0, 'none', DEG(20)], ['rnd.aa', '@character', 'render_aa', 'taa', 'avatar', ['ssaa', 'taa', 'off']],
+  ['rnd.shadow', '@character', 'render_shadow', '1024', 'avatar', ['2048', '1024', '512']],
+  ['rnd.texture', '@character', 'render_texture_filter', '4', 'avatar', ['1', '2', '4', '8', '16']],
+  ['rnd.quality', '@character', 'render_quality', 'high', 'none', ['ultra', 'high', 'medium', 'low', 'custom']],
+  ['rnd.sharpen', '@character', 'render_sharpen', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
+  ['rnd.batt', '@character', 'battery_low_fps', true, 'none'],
+  ['rnd.outline', '@character', 'render_outline', 'original', 'none', ['original', 'subtle', 'contrast']],
+  ['rnd.lightYaw', '@character', 'render_light_yaw', 0, 'none', { min: -180, max: 180, step: 1, format: 'degrees' }],
+  ['rnd.lightPitch', '@character', 'render_light_pitch', 0, 'none', { min: -60, max: 60, step: 1, format: 'degrees' }],
+  ['rnd.lightStrength', '@character', 'render_light_strength', 1, 'none', { min: 0.25, max: 2, step: 0.05, format: 'percent' }],
+  ['rnd.ground', '@character', 'render_ground_shadow', 'cast', 'none', ['off', 'contact', 'cast']],
+  ['rnd.dof', '@character', 'render_dof', 'off', 'none', ['off', 'closeup']],
+  ['rnd.weather', '@character', 'render_weather', 'clear', 'none', ['clear', 'rain', 'snow']], ['rnd.weatherLevel', '@character', 'render_weather_intensity', 0.6, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
+  ['scn.mode', '@character', 'scene_mode', 'off', 'avatar', ['off', 'box', 'stage']], ['scn.parallax', '@character', 'scene_parallax', true, 'avatar'],
+  ['rnd.zoom', '@character', 'render_camera_zoom', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', 'render_camera_sway', false, 'none'],
+  ['rnd.closeup', '@character', 'render_camera_auto_closeup', 'off', 'none', ['off', 'session']], ['rnd.track', '@mmd', 'render_camera_track', 'stage', 'none', ['off', 'stage']],
+  ['rnd.bustYaw', '@character', 'bust_camera_yaw', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', 'bust_camera_pitch', 0, 'none', DEG(30)],
+  ['rnd.bustDistance', '@character', 'bust_camera_distance', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
+  ['rnd.bustFov', '@character', 'bust_camera_fov', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],
 ];
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 /** Rows typed as text; another string row without options is a hot key. */
 const TEXT = new Set(['proxy']);
 
-export const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, label, def, restart, options]) => ({
+/** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
+const itemLabel = (key: string) => tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);
+const optionLabel = (key: string, value: string) => tKey(`settingsItems:options.${key.startsWith('notify_') ? 'notify' : key}.${value}`);
+
+export const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, options]) => ({
   id,
   group,
-  label,
+  get label() {
+    return itemLabel(key);
+  },
   kind: Array.isArray(options) ? 'select' : options ? 'slider' : typeof def === 'boolean' ? 'toggle' : TEXT.has(id) ? 'text' : 'hotkey',
-  ...(Array.isArray(options) ? { options: options.map(([value, l]) => ({ value, label: l })) } : options),
+  ...(Array.isArray(options)
+    ? {
+        options: options.map((value) => ({
+          value,
+          get label() {
+            return optionLabel(key, value);
+          },
+        })),
+      }
+    : options),
   ...(DESTRUCTIVE.has(id) ? { destructive: true } : {}),
   default: def,
   restart,

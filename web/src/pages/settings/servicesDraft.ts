@@ -1,6 +1,7 @@
 // The 服务 cards' edits as drafts of the page: each service's fields as typed, saved whole by the bottom bar's 应用.
 import { getBridge } from '../../bridge';
 import type { ServiceId, ServiceRecord, ServicesSaveResult } from '../../bridge/services';
+import i18next from '../../i18n';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
 export function splitCommand(text: string): string[] {
@@ -46,7 +47,12 @@ export function joinCommand(argv: string[]): string {
 }
 
 export const SERVICE_NAME: Record<ServiceId, string> = {
-  tts: '口型同步接口', tts_api: 'GPT-SoVITS 接口', tts_openai: 'OpenAI 兼容接口', motion: '动作服务', mocap: '动捕服务', llm: '自建模型接口（兼容 API）',
+  get tts() { return i18next.t('settingsItems:options.voice_provider.gsv_remote'); },
+  get tts_api() { return i18next.t('settingsItems:options.voice_provider.gsv_api'); },
+  get tts_openai() { return i18next.t('settingsItems:options.voice_provider.openai_speech'); },
+  get motion() { return i18next.t('settings:rows.svc_motion'); },
+  get mocap() { return i18next.t('settings:rows.svc_mocap'); },
+  get llm() { return i18next.t('settings:rows.svc_llm'); },
 };
 
 /** The card's row id, which is also its draft key. */
@@ -78,25 +84,19 @@ export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', stri
   } catch {
     // stays null
   }
-  if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return ['url', '地址须以 http:// 或 https:// 开头'];
+  if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return ['url', i18next.t('settings:services.problem.scheme')];
   // The shell and agentd refuse these too.
-  if (u.username || u.password || u.search || u.hash) return ['url', '地址不得包含用户名、密码、查询参数或片段标识符'];
+  if (u.username || u.password || u.search || u.hash) return ['url', i18next.t('settings:services.problem.parts')];
   if (d.mode === 'url') return null;
-  if (!LOOPBACK.has(u.hostname) || !u.port) return ['url', '本地或 SSH 模式须填写回环地址与端口号'];
-  if (d.mode === 'ssh' && !d.ssh_host) return ['ssh_host', '请填写 SSH 主机'];
-  if (d.mode === 'local' && d.command.length === 0) return ['command', '请填写启动命令'];
+  if (!LOOPBACK.has(u.hostname) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
+  if (d.mode === 'ssh' && !d.ssh_host) return ['ssh_host', i18next.t('settings:services.problem.sshHost')];
+  if (d.mode === 'local' && d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
   return null;
 }
 
 type SaveError = Exclude<Extract<ServicesSaveResult, { ok: false }>['error'], 'invalid_record' | 'declined'>;
-const SAVE_REASON: Record<SaveError, string> = {
-  config_unreadable: '无法读取配置文件',
-  write_failed: '写入配置文件失败',
-  token_not_cleared: '未能清除旧的语音令牌，服务地址未更改',
-  unknown_service: '应用未识别该服务',
-};
 
-export const TOKEN_CLEARED = '口型同步接口地址已更改，原有令牌已清除，请在「设置 › 服务 › 语音合成」中重新保存令牌';
+export const tokenCleared = () => i18next.t('settings:services.tokenCleared');
 
 /** A field the check or the shell refused, with its reason. */
 export interface ServiceRejected { field: string; message: string }
@@ -109,17 +109,18 @@ export type ServiceApplied =
 /** Saves one card's draft through `services.save`, which restarts the service and the backend. */
 export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<ServiceApplied> {
   const record = recordOf(draft);
-  const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: `未能保存${SERVICE_NAME[id]}：${why}`, rejected });
+  const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: SERVICE_NAME[id], why }), rejected });
   const bad = problem(record);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });
   let r: ServicesSaveResult;
   try {
     r = await getBridge().services.save(id, record);
   } catch {
-    return fail('客户端无响应');
+    return fail(i18next.t('settings:services.noReply'));
   }
   if (r.ok) return { ok: true, record, tokenCleared: r.ttsTokenCleared === true };
   if (r.error === 'declined') return { ok: false, message: null };
   if (r.error === 'invalid_record') return fail(r.message, { field: r.field, message: r.message });
-  return fail(SAVE_REASON[r.error]);
+  const reason: SaveError = r.error;
+  return fail(i18next.t(`settings:services.saveReason.${reason}`));
 }

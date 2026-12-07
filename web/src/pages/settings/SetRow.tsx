@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { DevMark, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
@@ -34,6 +35,7 @@ const DEV: ReadonlySet<string> = new Set(REGISTRY.filter((r) => r.dev).map((r) =
  */
 export function SetRow(p: SetRowProps) {
   const { goRow } = useSettings();
+  const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();
   const lacks = useHelperLacks();
   if (!shown(p.id)) return null;
@@ -42,9 +44,9 @@ export function SetRow(p: SetRowProps) {
     <PowerState
       state="unlinked"
       mode="block"
-      title="系统辅助组件"
-      reason="尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予"
-      action={{ label: '查看系统权限', onClick: () => goRow('perms', 'perm') }}
+      title={t('helper.title')}
+      reason={t('helper.reason')}
+      action={{ label: t('helper.action'), onClick: () => goRow('perms', 'perm') }}
     >
       <Row {...p} />
     </PowerState>
@@ -53,6 +55,7 @@ export function SetRow(p: SetRowProps) {
 
 function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
   const { model, ro, hl, native, attention } = useSettings();
+  const { t } = useTranslation(['settings', 'common']);
   const off = disabled || ro;
   const def = native?.rows[id]?.default;
   const modified = def !== undefined && JSON.stringify(model.value(id)) !== JSON.stringify(def);
@@ -67,29 +70,29 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
         <>
           {attention?.[id] && (
             <span className={styles.mark} data-k="attn" title={attention[id]}>
-              需要注意
+              {t('marks.attention')}
             </span>
           )}
           {native?.rows[id]?.destructive && (
             <span className={styles.mark} data-k="del">
-              关掉会删数据
+              {t('marks.deletes')}
             </span>
           )}
           {model.pending[id] && (
             <span className={styles.mark} data-k="re">
-              ⟳ 重启后台后生效
+              {t('marks.restart')}
             </span>
           )}
           {id in model.draft && (
             <span className={styles.mark} data-k="draft">
-              未应用
+              {t('marks.draft')}
             </span>
           )}
           {DEV.has(id) && <DevMark />}
           {/* With the marks, so the control keeps its width while it shows. */}
           {model.ok === id && (
             <div className={styles.saved}>
-              <Receipt>已保存</Receipt>
+              <Receipt>{t('common:status.saved')}</Receipt>
             </div>
           )}
         </>

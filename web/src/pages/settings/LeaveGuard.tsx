@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useBlocker } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { Btn, Dialog } from '../../ui';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
@@ -12,6 +13,7 @@ import { serviceOf } from './servicesDraft';
  */
 export function LeaveGuard() {
   const { model, agentdOff, native } = useSettings();
+  const { t } = useTranslation(['settings', 'common']);
   const [ask, setAsk] = useState<((stay: boolean) => void) | null>(null);
   const busy = useRef(false);
   const drafts = Object.keys(model.draft);
@@ -55,27 +57,27 @@ export function LeaveGuard() {
       model.revertAll();
       return !restart || (await model.discardPending());
     });
-  const dropLabel = restart ? '暂不重启' : '放弃更改';
+  const dropLabel = restart ? t('leave.skipRestart') : t('leave.discard');
   return (
     <Dialog
       open
-      title={`有 ${drafts.length + pending.length} 项更改尚未生效`}
+      title={t('leave.title', { count: drafts.length + pending.length })}
       onClose={stay}
       footer={
         <>
           <Btn variant="secondary" kbd="esc" onClick={stay}>
-            留在设置
+            {t('leave.stay')}
           </Btn>
           {canApply && <Btn onClick={() => void drop()}>{dropLabel}</Btn>}
           <Btn variant={!canApply ? 'danger' : 'primary'} onClick={() => void (canApply ? go() : drop())}>
-            {!canApply ? dropLabel : restart ? '重启后台服务' : '应用'}
+            {!canApply ? dropLabel : restart ? t('common:actions.restartBackgroundService') : t('common:actions.apply')}
           </Btn>
         </>
       }
     >
-      {pending.length > 0 && <p>需重启后台服务后生效：{pending.map(labelOf).join('、')}</p>}
-      {drafts.length > 0 && <p>尚未应用：{drafts.map(labelOf).join('、')}</p>}
-      <p>{!canApply ? '后台服务未运行，当前无法应用这些更改；放弃后将撤销未生效的改动。' : restart ? '重启期间对话与屏幕感知将暂停数秒；暂不重启将撤销上述更改。' : '未应用前离开将撤销上述更改。'}</p>
+      {pending.length > 0 && <p>{t('leave.pending', { list: pending.map(labelOf).join(t('listSep')) })}</p>}
+      {drafts.length > 0 && <p>{t('leave.drafts', { list: drafts.map(labelOf).join(t('listSep')) })}</p>}
+      <p>{!canApply ? t('leave.agentdOff') : restart ? t('leave.restartNote') : t('leave.applyNote')}</p>
     </Dialog>
   );
 }

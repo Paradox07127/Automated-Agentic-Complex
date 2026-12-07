@@ -13,6 +13,7 @@ import type {
   WireScope,
 } from './wire';
 import { RUNTIME_ERROR } from './fields';
+import i18next from '../../i18n';
 
 export const clock = appNow;
 
@@ -147,39 +148,23 @@ export const readScopes = () => get<{ scopes: WireScope[] }>('/agent/scopes');
 export const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
 export const revokeScope = (id: string) => post<{ revoked: boolean }>(`/agent/scopes/${seg(id)}/revoke`, {});
 
-const REASON: Record<string, string> = {
-  invalid_runtime_settings: '设置不合规',
-  provider_not_supported_by_harness: '这个内核不支持该服务提供方',
-  handle_required: '可执行文件要用「选择…」重新选一次',
-  invalid_base_url: 'API 地址要以 https:// 开头（本机可用 http）',
-  invalid_output_budget: '回复长度要在 128–32768 之间',
-  invalid_pattern: '标题规则不是有效的正则',
-  invalid_payload: '内容不合规',
-  credentials_rejected: '凭据被拒绝',
-  model_access_denied: '没有这个模型的权限',
-  usage_limit: '用量已到上限',
-  provider_unreachable: '连不上模型服务',
-  provider_request_failed: '模型服务出错',
-  sign_in_pending: '已有一次登录在进行',
-  hook_file_unavailable: '后台还没找到这个工具的配置文件',
-  hook_settings_unreadable_or_changed: '配置正在被别的程序修改',
-  invalid_scope: '文件夹不可用',
-  scope_expired: '这个范围已过期',
-  no_attention: '后台的观察模块没有运行',
-  acp_install_unsupported: '这个 agent 没有可安装的包',
-  acp_installer_missing: '本机没有 npm 或 uv',
-  runtime_unavailable: '内核暂不可用',
-  auth_required: '内核尚未登录',
-  models_unavailable: '内核没有提供模型列表',
-};
+/** The codes with their own reason in `settings:api.reason`. */
+const REASON = [
+  'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
+  'invalid_pattern', 'invalid_payload', 'credentials_rejected', 'model_access_denied', 'usage_limit', 'provider_unreachable',
+  'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed', 'invalid_scope',
+  'scope_expired', 'no_attention', 'acp_install_unsupported', 'acp_installer_missing', 'runtime_unavailable', 'auth_required',
+  'models_unavailable',
+] as const;
+const isReason = (code: string): code is (typeof REASON)[number] => (REASON as readonly string[]).includes(code);
 
 /** One short Chinese reason for a failed call: offline, a conflict, or the backend's reason. */
 export function failure(e: unknown): { text: string; conflict: boolean } {
-  if (!(e instanceof AgentdCallError)) return { text: '原生设置服务没有响应', conflict: false };
-  if (e.code === 'offline') return { text: '后台已断开', conflict: false };
+  if (!(e instanceof AgentdCallError)) return { text: i18next.t('settings:api.noNative'), conflict: false };
+  if (e.code === 'offline') return { text: i18next.t('settings:api.offline'), conflict: false };
   const fault = serverFaultText(e);
   if (fault) return { text: fault, conflict: false };
   if (isConflict(e)) return { text: conflictText(), conflict: true };
-  return { text: REASON[e.code] ?? codeText(e.code) ?? RUNTIME_ERROR[e.code]?.label ?? '后台没有接受这次修改',
+  return { text: (isReason(e.code) ? i18next.t(`settings:api.reason.${e.code}`) : null) ?? codeText(e.code) ?? RUNTIME_ERROR[e.code]?.label ?? i18next.t('settings:api.refused'),
     conflict: false };
 }

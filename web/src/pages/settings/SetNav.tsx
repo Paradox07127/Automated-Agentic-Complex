@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { Icon, Tabs } from '../../ui';
 import { SETTING_GROUPS } from './groups';
@@ -7,6 +8,7 @@ import styles from './SetNav.module.css';
 
 /** Settings search (⌘F) in the top bar: a white capsule; Enter opens the first result. On the smallest window it folds to a round button until focused. */
 export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => void; onEnter: () => void }) {
+  const { t } = useTranslation('settings');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,8 +28,8 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
         ref={input}
         type="text"
         value={q}
-        placeholder="搜索设置"
-        aria-label="搜索设置"
+        placeholder={t('search.placeholder')}
+        aria-label={t('search.placeholder')}
         onChange={(e) => onQ(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') onEnter();
@@ -58,6 +60,7 @@ export interface SetNavProps {
 
 /** The groups as the shared icon tabs. */
 export function SetNav({ group, searching, marks, drafts, onGroup }: SetNavProps) {
+  const { t } = useTranslation('settings');
   const tabs = SETTING_GROUPS.map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id), guide: g.id === 'perm' ? 'set-perm' : undefined }));
-  return <Tabs label="设置分组" keys={false} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
+  return <Tabs label={t('nav.label')} keys={false} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
 }

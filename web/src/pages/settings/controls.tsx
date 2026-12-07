@@ -1,14 +1,21 @@
 import { Field, NumberField, parseTime, PresetField, Select, Slider, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
 import { GameSeg, Stepper } from '../../ui/game';
+import i18next from '../../i18n';
 import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
 import { optionsOf } from './native';
 import { labelOf } from './registry';
 import styles from './groups.module.css';
 
-const OFF_REASON = '后台服务没有运行，这一项暂时只读';
 /** A slider row's unit by its schema format. */
-const UNIT: Record<string, string> = { percent: '%', points: '%', degrees: '°', days: '天' };
+const UNIT: Record<string, string> = {
+  percent: '%',
+  points: '%',
+  degrees: '°',
+  get days() {
+    return i18next.t('settings:controls.days');
+  },
+};
 
 /**
  * Control factories bound to the settings model: each reads the draft-or-saved value and writes through `model.set`. Native rows take their options from the schema.
@@ -18,13 +25,13 @@ export function useControls() {
   const { model, ro: groupRo, roReason, agentdOff, demo, item, native, schema } = useSettings();
   const v = model.value;
   const lock = (id: string) => groupRo || (agentdOff && targetOf(id) != null);
-  const why = (id: string, reason?: string) => (groupRo ? roReason : lock(id) ? OFF_REASON : reason);
+  const why = (id: string, reason?: string) => (groupRo ? roReason : lock(id) ? i18next.t('settings:controls.offReason') : reason);
   const opts = (id: string, given?: Opt[]) => given ?? optionsOf(native?.rows[id] ?? schema?.[id]);
   return {
     toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string) =>
       targetOf(id) && v(id) === undefined ? (
-        <span className={styles.t3} title={`${label}：还没读到后台的设置`}>
-          未读到
+        <span className={styles.t3} title={i18next.t('settings:controls.unreadTip', { label })}>
+          {i18next.t('settings:controls.unread')}
         </span>
       ) : (
         <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />

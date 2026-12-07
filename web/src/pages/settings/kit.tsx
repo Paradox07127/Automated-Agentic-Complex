@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn, Kbd } from '../../ui';
 import styles from './kit.module.css';
 
@@ -32,13 +33,14 @@ export function Dis({ children, link }: { children: ReactNode; link?: { label: s
 
 /** KeySetting cell: the shared key strip on an r4 rim; `warn` is a clash. */
 export function KeyCell({ keys, warn, recording, none }: { keys?: string[]; warn?: boolean; recording?: boolean; none?: boolean }) {
+  const { t } = useTranslation('settings');
   if (recording)
     return (
       <span className={styles.key} data-rec="" role="status">
-        按下新快捷键，Esc 取消
+        {t('kit.recording')}
       </span>
     );
-  if (none || !keys?.length) return <span className={styles.key} data-none="">未设置</span>;
+  if (none || !keys?.length) return <span className={styles.key} data-none="">{t('kit.unset')}</span>;
   return (
     <span className={styles.key} data-warn={warn || undefined}>
       <Kbd variant="bar" items={[{ keys, label: '' }]} />

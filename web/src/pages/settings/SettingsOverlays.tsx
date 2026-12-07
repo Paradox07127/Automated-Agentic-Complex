@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18next from '../../i18n';
 import { toast as pushToast } from '../../shell/toast';
 import { Btn, Field, OverlayPortal, useOverlayFocus } from '../../ui';
 import { useSettings } from './ctx';
@@ -15,7 +17,7 @@ export function SettingsOverlays() {
     pushToast(toast.message, {
       severity: toast.severity,
       persistent: toast.persistent,
-      action: toast.action ? { label: toast.action.label, onClick: toast.action.onClick } : toast.persistent ? { label: '知道了' } : undefined,
+      action: toast.action ? { label: toast.action.label, onClick: toast.action.onClick } : toast.persistent ? { label: i18next.t('settings:overlays.gotIt') } : undefined,
     });
     notify(null);
   }, [toast, notify]);
@@ -35,6 +37,7 @@ export function SettingsOverlays() {
  */
 function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const { model } = useSettings();
+  const { t } = useTranslation(['settings', 'common']);
   const [busy, setBusy] = useState(false);
   const [word, setWord] = useState('');
   const wordId = useId();
@@ -49,7 +52,7 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
     try {
       await spec.onConfirm();
     } catch {
-      model.notify({ message: `没能完成「${spec.confirmLabel}」`, severity: 'danger', persistent: true });
+      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel }), severity: 'danger', persistent: true });
     } finally {
       setBusy(false);
       onClose();
@@ -82,10 +85,10 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
         {spec.note && <div className={styles.note}>{spec.note}</div>}
         {spec.confirmWord && (
           <label className={styles.field} htmlFor={wordId}>
-            <span>输入「{spec.confirmWord}」确认</span>
+            <span>{t('overlays.typeWord', { word: spec.confirmWord })}</span>
             <Field
               id={wordId}
-              label={`输入「${spec.confirmWord}」确认`}
+              label={t('overlays.typeWord', { word: spec.confirmWord })}
               value={word}
               autoComplete="off"
               spellCheck={false}
@@ -98,10 +101,10 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
         )}
         <div className={styles.acts}>
           <Btn disabled={busy} onClick={dismiss}>
-            {spec.cancelLabel ?? '取消'}
+            {spec.cancelLabel ?? t('common:actions.cancel')}
           </Btn>
-          <Btn variant={spec.danger ? 'danger' : 'primary'} loading={busy} disabled={!ok} disabledReason={spec.confirmWord ? `先输入「${spec.confirmWord}」` : undefined} onClick={() => void run()}>
-            {busy ? '正在处理…' : spec.confirmLabel}
+          <Btn variant={spec.danger ? 'danger' : 'primary'} loading={busy} disabled={!ok} disabledReason={spec.confirmWord ? t('overlays.typeFirst', { word: spec.confirmWord }) : undefined} onClick={() => void run()}>
+            {busy ? t('overlays.busy') : spec.confirmLabel}
           </Btn>
         </div>
       </div>
