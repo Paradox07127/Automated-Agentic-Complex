@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Btn } from './Btn';
+import { useTranslation } from 'react-i18next';
 import { IconBtn } from './IconBtn';
 import { MODAL_ROOT_ID, useExitFade } from './overlay';
 import styles from './Dialog.module.css';
@@ -113,6 +113,7 @@ export function Dialog(props: DialogProps) {
 }
 
 function DialogBody({ title, children, footer, onClose, keepOnScrim }: DialogProps) {
+  const { t } = useTranslation();
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -137,7 +138,7 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim }: DialogPro
             {title}
           </h2>
           <span className={styles.close}>
-            <IconBtn icon="close" label="关闭" size="sm" onClick={onClose} />
+            <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={onClose} />
           </span>
         </header>
         {children && (
@@ -154,61 +155,3 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim }: DialogPro
     </div>
   );
 }
-
-const field = (label: string, value: string) => (
-  <label className={styles.demoField}>
-    <span>{label}</span>
-    <input defaultValue={value} />
-  </label>
-);
-
-export const DialogDemos: Array<{ name: string; props: DialogProps }> = [
-  {
-    name: 'create',
-    props: {
-      open: true,
-      title: '派发任务',
-      children: (
-        <>
-          {field('任务', '汇总 10 月开销表')}
-          {field('工作目录', '~/Documents/账单')}
-        </>
-      ),
-      footer: (
-        <>
-          <Btn variant="secondary">取消</Btn>
-          <Btn variant="primary">派发</Btn>
-        </>
-      ),
-    },
-  },
-  {
-    name: 'confirm',
-    props: {
-      open: true,
-      title: '停止「汇总 10 月开销表」？',
-      children: <p>已写出的产物保留，停止后不能继续执行。</p>,
-      footer: (
-        <>
-          <Btn variant="secondary">不停止</Btn>
-          <Btn variant="danger">停止任务</Btn>
-        </>
-      ),
-    },
-  },
-  {
-    name: 'long',
-    props: {
-      open: true,
-      title: '本轮读取的文件',
-      children: (
-        <ol>
-          {Array.from({ length: 24 }, (_, i) => (
-            <li key={i}>~/Documents/账单/2026-10/收据-{String(i + 1).padStart(2, '0')}.pdf</li>
-          ))}
-        </ol>
-      ),
-      footer: <Btn variant="primary">完成</Btn>,
-    },
-  },
-];

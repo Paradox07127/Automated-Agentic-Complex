@@ -1,0 +1,117 @@
+{
+  "loading": "Loading",
+  "readFailed": "Couldn't read: {{reason}}",
+  "clickToType": "{{label}}: {{value}}, click to type",
+  "btn": {
+    "mouseOnly": "Mouse click only"
+  },
+  "devMark": {
+    "label": "Developer"
+  },
+  "effectTag": {
+    "backend": {
+      "name": "Service",
+      "title": "Changes take effect after the background service restarts",
+      "pendingTitle": "Saved. Takes effect after the background service restarts"
+    },
+    "character": {
+      "name": "Operator",
+      "title": "Changes take effect after the Operator restarts",
+      "pendingTitle": "Saved. Takes effect after the Operator restarts"
+    },
+    "pending": "Restart to apply"
+  },
+  "errBar": {
+    "staleData": "Cached data from {{time}} below",
+    "failedPrefix": "Failed: ",
+    "warningPrefix": "Warning: "
+  },
+  "infoTip": {
+    "label": "More info"
+  },
+  "menu": {
+    "narrowedLabel": "{{label}} (filtered)",
+    "narrowed": " (filtered)"
+  },
+  "missing": {
+    "none": "None",
+    "tipLabel": "Why there is no data",
+    "unsupported": "The background service doesn't provide this yet",
+    "unknownReason": "Unknown reason"
+  },
+  "moreLines": {
+    "collapse": "Show Less",
+    "showAll_one": "Show {{count}} Line",
+    "showAll_other": "Show All {{count}} Lines"
+  },
+  "numberField": {
+    "unlimited": "No limit",
+    "decrease": "Decrease {{label}}",
+    "increase": "Increase {{label}}"
+  },
+  "orbitPad": {
+    "range": "{{label}} ({{min}}–{{max}})",
+    "valueText": "{{x}} {{xValue}}, {{y}} {{yValue}}",
+    "hint": "Drag the dot to adjust; double-click to reset"
+  },
+  "pageIssues": {
+    "readFailed": "Couldn't read {{what}}: {{reason}}",
+    "listSeparator": ", "
+  },
+  "presetField": {
+    "custom": "Custom",
+    "numberLabel": "{{label}} ({{unit}})",
+    "value": "value"
+  },
+  "region": {
+    "failed": "Couldn't read {{what}}: {{reason}}",
+    "slow": "Still loading │ waited <num>{{seconds}}</num> s",
+    "empty": "No {{what}} yet",
+    "refreshing": "Refreshing",
+    "dataAt": "Data from <num>{{time}}</num>",
+    "cached": "Cached data from an earlier read",
+    "unknownReason": "Unknown reason"
+  },
+  "sRow": {
+    "modified": "Changed from default"
+  },
+  "searchField": {
+    "clear": "Clear search"
+  },
+  "select": {
+    "risky": "Risky"
+  },
+  "slider": {
+    "defaultMark": "Default {{value}}"
+  },
+  "switch": {
+    "on": "On",
+    "off": "Off"
+  },
+  "table": {
+    "actions": "Actions"
+  },
+  "tabs": {
+    "step": {
+      "done": "Done",
+      "todo": "Not reached",
+      "mark": "Needs attention",
+      "skip": "Skipped"
+    },
+    "countError": "Can't read",
+    "draft": "Draft",
+    "markTitle": "{{label}}: {{mark}}"
+  },
+  "timeField": {
+    "segment": {
+      "h": "{{label}}, hour",
+      "m": "{{label}}, minute"
+    },
+    "value": {
+      "h": "hour {{value}}",
+      "m": "minute {{value}}"
+    },
+    "empty": "Empty",
+    "pick": "Choose {{label}}"
+  }
+}

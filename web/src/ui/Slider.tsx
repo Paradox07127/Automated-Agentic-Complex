@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
@@ -33,6 +34,7 @@ const tidy = (v: number) => Number(v.toFixed(6));
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
 export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, onChange }: SliderProps) {
+  const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const [draft, setDraftState] = useState<string | null>(null);
   // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
@@ -112,10 +114,10 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           onKeyDown={onKeyDown}
           onChange={(e) => setCurrent(Number(e.currentTarget.value))}
         />
-        {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={`默认 ${defaultValue}${unit ?? ''}`} />}
+        {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` })} />}
       </span>
       {draft === null ? (
-        <button type="button" className={styles.readout} disabled={disabled} aria-label={`${label}：${shown}${unit ?? ''}，点击输入`} onClick={() => setDraft(String(current))}>
+        <button type="button" className={styles.readout} disabled={disabled} aria-label={t('clickToType', { label, value: `${shown}${unit ?? ''}` })} onClick={() => setDraft(String(current))}>
           {shown}
           {unit && <small>{unit}</small>}
         </button>
@@ -147,10 +149,3 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
     </div>
   );
 }
-
-export const SliderDemos: Array<{ name: string; props: SliderProps }> = [
-  { name: 'scale', props: { label: '大小', value: 100, min: 50, max: 200, defaultValue: 100, unit: '%' } },
-  { name: 'changed', props: { label: '音量', value: 35, min: 0, max: 100, defaultValue: 70, unit: '%' } },
-  { name: 'free', props: { label: '缩放', value: 137, min: 50, max: 200, step: 5, defaultValue: 100, unit: '%' } },
-  { name: 'disabled', props: { label: '透明度', value: 80, min: 0, max: 100, step: 5, unit: '%', disabled: true } },
-];

@@ -1,5 +1,4 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Icon } from './Icon';
 import styles from './CharacterArt.module.css';
 
 /** Inside the app, or a local preview built with `VITE_EF_ART=1` and `/art` mounted; a plain browser has no art, and a 404 would log a console error. */
@@ -52,12 +51,3 @@ export function CharacterArt({ src, kind, w, h, fallback }: CharacterArtProps) {
     </span>
   );
 }
-
-const HEAD =
-  'data:image/svg+xml,' +
-  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 53"><rect width="38" height="53" fill="#3a3b3e"/><circle cx="19" cy="16" r="10" fill="#b3b3b3"/></svg>');
-
-export const CharacterArtDemos: Array<{ name: string; props: CharacterArtProps }> = [
-  { name: 'head', props: { src: HEAD, kind: 'head', w: 40, h: 40, fallback: <Icon name="user" size={24} /> } },
-  { name: 'placeholder', props: { kind: 'head', w: 40, h: 40, fallback: <Icon name="user" size={24} /> } },
-];

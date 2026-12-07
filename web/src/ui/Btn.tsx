@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type AriaAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import i18next from '../i18n';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
 import styles from './Btn.module.css';
@@ -59,7 +60,7 @@ export interface BtnProps {
 type Variant = NonNullable<BtnProps['variant']>;
 
 const TAIL: Partial<Record<Variant, IconName>> = { primary: 'check', secondary: 'chev', danger: 'del' };
-export const MOUSE_ONLY_HINT = '仅限鼠标点击';
+export const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
 export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);
@@ -103,7 +104,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       aria-disabled={disabled || undefined}
       aria-busy={loading || undefined}
       aria-describedby={disabled && disabledReason ? reasonId : undefined}
-      title={disabled ? disabledReason : mouseOnly ? MOUSE_ONLY_HINT : tip}
+      title={disabled ? disabledReason : mouseOnly ? mouseOnlyHint() : tip}
       onClick={() => {
         if (!inactive) onClick?.();
       }}
@@ -154,30 +155,9 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       {reason}
       {hint && (
         <span role="status" className={hintStyles.hint}>
-          {MOUSE_ONLY_HINT}
+          {mouseOnlyHint()}
         </span>
       )}
     </span>
   );
 }
-
-export const BtnDemos: Array<{ name: string; props: BtnProps }> = [
-  { name: 'primary', props: { variant: 'primary', children: '派发任务' } },
-  { name: 'primary-kbd', props: { variant: 'primary', size: 'lg', children: '批准', kbd: '⏎' } },
-  { name: 'secondary', props: { variant: 'secondary', children: '查看诊断' } },
-  { name: 'secondary-kbd', props: { variant: 'secondary', children: '拒绝', kbd: 'esc' } },
-  { name: 'ghost', props: { variant: 'ghost', icon: 'plus', children: '新建' } },
-  { name: 'danger', props: { variant: 'danger', children: '批准（只能点击）', mouseOnly: true } },
-  { name: 'text', props: { variant: 'text', children: '前往设置' } },
-  { name: 'go', props: { go: true, children: '打开配置文件' } },
-  { name: 'pressed', props: { variant: 'secondary', size: 'sm', pressed: true, children: '只看出错' } },
-  { name: 'link', props: { variant: 'link', children: '恢复默认排除' } },
-  { name: 'small', props: { variant: 'primary', size: 'sm', children: '确认' } },
-  { name: 'small-tail', props: { variant: 'primary', size: 'sm', tail: 'look', children: '屏幕识读' } },
-  { name: 'small-secondary', props: { variant: 'secondary', size: 'sm', icon: 'refresh', children: '重试' } },
-  { name: 'small-dense', props: { variant: 'text', size: 'sm', dense: true, children: '移出' } },
-  { name: 'disabled', props: { variant: 'secondary', children: '核验并完成', disabled: true, disabledReason: '还有 1 个任务没完成' } },
-  { name: 'disabled-primary', props: { variant: 'primary', children: '保存', disabled: true, disabledReason: '没有改动' } },
-  { name: 'loading', props: { variant: 'ghost', icon: 'refresh', children: '重新检测', loading: true } },
-  { name: 'loading-primary', props: { variant: 'primary', children: '正在保存', loading: true } },
-];

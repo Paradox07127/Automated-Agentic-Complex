@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { InfoTip } from './InfoTip';
 import styles from './Missing.module.css';
 
@@ -10,23 +11,18 @@ export interface MissingProps {
 }
 
 export function Missing({ why, reason }: MissingProps) {
+  const { t } = useTranslation('ui');
   if (why === 'na') {
     return (
       <span className={styles.word} data-stub="Missing" data-why="na">
-        {reason ?? '无'}
+        {reason ?? t('missing.none')}
       </span>
     );
   }
   return (
     <span className={styles.missing} data-stub="Missing" data-why={why}>
       <span className={styles.dash}>—</span>
-      <InfoTip label="无数据说明">{why === 'unsupported' ? '后台服务暂未提供' : `读取失败：${reason ?? '原因未知'}`}</InfoTip>
+      <InfoTip label={t('missing.tipLabel')}>{why === 'unsupported' ? t('missing.unsupported') : t('readFailed', { reason: reason ?? t('missing.unknownReason') })}</InfoTip>
     </span>
   );
 }
-
-export const MissingDemos: Array<{ name: string; props: MissingProps }> = [
-  { name: 'unsupported', props: { why: 'unsupported' } },
-  { name: 'failed', props: { why: 'failed', reason: '后台拒绝访问' } },
-  { name: 'na', props: { why: 'na', reason: '不需要' } },
-];

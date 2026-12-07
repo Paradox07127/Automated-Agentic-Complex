@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SetNav } from '../../src/pages/settings/SetNav';
 import { SETTING_GROUPS } from '../../src/pages/settings/groups';
 import { isGroup, type GroupId } from '../../src/pages/settings/registry';
-import { Tabs, TabsDemos } from '../../src/ui';
+import { Tabs } from '../../src/ui';
+import { TabsDemos } from '../../src/ui/Tabs.demos';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so every group has its tab.

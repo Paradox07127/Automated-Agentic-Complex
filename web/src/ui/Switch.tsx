@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useToggleClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Switch.module.css';
@@ -20,6 +21,7 @@ export interface SwitchProps {
 }
 
 export function Switch({ checked, label, disabled, disabledReason, size = 'normal', onChange }: SwitchProps) {
+  const { t } = useTranslation('ui');
   const [on, setOn] = useControlled(checked, onChange);
   const reasonId = useId();
   const ref = useRef<HTMLButtonElement>(null);
@@ -55,8 +57,8 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
       <i className={styles.light} aria-hidden="true" />
       <i className={styles.knob} data-part="knob" data-g="knob" aria-hidden="true" />
       <span className={styles.labels} aria-hidden="true">
-        <span className={styles.side} data-t="开" />
-        <span className={styles.side} data-t="关" />
+        <span className={styles.side} data-t={t('switch.on')} />
+        <span className={styles.side} data-t={t('switch.off')} />
       </span>
     </button>
   );
@@ -70,12 +72,3 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
     </>
   );
 }
-
-export const SwitchDemos: Array<{ name: string; props: SwitchProps }> = [
-  { name: 'on', props: { checked: true, label: '开机登录后启动' } },
-  { name: 'off', props: { checked: false, label: '系统通知' } },
-  { name: 'disabled', props: { checked: false, label: '附上截图', disabled: true, disabledReason: '屏幕录制未允许' } },
-  { name: 'disabled-on', props: { checked: true, label: '辅助功能', disabled: true, disabledReason: '由系统设置控制' } },
-  { name: 'compact', props: { checked: true, label: '3D 手指', size: 'compact' } },
-  { name: 'compact-off', props: { checked: false, label: '表情与眼神', size: 'compact' } },
-];

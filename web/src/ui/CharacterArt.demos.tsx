@@ -1,0 +1,11 @@
+import type { CharacterArtProps } from './CharacterArt';
+import { Icon } from './Icon';
+
+const HEAD =
+  'data:image/svg+xml,' +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 53"><rect width="38" height="53" fill="#3a3b3e"/><circle cx="19" cy="16" r="10" fill="#b3b3b3"/></svg>');
+
+export const CharacterArtDemos: Array<{ name: string; props: CharacterArtProps }> = [
+  { name: 'head', props: { src: HEAD, kind: 'head', w: 40, h: 40, fallback: <Icon name="user" size={24} /> } },
+  { name: 'placeholder', props: { kind: 'head', w: 40, h: 40, fallback: <Icon name="user" size={24} /> } },
+];

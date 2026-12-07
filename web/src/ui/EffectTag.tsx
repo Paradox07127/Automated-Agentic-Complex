@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import styles from './EffectTag.module.css';
 
 /** 生效标签：「⟳后台」「⟳角色」平时是灰底直角签；pending 时换黄块并写「重启后生效」。 */
@@ -9,25 +10,18 @@ export interface EffectTagProps {
 }
 
 export function EffectTag({ target, pending }: EffectTagProps) {
-  const who = target === 'backend' ? '后台' : '角色';
+  const { t } = useTranslation('ui');
   return (
     <span
       className={styles.tag}
       data-stub="EffectTag"
       data-target={target}
       data-pending={pending || undefined}
-      title={pending ? `已保存，重启${who}后生效` : `修改后须重启${who}生效`}
+      title={t(`effectTag.${target}.${pending ? 'pendingTitle' : 'title'}`)}
     >
       <span aria-hidden="true">⟳</span>
-      {who}
-      {pending && <span className={styles.pending}>│ 重启后生效</span>}
+      {t(`effectTag.${target}.name`)}
+      {pending && <span className={styles.pending}>│ {t('effectTag.pending')}</span>}
     </span>
   );
 }
-
-export const EffectTagDemos: Array<{ name: string; props: EffectTagProps }> = [
-  { name: 'backend', props: { target: 'backend' } },
-  { name: 'character', props: { target: 'character' } },
-  { name: 'pending', props: { target: 'character', pending: true } },
-  { name: 'pending-backend', props: { target: 'backend', pending: true } },
-];

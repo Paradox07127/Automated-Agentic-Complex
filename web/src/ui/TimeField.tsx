@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { useExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
@@ -57,6 +58,7 @@ export interface TimeFieldProps {
 }
 
 export function TimeField({ label, value, precision = 'minute', exclude, open: forced, disabled, onChange }: TimeFieldProps) {
+  const { t } = useTranslation('ui');
   const minute = precision === 'minute';
   const [draft, setDraft] = useState<Parts | null>(null);
   const parts = draft ?? split(value);
@@ -192,11 +194,11 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
       tabIndex={disabled ? -1 : 0}
       className={styles.seg}
       data-part={p}
-      aria-label={`${label} ${p === 'h' ? '时' : '分'}`}
+      aria-label={t(`timeField.segment.${p}`, { label })}
       aria-valuenow={parts[p] ?? undefined}
       aria-valuemin={0}
       aria-valuemax={LIMIT[p]}
-      aria-valuetext={parts[p] == null ? '未填' : `${pad(parts[p])} ${p === 'h' ? '时' : '分'}`}
+      aria-valuetext={parts[p] == null ? t('timeField.empty') : t(`timeField.value.${p}`, { value: pad(parts[p]) })}
       aria-disabled={disabled || undefined}
       onFocus={() => {
         typed.current = '';
@@ -233,7 +235,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
       tabIndex={0}
       className={styles.col}
       data-part={p}
-      aria-label={`${label} ${p === 'h' ? '时' : '分'}`}
+      aria-label={t(`timeField.segment.${p}`, { label })}
       aria-activedescendant={parts[p] == null ? undefined : `${id}-${p}${parts[p]}`}
       onKeyDown={listKey(p, values)}
     >
@@ -272,7 +274,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
             00
           </span>
         )}
-        <Btn variant="text" size="sm" dense label={`选择${label}`} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (openState ? close(true) : setOpen(true))}>
+        <Btn variant="text" size="sm" dense label={t('timeField.pick', { label })} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (openState ? close(true) : setOpen(true))}>
           <span className={styles.tri} data-open={open || undefined} aria-hidden="true" />
         </Btn>
       </span>
@@ -280,7 +282,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
         <div
           ref={pop}
           role="dialog"
-          aria-label={`选择${label}`}
+          aria-label={t('timeField.pick', { label })}
           data-overlay=""
           className={styles.pop}
           data-theme={inline ? undefined : layer?.theme}
@@ -294,11 +296,3 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
     </span>
   );
 }
-
-export const TimeFieldDemos: Array<{ name: string; props: TimeFieldProps }> = [
-  { name: 'minute', props: { label: '时间', value: 18 * 60 + 30 } },
-  { name: 'hour', props: { label: '简报生成时间', value: 9 * 60, precision: 'hour' } },
-  { name: 'empty', props: { label: '时间', value: null } },
-  { name: 'open', props: { label: '时间', value: 7 * 60 + 30, open: true } },
-  { name: 'disabled', props: { label: '简报生成时间', value: 9 * 60, precision: 'hour', disabled: true } },
-];

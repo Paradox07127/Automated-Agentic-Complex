@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type Ref } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import { Kbd } from './Kbd';
 import { useControlled } from './useControlled';
@@ -31,6 +32,7 @@ function chord(shortcut: string) {
 }
 
 export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength }: SearchFieldProps) {
+  const { t } = useTranslation('ui');
   const [q, setQ] = useControlled(value, onChange);
   const own = useRef<HTMLInputElement | null>(null);
   const attach = useCallback(
@@ -76,17 +78,10 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
         </span>
       )}
       {q && (
-        <button type="button" className={styles.clear} aria-label="清除搜索" title="清除搜索" onClick={() => setQ('')}>
+        <button type="button" className={styles.clear} aria-label={t('searchField.clear')} title={t('searchField.clear')} onClick={() => setQ('')}>
           <Icon name="close" size={12} />
         </button>
       )}
     </span>
   );
 }
-
-export const SearchFieldDemos: Array<{ name: string; props: SearchFieldProps }> = [
-  { name: 'empty', props: { value: '', label: '搜索记忆', placeholder: '搜索文本、来源、种类 ⌘F' } },
-  { name: 'filled', props: { value: '周报', label: '搜索记忆', placeholder: '搜索文本、来源、种类 ⌘F' } },
-  { name: 'shortcut', props: { value: '', label: '搜索记忆', placeholder: '搜索文本、来源、种类', shortcut: '⌘F' } },
-  { name: 'max-length', props: { value: '周报', label: '搜索记忆', placeholder: '最多 20 字', maxLength: 20 } },
-];

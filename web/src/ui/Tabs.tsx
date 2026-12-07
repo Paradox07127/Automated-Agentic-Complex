@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
@@ -49,12 +50,11 @@ export interface TabsProps {
 
 export type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 
-const STEP_WORD: Record<TabStep, string> = { done: '完成', todo: '未到', mark: '要处理', skip: '跳过' };
-
 /** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
 
 export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange }: TabsProps) {
+  const { t: tr } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const sel = tabs.findIndex((t) => t.id === current);
@@ -132,7 +132,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
       {tabs.map((t, i) => {
         // The tab's own title stays the bare name: the command bar writes it after the page's name.
         const cell = t.icon != null || variant != null;
-        const why = cell && t.mark ? `${t.label}：${t.mark}` : undefined;
+        const why = cell && t.mark ? tr('tabs.markTitle', { label: t.label, mark: t.mark }) : undefined;
         return (
           <button
             key={t.id}
@@ -161,12 +161,12 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
                 </span>
               </>
             )}
-            {variant === 'steps' && t.step && <span className={styles.step} data-step={t.step} role="img" aria-label={STEP_WORD[t.step]} />}
+            {variant === 'steps' && t.step && <span className={styles.step} data-step={t.step} role="img" aria-label={tr(`tabs.step.${t.step}`)} />}
             <span className={styles.name} title={why}>
               {t.label}
               {t.count === 'error' ? (
                 <span className={styles.count} data-error="">
-                  读不到
+                  {tr('tabs.countError')}
                 </span>
               ) : (
                 t.count != null && (
@@ -178,7 +178,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
                 )
               )}
             </span>
-            {cell && t.draft && <span className={styles.draft}>草稿</span>}
+            {cell && t.draft && <span className={styles.draft}>{tr('tabs.draft')}</span>}
             {cell && t.mark && <span className={styles.mark} title={t.mark} role="img" aria-label={t.mark} />}
           </button>
         );
@@ -191,38 +191,3 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     </div>
   );
 }
-
-export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
-  { name: 'tasks', props: { label: '任务视图', value: 'pending', tabs: [{ id: 'pending', label: '待处理', count: 3 }, { id: 'all', label: '全部任务' }, { id: 'goals', label: '目标' }] } },
-  { name: 'no-keys', props: { label: '诊断视图', value: 'timeline', keys: false, tabs: [{ id: 'health', label: '健康' }, { id: 'timeline', label: '时间线', count: 12 }, { id: 'logs', label: '日志' }] } },
-  { name: 'icon', props: { label: '回看页签', value: 'turns', keys: false, tabs: [{ id: 'turns', label: '对话轮次', icon: 'history' }, { id: 'lanes', label: '事件线', icon: 'hub' }, { id: 'logs', label: '日志', icon: 'file' }] } },
-  {
-    name: 'groups',
-    props: {
-      label: '诊断页签',
-      value: 'overview',
-      tabs: [
-        { id: 'overview', label: '总览', icon: 'd-overview' },
-        { id: 'proc', label: '进程', icon: 'd-proc' },
-        { id: 'flow', label: '链路', icon: 'd-flow' },
-        { id: 'turns', label: '对话轮次', icon: 'history', gap: true },
-        { id: 'logs', label: '日志', icon: 'file' },
-      ],
-    },
-  },
-  {
-    name: 'steps',
-    props: {
-      label: '步骤',
-      value: 'chat',
-      keys: false,
-      variant: 'steps',
-      tabs: [
-        { id: 'pick', label: '角色', icon: 'user', step: 'done' },
-        { id: 'chat', label: '对话', icon: 'g-chat', step: 'mark' },
-        { id: 'voice', label: '声音', icon: 'voice', step: 'skip' },
-        { id: 'done', label: '完成', icon: 'check', step: 'todo' },
-      ],
-    },
-  },
-];

@@ -60,19 +60,3 @@ export function WheelSample() {
     </Stage3D>
   );
 }
-
-/** Watch key (Animator keyboard_btn, Highlighted): shadow plate, face, icon and label that float toward the viewer. */
-export function KeySample() {
-  return (
-    <Stage3D w={120} h={120}>
-      <span className={styles.btn} data-g="btn">
-        <span className={styles.btnShadow} />
-        <span className={styles.face} data-g="face" />
-        <span className={styles.icon} data-g="icon" />
-        <span className={styles.label} data-g="label">
-          任务
-        </span>
-      </span>
-    </Stage3D>
-  );
-}

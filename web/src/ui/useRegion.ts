@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import i18next from '../i18n';
 import { usePageIssues } from './PageIssues';
 
 /** What a region reads: a react-query result fits as is. */
@@ -40,7 +41,7 @@ const emptyList = (d: unknown) => Array.isArray(d) && d.length === 0;
 export function reasonOf(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
-  return '原因不明';
+  return i18next.t('ui:region.unknownReason');
 }
 
 /** Maps a query result to one RegionState; re-renders at 300 ms, at 8 s and every second after while a first load waits. */

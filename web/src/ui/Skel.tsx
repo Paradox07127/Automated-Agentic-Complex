@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import styles from './Skel.module.css';
 
 /** 加载骨架：形状随区块（行、卡片、图表、整块、头像行），aria-busy，浅色光带扫过；still 和减少动态时不动。「读取中」写在页头，这里默认不写字。 */
@@ -13,8 +14,9 @@ export interface SkelProps {
 }
 
 export function Skel({ rows = 4, label, shape = 'rows', height }: SkelProps) {
+  const { t } = useTranslation('ui');
   return (
-    <div className={styles.skel} aria-busy="true" role="status" aria-label={label ?? '正在读取'} data-stub="Skel" data-rows={rows} data-shape={shape}>
+    <div className={styles.skel} aria-busy="true" role="status" aria-label={label ?? t('loading')} data-stub="Skel" data-rows={rows} data-shape={shape}>
       {label && <span className={styles.label}>{label}</span>}
       <SkelShapes rows={rows} shape={shape} height={height} />
     </div>
@@ -53,13 +55,3 @@ export function SkelShapes({ rows = 4, shape = 'rows', height }: Omit<SkelProps,
     </>
   );
 }
-
-export const SkelDemos: Array<{ name: string; props: SkelProps }> = [
-  { name: 'default', props: {} },
-  { name: 'cards', props: { shape: 'cards', rows: 2 } },
-  { name: 'chart', props: { shape: 'chart' } },
-  { name: 'labelled', props: { rows: 2, label: '正在读取步骤…' } },
-  { name: 'block', props: { shape: 'block' } },
-  { name: 'avatar', props: { shape: 'avatar', rows: 3 } },
-  { name: 'list-rows', props: { rows: 3, height: 58 } },
-];

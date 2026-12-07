@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import { useExitFade } from './overlay';
 import styles from './InfoTip.module.css';
@@ -22,7 +23,8 @@ export interface InfoTipProps {
 
 const TIP_MAX = 275;
 
-export function InfoTip({ children, label = '说明', defaultOpen = false }: InfoTipProps) {
+export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) {
+  const { t } = useTranslation('ui');
   const [open, setOpen] = useState(defaultOpen);
   const [place, setPlace] = useState<CSSProperties>();
   const btn = useRef<HTMLButtonElement>(null);
@@ -65,7 +67,7 @@ export function InfoTip({ children, label = '说明', defaultOpen = false }: Inf
         ref={btn}
         type="button"
         className={styles.btn}
-        aria-label={label}
+        aria-label={label ?? t('infoTip.label')}
         aria-describedby={tipId}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
@@ -78,8 +80,3 @@ export function InfoTip({ children, label = '说明', defaultOpen = false }: Inf
     </span>
   );
 }
-
-export const InfoTipDemos: Array<{ name: string; props: InfoTipProps }> = [
-  { name: 'closed', props: { children: '只统计后台记下的轮次，手动停止的轮次不计入。' } },
-  { name: 'open', props: { defaultOpen: true, children: '只统计后台记下的轮次，手动停止的轮次不计入。' } },
-];

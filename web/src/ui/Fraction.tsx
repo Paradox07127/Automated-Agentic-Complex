@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import styles from './Fraction.module.css';
 
 /** 步骤读数「3/5」：主值 15 tnum，分母缩小变灰；未知写「—」。 */
@@ -11,7 +12,8 @@ export interface FractionProps {
 }
 
 export function Fraction({ value, total, label }: FractionProps) {
-  const spoken = `${label ? `${label} ` : ''}${value ?? '未知'}${total != null ? ` / ${total}` : ''}`;
+  const { t } = useTranslation();
+  const spoken = `${label ? `${label} ` : ''}${value ?? t('status.unknown')}${total != null ? ` / ${total}` : ''}`;
   return (
     <span className={styles.frac} data-stub="Fraction" data-unknown={value == null || undefined} role="img" aria-label={spoken}>
       {value ?? '—'}
@@ -19,9 +21,3 @@ export function Fraction({ value, total, label }: FractionProps) {
     </span>
   );
 }
-
-export const FractionDemos: Array<{ name: string; props: FractionProps }> = [
-  { name: 'default', props: { value: 3, total: 5, label: '步骤' } },
-  { name: 'unknown', props: { value: null, total: 5 } },
-  { name: 'no-total', props: { value: 12, label: '工具调用' } },
-];

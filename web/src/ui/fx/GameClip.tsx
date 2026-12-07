@@ -1,6 +1,5 @@
 import { useRef, type ReactNode } from 'react';
 import { gameClips, type GameClipId } from '../../design/gameClips.generated';
-import { KeySample, WatchSample, WheelSample } from './samples';
 import { useGameClip } from './useGameClip';
 
 /**
@@ -28,9 +27,3 @@ export function GameClip({ clip, trigger = 'mount', children }: GameClipProps) {
     </div>
   );
 }
-
-export const GameClipDemos: Array<{ name: string; props: GameClipProps }> = [
-  { name: 'watch-in', props: { clip: 'watchIn', children: <WatchSample /> } },
-  { name: 'quickmenu-in', props: { clip: 'quickmenuIn', children: <WheelSample /> } },
-  { name: 'key-hover', props: { clip: 'keyboardBtnHover', trigger: 'hover', children: <KeySample /> } },
-];

@@ -42,11 +42,19 @@ function featureModule(path: string): Record<string, unknown> {
   return Object.assign({}, featureModules[path], ...demos.map((p) => featureDemoModules[p]));
 }
 
+// Demos in `X.demos.tsx` beside ui, game and chart components pair with their barrel's components, as feature demos do.
+const uiDemoModules = import.meta.glob<Record<string, unknown>>(['../../../src/ui/*.demos.tsx', '../../../src/ui/fx/*.demos.tsx'], { eager: true });
+const gameDemoModules = import.meta.glob<Record<string, unknown>>('../../../src/ui/game/*.demos.tsx', { eager: true });
+const chartDemoModules = import.meta.glob<Record<string, unknown>>('../../../src/charts/*.demos.tsx', { eager: true });
+
+const withDemos = (barrel: Record<string, unknown>, demos: Record<string, Record<string, unknown>>) =>
+  Object.assign({}, barrel, ...Object.values(demos));
+
 // The character area's game pieces list with the base components, under their own group.
-export const uiCatalog: CatalogEntry[] = [...collect('ui', ui), ...collect('ui/game', game)];
+export const uiCatalog: CatalogEntry[] = [...collect('ui', withDemos(ui, uiDemoModules)), ...collect('ui/game', withDemos(game, gameDemoModules))];
 
 export const featureCatalog: CatalogEntry[] = Object.keys(featureModules)
   .sort()
   .flatMap((path) => collect(`features/${dirOf(path)}`, featureModule(path)));
 
-export const chartCatalog: CatalogEntry[] = collect('charts', charts);
+export const chartCatalog: CatalogEntry[] = collect('charts', withDemos(charts, chartDemoModules));

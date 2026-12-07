@@ -1,0 +1,116 @@
+{
+  "loading": "読み込み中",
+  "readFailed": "読み込み失敗：{{reason}}",
+  "clickToType": "{{label}}：{{value}}、クリックして入力",
+  "btn": {
+    "mouseOnly": "マウスクリックのみ"
+  },
+  "devMark": {
+    "label": "開発者"
+  },
+  "effectTag": {
+    "backend": {
+      "name": "サービス",
+      "title": "変更はバックグラウンドサービスの再起動後に反映されます",
+      "pendingTitle": "保存済みです。バックグラウンドサービスの再起動後に反映されます"
+    },
+    "character": {
+      "name": "オペレーター",
+      "title": "変更はオペレーターの再起動後に反映されます",
+      "pendingTitle": "保存済みです。オペレーターの再起動後に反映されます"
+    },
+    "pending": "再起動後に反映"
+  },
+  "errBar": {
+    "staleData": "以下は {{time}} 時点のキャッシュデータ",
+    "failedPrefix": "失敗：",
+    "warningPrefix": "注意："
+  },
+  "infoTip": {
+    "label": "説明"
+  },
+  "menu": {
+    "narrowedLabel": "{{label}}（絞り込み中）",
+    "narrowed": "（絞り込み中）"
+  },
+  "missing": {
+    "none": "なし",
+    "tipLabel": "データがない理由",
+    "unsupported": "バックグラウンドサービスはまだ対応していません",
+    "unknownReason": "原因不明"
+  },
+  "moreLines": {
+    "collapse": "折りたたむ",
+    "showAll_other": "全 {{count}} 行を表示"
+  },
+  "numberField": {
+    "unlimited": "無制限",
+    "decrease": "{{label}}を減らす",
+    "increase": "{{label}}を増やす"
+  },
+  "orbitPad": {
+    "range": "{{label}}（{{min}}–{{max}}）",
+    "valueText": "{{x}} {{xValue}}、{{y}} {{yValue}}",
+    "hint": "ドットをドラッグして調整、ダブルクリックで元に戻す"
+  },
+  "pageIssues": {
+    "readFailed": "{{what}}の読み込みに失敗：{{reason}}",
+    "listSeparator": "、"
+  },
+  "presetField": {
+    "custom": "カスタマイズ",
+    "numberLabel": "{{label}}（{{unit}}）",
+    "value": "数値"
+  },
+  "region": {
+    "failed": "{{what}}を読み込めません：{{reason}}",
+    "slow": "読み込み中 │ <num>{{seconds}}</num> 秒経過",
+    "empty": "{{what}}はまだありません",
+    "refreshing": "更新中",
+    "dataAt": "<num>{{time}}</num> 時点のデータ",
+    "cached": "以前に読み込んだキャッシュデータ",
+    "unknownReason": "原因不明"
+  },
+  "sRow": {
+    "modified": "デフォルトから変更"
+  },
+  "searchField": {
+    "clear": "検索をクリア"
+  },
+  "select": {
+    "risky": "リスクあり"
+  },
+  "slider": {
+    "defaultMark": "デフォルト {{value}}"
+  },
+  "switch": {
+    "on": "ON",
+    "off": "OFF"
+  },
+  "table": {
+    "actions": "操作"
+  },
+  "tabs": {
+    "step": {
+      "done": "完了",
+      "todo": "未到達",
+      "mark": "要対応",
+      "skip": "スキップ済み"
+    },
+    "countError": "読込不可",
+    "draft": "下書き",
+    "markTitle": "{{label}}：{{mark}}"
+  },
+  "timeField": {
+    "segment": {
+      "h": "{{label}} 時",
+      "m": "{{label}} 分"
+    },
+    "value": {
+      "h": "{{value}} 時",
+      "m": "{{value}} 分"
+    },
+    "empty": "未入力",
+    "pick": "{{label}}を選択"
+  }
+}

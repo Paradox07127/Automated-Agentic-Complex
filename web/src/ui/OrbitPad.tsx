@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './OrbitPad.module.css';
 
 /** 方向球的一根轴：连续取值（min–max，按 step），或给了 stops 时只取这些值。 */
@@ -84,6 +85,7 @@ const text = (a: OrbitAxis, v: number) => a.format?.(v) ?? String(v);
 
 /** One axis's reading: click it to type a value, kept in range (with stops, the nearest stop); Enter or leaving the box commits, Escape drops it. */
 function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabled?: boolean; onCommit: (v: number) => void }) {
+  const { t } = useTranslation('ui');
   const [draft, setDraftState] = useState<string | null>(null);
   // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
   const typed = useRef<string | null>(null);
@@ -102,7 +104,7 @@ function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabl
   };
   if (draft === null)
     return (
-      <button type="button" className={styles.value} disabled={disabled} aria-label={`${a.label}：${text(a, v)}，点击输入`} onClick={() => setDraft(String(v))}>
+      <button type="button" className={styles.value} disabled={disabled} aria-label={t('clickToType', { label: a.label, value: text(a, v) })} onClick={() => setDraft(String(v))}>
         {text(a, v)}
       </button>
     );
@@ -111,7 +113,7 @@ function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabl
       className={styles.edit}
       type="number"
       inputMode="decimal"
-      aria-label={`${a.label}（${a.min}–${a.max}）`}
+      aria-label={t('orbitPad.range', { label: a.label, min: a.min, max: a.max })}
       min={a.min}
       max={a.max}
       step="any"
@@ -130,6 +132,7 @@ function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabl
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
+  const { t } = useTranslation('ui');
   const disc = useRef<HTMLDivElement>(null);
   // The pair being dragged, then the pair asked last until its answer settles.
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -178,7 +181,7 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   const dot = at(x, y, cur.x, cur.y);
   const home = at(x, y, x.defaultValue, y.defaultValue);
   const grid = x.stops?.length && y.stops?.length ? x.stops.flatMap((sx) => y.stops!.map((sy) => ({ k: `${sx}/${sy}`, ...at(x, y, sx, sy) }))) : [];
-  const valueText = `${x.label} ${text(x, cur.x)}，${y.label} ${text(y, cur.y)}`;
+  const valueText = t('orbitPad.valueText', { x: x.label, xValue: text(x, cur.x), y: y.label, yValue: text(y, cur.y) });
   return (
     <span className={styles.pad} data-stub="OrbitPad" data-disabled={disabled || undefined}>
       <span className={styles.read}>
@@ -198,7 +201,7 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
         aria-valuenow={cur.x}
         aria-valuetext={valueText}
         aria-disabled={disabled || undefined}
-        title={disabled ? undefined : '拖动圆点调整，双击归位'}
+        title={disabled ? undefined : t('orbitPad.hint')}
         data-dragging={drag ? '' : undefined}
         style={{ '--dot-x': dot.left, '--dot-y': dot.top } as CSSProperties}
         onPointerDown={down}
@@ -218,34 +221,3 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
     </span>
   );
 }
-
-export const OrbitPadDemos: Array<{ name: string; props: OrbitPadProps }> = [
-  {
-    name: 'stops',
-    props: {
-      label: '主光方向',
-      x: { label: '水平', value: 15, min: -15, max: 15, stops: [-15, 0, 15], defaultValue: 0, format: (v) => `${v}°` },
-      y: { label: '俯仰', value: 0, min: -10, max: 10, stops: [-10, 0, 10], defaultValue: 0, format: (v) => `${v}°` },
-      onChange: () => {},
-    },
-  },
-  {
-    name: 'continuous',
-    props: {
-      label: '主光方向',
-      x: { label: '水平', value: -20, min: -45, max: 45, defaultValue: 0, format: (v) => `${v}°` },
-      y: { label: '俯仰', value: 12, min: -30, max: 30, defaultValue: 0, format: (v) => `${v}°` },
-      onChange: () => {},
-    },
-  },
-  {
-    name: 'disabled',
-    props: {
-      label: '主光方向',
-      x: { label: '水平', value: 0, min: -15, max: 15, defaultValue: 0 },
-      y: { label: '俯仰', value: 0, min: -10, max: 10, defaultValue: 0 },
-      disabled: true,
-      onChange: () => {},
-    },
-  },
-];

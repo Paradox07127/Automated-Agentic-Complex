@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Field } from './Field';
 import styles from './NumberField.module.css';
@@ -39,6 +40,7 @@ export interface NumberFieldProps {
 const tidy = (v: number) => Number(v.toFixed(6));
 
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, size = 'md', autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
+  const { t } = useTranslation('ui');
   const [inner, setInner] = useState(value);
   const [prev, setPrev] = useState(value);
   if (!Object.is(prev, value)) {
@@ -96,11 +98,11 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
         inputMode={int ? 'numeric' : 'decimal'}
         autoComplete="off"
         autoFocus={autoFocus}
-        placeholder={nullable ? '不限' : undefined}
+        placeholder={nullable ? t('numberField.unlimited') : undefined}
         aria-valuenow={shown ?? undefined}
         aria-valuemin={Number.isFinite(min) ? min : undefined}
         aria-valuemax={Number.isFinite(max) ? max : undefined}
-        aria-valuetext={shown == null ? (nullable ? '不限' : '') : `${prefix ?? ''}${shown}${unit ? ` ${unit}` : ''}`}
+        aria-valuetext={shown == null ? (nullable ? t('numberField.unlimited') : '') : `${prefix ?? ''}${shown}${unit ? ` ${unit}` : ''}`}
         disabled={disabled}
         disabledReason={disabledReason}
         prefix={prefix}
@@ -108,10 +110,10 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
           <>
             {unit}
             <span className={styles.steps}>
-              <Btn variant="text" size="sm" label={`减少${label}`} tabIndex={-1} disabled={disabled || atMin} onClick={() => by(-1)}>
+              <Btn variant="text" size="sm" label={t('numberField.decrease', { label })} tabIndex={-1} disabled={disabled || atMin} onClick={() => by(-1)}>
                 −
               </Btn>
-              <Btn variant="text" size="sm" label={`增加${label}`} tabIndex={-1} disabled={disabled || atMax} onClick={() => by(1)}>
+              <Btn variant="text" size="sm" label={t('numberField.increase', { label })} tabIndex={-1} disabled={disabled || atMax} onClick={() => by(1)}>
                 +
               </Btn>
             </span>
@@ -124,10 +126,3 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
     </span>
   );
 }
-
-export const NumberFieldDemos: Array<{ name: string; props: NumberFieldProps }> = [
-  { name: 'money', props: { label: '每日费用上限', value: 5, min: 0.01, max: 10000, prefix: '$' } },
-  { name: 'unlimited', props: { label: '每日 Token 上限', value: null, min: 1, max: 1e12, step: 100000, int: true, nullable: true } },
-  { name: 'unit', props: { label: '免打扰时长', value: 95, min: 1, max: 1440, int: true, unit: '分钟' } },
-  { name: 'disabled', props: { label: '单价', value: 3, min: 0, max: 1000, prefix: '$', disabled: true, disabledReason: '后台服务没有运行，这一项暂时只读' } },
-];

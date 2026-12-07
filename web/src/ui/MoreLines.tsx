@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import styles from './MoreLines.module.css';
 
 /** 「全部 N 行」：代码、命令、差异、原文先显示前几行，下面一整条键展开全部，再点收起。只在放不下时给。 */
@@ -12,14 +13,10 @@ export interface MoreLinesProps {
 }
 
 export function MoreLines({ total, open, onToggle, controls }: MoreLinesProps) {
+  const { t } = useTranslation('ui');
   return (
     <button type="button" className={styles.more} data-stub="MoreLines" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-      {open ? '收起' : `全部 ${total} 行`}
+      {open ? t('moreLines.collapse') : t('moreLines.showAll', { count: total })}
     </button>
   );
 }
-
-export const MoreLinesDemos: Array<{ name: string; props: MoreLinesProps }> = [
-  { name: 'closed', props: { total: 45, open: false, onToggle: () => {} } },
-  { name: 'open', props: { total: 45, open: true, onToggle: () => {} } },
-];

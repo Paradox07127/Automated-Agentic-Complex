@@ -123,11 +123,3 @@ export function Icon({ name, size = 16, label }: IconProps) {
     </svg>
   );
 }
-
-export const IconDemos: Array<{ name: string; props: IconProps }> = [
-  { name: 'default', props: { name: 'check' } },
-  { name: 'labelled', props: { name: 'warn', size: 20, label: '警告' } },
-  { name: 'large', props: { name: 'kernel', size: 32, label: '角色内核' } },
-  { name: 'diag-tab', props: { name: 'd-flow', size: 24, label: '管道' } },
-  { name: 'star', props: { name: 'star', size: 20, label: '收藏' } },
-];

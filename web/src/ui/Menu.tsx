@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
@@ -50,18 +51,20 @@ export interface MenuProps {
 
 /** 已关闭's ⊗ (PowerState's ring cut twice round a ×) and the word, grey. */
 function OffMark() {
+  const { t } = useTranslation();
   return (
     <span className={styles.off} data-off="" aria-hidden="true">
       <svg width={12} height={12} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeWidth="2.6" pathLength="100" strokeDasharray="38 12" transform="rotate(-80 12 12)" />
         <path d="M6.8 6.8l3.8 3.8M17.2 6.8l-3.8 3.8M6.8 17.2l3.8-3.8M17.2 17.2l-3.8-3.8" stroke="currentColor" strokeWidth="2.8" />
       </svg>
-      已关闭
+      {t('status.off')}
     </span>
   );
 }
 
 export function Menu({ label, items, icon, open: forced, align = 'left', narrowed, look }: MenuProps) {
+  const { t } = useTranslation('ui');
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
   const root = useRef<HTMLDivElement>(null);
@@ -174,17 +177,17 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   return (
     <div ref={root} className={styles.wrap} data-stub="Menu" data-align={align} data-open={open || undefined} data-narrowed={narrowed || undefined} data-look={look} onKeyDown={onTriggerKey}>
       {icon ? (
-        <IconBtn ref={trigger} icon={icon} label={narrowed ? `${label}（已收窄）` : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
+        <IconBtn ref={trigger} icon={icon} label={narrowed ? t('menu.narrowedLabel', { label }) : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
       ) : look === 'bar' ? (
         <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} onClick={toggle} {...menuAria}>
           {label}
-          {narrowed && <span className={styles.vh}>（已收窄）</span>}
+          {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
           <Icon name="chevd" size={14} />
         </button>
       ) : (
         <Btn ref={trigger} variant="secondary" tail="chevd" aria-expanded={open} onClick={toggle} {...menuAria}>
           {label}
-          {narrowed && <span className={styles.vh}>（已收窄）</span>}
+          {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
         </Btn>
       )}
       {open && inline !== undefined && portal(
@@ -247,39 +250,6 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
     </div>
   );
 }
-
-const MANAGE: MenuItem[] = [
-  { kind: 'head', label: '这个任务' },
-  { kind: 'item', label: '重命名', hint: 'F2' },
-  { kind: 'item', label: '置顶', checked: true },
-  { kind: 'item', label: '归档', disabled: true, reason: '还在进行中，先停止任务' },
-  { kind: 'sep' },
-  { kind: 'item', label: '删除…', danger: true, hint: '⌘⌫' },
-];
-
-export const MenuDemos: Array<{ name: string; props: MenuProps }> = [
-  { name: 'closed', props: { label: '管理', items: MANAGE } },
-  { name: 'open', props: { label: '管理', open: true, items: MANAGE } },
-  { name: 'narrowed', props: { label: '排序', narrowed: true, open: true, items: [{ kind: 'item', label: '按时间', radio: true, checked: false }, { kind: 'item', label: '按名称', radio: true, checked: true }] } },
-  { name: 'icon', props: { label: '更多操作', icon: 'more', align: 'right', open: true, items: [{ kind: 'item', label: '复制路径' }, { kind: 'item', label: '在 Finder 中显示' }] } },
-  {
-    name: 'item-icons',
-    props: {
-      label: '页面',
-      open: true,
-      items: [
-        { kind: 'item', label: '对话', icon: 'send', hint: '⌘2' },
-        { kind: 'item', label: '设置', icon: 'settings', hint: '⌘,' },
-        { kind: 'sep' },
-        { kind: 'item', label: '诊断', icon: 'd-overview' },
-      ],
-    },
-  },
-  { name: 'off', props: { label: '页面', open: true, items: [
-    { kind: 'item', label: '每日简报', icon: 'sun', hint: '⌘1', off: '已关闭：设置里关着「每日简报」' },
-    { kind: 'item', label: '对话', icon: 'send', hint: '⌘2' },
-  ] } },
-];
 
 /** 右键菜单：开在指针处、没有触发按钮，由父组件持有开关；按外面、Esc、改窗口大小、滚动、窗口失焦都调 onClose。 */
 export interface ContextMenuProps {

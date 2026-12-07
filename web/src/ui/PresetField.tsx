@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { GameSeg } from './game/GameSeg';
 import { NumberField } from './NumberField';
 import styles from './PresetField.module.css';
@@ -30,6 +31,7 @@ export interface PresetFieldProps {
 }
 
 export function PresetField({ label, presets, value, min, max, step, unit, int, disabled, onChange }: PresetFieldProps) {
+  const { t } = useTranslation('ui');
   const preset = typeof value === 'string' && presets.some((p) => p.value === value);
   const [custom, setCustom] = useState(!preset);
   const [picked, setPicked] = useState(false);
@@ -40,7 +42,7 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
         variant="setting"
         label={label}
         value={shown ? CUSTOM : String(value)}
-        options={[...presets, { value: CUSTOM, label: '自定义' }]}
+        options={[...presets, { value: CUSTOM, label: t('presetField.custom') }]}
         disabled={disabled}
         onChange={(v) => {
           if (v === CUSTOM) {
@@ -55,7 +57,7 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
       />
       {shown && (
         <NumberField
-          label={`${label}（${unit ?? '数值'}）`}
+          label={t('presetField.numberLabel', { label, unit: unit ?? t('presetField.value') })}
           value={typeof value === 'number' ? value : null}
           min={min}
           max={max}
@@ -70,14 +72,3 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
     </span>
   );
 }
-
-const DND = [
-  { value: '30', label: '30 分钟' },
-  { value: '60', label: '1 小时' },
-  { value: 'morning', label: '到明早 7 点' },
-];
-
-export const PresetFieldDemos: Array<{ name: string; props: PresetFieldProps }> = [
-  { name: 'preset', props: { label: '免打扰时长', presets: DND, value: '60', min: 1, max: 1440, int: true, unit: '分钟' } },
-  { name: 'custom', props: { label: '免打扰时长', presets: DND, value: 95, min: 1, max: 1440, int: true, unit: '分钟' } },
-];

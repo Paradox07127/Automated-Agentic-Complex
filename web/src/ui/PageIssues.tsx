@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ErrBar } from './ErrBar';
 
 /** One failed read a section hands to the page top. */
@@ -31,6 +32,7 @@ export interface PageIssuesProps {
 }
 
 export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
+  const { t } = useTranslation('ui');
   const [issues, setIssues] = useState<ReadonlyMap<string, PageIssue>>(new Map());
   const report = useCallback((id: string, issue: PageIssue | null) => {
     setIssues((prev) => {
@@ -56,9 +58,9 @@ export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
       <BannerAtCtx.Provider value={bannerAt}>
         {!offline &&
           bars.map(({ reason, list, staleAt }) => {
-            const whats = [...new Set(list.map((i) => i.what))].join('、');
+            const whats = [...new Set(list.map((i) => i.what))].join(t('pageIssues.listSeparator'));
             const retries = list.flatMap((i) => (i.retry ? [i.retry] : []));
-            return <ErrBar key={reason} message={`读取${whats}失败：${reason}`} staleAt={staleAt} onRetry={retries.length ? () => retries.forEach((r) => r()) : undefined} />;
+            return <ErrBar key={reason} message={t('pageIssues.readFailed', { what: whats, reason })} staleAt={staleAt} onRetry={retries.length ? () => retries.forEach((r) => r()) : undefined} />;
           })}
         {children}
       </BannerAtCtx.Provider>

@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
-import { Select } from './Select';
-import { Switch } from './Switch';
 import styles from './SRow.module.css';
 
 /** 设置行（设置页、首次设置、角色 › 设定共用）：底板随主题；标题、ⓘ、标记，一行说明，右列控件；能被设置搜索按 id 定位。其余 `data-*` 原样放到行上。 */
@@ -88,34 +87,13 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
 
 /** 和默认不同：行左缘一道 2 px 缺电橙竖线，读屏读「和默认不同」（`id` 给行的 aria-describedby）。放在 position: relative 的行里。 */
 export function ModLine({ id }: { id: string }) {
+  const { t } = useTranslation('ui');
   return (
     <>
       <i className={styles.mod} data-mod-line="" aria-hidden="true" />
       <span id={id} className={styles.vh}>
-        和默认不同
+        {t('sRow.modified')}
       </span>
     </>
   );
 }
-
-export const SRowDemos: Array<{ name: string; props: SRowProps }> = [
-  { name: 'toggle', props: { id: 'observe', title: '观察电脑上的活动', desc: '总开关。关掉后「看到的」不再更新', control: <Switch checked label="观察电脑上的活动" /> } },
-  { name: 'backend', props: { id: 'wintext', title: '窗口文字', desc: '关闭会删除已收集内容', effect: 'backend', pending: true, control: <Switch checked={false} label="窗口文字" /> } },
-  {
-    name: 'character',
-    props: {
-      id: 'proactive',
-      title: '主动程度',
-      tip: '多久主动开口一次',
-      effect: 'character',
-      control: <Select label="主动程度" value="适中" options={[{ value: '安静', label: '安静' }, { value: '适中', label: '适中' }, { value: '活跃', label: '活跃', risky: true }]} />,
-    },
-  },
-  {
-    name: 'modified',
-    props: { id: 'proactive-mod', title: '主动程度', desc: '默认：适中', modified: true, control: <Select label="主动程度" value="活跃" options={[{ value: '安静', label: '安静' }, { value: '适中', label: '适中' }, { value: '活跃', label: '活跃', risky: true }]} /> },
-  },
-  { name: 'disabled', props: { id: 'shot', title: '附上截图', desc: '提问时带上当前窗口的截图', disabled: true, disabledReason: '屏幕录制未允许', control: <Switch checked={false} label="附上截图" /> } },
-  { name: 'sub', props: { id: 'shot-sub', title: '只截前台窗口', indent: true, descTone: 'attention', desc: '要先打开「附上截图」', control: <Switch checked label="只截前台窗口" /> } },
-  { name: 'extra', props: { id: 'scope', title: '资料范围', desc: '角色能读的文件夹', tall: true, control: '2 个文件夹', children: '~/Documents/周报 │ ~/Endfield/app' } },
-];

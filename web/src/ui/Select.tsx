@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import { useExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
@@ -36,6 +37,7 @@ export interface SelectProps {
 }
 
 export function Select({ value, options, label, prefix, open: forced, disabled, width, onChange }: SelectProps) {
+  const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
@@ -177,8 +179,8 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
             >
               <span className={styles.optLabel}>{text(o.value)}</span>
               {o.risky && (
-                <span className={styles.risk} title="有风险">
-                  ▲<span className={styles.riskText}>有风险</span>
+                <span className={styles.risk} title={t('select.risky')}>
+                  ▲<span className={styles.riskText}>{t('select.risky')}</span>
                 </span>
               )}
               {o.value === current && <Icon name="check" size={12} />}
@@ -190,26 +192,3 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
     </div>
   );
 }
-
-const PROACTIVE = [
-  { value: '安静', label: '安静' },
-  { value: '适中', label: '适中' },
-  { value: '活跃', label: '活跃', risky: true },
-];
-
-export const SelectDemos: Array<{ name: string; props: SelectProps }> = [
-  { name: 'closed', props: { label: '主动程度', value: '适中', options: PROACTIVE } },
-  { name: 'open', props: { label: '主动程度', value: '适中', open: true, options: PROACTIVE } },
-  { name: 'prefix', props: { label: '排序方式', prefix: '排序', value: 'new', width: 160, options: [{ value: 'new', label: '最新' }, { value: 'old', label: '最早' }] } },
-  { name: 'disabled', props: { label: '主动程度', value: '安静', disabled: true, options: PROACTIVE } },
-  {
-    name: 'long',
-    props: {
-      label: '模型',
-      value: 'm3',
-      width: 200,
-      open: true,
-      options: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9'].map((v, i) => ({ value: v, label: `本地模型 ${i + 1}` })),
-    },
-  },
-];

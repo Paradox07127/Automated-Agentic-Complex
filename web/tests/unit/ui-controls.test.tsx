@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Btn, Field, IconBtn, RadioDot, RadioDotGroup, Row, SearchField, Slider, SRow, Switch, Tabs } from '../../src/ui';
-import { MOUSE_ONLY_HINT } from '../../src/ui/Btn';
+import { mouseOnlyHint } from '../../src/ui/Btn';
 import { Select } from '../../src/ui/Select';
 
 afterEach(() => {
@@ -47,7 +47,7 @@ describe('Btn', () => {
     const b = screen.getByRole('button', { name: '批准' });
     expect(fireEvent.keyDown(b, { key: 'Enter' })).toBe(false);
     expect(fireEvent.keyUp(b, { key: ' ' })).toBe(false);
-    expect(screen.getByRole('status').textContent).toBe(MOUSE_ONLY_HINT);
+    expect(screen.getByRole('status').textContent).toBe(mouseOnlyHint());
     expect(fireEvent.keyDown(b, { key: 'a' })).toBe(true);
   });
 });

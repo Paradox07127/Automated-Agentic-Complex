@@ -1,0 +1,14 @@
+import { Icon } from './Icon';
+import type { SecHeadProps } from './SecHead';
+
+export const SecHeadDemos: Array<{ name: string; props: SecHeadProps }> = [
+  { name: 'numbered', props: { no: '01', title: '今日简报', right: '09:00–15:30', micro: 'Daily Brief' } },
+  { name: 'waiting', props: { title: '待处理', count: 3, tone: 'waiting' } },
+  { name: 'running', props: { title: '进行中', count: 2, tone: 'running', micro: 'Running' } },
+  { name: 'failed', props: { title: '出错', count: 1, tone: 'failed' } },
+  { name: 'info-dev', props: { title: '画质', info: '三项开发者画质参数，点了即时保存。', dev: true, micro: 'Render' } },
+  { name: 'lead', props: { title: '收藏', lead: <Icon name="star" size={16} />, count: 4 } },
+  { name: 'plain', props: { title: '其他', right: '按时间排序' } },
+  { name: 'diag', props: { variant: 'diag', title: '进程', tone: 'ok', right: '4 个 │ 0 个不正常' } },
+  { name: 'diag-failed', props: { variant: 'diag', title: '进程', tone: 'failed', right: '4 个 │ 1 个不正常' } },
+];

@@ -1,0 +1,116 @@
+{
+  "loading": "正在读取",
+  "readFailed": "读取失败：{{reason}}",
+  "clickToType": "{{label}}：{{value}}，点击输入",
+  "btn": {
+    "mouseOnly": "仅限鼠标点击"
+  },
+  "devMark": {
+    "label": "开发者"
+  },
+  "effectTag": {
+    "backend": {
+      "name": "后台",
+      "title": "修改后须重启后台生效",
+      "pendingTitle": "已保存，重启后台后生效"
+    },
+    "character": {
+      "name": "角色",
+      "title": "修改后须重启角色生效",
+      "pendingTitle": "已保存，重启角色后生效"
+    },
+    "pending": "重启后生效"
+  },
+  "errBar": {
+    "staleData": "以下为 {{time}} 的缓存数据",
+    "failedPrefix": "失败：",
+    "warningPrefix": "注意："
+  },
+  "infoTip": {
+    "label": "说明"
+  },
+  "menu": {
+    "narrowedLabel": "{{label}}（已收窄）",
+    "narrowed": "（已收窄）"
+  },
+  "missing": {
+    "none": "无",
+    "tipLabel": "无数据说明",
+    "unsupported": "后台服务暂未提供",
+    "unknownReason": "原因未知"
+  },
+  "moreLines": {
+    "collapse": "收起",
+    "showAll_other": "全部 {{count}} 行"
+  },
+  "numberField": {
+    "unlimited": "不限",
+    "decrease": "减少{{label}}",
+    "increase": "增加{{label}}"
+  },
+  "orbitPad": {
+    "range": "{{label}}（{{min}}–{{max}}）",
+    "valueText": "{{x}} {{xValue}}，{{y}} {{yValue}}",
+    "hint": "拖动圆点调整，双击归位"
+  },
+  "pageIssues": {
+    "readFailed": "读取{{what}}失败：{{reason}}",
+    "listSeparator": "、"
+  },
+  "presetField": {
+    "custom": "自定义",
+    "numberLabel": "{{label}}（{{unit}}）",
+    "value": "数值"
+  },
+  "region": {
+    "failed": "无法读取{{what}}：{{reason}}",
+    "slow": "仍在读取 │ 已等 <num>{{seconds}}</num> 秒",
+    "empty": "尚无{{what}}",
+    "refreshing": "正在刷新",
+    "dataAt": "<num>{{time}}</num> 的数据",
+    "cached": "之前读取的缓存数据",
+    "unknownReason": "原因不明"
+  },
+  "sRow": {
+    "modified": "和默认不同"
+  },
+  "searchField": {
+    "clear": "清除搜索"
+  },
+  "select": {
+    "risky": "有风险"
+  },
+  "slider": {
+    "defaultMark": "默认 {{value}}"
+  },
+  "switch": {
+    "on": "开",
+    "off": "关"
+  },
+  "table": {
+    "actions": "操作"
+  },
+  "tabs": {
+    "step": {
+      "done": "完成",
+      "todo": "未到",
+      "mark": "要处理",
+      "skip": "跳过"
+    },
+    "countError": "读不到",
+    "draft": "草稿",
+    "markTitle": "{{label}}：{{mark}}"
+  },
+  "timeField": {
+    "segment": {
+      "h": "{{label}} 时",
+      "m": "{{label}} 分"
+    },
+    "value": {
+      "h": "{{value}} 时",
+      "m": "{{value}} 分"
+    },
+    "empty": "未填",
+    "pick": "选择{{label}}"
+  }
+}
