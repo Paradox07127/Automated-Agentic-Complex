@@ -72,7 +72,7 @@
   "fields": {
     "runsrc": {
       "bundled": "Bundled with the App",
-      "local": "Installed on This Computer"
+      "local": "Installed Locally"
     },
     "acct": {
       "deepseekLogin": "DeepSeek Account",
@@ -418,7 +418,7 @@
   "outbound": {
     "shot": "Screenshots",
     "wintext": "Window text",
-    "web": "Web page text",
+    "web": "Web text",
     "typing": "Typed text",
     "modelService": "Model service",
     "label": "Outbound Overview",
@@ -426,9 +426,9 @@
     "withDetail": "{{label}} ({{detail}})",
     "unread": "Not Read",
     "none": "None",
-    "mask": "Redact before sending {{state}}",
+    "mask": "Redaction {{state}}",
     "off": "Off",
-    "shots": "View today’s screenshots in Daily Report ›"
+    "shots": "Today’s shots ›"
   },
   "scope": {
     "noFolder": "No folder chosen",
@@ -444,7 +444,7 @@
       "memory": "Quotes in memory organizing records are removed"
     },
     "revokeNote": "After revoking, the Operator can no longer read these folders.",
-    "revoke": "Revoke Access",
+    "revoke": "Revoke",
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
     "noPicker": "This platform has no native folder picker",
@@ -455,7 +455,7 @@
     "left": "{{duration}} left",
     "default": "Default",
     "defaultScope": "Default folder access",
-    "setDefault": "Set as Default",
+    "setDefault": "Make Default",
     "empty": "No folder granted yet; the Operator can only read files you give it in chat"
   },
   "sections": {
@@ -851,7 +851,7 @@
       "tip": "Replies are read aloud by the provider chosen in Settings › Services › Voice Synthesis, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
     },
     "screen_awareness": {
-      "desc": "Lets the Operator know which window you’re using and what you’re doing, to start chats and write the Daily Report.",
+      "desc": "Lets the Operator see your current window and task, for chats and the Daily Report.",
       "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; only the items turned on below are sent to the model. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no activity to work from. Takes effect after the background service restarts."
     },
     "screen_reading": {

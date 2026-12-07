@@ -411,7 +411,7 @@
       "obs": "観察",
       "interp": "解釈",
       "input": "入力",
-      "ctx": "コンテキスト",
+      "ctx": "文脈",
       "judge": "判断",
       "model": "モデル",
       "line": "セリフ",
@@ -435,7 +435,7 @@
       "notInstalled": "未インストール"
     },
     "count_other": "{{count}} 回",
-    "station": "記憶パイプライン ›",
+    "station": "記憶 ›",
     "tip": {
       "station": "{{node}} │ 回数は記憶パイプラインのページにあります",
       "count_other": "直近1時間 {{count}} 回",

@@ -66,7 +66,7 @@ export function ScopeList() {
         {live.map((s) => (
           <li key={s.scope_id}>
             <Pill>{t('scope.folder')}</Pill>
-            <code className={styles.grow} title={t('scope.outputTo', { path: s.output.path })}>
+            <code className={styles.grow} title={`${s.roots.map((r) => r.path).join(t('listSep'))} → ${s.output.path}\n${t('scope.outputTo', { path: s.output.path })}`}>
               {s.roots.map((r) => r.path).join(t('listSep'))} → {s.output.path}
             </code>
             <span className={styles.t2}>{t('scope.left', { duration: formatDuration(Math.max(0, secToMs(s.expires_at) - now)) })}</span>

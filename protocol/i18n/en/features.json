@@ -344,7 +344,7 @@
       "dispatch_failed": "Assign failed",
       "task_verified": "Check passed",
       "task_failed": "Task error",
-      "session_error": "Session error",
+      "session_error": "Chat error",
       "user_spoke": "Chat",
       "feedback_useful": "Useful",
       "short_walk": "Walk",

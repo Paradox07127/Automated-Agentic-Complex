@@ -474,15 +474,15 @@
       "notSignedIn": "Not signed in"
     },
     "feature": {
-      "domain_tools": "Files and output tools",
-      "memory_write_and_journal": "Long-term memory and records",
-      "automatic_memory_observation_proactive": "Automatic memory and context",
-      "goal_and_job_interaction": "Goals and background tasks",
-      "parallel_background_tasks": "Parallel background tasks",
-      "clarification_and_approval": "Questions and approvals",
-      "native_shell": "Engine’s own run tools",
-      "native_resume": "Engine’s own session resume",
-      "native_computer_use": "Engine’s own computer control"
+      "domain_tools": "Files & outputs",
+      "memory_write_and_journal": "Long-term memory",
+      "automatic_memory_observation_proactive": "Auto memory & context",
+      "goal_and_job_interaction": "Goals & tasks",
+      "parallel_background_tasks": "Parallel tasks",
+      "clarification_and_approval": "Questions & approvals",
+      "native_shell": "Native run tools",
+      "native_resume": "Native session resume",
+      "native_computer_use": "Native computer control"
     },
     "current": "Current AI Engine",
     "notApplied": "Not applied │ Switches after you click Apply at the bottom",

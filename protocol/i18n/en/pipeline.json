@@ -7,7 +7,7 @@
     "store": "Memory Store"
   },
   "purpose": {
-    "extract": "Background",
+    "extract": "Auto",
     "chat": "In Chat",
     "other": "Other"
   },
@@ -81,8 +81,8 @@
       "memPaused": "Memory paused",
       "memStarted": "Consolidation started at {{time}}",
       "memFailed": "Consolidation failed",
-      "entries_one": "{{count}} entry",
-      "entries_other": "{{count}} entries"
+      "entries_one": "{{count}}",
+      "entries_other": "{{count}}"
     },
     "line": {
       "trouble_one": "{{count}} station: {{state}}",
@@ -239,7 +239,7 @@
     "noneHint": "After a chat, the background service consolidates memory about every 2 minutes",
     "toChat": "Go to Chat",
     "read": {
-      "written": "Written Today (Added, Updated, Deleted)",
+      "written": "Adds/Edits/Deletes Today",
       "failed": "Failed / Failed Validation",
       "last": "Last Consolidation"
     },
@@ -311,17 +311,17 @@
     "obsDots_other": "Last {{count}}: {{list}}",
     "card": {
       "shotQuota": "Today’s screenshot quota",
-      "shotsRecent_one": "Screenshots today │ last {{count}}",
-      "shotsRecent_other": "Screenshots today │ last {{count}}",
+      "shotsRecent_one": "Shots │ last {{count}}",
+      "shotsRecent_other": "Shots │ last {{count}}",
       "noRequests": "No requests yet",
-      "interpToday": "Interpreted Today",
-      "activity": "Activity guess: <v>{{activity}}</v>",
+      "interpToday": "Today",
+      "activity": "Guess: <v>{{activity}}</v>",
       "noGuess": "No guesses yet",
-      "memToday": "Batches Today",
-      "written_one": "Wrote <num>{{count}}</num> entry",
-      "written_other": "Wrote <num>{{count}}</num> entries",
-      "noNew": "Nothing new <num>{{n}}</num>",
-      "stored": "Stored Entries",
+      "memToday": "Batches",
+      "written_one": "Wrote <num>{{count}}</num>",
+      "written_other": "Wrote <num>{{count}}</num>",
+      "noNew": "No new <num>{{n}}</num>",
+      "stored": "Stored",
       "addedToday": "Today <num>+{{n}}</num>",
       "added14": "14 days <num>+{{n}}</num>",
       "noMemory": "No memories yet"

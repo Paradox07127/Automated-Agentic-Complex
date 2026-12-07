@@ -446,7 +446,7 @@
     },
     "count_one": "{{count}}×",
     "count_other": "{{count}}×",
-    "station": "Memory Pipeline ›",
+    "station": "Memory ›",
     "tip": {
       "station": "{{node}} │ counts are on the memory pipeline page",
       "count_one": "{{count}}× in the last hour",

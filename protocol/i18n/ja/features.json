@@ -339,7 +339,7 @@
       "dispatch_done": "タスク完了",
       "dispatch_failed": "依頼失敗",
       "task_verified": "チェック通過",
-      "task_failed": "タスクエラー",
+      "task_failed": "タスク失敗",
       "session_error": "会話エラー",
       "user_spoke": "会話",
       "feedback_useful": "役立った",

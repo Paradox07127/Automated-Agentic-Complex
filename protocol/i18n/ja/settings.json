@@ -407,8 +407,8 @@
   },
   "outbound": {
     "shot": "スクリーンショット",
-    "wintext": "ウィンドウのテキスト",
-    "web": "Webページ本文",
+    "wintext": "ウィンドウ文字",
+    "web": "Web本文",
     "typing": "入力したテキスト",
     "modelService": "モデルサービス",
     "label": "外部送信の概要",
@@ -416,9 +416,9 @@
     "withDetail": "{{label}}（{{detail}}）",
     "unread": "未読み取り",
     "none": "なし",
-    "mask": "送信前の伏せ字 {{state}}",
+    "mask": "伏せ字 {{state}}",
     "off": "OFF",
-    "shots": "日報で今日のスクリーンショットを見る ›"
+    "shots": "日報で確認 ›"
   },
   "scope": {
     "noFolder": "フォルダが選ばれていません",
@@ -434,7 +434,7 @@
       "memory": "記憶整理の記録にある原文の引用が消去されます"
     },
     "revokeNote": "取り消すと、オペレーターはこれらのフォルダを読み取れなくなります。",
-    "revoke": "許可を取り消す",
+    "revoke": "取り消す",
     "revoked": "許可を取り消しました",
     "revokeFailed": "許可を取り消せませんでした",
     "noPicker": "このプラットフォームにはネイティブのフォルダ選択がありません",
@@ -445,7 +445,7 @@
     "left": "残り {{duration}}",
     "default": "デフォルト",
     "defaultScope": "デフォルトのアクセス範囲",
-    "setDefault": "デフォルトにする",
+    "setDefault": "既定にする",
     "empty": "まだフォルダを許可していません。オペレーターが読めるのは会話で渡したファイルだけです"
   },
   "sections": {
@@ -512,7 +512,7 @@
     "automation": "オートメーション（ターミナル）",
     "browserAutomation": "オートメーション（ブラウザ）",
     "notifications": "通知の権限",
-    "out": "データの送信先",
+    "out": "送信先",
     "hooks": "Claude Code のデスクトップ承認",
     "plugins": {
       "daily_brief": "日報機能"

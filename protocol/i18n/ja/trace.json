@@ -164,7 +164,7 @@
       "in": {
         "coarse": "粗判定",
         "content": "内容",
-        "pointer": "ポインター",
+        "pointer": "カーソル",
         "attention": "注意",
         "present": "表示",
         "touch": "タッチ",
@@ -173,7 +173,7 @@
       },
       "stage": "ステージ",
       "decide": "決定",
-      "body": "レンダラー",
+      "body": "描画",
       "speech": "ボイス"
     },
     "stage": {
@@ -244,7 +244,7 @@
   "logs": {
     "source": {
       "agentd": "サービス",
-      "companion": "アプリホスト",
+      "companion": "アプリ",
       "avatar": "オペレーター",
       "helper": "ヘルパー",
       "services": "外部サービス",

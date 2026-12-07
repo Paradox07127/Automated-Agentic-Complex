@@ -57,7 +57,9 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
         <span className={styles.glyph} aria-hidden="true">
           <Icon name={GLYPH[p.key]} size={20} />
         </span>
-        <b className={styles.name}>{p.name}</b>
+        <b className={styles.name} title={p.name}>
+          {p.name}
+        </b>
         <small className={styles.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
         <span className={styles.state}>
           {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark />}
