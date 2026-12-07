@@ -2,9 +2,11 @@
 """Converts built v1 character packages into v2 package files (notes/design/character-pack-v2/format.md sections 1, 3, 4;
 naming rules in naming-design.md section 2).
 
-  python3 -I characters/packaging/pack_v2.py convert <v1 file or dir>... --out <dir>
+  python3 -I characters/packaging/pack_v2.py convert <v1 file, v1 package tree or dir>... --out <dir>
 
-A v1 package is a zip of the package tree whose renderer files sit under runtime/characters/<id>/. The v2 package has them at
+A v1 package is a zip of the package tree whose renderer files sit under runtime/characters/<id>/; a package tree (a directory
+holding character.json, such as a chain build out) is read as that zip's members, without the chain's receipt and _chain/ scratch.
+The v2 package has them at
 its root, names every payload after what it holds, stores each payload once, and every `file` reference of its JSON documents
 names an entry from the package root. No JSON key names a sha256: a stage names its program by `program` (the program id), an
 index block is named by its entry (`indices`). vulkan/frame.bin goes from version 5 to package_format.VERSION (6).
@@ -31,6 +33,8 @@ DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
 PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
+# Files of a chain build out that are not the package's (private/charbuild/chain/build.py).
+CHAIN_ONLY = re.compile(r'chain-receipt\.json|_chain/.*')
 # A frame graph's sampler override key: [draw:<n>:]<stage>:<SPIR-V sha256>:<set>:<binding>.
 SAMPLER_KEY = re.compile(r'(?P<draw>draw:\d+:)?(?P<stage>\d+):(?P<sha>[0-9a-f]{64}):(?P<slot>\d+:\d+)')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
@@ -182,19 +186,27 @@ class User:
         self.order, self.target, self.names = order, target, names
 
 
+def members(path):
+    """{v1 entry name: bytes} of the v1 package file or package tree at path."""
+    if path.is_dir():
+        files = {p.relative_to(path).as_posix(): p for p in sorted(path.rglob('*')) if p.is_file()}
+        return {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
+    with zipfile.ZipFile(path) as z:
+        return {i.filename: z.read(i) for i in z.infolist() if not i.is_dir()}
+
+
 class Conversion:
     def __init__(self, path):
         self.path = Path(path)
-        with zipfile.ZipFile(self.path) as z:
-            infos = [i for i in z.infolist() if not i.is_dir()]
-            ids = {i.filename.split('/')[2] for i in infos if i.filename.startswith('runtime/characters/')}
-            require(len(ids) == 1, '%s: expected one character under runtime/characters/, found %s' % (self.path.name, sorted(ids)))
-            self.cid = ids.pop(); self.C = 'runtime/characters/%s/' % self.cid
-            self.data, self.v1 = {}, {}
-            for i in infos:
-                name = self.flat(i.filename)
-                require(name not in self.data, '%s: %s and %s both become %s' % (self.path.name, self.v1.get(name), i.filename, name))
-                self.data[name] = z.read(i); self.v1[name] = i.filename
+        v1 = members(self.path)
+        ids = {n.split('/')[2] for n in v1 if n.startswith('runtime/characters/')}
+        require(len(ids) == 1, '%s: expected one character under runtime/characters/, found %s' % (self.path.name, sorted(ids)))
+        self.cid = ids.pop(); self.C = 'runtime/characters/%s/' % self.cid
+        self.data, self.v1 = {}, {}
+        for n, data in v1.items():
+            name = self.flat(n)
+            require(name not in self.data, '%s: %s and %s both become %s' % (self.path.name, self.v1.get(name), n, name))
+            self.data[name] = data; self.v1[name] = n
         self.flat_of = {v: k for k, v in self.v1.items()}
         self.dropped = sorted(n for n in self.data if DROPPED.fullmatch(n))
         self.kept = [n for n in self.data if n not in set(self.dropped)]
@@ -730,14 +742,14 @@ def convert(path, out_dir):
 
 def inputs(paths):
     for p in map(Path, paths):
-        if p.is_dir(): yield from sorted(p.rglob('*'+V1_EXTENSION))
+        if p.is_dir() and not (p/'character.json').is_file(): yield from sorted(p.rglob('*'+V1_EXTENSION))
         else: yield p
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    c = sub.add_parser('convert', help='convert v1 packages (files, or folders searched for *%s)' % V1_EXTENSION)
+    c = sub.add_parser('convert', help='convert v1 packages (files, package trees, or other folders searched for *%s)' % V1_EXTENSION)
     c.add_argument('packages', nargs='+'); c.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     Path(a.out).mkdir(parents=True, exist_ok=True)
