@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { request } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -46,9 +46,9 @@ const E2E_PORT = await e2ePort();
 const MOCK_RENDERER = 'mock_host.py runs as the renderer through a #!/bin/sh wrapper and connects to the Unix socket, both macOS only';
 /** The Windows renderer and a frame package for it, from the gate (electron-e2e-win); the scenario that uses them says why it skips. */
 const EFW = process.env.AAC_EFW ? resolve(process.env.AAC_EFW) : '';
-const EFW_PACKAGE = process.env.AAC_EFW_PACKAGE ? resolve(process.env.AAC_EFW_PACKAGE) : '';
+const EFW_CATALOG = process.env.AAC_EFW_CATALOG ? resolve(process.env.AAC_EFW_CATALOG) : '';
 const REAL_EFW = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
-  : !existsSync(join(EFW_PACKAGE, 'vulkan', 'frame.bin')) ? `no vulkan/frame.bin in the character directory at AAC_EFW_PACKAGE (${EFW_PACKAGE || 'unset'})` : false;
+  : !existsSync(EFW_CATALOG) ? `no v2 library current.json at AAC_EFW_CATALOG (${EFW_CATALOG || 'unset'})` : false;
 /** A character library whose default character's bundle entry has `vulkan_frame`, from the gate (electron-e2e-win). */
 const EFW_LIBRARY = process.env.AAC_EFW_LIBRARY ? resolve(process.env.AAC_EFW_LIBRARY) : '';
 const REAL_EFW_LIBRARY = !existsSync(EFW) ? `no efw.exe at AAC_EFW (${EFW || 'unset'}); private\\renderer\\windows\\run.bat builds it`
@@ -473,11 +473,11 @@ if (process.platform === 'win32') test('Windows: the real efw.exe (offscreen) st
   { skip: SKIP || REAL_EFW, timeout: 120_000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'efw-')), support = join(dir, 'support');
     mkdirSync(support);
-    // The package's directory is named after its character, as renderer-win-host passes it.
-    const character = basename(EFW_PACKAGE);
+    // The library's default character; the supervisor adds --agentic-complex-character.
+    const character = (JSON.parse(readFileSync(EFW_CATALOG, 'utf8')) as { default_character: string }).default_character;
     const configPath = join(dir, 'config.json');
     writeFileSync(configPath, JSON.stringify({
-      characters: [{ id: character, name: character, avatar_app: dirname(EFW), avatar_args: ['--package', EFW_PACKAGE, '--offscreen'] }],
+      characters: [{ id: character, name: character, avatar_app: dirname(EFW), avatar_args: ['--character-catalog', EFW_CATALOG, '--offscreen'] }],
       avatar_executable: EFW, agentd_dir: dir, python: process.execPath, agentd_port: 1, support_dir: support,
       agentd_state_dir: join(dir, 'state') }));
     const config = loadConfig(configPath);
