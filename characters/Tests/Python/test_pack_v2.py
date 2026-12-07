@@ -165,5 +165,19 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.package.read('actor/clips/A.keys'), b'EFKEY002'+b'\5'*8)
 
 
+class TreeTest(unittest.TestCase):
+    def test_a_package_tree_converts_as_its_zip(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1)
+            tree = root/'chain-out'
+            with zipfile.ZipFile(v1) as z: z.extractall(tree)
+            (tree/'chain-receipt.json').write_text('{}'); (tree/'_chain').mkdir(); (tree/'_chain/meshes.json').write_text('{}')
+            (root/'zip').mkdir()
+            self.assertEqual(pack_v2.main(['convert', str(tree), '--out', str(root/'tree')]), 0)
+            by_zip, by_tree = container.Package(pack_v2.convert(v1, root/'zip')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))
+            self.assertEqual(by_tree.names(), by_zip.names())
+            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+
+
 if __name__ == '__main__':
     unittest.main()
