@@ -9,7 +9,8 @@ holding character.json, such as a chain build out) is read as that zip's members
 The v2 package has them at
 its root, names every payload after what it holds, stores each payload once, and every `file` reference of its JSON documents
 names an entry from the package root. No JSON key names a sha256: a stage names its program by `program` (the program id), an
-index block is named by its entry (`indices`). vulkan/frame.bin goes from version 5 to package_format.VERSION (6).
+index block is named by its entry (`indices`). vulkan/frame.bin goes from version 5 to package_format.VERSION (6); a chain build's
+version 6 frame.bin keeps its version and has its blob names renamed as the references are.
 """
 import argparse
 import collections
@@ -150,11 +151,10 @@ def text(strings, offset):
 
 
 def frame_v6(data, names, version):
-    """The package_format.VERSION frame.bin of version 5 data: blob records without sha256 whose file is names[old file], the
+    """The package_format.VERSION frame.bin of version 5 or 6 data: blob records without sha256 whose file is names[old file], the
     header without its sha256 fields and library revision and with package_version the string `version`, and a strings table
     holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
     h, bodies, rows = frame_tables(data)
-    require(h['version'] == 5, 'vulkan/frame.bin is version %d, not 5' % h['version'])
     old, strings, at = bodies['strings'], bytearray(b'\0'), {'': 0}
 
     def put(s):
@@ -168,7 +168,7 @@ def frame_v6(data, names, version):
     for t in pf.TABLES[1:]:
         for r in rows[t]:
             if t == 'blobs':
-                del r['sha256']; r['file'] = put(names[text(old, r['file'])]); continue
+                r.pop('sha256', None); r['file'] = put(names[text(old, r['file'])]); continue
             for f in STRING_FIELDS:
                 if f in r: r[f] = move(r[f])
             if t == 'actors' and r['kind'] == KIND['appearance']:
@@ -437,6 +437,12 @@ class Conversion:
         if 'vulkan/frame.bin' not in self.data: return
         h, bodies, t = frame_tables(self.data['vulkan/frame.bin'])
         self.frame = (h, t, bodies['strings'])
+        # Version 6 (a chain build's) names each blob by its entry alone.
+        self.blob_sha = [b['sha256'].hex() if 'sha256' in b else self.entry_sha(text(bodies['strings'], b['file'])) for b in t['blobs']]
+
+    def entry_sha(self, name):
+        require(name in self.data, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
+        return self.content[name]
 
     def frame_material(self, k):
         """The material qualifier of frame.bin draw k: its source draw's material, an auxiliary draw's graph geometry row (R1),
@@ -472,7 +478,7 @@ class Conversion:
                         shader = (text(strings, t['programs'][d[f]]['name']) or '').rsplit('/', 1)[0]
                         shader_of.setdefault(d['source_draw'], shader); material_shader.setdefault(source['draws'][d['source_draw']].get('material'), shader)
             for i, p in enumerate(t['programs']):
-                key = (t['blobs'][p['spirv_blob']]['sha256'].hex(), p['stage'])
+                key = (self.blob_sha[p['spirv_blob']], p['stage'])
                 if key in base: continue
                 base[key] = program_base(text(strings, p['name']) or 'program', p['stage'])
                 qualifier[key] = self.frame_material(first[i])[0] if i in first else 'unused'
@@ -524,7 +530,7 @@ class Conversion:
     def frame_users(self, add):
         h, t, strings = self.frame
         uses = collections.defaultdict(list)
-        pid = {i: self.program_ids[(t['blobs'][p['spirv_blob']]['sha256'].hex(), p['stage'])] for i, p in enumerate(t['programs'])}
+        pid = {i: self.program_ids[(self.blob_sha[p['spirv_blob']], p['stage'])] for i, p in enumerate(t['programs'])}
         for i, p in enumerate(t['programs']): uses[p['spirv_blob']].append(['vulkan/shaders/%s.spv' % pid[i]])
         for a in t['dynamic_addresses']:
             if a['default_blob'] == pf.NONE: continue
@@ -556,7 +562,7 @@ class Conversion:
         self.frame_targets = {}
         for i, b in enumerate(t['blobs']):
             name = text(strings, b['file'])
-            target = name if name in self.data and not DROPPED.fullmatch(name) else (self.by_content.get(b['sha256'].hex()) or [None])[0]
+            target = name if name in self.data and not DROPPED.fullmatch(name) else (self.by_content.get(self.blob_sha[i]) or [None])[0]
             require(target is not None, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
             self.frame_targets[name] = target
             for names in uses.get(i) or [None]: add(FRAME, target, names)
