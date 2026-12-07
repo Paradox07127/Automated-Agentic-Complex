@@ -50,7 +50,7 @@ function setup(body: string, extra: Record<string, unknown> = {}) {
     character: () => 'aster', link: null, captureDir: join(dir, 'captures'), timeScale, prefix,
     onStatus: (s: ChildState) => states.push(stateText(s)) });
   const rewrite = (next: string) => writeFileSync(script, fakeRenderer(launches, next));
-  return { dir, config, states, count, supervisor, prefix, rewrite, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, config, states, count, supervisor, prefix, rewrite, done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) };
 }
 
 test('the socket path falls back to a per-user /tmp directory past 103 bytes; the pipe path is per support dir', () => {
