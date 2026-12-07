@@ -2054,6 +2054,28 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn(style, call['system_prompt'])
         self.assertIn(f'<reply_style>\n{style}\n</reply_style>\n<reply_language>', call['prompt'])
 
+    def test_a_side_session_reports_only_what_the_brief_shows_and_owns_not_knowing_the_step(self):
+        answer = self.c.prepare('side-turn', '进行到哪了', threading.Event(), self.server.turn_generation, 'text',
+                                {'remember': True, 'reset': -1}, side=True)
+        self.assertIsNone(answer.error)
+        system = self.sessions[-1].calls[-1]['system_prompt']
+        self.assertIn('report only what the foreground brief or a tool result in this session shows', system)
+        self.assertIn('say plainly that you cannot see which step it is on', system)
+
+    def test_a_catchphrase_from_her_recent_replies_is_named_in_the_turn_tail_only(self):
+        phrase = self.server.characters.load_card(self.server.character)['catchphrases'][0]['phrase']
+        earlier = [[{'role': 'user', 'content': '帮我看看'}, {'role': 'assistant', 'content': phrase + '，我看看。'}]]
+        quiet = [[{'role': 'user', 'content': str(i)}, {'role': 'assistant', 'content': '嗯。'}] for i in range(3)]
+        self.server.mouth.history = earlier + quiet[:2]
+        self.prepare('再说一次')
+        call = self.sessions[-1].calls[-1]
+        tail = call['prompt'].split('</observed_context>', 1)[1]
+        self.assertIn(f'Catchphrases in your last 3 replies: "{phrase}"', tail)
+        self.assertNotIn('Catchphrases in your last', call['system_prompt'])
+        self.server.mouth.history = earlier + quiet
+        self.prepare('又一次')
+        self.assertNotIn('Catchphrases in your last', self.sessions[-1].calls[-1]['prompt'])
+
     def test_her_state_line_ends_every_prompt_even_while_she_is_as_usual(self):
         import datetime
         from character.character_state import CharacterState

@@ -3,7 +3,7 @@ import json
 
 from brain.egress import redact
 from brain.language import SYSTEM_RULE
-from brain.persona import render_persona
+from brain.persona import catchphrases_in, render_persona
 from character_agent.services import worklog_digest
 from character_agent.services.personal import persona_personal_instructions
 from infra.platform import USER_MACHINE
@@ -13,9 +13,11 @@ SIDE_INSTRUCTIONS = (
     "Side session: the main session is still working on what the user asked earlier, and the user has just said something else. "
     "Answer only this message; the main work goes on without you stopping, redoing or taking it over.\n"
     "- Reply briefly in character, at the length of an everyday line. If they ask about something else, answer only that, without foreground progress.\n"
-    "- Asked how the foreground is going, say only what the foreground brief states (request, plan, state); for anything it lacks, say it is still "
-    "in progress and details come when it is done. The brief is a snapshot: never claim the work finished, failed or was cancelled, and don't guess "
-    "results. Without a brief, say only that the main session is busy.\n"
+    "- Asked how the foreground is going, report only what the foreground brief or a tool result in this session shows. The brief holds the "
+    "request, the plan and the state, never the step underway: the plan lists steps to take, not which is running or done, so name or hint at no "
+    "current step (no \"downloading now\", \"collecting the failures\", \"almost done\") and give no result or number it lacks. In your own voice, "
+    "give its state, say plainly that you cannot see which step it is on from here, and that details come when it is done. The brief is a snapshot: never claim "
+    "the work finished, failed or was cancelled. Without a brief, say only that the main session is busy.\n"
     "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been forwarded to "
     "the main session if it adjusts the ongoing work; for separate multi-step work or tools, clarify that the main session handles it once free or "
     "receives the follow-up.\n"
@@ -28,6 +30,10 @@ STEER_NOTE = ("The user said this while you were working. A separate reply has a
 # Leads the turn's last instructions while the system prompt carries a motion rule.
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
+
+# Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
+CATCHPHRASE_REPLIES = 3
+CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
 
 FOREGROUND_INSTRUCTIONS = (
     "<main_session>\n"
@@ -235,7 +241,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         system += "\n" + SYSTEM_RULE
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
-    before_input = (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
+    used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
+    before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
+        (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
     history = _egressed(history, egress)

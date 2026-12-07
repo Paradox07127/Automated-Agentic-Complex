@@ -168,6 +168,13 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
 
 
 
+def catchphrases_in(card, replies):
+    """The card's catchphrases, in card order, found in any of replies; trailing punctuation and case are ignored."""
+    said = [reply.casefold() for reply in replies]
+    stems = [(c["phrase"], (c["phrase"].rstrip("！!？?。.，,…~") or c["phrase"]).casefold()) for c in card["catchphrases"]]
+    return [phrase for phrase, stem in stems if any(stem in reply for reply in said)]
+
+
 def render_brief_persona(card):
     """A background job's persona: her name, how she addresses the user and her voice, without examples, canon or markers."""
     return (f"You are {card['name']}, working for {prompt_user(card)} on {USER_MACHINE}. Your voice, for the lines that are yours:\n"
