@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 
-from resource_store import digest
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
 from .take import MotionTake, bad_source
 
@@ -127,6 +126,6 @@ def load(path, take=0, options=None):
     joints, frame_time, motion = _read(path, take)
     xyz, R = fk(joints, motion)
     xyz_c, R_c, fingers, unmapped, warnings = _canonical(joints, xyz, R, (options or {}).get('bone_map'))
-    return MotionTake(format='bvh', source_name=Path(path).name, source_sha256=digest(path), frame_rate=1 / frame_time,
+    return MotionTake(format='bvh', source_name=Path(path).name, frame_rate=1 / frame_time,
                       neutral=xyz_c[0], xyz=xyz_c[1:], R=R_c[1:], take=0, takes=1, source_frames=len(motion),
                       fingers=fingers, contacts=None, unmapped=unmapped, warnings=warnings + ['fingers_rest'])

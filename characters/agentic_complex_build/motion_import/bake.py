@@ -3,15 +3,13 @@ from dataclasses import replace
 
 import numpy as np
 
-from character_library import Package
-from resource_store import digest
-from ..common import canonical_json, sha256_bytes
 from ..import_generated import contact_intervals, despike, lock_schedule
-from ..import_vmd import install_clips, package_rig
+from ..import_vmd import install_clips, package_rig, taken_names
 from ..mmd import rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
 from ..mmd.retarget import TWISTS, SIDES, unit, _twist_angle
 from ..mmd.rig_math import Retarget, bone, swing
+from ..package_copy import slug, unique
 from .take import CANONICAL, CANONICAL_PARENTS, FPS, audio_track, report_document, resample
 
 KIND = 'humanoid-retargeted-linear-samples'
@@ -117,31 +115,33 @@ def resample_fingers(take, fps=FPS):
     return {name: (take.fingers[name][0], moved.R[:, k]) for k, name in enumerate(names)}
 
 
-def import_take(package_root, take, output, *, title, bgm=None, bgm_start=None, foot_lock=True, bone_map=None, progress=None):
-    """Bake the take onto the package's rig into the NEW package output; the import result's parts.
-    progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""
+def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, bone_map=None, progress=None):
+    """Bake the take onto the package's rig into stage, the overlay package reads (package_copy.overlay_stage); the import
+    result's parts. Its clip is imported_<format>_<name>, its action <format>_<name>: name the source's file name made a slug,
+    -2, -3 ... when package has those names. progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""
     progress = progress or (lambda stage, fraction: None)
     take.validate()
     progress('retarget', 0)
     source_rate = take.frame_rate; take = replace(resample(take, FPS), fingers=resample_fingers(take, FPS))
     if len(take.xyz) < 2: raise ValueError('no_animation')
-    identity = sha256_bytes(canonical_json(dict(format=take.format, source=take.source_sha256, take=take.take,
-        foot_lock=foot_lock, bone_map=bone_map, bgm=digest(bgm) if bgm else None, bgm_start=bgm_start)))[:16]
+    taken = taken_names(package)
+    identity = unique(slug(take.source_name.rpartition('.')[0] or take.source_name, take.format),
+                      lambda s: f'imported_{take.format}_{s}'.casefold() in taken or f'{take.format}_{s}'.casefold() in taken)
     name = 'imported_'+take.format+'_'+identity; action = take.format+'_'+identity
-    package = Package(package_root); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
+    rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     Q, T, info = HumanoidToRig(rig, take).bake(foot_lock); fingers = info['finger_nodes'] > 0
     q, t = rig.unity_pose(Q, T)
     progress('retarget', 1)
-    provenance =dict(kind=KIND, format=take.format, source_sha256=take.source_sha256, take=take.take, foot_lock=foot_lock,
-                      unmapped=list(take.unmapped), target_rig_sha256=rig_sha,
+    provenance =dict(kind=KIND, format=take.format, source=take.source_name, take=take.take, foot_lock=foot_lock,
+                      unmapped=list(take.unmapped), rig_package=rig_package,
                       coordinate_boundary=take.format+' RH -> calibrated RH -> Unity mirrorX')
     clip = dict(name=name, action=action, title=title, trigger='导入 '+TRIGGER_NAMES[take.format]+' · 手动播放', q=q, t=t,
                 provenance=provenance,
                 bgm=dict(source=bgm, start=0 if bgm_start is None else bgm_start, file=identity+'.wav') if bgm else None)
-    source = {'name': take.source_name, 'sha256': take.source_sha256, 'take': take.take, 'takes': take.takes,
+    source = {'name': take.source_name, 'take': take.take, 'takes': take.takes,
               'frame_rate': source_rate, 'frames': take.source_frames, 'zip': None,
               'expressions': [e.name for e in take.expressions]}
-    def report(installed, rig_unchanged):
+    def report(installed):
         [(metadata, music_info)] = installed
         return report_document(character=package.id, format=take.format,
             action={'id': action, 'clip': name, 'title': title, 'duration_s': metadata['length'], 'frames': len(take.xyz),
@@ -152,6 +152,6 @@ def import_take(package_root, take, output, *, title, bgm=None, bgm_start=None, 
                     'face': None, 'camera': None, 'audio': audio_track(music_info, identity)},
             warnings=[w for w in dict.fromkeys(take.warnings) if not (fingers and w == 'fingers_rest')])
     progress('write', 0)
-    document = install_clips(package, output, [clip], take.format+'-'+identity, report)
+    document = install_clips(package, stage, [clip], take.format+'-'+identity, report)
     progress('write', 1)
     return {key: document[key] for key in ('format', 'action', 'source', 'tracks', 'warnings')}
