@@ -1,9 +1,10 @@
 // The first-run guide's flow and its `onboarding.*` value: 01 角色 → 02 对话 → 03 声音 → 完成, each step done, skipped or not
 // reached; and the session hook commands and `<support>/bin` scripts the shell gives the settings.
 import type { ShellPlatform } from './config.ts';
+import { i18n } from './i18n.ts';
 
-const STEPS = [{ id: 1, number: '01', title: '角色' }, { id: 2, number: '02', title: '对话' }, { id: 3, number: '03', title: '声音' },
-  { id: 4, number: '04', title: '完成' }];
+const STEPS = [{ id: 1, number: '01', title: 'operator' }, { id: 2, number: '02', title: 'chat' }, { id: 3, number: '03', title: 'voice' },
+  { id: 4, number: '04', title: 'finish' }] as const;
 
 const LAST = STEPS.length;
 
@@ -113,12 +114,12 @@ export class OnboardingModel {
 
   completionNotSaved(): void {
     this.completed = false;
-    this.completionError = '配置未能保存，请检查配置文件写入权限后点击“完成”重试';
+    this.completionError = i18n.t('appCommon:onboarding.notSaved');
   }
 
   /** The `onboarding.*` value; `done` is this guide's own end, not config.json's mark. */
   json(): Record<string, unknown> {
-    const steps = STEPS.map((s) => ({ ...s, result: this.results.get(s.id) ?? 'todo' }));
+    const steps = STEPS.map((s) => ({ ...s, title: i18n.t(`appCommon:onboarding.steps.${s.title}`), result: this.results.get(s.id) ?? 'todo' }));
     return { steps, step: this.step, done: this.completed, canAdvance: this.canAdvance, characterName: this.characterName, completionError: this.completionError };
   }
 }

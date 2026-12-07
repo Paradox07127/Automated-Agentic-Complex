@@ -2,6 +2,7 @@
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
 type Obj = Record<string, unknown>;
@@ -469,11 +470,8 @@ export function selectionBlockReason(front: CaptureWindow | null, rules: Blackli
 
 export function selectionMessage(reason: string): string {
   switch (reason) {
-    case 'secure_input': return '当前处于安全输入状态，未读取内容';
-    case 'blacklisted': return '当前窗口位于排除名单内，未读取内容';
-    case 'incognito': return '当前为无痕浏览器窗口，未读取内容';
-    case 'browser_unknown': return '无法确认该浏览器窗口是否为无痕模式，未读取内容';
-    default: return '未检测到有效前台窗口，未读取内容';
+    case 'secure_input': case 'blacklisted': case 'incognito': case 'browser_unknown': return i18n.t(`appCommon:selection.${reason}`);
+    default: return i18n.t('appCommon:selection.noWindow');
   }
 }
 

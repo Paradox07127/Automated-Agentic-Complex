@@ -3,6 +3,7 @@
 // the user plays on her.
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
+import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
 const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
@@ -65,7 +66,7 @@ function scope(arg: string): { scopeId: string; files: number } {
   }
   const o = v as Record<string, unknown> | null;
   if (typeof o !== 'object' || o === null || typeof o.scopeId !== 'string' || o.scopeId === '' || !Number.isInteger(o.files)) {
-    throw new BridgeFailure('failed', 'quickInput 的参数应是 {scopeId, files}');
+    throw new BridgeFailure('failed', i18n.t('appCommon:desktopAction.quickInputArgs'));
   }
   return { scopeId: o.scopeId, files: o.files as number };
 }
@@ -110,7 +111,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
     }
     const action = name as DesktopActionName;
     const required = (): string => {
-      if (id === null) throw new BridgeFailure('failed', `${action} 缺少参数`);
+      if (id === null) throw new BridgeFailure('failed', i18n.t('appCommon:desktopAction.missingArg', { action }));
       return id;
     };
     const given = <F>(port: F | undefined): F => {
@@ -143,7 +144,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'quickInput': ports.quickInput(id === null ? null : scope(id)); break;
       case 'talk': {
         const phase = required();
-        if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', 'talk 的参数应是 start 或 stop');
+        if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
         given(ports.talk)(phase);
         break;
       }
@@ -213,13 +214,13 @@ export function localIso(ms: number, offset: number): string {
 export function ritualFailure(status: number, body: unknown, count: number | null): string | null {
   if (status === 202) return null;
   const o = asObject(body) ?? {};
-  if (status === 409 && o.while === 'working') return '角色正在处理上一轮对话，请稍候';
+  if (status === 409 && o.while === 'working') return i18n.t('appCommon:desktopAction.ritual.working');
   // A direct character click already cut the voice off.
-  if (status === 409 && o.while === 'speaking') return count === null ? '角色正在说话，请稍后再试' : null;
-  if (status === 409 && o.error === 'switching') return '正在切换角色，请稍后再试';
-  if (status === 503 && o.error === 'no_llm') return '执行内核尚未就绪';
-  if (status === 200) return count === null ? '本次没有可播放的回应' : null;
-  return '未能收到角色回应，请稍后再试';
+  if (status === 409 && o.while === 'speaking') return count === null ? i18n.t('appCommon:desktopAction.ritual.speaking') : null;
+  if (status === 409 && o.error === 'switching') return i18n.t('appCommon:desktopAction.ritual.switching');
+  if (status === 503 && o.error === 'no_llm') return i18n.t('appCommon:desktopAction.ritual.noEngine');
+  if (status === 200) return count === null ? i18n.t('appCommon:desktopAction.ritual.nothingToPlay') : null;
+  return i18n.t('appCommon:desktopAction.ritual.noResponse');
 }
 
 /** In order of preference. */
@@ -267,7 +268,7 @@ export class DesktopPlay {
   stop(send: (m: C3Message) => boolean, capabilities: readonly string[]): void {
     if (this.play === null) return;
     if (!capabilities.includes('action_loop') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
-      throw new Error('当前版本角色暂不支持停止动作');
+      throw new Error(i18n.t('appCommon:desktopAction.cannotStop'));
     }
   }
 }

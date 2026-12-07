@@ -3,6 +3,7 @@
 import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
 import type { Failure } from './c3.ts';
 import type { Config, ShellPlatform } from './config.ts';
+import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 
 /** The values `missing_components` takes, and `lockInvalid` for a lock that cannot be used at all. */
@@ -137,9 +138,9 @@ export function dropUnmet(lock: Lock, loaded: Manifest[], failures: ComponentFai
 
 /** Why the renderer does not start with this config; null when it may. */
 export function rendererPreflight(config: Config): ChildState | null {
-  if (Object.hasOwn(config.missingComponents, 'renderer')) return { kind: 'failed', reason: '缺 renderer 组件' };
+  if (Object.hasOwn(config.missingComponents, 'renderer')) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id: 'renderer' }) };
   if (config.characterLibraryMissing.length > 0) {
-    return { kind: 'failed', reason: `没有角色库：缺 ${config.characterLibraryMissing.join(' ')} 组件` };
+    return { kind: 'failed', reason: i18n.t('appCommon:child.noLibrary', { ids: config.characterLibraryMissing.join(' ') }) };
   }
   return null;
 }

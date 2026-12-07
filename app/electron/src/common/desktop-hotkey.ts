@@ -1,6 +1,7 @@
 // The 快速输入 hot key: config.json's `hotkey_quick_input` as a global
 // shortcut that opens 快速输入; a name that is no hot key, or one another program holds, logs and posts a notification.
 // The desktop commands' hot keys only log. A recorded key press as config.json names it.
+import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
 import { canonicalHotkey } from './settings.ts';
 
@@ -22,8 +23,6 @@ export interface HotkeyPorts {
   notify(title: string, body: string): void;
 }
 
-const TITLE = '快速输入快捷键注册失败';
-
 export class QuickInputHotkey {
   /** The name the system refused (another program holds it); null once a name registers or is cleared. */
   failed: string | null = null;
@@ -43,13 +42,13 @@ export class QuickInputHotkey {
     const accel = accelerator(name);
     if (accel === null) {
       this.ports.log(`QUICKINPUT bad_hotkey ${name}`);
-      this.ports.notify(TITLE, `${name} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改`);
+      this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name }));
       return;
     }
     if (!this.ports.register(accel, this.show)) {
       this.failed = name;
       this.ports.log(`QUICKINPUT hotkey_failed ${name}`);
-      this.ports.notify(TITLE, `${name} 可能已被其他应用占用，请前往「设置 › 快捷键」更换`);
+      this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name }));
       return;
     }
     this.held = accel;

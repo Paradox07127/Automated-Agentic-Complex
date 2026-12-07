@@ -1,4 +1,5 @@
 // config.json decoded: the keys the main process uses, with their defaults and error texts. Reading files is the caller's: `src/main/config.ts`.
+import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { canonicalProxyUrl, current, unsafeSshHost, validProxyUrl } from './settings.ts';
@@ -91,7 +92,7 @@ export class ServiceRecordError extends Error {
 /** `v` as a record of service `id`; an absent field is its default, a field of the wrong type too, with a line in `warnings`.
  *  Throws `ServiceRecordError`. */
 export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
-  if (!isObject(v)) throw new ServiceRecordError('', `服务 ${id} 不是对象`);
+  if (!isObject(v)) throw new ServiceRecordError('', i18n.t('appCommon:config.service.notObject', { id }));
   const field = <T>(key: keyof ServiceRecord, ok: (x: unknown) => x is T): T => {
     if (!Object.hasOwn(v, key)) return SERVICE_DEFAULTS[id][key] as T;
     if (ok(v[key])) return v[key];
@@ -109,16 +110,16 @@ export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []
   // As agentd's parse_args: it exits at each start on an address it refuses. URL.parse drops the blanks r.url would keep.
   if (url === null || !['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.search !== ''
     || url.hash !== '' || r.url !== r.url.trim()) {
-    throw new ServiceRecordError('url', `服务 ${id} 的地址无效`);
+    throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
   }
   // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
-  if ((id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`);
+  if ((id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
   if (r.mode === 'url') return r;
-  if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', `服务 ${id} 的地址要是本机地址并写端口`);
+  if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
   if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
-    throw new ServiceRecordError('ssh_host', `服务 ${id} 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符`);
+    throw new ServiceRecordError('ssh_host', i18n.t('appCommon:config.service.badSsh', { id }));
   }
-  if (r.mode === 'local' && (r.command.length === 0 || r.command[0] === '')) throw new ServiceRecordError('command', `服务 ${id} 没有命令`);
+  if (r.mode === 'local' && (r.command.length === 0 || r.command[0] === '')) throw new ServiceRecordError('command', i18n.t('appCommon:config.service.noCommand', { id }));
   return r;
 }
 
@@ -232,7 +233,7 @@ export interface Config {
 type Check<T> = (v: unknown, path: string) => T;
 type JsonObject = Record<string, unknown>;
 
-const typeError = (path: string) => new ConfigError(`字段 ${path} 类型错误`);
+const typeError = (path: string) => new ConfigError(i18n.t('appCommon:config.typeError', { path }));
 
 const str: Check<string> = (v, path) => { if (typeof v !== 'string') throw typeError(path); return v; };
 const bool: Check<boolean> = (v, path) => { if (typeof v !== 'boolean') throw typeError(path); return v; };
@@ -250,22 +251,22 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
 const indexUrl: Check<string> = (v, path) => {
   const url = URL.parse(str(v, path));
   if (url === null || !['http:', 'https:'].includes(url.protocol) || url.hostname === '' || url.username !== '' || url.password !== ''
-    || url.search !== '' || url.hash !== '') throw new ConfigError(`字段 ${path} 不是 http(s) 地址`);
-  if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(`字段 ${path} 不是 https 地址，或本机的 http 地址`);
+    || url.search !== '' || url.hash !== '') throw new ConfigError(i18n.t('appCommon:config.notHttp', { path }));
+  if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
   return v as string;
 };
 const VOICE_PROVIDERS = ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
 export type VoiceProvider = typeof VOICE_PROVIDERS[number];
 const voiceProvider: Check<VoiceProvider> = (v, path) => {
   if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) {
-    throw new ConfigError(`字段 ${path} 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote`);
+    throw new ConfigError(i18n.t('appCommon:config.voiceProvider', { path }));
   }
   return v as VoiceProvider;
 };
 const GSV_VARIANTS = ['v5turbo', 'v5dev'] as const;
 export type GsvVariant = typeof GSV_VARIANTS[number];
 const gsvVariant: Check<GsvVariant> = (v, path) => {
-  if (!GSV_VARIANTS.includes(str(v, path) as GsvVariant)) throw new ConfigError(`字段 ${path} 不是 v5turbo 或 v5dev`);
+  if (!GSV_VARIANTS.includes(str(v, path) as GsvVariant)) throw new ConfigError(i18n.t('appCommon:config.gsvVariant', { path }));
   return v as GsvVariant;
 };
 const plugins: Check<Plugins> = (v, path) => {
@@ -278,7 +279,7 @@ const plugins: Check<Plugins> = (v, path) => {
 
 /** Absent is 缺少字段, null or another type is 类型错误. */
 function required<T>(o: JsonObject, key: string, check: Check<T>, path = key): T {
-  if (!Object.hasOwn(o, key)) throw new ConfigError(`缺少字段 ${key}`);
+  if (!Object.hasOwn(o, key)) throw new ConfigError(i18n.t('appCommon:config.missingField', { key }));
   return check(o[key], path);
 }
 
@@ -313,7 +314,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   try {
     o = JSON.parse(text);
   } catch {
-    throw new ConfigError('JSON 无效');
+    throw new ConfigError(i18n.t('appCommon:config.badJson'));
   }
   if (!isObject(o)) throw typeError('');
   const warnings: string[] = [];
@@ -346,7 +347,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
       : { args: c.vulkanPackage ? ['--package', c.vulkanPackage, ...packageOf] : [], renderEnabled: c.renderEnabled && !!c.vulkanPackage }));
     // Text-only characters start no renderer, so a library of only them needs no host.
     const host = avatarAppKey ?? characters[0]?.avatarApp;
-    if (host === undefined && launches.some((l) => l.renderEnabled)) throw new ConfigError('角色目录需要 avatar_app');
+    if (host === undefined && launches.some((l) => l.renderEnabled)) throw new ConfigError(i18n.t('appCommon:config.catalogNeedsHost'));
     characters = loaded.characters.map((c, i) => ({ id: c.id, name: c.name, avatarApp: host ?? '',
       avatarArgs: launches[i]!.args, renderEnabled: launches[i]!.renderEnabled }));
     catalogDefault = loaded.defaultCharacterID;
@@ -458,7 +459,7 @@ export function componentStoreDir(agentdStateDir: string, platform: ShellPlatfor
 
 /** Instances on another support dir (the automated tests) must not look like the installed app in the menu bar. */
 export function statusTitle(supportDir: string, defaultSupportDir: string): string {
-  return supportDir === defaultSupportDir ? 'Agentic Complex' : 'Agentic Complex·测试';
+  return supportDir === defaultSupportDir ? 'Agentic Complex' : `Agentic Complex·${i18n.t('appCommon:test')}`;
 }
 
 /** The directory of the web pages' `ui.log`: the installed app's under ~/Library/Logs, any other support dir's `logs`. */
@@ -517,7 +518,7 @@ export function parseVulkanFrame(text: string, entryID: string): string | null {
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new ConfigError('JSON 无效');
+    throw new ConfigError(i18n.t('appCommon:config.badJson'));
   }
   const entries = isObject(doc) && Array.isArray(doc.characters) ? doc.characters : [];
   const entry: unknown = entries.length === 1 ? entries[0] : undefined;

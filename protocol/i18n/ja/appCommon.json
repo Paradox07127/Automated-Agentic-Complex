@@ -1,0 +1,246 @@
+{
+  "test": "テスト",
+  "listSeparator": "、",
+  "switchHeld": "モーションをインポート中です。インポートが終わってからオペレーターを切り替えてください",
+  "downloadError": "ダウンロードエラー",
+  "child": {
+    "crashLoop_other": "{{window}} 秒以内に {{count}} 回クラッシュしました",
+    "contractMismatch": "agentd の契約バージョンが一致しません：{{got}} ≠ {{want}}",
+    "none": "なし",
+    "missingComponent": "{{id}} コンポーネントがありません",
+    "noLibrary": "オペレーターライブラリがありません：{{ids}} コンポーネントが不足しています",
+    "notFound": "プログラムが見つかりません：{{path}}",
+    "noPermission": "{{path}} を実行する権限がありません",
+    "cannotRun": "{{path}} を実行できません"
+  },
+  "config": {
+    "service": {
+      "notObject": "サービス {{id}} がオブジェクトではありません",
+      "badUrl": "サービス {{id}} のアドレスが無効です",
+      "needsHttps": "サービス {{id}} のアドレスには https:// が必要です（このPCやローカルネットワークでは http も可）",
+      "needsLocal": "サービス {{id}} のアドレスは、ポート付きのこのPCのアドレスにしてください",
+      "badSsh": "サービス {{id}} の SSH ホストが無効です：空欄、- で始まる値、空白や制御文字は使えません",
+      "noCommand": "サービス {{id}} にコマンドがありません"
+    },
+    "typeError": "フィールド {{path}} の型が正しくありません",
+    "notHttp": "フィールド {{path}} が http(s) アドレスではありません",
+    "notHttps": "フィールド {{path}} が https アドレスでも、このPCの http アドレスでもありません",
+    "voiceProvider": "フィールド {{path}} が gsv_cpp、gsv_api、openai_speech、gsv_remote のいずれでもありません",
+    "gsvVariant": "フィールド {{path}} が v5turbo、v5dev のいずれでもありません",
+    "missingField": "フィールド {{key}} がありません",
+    "badJson": "JSON が無効です",
+    "catalogNeedsHost": "オペレーターカタログには avatar_app が必要です"
+  },
+  "computerControl": {
+    "permissions": {
+      "observation": "コントロールの確認",
+      "text": "テキストの読み取り",
+      "image": "スクリーンショットの確認",
+      "control": "操作の実行"
+    },
+    "messages": {
+      "stopped": "停止しました。続けるには再度許可が必要です",
+      "dismissed": "PC操作を閉じて停止しました",
+      "closed": "PC操作はOFFです",
+      "intervened": "入力を引き継ぎました。許可は保持され、「続行」をクリックすると再開します。",
+      "systemPermission": "システムの権限がまだ許可されていません。許可してから該当するボタンを押してください。どの項目もスキップできます。",
+      "noChallenge": "先にセッションからウィンドウを指定してリクエストしてから、権限を選んでください。",
+      "waiting_other": "このウィンドウで許可する権限を選んでください。選ばない限り読み取りも操作もしません。操作の実行：このウィンドウ内で最大 {{count}} 回（{{minutes}} 分以内）。",
+      "disabled": "設定 › 機能 でPC操作をオンにしてください。ウィンドウごとに個別の許可が必要です。"
+    }
+  },
+  "desktopAction": {
+    "quickInputArgs": "quickInput の引数は {scopeId, files} です",
+    "missingArg": "{{action}} の引数がありません",
+    "talkArg": "talk の引数は start または stop です",
+    "ritual": {
+      "working": "オペレーターは前の会話を処理中です。しばらくお待ちください",
+      "speaking": "オペレーターが話しています。しばらくしてからもう一度お試しください",
+      "switching": "オペレーターを切り替え中です。しばらくしてからもう一度お試しください",
+      "noEngine": "AIエンジンの準備ができていません",
+      "nothingToPlay": "今回は再生できる応答がありません",
+      "noResponse": "オペレーターから応答がありません。しばらくしてからもう一度お試しください"
+    },
+    "cannotStop": "このバージョンのオペレーターはモーションの停止に対応していません"
+  },
+  "hotkey": {
+    "title": "クイック入力のショートカットを登録できませんでした",
+    "invalid": "{{name}} は有効なショートカットの形式ではありません。「設定 › ショートカット」で変更してください",
+    "taken": "{{name}} は別のアプリが使用している可能性があります。「設定 › ショートカット」で変更してください"
+  },
+  "diagnostics": {
+    "platform": "プラットフォーム {{os}}",
+    "children": "子プロセス",
+    "codes": "エラーコード（error.jsonl：{{fields}}）",
+    "count": "回数",
+    "latest": "最終発生",
+    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}"
+  },
+  "handover": {
+    "textOff": "ウィンドウのテキスト読み取りがオフです。「設定 › 認識」でオンにできます",
+    "noWindow": "この位置に読み取れるウィンドウがありません"
+  },
+  "mmdSync": {
+    "busy": "共有ライブラリの MMD モーションをオペレーター用に変換中です"
+  },
+  "motionChain": {
+    "rejected": {
+      "missing": "このモーションのリソースファイルがありません",
+      "unknown_action": "オペレーターにこのモーションはありません",
+      "not_playable": "このモーションは単独で再生できません",
+      "busy": "オペレーターは別のモーションを実行中です"
+    },
+    "switching": "オペレーターを切り替え中です",
+    "unsupported": "このバージョンのオペレーターはモーション設定に対応していません",
+    "timeout": "オペレーターの描画プロセスが応答しません",
+    "disconnected": "オペレーターとの接続が切れました",
+    "invalid": "オペレーターにこのモーションチェーンはありません",
+    "notSaved": "オペレーターを切り替え中のため、設定は保存されていません"
+  },
+  "notify": {
+    "done": "完了",
+    "waiting": "未対応",
+    "error": "エラー",
+    "brief": "簡易レポート",
+    "reminder": "リマインダー"
+  },
+  "onboarding": {
+    "steps": {
+      "operator": "オペレーター",
+      "chat": "会話",
+      "voice": "ボイス",
+      "finish": "完了"
+    },
+    "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認してから、もう一度「完了」をクリックしてください"
+  },
+  "pushToTalk": {
+    "hint": {
+      "tooShort": "長押しが 0.3 秒未満です",
+      "nothingHeard": "音声を認識できませんでした",
+      "notSent": "メッセージは送信されていません",
+      "micAllowed": "マイクが許可されました。もう一度長押しで音声入力できます",
+      "recognitionFailed": "音声認識でエラーが発生したため、メッセージは送信されていません",
+      "notStarted": "音声入力を開始できませんでした"
+    },
+    "startFailed": {
+      "mic_busy": "マイクは別のアプリが使用中です",
+      "no_audio_device": "使用できるマイクがありません",
+      "locale_unsupported": "この言語は音声認識に対応していません",
+      "asr_unavailable": "音声認識を使用できません"
+    },
+    "fetchFailed": {
+      "download_failed": "ダウンロードが完了しませんでした",
+      "locale_unsupported": "この言語は音声認識に対応していません"
+    },
+    "recovery": {
+      "codexLogin": "AIエンジンにログインしていません：ターミナルで codex login を実行してください",
+      "claudeLogin": "AIエンジンにログインしていません：ターミナルで claude auth login を実行してください",
+      "runtimeMissing": "Codex CLI または ACP エージェントが見つかりません",
+      "protocolUnavailable": "AIエンジンのプロトコルを利用できません。CLI を更新してから再検出してください"
+    },
+    "rejected": {
+      "no_reminder_time": "リマインダーの時刻を認識できませんでした。もう一度お話しください",
+      "no_commitments": "リマインダーの作成にはまだ対応していません",
+      "switching": "オペレーターを切り替え中のため、メッセージは送信されていません",
+      "no_llm": "会話機能がオフのため、メッセージは送信されていません",
+      "invalid_text": "入力が長すぎるため、メッセージは送信されていません",
+      "no_pending_approval": "承認待ちのリクエストはありません",
+      "ambiguous_approval": "承認待ちのリクエストが複数あります。各カードで操作してください",
+      "no_task": "実行中のタスクはありません",
+      "ambiguous_task": "実行中のタスクが複数あります。日報またはタスクページで停止してください",
+      "shutting_down": "バックグラウンドサービスが終了中のため、メッセージは送信されていません",
+      "resetting": "ローカルデータを消去中のため、メッセージは送信されていません"
+    }
+  },
+  "selection": {
+    "secure_input": "セキュア入力中のため、読み取っていません",
+    "blacklisted": "このウィンドウは除外リストにあるため、読み取っていません",
+    "incognito": "プライベートブラウズのウィンドウのため、読み取っていません",
+    "browser_unknown": "このブラウザウィンドウがプライベートモードか確認できないため、読み取っていません",
+    "noWindow": "前面のウィンドウが見つからないため、読み取っていません"
+  },
+  "cards": {
+    "approvalSource": "オペレーター │ 承認リクエスト",
+    "operator": "オペレーター",
+    "taskSource": "オペレータータスク │ {{title}}",
+    "coding": {
+      "timeout": "リクエストがタイムアウトしました。もう一度お試しください。",
+      "restart": "バックグラウンドサービスが再起動したため、タスクが中断されました。続きから再開できます。",
+      "cancelled": "今回の実行はキャンセルされました。",
+      "no_verify_cmd": "検証コマンドが設定されていません。結果を手動で確認してください。",
+      "not_started": "検証コマンドを開始できません。コマンドと作業フォルダを確認してください。",
+      "invalid_verify_cmd": "検証コマンドが安全チェックを通過しませんでした。読み取り専用または安全なコマンドを使用してください。",
+      "unknown": "実行中に異常が発生しました。詳細を確認してください"
+    },
+    "voice": {
+      "listening": "録音中",
+      "sent": "送信済み",
+      "discarded": "未送信",
+      "downloadAsk": "音声認識モデルのダウンロードが必要です",
+      "appleSource": "Apple が提供し、サイズはシステムが決めます。ダウンロード後に長押しで話せます。",
+      "sizeSource": "約 {{size}}、{{source}} から取得します。ダウンロード後に長押しで話せます。",
+      "downloading": "初回利用のため音声認識モデルをダウンロード中",
+      "downloaded": "ダウンロード済み",
+      "downloadedText": "認識モデルをダウンロードしました。長押しで話せます",
+      "downloadFailed": "音声認識モデルのダウンロードに失敗しました",
+      "micDenied": "マイクの権限がありません",
+      "micDeniedText": "Agentic Complex にマイクの権限がないため、長押しで音声入力を使用できません"
+    },
+    "base": {
+      "ask": "音声合成モデルのダウンロードが必要です",
+      "askText": "約 {{size}}、{{sources}} から取得します。ダウンロードまでオペレーターはテキストのみで返答します。",
+      "downloading": "初回利用のため音声合成モデルをダウンロード中",
+      "downloadingText": "ダウンロード完了まではテキストで返答します",
+      "failed": "音声合成モデルのダウンロードに失敗しました",
+      "importMissing_other": "フォルダにベースモデルファイルが {{count}} 個不足しています",
+      "failures": {
+        "disk_space": "ディスク容量が不足しています",
+        "download": "ネットワークからのダウンロードに失敗しました",
+        "sha256": "ファイルの検証に失敗しました",
+        "unpack": "展開に失敗しました"
+      }
+    }
+  },
+  "stack": {
+    "stages": {
+      "starting": "オペレーターを起動中",
+      "loading_character": "オペレーターを読み込み中",
+      "loading_animations": "モーションを読み込み中",
+      "preparing_graphics": "画面を準備中",
+      "connecting": "オペレーターに接続中",
+      "ready": "オペレーター準備完了",
+      "failed": "オペレーターの読み込みに失敗しました"
+    },
+    "computerUse": {
+      "observing": "確認中",
+      "executing": "操作中",
+      "verifying": "結果を確認中",
+      "paused": "一時停止中"
+    },
+    "speech": {
+      "http_401": "ボイスサービスのトークンが無効です",
+      "http_503": "ボイスサービスは一時的に利用できません",
+      "unreachable": "ボイスサービスに接続できませんでした"
+    },
+    "speechFailed": "このセリフを読み上げられませんでした：{{why}}",
+    "approveDangerous": "この危険な操作を承認しますか？\n\n{{summary}}",
+    "allowWorkspaceWrite": "このタスクにワークスペース内のファイルの書き換えを許可しますか？\n\n{{prompt}}",
+    "reminder": "リマインダー",
+    "testApproval": {
+      "tool": "テスト承認",
+      "summary": "デモ操作を 1 回許可しますか？",
+      "preview": "テストではこのカードだけが更新されます。",
+      "approved": "テスト承認済み",
+      "denied": "テスト拒否済み"
+    },
+    "recovering": "オペレーター復旧中",
+    "lookReceipt": "読み取り済み：{{title}}",
+    "drop": "オペレーターへ渡す",
+    "dropItems_other": "{{count}} 件",
+    "offline": "バックグラウンドサービスとの接続が切れました",
+    "resumeNotice": "回答を保存しました │ メインウィンドウで続行できます",
+    "accepted": "このバージョンを承認しました",
+    "rejected": "差し戻し済み",
+    "rejectedNote": "差し戻し済み：{{note}}"
+  }
+}

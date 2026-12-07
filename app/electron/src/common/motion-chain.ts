@@ -1,6 +1,7 @@
 // `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
 // `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
+import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 
 const encoder = new TextEncoder();
@@ -81,18 +82,18 @@ export function playChainArg(value: unknown): { start: string; speed: number } {
   return { start: value.start, speed };
 }
 
-/** The failure texts for `play_chain`. */
-const PLAYED_REJECTED: Record<string, string> = {
-  missing: '该动作缺少资源文件', unknown_action: '角色无此动作', not_playable: '该动作不支持单独播放', busy: '角色正在执行其他动作',
-};
+/** The `play_chain` rejections with a text of their own. */
+const PLAYED_REJECTED = ['missing', 'unknown_action', 'not_playable', 'busy'] as const;
+const playedRejected = (reason: string): reason is typeof PLAYED_REJECTED[number] => (PLAYED_REJECTED as readonly string[]).includes(reason);
 
 /** `action_played` `rejected` takes its reason as the code. */
-export const chainRejected = (reason: string) => new BridgeFailure(reason, PLAYED_REJECTED[reason] ?? '正在切换角色');
+export const chainRejected = (reason: string) => new BridgeFailure(reason,
+  playedRejected(reason) ? i18n.t(`appCommon:motionChain.rejected.${reason}`) : i18n.t('appCommon:motionChain.switching'));
 
 /** `play_chain`'s `ack` error: `timeout` and other refusals are `failed`, `unsupported` is `not_implemented`. */
 export function chainRefused(reason: string): BridgeFailure {
-  if (reason === 'unsupported') return new BridgeFailure('not_implemented', '当前版本角色不支持动作设置');
-  if (reason === 'timeout') return new BridgeFailure('failed', '角色渲染进程无响应');
-  if (reason === 'disconnected') return new BridgeFailure('failed', '角色连接已断开');
-  return new BridgeFailure('failed', reason === 'invalid' ? '角色不含该动作编排链' : '正在切换角色，设置未保存');
+  if (reason === 'unsupported') return new BridgeFailure('not_implemented', i18n.t('appCommon:motionChain.unsupported'));
+  if (reason === 'timeout') return new BridgeFailure('failed', i18n.t('appCommon:motionChain.timeout'));
+  if (reason === 'disconnected') return new BridgeFailure('failed', i18n.t('appCommon:motionChain.disconnected'));
+  return new BridgeFailure('failed', i18n.t(reason === 'invalid' ? 'appCommon:motionChain.invalid' : 'appCommon:motionChain.notSaved'));
 }

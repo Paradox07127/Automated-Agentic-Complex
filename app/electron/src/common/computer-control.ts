@@ -2,13 +2,19 @@
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
 import type { ShellPlatform } from './config.ts';
+import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 import type { Point, Rect as PlaceRect, ScreenInfo } from './placement.ts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
 /** Each grant's title. */
-export const PERMISSION_TITLES: Record<ControlPermission, string> = { observation: '观察控件', text: '读取文字', image: '查看截图', control: '执行操作' };
+export const PERMISSION_TITLES: Readonly<Record<ControlPermission, string>> = {
+  get observation() { return i18n.t('appCommon:computerControl.permissions.observation'); },
+  get text() { return i18n.t('appCommon:computerControl.permissions.text'); },
+  get image() { return i18n.t('appCommon:computerControl.permissions.image'); },
+  get control() { return i18n.t('appCommon:computerControl.permissions.control'); },
+};
 
 /** One exact window of one process generation, with its geometry. */
 export interface ControlTarget { bundleId: string; pid: number; windowId: number; launchedAt: number; frame: Rect }
@@ -236,15 +242,17 @@ export function computerUseState(s: ComputerUsePanelState): { granted: ControlPe
 
 /** The panel's words. */
 export const MESSAGES = {
-  stopped: '已停止；需要重新授权才可继续',
-  dismissed: '已收起并停止电脑操作',
-  closed: '电脑操作已关闭',
-  intervened: '你已接管输入；授权保留，点击继续后恢复。',
-  systemPermission: '系统权限尚未授予；授权后再点对应按钮。所有选项均可跳过。',
-  noChallenge: '请先让会话请求指定窗口，再选择权限。',
-  waiting: `请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 ${CONSENT.controlActions} 次（${CONSENT.controlSeconds / 60} 分钟内）。`,
-  disabled: '设置 › 能力 中启用电脑操作；每个窗口仍需单独授权。',
-} as const;
+  get stopped() { return i18n.t('appCommon:computerControl.messages.stopped'); },
+  get dismissed() { return i18n.t('appCommon:computerControl.messages.dismissed'); },
+  get closed() { return i18n.t('appCommon:computerControl.messages.closed'); },
+  get intervened() { return i18n.t('appCommon:computerControl.messages.intervened'); },
+  get systemPermission() { return i18n.t('appCommon:computerControl.messages.systemPermission'); },
+  get noChallenge() { return i18n.t('appCommon:computerControl.messages.noChallenge'); },
+  get waiting() {
+    return i18n.t('appCommon:computerControl.messages.waiting', { count: CONSENT.controlActions, minutes: CONSENT.controlSeconds / 60 });
+  },
+  get disabled() { return i18n.t('appCommon:computerControl.messages.disabled'); },
+};
 
 /** Display redaction, not an assertion that every secret is recognized; whitespace runs become
  *  one space, and past `limit` code points the text is cut and ends in an ellipsis. */

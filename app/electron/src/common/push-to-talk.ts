@@ -5,6 +5,7 @@
 import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
+import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 import type { ShellPlatform } from './config.ts';
 import { canonicalHotkey } from './settings.ts';
@@ -30,22 +31,21 @@ export interface VoiceTrial { levels: number[]; elapsed: string; transcript: str
 
 /** The recording hint's reasons. */
 export const HINT = {
-  tooShort: '按住时长不足 0.3 秒',
-  nothingHeard: '未识别到有效语音内容',
-  notSent: '消息未发送',
-  micAllowed: '麦克风已授权，可重新按住语音输入',
-  recognitionFailed: '语音识别出错，消息未发送',
-  notStarted: '语音输入未能启动',
+  get tooShort() { return i18n.t('appCommon:pushToTalk.hint.tooShort'); },
+  get nothingHeard() { return i18n.t('appCommon:pushToTalk.hint.nothingHeard'); },
+  get notSent() { return i18n.t('appCommon:pushToTalk.hint.notSent'); },
+  get micAllowed() { return i18n.t('appCommon:pushToTalk.hint.micAllowed'); },
+  get recognitionFailed() { return i18n.t('appCommon:pushToTalk.hint.recognitionFailed'); },
+  get notStarted() { return i18n.t('appCommon:pushToTalk.hint.notStarted'); },
 };
 
-/** C12 `mic.start` errors in words; `permission_denied` shows the denied card instead. */
-const START_FAILED: Record<string, string> = {
-  mic_busy: '麦克风被其他应用占用', no_audio_device: '没有可用的麦克风', locale_unsupported: '当前语言不支持语音识别',
-  asr_unavailable: '语音识别不可用',
-};
+const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
 
-/** C12 `speech.fetch` errors in words. */
-const FETCH_FAILED: Record<string, string> = { download_failed: '下载没有完成', locale_unsupported: '当前语言不支持语音识别' };
+/** C12 `mic.start` errors with words of their own; `permission_denied` shows the denied card instead. */
+const START_FAILED = ['mic_busy', 'no_audio_device', 'locale_unsupported', 'asr_unavailable'] as const;
+
+/** C12 `speech.fetch` errors with words of their own. */
+const FETCH_FAILED = ['download_failed', 'locale_unsupported'] as const;
 
 /** Right Option alone counts as push-to-talk once held this long. */
 const PRESS_WINDOW_MS = 150;
@@ -123,30 +123,19 @@ export async function replyLocale(agentd: AgentdApi['json'], uiLanguage: UiLangu
 
 /** ErrorText.recovery with `short`. */
 function shortRecovery(code: string, runtime: string | null): string | null {
-  if (code === 'native_login_required' && runtime === 'codex') return '执行内核未登录：请在终端运行 codex login';
-  if (code === 'native_login_required' && runtime === 'claude') return '执行内核未登录：请在终端运行 claude auth login';
-  if (code === 'local_runtime_missing' || code === 'bundled_runtime_missing') return '未检测到 Codex CLI 或 ACP 智能体';
-  if (code === 'runtime_protocol_unavailable' || code === 'runtime_version_not_verified') return '执行内核协议不可用，请更新 CLI 后重新检测';
+  if (code === 'native_login_required' && runtime === 'codex') return i18n.t('appCommon:pushToTalk.recovery.codexLogin');
+  if (code === 'native_login_required' && runtime === 'claude') return i18n.t('appCommon:pushToTalk.recovery.claudeLogin');
+  if (code === 'local_runtime_missing' || code === 'bundled_runtime_missing') return i18n.t('appCommon:pushToTalk.recovery.runtimeMissing');
+  if (code === 'runtime_protocol_unavailable' || code === 'runtime_version_not_verified') return i18n.t('appCommon:pushToTalk.recovery.protocolUnavailable');
   return null;
 }
 
-const REJECTED: Record<string, string> = {
-  no_reminder_time: '未识别到提醒时间，请重新说明',
-  no_commitments: '当前暂不支持创建提醒',
-  switching: '正在切换角色，消息未发送',
-  no_llm: '对话功能未启用，消息未发送',
-  invalid_text: '输入内容过长，消息未发送',
-  no_pending_approval: '当前没有待批准的请求',
-  ambiguous_approval: '存在多项待批准请求，请在对应卡片上操作',
-  no_task: '当前没有运行中的任务',
-  ambiguous_task: '存在多个运行中的任务，请前往每日简报或任务页停止',
-  shutting_down: '后台服务正在退出，消息未发送',
-  resetting: '正在清除本地数据，消息未发送',
-};
+const REJECTED = ['no_reminder_time', 'no_commitments', 'switching', 'no_llm', 'invalid_text', 'no_pending_approval', 'ambiguous_approval',
+  'no_task', 'ambiguous_task', 'shutting_down', 'resetting'] as const;
 
 /** What a `/say` refusal shows; `runtime` is the role runtime a 503 names. */
 export function rejectedHint(error: string, runtime: string | null): string {
-  return shortRecovery(error, runtime) ?? REJECTED[error] ?? HINT.notSent;
+  return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : HINT.notSent);
 }
 
 /** A bar's height as a share of the full height: a log scale over the 50 dB above −50 dBFS. */
@@ -350,7 +339,9 @@ export class PushToTalk {
     this.cancelDismissal?.();
     if (!reply.ok) {
       this.ports.log(`VOICE failed speech.fetch ${reply.error.code}`);
-      return this.emit((h) => h.downloadFailed(FETCH_FAILED[reply.error.code] ?? '下载出错'));
+      const code = reply.error.code;
+      return this.emit((h) => h.downloadFailed(oneOf(FETCH_FAILED, code) ? i18n.t(`appCommon:pushToTalk.fetchFailed.${code}`)
+        : i18n.t('appCommon:downloadError')));
     }
     this.ports.log('VOICE model_fetched');
     this.modelReady = true;
@@ -669,7 +660,7 @@ export class PushToTalk {
     this.cancelDismissal?.();
     this.emit((h) => {
       h.press(this.pressedAt);
-      h.discarded(START_FAILED[code] ?? HINT.notStarted, this.ports.now());
+      h.discarded(oneOf(START_FAILED, code) ? i18n.t(`appCommon:pushToTalk.startFailed.${code}`) : HINT.notStarted, this.ports.now());
     });
     this.dismissLater();
   }

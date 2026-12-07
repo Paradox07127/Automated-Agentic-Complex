@@ -1,13 +1,16 @@
 // The shell's own text (menus, dialogs, notifications, settings rows) from protocol/i18n, in the display language main sets.
 import { createInstance } from 'i18next';
+import enAppCommon from '../../../../protocol/i18n/en/appCommon.json' with { type: 'json' };
 import enErrors from '../../../../protocol/i18n/en/errors.json' with { type: 'json' };
 import enMenus from '../../../../protocol/i18n/en/menus.json' with { type: 'json' };
 import enPlugins from '../../../../protocol/i18n/en/plugins.json' with { type: 'json' };
 import enSettings from '../../../../protocol/i18n/en/settingsItems.json' with { type: 'json' };
+import jaAppCommon from '../../../../protocol/i18n/ja/appCommon.json' with { type: 'json' };
 import jaErrors from '../../../../protocol/i18n/ja/errors.json' with { type: 'json' };
 import jaMenus from '../../../../protocol/i18n/ja/menus.json' with { type: 'json' };
 import jaPlugins from '../../../../protocol/i18n/ja/plugins.json' with { type: 'json' };
 import jaSettings from '../../../../protocol/i18n/ja/settingsItems.json' with { type: 'json' };
+import zhAppCommon from '../../../../protocol/i18n/zh-Hans/appCommon.json' with { type: 'json' };
 import zhErrors from '../../../../protocol/i18n/zh-Hans/errors.json' with { type: 'json' };
 import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 'json' };
 import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
@@ -17,14 +20,14 @@ import { UI_LANGUAGES } from './language.ts';
 export const i18n = createInstance();
 void i18n.init({
   resources: {
-    'zh-Hans': { errors: zhErrors, menus: zhMenus, plugins: zhPlugins, settingsItems: zhSettings },
-    en: { errors: enErrors, menus: enMenus, plugins: enPlugins, settingsItems: enSettings },
-    ja: { errors: jaErrors, menus: jaMenus, plugins: jaPlugins, settingsItems: jaSettings },
+    'zh-Hans': { appCommon: zhAppCommon, errors: zhErrors, menus: zhMenus, plugins: zhPlugins, settingsItems: zhSettings },
+    en: { appCommon: enAppCommon, errors: enErrors, menus: enMenus, plugins: enPlugins, settingsItems: enSettings },
+    ja: { appCommon: jaAppCommon, errors: jaErrors, menus: jaMenus, plugins: jaPlugins, settingsItems: jaSettings },
   },
   lng: 'zh-Hans',
   fallbackLng: false,
   supportedLngs: [...UI_LANGUAGES],
-  ns: ['errors', 'menus', 'plugins', 'settingsItems'],
+  ns: ['appCommon', 'errors', 'menus', 'plugins', 'settingsItems'],
   defaultNS: 'menus',
   initAsync: false,
   interpolation: { escapeValue: false },

@@ -1,5 +1,6 @@
 // The shared MMD library's bake into the current character: `mmd.syncState`, the `mmd.onSync` events, and the `busy` the imports, renames and removals answer meanwhile.
 import { MotionFailureError, resultLine } from './character.ts';
+import { i18n } from './i18n.ts';
 import { type ImportProgress, moves } from './import-state.ts';
 
 /** `mmd.syncState`: `character` and `stage` are null while idle; `total`, `done`, `failed` (dances that did not bake) and
@@ -114,6 +115,6 @@ export class MmdSync {
 
   /** Throws `busy` while a sync rewrites the current character's package. */
   checkIdle(): void {
-    if (this.current.running) throw new MotionFailureError({ reason: 'busy', detail: '正在为角色转换共享库中的 MMD 动作' });
+    if (this.current.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appCommon:mmdSync.busy') });
   }
 }

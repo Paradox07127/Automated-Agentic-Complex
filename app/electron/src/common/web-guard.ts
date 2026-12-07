@@ -1,4 +1,5 @@
 // What a page may navigate to and which edit menu it gets, and the lines of its `ui.log`.
+import { i18n } from './i18n.ts';
 
 /** Whether `url` is on the pages' own scheme and host. */
 export function navigationAllowed(url: string, origin: string): boolean {
@@ -17,8 +18,8 @@ export interface EditItem { role: EditRole; label: string; enabled: boolean }
 
 /** The menu in a text field, or over selected text (`[data-selectable]`); none elsewhere. */
 export function editMenu(p: { isEditable: boolean; selectionText: string; editFlags: { canCut: boolean; canCopy: boolean; canPaste: boolean } }): EditItem[] {
-  const copy: EditItem = { role: 'copy', label: '复制', enabled: p.editFlags.canCopy };
-  if (p.isEditable) return [{ role: 'cut', label: '剪切', enabled: p.editFlags.canCut }, copy, { role: 'paste', label: '粘贴', enabled: p.editFlags.canPaste }];
+  const copy: EditItem = { role: 'copy', label: i18n.t('menus:app.copy'), enabled: p.editFlags.canCopy };
+  if (p.isEditable) return [{ role: 'cut', label: i18n.t('menus:app.cut'), enabled: p.editFlags.canCut }, copy, { role: 'paste', label: i18n.t('menus:app.paste'), enabled: p.editFlags.canPaste }];
   return p.selectionText === '' ? [] : [copy];
 }
 

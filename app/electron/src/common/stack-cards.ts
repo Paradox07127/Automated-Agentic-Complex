@@ -1,5 +1,6 @@
 // The agentd rows behind the desktop stack's question, review, delivery, coding review and reminder cards, and those cards
 // as web `StackCard`s, with the voice hint and drop cards.
+import { i18n } from './i18n.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 
 type Json = Record<string, unknown>;
@@ -79,7 +80,7 @@ export function questionCard(q: Interaction, now: number): Json {
   const own = q.data?.preview?.source === 'agentd' ? q.data.preview.title ?? null : null;
   const item: Json = {
     id: q.request_id, kind: 'question', task_id: job !== null ? `job:${job}` : null, title: own || (questionsOf(q)[0]?.question ?? ''),
-    source: approval ? '角色 │ 请求批准' : '角色', since: ms(q.created_at ?? 0), resolved: q.state !== 'pending', revision: q.revision,
+    source: i18n.t(approval ? 'appCommon:cards.approvalSource' : 'appCommon:cards.operator'), since: ms(q.created_at ?? 0), resolved: q.state !== 'pending', revision: q.revision,
     interaction_kind: approval ? 'approval' : 'question', state: q.state, questions, run_id: q.run_id ?? '', job_id: job,
     generation: q.generation ?? 0, expires_at: expires === 0 ? null : ms(expires), conversation_id: q.conversation_id ?? null,
     options: (questionsOf(q)[0]?.options ?? []).map((o) => o.label), seconds_left: expires === 0 ? null : Math.max(0, expires - now / 1000),
@@ -119,7 +120,7 @@ export function reviewCard(row: TaskRow, d: Delivery): Json {
   const title = deliveryTitle(row, d), id = `r-${d.delivery_id}`;
   const item: Json = {
     id, kind: 'review', task_id: d.canonical_task_id ?? row.canonical_task_id, delivery_id: d.delivery_id,
-    title: `${title} v${d.delivery_version ?? 1}`, source: `角色任务 │ ${title}`, since: ms(d.presented_at ?? d.produced_at ?? 0),
+    title: `${title} v${d.delivery_version ?? 1}`, source: i18n.t('appCommon:cards.taskSource', { title }), since: ms(d.presented_at ?? d.produced_at ?? 0),
     revision: d.revision, generation: d.generation, verification_source: verification(d.verification_source ?? row.verification_source),
   };
   return { id, kind: 'review', source: 'delivery', item, delivery: deliveryJson(row, d), summary: d.summary ?? '', lifeS: 60, lifeTotalS: 60 };
@@ -130,20 +131,18 @@ export function deliveryCard(row: TaskRow, d: Delivery): Json {
     lifeS: 20, lifeTotalS: 20 };
 }
 
-/** ErrorText.text of the reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py). */
-const CODING_REASONS: Record<string, string> = {
-  timeout: '请求超时，请重试。', restart: '后台服务已重启，任务已中断，可继续处理。', cancelled: '本轮已取消。',
-  no_verify_cmd: '未配置校验命令，请人工复核结果。', not_started: '校验命令无法启动，请检查命令与工作目录。',
-  invalid_verify_cmd: '校验命令未通过安全检查，请改用只读或安全命令。',
-};
-/** An unknown status. */
-const UNKNOWN_REASON = '执行异常，请查看详情';
+/** The reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py) with an ErrorText.text of their own. */
+const CODING_REASONS = ['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd'] as const;
+const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
+
+/** An unknown status is `unknown`'s. */
+const codingReason = (reason: string) => i18n.t(oneOf(CODING_REASONS, reason) ? `appCommon:cards.coding.${reason}` : 'appCommon:cards.coding.unknown');
 
 /** A coding task waiting for 验收: no delivery record, so the delivery fields are placeholders the page does not send back. */
 export function codingCard(t: CodingTask): Json {
   const id = `c-${t.task_id}`, task = `task:${t.task_id}`, title = t.title ?? '', since = ms(t.updated_at ?? 0);
   const reason = t.result?.reason;
-  const summary = reason != null ? CODING_REASONS[reason] ?? UNKNOWN_REASON : t.result?.output_tail ?? '';
+  const summary = reason != null ? codingReason(reason) : t.result?.output_tail ?? '';
   const item: Json = { id, kind: 'review', task_id: task, delivery_id: '', title, source: `${agentName(t.target)} │ ${title}`, since,
     revision: 0, generation: 0, verification_source: 'unverified' };
   const delivery: Json = {
@@ -158,26 +157,24 @@ export const VOICE_HINT_ID = 'voice-hint';
 
 export function voiceCard(hint: VoiceHint): Json {
   const card: Json = { id: VOICE_HINT_ID, kind: 'notice', variant: 'voice' };
-  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: '正在录音', text: hint.text, elapsed_s: Math.trunc(hint.elapsed) });
-  else if (hint.kind === 'sent') Object.assign(card, { phase: 'sent', title: '已发送', text: hint.text });
-  else if (hint.kind === 'discarded') Object.assign(card, { phase: 'discarded', title: '未发送', text: hint.reason });
-  else if (hint.kind === 'downloadAsk') Object.assign(card, { phase: 'download_ask', title: '要下载语音识别模型',
-    text: hint.source === 'apple' ? '由 Apple 提供，大小由系统决定。下载后才能按住说话。'
-      : `约 ${baseSize(hint.bytes ?? 0)}，来自 ${BASE_SOURCES[hint.source] ?? hint.source}。下载后才能按住说话。` });
-  else if (hint.kind === 'downloading') Object.assign(card, { phase: 'downloading', title: '首次使用需下载语音识别模型', fraction: hint.fraction,
+  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening'), text: hint.text, elapsed_s: Math.trunc(hint.elapsed) });
+  else if (hint.kind === 'sent') Object.assign(card, { phase: 'sent', title: i18n.t('appCommon:cards.voice.sent'), text: hint.text });
+  else if (hint.kind === 'discarded') Object.assign(card, { phase: 'discarded', title: i18n.t('appCommon:cards.voice.discarded'), text: hint.reason });
+  else if (hint.kind === 'downloadAsk') Object.assign(card, { phase: 'download_ask', title: i18n.t('appCommon:cards.voice.downloadAsk'),
+    text: hint.source === 'apple' ? i18n.t('appCommon:cards.voice.appleSource')
+      : i18n.t('appCommon:cards.voice.sizeSource', { size: baseSize(hint.bytes ?? 0), source: BASE_SOURCES[hint.source] ?? hint.source }) });
+  else if (hint.kind === 'downloading') Object.assign(card, { phase: 'downloading', title: i18n.t('appCommon:cards.voice.downloading'), fraction: hint.fraction,
     received_mb: hint.receivedMB, total_mb: hint.totalMB });
-  else if (hint.kind === 'downloaded') Object.assign(card, { phase: 'downloaded', title: '已下载', text: '识别模型已下载，按住说话即可' });
-  else if (hint.kind === 'downloadFailed') Object.assign(card, { phase: 'download_failed', title: '语音识别模型下载失败', text: hint.reason });
-  else Object.assign(card, { phase: 'mic_denied', title: '未授予麦克风权限', text: 'Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入' });
+  else if (hint.kind === 'downloaded') Object.assign(card, { phase: 'downloaded', title: i18n.t('appCommon:cards.voice.downloaded'), text: i18n.t('appCommon:cards.voice.downloadedText') });
+  else if (hint.kind === 'downloadFailed') Object.assign(card, { phase: 'download_failed', title: i18n.t('appCommon:cards.voice.downloadFailed'), text: hint.reason });
+  else Object.assign(card, { phase: 'mic_denied', title: i18n.t('appCommon:cards.voice.micDenied'), text: i18n.t('appCommon:cards.voice.micDeniedText') });
   return card;
 }
 
 export const VOICE_BASE_ID = 'voice-base';
 
 /** What failed, by the first part of agentd's base model failure reason (voice/base_model.py State.reason). */
-const BASE_FAILURES: Record<string, string> = {
-  disk_space: '磁盘空间不足', download: '网络下载失败', sha256: '文件校验未通过', unpack: '解压失败',
-};
+const BASE_FAILURES = ['disk_space', 'download', 'sha256', 'unpack'] as const;
 
 /** The models' download hosts (agentd's `sources`, the helper's `speech.model` source) in words; any other host as is. */
 const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
@@ -193,17 +190,18 @@ export function voiceBaseCard(wire: unknown): Json | null {
   if (v.reason === 'base_absent') {
     const bytes = typeof v.bytes_total === 'number' ? v.bytes_total : 0;
     const sources = Array.isArray(v.sources) ? v.sources.map((s) => BASE_SOURCES[String(s)] ?? String(s)) : [];
-    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', title: '要下载语音合成模型',
-      text: `约 ${baseSize(bytes)}，来自 ${sources.join('、')}。下载前角色只用文字回复。` };
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', title: i18n.t('appCommon:cards.base.ask'),
+      text: i18n.t('appCommon:cards.base.askText', { size: baseSize(bytes), sources: sources.join(i18n.t('appCommon:listSeparator')) }) };
   }
   if (v.reason === 'base_downloading') {
-    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'downloading', title: '首次使用需下载语音合成模型',
-      text: '下载完成前以文字回复', fraction: typeof v.fraction === 'number' ? v.fraction : 0 };
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'downloading', title: i18n.t('appCommon:cards.base.downloading'),
+      text: i18n.t('appCommon:cards.base.downloadingText'), fraction: typeof v.fraction === 'number' ? v.fraction : 0 };
   }
   if (typeof v.reason === 'string' && v.reason.startsWith('base_failed:')) {
     const [why, detail] = v.reason.slice('base_failed:'.length).split(':');
-    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_failed', title: '语音合成模型下载失败',
-      text: why === 'import_missing' ? `文件夹里缺 ${detail} 个底模文件` : BASE_FAILURES[why!] ?? '下载出错' };
+    return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_failed', title: i18n.t('appCommon:cards.base.failed'),
+      text: why === 'import_missing' ? i18n.t('appCommon:cards.base.importMissing', { count: Number(detail) })
+        : i18n.t(oneOf(BASE_FAILURES, why!) ? `appCommon:cards.base.failures.${why}` : 'appCommon:downloadError') };
   }
   return null;
 }

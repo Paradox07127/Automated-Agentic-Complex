@@ -1,0 +1,250 @@
+{
+  "test": "Test",
+  "listSeparator": ", ",
+  "switchHeld": "Importing motions; switch Operators after the import finishes",
+  "downloadError": "Download error",
+  "child": {
+    "crashLoop_one": "Crashed {{count}} time in {{window}} s",
+    "crashLoop_other": "Crashed {{count}} times in {{window}} s",
+    "contractMismatch": "agentd contract version mismatch: {{got}} ≠ {{want}}",
+    "none": "none",
+    "missingComponent": "Missing the {{id}} component",
+    "noLibrary": "No Operator library: missing the {{ids}} component",
+    "notFound": "Program not found: {{path}}",
+    "noPermission": "No permission to run {{path}}",
+    "cannotRun": "Can’t run {{path}}"
+  },
+  "config": {
+    "service": {
+      "notObject": "Service {{id}} is not an object",
+      "badUrl": "Service {{id}} has an invalid address",
+      "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
+      "needsLocal": "Service {{id}} needs an address on this computer, with a port",
+      "badSsh": "Service {{id}} has an invalid SSH host: it can’t be empty, start with -, or contain spaces or control characters",
+      "noCommand": "Service {{id}} has no command"
+    },
+    "typeError": "Field {{path}} has the wrong type",
+    "notHttp": "Field {{path}} is not an http(s) address",
+    "notHttps": "Field {{path}} is not an https address or an http address on this computer",
+    "voiceProvider": "Field {{path}} is not gsv_cpp, gsv_api, openai_speech or gsv_remote",
+    "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
+    "missingField": "Missing field {{key}}",
+    "badJson": "Invalid JSON",
+    "catalogNeedsHost": "The Operator catalog needs avatar_app"
+  },
+  "computerControl": {
+    "permissions": {
+      "observation": "Inspect Controls",
+      "text": "Read Text",
+      "image": "View Screenshots",
+      "control": "Perform Actions"
+    },
+    "messages": {
+      "stopped": "Stopped; grant access again to continue",
+      "dismissed": "Hidden, and Computer Control stopped",
+      "closed": "Computer Control is off",
+      "intervened": "You took over the input. Access is kept; click Continue to resume.",
+      "systemPermission": "System permission isn’t granted yet; grant it, then click the button again. You can skip any option.",
+      "noChallenge": "Have the session request a window first, then choose permissions.",
+      "waiting_one": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} action in this window (within {{minutes}} min).",
+      "waiting_other": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} actions in this window (within {{minutes}} min).",
+      "disabled": "Turn on Computer Control in Settings › Abilities; each window still needs its own permission."
+    }
+  },
+  "desktopAction": {
+    "quickInputArgs": "quickInput takes {scopeId, files}",
+    "missingArg": "{{action}} is missing its argument",
+    "talkArg": "talk takes start or stop",
+    "ritual": {
+      "working": "The Operator is still working on the last message; please wait",
+      "speaking": "The Operator is speaking; try again later",
+      "switching": "Switching Operators; try again later",
+      "noEngine": "The AI Engine isn’t ready yet",
+      "nothingToPlay": "No response to play this time",
+      "noResponse": "No response from the Operator; try again later"
+    },
+    "cannotStop": "This Operator version can’t stop motions yet"
+  },
+  "hotkey": {
+    "title": "Quick Input Shortcut Not Registered",
+    "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
+    "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts"
+  },
+  "diagnostics": {
+    "platform": "Platform {{os}}",
+    "children": "Child processes",
+    "codes": "Error codes (error.jsonl: {{fields}})",
+    "count": "count",
+    "latest": "latest",
+    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}"
+  },
+  "handover": {
+    "textOff": "Reading window text is off; turn it on in Settings › Awareness",
+    "noWindow": "No readable window here"
+  },
+  "mmdSync": {
+    "busy": "Converting MMD motions from the shared library for the Operator"
+  },
+  "motionChain": {
+    "rejected": {
+      "missing": "This motion is missing its files",
+      "unknown_action": "The Operator doesn’t have this motion",
+      "not_playable": "This motion can’t be played on its own",
+      "busy": "The Operator is playing another motion"
+    },
+    "switching": "Switching Operators",
+    "unsupported": "This Operator version doesn’t support motion settings",
+    "timeout": "The Operator’s renderer isn’t responding",
+    "disconnected": "Lost the connection to the Operator",
+    "invalid": "The Operator doesn’t have this motion chain",
+    "notSaved": "Switching Operators; the settings weren’t saved"
+  },
+  "notify": {
+    "done": "Completed",
+    "waiting": "Pending",
+    "error": "Error",
+    "brief": "Report",
+    "reminder": "Reminder"
+  },
+  "onboarding": {
+    "steps": {
+      "operator": "Operator",
+      "chat": "Chat",
+      "voice": "Voice",
+      "finish": "Finish"
+    },
+    "notSaved": "Couldn’t save the settings. Check that the config file can be written, then click “Finish” again."
+  },
+  "pushToTalk": {
+    "hint": {
+      "tooShort": "Held for less than 0.3 s",
+      "nothingHeard": "No speech recognized",
+      "notSent": "Message not sent",
+      "micAllowed": "Microphone access granted; hold to talk again",
+      "recognitionFailed": "Speech recognition failed; message not sent",
+      "notStarted": "Voice input couldn’t start"
+    },
+    "startFailed": {
+      "mic_busy": "Another app is using the microphone",
+      "no_audio_device": "No microphone available",
+      "locale_unsupported": "Speech recognition doesn’t support this language",
+      "asr_unavailable": "Speech recognition is unavailable"
+    },
+    "fetchFailed": {
+      "download_failed": "The download didn’t finish",
+      "locale_unsupported": "Speech recognition doesn’t support this language"
+    },
+    "recovery": {
+      "codexLogin": "AI Engine not signed in: run codex login in a terminal",
+      "claudeLogin": "AI Engine not signed in: run claude auth login in a terminal",
+      "runtimeMissing": "No Codex CLI or ACP agent found",
+      "protocolUnavailable": "The AI Engine’s protocol is unavailable; update the CLI and check again"
+    },
+    "rejected": {
+      "no_reminder_time": "Couldn’t find a reminder time; please say it again",
+      "no_commitments": "Creating reminders isn’t supported yet",
+      "switching": "Switching Operators; message not sent",
+      "no_llm": "Chat is off; message not sent",
+      "invalid_text": "Too long; message not sent",
+      "no_pending_approval": "No request is awaiting approval",
+      "ambiguous_approval": "Several requests are awaiting approval; answer on their cards",
+      "no_task": "No task is running",
+      "ambiguous_task": "Several tasks are running; stop one on the Daily Report or Tasks page",
+      "shutting_down": "The background service is shutting down; message not sent",
+      "resetting": "Clearing local data; message not sent"
+    }
+  },
+  "selection": {
+    "secure_input": "Secure input is on, so nothing was read",
+    "blacklisted": "This window is on the exclusion list, so nothing was read",
+    "incognito": "This is a private browser window, so nothing was read",
+    "browser_unknown": "Couldn’t tell whether this browser window is private, so nothing was read",
+    "noWindow": "No front window found, so nothing was read"
+  },
+  "cards": {
+    "approvalSource": "Operator │ Approval Request",
+    "operator": "Operator",
+    "taskSource": "Operator Task │ {{title}}",
+    "coding": {
+      "timeout": "The request timed out. Try again.",
+      "restart": "The background service restarted and interrupted the task. You can continue it.",
+      "cancelled": "This round was canceled.",
+      "no_verify_cmd": "No check command is set; review the result yourself.",
+      "not_started": "The check command couldn’t start; check the command and working folder.",
+      "invalid_verify_cmd": "The check command failed the safety check; use a read-only or safe command.",
+      "unknown": "Something went wrong; see the details"
+    },
+    "voice": {
+      "listening": "Recording",
+      "sent": "Sent",
+      "discarded": "Not Sent",
+      "downloadAsk": "Download Speech Recognition Model",
+      "appleSource": "Provided by Apple; the system sets the size. Hold to Talk works after the download.",
+      "sizeSource": "About {{size}}, from {{source}}. Hold to Talk works after the download.",
+      "downloading": "Downloading Speech Recognition Model",
+      "downloaded": "Downloaded",
+      "downloadedText": "Recognition model downloaded; hold to talk",
+      "downloadFailed": "Speech Recognition Model Download Failed",
+      "micDenied": "No Microphone Access",
+      "micDeniedText": "Agentic Complex doesn’t have microphone access, so Hold to Talk can’t be used"
+    },
+    "base": {
+      "ask": "Download Voice Synthesis Model",
+      "askText": "About {{size}}, from {{sources}}. Until then the Operator replies in text only.",
+      "downloading": "Downloading Voice Synthesis Model",
+      "downloadingText": "Replies in text until the download finishes",
+      "failed": "Voice Synthesis Model Download Failed",
+      "importMissing_one": "The folder is missing {{count}} base model file",
+      "importMissing_other": "The folder is missing {{count}} base model files",
+      "failures": {
+        "disk_space": "Not enough disk space",
+        "download": "Network download failed",
+        "sha256": "File check failed",
+        "unpack": "Couldn’t unpack the files"
+      }
+    }
+  },
+  "stack": {
+    "stages": {
+      "starting": "Starting Operator",
+      "loading_character": "Loading Operator",
+      "loading_animations": "Loading Motions",
+      "preparing_graphics": "Preparing Graphics",
+      "connecting": "Connecting to Operator",
+      "ready": "Operator Ready",
+      "failed": "Operator Failed to Load"
+    },
+    "computerUse": {
+      "observing": "Viewing",
+      "executing": "Operating",
+      "verifying": "Checking Result",
+      "paused": "Paused"
+    },
+    "speech": {
+      "http_401": "Invalid voice service token",
+      "http_503": "Voice service unavailable for now",
+      "unreachable": "Couldn’t connect to the voice service"
+    },
+    "speechFailed": "Couldn’t voice this line: {{why}}",
+    "approveDangerous": "Approve this risky action?\n\n{{summary}}",
+    "allowWorkspaceWrite": "Let this task change files in the workspace?\n\n{{prompt}}",
+    "reminder": "Reminder",
+    "testApproval": {
+      "tool": "Test Approval",
+      "summary": "Allow one demo action?",
+      "preview": "The test only updates this card.",
+      "approved": "Test Approved",
+      "denied": "Test Denied"
+    },
+    "recovering": "Operator Recovering",
+    "lookReceipt": "Read: {{title}}",
+    "drop": "Handed to Operator",
+    "dropItems_one": "{{count}} item",
+    "dropItems_other": "{{count}} items",
+    "offline": "Background service disconnected",
+    "resumeNotice": "Answer saved │ Continue in the main window",
+    "accepted": "Accepted this version",
+    "rejected": "Rejected",
+    "rejectedNote": "Rejected: {{note}}"
+  }
+}

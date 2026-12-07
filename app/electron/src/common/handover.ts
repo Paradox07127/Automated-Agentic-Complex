@@ -1,6 +1,7 @@
 // 交给她: which part of a drop on her
 // is a motion to import, the drops waiting for the desktop layer, and what an Option-held drag release
 // over a window does.
+import { i18n } from './i18n.ts';
 import { BGM_EXTENSIONS } from './imports.ts';
 import { isObject } from './json.ts';
 import type { DropItem } from './stack-cards.ts';
@@ -83,7 +84,7 @@ export function pointWindow(result: Json): PointWindow | null {
 export function windowHandover(optionDown: boolean, allowsText: boolean, window: PointWindow | null):
   { kind: 'ignore' } | { kind: 'refuse'; text: string } | WindowCommand {
   if (!optionDown) return { kind: 'ignore' };
-  if (!allowsText) return { kind: 'refuse', text: '未开启窗口文本读取，可在「设置 › 感知」中启用' };
-  if (window === null) return { kind: 'refuse', text: '当前位置没有可读取的窗口' };
+  if (!allowsText) return { kind: 'refuse', text: i18n.t('appCommon:handover.textOff') };
+  if (window === null) return { kind: 'refuse', text: i18n.t('appCommon:handover.noWindow') };
   return { kind: 'window', ...window };
 }

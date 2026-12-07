@@ -105,7 +105,7 @@ export class Backoff {
 export function crashState(decision: BackoffDecision, cause?: Failure): ChildState {
   const detail = cause && `${cause.code}${cause.detail !== undefined ? `: ${cause.detail}` : ''}`;
   return decision === 'tripped'
-    ? { kind: 'failed', reason: `${Backoff.window} 秒内崩溃 ${Backoff.crashLimit} 次`, code: 'crash_loop', ...(detail !== undefined && { detail }) }
+    ? { kind: 'failed', reason: i18n.t('appCommon:child.crashLoop', { window: Backoff.window, count: Backoff.crashLimit }), code: 'crash_loop', ...(detail !== undefined && { detail }) }
     : { kind: 'backoff', seconds: decision.retry, ...cause };
 }
 
@@ -127,7 +127,7 @@ export function parseHealth(body: unknown): Health {
 /** A ready agentd's `c6_contract` against the host manifest's `requires.C6` (`1` there is `v1` in /health); null when they agree. */
 export function contractFailure(got: string | undefined, required: string): ChildState | null {
   const want = `v${required}`;
-  return got === want ? null : { kind: 'failed', reason: `agentd 契约版本不符：${got ?? '无'} ≠ ${want}` };
+  return got === want ? null : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch', { got: got ?? i18n.t('appCommon:child.none'), want }) };
 }
 
 export type HealthStep =
@@ -164,10 +164,10 @@ export class HealthWatch {
 /** Why agentd does not start at all with this config, before the port check; null when it may. */
 export function preflightFailure(config: Config): ChildState | null {
   const id = firstMissingComponent(config);
-  if (id !== undefined) return { kind: 'failed', reason: `缺 ${id} 组件` };
+  if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
   // Without --character-catalog agentd reads the development sources, which a packaged app lacks.
   if (config.characterLibraryMissing.length > 0) {
-    return { kind: 'failed', reason: `没有角色库：缺 ${config.characterLibraryMissing.join(' ')} 组件` };
+    return { kind: 'failed', reason: i18n.t('appCommon:child.noLibrary', { ids: config.characterLibraryMissing.join(' ') }) };
   }
   return null;
 }
@@ -285,7 +285,7 @@ export function agentdEnv(config: Config, base: Record<string, string | undefine
 
 /** The failure text the menu shows when the executable cannot be spawned; `code` is the errno name. */
 export function launchFailure(code: string | undefined, executable: string): string {
-  if (code === 'ENOENT') return `找不到程序 ${executable}`;
-  if (code === 'EACCES') return `没有权限运行 ${executable}`;
-  return `无法运行 ${executable}`;
+  if (code === 'ENOENT') return i18n.t('appCommon:child.notFound', { path: executable });
+  if (code === 'EACCES') return i18n.t('appCommon:child.noPermission', { path: executable });
+  return i18n.t('appCommon:child.cannotRun', { path: executable });
 }

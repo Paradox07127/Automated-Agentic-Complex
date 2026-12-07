@@ -4,6 +4,7 @@
 import { detailOf, type Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
 import type { ErrorInput } from './error-record.ts';
+import { i18n } from './i18n.ts';
 import type { CharacterView } from './runtime.ts';
 import { sleep } from './sleep.ts';
 
@@ -55,7 +56,7 @@ export interface CharacterHold {
   release(): void;
 }
 
-const heldFailure = { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' } as const;
+const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: 'prepare', reason: i18n.t('appCommon:switchHeld') });
 
 type Reply = { kind: 'changed'; id: string } | { kind: 'failed'; id: string; reason: string; detail?: string };
 /** What a relaunch heard: the hello's character and fallback, or the renderer's failure before one (id null, also on timeout). */
@@ -189,7 +190,7 @@ export class CharacterSwitch {
   hold(): CharacterHold | null {
     if (this.held || this.busy) return null;
     const hold: CharacterHold = {
-      switchOutcome: (id) => this.ownsHold(hold) ? this.chooseOutcome(id) : Promise.resolve(heldFailure),
+      switchOutcome: (id) => this.ownsHold(hold) ? this.chooseOutcome(id) : Promise.resolve(heldFailure()),
       release: () => { if (this.ownsHold(hold)) this.packageHold = null; },
     };
     this.packageHold = hold;
@@ -213,7 +214,7 @@ export class CharacterSwitch {
   /** `character.switchTo`: waits for the transaction; what became of `id`. */
   async switchOutcome(id: string): Promise<SwitchOutcome> {
     if (this._current === null) return { kind: 'noAvatar' };
-    if (this.held) return heldFailure;
+    if (this.held) return heldFailure();
     return this.chooseOutcome(id);
   }
 

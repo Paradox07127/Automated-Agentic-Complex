@@ -6,6 +6,7 @@
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
 import type { ComputerUsePanelState, ComputerUsePhase } from './computer-control.ts';
+import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 import { agentdError } from './routes.ts';
@@ -94,15 +95,26 @@ export type AvatarLoading =
   | { kind: 'failed'; message: string; code?: string; detail?: string };
 
 /** The loading card's title by the startup status's `stage`. */
-export const AVATAR_STAGE_TITLES: Readonly<Record<string, string>> = { starting: '正在启动角色', loading_character: '正在加载角色',
-  loading_animations: '正在加载动作', preparing_graphics: '正在准备画面', connecting: '正在连接角色', ready: '角色已准备好', failed: '角色加载失败' };
+export const AVATAR_STAGE_TITLES: Readonly<Record<string, string>> = {
+  get starting() { return i18n.t('appCommon:stack.stages.starting'); },
+  get loading_character() { return i18n.t('appCommon:stack.stages.loading_character'); },
+  get loading_animations() { return i18n.t('appCommon:stack.stages.loading_animations'); },
+  get preparing_graphics() { return i18n.t('appCommon:stack.stages.preparing_graphics'); },
+  get connecting() { return i18n.t('appCommon:stack.stages.connecting'); },
+  get ready() { return i18n.t('appCommon:stack.stages.ready'); },
+  get failed() { return i18n.t('appCommon:stack.stages.failed'); },
+};
 
 export const TEST_APPROVAL_ID = 'settings-test-approval';
 const AVATAR_LOADING_ID = 'avatar-loading';
 const COMPUTER_USE_ID = 'computer-use';
 /** ComputerUsePhase.title of the phases that show the computer use card. */
-const COMPUTER_USE_TITLES: Partial<Record<ComputerUsePhase, string>> = { observing: '正在查看', executing: '正在操作', verifying: '正在检查结果',
-  paused: '已暂停' };
+const COMPUTER_USE_TITLES: Partial<Record<ComputerUsePhase, string>> = {
+  get observing() { return i18n.t('appCommon:stack.computerUse.observing'); },
+  get executing() { return i18n.t('appCommon:stack.computerUse.executing'); },
+  get verifying() { return i18n.t('appCommon:stack.computerUse.verifying'); },
+  get paused() { return i18n.t('appCommon:stack.computerUse.paused'); },
+};
 const LOOK_LIFE_MS = 2_000;
 const ELSEWHERE = '已在别处处理';
 const EXPIRED = '已过期';
@@ -114,9 +126,10 @@ const DELIVERY_LIFE_MS = 30_000;
 const VOICE_RESULT_LIFE_MS = 2_500;
 /** The same speech failure is shown once in this long. */
 const SPEECH_FAILED_EVERY_MS = 10 * 60_000;
-/** Feed `speech_failed` reasons in words; any other is a failed connection. */
-const SPEECH_FAILURES: Readonly<Record<string, string>> = { http_401: '语音服务令牌无效', http_503: '语音服务暂不可用' };
-const SPEECH_UNREACHABLE = '语音服务连接失败';
+/** Feed `speech_failed` reasons with words of their own; any other is a failed connection. */
+const SPEECH_FAILURES = ['http_401', 'http_503'] as const;
+const speechFailure = (reason: unknown) => i18n.t(typeof reason === 'string' && (SPEECH_FAILURES as readonly string[]).includes(reason)
+  ? `appCommon:stack.speech.${reason as typeof SPEECH_FAILURES[number]}` : 'appCommon:stack.speech.unreachable');
 /** Where a click on a reminder's system notification lands. */
 const REMINDERS_PATH = '/overview?focus=reminders';
 export const HIDDEN_POLL_MS = 5_000;
@@ -126,9 +139,9 @@ const titleOf = (a: Approval) => `${a.tool_name ?? ''}: ${a.tool_summary ?? ''}`
 /** What is asked before `verdict` on `a` goes out: anything but a deny of a dangerous call, or a dispatch let write its
  *  workspace (`mode`, else the card's); null when it needs no gesture. */
 export function approvalQuestion(a: Approval, verdict: unknown, mode: unknown): string | null {
-  if (verdict !== 'deny' && a.dangerous) return `批准这条危险操作？\n\n${a.tool_summary ?? titleOf(a)}`;
+  if (verdict !== 'deny' && a.dangerous) return i18n.t('appCommon:stack.approveDangerous', { summary: a.tool_summary ?? titleOf(a) });
   if (verdict !== 'deny' && a.kind === 'dispatch' && (typeof mode === 'string' ? mode : a.dispatch?.mode) === 'workspace_write') {
-    return `允许这个任务改写工作区里的文件？\n\n${a.dispatch?.prompt ?? ''}`;
+    return i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: a.dispatch?.prompt ?? '' });
   }
   return null;
 }
@@ -138,7 +151,7 @@ export function approvalQuestion(a: Approval, verdict: unknown, mode: unknown): 
 export function answerQuestion(q: Interaction, answers: Record<string, unknown>): string | null {
   const refuses = (a: unknown) => Array.isArray(a) && a.length === 1 && (a[0] === '拒绝' || a[0] === 'deny');
   if (q.kind !== 'approval' || q.data?.dangerous !== true || Object.values(answers).every(refuses)) return null;
-  return `批准这条危险操作？\n\n${q.data.preview_text ?? questionsOf(q)[0]?.question ?? ''}`;
+  return i18n.t('appCommon:stack.approveDangerous', { summary: q.data.preview_text ?? questionsOf(q)[0]?.question ?? '' });
 }
 
 /** A path segment, `:`, `/`, `?`, `%`, `=` and `+` escaped; null for a value no route can name. `:` matters for ids that
@@ -524,7 +537,7 @@ export class StackSource implements EventSource {
       && (this.entries.has(`rem-${c.id}`) || !this.sendAway(`rem-${c.id}`, 'reminder', c.text, REMINDERS_PATH, c.id)))
       .map((c) => ({ id: `rem-${c.id}`, key: c.id, record: { kind: 'reminder', commitment: c },
         card: { id: `rem-${c.id}`, kind: 'notice', variant: 'reminder', title: c.text, commitment_id: c.id }, at: ms(c.due_at ?? 0),
-        title: `提醒 · ${c.text}` })));
+        title: `${i18n.t('appCommon:stack.reminder')} · ${c.text}` })));
   }
 
   /** While she is hidden or a fullscreen app is in front, a new delivery or reminder card goes to a system notification
@@ -748,8 +761,8 @@ export class StackSource implements EventSource {
     if (this.offline || this.options.avatarHidden() || this.options.frontFullscreen()) return false;
     const now = this.clock();
     const a: Approval = {
-      request_id: TEST_APPROVAL_ID, generation: now, display_session: null, source: 'agentd', session_id: null, tool_name: '测试审批',
-      tool_summary: '允许一次演示操作？', kind: 'tool', content_preview: '测试只更新这张卡片。', cwd: null, danger_rule: null,
+      request_id: TEST_APPROVAL_ID, generation: now, display_session: null, source: 'agentd', session_id: null, tool_name: i18n.t('appCommon:stack.testApproval.tool'),
+      tool_summary: i18n.t('appCommon:stack.testApproval.summary'), kind: 'tool', content_preview: i18n.t('appCommon:stack.testApproval.preview'), cwd: null, danger_rule: null,
       status: 'pending', dispatch: null, summary_truncated: false, dangerous: false, summary_length: null, options: ['allow', 'deny'],
       session_scope: null, window_s: 55, seconds_left: 55,
     };
@@ -773,7 +786,7 @@ export class StackSource implements EventSource {
     const card: Json = { id, kind: 'notice', variant: 'loading' };
     if (state.kind === 'loading') Object.assign(card, { phase: 'loading', title: state.title, character: state.character });
     else if (state.kind === 'recovering') {
-      Object.assign(card, { phase: 'recovering', title: '角色恢复中', character: state.character, retry_at: this.clock() + state.seconds * 1000 });
+      Object.assign(card, { phase: 'recovering', title: i18n.t('appCommon:stack.recovering'), character: state.character, retry_at: this.clock() + state.seconds * 1000 });
     } else {
       Object.assign(card, { phase: 'failed', title: state.message, ...(state.code !== undefined && { code: state.code }),
         ...(state.detail !== undefined && { detail: state.detail }) });
@@ -792,7 +805,7 @@ export class StackSource implements EventSource {
     // The panel state has no window title.
     const card: Json = { id, kind: 'notice', variant: 'computer', title, phase: state.phase, target_app: state.targetApp, target_title: null,
       action: state.action, scopes: state.scopeChips };
-    this.put(id, { kind: 'computerUse' }, card, '电脑操作');
+    this.put(id, { kind: 'computerUse' }, card, i18n.t('plugins:computer_use'));
   }
 
   /** P3 push-to-talk hint. A result stays `VOICE_RESULT_LIFE_MS`; 麦克风被拒, the recognition model's ask and its failed
@@ -828,12 +841,12 @@ export class StackSource implements EventSource {
 
   /** P3 屏幕识读 receipt naming the window read; it lasts `LOOK_LIFE_MS`. */
   addLookReceipt(title: string): void {
-    this.addNotice(`look-${this.clock()}`, 'look', `已识读：${title}`, {}, LOOK_LIFE_MS);
+    this.addNotice(`look-${this.clock()}`, 'look', i18n.t('appCommon:stack.lookReceipt', { title }), {}, LOOK_LIFE_MS);
   }
 
   /** 交给她: what was dropped on her, as paths, links and text; it stays until an action or 关闭. */
   addDrop(items: HandedItem[], truncated: boolean): void {
-    this.addNotice(`drop-${this.clock()}`, 'drop', `拖给角色 · ${items.length} 项`, { items: dropItems(items), truncated });
+    this.addNotice(`drop-${this.clock()}`, 'drop', `${i18n.t('appCommon:stack.drop')} · ${i18n.t('appCommon:stack.dropItems', { count: items.length })}`, { items: dropItems(items), truncated });
   }
 
   /** A notice the shell raises itself, e.g. after an answer that needs the main window to continue. */
@@ -854,11 +867,11 @@ export class StackSource implements EventSource {
   /** Feed `speech_failed` data: a line she did not voice, shown once per reason in `SPEECH_FAILED_EVERY_MS`. */
   speechFailed(data: string): void {
     const reason = parse<{ reason?: unknown } | null>(data)?.reason;
-    const why = (typeof reason === 'string' ? SPEECH_FAILURES[reason] : undefined) ?? SPEECH_UNREACHABLE;
+    const why = speechFailure(reason);
     const now = this.clock(), last = this.speechFailures.get(why);
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
     this.speechFailures.set(why, now);
-    this.addFailure('speech-failed', `这句没能读出来：${why}`);
+    this.addFailure('speech-failed', i18n.t('appCommon:stack.speechFailed', { why }));
   }
 
   /** Keeps the card's place, arrival time and fold. */
@@ -885,7 +898,7 @@ export class StackSource implements EventSource {
   decideTestApproval(id: string, verdict: string): void {
     const e = this.entries.get(id);
     if (e) e.until = this.clock() + LINGER_MS;
-    this.settle(id, verdict === 'allow' ? 'approved' : 'denied', verdict === 'allow' ? '测试已批准' : '测试已拒绝');
+    this.settle(id, verdict === 'allow' ? 'approved' : 'denied', i18n.t(verdict === 'allow' ? 'appCommon:stack.testApproval.approved' : 'appCommon:stack.testApproval.denied'));
   }
 
   /** This panel's decision went through: the card shows `receipt` and goes to history once agentd drops it. */
@@ -1047,7 +1060,7 @@ export class StackSource implements EventSource {
   }
 
   private errorEvent(): StreamEvent {
-    return { event: 'stack.cards', id: null, data: '{"error":{"code":"offline","detail":"后台已断开"}}' };
+    return { event: 'stack.cards', id: null, data: JSON.stringify({ error: { code: 'offline', detail: i18n.t('appCommon:stack.offline') } }) };
   }
 }
 
@@ -1186,7 +1199,7 @@ export class StackDecisions {
     this.source.requestRefresh();
     if (parse<Json>(reply)?.resume_required === true) {
       const job = q.data?.job_id;
-      this.source.addNotice(`resume-${q.request_id}`, 'resume', '回答已保存 │ 可在主窗口继续', { task_id: job != null ? `job:${job}` : null }, 60_000);
+      this.source.addNotice(`resume-${q.request_id}`, 'resume', i18n.t('appCommon:stack.resumeNotice'), { task_id: job != null ? `job:${job}` : null }, 60_000);
     }
   }
 
@@ -1211,8 +1224,8 @@ export class StackDecisions {
   private async settleReview(id: string, accept: boolean, note: unknown, follow: (note: string) => { path: string; body: Json } | null):
     Promise<void> {
     const text = (typeof note === 'string' ? note : '').trim();
-    if (accept) return this.source.settle(id, null, '已接受当前版本');
-    this.source.settle(id, null, text === '' ? '已驳回' : `已驳回：${text}`);
+    if (accept) return this.source.settle(id, null, i18n.t('appCommon:stack.accepted'));
+    this.source.settle(id, null, text === '' ? i18n.t('appCommon:stack.rejected') : i18n.t('appCommon:stack.rejectedNote', { note: text }));
     if (text === '') return;
     const target = follow(text);
     if (target === null) throw new BridgeFailure('partial', 'no_target');

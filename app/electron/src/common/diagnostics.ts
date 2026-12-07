@@ -1,5 +1,6 @@
 // 复制诊断信息: version, build, platform, process states, error codes and counts; no free text (no log line, detail,
 // reason, window title or path), so it can be shared as it is. Reading the logs is the caller's.
+import { i18n } from './i18n.ts';
 import type { SlotState } from './runtime.ts';
 
 /** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a
@@ -64,7 +65,9 @@ export function errorLineCounts(companionLog: string, agentdLog: string): { comp
 /** `children` are (name, stateCode) in the order shown, `codes` errorCodeCounts', `errorLines` errorLineCounts'. */
 export function diagnosticsText(version: string, build: string, os: string, children: [string, string][], codes: string[],
   errorLines: { companion: number; agentd: number }): string {
-  return [`Agentic Complex ${version} (${build})`, `平台 ${os}`, '', '子进程', ...children.map(([n, s]) => `${n}: ${s}`), '',
-    '错误码（error.jsonl：次数 · 最近一次）', ...codes, '',
-    `错误行数：companion.log ${errorLines.companion}，agentd.log ${errorLines.agentd}`].join('\n');
+  // The fields are joined as errorCodeCounts joins them.
+  const fields = `${i18n.t('appCommon:diagnostics.count')} · ${i18n.t('appCommon:diagnostics.latest')}`;
+  return [`Agentic Complex ${version} (${build})`, i18n.t('appCommon:diagnostics.platform', { os }), '', i18n.t('appCommon:diagnostics.children'),
+    ...children.map(([n, s]) => `${n}: ${s}`), '', i18n.t('appCommon:diagnostics.codes', { fields }), ...codes, '',
+    i18n.t('appCommon:diagnostics.errorLines', errorLines)].join('\n');
 }
