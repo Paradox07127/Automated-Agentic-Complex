@@ -52,6 +52,8 @@ ALLOWED = [
     'git commit -m "Fix it; tools/qa/gate.py --profile commit runs on the runner"',
     'python3 -I tools/qa/gate.py --help',
     'python3 -I tools/qa/gate.py --checkout . -h',
+    'grep -n main tools/qa/land.py',
+    'python3 -I -m unittest discover -s tools/qa -p test_land.py',
 ]
 
 
@@ -71,6 +73,9 @@ QUEUED = [
     'bash -lc "cd /x && tools/qa/gate.py --profile dev"',
     'echo "$(python3 tools/qa/gate.py --profile dev)"',
     "bash <<'EOF'\npython3 tools/qa/gate.py --profile dev\nEOF",
+    'python3 -I tools/qa/land.py',
+    'python3 -I /x/tools/qa/land.py --checkout /x --tries 5',
+    'cd /x && python3 -I tools/qa/land.py',
 ]
 QUEUED_ALLOWED = [
     "cat > t.sh <<'EOF'\ntools/platform/gpu-lock.sh probe true\npython3 tools/qa/gate.py --profile dev\nEOF",

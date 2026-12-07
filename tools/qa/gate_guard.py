@@ -3,8 +3,8 @@
 
 PreToolUse: blocks commit/release gate runs and packaging in sessions. Those run only through
 tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Exits 2 with one line on stderr for a
-blocked command, else 0 silently. Commands that queue (gate.py, gpu-lock.sh, gate_daemon.py pack/release/wait) must
-also run with run_in_background: true.
+blocked command, else 0 silently. Commands that queue (gate.py, land.py, gpu-lock.sh, gate_daemon.py
+pack/release/wait) must also run with run_in_background: true.
 PostToolUse: after a git merge or update-ref by which this session moved main (the record tools/qa/main_moved.py
 appends to .local/gate-daemon/landed.jsonl), tells the session to run gate_daemon.py wait on those commits.
 """
@@ -41,6 +41,7 @@ QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: tr
 # A foreground run of these queues.
 QUEUED = [
     re.compile(RUNS.format(script=r'gate\.py') + r'(?![^;&|\n]*\s(?:-h|--help)(?=[\s;&|)]|$))'),
+    re.compile(RUNS.format(script=r'land\.py')),
     re.compile(RUNS.format(script=r'gpu-lock\.sh')),
     re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
 ]
