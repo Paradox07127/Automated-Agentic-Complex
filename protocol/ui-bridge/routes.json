@@ -113,6 +113,8 @@
   {"method": "POST", "path": "/context/privacy/sync", "class": "native_only", "surfaces": []},
   {"method": "POST", "path": "/chat/prewarm", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/say", "class": "write", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"]},
+  {"method": "POST", "path": "/say/look/preview", "class": "write", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"]},
+  {"method": "POST", "path": "/say/look", "class": "write", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "POST", "path": "/speech/cancel", "class": "host_only", "surfaces": [], "plugin": "voice"},
   {"method": "POST", "path": "/speech/playback", "class": "host_only", "surfaces": [], "plugin": "voice"},
   {"method": "POST", "path": "/voice/reset", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "voice"},

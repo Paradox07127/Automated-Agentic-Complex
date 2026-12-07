@@ -136,6 +136,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/privacy/sync', templates: ['/context/privacy/sync'], class: 'native_only', surfaces: [] },
   { method: 'POST', path: '/chat/prewarm', templates: ['/chat/prewarm'], class: 'write', surfaces: ['main'], response: 'chat-prewarm.json' },
   { method: 'POST', path: '/say', templates: ['/say'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
+  { method: 'POST', path: '/say/look/preview', templates: ['/say/look/preview'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'look-preview.json' },
+  { method: 'POST', path: '/say/look', templates: ['/say/look'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'look.json' },
   { method: 'POST', path: '/speech/cancel', templates: ['/speech/cancel'], class: 'host_only', surfaces: [], plugin: 'voice' },
   { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'voice' },
   { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', noBody: ['/voice/reset'] },
@@ -1787,6 +1789,12 @@ export interface AgentInteractionsResponse {
 /** protocol/C6-agentd-api/fixtures/chat-prewarm.json */
 export interface ChatPrewarmResponse { ready: boolean }
 
+/** protocol/C6-agentd-api/fixtures/look-preview.json */
+export interface LookPreviewResponse { items: Array<{ id: string; text: string }> }
+
+/** protocol/C6-agentd-api/fixtures/look.json */
+export interface LookResponse { text: string; actions: string[] }
+
 /** The response interface of each fixture-backed route. */
 export interface AgentdResponses {
   'GET /health': HealthResponse;
@@ -1828,4 +1836,6 @@ export interface AgentdResponses {
   'GET /observation/briefs/settings': ObservationBriefsSettingsResponse;
   'GET /agent/interactions': AgentInteractionsResponse;
   'POST /chat/prewarm': ChatPrewarmResponse;
+  'POST /say/look/preview': LookPreviewResponse;
+  'POST /say/look': LookResponse;
 }

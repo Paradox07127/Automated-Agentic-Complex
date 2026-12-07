@@ -1,0 +1,7 @@
+{
+  "text": "The renderer could not load the pack; check the log, then import it again.",
+  "actions": [
+    "reveal_logs",
+    "open_import"
+  ]
+}

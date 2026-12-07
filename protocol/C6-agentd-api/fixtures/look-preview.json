@@ -1,0 +1,8 @@
+{
+  "items": [
+    {
+      "id": "error",
+      "text": "load_failed\n角色渲染程序没能载入这个角色\npack read failed"
+    }
+  ]
+}

@@ -202,7 +202,7 @@ class SettingsTests(unittest.TestCase):
     def test_every_semantic_purpose_runs_on_one_route(self):
         self.assertEqual(set(SEMANTIC_ROUTES), PURPOSES)
         self.assertEqual({route: sorted(p for p, r in SEMANTIC_ROUTES.items() if r == route) for route in set(SEMANTIC_ROUTES.values())}, {
-            'judge': ['facing_decide', 'proactive_decide', 'repeat', 'review', 'thought'],
+            'judge': ['facing_decide', 'look', 'proactive_decide', 'repeat', 'review', 'thought'],
             'understand': ['observation_brief', 'observation_interpret', 'observation_summary', 'observation_vision',
                            'user_vision'],
             'memory': ['memory_extract', 'worklog_deep', 'worklog_fast']})

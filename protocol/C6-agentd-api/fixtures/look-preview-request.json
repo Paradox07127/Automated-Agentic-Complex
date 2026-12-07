@@ -1,0 +1,21 @@
+{
+  "code": "load_failed",
+  "detail": "pack read failed",
+  "records": [
+    {
+      "t": "2026-01-02T03:04:05Z",
+      "component": "renderer",
+      "code": "load_failed",
+      "message": "pack read failed",
+      "detail": null
+    }
+  ],
+  "app": {
+    "version": "1.0.0",
+    "os": "macOS 15",
+    "processes": {
+      "agentd": "running",
+      "renderer": "stopped"
+    }
+  }
+}

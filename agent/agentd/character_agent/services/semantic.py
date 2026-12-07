@@ -19,26 +19,26 @@ from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, UsageMeter
 
 PURPOSES = frozenset(('memory_extract', 'observation_interpret', 'proactive_decide', 'observation_vision', 'user_vision', 'review', 'facing_decide', 'observation_brief',
-                      'thought', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_summary'))
+                      'thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_summary'))
 # SDK max_turns and Codex product-tool-call counts have different meanings.
 # Both are useful ceilings; neither is a hard token or dollar guarantee.
 POLICIES = {'observation_interpret': (120, 16), 'proactive_decide': (30, 4), 'facing_decide': (30, 4),
-            'observation_brief': (120, 12), 'thought': (30, 4), 'repeat': (30, 4), 'worklog_fast': (120, 8), 'worklog_deep': (120, 8),
+            'observation_brief': (120, 12), 'thought': (30, 4), 'look': (30, 4), 'repeat': (30, 4), 'worklog_fast': (120, 8), 'worklog_deep': (120, 8),
             'observation_summary': (120, 4)}
 EFFORT = {'proactive_decide':'low', 'facing_decide':'low', 'observation_vision':'low', 'user_vision':'low',
           'observation_brief':'medium', 'memory_extract':'medium', 'review':'medium', 'observation_interpret':'low',
-          'thought':'low', 'repeat':'low', 'worklog_fast':'low', 'worklog_deep':'medium', 'observation_summary':'low'}
+          'thought':'low', 'look':'low', 'repeat':'low', 'worklog_fast':'low', 'worklog_deep':'medium', 'observation_summary':'low'}
 # settings.py ROUTES entry each purpose runs on.
-ROUTE = {'proactive_decide': 'judge', 'facing_decide': 'judge', 'review': 'judge', 'repeat': 'judge', 'thought': 'judge',
+ROUTE = {'proactive_decide': 'judge', 'facing_decide': 'judge', 'review': 'judge', 'repeat': 'judge', 'thought': 'judge', 'look': 'judge',
          'observation_interpret': 'understand', 'observation_vision': 'understand', 'user_vision': 'understand',
          'observation_brief': 'understand', 'observation_summary': 'understand',
          'memory_extract': 'memory', 'worklog_fast': 'memory', 'worklog_deep': 'memory'}
 # The vision purposes get only observation_image, added with their image.
-NO_TOOLS = frozenset(('proactive_decide', 'thought', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_vision', 'user_vision', 'observation_summary'))
+NO_TOOLS = frozenset(('proactive_decide', 'thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_vision', 'user_vision', 'observation_summary'))
 # The context beside evidence a purpose reads; the others get evidence only.
 CONTEXT = {'memory_extract': ('profile',)}
 # Purposes whose free text a person reads (bubble, feed, web pages); it is written in the reply language.
-SHOWN = frozenset(('thought', 'repeat', 'worklog_fast', 'worklog_deep', 'memory_extract',
+SHOWN = frozenset(('thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'memory_extract',
                    'observation_brief', 'observation_interpret', 'observation_vision', 'user_vision', 'observation_summary'))
 REPAIR = ('The previous output failed validation: code is the reason and path points at the error. Generate the whole '
           'object again under the full JSON Schema and keep the other items as they were: fix a wrong format; copy a '
@@ -226,7 +226,7 @@ class SemanticService:
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(settings['reply_language'])
             title = None if s.memory is None else s.memory.title()
-            system = thought_persona(called(localized(card, reply), title)) if purpose == 'thought' else \
+            system = thought_persona(called(localized(card, reply), title)) if purpose in ('thought', 'look') else \
                 'You run a background analysis; a program parses your output.'
             needs = CONTEXT.get(purpose, ())
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '
