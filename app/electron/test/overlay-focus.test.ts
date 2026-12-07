@@ -25,8 +25,9 @@ test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and t
 test('overlay: on Windows each overlay that shows or takes key raises the shown ones, lowest level first, over the avatar window', () => {
   const raised: string[] = [];
   const shown = new Set<string>();
+  const levels: unknown[] = [];
   const make = (name: string) => Object.assign(new EventEmitter(), {
-    setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {}, setHiddenInMissionControl() {},
+    setAlwaysOnTop: (_on: boolean, level: unknown) => levels.push(level), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {}, setHiddenInMissionControl() {},
     isDestroyed: () => false, isVisible: () => shown.has(name), moveTop: () => raised.push(name),
   });
   const cmd = make('cmd'), bubble = make('bubble'), control = make('control'), mac = make('mac-cmd');
@@ -34,6 +35,8 @@ test('overlay: on Windows each overlay that shows or takes key raises the shown 
   makeOverlay(bubble as unknown as BrowserWindow, 'bubble', null, 'windows');
   makeOverlay(control as unknown as BrowserWindow, 'control', null, 'windows');
   makeOverlay(mac as unknown as BrowserWindow, 'cmd', null, 'mac');
+  // Electron puts a Windows window at 'status' and the other macOS panel levels behind the taskbar, out of the topmost band.
+  assert.deepEqual(levels, ['screen-saver', 'screen-saver', 'screen-saver', 'status']);
   shown.add('bubble').add('cmd');
   cmd.emit('show');
   assert.deepEqual(raised, ['bubble', 'cmd']);
