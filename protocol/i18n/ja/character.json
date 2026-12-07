@@ -234,7 +234,7 @@
   "importPane": {
     "busy": "前の変更がまだ完了していません",
     "running": "インポート中…",
-    "start": "モーションをインポート…",
+    "start": "インポート…",
     "hint": "モーションファイルを選び、BGM も追加できます",
     "drop": "モーションファイルをデスクトップのオペレーターにドロップしても追加できます",
     "vmd": "インポートした VMD ダンスは MMD ページにあります",
@@ -296,7 +296,7 @@
     "importFolder": "フォルダーをインポート…",
     "tag": {
       "current": "現在",
-      "desk": "デスクトップ表示中",
+      "desk": "表示中",
       "damaged": "パック破損"
     },
     "reimportOf": "{{name}} を再インポート",
@@ -356,7 +356,7 @@
     "playsToday": "今日の再生回数",
     "required": "必須",
     "all": "すべてのモーション",
-    "search": "モーションを検索",
+    "search": "検索",
     "clearSearch": "検索をクリア",
     "filter": "モーションを絞り込む",
     "onlyMissing": "リソース不足のみ",
@@ -642,5 +642,12 @@
     "changes": "ボイスの変更",
     "synthesis": "音声合成",
     "toSetup": "設定へ"
+  },
+  "profile": {
+    "code": "コードネーム",
+    "gender": "性別",
+    "identity": "身分認証",
+    "birthday": "誕生日",
+    "race": "種族"
   }
 }

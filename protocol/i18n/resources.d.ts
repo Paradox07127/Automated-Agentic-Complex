@@ -1192,6 +1192,13 @@ export interface Resources {
       "changes": "声线改动",
       "synthesis": "语音合成",
       "toSetup": "前往配置"
+    },
+    "profile": {
+      "code": "代号",
+      "gender": "性别",
+      "identity": "身份认证",
+      "birthday": "生日",
+      "race": "种族"
     }
   };
   "charts": {

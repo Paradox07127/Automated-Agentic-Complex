@@ -217,7 +217,7 @@
     "expand": "Expand “{{name}}”",
     "addLabel": "Add a chain to {{key}}",
     "noCandidates": "No chain starts with the same posture are available",
-    "add": "Add a Same-Posture Chain…",
+    "add": "Add a Same-Posture Chain Start…",
     "addList": "Chain starts you can add",
     "locked": {
       "activity": "Activity motion pools are run by the behavior system and can’t be changed here",

@@ -231,19 +231,37 @@
 /* 外观 / 版本 / 占用. */
 .facts {
   display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--ef-sp-4);
+  column-gap: 0;
   width: 100%;
   margin: var(--ef-sp-12) 0 0;
 }
 
+/* The label column's least width, 3 em of the row's text, resolved on the row so its label inherits the length. */
+@property --nb-fact-k {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Rows share the label column: it is 3 em until a label (English, Japanese) needs more. */
 .fact {
+  --nb-fact-k: 3em;
+
   display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
   border-left: 2px solid var(--ef-accent);
   padding-left: var(--ef-sp-8);
   color: var(--ef-text-1);
   font: 500 var(--ef-fs-body) / 1.35 var(--ef-font-sans);
+}
+
+.fact dt {
+  min-width: var(--nb-fact-k);
+  padding-right: var(--ef-sp-6);
 }
 
 .fact dd {

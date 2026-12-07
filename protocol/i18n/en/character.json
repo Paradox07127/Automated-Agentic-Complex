@@ -367,7 +367,7 @@
     "playsToday": "Plays today",
     "required": "Required",
     "all": "All motions",
-    "search": "Search Motions",
+    "search": "Search",
     "clearSearch": "Clear Search",
     "filter": "Filter motions",
     "onlyMissing": "Missing Files Only",
@@ -663,5 +663,12 @@
     "changes": "Voice changes",
     "synthesis": "Voice Synthesis",
     "toSetup": "Go to Setup"
+  },
+  "profile": {
+    "code": "Code Name",
+    "gender": "Gender",
+    "identity": "Identity",
+    "birthday": "Birthday",
+    "race": "Race"
   }
 }

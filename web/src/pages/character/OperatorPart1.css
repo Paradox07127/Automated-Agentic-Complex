@@ -49,6 +49,19 @@
   }
 }
 
+/* English and Japanese rail names do not fit 52 px: the rail keeps its full width there. */
+@container op (max-width: 1100px) {
+  .op:not(:lang(zh)) > * {
+    --rail: 64px;
+  }
+}
+
+@container op (max-height: 560px) {
+  .op:not(:lang(zh)) > * {
+    --rail: 64px;
+  }
+}
+
 /* The motion list and 编排 fill the panel and scroll inside it (编排 its pool rows only). */
 .motions,
 .chain {
