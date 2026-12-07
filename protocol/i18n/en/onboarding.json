@@ -1,0 +1,228 @@
+{
+  "listSep": ", ",
+  "page": {
+    "finished": "First-time setup is complete",
+    "loading": "Loading first-time setup…",
+    "importLater": "Import Later",
+    "importFirst": "Import an Operator Pack first, or click “Import Later”",
+    "setUpLater": "Set Up Later",
+    "blockerOr": "{{why}}, or click “Set Up Later”",
+    "openMain": "Open Main Window",
+    "startChat": "Start Chatting",
+    "region": "First-Time Setup │ {{step}}",
+    "steps": "First-time setup steps",
+    "backend": "Background service",
+    "skipGuide": "Skip Setup",
+    "actions": "First-time setup actions",
+    "back": "Back"
+  },
+  "skip": {
+    "title": "Skip First-Time Setup?",
+    "keep": "Keeps what you have now: Operator “{{name}}”, chat {{chat}}",
+    "noOperator": "none chosen",
+    "chatOn": "on",
+    "chatOff": "off",
+    "rest": "Everything else stays as it is or at its default: {{account}}, {{voice}}, {{ptt}}",
+    "accountTested": "account connection tested",
+    "accountSet": "account set up",
+    "accountNone": "no account connected",
+    "voiceReady": "{{name}} ready",
+    "textOnly": "text replies only",
+    "pttReady": "Hold to Talk permissions ready",
+    "pttOff": "Hold to Talk not set up yet",
+    "note": "You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
+    "continue": "Continue Setup"
+  },
+  "backend": {
+    "checking": "Checking the background service",
+    "ready": "Background service",
+    "offline": "Background service isn’t running",
+    "diagnosticsError": "Background diagnostics unavailable",
+    "refused": "Background access refused",
+    "restarting": "Restarting the background service",
+    "restartPending": "Background service hasn’t finished restarting",
+    "notRestarted": "The background service hasn’t finished restarting. Account settings are read-only for now; click “Reconnect” later."
+  },
+  "steps": {
+    "char": {
+      "label": "Operator",
+      "title": "Choose an Operator",
+      "lead": "The Operator you choose appears on your desktop. Pick one from the roster, or import an Operator Pack."
+    },
+    "chat": {
+      "label": "Chat",
+      "title": "Connect a Model Account",
+      "lead": "Connect a model account to chat with the Operator and keep memories. If you skip this, the Operator still keeps you company on the desktop."
+    },
+    "voice": {
+      "label": "Voice",
+      "title": "Voice Setup",
+      "lead": "Replies are read aloud by the provider chosen in Settings › Services › Voice Synthesis, shared by all Operators. Hold to Talk needs system permissions such as the microphone. You can set these up later."
+    },
+    "done": {
+      "label": "Done",
+      "title": "Done"
+    }
+  },
+  "card": {
+    "optional": "Optional"
+  },
+  "kernel": {
+    "pi": "Pi (Built-in)",
+    "local": "{{name}} (on this computer)"
+  },
+  "char": {
+    "roster": "Roster",
+    "none": "No Operators yet. Import an Operator Pack and the Operator will appear on your desktop.",
+    "importPack": "Import Operator Pack",
+    "rosterLabel": "Operator roster",
+    "selected": "Selected: {{name}}",
+    "hasVoice": "Has a voice: replies can be read aloud",
+    "noVoice": "No voice included: replies are shown as text"
+  },
+  "desk": {
+    "unread": "Desktop status not read yet",
+    "appearing": "Loading…",
+    "here": "Running on the desktop",
+    "hidden": "Hidden"
+  },
+  "chat": {
+    "modelId": "Model ID",
+    "keyTooShort": "The API key is too short, so it wasn’t saved",
+    "keySaved": "API key saved",
+    "keyFailed": "Couldn’t save the API key: {{reason}}",
+    "svcDesc": "For the Pi engine; Codex and Claude Code sign in with their own accounts",
+    "keyStoredWin": "Sent only to the background service and stored encrypted in the system credential store; never shown again",
+    "keyStoredMac": "Sent only to the background service and stored encrypted in the system keychain; never shown again",
+    "keyNotSaved": "Not saved yet",
+    "replace": "Replace",
+    "newKey": "Enter a new key to replace it",
+    "pasteKey": "Paste API key",
+    "accountUnread": "Couldn’t read the account settings",
+    "accountReading": "Reading the account settings",
+    "readOnly": "{{notice}}; account settings are read-only for now",
+    "reconnect": "Reconnect",
+    "fold": "Model provider, account, connection test",
+    "testing": "Testing connection…",
+    "untested": "Not tested yet",
+    "notConnected": "Not connected",
+    "testOk": "The model is connected and ready to chat",
+    "testHint": "Send a test request to check the model connection",
+    "connectToTest": "Connect an account before testing",
+    "connectFirst": "Connect an account first",
+    "test": "Test"
+  },
+  "blocker": {
+    "missing_key": "No API key entered or account signed in yet",
+    "missing_model": "No model chosen yet",
+    "test_failed": "The connection test failed"
+  },
+  "save": {
+    "failed": "Couldn’t save “{{label}}”: {{reason}}",
+    "restartApp": "Saved. {{list}} takes effect after restarting Agentic Complex",
+    "noResponse": "Couldn’t save “{{label}}”: the settings service isn’t responding",
+    "kernelFailed": "Couldn’t switch the AI Engine: {{reason}}"
+  },
+  "test": {
+    "ok": "Connected │ took {{seconds}} s",
+    "noResponse": "Connection failed: the model didn’t respond",
+    "failed": "Connection failed: {{reason}}"
+  },
+  "voice": {
+    "hers": "The Operator’s Voice",
+    "yours": "Your Voice",
+    "micOnly": "This system needs only the microphone permission",
+    "foldVoiceOff": "Turn on Voice in Settings to set up: the Operator reading replies aloud, Hold to Talk",
+    "foldChatOff": "Turn on chat to set up: the Operator reading replies aloud, Hold to Talk",
+    "readsAloud": "{{name}} Reads Replies Aloud",
+    "silentDesc": "An Operator without a voice stays silent and doesn’t switch to system speech",
+    "noVoice": "{{name}} has no voice; text only",
+    "tokenSaved": "Token saved",
+    "tokenFailed": "Couldn’t save the token: {{reason}}",
+    "muteDesc": "With text only, replies still come, just not read aloud",
+    "aloud": "Read Aloud",
+    "textOnly": "Text Only",
+    "providerInfo": "All Operators share one provider, chosen in Settings › Services › Voice Synthesis.",
+    "token": "Token",
+    "tokenSet": "Saved; paste a new token to replace it",
+    "tokenUnset": "Not saved yet",
+    "tokenInfo": "The token goes only to the background service and is never shown again; changing the service address deletes the old token.",
+    "pasteToken": "Paste token",
+    "noKey": "No new key was recorded; “{{label}}” is unchanged",
+    "keyTaken": "{{key}} is already used by “{{other}}”; “{{label}}” is unchanged",
+    "recordFailed": "Couldn’t record the shortcut for “{{label}}”. Please try again.",
+    "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
+    "pttKeyMac": "Only this shortcut can use {{key}} on its own",
+    "noHotkeys": "Global shortcuts aren’t supported on this platform",
+    "change": "Change"
+  },
+  "perm": {
+    "state": {
+      "granted": "Allowed",
+      "denied": "Not allowed",
+      "notDetermined": "Not asked yet",
+      "unsupported": "Not on this platform",
+      "loading": "Loading",
+      "unread": "Couldn’t read"
+    },
+    "settingsWin": "Windows Settings",
+    "settingsMac": "System Settings",
+    "opened": "Opened {{settings}} › {{perm}} │ Come back here after allowing it and it’s checked again automatically",
+    "openFailed": "Couldn’t open {{settings}}. Please check the “{{perm}}” permission yourself.",
+    "grantedNow": "{{perm}}: allowed. {{features}} can be used now",
+    "withState": "{{perm}}: {{state}}",
+    "notAsked": "The system hasn’t asked yet",
+    "unreadable": "Couldn’t read the permission status",
+    "noPrompt": "{{perm}}: the system can’t show the permission prompt here. Turn it on in {{settings}}",
+    "notGranted": "{{perm}}: not allowed. You can turn it on in {{settings}}",
+    "deniedDesc": "Not allowed: {{features}} won’t work for now; everything else works",
+    "usedFor": "Used for {{features}}",
+    "ask": "Allow",
+    "noJump": "Can’t open it directly on this platform; open the system privacy settings yourself",
+    "openSettings": "Open System Settings",
+    "recheck": "Check Again"
+  },
+  "done": {
+    "noCharTitle": "Setup Complete",
+    "noCharLead": "Import an Operator Pack and the Operator will appear on your desktop.",
+    "title": "{{name}} Is Ready",
+    "talks": "You can now chat with {{name}}. Turn on other features in Settings when you need them.",
+    "desktopOnly": "{{name}} is keeping you company on the desktop. Connect a model account to turn on chat.",
+    "textOnly": "Text replies only",
+    "running": "{{name}} is running on the desktop",
+    "noOperator": "No Operator chosen",
+    "chatOff": "Off (desktop company only)",
+    "connected": "Connected │ {{service}}",
+    "configured": "Set up │ {{service}}",
+    "noAccount": "No account connected",
+    "setUp": "Set Up",
+    "noVoice": "No voice included (text only)",
+    "voiceOff": "Voice is off",
+    "voiceReady": "{{name}} ready",
+    "ptt": "Hold to Talk",
+    "chatDisabled": "Chat is off",
+    "missingPerms": "Missing permission: {{list}}",
+    "ready": "Ready",
+    "grant": "Allow Access",
+    "noneOnDesk": "No Operator is loaded on the desktop",
+    "results": "Setup Results",
+    "calls": "Ways to Interact with {{name}}",
+    "callsAny": "Ways to Interact with the Operator",
+    "leftClick": "Left-click the Operator",
+    "touch": "Interaction and touch reactions",
+    "rightClick": "Right-click the Operator",
+    "wheel": "Quick Wheel",
+    "openChat": "Open chat",
+    "quickInput": "Quick Input"
+  },
+  "op": {
+    "busy": "The last step is still being processed; please try again shortly",
+    "invalid_state": "This step can’t do that; please reopen first-time setup",
+    "offline": "Couldn’t reach the app’s main process; please try again",
+    "switchFailed": "Couldn’t switch the Operator: {{reason}}",
+    "imported": "Operator imported",
+    "importCanceled": "Import canceled",
+    "importFailed": "Import failed: {{reason}}",
+    "importUnsupported": "This version can’t import yet"
+  }
+}

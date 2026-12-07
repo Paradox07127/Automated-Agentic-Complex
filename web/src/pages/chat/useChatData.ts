@@ -28,6 +28,7 @@ import {
   type WireTurn,
 } from '../../domain';
 import { failureText } from '../../domain/errorText';
+import i18next from '../../i18n';
 
 export const clock = appNow;
 
@@ -37,9 +38,9 @@ export const demoQuery = (on: boolean, q: string) => (on && !window.agenticCompl
 /** A failed read: `offline` (or an offline agentd) is a disconnect, anything else says why in words. */
 export function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
   const code = e instanceof AgentdCallError ? e.code : null;
-  if (conn === 'offline' || code === 'offline') return new TasksLoadError('disconnected', `${what}：后台服务已断开`);
-  const f = e instanceof AgentdCallError ? failureText(e) : { text: '后台服务没有响应', code: null };
-  return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', `${what}：${f.text}`, f.code);
+  if (conn === 'offline' || code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
+  const f = e instanceof AgentdCallError ? failureText(e) : { text: i18next.t('chat:load.noResponse'), code: null };
+  return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', i18next.t('chat:load.withReason', { what, reason: f.text }), f.code);
 }
 
 export interface ConvIndex {
@@ -59,7 +60,7 @@ export function useConversations(character: string | null, fail: boolean, enable
     queryFn: async (): Promise<ConvIndex> => {
       const conn = await getBridge().agentd.connection();
       const body = await get<{ conversations: WireConversation[]; busy: boolean }>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
-        throw loadError(e, conn, '读取对话失败');
+        throw loadError(e, conn, i18next.t('chat:load.conversations'));
       });
       const now = clock();
       const rows = body.conversations.map((w) => fromConversation(w, now));
@@ -142,7 +143,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
         get<{ runs: WireRun[] }>('/agent/runs'),
         get<{ tasks: WireLedgerTask[] }>('/tasks'),
       ]).catch((e: unknown) => {
-        throw loadError(e, conn, '读取任务失败');
+        throw loadError(e, conn, i18next.t('chat:load.tasks'));
       });
       const now = clock();
       const rows = tasks.map((r) => fromTaskRow(r, ledger.tasks.find((t) => t.task_id === r.task_id), runs.runs.find((x) => x.run_id === r.run_id)));
@@ -250,7 +251,7 @@ export function kernelState(r: ChatRuntime | undefined) {
 
 /** `/capabilities` share_screenshots (capabilities.py): why 附加窗口 cannot attach the window, or null when it can or nothing was read. */
 export function lookOffReason(caps: { items: Record<string, { state: string; reason: string | null }> } | null): string | null {
-  return caps?.items.share_screenshots?.reason === 'off' ? '请在「设置 › 感知」中开启「屏幕识读附带截图」' : null;
+  return caps?.items.share_screenshots?.reason === 'off' ? i18next.t('chat:load.lookOff') : null;
 }
 
 export function useLookOff(enabled: boolean) {

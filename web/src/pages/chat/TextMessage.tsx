@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { MessageText } from './MessageText';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
-import { TURN_SOURCE, TURN_STATE } from './stream';
+import { turnSource, turnState } from './stream';
 import type { TiMem, TurnRes } from './turnTrace';
 import styles from './Messages.module.css';
 
@@ -75,16 +76,17 @@ export function Head({ name, url }: { name?: string | undefined; url?: string | 
 
 /** 「新增记忆 n 条」「引用记忆 n 条」 chips under her reply. */
 export function MemTags({ mems = [], learned = [] }: { mems?: TiMem[]; learned?: TiMem[] }) {
+  const { t } = useTranslation('chat');
   return (
     <>
       {learned.length > 0 && (
         <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
-          + 新增记忆 <span className="num">{learned.length}</span> 条
+          <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
         </Btn>
       )}
       {mems.length > 0 && (
         <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: mems[0]?.id ?? '' })}>
-          引用记忆 <span className="num">{mems.length}</span> 条
+          <Trans t={t} i18nKey="memTags.used" count={mems.length} components={{ num: <span className="num" /> }} />
         </Btn>
       )}
     </>
@@ -102,13 +104,14 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 
 /** User line (dark bubble on the right) or her reply (bubble beside her head on the left), with her memory chips below. */
 export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, turn: _turn, selected, mems, learned, headUrl, first = true, fresh, lineId, turnId, ...menuProps }: TextMessageProps) {
-  const via = source ? TURN_SOURCE[source] : undefined;
-  const ended = state ? TURN_STATE[state] : undefined;
+  const { t } = useTranslation('chat');
+  const via = source ? turnSource(source) : undefined;
+  const ended = state ? turnState(state) : undefined;
   const tags = !mine && ((mems?.length ?? 0) > 0 || (learned?.length ?? 0) > 0);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, { line: mine ? undefined : lineId, turn: turnId }, menuProps);
   return (
     <div className={styles.msg} data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
-      <Who name={mine ? '用户' : roleName} at={at} via={via} />
+      <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       {first && <Head name={mine ? undefined : roleName} url={mine ? undefined : headUrl} />}
       <div className={styles.stack}>
         <div className={styles.bub} data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>

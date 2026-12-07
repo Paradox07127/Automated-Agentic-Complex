@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { IconBtn } from '../../ui';
 import styles from './Messages.module.css';
 
 /** A fenced code block of a reply, with a copy button over its top right. */
 export function MessageCode({ code }: { code: string }) {
+  const { t } = useTranslation('chat');
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -23,7 +25,7 @@ export function MessageCode({ code }: { code: string }) {
     <div className={styles.messageCodeBox}>
       <pre className={styles.messageCode}><code>{code}</code></pre>
       <span className={styles.messageCodeCopy}>
-        <IconBtn icon={copied ? 'check' : 'copy'} size="sm" label={copied ? '已复制' : '复制代码'} onClick={() => void copy()} />
+        <IconBtn icon={copied ? 'check' : 'copy'} size="sm" label={copied ? t('code.copied') : t('code.copy')} onClick={() => void copy()} />
       </span>
     </div>
   );

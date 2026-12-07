@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Pill } from '../../ui';
 import { MicroLabel } from '../../ui/game';
 import { pad2 } from './copy';
@@ -16,6 +17,7 @@ export interface GuideCardProps {
 
 /** The step card beside the media frame: the guide's IndexTxt / TitleTxt / DecoLine01 + 02 / ContentTxt, and 可跳过. */
 export function GuideCard({ n, en, title, lead, tag }: GuideCardProps) {
+  const { t } = useTranslation('onboarding');
   return (
     <aside className={styles.card} data-g="text">
       <span className={styles.ghost} data-g="index" aria-hidden="true">
@@ -38,7 +40,7 @@ export function GuideCard({ n, en, title, lead, tag }: GuideCardProps) {
       {tag && (
         <span className={styles.tag}>
           <Pill tone="paper" size="lg">
-            可跳过
+            {t('card.optional')}
           </Pill>
         </span>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { useRouterState } from '@tanstack/react-router';
 import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
@@ -17,7 +18,7 @@ import { ChatBar } from './ChatBar';
 import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard } from './ConvDialogs';
-import { ConvList, whenOf } from './ConvList';
+import { ConvList, sameDay, whenOf } from './ConvList';
 import { DlgHead } from './DlgHead';
 import { LiveTail } from './LiveTail';
 import { manageItems } from './manage';
@@ -39,6 +40,7 @@ import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
 
 export function ChatPage() {
+  const { t } = useTranslation(['chat', 'common']);
   const { state, demo, still } = useDemo();
   const dev = useDevMode();
   const search = useRouterState({ select: (s) => s.location.searchStr });
@@ -55,7 +57,7 @@ export function ChatPage() {
   const charList = chars.data?.list ?? [];
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
-  const queueOff = character != null && present != null && character !== present ? '角色不在桌面上' : null;
+  const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk') : null;
   const convs = useConversations(character, state === 'error', !off, demoQuery(demo === 'sparse', '&demo=sparse'));
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
@@ -219,7 +221,7 @@ export function ChatPage() {
   };
   const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
 
-  const roleName = who?.name ?? '角色';
+  const roleName = who?.name ?? t('common:nav.operator');
   const headUrl = who?.head ? { headUrl: who.head } : {};
   const runEnd = feed.runEnd ? runEndLabel(feed.runEnd.phase, feed.runEnd.outcome) : null;
   const first = messages.find((m) => 'at' in m);
@@ -239,7 +241,7 @@ export function ChatPage() {
         }}
       />
     );
-  else if (listFailed) body = <ErrBar message="读取对话失败：后台服务没有响应" onRetry={() => void convs.refetch()} />;
+  else if (listFailed) body = <ErrBar message={t('page.listFailed')} onRetry={() => void convs.refetch()} />;
   else if (empty) body = null;
   else
     body = (
@@ -247,11 +249,11 @@ export function ChatPage() {
         {turns.query.hasNextPage && state == null ? (
           <div className={styles.older}>
             <Btn size="sm" variant="text" loading={turns.query.isFetchingNextPage} onClick={() => void turns.query.fetchNextPage()}>
-              加载更早的消息
+              {t('page.older')}
             </Btn>
           </div>
         ) : (
-          firstAt != null && <div className={styles.older}>{`${whenOf(firstAt, now).includes('月') ? '' : '今天 '}${whenOf(firstAt, now)}`}</div>
+          firstAt != null && <div className={styles.older}>{sameDay(firstAt, now) ? t('stream.todayAt', { time: whenOf(firstAt, now) }) : whenOf(firstAt, now)}</div>
         )}
         <MessageList
           messages={messages}
@@ -320,7 +322,7 @@ export function ChatPage() {
         totalSteps={headerRun?.plan?.steps.length ?? 0}
         onStop={() => {
           if (!stopRun || !conv) return;
-          const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? '当前对话' };
+          const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
           // The reply being generated stops at once; a task or background job asks first.
           if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
           else setStopAsk(ask);
@@ -352,7 +354,7 @@ export function ChatPage() {
           />
         )}
       </aside>
-      <section className={styles.thread} aria-label="消息" data-g="dialog" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      <section className={styles.thread} aria-label={t('page.messages')} data-g="dialog" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         onDrop={(e) => {
           if (e.dataTransfer.files.length === 0) return;
           e.preventDefault();
@@ -363,7 +365,7 @@ export function ChatPage() {
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
         {empty ? (
           <ChatEmpty still={still}>
-            <Empty icon="send" title="尚无对话" action={<Btn variant="primary" icon="plus" tail="plus" onClick={() => void actions.newConversation()}>新建对话</Btn>} />
+            <Empty icon="send" title={t('page.empty')} action={<Btn variant="primary" icon="plus" tail="plus" onClick={() => void actions.newConversation()}>{t('page.newChat')}</Btn>} />
           </ChatEmpty>
         ) : (
           <div className={styles.msgs} ref={scroller} data-g="messages">

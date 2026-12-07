@@ -1,0 +1,228 @@
+{
+  "listSep": "、",
+  "page": {
+    "finished": "首次设置已完成",
+    "loading": "正在加载首次设置…",
+    "importLater": "稍后导入",
+    "importFirst": "请先导入角色包，或点击「稍后导入」",
+    "setUpLater": "稍后配置",
+    "blockerOr": "{{why}}，或点击「稍后配置」",
+    "openMain": "打开主窗口",
+    "startChat": "开始对话",
+    "region": "首次设置 │ {{step}}",
+    "steps": "首次设置的步骤",
+    "backend": "后台服务",
+    "skipGuide": "跳过引导",
+    "actions": "首次设置操作",
+    "back": "上一步"
+  },
+  "skip": {
+    "title": "跳过首次设置？",
+    "keep": "保留当前配置：角色「{{name}}」、对话{{chat}}",
+    "noOperator": "未选择",
+    "chatOn": "已启用",
+    "chatOff": "未启用",
+    "rest": "其余项目沿用当前或默认状态：{{account}}、{{voice}}、{{ptt}}",
+    "accountTested": "账号已测试连接",
+    "accountSet": "账号已配置",
+    "accountNone": "账号未连接",
+    "voiceReady": "{{name}}已就绪",
+    "textOnly": "仅文字回复",
+    "pttReady": "按住语音输入权限已就绪",
+    "pttOff": "按住语音输入暂未启用",
+    "note": "以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。",
+    "continue": "继续设置"
+  },
+  "backend": {
+    "checking": "正在检查后台服务",
+    "ready": "后台服务",
+    "offline": "后台服务未运行",
+    "diagnosticsError": "后台诊断暂不可用",
+    "refused": "后台访问被拒绝",
+    "restarting": "正在重启后台服务",
+    "restartPending": "后台服务尚未完成重启",
+    "notRestarted": "后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」"
+  },
+  "steps": {
+    "char": {
+      "label": "角色",
+      "title": "选择角色",
+      "lead": "所选角色将在桌面上显示。可在名册中点选，或导入角色包。"
+    },
+    "chat": {
+      "label": "对话",
+      "title": "连接模型账号",
+      "lead": "连接模型账号后即可与角色对话并保留记忆；跳过连接仍可使用桌面陪伴。"
+    },
+    "voice": {
+      "label": "声音",
+      "title": "语音配置",
+      "lead": "语音输出由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需授予麦克风等系统权限；均可稍后再配置。"
+    },
+    "done": {
+      "label": "完成",
+      "title": "完成"
+    }
+  },
+  "card": {
+    "optional": "可跳过"
+  },
+  "kernel": {
+    "pi": "Pi（内置）",
+    "local": "{{name}}（本机）"
+  },
+  "char": {
+    "roster": "名册",
+    "none": "还没有角色。导入一个角色包，角色就会出现在桌面上。",
+    "importPack": "导入角色包",
+    "rosterLabel": "角色名册",
+    "selected": "已选择 {{name}}",
+    "hasVoice": "包含角色声线：可用语音输出念出回答",
+    "noVoice": "无配套声线：将以文字形式回复"
+  },
+  "desk": {
+    "unread": "未读取桌面状态",
+    "appearing": "正在加载…",
+    "here": "已在桌面运行",
+    "hidden": "已隐藏"
+  },
+  "chat": {
+    "modelId": "模型 ID",
+    "keyTooShort": "API Key 太短，没有保存",
+    "keySaved": "API Key 已保存",
+    "keyFailed": "没有保存 API Key：{{reason}}",
+    "svcDesc": "适用于 Pi 内核；Codex 与 Claude Code 使用各自的账号登录",
+    "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
+    "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
+    "keyNotSaved": "尚未保存",
+    "replace": "更换",
+    "newKey": "输入新 Key 以更换",
+    "pasteKey": "粘贴 API Key",
+    "accountUnread": "未能读取账号配置",
+    "accountReading": "正在读取账号配置",
+    "readOnly": "{{notice}}，账号配置暂为只读",
+    "reconnect": "重新连接",
+    "fold": "模型提供方、账号、测试连接",
+    "testing": "连接测试中…",
+    "untested": "尚未测试",
+    "notConnected": "未连接",
+    "testOk": "模型连接正常，可正常对话",
+    "testHint": "发送一条测试请求以验证模型连通性",
+    "connectToTest": "请先连接账号后再测试",
+    "connectFirst": "请先连接账号",
+    "test": "测试"
+  },
+  "blocker": {
+    "missing_key": "还没填 API Key 或登录账号",
+    "missing_model": "还没选模型",
+    "test_failed": "连接测试没通过"
+  },
+  "save": {
+    "failed": "未能保存「{{label}}」：{{reason}}",
+    "restartApp": "已保存，{{list}}需重启 Agentic Complex 后生效",
+    "noResponse": "未能保存「{{label}}」：配置服务无响应",
+    "kernelFailed": "未能切换内核：{{reason}}"
+  },
+  "test": {
+    "ok": "已连接 │ 耗时 {{seconds}} s",
+    "noResponse": "连接失败：模型未响应",
+    "failed": "连接失败：{{reason}}"
+  },
+  "voice": {
+    "hers": "角色的声音",
+    "yours": "你的声音",
+    "micOnly": "这个系统只有麦克风一项权限",
+    "foldVoiceOff": "在「设置」里开启「语音」后可设置：角色念出回答、按住说话",
+    "foldChatOff": "开启对话后可设置：角色念出回答、按住说话",
+    "readsAloud": "{{name}}念出回答",
+    "silentDesc": "没有声线的角色不出声，也不换成系统朗读",
+    "noVoice": "{{name}}没有声线，只显示文字",
+    "tokenSaved": "令牌已保存",
+    "tokenFailed": "没能保存令牌：{{reason}}",
+    "muteDesc": "只显示文字时照样回答，只是不念",
+    "aloud": "念出来",
+    "textOnly": "只显示文字",
+    "providerInfo": "所有角色共用一个提供方，在设置的「服务 › 语音合成」里选。",
+    "token": "令牌",
+    "tokenSet": "已保存，粘贴新令牌可以替换",
+    "tokenUnset": "还没有保存",
+    "tokenInfo": "令牌只送给后台，不回显；换服务地址会删掉旧令牌。",
+    "pasteToken": "粘贴令牌",
+    "noKey": "没有录到新的按键，「{{label}}」保持不变",
+    "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
+    "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
+    "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
+    "pttKeyMac": "仅此项支持单独使用 {{key}}",
+    "noHotkeys": "当前平台不支持全局快捷键",
+    "change": "更改"
+  },
+  "perm": {
+    "state": {
+      "granted": "已允许",
+      "denied": "没允许",
+      "notDetermined": "还没问过",
+      "unsupported": "这个平台没有",
+      "loading": "读取中",
+      "unread": "未读到"
+    },
+    "settingsWin": "系统「设置」",
+    "settingsMac": "「系统设置」",
+    "opened": "已打开{{settings}} › {{perm}} │ 授权后返回本页面将自动重新检测",
+    "openFailed": "无法打开{{settings}}，请手动检查「{{perm}}」权限。",
+    "grantedNow": "{{perm}}：已授予，{{features}}现已可用",
+    "withState": "{{perm}}：{{state}}",
+    "notAsked": "尚未请求系统授权",
+    "unreadable": "未能读取权限状态",
+    "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
+    "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
+    "deniedDesc": "未授予：{{features}}暂不可用，其余功能正常",
+    "usedFor": "用于{{features}}",
+    "ask": "授权",
+    "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
+    "openSettings": "前往系统设置",
+    "recheck": "重新检测"
+  },
+  "done": {
+    "noCharTitle": "配置完成",
+    "noCharLead": "导入角色包后，角色将在桌面显示。",
+    "title": "{{name}} 已就绪",
+    "talks": "现可与 {{name}} 进行对话，其余功能可在「设置」中按需开启。",
+    "desktopOnly": "{{name}} 已启用桌面陪伴；连接模型账号后可开启对话功能。",
+    "textOnly": "仅文字回复",
+    "running": "{{name}} 已在桌面运行",
+    "noOperator": "未选择角色",
+    "chatOff": "未启用（仅桌面陪伴）",
+    "connected": "已连接 │ {{service}}",
+    "configured": "已配置 │ {{service}}",
+    "noAccount": "未连接账号",
+    "setUp": "前往配置",
+    "noVoice": "无配套声线（仅文字）",
+    "voiceOff": "语音未开启",
+    "voiceReady": "{{name}}已就绪",
+    "ptt": "按住语音输入",
+    "chatDisabled": "对话未启用",
+    "missingPerms": "缺少{{list}}权限",
+    "ready": "已就绪",
+    "grant": "前往授权",
+    "noneOnDesk": "当前桌面未加载角色",
+    "results": "设置结果",
+    "calls": "与{{name}}交互方式",
+    "callsAny": "与角色交互方式",
+    "leftClick": "左键点击角色",
+    "touch": "互动与触碰反馈",
+    "rightClick": "右键点击角色",
+    "wheel": "快捷轮盘",
+    "openChat": "打开对话",
+    "quickInput": "快速输入"
+  },
+  "op": {
+    "busy": "上一步操作仍在处理，请稍候重试",
+    "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
+    "offline": "未能连接应用主进程，请重试",
+    "switchFailed": "切换角色失败：{{reason}}",
+    "imported": "已导入角色",
+    "importCanceled": "已取消导入",
+    "importFailed": "导入失败：{{reason}}",
+    "importUnsupported": "当前版本暂不支持导入"
+  }
+}

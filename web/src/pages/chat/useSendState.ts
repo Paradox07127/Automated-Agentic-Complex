@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { secToMs, type WireTurn } from '../../domain';
 import type { Failed } from './actions';
+import { DEMO_FAILED_LINE } from './demo';
 import type { Quote } from './Composer';
 import type { QuoteFrom } from './MessageList';
 import type { LiveReply } from './useChatFeed';
@@ -37,7 +38,7 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
   useEffect(() => {
     if (demo !== 'sendfail' || conv == null || seeded.current) return;
     seeded.current = true;
-    setFailed({ id: DEMO_FAILED, text: 'HostLink 断线那次提交，能把 diff 发我看看吗？', reason: '后台服务无响应', conv, character });
+    setFailed({ id: DEMO_FAILED, ...DEMO_FAILED_LINE, conv, character });
   }, [q, demo, conv]);
   // The newest failure of the topic on screen; the next one shows once it is resent or dropped.
   const failed = failures.get(conv ?? '')?.at(-1) ?? null;

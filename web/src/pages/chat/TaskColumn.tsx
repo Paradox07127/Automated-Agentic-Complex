@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { TaskDrawer } from '../../features/task';
 import { useDevMode } from '../../shell/devMode';
@@ -12,6 +13,7 @@ type Drawer = ComponentProps<typeof TaskDrawer>;
 
 /** The task column: the task's drawer and its run's items. */
 export function TaskColumn({ view, demo, livePlan, onClose, ...p }: Pick<Drawer, 'task' | 'now' | 'delivery' | 'deliveries' | 'activeRun' | 'kernelName' | 'busy' | 'onAction' | 'onReceipt'> & { view: TasksView; demo: string | null; livePlan: boolean; onClose: () => void }) {
+  const { t } = useTranslation('chat');
   const { task } = p;
   const dev = useDevMode();
   return (
@@ -29,7 +31,7 @@ export function TaskColumn({ view, demo, livePlan, onClose, ...p }: Pick<Drawer,
       {task.run_id && (
         <>
           <RunItems key={task.run_id} runId={task.run_id} running={p.activeRun != null} />
-          {dev && <Btn size="sm" variant="text" onClick={() => task.run_id && navigate({ page: 'diag', tab: 'turns', turn: task.run_id })}>完整对话轮次 ↗</Btn>}
+          {dev && <Btn size="sm" variant="text" onClick={() => task.run_id && navigate({ page: 'diag', tab: 'turns', turn: task.run_id })}>{t('taskPanel.turns')}</Btn>}
         </>
       )}
     </RightPanel>

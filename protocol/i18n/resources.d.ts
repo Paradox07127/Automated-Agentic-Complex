@@ -1291,6 +1291,348 @@ export interface Resources {
       "rowFailed": "{{row}}失败"
     }
   };
+  "chat": {
+    "page": {
+      "messages": "消息",
+      "notOnDesk": "角色不在桌面上",
+      "listFailed": "读取对话失败：后台服务没有响应",
+      "older": "加载更早的消息",
+      "thisChat": "当前对话",
+      "empty": "尚无对话",
+      "newChat": "新建对话"
+    },
+    "gate": {
+      "off": "已在「设置 › 内核」中关闭「AI 对话」，角色将停止回复消息且不记录新对话。"
+    },
+    "charTabs": {
+      "label": "角色",
+      "onDesk": "{{name}}，在桌面"
+    },
+    "bar": {
+      "step": " │ 第 <cur>{{cur}}</cur><total>/{{total}}</total> 步",
+      "elsewhere": "角色在其他对话中执行",
+      "stopSpeech": "停止朗读",
+      "noRun": "没有执行中的任务"
+    },
+    "readBanner": {
+      "disconnected": "后台服务已断开：对话和任务显示上次读到的数据",
+      "openDiag": "查看诊断 →",
+      "readFailed": "对话记录读取失败",
+      "errorCode": "错误码",
+      "errorCodeValue": "错误码：{{code}}"
+    },
+    "load": {
+      "conversations": "读取对话失败",
+      "tasks": "读取任务失败",
+      "offline": "{{what}}：后台服务已断开",
+      "withReason": "{{what}}：{{reason}}",
+      "noResponse": "后台服务没有响应",
+      "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
+    },
+    "composer": {
+      "noAttach": "{{reason}}，不能带文件",
+      "noMemFiles": "开启「此轮不记录」时不可附带文件",
+      "archived": "已归档对话",
+      "restore": "恢复对话",
+      "tooLong": "内容超过 {{max}} 字，请精简后再发送",
+      "attachFailed": "文件附加失败：{{reason}}",
+      "maxFilesShort": "最多附带 {{max}} 个",
+      "maxFiles": "最多附带 {{max}} 个文件",
+      "imageTooBig": "图片大小超过 5 MiB",
+      "notAttached_other": "{{count}} 个文件未能附加",
+      "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
+      "addFile": "添加文件或图片",
+      "attachLook": "附带当前屏幕识读",
+      "noMem": "此轮不记录",
+      "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
+      "removeFile": "移除 {{name}}",
+      "removeLook": "移除屏幕识读",
+      "cancelNoMem": "取消「此轮不记录」",
+      "kernelNotReady": "执行内核未就绪",
+      "kernelNameNotReady": "{{name}} 未就绪",
+      "kernelLink": "设置 › 内核",
+      "recheck": "重新检测",
+      "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
+      "resend": "重新发送",
+      "discard": "放弃",
+      "sideHint": "当前任务执行中，新消息将由只读旁路通道回复",
+      "cancelQuote": "取消引用",
+      "attach": "附加",
+      "message": "消息",
+      "placeholder": "向 {{name}} 发送消息…",
+      "typeFirst": "请先输入消息",
+      "waitOperator": "角色执行结束后可发送",
+      "send": "发送",
+      "noModel": "无可用模型",
+      "noModelReason": "请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
+      "setUp": "前往配置"
+    },
+    "send": {
+      "attachFailed": "附件未能附加：{{reason}}",
+      "scopeGone": "工作目录已不可用，这次没有带上",
+      "readOnly": "这次只读，不记入历史"
+    },
+    "command": {
+      "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
+      "remindAfter": "已设置提醒：将在 {{agent}} 完成后提醒「{{text}}」",
+      "remindAfterTask": "已设置提醒：将在 任务 完成后提醒「{{text}}」",
+      "remindLater": "已设置提醒：到时将提醒「{{text}}」",
+      "skipped": {
+        "paused": "记忆已暂停，未记录",
+        "no_memory": "已开启「此轮不记录」，未记录",
+        "no_memory_store": "未配置记忆库，未记录"
+      },
+      "exists": "该条目已存在于记忆中",
+      "remembered": "已记入记忆",
+      "dispatch": "已弹出派发确认卡",
+      "handled": "已处理"
+    },
+    "dialogs": {
+      "deleteTitle": "确认删除「{{title}}」？",
+      "deleteBody_other": "该对话中的 {{count}} 轮记录将被一并删除，且无法恢复。",
+      "deleteHint": "如仅需暂时隐藏，可选择归档。",
+      "archiveInstead": "改为归档",
+      "swapTitle": "切换角色「{{name}}」出场？",
+      "swapAway": "{{name}} 当前未在桌面显示。",
+      "swapFrom": "{{name}} 将返回角色列表。",
+      "swapSend": "切换完成后将把该消息发送给 {{name}}。",
+      "switchAndSend": "切换并发送",
+      "switch": "切换出场"
+    },
+    "topics": {
+      "label": "话题",
+      "titleField": "话题名",
+      "pinned": "置顶",
+      "messages_other": "{{count}} 条消息",
+      "contactTitle": "{{name}}，{{messages}}",
+      "unread_other": "{{count}} 条未读",
+      "busyNew": "角色执行中，结束后可新建",
+      "new": "新话题",
+      "expand": "展开左栏",
+      "collapse": "折叠左栏",
+      "search": "搜索话题",
+      "whose": "{{name}}的话题",
+      "archived": "已归档 {{n}}",
+      "noMatch": "{{name}}的话题里没有「{{query}}」",
+      "manage": "管理「{{title}}」"
+    },
+    "manage": {
+      "delete": "删除…",
+      "busyDelete": "角色执行中，结束后可删除",
+      "restore": "恢复",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "rename": "重命名",
+      "archive": "归档",
+      "busyArchive": "角色执行中，结束后可归档"
+    },
+    "tabMenu": {
+      "switch": "切换「{{name}}」出场",
+      "onDesk": "{{name}} 已在桌面显示",
+      "memory": "{{name}} 的专属记忆"
+    },
+    "stream": {
+      "todayAt": "今天 {{time}}",
+      "incomplete": "实时输出曾中断，回复完成后将显示完整内容"
+    },
+    "examples": {
+      "help": "你能帮我做些什么？",
+      "recap": "帮我回顾一下今天做了什么",
+      "remember": "记住：我喜欢简短的回答"
+    },
+    "turn": {
+      "state": {
+        "cancelled": "已取消",
+        "interrupted": "已中断",
+        "failed": "失败"
+      },
+      "source": {
+        "voice": "语音",
+        "proactive": "主动",
+        "announce": "消息",
+        "ritual": "例行",
+        "gift": "礼物",
+        "tap": "点击"
+      },
+      "outcome": {
+        "succeeded": "通过",
+        "failed": "未通过",
+        "needs_review": "待复核"
+      },
+      "completedWith": "已完成 │ {{outcome}}"
+    },
+    "message": {
+      "user": "用户"
+    },
+    "memTags": {
+      "learned_other": "+ 新增记忆 <num>{{count}}</num> 条",
+      "used_other": "引用记忆 <num>{{count}}</num> 条"
+    },
+    "menu": {
+      "label": "消息操作",
+      "quote": "引用回复",
+      "replay": "在桌面上重放表情",
+      "trace": "在诊断中查看此轮"
+    },
+    "code": {
+      "copy": "复制代码",
+      "copied": "已复制"
+    },
+    "link": {
+      "title": "打开外部链接？",
+      "copy": "复制地址"
+    },
+    "image": {
+      "name": "图片",
+      "failed": "图片没打开",
+      "enlarge": "放大图片：{{name}}"
+    },
+    "side": {
+      "label": "旁路对话回答",
+      "tag": "旁路",
+      "readOnly": "只读",
+      "front": "↑ 触发时前台：{{title}}",
+      "note": "旁路只读，不修改文件"
+    },
+    "tool": {
+      "duration": "耗时 {{time}}",
+      "allowed": "已按本对话设置允许"
+    },
+    "question": {
+      "approval": "审批",
+      "question": "提问",
+      "fromJob": "后台任务的请求",
+      "answered": "已回答",
+      "content": "请求内容",
+      "gone": "这次请求已处理，或已随任务停止",
+      "answeredWith": "已回答：{{answer}}",
+      "cancelReceipt": "已取消这次提问",
+      "undoWithin": "{{seconds}} 秒内可撤销",
+      "options": "选项",
+      "validUntil": "{{time}} 前有效",
+      "submit": "提交决定",
+      "pick": "选「允许」或「拒绝」",
+      "cancel": "取消请求"
+    },
+    "taskCard": {
+      "label": "任务 {{title}}，{{status}}，查看任务",
+      "view": "查看任务",
+      "current": "当前：{{step}}",
+      "lastStep": "最后步骤：{{step}}",
+      "delivery": "交付 v<num>{{version}}</num>"
+    },
+    "taskPanel": {
+      "title": "任务",
+      "turns": "完整对话轮次 ↗"
+    },
+    "runItems": {
+      "title": "工具调用",
+      "call": "工具调用",
+      "receipt": "{{name}}，{{status}}，查看工具回执",
+      "started": "开始",
+      "duration": "耗时",
+      "request": "调用",
+      "result": "结果",
+      "count_other": "{{count}} 次",
+      "notKept": "此轮没有保留工具记录。",
+      "failed": "工具记录读取失败",
+      "none": "还没有工具调用记录。",
+      "refresh": "刷新工具记录",
+      "status": {
+        "started": "执行中",
+        "in_progress": "执行中",
+        "completed": "完成",
+        "failed": "失败",
+        "cancelled": "已取消",
+        "interrupted": "已中断"
+      }
+    },
+    "roster": {
+      "failed": "读取角色列表失败：后台服务未响应",
+      "import": "前往角色页导入",
+      "empty": "尚无可用角色"
+    },
+    "actions": {
+      "failed": "{{what}}：{{reason}}",
+      "stopFailed": "停止失败",
+      "stopRequested": "已请求停止「{{title}}」",
+      "answerFailed": "回答未能送达",
+      "resumeFailed": "未能继续执行",
+      "resumed": "已继续执行",
+      "dismissFailed": "取消操作未能送达",
+      "queueFailed": "未能派发任务",
+      "queued": "已派发任务：{{title}}",
+      "newFailed": "未能新建对话",
+      "pinFailed": "未能置顶",
+      "unpinFailed": "未能取消置顶",
+      "renameFailed": "未能重命名",
+      "renamed": "已重命名为「{{title}}」",
+      "restoreFailed": "未能恢复对话",
+      "restored": "已恢复「{{title}}」",
+      "archiveFailed": "未能归档",
+      "undoFailed": "未能撤销",
+      "archived": "已归档「{{title}}」",
+      "deleteFailed": "未能删除",
+      "deleted": "已删除「{{title}}」",
+      "swapFailed": "未能切换出场角色",
+      "swapped": "已切换「{{name}}」出场",
+      "activateFailed": "未能切换对话",
+      "kernelReady": "执行内核已就绪",
+      "mainKernelNotReady": "重新检测：主执行内核仍未就绪",
+      "kernelNotReady": "重新检测：执行内核仍未就绪",
+      "acceptFailed": "未能接受",
+      "rejectFailed": "驳回未生效",
+      "accepted": "已接受 v{{version}}",
+      "rejected": "已驳回 v{{version}}",
+      "rejectNoteFailed": "已驳回，补充要求未能送达",
+      "noteFailed": "补充要求未能送达",
+      "noteSent": "已提交补充要求",
+      "openFailed": "未能打开文件",
+      "opened": "已打开：{{name}}",
+      "markOpenedFailed": "未能记录已打开状态",
+      "revealFailed": "未能在文件管理器中显示",
+      "revealed": "已在 Finder 中显示：{{name}}",
+      "copyPathFailed": "未能复制路径",
+      "copiedPath": "已复制路径：{{path}}"
+    },
+    "reasons": {
+      "busy": "角色正在执行，请在结束后重试",
+      "no_llm": "尚无可用模型",
+      "no_history": "对话记录未开启",
+      "archived": "对话已归档",
+      "conversation_not_active": "非当前活跃对话",
+      "unknown_conversation": "对话已不存在",
+      "invalid_text": "内容为空或超过 8000 字符",
+      "invalid_title": "标题长度须为 1–80 个字符",
+      "native_harness_required": "当前执行内核不支持排入后台任务",
+      "character_runtime_unavailable": "执行内核未启动",
+      "invalid_answers": "每个问题均须作答",
+      "invalid_approval": "审批仅支持允许或拒绝",
+      "approval_expired": "审批已过期",
+      "not_implemented": "当前平台暂不支持",
+      "no_reminder_time": "未能识别提醒时间或提醒事项",
+      "switching": "正在切换角色，请稍后重试",
+      "no_task": "当前无运行中的任务",
+      "ambiguous_task": "当前有多个运行中的任务，请在任务页选择指定任务停止",
+      "no_cwd": "缺少工作目录：请先在对话或授权范围中指定目录",
+      "no_memory_dispatch": "开启「此轮不记录」时无法派发任务",
+      "no_pending_approval": "当前无待处理的审批",
+      "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
+      "scope_changed": "工作目录已变动或不可用",
+      "scope_revoked": "工作目录授权已撤销",
+      "scope_expired": "工作目录授权已过期",
+      "unknown_scope": "工作目录授权不存在",
+      "idempotency_conflict": "相同请求已使用不同内容提交",
+      "character_not_present": "角色当前未在桌面显示",
+      "switch_refused": "未能切换角色出场",
+      "switch_timeout": "切换角色超时，尚未完成加载",
+      "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
+      "unfinished": "操作未完成",
+      "offline": "后台服务已断开",
+      "kernelNotReady": "执行内核未就绪",
+      "refused": "后台服务拒绝了该请求"
+    }
+  };
   "common": {
     "nav": {
       "home": "主页",
@@ -4812,6 +5154,234 @@ export interface Resources {
       "corrected": "已更正：{{label}} │ 一小时内按此理解",
       "rejected": "已记录：当前任务不是「{{task}}」",
       "itemsCleared": "已清除本轮的上下文"
+    }
+  };
+  "onboarding": {
+    "listSep": "、",
+    "page": {
+      "finished": "首次设置已完成",
+      "loading": "正在加载首次设置…",
+      "importLater": "稍后导入",
+      "importFirst": "请先导入角色包，或点击「稍后导入」",
+      "setUpLater": "稍后配置",
+      "blockerOr": "{{why}}，或点击「稍后配置」",
+      "openMain": "打开主窗口",
+      "startChat": "开始对话",
+      "region": "首次设置 │ {{step}}",
+      "steps": "首次设置的步骤",
+      "backend": "后台服务",
+      "skipGuide": "跳过引导",
+      "actions": "首次设置操作",
+      "back": "上一步"
+    },
+    "skip": {
+      "title": "跳过首次设置？",
+      "keep": "保留当前配置：角色「{{name}}」、对话{{chat}}",
+      "noOperator": "未选择",
+      "chatOn": "已启用",
+      "chatOff": "未启用",
+      "rest": "其余项目沿用当前或默认状态：{{account}}、{{voice}}、{{ptt}}",
+      "accountTested": "账号已测试连接",
+      "accountSet": "账号已配置",
+      "accountNone": "账号未连接",
+      "voiceReady": "{{name}}已就绪",
+      "textOnly": "仅文字回复",
+      "pttReady": "按住语音输入权限已就绪",
+      "pttOff": "按住语音输入暂未启用",
+      "note": "以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。",
+      "continue": "继续设置"
+    },
+    "backend": {
+      "checking": "正在检查后台服务",
+      "ready": "后台服务",
+      "offline": "后台服务未运行",
+      "diagnosticsError": "后台诊断暂不可用",
+      "refused": "后台访问被拒绝",
+      "restarting": "正在重启后台服务",
+      "restartPending": "后台服务尚未完成重启",
+      "notRestarted": "后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」"
+    },
+    "steps": {
+      "char": {
+        "label": "角色",
+        "title": "选择角色",
+        "lead": "所选角色将在桌面上显示。可在名册中点选，或导入角色包。"
+      },
+      "chat": {
+        "label": "对话",
+        "title": "连接模型账号",
+        "lead": "连接模型账号后即可与角色对话并保留记忆；跳过连接仍可使用桌面陪伴。"
+      },
+      "voice": {
+        "label": "声音",
+        "title": "语音配置",
+        "lead": "语音输出由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需授予麦克风等系统权限；均可稍后再配置。"
+      },
+      "done": {
+        "label": "完成",
+        "title": "完成"
+      }
+    },
+    "card": {
+      "optional": "可跳过"
+    },
+    "kernel": {
+      "pi": "Pi（内置）",
+      "local": "{{name}}（本机）"
+    },
+    "char": {
+      "roster": "名册",
+      "none": "还没有角色。导入一个角色包，角色就会出现在桌面上。",
+      "importPack": "导入角色包",
+      "rosterLabel": "角色名册",
+      "selected": "已选择 {{name}}",
+      "hasVoice": "包含角色声线：可用语音输出念出回答",
+      "noVoice": "无配套声线：将以文字形式回复"
+    },
+    "desk": {
+      "unread": "未读取桌面状态",
+      "appearing": "正在加载…",
+      "here": "已在桌面运行",
+      "hidden": "已隐藏"
+    },
+    "chat": {
+      "modelId": "模型 ID",
+      "keyTooShort": "API Key 太短，没有保存",
+      "keySaved": "API Key 已保存",
+      "keyFailed": "没有保存 API Key：{{reason}}",
+      "svcDesc": "适用于 Pi 内核；Codex 与 Claude Code 使用各自的账号登录",
+      "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
+      "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
+      "keyNotSaved": "尚未保存",
+      "replace": "更换",
+      "newKey": "输入新 Key 以更换",
+      "pasteKey": "粘贴 API Key",
+      "accountUnread": "未能读取账号配置",
+      "accountReading": "正在读取账号配置",
+      "readOnly": "{{notice}}，账号配置暂为只读",
+      "reconnect": "重新连接",
+      "fold": "模型提供方、账号、测试连接",
+      "testing": "连接测试中…",
+      "untested": "尚未测试",
+      "notConnected": "未连接",
+      "testOk": "模型连接正常，可正常对话",
+      "testHint": "发送一条测试请求以验证模型连通性",
+      "connectToTest": "请先连接账号后再测试",
+      "connectFirst": "请先连接账号",
+      "test": "测试"
+    },
+    "blocker": {
+      "missing_key": "还没填 API Key 或登录账号",
+      "missing_model": "还没选模型",
+      "test_failed": "连接测试没通过"
+    },
+    "save": {
+      "failed": "未能保存「{{label}}」：{{reason}}",
+      "restartApp": "已保存，{{list}}需重启 Agentic Complex 后生效",
+      "noResponse": "未能保存「{{label}}」：配置服务无响应",
+      "kernelFailed": "未能切换内核：{{reason}}"
+    },
+    "test": {
+      "ok": "已连接 │ 耗时 {{seconds}} s",
+      "noResponse": "连接失败：模型未响应",
+      "failed": "连接失败：{{reason}}"
+    },
+    "voice": {
+      "hers": "角色的声音",
+      "yours": "你的声音",
+      "micOnly": "这个系统只有麦克风一项权限",
+      "foldVoiceOff": "在「设置」里开启「语音」后可设置：角色念出回答、按住说话",
+      "foldChatOff": "开启对话后可设置：角色念出回答、按住说话",
+      "readsAloud": "{{name}}念出回答",
+      "silentDesc": "没有声线的角色不出声，也不换成系统朗读",
+      "noVoice": "{{name}}没有声线，只显示文字",
+      "tokenSaved": "令牌已保存",
+      "tokenFailed": "没能保存令牌：{{reason}}",
+      "muteDesc": "只显示文字时照样回答，只是不念",
+      "aloud": "念出来",
+      "textOnly": "只显示文字",
+      "providerInfo": "所有角色共用一个提供方，在设置的「服务 › 语音合成」里选。",
+      "token": "令牌",
+      "tokenSet": "已保存，粘贴新令牌可以替换",
+      "tokenUnset": "还没有保存",
+      "tokenInfo": "令牌只送给后台，不回显；换服务地址会删掉旧令牌。",
+      "pasteToken": "粘贴令牌",
+      "noKey": "没有录到新的按键，「{{label}}」保持不变",
+      "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
+      "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
+      "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
+      "pttKeyMac": "仅此项支持单独使用 {{key}}",
+      "noHotkeys": "当前平台不支持全局快捷键",
+      "change": "更改"
+    },
+    "perm": {
+      "state": {
+        "granted": "已允许",
+        "denied": "没允许",
+        "notDetermined": "还没问过",
+        "unsupported": "这个平台没有",
+        "loading": "读取中",
+        "unread": "未读到"
+      },
+      "settingsWin": "系统「设置」",
+      "settingsMac": "「系统设置」",
+      "opened": "已打开{{settings}} › {{perm}} │ 授权后返回本页面将自动重新检测",
+      "openFailed": "无法打开{{settings}}，请手动检查「{{perm}}」权限。",
+      "grantedNow": "{{perm}}：已授予，{{features}}现已可用",
+      "withState": "{{perm}}：{{state}}",
+      "notAsked": "尚未请求系统授权",
+      "unreadable": "未能读取权限状态",
+      "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
+      "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
+      "deniedDesc": "未授予：{{features}}暂不可用，其余功能正常",
+      "usedFor": "用于{{features}}",
+      "ask": "授权",
+      "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
+      "openSettings": "前往系统设置",
+      "recheck": "重新检测"
+    },
+    "done": {
+      "noCharTitle": "配置完成",
+      "noCharLead": "导入角色包后，角色将在桌面显示。",
+      "title": "{{name}} 已就绪",
+      "talks": "现可与 {{name}} 进行对话，其余功能可在「设置」中按需开启。",
+      "desktopOnly": "{{name}} 已启用桌面陪伴；连接模型账号后可开启对话功能。",
+      "textOnly": "仅文字回复",
+      "running": "{{name}} 已在桌面运行",
+      "noOperator": "未选择角色",
+      "chatOff": "未启用（仅桌面陪伴）",
+      "connected": "已连接 │ {{service}}",
+      "configured": "已配置 │ {{service}}",
+      "noAccount": "未连接账号",
+      "setUp": "前往配置",
+      "noVoice": "无配套声线（仅文字）",
+      "voiceOff": "语音未开启",
+      "voiceReady": "{{name}}已就绪",
+      "ptt": "按住语音输入",
+      "chatDisabled": "对话未启用",
+      "missingPerms": "缺少{{list}}权限",
+      "ready": "已就绪",
+      "grant": "前往授权",
+      "noneOnDesk": "当前桌面未加载角色",
+      "results": "设置结果",
+      "calls": "与{{name}}交互方式",
+      "callsAny": "与角色交互方式",
+      "leftClick": "左键点击角色",
+      "touch": "互动与触碰反馈",
+      "rightClick": "右键点击角色",
+      "wheel": "快捷轮盘",
+      "openChat": "打开对话",
+      "quickInput": "快速输入"
+    },
+    "op": {
+      "busy": "上一步操作仍在处理，请稍候重试",
+      "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
+      "offline": "未能连接应用主进程，请重试",
+      "switchFailed": "切换角色失败：{{reason}}",
+      "imported": "已导入角色",
+      "importCanceled": "已取消导入",
+      "importFailed": "导入失败：{{reason}}",
+      "importUnsupported": "当前版本暂不支持导入"
     }
   };
   "overview": {

@@ -1,0 +1,342 @@
+{
+  "page": {
+    "messages": "メッセージ",
+    "notOnDesk": "オペレーターがデスクトップにいません",
+    "listFailed": "会話を読み込めませんでした：バックグラウンドサービスが応答しません",
+    "older": "以前のメッセージを読み込む",
+    "thisChat": "現在の会話",
+    "empty": "会話はまだありません",
+    "newChat": "新しい会話"
+  },
+  "gate": {
+    "off": "「設定 › AIエンジン」で「AIチャット」がOFFになっています。オペレーターはメッセージに返答せず、新しい会話も記録しません。"
+  },
+  "charTabs": {
+    "label": "オペレーター",
+    "onDesk": "{{name}}、デスクトップに表示中"
+  },
+  "bar": {
+    "step": " │ ステップ <cur>{{cur}}</cur><total>/{{total}}</total>",
+    "elsewhere": "オペレーターは別の会話で実行中です",
+    "stopSpeech": "読み上げ停止",
+    "noRun": "実行中のタスクはありません"
+  },
+  "readBanner": {
+    "disconnected": "バックグラウンドサービスが切断されました：会話とタスクは最後に読み込んだデータを表示しています",
+    "openDiag": "診断を確認 →",
+    "readFailed": "会話履歴を読み込めませんでした",
+    "errorCode": "エラーコード",
+    "errorCodeValue": "エラーコード：{{code}}"
+  },
+  "load": {
+    "conversations": "会話を読み込めませんでした",
+    "tasks": "タスクを読み込めませんでした",
+    "offline": "{{what}}：バックグラウンドサービスが切断されました",
+    "withReason": "{{what}}：{{reason}}",
+    "noResponse": "バックグラウンドサービスが応答しません",
+    "lookOff": "「設定 › 認識」で「画面読み取りにスクリーンショットを添付」をONにしてください"
+  },
+  "composer": {
+    "noAttach": "{{reason}}。ファイルの添付に必要です",
+    "noMemFiles": "「今回は記録しない」がONの間はファイルを添付できません",
+    "archived": "アーカイブ済みの会話",
+    "restore": "会話を復元",
+    "tooLong": "{{max}} 文字を超えています。短くしてから送信してください",
+    "attachFailed": "ファイルを添付できませんでした：{{reason}}",
+    "maxFilesShort": "最大 {{max}} 件まで",
+    "maxFiles": "添付できるファイルは最大 {{max}} 件です",
+    "imageTooBig": "画像が 5 MiB を超えています",
+    "notAttached_other": "{{count}} 件のファイルを添付できませんでした",
+    "notAttachedWhy_other": "{{count}} 件のファイルを添付できませんでした：{{reason}}",
+    "addFile": "ファイルまたは画像を追加",
+    "attachLook": "現在の画面読み取りを添付",
+    "noMem": "今回は記録しない",
+    "noMemWithFiles": "ファイル添付中は「今回は記録しない」をONにできません",
+    "removeFile": "{{name}} を削除",
+    "removeLook": "画面読み取りを削除",
+    "cancelNoMem": "「今回は記録しない」を解除",
+    "kernelNotReady": "AIエンジンの準備ができていません",
+    "kernelNameNotReady": "{{name}} の準備ができていません",
+    "kernelLink": "設定 › AIエンジン",
+    "recheck": "再チェック",
+    "sendFailed": "■ 送信できませんでした：{{reason}} │ 入力内容は保持されています",
+    "resend": "再送信",
+    "discard": "破棄",
+    "sideHint": "タスク実行中のため、新しいメッセージには読み取り専用のサイド応答が返ります",
+    "cancelQuote": "引用を解除",
+    "attach": "添付",
+    "message": "メッセージ",
+    "placeholder": "{{name}} にメッセージを送信…",
+    "typeFirst": "先にメッセージを入力してください",
+    "waitOperator": "オペレーターの実行が終わると送信できます",
+    "send": "送信",
+    "noModel": "利用できるモデルがありません",
+    "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API キーを設定してください",
+    "setUp": "設定する"
+  },
+  "send": {
+    "attachFailed": "添付ファイルを追加できませんでした：{{reason}}",
+    "scopeGone": "作業フォルダが使えなくなったため、今回は含めませんでした",
+    "readOnly": "今回は読み取り専用のため、履歴に記録しません"
+  },
+  "command": {
+    "remindAt": "リマインダーを設定しました：{{time}} に「{{text}}」",
+    "remindAfter": "リマインダーを設定しました：{{agent}} の完了後に「{{text}}」",
+    "remindAfterTask": "リマインダーを設定しました：タスクの完了後に「{{text}}」",
+    "remindLater": "リマインダーを設定しました：時間になったら「{{text}}」",
+    "skipped": {
+      "paused": "記憶が一時停止中のため、記録していません",
+      "no_memory": "「今回は記録しない」がONのため、記録していません",
+      "no_memory_store": "記憶の保存先が未設定のため、記録していません"
+    },
+    "exists": "この内容はすでに記憶にあります",
+    "remembered": "記憶に追加しました",
+    "dispatch": "タスク確認カードを表示しました",
+    "handled": "処理しました"
+  },
+  "dialogs": {
+    "deleteTitle": "「{{title}}」を削除しますか？",
+    "deleteBody_other": "この会話の {{count}} ターン分の記録も削除され、元に戻せません。",
+    "deleteHint": "一時的に隠すだけなら、アーカイブを選べます。",
+    "archiveInstead": "アーカイブにする",
+    "swapTitle": "「{{name}}」に切り替えますか？",
+    "swapAway": "{{name}} は現在デスクトップに表示されていません。",
+    "swapFrom": "{{name}} はオペレーター一覧に戻ります。",
+    "swapSend": "切り替え後、このメッセージを {{name}} に送信します。",
+    "switchAndSend": "切り替えて送信",
+    "switch": "切り替え"
+  },
+  "topics": {
+    "label": "トピック",
+    "titleField": "トピック名",
+    "pinned": "ピン留め",
+    "messages_other": "{{count}} 件のメッセージ",
+    "contactTitle": "{{name}}、{{messages}}",
+    "unread_other": "未読 {{count}} 件",
+    "busyNew": "オペレーターの実行中は、完了後に作成できます",
+    "new": "新しいトピック",
+    "expand": "サイドバーを展開",
+    "collapse": "サイドバーを折りたたむ",
+    "search": "トピックを検索",
+    "whose": "{{name}}のトピック",
+    "archived": "アーカイブ済み {{n}}",
+    "noMatch": "{{name}}のトピックに「{{query}}」はありません",
+    "manage": "「{{title}}」を管理"
+  },
+  "manage": {
+    "delete": "削除…",
+    "busyDelete": "オペレーターの実行中は、完了後に削除できます",
+    "restore": "復元",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除",
+    "rename": "名前を変更",
+    "archive": "アーカイブ",
+    "busyArchive": "オペレーターの実行中は、完了後にアーカイブできます"
+  },
+  "tabMenu": {
+    "switch": "「{{name}}」に切り替え",
+    "onDesk": "{{name}} はすでにデスクトップに表示中です",
+    "memory": "{{name}} 専用の記憶"
+  },
+  "stream": {
+    "todayAt": "今日 {{time}}",
+    "incomplete": "リアルタイム出力が途切れました。返答の完了後にすべて表示されます"
+  },
+  "examples": {
+    "help": "何を手伝ってくれるの？",
+    "recap": "今日やったことを振り返って",
+    "remember": "覚えておいて：短い返事が好き"
+  },
+  "turn": {
+    "state": {
+      "cancelled": "キャンセル済み",
+      "interrupted": "中断",
+      "failed": "失敗"
+    },
+    "source": {
+      "voice": "音声",
+      "proactive": "自発",
+      "announce": "メッセージ",
+      "ritual": "日課",
+      "gift": "ギフト",
+      "tap": "タップ"
+    },
+    "outcome": {
+      "succeeded": "合格",
+      "failed": "不合格",
+      "needs_review": "要確認"
+    },
+    "completedWith": "完了 │ {{outcome}}"
+  },
+  "message": {
+    "user": "ユーザー"
+  },
+  "memTags": {
+    "learned_other": "+ 新しい記憶 <num>{{count}}</num> 件",
+    "used_other": "記憶を <num>{{count}}</num> 件参照"
+  },
+  "menu": {
+    "label": "メッセージ操作",
+    "quote": "引用して返信",
+    "replay": "デスクトップで表情を再生",
+    "trace": "診断でこのターンを確認"
+  },
+  "code": {
+    "copy": "コードをコピー",
+    "copied": "コピー済み"
+  },
+  "link": {
+    "title": "外部リンクを開きますか？",
+    "copy": "アドレスをコピー"
+  },
+  "image": {
+    "name": "画像",
+    "failed": "画像を開けませんでした",
+    "enlarge": "画像を拡大：{{name}}"
+  },
+  "side": {
+    "label": "サイド応答",
+    "tag": "サイド",
+    "readOnly": "読み取り専用",
+    "front": "↑ 当時の実行中タスク：{{title}}",
+    "note": "サイド応答は読み取り専用で、ファイルを変更しません"
+  },
+  "tool": {
+    "duration": "所要時間 {{time}}",
+    "allowed": "この会話の設定により許可済み"
+  },
+  "question": {
+    "approval": "承認",
+    "question": "質問",
+    "fromJob": "バックグラウンドタスクからの依頼",
+    "answered": "回答済み",
+    "content": "依頼内容",
+    "gone": "この依頼は処理済みか、タスクとともに停止しました",
+    "answeredWith": "回答済み：{{answer}}",
+    "cancelReceipt": "この質問を取り消しました",
+    "undoWithin": "{{seconds}} 秒以内なら元に戻せます",
+    "options": "選択肢",
+    "validUntil": "{{time}} まで有効",
+    "submit": "決定を送信",
+    "pick": "「許可」か「拒否」を選んでください",
+    "cancel": "依頼を取り消す"
+  },
+  "taskCard": {
+    "label": "タスク {{title}}、{{status}}、タスクを確認",
+    "view": "タスクを確認",
+    "current": "現在：{{step}}",
+    "lastStep": "最後のステップ：{{step}}",
+    "delivery": "納品 v<num>{{version}}</num>"
+  },
+  "taskPanel": {
+    "title": "タスク",
+    "turns": "会話ターン全体 ↗"
+  },
+  "runItems": {
+    "title": "ツール呼び出し",
+    "call": "ツール呼び出し",
+    "receipt": "{{name}}、{{status}}、ツールの記録を確認",
+    "started": "開始",
+    "duration": "所要時間",
+    "request": "呼び出し",
+    "result": "結果",
+    "count_other": "{{count}} 回",
+    "notKept": "このターンのツール記録は残っていません。",
+    "failed": "ツール記録を読み込めませんでした",
+    "none": "ツール呼び出しの記録はまだありません。",
+    "refresh": "ツール記録を更新",
+    "status": {
+      "started": "実行中",
+      "in_progress": "実行中",
+      "completed": "完了",
+      "failed": "失敗",
+      "cancelled": "キャンセル済み",
+      "interrupted": "中断"
+    }
+  },
+  "roster": {
+    "failed": "オペレーター一覧を読み込めませんでした：バックグラウンドサービスが応答しません",
+    "import": "オペレーターページでインポート",
+    "empty": "利用できるオペレーターがいません"
+  },
+  "actions": {
+    "failed": "{{what}}：{{reason}}",
+    "stopFailed": "停止できませんでした",
+    "stopRequested": "「{{title}}」の停止を依頼しました",
+    "answerFailed": "回答を送信できませんでした",
+    "resumeFailed": "続行できませんでした",
+    "resumed": "続行しました",
+    "dismissFailed": "取り消しを送信できませんでした",
+    "queueFailed": "タスクを依頼できませんでした",
+    "queued": "タスクを依頼しました：{{title}}",
+    "newFailed": "新しい会話を作成できませんでした",
+    "pinFailed": "ピン留めできませんでした",
+    "unpinFailed": "ピン留めを解除できませんでした",
+    "renameFailed": "名前を変更できませんでした",
+    "renamed": "「{{title}}」に名前を変更しました",
+    "restoreFailed": "会話を復元できませんでした",
+    "restored": "「{{title}}」を復元しました",
+    "archiveFailed": "アーカイブできませんでした",
+    "undoFailed": "元に戻せませんでした",
+    "archived": "「{{title}}」をアーカイブしました",
+    "deleteFailed": "削除できませんでした",
+    "deleted": "「{{title}}」を削除しました",
+    "swapFailed": "オペレーターを切り替えられませんでした",
+    "swapped": "「{{name}}」に切り替えました",
+    "activateFailed": "会話を切り替えられませんでした",
+    "kernelReady": "AIエンジンの準備ができました",
+    "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
+    "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
+    "acceptFailed": "受け入れできませんでした",
+    "rejectFailed": "差し戻しが反映されませんでした",
+    "accepted": "v{{version}} を受け入れました",
+    "rejected": "v{{version}} を差し戻しました",
+    "rejectNoteFailed": "差し戻しましたが、追加の指示を送信できませんでした",
+    "noteFailed": "追加の指示を送信できませんでした",
+    "noteSent": "追加の指示を送信しました",
+    "openFailed": "ファイルを開けませんでした",
+    "opened": "開きました：{{name}}",
+    "markOpenedFailed": "開いた状態を記録できませんでした",
+    "revealFailed": "ファイルマネージャーで表示できませんでした",
+    "revealed": "Finder で表示しました：{{name}}",
+    "copyPathFailed": "パスをコピーできませんでした",
+    "copiedPath": "パスをコピーしました：{{path}}"
+  },
+  "reasons": {
+    "busy": "オペレーターが実行中です。完了後にもう一度お試しください",
+    "no_llm": "利用できるモデルがまだありません",
+    "no_history": "会話履歴がOFFです",
+    "archived": "会話はアーカイブ済みです",
+    "conversation_not_active": "現在アクティブな会話ではありません",
+    "unknown_conversation": "会話はすでに存在しません",
+    "invalid_text": "内容が空か、8000 文字を超えています",
+    "invalid_title": "タイトルは 1–80 文字にしてください",
+    "native_harness_required": "現在のAIエンジンはバックグラウンドタスクに対応していません",
+    "character_runtime_unavailable": "AIエンジンが起動していません",
+    "invalid_answers": "すべての質問に回答してください",
+    "invalid_approval": "承認は許可か拒否のみです",
+    "approval_expired": "承認の期限が切れました",
+    "not_implemented": "このプラットフォームではまだ対応していません",
+    "no_reminder_time": "リマインドする時間または内容を認識できませんでした",
+    "switching": "オペレーターを切り替え中です。しばらくしてからお試しください",
+    "no_task": "実行中のタスクはありません",
+    "ambiguous_task": "複数のタスクが実行中です。タスクページで停止するタスクを選んでください",
+    "no_cwd": "作業フォルダがありません：先に会話か許可範囲でフォルダを指定してください",
+    "no_memory_dispatch": "「今回は記録しない」がONの間はタスクを依頼できません",
+    "no_pending_approval": "対応待ちの承認はありません",
+    "ambiguous_approval": "対応待ちの承認カードが複数あります。該当するカードで拒否してください",
+    "scope_changed": "作業フォルダが変更されたか、使用できません",
+    "scope_revoked": "作業フォルダの許可が取り消されました",
+    "scope_expired": "作業フォルダの許可の期限が切れました",
+    "unknown_scope": "作業フォルダの許可が存在しません",
+    "idempotency_conflict": "同じ依頼が別の内容ですでに送信されています",
+    "character_not_present": "オペレーターは現在デスクトップに表示されていません",
+    "switch_refused": "オペレーターを切り替えられませんでした",
+    "switch_timeout": "オペレーターの切り替えがタイムアウトし、読み込みが完了していません",
+    "not_stopped": "バックグラウンドサービスがタスクを停止しませんでした：タスクの状態が変わった可能性があります",
+    "unfinished": "操作が完了しませんでした",
+    "offline": "バックグラウンドサービスが切断されました",
+    "kernelNotReady": "AIエンジンの準備ができていません",
+    "refused": "バックグラウンドサービスが依頼を拒否しました"
+  }
+}

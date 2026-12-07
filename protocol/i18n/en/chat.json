@@ -1,0 +1,350 @@
+{
+  "page": {
+    "messages": "Messages",
+    "notOnDesk": "The Operator isn’t on the desktop",
+    "listFailed": "Couldn’t load chats: the background service isn’t responding",
+    "older": "Load Earlier Messages",
+    "thisChat": "This chat",
+    "empty": "No Chats Yet",
+    "newChat": "New Chat"
+  },
+  "gate": {
+    "off": "AI Chat is turned off in Settings › AI Engine. The Operator won’t reply to messages or record new chats."
+  },
+  "charTabs": {
+    "label": "Operators",
+    "onDesk": "{{name}}, on the desktop"
+  },
+  "bar": {
+    "step": " │ Step <cur>{{cur}}</cur><total>/{{total}}</total>",
+    "elsewhere": "The Operator is working in another chat",
+    "stopSpeech": "Stop Speaking",
+    "noRun": "No task is running"
+  },
+  "readBanner": {
+    "disconnected": "The background service is disconnected: chats and tasks show the last data read",
+    "openDiag": "Open Diagnostics →",
+    "readFailed": "Couldn’t load the chat history",
+    "errorCode": "Error code",
+    "errorCodeValue": "Error code: {{code}}"
+  },
+  "load": {
+    "conversations": "Couldn’t load chats",
+    "tasks": "Couldn’t load tasks",
+    "offline": "{{what}}: the background service is disconnected",
+    "withReason": "{{what}}: {{reason}}",
+    "noResponse": "The background service isn’t responding",
+    "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Awareness"
+  },
+  "composer": {
+    "noAttach": "{{reason}} to attach files",
+    "noMemFiles": "Files can’t be attached while “Off the Record” is on",
+    "archived": "Archived chat",
+    "restore": "Restore Chat",
+    "tooLong": "Messages can be at most {{max}} characters. Please shorten it and send again.",
+    "attachFailed": "Couldn’t attach the file: {{reason}}",
+    "maxFilesShort": "at most {{max}}",
+    "maxFiles": "You can attach up to {{max}} files",
+    "imageTooBig": "the image is larger than 5 MiB",
+    "notAttached_one": "{{count}} file couldn’t be attached",
+    "notAttached_other": "{{count}} files couldn’t be attached",
+    "notAttachedWhy_one": "{{count}} file couldn’t be attached: {{reason}}",
+    "notAttachedWhy_other": "{{count}} files couldn’t be attached: {{reason}}",
+    "addFile": "Add File or Image",
+    "attachLook": "Include Read My Screen",
+    "noMem": "Off the Record",
+    "noMemWithFiles": "“Off the Record” can’t be turned on with files attached",
+    "removeFile": "Remove {{name}}",
+    "removeLook": "Remove Read My Screen",
+    "cancelNoMem": "Turn Off “Off the Record”",
+    "kernelNotReady": "AI Engine Not Ready",
+    "kernelNameNotReady": "{{name}} isn’t ready",
+    "kernelLink": "Settings › AI Engine",
+    "recheck": "Check Again",
+    "sendFailed": "■ Couldn’t send: {{reason}} │ Your text is kept",
+    "resend": "Send Again",
+    "discard": "Discard",
+    "sideHint": "A task is running: new messages get a read-only side reply",
+    "cancelQuote": "Remove Quote",
+    "attach": "Attach",
+    "message": "Message",
+    "placeholder": "Message {{name}}…",
+    "typeFirst": "Type a message first",
+    "waitOperator": "You can send once the Operator finishes",
+    "send": "Send",
+    "noModel": "No Model Available",
+    "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API key for Pi",
+    "setUp": "Set Up"
+  },
+  "send": {
+    "attachFailed": "Couldn’t attach the files: {{reason}}",
+    "scopeGone": "The work folder is no longer available, so it wasn’t included",
+    "readOnly": "Read-only this time; not saved to the history"
+  },
+  "command": {
+    "remindAt": "Reminder set: “{{text}}” at {{time}}",
+    "remindAfter": "Reminder set: “{{text}}” when {{agent}} finishes",
+    "remindAfterTask": "Reminder set: “{{text}}” when the task finishes",
+    "remindLater": "Reminder set: “{{text}}”",
+    "skipped": {
+      "paused": "Memory is paused; not recorded",
+      "no_memory": "“Off the Record” is on; not recorded",
+      "no_memory_store": "No memory store is set up; not recorded"
+    },
+    "exists": "This is already in memory",
+    "remembered": "Saved to memory",
+    "dispatch": "Opened the task confirmation card",
+    "handled": "Done"
+  },
+  "dialogs": {
+    "deleteTitle": "Delete “{{title}}”?",
+    "deleteBody_one": "The {{count}} turn in this chat will be deleted with it and can’t be restored. ",
+    "deleteBody_other": "All {{count}} turns in this chat will be deleted with it and can’t be restored. ",
+    "deleteHint": "To just hide it for now, archive it instead.",
+    "archiveInstead": "Archive Instead",
+    "swapTitle": "Switch to {{name}}?",
+    "swapAway": "{{name}} isn’t on the desktop right now. ",
+    "swapFrom": "{{name}} will go back to the Operator list. ",
+    "swapSend": "Your message will be sent to {{name}} once the switch is done.",
+    "switchAndSend": "Switch and Send",
+    "switch": "Switch"
+  },
+  "topics": {
+    "label": "Topics",
+    "titleField": "Topic name",
+    "pinned": "Pinned",
+    "messages_one": "{{count}} message",
+    "messages_other": "{{count}} messages",
+    "contactTitle": "{{name}}, {{messages}}",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "busyNew": "The Operator is working; you can start a new topic when it’s done",
+    "new": "New Topic",
+    "expand": "Expand Sidebar",
+    "collapse": "Collapse Sidebar",
+    "search": "Search topics",
+    "whose": "{{name}}’s topics",
+    "archived": "Archived {{n}}",
+    "noMatch": "No “{{query}}” in {{name}}’s topics",
+    "manage": "Manage “{{title}}”"
+  },
+  "manage": {
+    "delete": "Delete…",
+    "busyDelete": "The Operator is working; you can delete once it’s done",
+    "restore": "Restore",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "rename": "Rename",
+    "archive": "Archive",
+    "busyArchive": "The Operator is working; you can archive once it’s done"
+  },
+  "tabMenu": {
+    "switch": "Switch to {{name}}",
+    "onDesk": "{{name}} is already on the desktop",
+    "memory": "{{name}}’s Own Memories"
+  },
+  "stream": {
+    "todayAt": "Today {{time}}",
+    "incomplete": "Live output was interrupted; the full reply will show once it’s done"
+  },
+  "examples": {
+    "help": "What can you help me with?",
+    "recap": "Help me recap what I did today",
+    "remember": "Remember: I like short answers"
+  },
+  "turn": {
+    "state": {
+      "cancelled": "Canceled",
+      "interrupted": "Interrupted",
+      "failed": "Failed"
+    },
+    "source": {
+      "voice": "Voice",
+      "proactive": "Proactive",
+      "announce": "Message",
+      "ritual": "Routine",
+      "gift": "Gift",
+      "tap": "Tap"
+    },
+    "outcome": {
+      "succeeded": "Passed",
+      "failed": "Didn’t pass",
+      "needs_review": "Needs review"
+    },
+    "completedWith": "Completed │ {{outcome}}"
+  },
+  "message": {
+    "user": "You"
+  },
+  "memTags": {
+    "learned_one": "+ <num>{{count}}</num> new memory",
+    "learned_other": "+ <num>{{count}}</num> new memories",
+    "used_one": "Used <num>{{count}}</num> memory",
+    "used_other": "Used <num>{{count}}</num> memories"
+  },
+  "menu": {
+    "label": "Message actions",
+    "quote": "Quote Reply",
+    "replay": "Replay Expression on Desktop",
+    "trace": "View This Turn in Diagnostics"
+  },
+  "code": {
+    "copy": "Copy Code",
+    "copied": "Copied"
+  },
+  "link": {
+    "title": "Open External Link?",
+    "copy": "Copy Address"
+  },
+  "image": {
+    "name": "Image",
+    "failed": "The image didn’t load",
+    "enlarge": "Enlarge image: {{name}}"
+  },
+  "side": {
+    "label": "Side reply",
+    "tag": "Side",
+    "readOnly": "Read-only",
+    "front": "↑ Running then: {{title}}",
+    "note": "Side replies are read-only and don’t change files"
+  },
+  "tool": {
+    "duration": "Took {{time}}",
+    "allowed": "Allowed by this chat’s setting"
+  },
+  "question": {
+    "approval": "Approval",
+    "question": "Question",
+    "fromJob": "From a background task",
+    "answered": "Answered",
+    "content": "Request",
+    "gone": "This request was handled, or stopped with its task",
+    "answeredWith": "Answered: {{answer}}",
+    "cancelReceipt": "Question canceled",
+    "undoWithin": "Undo within {{seconds}} s",
+    "options": "Options",
+    "validUntil": "Valid until {{time}}",
+    "submit": "Submit Decision",
+    "pick": "Choose Allow or Deny",
+    "cancel": "Cancel Request"
+  },
+  "taskCard": {
+    "label": "Task {{title}}, {{status}}, view task",
+    "view": "View Task",
+    "current": "Now: {{step}}",
+    "lastStep": "Last step: {{step}}",
+    "delivery": "Delivery v<num>{{version}}</num>"
+  },
+  "taskPanel": {
+    "title": "Task",
+    "turns": "Full Chat Turns ↗"
+  },
+  "runItems": {
+    "title": "Tool Calls",
+    "call": "Tool call",
+    "receipt": "{{name}}, {{status}}, view tool receipt",
+    "started": "Started",
+    "duration": "Duration",
+    "request": "Call",
+    "result": "Result",
+    "count_one": "{{count}} call",
+    "count_other": "{{count}} calls",
+    "notKept": "No tool records were kept for this turn.",
+    "failed": "Couldn’t load the tool records",
+    "none": "No tool calls yet.",
+    "refresh": "Refresh Tool Records",
+    "status": {
+      "started": "Working",
+      "in_progress": "Working",
+      "completed": "Done",
+      "failed": "Failed",
+      "cancelled": "Canceled",
+      "interrupted": "Interrupted"
+    }
+  },
+  "roster": {
+    "failed": "Couldn’t load the Operator list: the background service isn’t responding",
+    "import": "Import on the Operator Page",
+    "empty": "No Operators Yet"
+  },
+  "actions": {
+    "failed": "{{what}}: {{reason}}",
+    "stopFailed": "Couldn’t stop",
+    "stopRequested": "Asked to stop “{{title}}”",
+    "answerFailed": "Your answer didn’t go through",
+    "resumeFailed": "Couldn’t continue",
+    "resumed": "Continued",
+    "dismissFailed": "The cancel didn’t go through",
+    "queueFailed": "Couldn’t assign the task",
+    "queued": "Task assigned: {{title}}",
+    "newFailed": "Couldn’t start a new chat",
+    "pinFailed": "Couldn’t pin",
+    "unpinFailed": "Couldn’t unpin",
+    "renameFailed": "Couldn’t rename",
+    "renamed": "Renamed to “{{title}}”",
+    "restoreFailed": "Couldn’t restore the chat",
+    "restored": "Restored “{{title}}”",
+    "archiveFailed": "Couldn’t archive",
+    "undoFailed": "Couldn’t undo",
+    "archived": "Archived “{{title}}”",
+    "deleteFailed": "Couldn’t delete",
+    "deleted": "Deleted “{{title}}”",
+    "swapFailed": "Couldn’t switch the Operator",
+    "swapped": "Switched to {{name}}",
+    "activateFailed": "Couldn’t switch chats",
+    "kernelReady": "The AI Engine is ready",
+    "mainKernelNotReady": "Checked again: the main AI Engine still isn’t ready",
+    "kernelNotReady": "Checked again: the AI Engine still isn’t ready",
+    "acceptFailed": "Couldn’t accept",
+    "rejectFailed": "The rejection didn’t take effect",
+    "accepted": "Accepted v{{version}}",
+    "rejected": "Rejected v{{version}}",
+    "rejectNoteFailed": "Rejected, but the extra instructions didn’t go through",
+    "noteFailed": "The extra instructions didn’t go through",
+    "noteSent": "Extra instructions sent",
+    "openFailed": "Couldn’t open the file",
+    "opened": "Opened: {{name}}",
+    "markOpenedFailed": "Couldn’t record that the file was opened",
+    "revealFailed": "Couldn’t show it in the file manager",
+    "revealed": "Shown in Finder: {{name}}",
+    "copyPathFailed": "Couldn’t copy the path",
+    "copiedPath": "Copied path: {{path}}"
+  },
+  "reasons": {
+    "busy": "The Operator is working; try again when it’s done",
+    "no_llm": "No model available yet",
+    "no_history": "Chat history is off",
+    "archived": "The chat is archived",
+    "conversation_not_active": "This isn’t the active chat",
+    "unknown_conversation": "The chat no longer exists",
+    "invalid_text": "The message is empty or longer than 8000 characters",
+    "invalid_title": "Titles must be 1–80 characters",
+    "native_harness_required": "The current AI Engine can’t queue background tasks",
+    "character_runtime_unavailable": "The AI Engine hasn’t started",
+    "invalid_answers": "Every question needs an answer",
+    "invalid_approval": "Approvals can only be allowed or denied",
+    "approval_expired": "The approval has expired",
+    "not_implemented": "Not supported on this platform yet",
+    "no_reminder_time": "Couldn’t tell the reminder’s time or what to remind",
+    "switching": "Switching Operators; try again shortly",
+    "no_task": "No task is running",
+    "ambiguous_task": "Several tasks are running; pick the one to stop on the Tasks page",
+    "no_cwd": "No work folder: choose a folder in the chat or its access scope first",
+    "no_memory_dispatch": "Tasks can’t be assigned while “Off the Record” is on",
+    "no_pending_approval": "No approvals are waiting",
+    "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
+    "scope_changed": "The work folder changed or is unavailable",
+    "scope_revoked": "Access to the work folder was revoked",
+    "scope_expired": "Access to the work folder has expired",
+    "unknown_scope": "The work folder access doesn’t exist",
+    "idempotency_conflict": "The same request was already sent with different content",
+    "character_not_present": "The Operator isn’t on the desktop right now",
+    "switch_refused": "Couldn’t switch the Operator",
+    "switch_timeout": "Switching the Operator timed out before it finished loading",
+    "not_stopped": "The background service didn’t stop the task: its state may have changed",
+    "unfinished": "The action didn’t finish",
+    "offline": "The background service is disconnected",
+    "kernelNotReady": "The AI Engine isn’t ready",
+    "refused": "The background service refused the request"
+  }
+}

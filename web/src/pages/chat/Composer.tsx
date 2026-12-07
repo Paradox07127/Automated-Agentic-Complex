@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post } from '../../bridge/agentd';
@@ -109,14 +110,14 @@ export const MAX_TEXT = 8000;
 const MAX_FILES = 16;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
-const NO_ATTACH = `${offReason('personal_agent')}，不能带文件`;
-const NO_MEM_FILES = '开启「此轮不记录」时不可附带文件';
-
 /** The draft after its line went: the text only if it was not edited since, and not the files the line took. */
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
 
 /** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then ＋, the input and 发送. */
 export function Composer(p: ComposerProps) {
+  const { t } = useTranslation(['chat', 'common', 'plugins']);
+  const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
+  const noMemFiles = t('composer.noMemFiles');
   const key = p.topicId ?? null;
   const [shown, setShown] = useState(key);
   const [d, setD] = useState<Draft>(() => (key != null && drafts.get(key)) || EMPTY);
@@ -173,10 +174,10 @@ export function Composer(p: ComposerProps) {
     return (
       <div className={styles.root}>
         <div className={styles.hist}>
-          <span>已归档对话</span>
+          <span>{t('composer.archived')}</span>
           <span className={styles.sp} />
           <Btn size="sm" variant="secondary" onClick={p.onRestore}>
-            恢复对话
+            {t('composer.restore')}
           </Btn>
         </div>
       </div>
@@ -186,7 +187,7 @@ export function Composer(p: ComposerProps) {
   const said = d.text.trim();
   const send = async () => {
     if (said === '' || p.sending || p.busy || inflight.current) return;
-    if ([...said].length > MAX_TEXT) return setNote(`内容超过 ${MAX_TEXT} 字，请精简后再发送`);
+    if ([...said].length > MAX_TEXT) return setNote(t('composer.tooLong', { max: MAX_TEXT }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line.
     const from = d.scope ? { ...d, files: [] } : d;
     const k = key;
@@ -215,7 +216,7 @@ export function Composer(p: ComposerProps) {
   /** Files picked, dropped or pasted join the draft of `k`, unless 此轮不记录 turned on or the tray filled meanwhile. */
   const take = (k: string | null, got: PickedHandle[], text: string | null) =>
     update(k, (cur) => {
-      tell(k, cur.noMem ? NO_MEM_FILES : text);
+      tell(k, cur.noMem ? noMemFiles : text);
       return cur.noMem ? cur : { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
     });
   const addFile = async () => {
@@ -224,14 +225,14 @@ export function Composer(p: ComposerProps) {
       const h = await getBridge().files.pickFile({ purpose: 'scope_file' });
       if (h) take(k, [h], null);
     } catch (e) {
-      tell(k, `文件附加失败：${reasonOf(e)}`);
+      tell(k, t('composer.attachFailed', { reason: reasonOf(e) }));
     }
   };
   /** Pasted images go as bytes (they have no path), every other file through the shell's drop handles. */
   const adopt = async (files: File[], pasted: boolean) => {
     const k = key;
-    if (!canAttach) return setNote(NO_ATTACH);
-    if (now.current.d.noMem) return setNote(NO_MEM_FILES);
+    if (!canAttach) return setNote(noAttach);
+    if (now.current.d.noMem) return setNote(noMemFiles);
     const f = getBridge().files;
     const asked = files.slice(0, Math.max(MAX_FILES - now.current.d.files.length, 0));
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
@@ -246,27 +247,27 @@ export function Composer(p: ComposerProps) {
       why = reasonOf(e);
     }
     const left = files.length - got.length;
-    const reason = why ?? (files.length > asked.length ? `最多附带 ${MAX_FILES} 个` : images.length > fit.length ? '图片大小超过 5 MiB' : null);
-    take(k, got, left > 0 ? `${left} 个文件未能附加${reason ? `：${reason}` : ''}` : null);
+    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_FILES }) : images.length > fit.length ? t('composer.imageTooBig') : null);
+    take(k, got, left > 0 ? (reason ? t('composer.notAttachedWhy', { count: left, reason }) : t('composer.notAttached', { count: left })) : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: '添加文件或图片', disabled: !canAttach || d.noMem || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: NO_ATTACH } : d.noMem ? { reason: NO_MEM_FILES } : d.files.length >= MAX_FILES ? { reason: `最多附带 ${MAX_FILES} 个文件` } : {}), onSelect: () => void addFile() },
-    { kind: 'item', label: '附带当前屏幕识读', checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
-    { kind: 'item', label: '此轮不记录', checked: d.noMem, disabled: d.files.length > 0 || d.scope != null, ...(d.files.length > 0 || d.scope != null ? { reason: '附带文件时无法开启「此轮不记录」' } : {}), onSelect: () => edit({ noMem: !d.noMem }) },
+    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.noMem || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: noAttach } : d.noMem ? { reason: noMemFiles } : d.files.length >= MAX_FILES ? { reason: t('composer.maxFiles', { max: MAX_FILES }) } : {}), onSelect: () => void addFile() },
+    { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
+    { kind: 'item', label: t('composer.noMem'), checked: d.noMem, disabled: d.files.length > 0 || d.scope != null, ...(d.files.length > 0 || d.scope != null ? { reason: t('composer.noMemWithFiles') } : {}), onSelect: () => edit({ noMem: !d.noMem }) },
   ];
   const tray: TrayItem[] = [
     ...d.files.map((f, i) => ({
       key: f.handle,
       name: f.displayName,
       icon: IMAGE.test(f.displayName) ? ('g-image' as const) : ('g-file' as const),
-      removeLabel: `移除 ${f.displayName}`,
+      removeLabel: t('composer.removeFile', { name: f.displayName }),
       onRemove: () => {
         edit({ files: d.files.filter((_, j) => j !== i) });
         void getBridge().files.release?.(f.handle).catch(() => undefined);
       },
     })),
-    ...(look ? [{ key: 'look', name: '屏幕识读', icon: 'g-window' as const, flag: true, removeLabel: '移除屏幕识读', onRemove: () => edit({ look: false }) }] : []),
-    ...(d.noMem ? [{ key: 'nomem', name: '此轮不记录', icon: 'g-nomem' as const, flag: true, removeLabel: '取消「此轮不记录」', onRemove: () => edit({ noMem: false }) }] : []),
+    ...(look ? [{ key: 'look', name: t('plugins:screen_reading'), icon: 'g-window' as const, flag: true, removeLabel: t('composer.removeLook'), onRemove: () => edit({ look: false }) }] : []),
+    ...(d.noMem ? [{ key: 'nomem', name: t('composer.noMem'), icon: 'g-nomem' as const, flag: true, removeLabel: t('composer.cancelNoMem'), onRemove: () => edit({ noMem: false }) }] : []),
   ];
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -282,47 +283,47 @@ export function Composer(p: ComposerProps) {
           <span className={styles.flagMark} aria-hidden="true">
             ▲
           </span>
-          <b>执行内核未就绪</b>
-          <span className={styles.cap}>{p.kernel.name} 未就绪</span>
-          <a href="#/settings?group=kernel">设置 › 内核</a>
+          <b>{t('composer.kernelNotReady')}</b>
+          <span className={styles.cap}>{t('composer.kernelNameNotReady', { name: p.kernel.name })}</span>
+          <a href="#/settings?group=kernel">{t('composer.kernelLink')}</a>
           <span className={styles.sp} />
           <Btn size="sm" variant="ghost" icon="refresh" onClick={p.onRecheck}>
-            重新检测
+            {t('composer.recheck')}
           </Btn>
         </div>
       )}
       {p.failed && (
         <div className={styles.failed} role="alert">
           <span className={styles.failedText}>{p.failed.text}</span>
-          <span className={styles.err}>■ 发送失败：{p.failed.reason} │ 原文已保留</span>
+          <span className={styles.err}>{t('composer.sendFailed', { reason: p.failed.reason })}</span>
           <Btn size="sm" variant="secondary" icon="refresh" tail="refresh" loading={p.sending} onClick={p.onResend}>
-            重新发送
+            {t('composer.resend')}
           </Btn>
           <Btn size="sm" variant="text" onClick={p.onDiscardFailed}>
-            放弃
+            {t('composer.discard')}
           </Btn>
           {p.failed.code && <FixActions code={p.failed.code} omit={noModel ? NO_MODEL_OFFERS : p.kernel ? KERNEL_LINE_OFFERS : undefined} />}
         </div>
       )}
       {p.notice && <p className={styles.notice}>{p.notice}</p>}
       {note && <p className={styles.notice}>{note}</p>}
-      {p.sideHint && <p className={`${styles.cap} ${styles.busy}`} title="当前任务执行中，新消息将由只读旁路通道回复">当前任务执行中，新消息将由只读旁路通道回复</p>}
+      {p.sideHint && <p className={`${styles.cap} ${styles.busy}`} title={t('composer.sideHint')}>{t('composer.sideHint')}</p>}
       {p.quote && (
         <div className={styles.quote}>
           <Icon name="g-quote" size={14} />
           <span className={styles.quoteText}>{p.quote.text}</span>
-          <IconBtn icon="close" size="sm" label="取消引用" onClick={p.onClearQuote} />
+          <IconBtn icon="close" size="sm" label={t('composer.cancelQuote')} onClick={p.onClearQuote} />
         </div>
       )}
       <AttachTray items={tray} />
       <div className={styles.cbar}>
-        <Menu label="附加" icon="g-plus" items={plus} />
+        <Menu label={t('composer.attach')} icon="g-plus" items={plus} />
         <TextArea
-          label="消息"
+          label={t('composer.message')}
           autoGrow
           maxRows={5}
           value={d.text}
-          placeholder={`向 ${p.roleName} 发送消息…`}
+          placeholder={t('composer.placeholder', { name: p.roleName })}
           onChange={(text) => edit({ text })}
           onKeyDown={onKey}
           onPaste={(e) => {
@@ -333,8 +334,8 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
-        <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" disabled={inactive} {...(said === '' ? { disabledReason: '请先输入消息' } : p.busy ? { disabledReason: '角色执行结束后可发送' } : {})} loading={p.sending} onClick={() => void send()}>
-          发送
+        <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" disabled={inactive} {...(said === '' ? { disabledReason: t('composer.typeFirst') } : p.busy ? { disabledReason: t('composer.waitOperator') } : {})} loading={p.sending} onClick={() => void send()}>
+          {t('composer.send')}
         </Btn>
       </div>
     </div>
@@ -345,12 +346,12 @@ export function Composer(p: ComposerProps) {
       state="unlinked"
       mode="block"
       guide="chat-model"
-      title="无可用模型"
-      reason="请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key"
-      action={{ label: '前往配置', onClick: () => navigate({ page: 'settings', group: 'kernel', item: 'svc' }) }}
+      title={t('composer.noModel')}
+      reason={t('composer.noModelReason')}
+      action={{ label: t('composer.setUp'), onClick: () => navigate({ page: 'settings', group: 'kernel', item: 'svc' }) }}
       more={
         <Btn size="sm" variant="ghost" icon="refresh" onClick={p.onRecheck}>
-          重新检测
+          {t('composer.recheck')}
         </Btn>
       }>
       {body}

@@ -5,6 +5,7 @@ import { saveRefused } from '../../bridge/settings';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
+import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { failure, readModels, saveRuntime, testModels } from '../settings/api';
 import type { SettingsCtxValue } from '../settings/ctx';
@@ -40,11 +41,7 @@ const BRIDGE = pluginKey('harness_bridge');
 export type Blocker = 'missing_key' | 'missing_model' | 'test_failed' | null;
 
 /** The line that says each blocker, on 下一步 and on the row it points to. */
-export const BLOCKER_TEXT: Record<NonNullable<Blocker>, string> = {
-  missing_key: '还没填 API Key 或登录账号',
-  missing_model: '还没选模型',
-  test_failed: '连接测试没通过',
-};
+export const blockerText = (b: NonNullable<Blocker>) => i18next.t(`onboarding:blocker.${b}`);
 
 export interface GuideSettings {
   ctx: SettingsCtxValue;
@@ -170,7 +167,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       void bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
-            notify({ message: `未能保存「${labelOf(id)}」：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
+            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
             return;
           }
           setVals((vals) => ({ ...vals, [id]: v }));
@@ -178,9 +175,9 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
             invalidateAccount();
             waitForRestart(startedAt.current);
           }
-          if (res.notApplied.length) notify({ message: `已保存，${res.notApplied.map(labelOf).join('、')}需重启 Agentic Complex 后生效`, severity: 'warning', persistent: true });
+          if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning', persistent: true });
         },
-        () => notify({ message: `未能保存「${labelOf(id)}」：配置服务无响应`, severity: 'danger', persistent: true }),
+        () => notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', persistent: true }),
       );
     },
     [bridge, save, setVals, notify, invalidateAccount, waitForRestart],
@@ -233,7 +230,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
           setKernel(id);
           if ((model.value(BRIDGE) === true) !== !!k) set(BRIDGE, !!k);
         },
-        (e: unknown) => notify({ message: `未能切换内核：${failure(e).text}`, severity: 'danger', persistent: true }),
+        (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
       );
     },
     [kernels, model, set, notify],
@@ -243,8 +240,8 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     const on = (t: ModelTest) => setTested({ models, kernel, test: t });
     on({ state: 'testing', text: '' });
     testModels().then(
-      (r) => on(r.ok ? { state: 'ok', text: `已连接 │ 耗时 ${(r.elapsed_ms / 1000).toFixed(1)} s` } : { state: 'bad', text: '连接失败：模型未响应' }),
-      (e: unknown) => on({ state: 'bad', text: `连接失败：${failure(e).text}` }),
+      (r) => on(r.ok ? { state: 'ok', text: i18next.t('onboarding:test.ok', { seconds: (r.elapsed_ms / 1000).toFixed(1) }) } : { state: 'bad', text: i18next.t('onboarding:test.noResponse') }),
+      (e: unknown) => on({ state: 'bad', text: i18next.t('onboarding:test.failed', { reason: failure(e).text }) }),
     );
   }, [models, kernel]);
 
@@ -267,7 +264,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       const before = new Map(permsNow.current.map((p) => [p.kind, p.state]));
       void recheckPerms().then(() => {
         for (const p of permsNow.current) {
-          if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(`${p.label}：已授予，${p.features.join('、')}现已可用`, { severity: 'success' });
+          if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(i18next.t('onboarding:perm.grantedNow', { perm: p.label, features: p.features.join(i18next.t('onboarding:listSep')) }), { severity: 'success' });
         }
       });
       refresh();

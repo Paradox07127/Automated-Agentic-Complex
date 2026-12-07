@@ -1,19 +1,22 @@
 import type { CanonicalTaskId, Message, Question, Task } from '../../domain';
+import i18next from '../../i18n';
+
+const among = <T extends string>(ids: readonly T[], id: string): id is T => (ids as readonly string[]).includes(id);
 
 /** Turn end states worth a word at the reply's end (history.py STATES). */
-export const TURN_STATE: Readonly<Record<string, string>> = { cancelled: '已取消', interrupted: '已中断', failed: '失败' };
+const TURN_STATE = ['cancelled', 'interrupted', 'failed'] as const;
+export const turnState = (state: string): string | undefined => (among(TURN_STATE, state) ? i18next.t(`chat:turn.state.${state}`) : undefined);
 
 /** Turn sources other than typed text (history.py SOURCES). */
-export const TURN_SOURCE: Readonly<Record<string, string>> = { voice: '语音', proactive: '主动', announce: '消息', ritual: '例行', gift: '礼物', tap: '点击' };
+const TURN_SOURCE = ['voice', 'proactive', 'announce', 'ritual', 'gift', 'tap'] as const;
+export const turnSource = (source: string): string | undefined => (among(TURN_SOURCE, source) ? i18next.t(`chat:turn.source.${source}`) : undefined);
 
-const RUN_END: Readonly<Record<string, string>> = { failed: '失败', cancelled: '已取消', interrupted: '已中断' };
-const OUTCOME: Readonly<Record<string, string>> = { succeeded: '通过', failed: '未通过', needs_review: '待复核' };
+const OUTCOME = ['succeeded', 'failed', 'needs_review'] as const;
 
 /** 「已完成 · 通过」 style line for a run's end (`agent_run` phase and outcome). */
 export function runEndLabel(phase: string, outcome: string | null): string {
-  if (phase !== 'completed') return RUN_END[phase] ?? phase;
-  const o = outcome ? OUTCOME[outcome] : undefined;
-  return o ? `已完成 │ ${o}` : '已完成';
+  if (phase !== 'completed') return turnState(phase) ?? phase;
+  return outcome && among(OUTCOME, outcome) ? i18next.t('chat:turn.completedWith', { outcome: i18next.t(`chat:turn.outcome.${outcome}`) }) : i18next.t('common:status.completed');
 }
 
 /** The conversation stream: its turns as agentd stored them, with the conversation's role tasks and requests placed at their creation times. */

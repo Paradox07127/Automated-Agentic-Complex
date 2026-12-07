@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Conversation } from '../../domain';
 import { Btn, Icon, OverlayPortal, useOverlayFocus } from '../../ui';
 import { Face } from './CharTabs';
@@ -31,25 +32,26 @@ function PaperBody({ title, warn, onClose, children }: { title: string; warn?: b
 }
 
 export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conversation | null; onClose: () => void; onArchive: (c: Conversation) => void; onDelete: (c: Conversation) => void }) {
+  const { t } = useTranslation(['chat', 'common']);
   if (!conv) return null;
   const pick = (f: (c: Conversation) => void) => () => {
     onClose();
     f(conv);
   };
   return (
-    <PaperCard title={`确认删除「${conv.title}」？`} warn onClose={onClose}>
-      <p className={styles.p}>{`该对话中的 ${conv.turn_count} 轮记录将被一并删除，且无法恢复。${conv.archived ? '' : '如仅需暂时隐藏，可选择归档。'}`}</p>
+    <PaperCard title={t('dialogs.deleteTitle', { title: conv.title })} warn onClose={onClose}>
+      <p className={styles.p}>{`${t('dialogs.deleteBody', { count: conv.turn_count })}${conv.archived ? '' : t('dialogs.deleteHint')}`}</p>
       <div className={styles.row}>
         <Btn size="sm" variant="secondary" onClick={onClose}>
-          取消
+          {t('common:actions.cancel')}
         </Btn>
         {!conv.archived && (
           <Btn size="sm" variant="ghost" onClick={pick(onArchive)}>
-            改为归档
+            {t('dialogs.archiveInstead')}
           </Btn>
         )}
         <Btn size="sm" variant="danger" icon="g-delete" onClick={pick(onDelete)}>
-          删除
+          {t('common:actions.delete')}
         </Btn>
       </div>
     </PaperCard>
@@ -66,10 +68,11 @@ export interface SwapAsk {
 
 /** 换她出来: she is not on the desktop; yes brings her out (and then sends the line). */
 export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: boolean) => void }) {
+  const { t } = useTranslation(['chat', 'common']);
   if (!ask) return null;
   const { who, from, text } = ask;
   return (
-    <PaperCard title={`切换角色「${who.name}」出场？`} onClose={() => onPick(false)}>
+    <PaperCard title={t('dialogs.swapTitle', { name: who.name })} onClose={() => onPick(false)}>
       <div className={styles.who2} aria-hidden="true">
         {from && (
           <>
@@ -80,13 +83,13 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
         <Face c={who} />
       </div>
       {text && <q className={styles.q}>{text}</q>}
-      <p className={styles.p}>{`${who.name} 当前未在桌面显示。${from ? `${from.name} 将返回角色列表。` : ''}${text ? `切换完成后将把该消息发送给 ${who.name}。` : ''}`}</p>
+      <p className={styles.p}>{`${t('dialogs.swapAway', { name: who.name })}${from ? t('dialogs.swapFrom', { name: from.name }) : ''}${text ? t('dialogs.swapSend', { name: who.name }) : ''}`}</p>
       <div className={styles.row}>
         <Btn size="sm" variant="secondary" onClick={() => onPick(false)}>
-          取消
+          {t('common:actions.cancel')}
         </Btn>
         <Btn size="sm" variant="primary" icon="g-switch" onClick={() => onPick(true)}>
-          {text ? '切换并发送' : '切换出场'}
+          {text ? t('dialogs.switchAndSend') : t('dialogs.switch')}
         </Btn>
       </div>
     </PaperCard>

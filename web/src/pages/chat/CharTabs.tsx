@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { HeadBar } from '../../features/character/HeadBar';
 import { ContextMenu, pageKeysOff, type MenuItem } from '../../ui';
 import type { ChatCharacter } from './useChatData';
@@ -26,6 +27,7 @@ export interface CharTabsProps {
 
 /** The characters' heads in the header, a green dot on the one on the desktop; Q / E step through them, a right click opens her menu. */
 export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabsProps) {
+  const { t } = useTranslation('chat');
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const [shownFor, setShownFor] = useState(selected);
   if (shownFor !== selected) {
@@ -52,14 +54,14 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
   return (
     <>
       <HeadBar
-        label="角色"
+        label={t('charTabs.label')}
         tabs
         viewed={selected}
         onPick={onPick}
         onMenu={(id, at) => setCtx({ id, at })}
         heads={chars.map((c) => {
           const desk = c.id === present;
-          return { id: c.id, name: c.name, head: c.head, using: desk, ariaLabel: desk ? `${c.name}，在桌面` : c.name };
+          return { id: c.id, name: c.name, head: c.head, using: desk, ariaLabel: desk ? t('charTabs.onDesk', { name: c.name }) : c.name };
         })}
       />
       <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />

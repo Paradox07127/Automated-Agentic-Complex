@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatClock, type Question } from '../../domain';
 import { DecisionBar, QuestionBox } from '../../features/approval';
+import PROTOCOL from '../../features/approval/protocolWords.json';
 import { CodeBlock } from '../../features/trace';
 import { Btn, OptionRow, Pill, Receipt } from '../../ui';
 import { Head, Who } from './TextMessage';
 import styles from './Messages.module.css';
 import qc from './QuestionCard.module.css';
 
-/** Same wording as the desktop stack's cancel receipt. */
-export const CANCEL_RECEIPT = '已取消这次提问';
 /** Seconds a cancel can still be undone before it is sent. */
 export const UNDO_S = 5;
 
@@ -36,6 +36,7 @@ export interface QuestionCardProps {
 
 /** Question or approval request from the role, inline in the stream beside her head: a plate with one dark option bar each (yellow diamond at the left); a question also takes free text (QuestionBox). 发送 below keeps the one yellow button. */
 export function QuestionCard({ at, question, request = question, roleName, now, answered, cancelled, onAnswer, onCancel, headUrl, first }: QuestionCardProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const [v, setV] = useState<{ selected: string | null; text: string }>({ selected: null, text: '' });
   const [undoing, setUndoing] = useState(false);
   const cancel = useRef(onCancel);
@@ -61,28 +62,28 @@ export function QuestionCard({ at, question, request = question, roleName, now, 
         <div className={qc.qcard}>
           <div className={qc.qhead}>
             <span className={qc.qicon} aria-hidden="true" />
-            <span className={qc.qkind}>{approval ? '审批' : '提问'}</span>
-            {request?.job_id && <Pill tone="neutral">后台任务的请求</Pill>}
+            <span className={qc.qkind}>{approval ? t('question.approval') : t('question.question')}</span>
+            {request?.job_id && <Pill tone="neutral">{t('question.fromJob')}</Pill>}
             {/* While it waits, the decision bar below carries the yellow 待回答 / 待批准 block. */}
-            {!pending && <Pill tone={answered ? 'success' : 'neutral'}>{answered ? '已回答' : cancelled ? '已取消' : approval ? '待批准' : '待回答'}</Pill>}
+            {!pending && <Pill tone={answered ? 'success' : 'neutral'}>{answered ? t('question.answered') : cancelled ? t('common:status.canceled') : approval ? t('common:status.awaitingApproval') : t('common:status.awaitingAnswer')}</Pill>}
           </div>
           {approval && question?.preview_text && (
             <div className={qc.preview}>
-              <CodeBlock code={question.preview_text} preview={6} label="请求内容" />
+              <CodeBlock code={question.preview_text} preview={6} label={t('question.content')} />
             </div>
           )}
-          {!question && !answered && !cancelled && <p className={qc.qtitle}>这次请求已处理，或已随任务停止</p>}
+          {!question && !answered && !cancelled && <p className={qc.qtitle}>{t('question.gone')}</p>}
           {answered ? (
-            <Receipt>已回答：{answered}</Receipt>
+            <Receipt>{t('question.answeredWith', { answer: answered })}</Receipt>
           ) : cancelled ? (
-            <Receipt tone="neutral">{CANCEL_RECEIPT}</Receipt>
+            <Receipt tone="neutral">{t('question.cancelReceipt')}</Receipt>
           ) : undoing ? (
             <div className={qc.undo}>
-              <Receipt tone="neutral">{CANCEL_RECEIPT}</Receipt>
+              <Receipt tone="neutral">{t('question.cancelReceipt')}</Receipt>
               <Btn variant="text" size="sm" onClick={() => setUndoing(false)}>
-                撤销
+                {t('common:actions.undo')}
               </Btn>
-              <span className={styles.cap}>{UNDO_S} 秒内可撤销</span>
+              <span className={styles.cap}>{t('question.undoWithin', { seconds: UNDO_S })}</span>
             </div>
           ) : question && approval ? (
             <ApprovalChoice question={question} selected={v.selected} onSelect={(selected) => setV({ selected, text: '' })} onAnswer={onAnswer} onCancel={() => setUndoing(true)} />
@@ -105,14 +106,15 @@ interface ApprovalChoiceProps {
 
 /** Approval answers come from the product offer; no free text. */
 function ApprovalChoice({ question, selected, onSelect, onAnswer, onCancel }: ApprovalChoiceProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const item = question.questions[0];
   const id = item?.id ?? 'decision';
-  const options = (item ? item.options.map((o) => o.label) : question.options).filter((o) => o !== '本对话都允许');
+  const options = (item ? item.options.map((o) => o.label) : question.options).filter((o) => o !== PROTOCOL.answers.allow_session);
   const allowSession = question.approval_answers?.includes('allow_session') && !question.dangerous && !question.danger_rule;
   return (
     <>
       <p className={qc.qtitle}>{item?.question ?? question.title}</p>
-      <div className={qc.aopts} role="listbox" aria-label="选项">
+      <div className={qc.aopts} role="listbox" aria-label={t('question.options')}>
         {options.map((o) => (
           <OptionRow key={o} label={o} selected={o === selected} onClick={() => onSelect(o === selected ? null : o)} />
         ))}
@@ -121,9 +123,9 @@ function ApprovalChoice({ question, selected, onSelect, onAnswer, onCancel }: Ap
         inset
         secondaryEmphasis
         kind="approval"
-        meta={question.expires_at != null ? `${formatClock(question.expires_at)} 前有效` : undefined}
-        primary={{ label: '提交决定', disabled: selected == null, disabledReason: '选「允许」或「拒绝」', onClick: () => selected && onAnswer({ [id]: [selected] }) }}
-        secondary={[{ label: '取消请求', onClick: onCancel }, ...(allowSession ? [{ label: '本对话都允许', onClick: () => onAnswer({ [id]: ['allow_session'] }) }] : [])]}
+        meta={question.expires_at != null ? t('question.validUntil', { time: formatClock(question.expires_at) }) : undefined}
+        primary={{ label: t('question.submit'), disabled: selected == null, disabledReason: t('question.pick'), onClick: () => selected && onAnswer({ [id]: [selected] }) }}
+        secondary={[{ label: t('question.cancel'), onClick: onCancel }, ...(allowSession ? [{ label: t('common:actions.allowForThisChat'), onClick: () => onAnswer({ [id]: ['allow_session'] }) }] : [])]}
       />
     </>
   );

@@ -1,6 +1,7 @@
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
 import { formatScheduleTime } from '../../domain/schedules';
+import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, formatClock, fromConversation, type WireConversation } from '../../domain';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
@@ -23,21 +24,20 @@ interface SayReply {
   skipped?: 'paused' | 'no_memory' | 'no_memory_store';
 }
 
-const SKIPPED: Record<NonNullable<SayReply['skipped']>, string> = { paused: '记忆已暂停，未记录', no_memory: '已开启「此轮不记录」，未记录', no_memory_store: '未配置记忆库，未记录' };
-
 /** The local confirmation of a command reply that brings no line. */
 function commandNote(r: SayReply): string {
   if (r.command === 'remind' && r.commitment) {
     const { due_at, trigger, text } = r.commitment;
     if (due_at !== null) {
       const today = new Date(due_at * 1000).toDateString() === new Date().toDateString();
-      return `已设置提醒：${today ? formatClock(due_at * 1000) : formatScheduleTime(due_at * 1000)} 提醒「${text}」`;
+      return i18next.t('chat:command.remindAt', { time: `${today ? formatClock(due_at * 1000) : formatScheduleTime(due_at * 1000)}`, text });
     }
-    return trigger?.kind === 'session_done' ? `已设置提醒：将在 ${trigger.agent ?? '任务'} 完成后提醒「${text}」` : `已设置提醒：到时将提醒「${text}」`;
+    if (trigger?.kind !== 'session_done') return i18next.t('chat:command.remindLater', { text });
+    return trigger.agent ? i18next.t('chat:command.remindAfter', { agent: trigger.agent, text }) : i18next.t('chat:command.remindAfterTask', { text });
   }
-  if (r.command === 'remember') return r.skipped ? SKIPPED[r.skipped] : r.reinforced ? '该条目已存在于记忆中' : '已记入记忆';
-  if (r.command === 'dispatch') return '已弹出派发确认卡';
-  return '已处理';
+  if (r.command === 'remember') return r.skipped ? i18next.t(`chat:command.skipped.${r.skipped}`) : r.reinforced ? i18next.t('chat:command.exists') : i18next.t('chat:command.remembered');
+  if (r.command === 'dispatch') return i18next.t('chat:command.dispatch');
+  return i18next.t('chat:command.handled');
 }
 
 /** Ids of lines shown before their 202; a command reply keeps its id, as it brings no line_id. */
@@ -82,7 +82,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       try {
         scope_id = (await post<WireScope>('/agent/scopes', { files: options.files })).scope_id;
       } catch (e) {
-        if (d.shown() === convId) d.setNotice(`附件未能附加：${reasonOf(e)}`);
+        if (d.shown() === convId) d.setNotice(i18next.t('chat:send.attachFailed', { reason: reasonOf(e) }));
         return 'spent';
       }
     }
@@ -122,7 +122,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
           else d.settleReply(local, { conversation_id: convId, side: false, note: commandNote(r) });
-          if (d.shown() === convId) d.setNotice(r.scope_warning ? '工作目录已不可用，这次没有带上' : r.runtime_reason === 'temporary_read_only' ? '这次只读，不记入历史' : null);
+          if (d.shown() === convId) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : r.runtime_reason === 'temporary_read_only' ? i18next.t('chat:send.readOnly') : null);
           return 'sent';
         } catch (e) {
           if (!(e instanceof AgentdCallError && e.code === 'character_not_present') || swapped || !who) throw e;

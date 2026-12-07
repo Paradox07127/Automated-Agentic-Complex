@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
 import { MessageText } from './MessageText';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
@@ -27,19 +28,20 @@ export interface SideMessageProps extends MessageMenuProps {
 
 /** Side answer while the foreground runs: her bubble under the 「旁路」 tag and 只读, a link up to the task, 「派发任务」. */
 export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, first = true, fresh, lineId, ...menuProps }: SideMessageProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, { line: lineId }, menuProps);
   return (
-    <div className={styles.msg} data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label="旁路对话回答">
+    <div className={styles.msg} data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label={t('side.label')}>
       <Who name={roleName} at={at} />
       {first && <Head name={roleName} url={headUrl} />}
       <div className={styles.stack}>
         <span className={styles.sideHead}>
-          <span className={styles.tag}>旁路</span>
-          <span>只读</span>
+          <span className={styles.tag}>{t('side.tag')}</span>
+          <span>{t('side.readOnly')}</span>
         </span>
         {frontTitle && (
           <Btn variant="text" size="sm" onClick={onFront}>
-            ↑ 触发时前台：{frontTitle}
+            {t('side.front', { title: frontTitle })}
           </Btn>
         )}
         <div className={styles.bub} data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
@@ -47,9 +49,9 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
         </div>
         <div className={styles.actions}>
           <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
-            派发任务
+            {t('common:actions.assignTask')}
           </Btn>
-          <span className={styles.cap}>旁路只读，不修改文件</span>
+          <span className={styles.cap}>{t('side.note')}</span>
         </div>
       </div>
       {menu}

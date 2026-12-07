@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
 import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
+import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -8,11 +9,7 @@ import { demoOps, demoRoster } from './demo';
 
 export type OpName = 'advance' | 'back' | 'goto' | 'skip' | 'complete';
 
-const OP_TEXT: Record<string, string> = {
-  busy: '上一步操作仍在处理，请稍候重试',
-  invalid_state: '当前步骤无法执行该操作，请重新打开首次设置',
-  offline: '未能连接应用主进程，请重试',
-};
+const OP_CODES = ['busy', 'invalid_state', 'offline'] as const;
 
 /** A rejected op's `{code, detail}`. */
 const rejected = (e: unknown): Failure => {
@@ -25,7 +22,8 @@ const SWITCH_PART = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' } 
 
 export function opErrorText(e: unknown): string {
   const err = (e ?? {}) as Partial<BridgeError>;
-  return OP_TEXT[err.code ?? ''] ?? failureText({ status: 0, code: err.code ?? null, detail: err.detail ?? null }).text;
+  const code = OP_CODES.find((c) => c === err.code);
+  return code ? i18next.t(`onboarding:op.${code}`) : failureText({ status: 0, code: err.code ?? null, detail: err.detail ?? null }).text;
 }
 
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
@@ -110,9 +108,9 @@ export function useOnboarding(): Onboarding {
           (r) => {
             if (r.ok) return;
             const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
-            toast(`切换角色失败：${failureLine(failure, SWITCH_PART[r.stage] ?? 'renderer')}`, { severity: 'danger', persistent: true });
+            toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(failure, SWITCH_PART[r.stage] ?? 'renderer') }), { severity: 'danger', persistent: true });
           },
-          (e: unknown) => toast(`切换角色失败：${failureLine(rejected(e), 'shell')}`, { severity: 'danger' }),
+          (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger' }),
         )
         .finally(() => {
           setSwitching(null);
@@ -129,16 +127,16 @@ export function useOnboarding(): Onboarding {
         .then(
           (r) => {
             if (r.ok) {
-              toast('已导入角色');
+              toast(i18next.t('onboarding:op.imported'));
               readCharacters();
             } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
               toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
               readCharacters();
-            } else if (r.reason === 'cancelled') toast('已取消导入');
-            else toast(`导入失败：${failureLine(parseFailure(r.reason), 'import')}`, { severity: 'danger', persistent: true });
+            } else if (r.reason === 'cancelled') toast(i18next.t('onboarding:op.importCanceled'));
+            else toast(i18next.t('onboarding:op.importFailed', { reason: failureLine(parseFailure(r.reason), 'import') }), { severity: 'danger', persistent: true });
           },
           (e: unknown) =>
-            toast(`导入失败：${(e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持导入' : failureLine(rejected(e), 'import')}`, { severity: 'danger' }),
+            toast(i18next.t('onboarding:op.importFailed', { reason: (e as { code?: string } | null)?.code === 'not_implemented' ? i18next.t('onboarding:op.importUnsupported') : failureLine(rejected(e), 'import') }), { severity: 'danger' }),
         ),
     [readCharacters],
   );

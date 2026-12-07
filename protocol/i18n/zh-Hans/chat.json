@@ -1,0 +1,342 @@
+{
+  "page": {
+    "messages": "消息",
+    "notOnDesk": "角色不在桌面上",
+    "listFailed": "读取对话失败：后台服务没有响应",
+    "older": "加载更早的消息",
+    "thisChat": "当前对话",
+    "empty": "尚无对话",
+    "newChat": "新建对话"
+  },
+  "gate": {
+    "off": "已在「设置 › 内核」中关闭「AI 对话」，角色将停止回复消息且不记录新对话。"
+  },
+  "charTabs": {
+    "label": "角色",
+    "onDesk": "{{name}}，在桌面"
+  },
+  "bar": {
+    "step": " │ 第 <cur>{{cur}}</cur><total>/{{total}}</total> 步",
+    "elsewhere": "角色在其他对话中执行",
+    "stopSpeech": "停止朗读",
+    "noRun": "没有执行中的任务"
+  },
+  "readBanner": {
+    "disconnected": "后台服务已断开：对话和任务显示上次读到的数据",
+    "openDiag": "查看诊断 →",
+    "readFailed": "对话记录读取失败",
+    "errorCode": "错误码",
+    "errorCodeValue": "错误码：{{code}}"
+  },
+  "load": {
+    "conversations": "读取对话失败",
+    "tasks": "读取任务失败",
+    "offline": "{{what}}：后台服务已断开",
+    "withReason": "{{what}}：{{reason}}",
+    "noResponse": "后台服务没有响应",
+    "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
+  },
+  "composer": {
+    "noAttach": "{{reason}}，不能带文件",
+    "noMemFiles": "开启「此轮不记录」时不可附带文件",
+    "archived": "已归档对话",
+    "restore": "恢复对话",
+    "tooLong": "内容超过 {{max}} 字，请精简后再发送",
+    "attachFailed": "文件附加失败：{{reason}}",
+    "maxFilesShort": "最多附带 {{max}} 个",
+    "maxFiles": "最多附带 {{max}} 个文件",
+    "imageTooBig": "图片大小超过 5 MiB",
+    "notAttached_other": "{{count}} 个文件未能附加",
+    "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
+    "addFile": "添加文件或图片",
+    "attachLook": "附带当前屏幕识读",
+    "noMem": "此轮不记录",
+    "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
+    "removeFile": "移除 {{name}}",
+    "removeLook": "移除屏幕识读",
+    "cancelNoMem": "取消「此轮不记录」",
+    "kernelNotReady": "执行内核未就绪",
+    "kernelNameNotReady": "{{name}} 未就绪",
+    "kernelLink": "设置 › 内核",
+    "recheck": "重新检测",
+    "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
+    "resend": "重新发送",
+    "discard": "放弃",
+    "sideHint": "当前任务执行中，新消息将由只读旁路通道回复",
+    "cancelQuote": "取消引用",
+    "attach": "附加",
+    "message": "消息",
+    "placeholder": "向 {{name}} 发送消息…",
+    "typeFirst": "请先输入消息",
+    "waitOperator": "角色执行结束后可发送",
+    "send": "发送",
+    "noModel": "无可用模型",
+    "noModelReason": "请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
+    "setUp": "前往配置"
+  },
+  "send": {
+    "attachFailed": "附件未能附加：{{reason}}",
+    "scopeGone": "工作目录已不可用，这次没有带上",
+    "readOnly": "这次只读，不记入历史"
+  },
+  "command": {
+    "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
+    "remindAfter": "已设置提醒：将在 {{agent}} 完成后提醒「{{text}}」",
+    "remindAfterTask": "已设置提醒：将在 任务 完成后提醒「{{text}}」",
+    "remindLater": "已设置提醒：到时将提醒「{{text}}」",
+    "skipped": {
+      "paused": "记忆已暂停，未记录",
+      "no_memory": "已开启「此轮不记录」，未记录",
+      "no_memory_store": "未配置记忆库，未记录"
+    },
+    "exists": "该条目已存在于记忆中",
+    "remembered": "已记入记忆",
+    "dispatch": "已弹出派发确认卡",
+    "handled": "已处理"
+  },
+  "dialogs": {
+    "deleteTitle": "确认删除「{{title}}」？",
+    "deleteBody_other": "该对话中的 {{count}} 轮记录将被一并删除，且无法恢复。",
+    "deleteHint": "如仅需暂时隐藏，可选择归档。",
+    "archiveInstead": "改为归档",
+    "swapTitle": "切换角色「{{name}}」出场？",
+    "swapAway": "{{name}} 当前未在桌面显示。",
+    "swapFrom": "{{name}} 将返回角色列表。",
+    "swapSend": "切换完成后将把该消息发送给 {{name}}。",
+    "switchAndSend": "切换并发送",
+    "switch": "切换出场"
+  },
+  "topics": {
+    "label": "话题",
+    "titleField": "话题名",
+    "pinned": "置顶",
+    "messages_other": "{{count}} 条消息",
+    "contactTitle": "{{name}}，{{messages}}",
+    "unread_other": "{{count}} 条未读",
+    "busyNew": "角色执行中，结束后可新建",
+    "new": "新话题",
+    "expand": "展开左栏",
+    "collapse": "折叠左栏",
+    "search": "搜索话题",
+    "whose": "{{name}}的话题",
+    "archived": "已归档 {{n}}",
+    "noMatch": "{{name}}的话题里没有「{{query}}」",
+    "manage": "管理「{{title}}」"
+  },
+  "manage": {
+    "delete": "删除…",
+    "busyDelete": "角色执行中，结束后可删除",
+    "restore": "恢复",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "rename": "重命名",
+    "archive": "归档",
+    "busyArchive": "角色执行中，结束后可归档"
+  },
+  "tabMenu": {
+    "switch": "切换「{{name}}」出场",
+    "onDesk": "{{name}} 已在桌面显示",
+    "memory": "{{name}} 的专属记忆"
+  },
+  "stream": {
+    "todayAt": "今天 {{time}}",
+    "incomplete": "实时输出曾中断，回复完成后将显示完整内容"
+  },
+  "examples": {
+    "help": "你能帮我做些什么？",
+    "recap": "帮我回顾一下今天做了什么",
+    "remember": "记住：我喜欢简短的回答"
+  },
+  "turn": {
+    "state": {
+      "cancelled": "已取消",
+      "interrupted": "已中断",
+      "failed": "失败"
+    },
+    "source": {
+      "voice": "语音",
+      "proactive": "主动",
+      "announce": "消息",
+      "ritual": "例行",
+      "gift": "礼物",
+      "tap": "点击"
+    },
+    "outcome": {
+      "succeeded": "通过",
+      "failed": "未通过",
+      "needs_review": "待复核"
+    },
+    "completedWith": "已完成 │ {{outcome}}"
+  },
+  "message": {
+    "user": "用户"
+  },
+  "memTags": {
+    "learned_other": "+ 新增记忆 <num>{{count}}</num> 条",
+    "used_other": "引用记忆 <num>{{count}}</num> 条"
+  },
+  "menu": {
+    "label": "消息操作",
+    "quote": "引用回复",
+    "replay": "在桌面上重放表情",
+    "trace": "在诊断中查看此轮"
+  },
+  "code": {
+    "copy": "复制代码",
+    "copied": "已复制"
+  },
+  "link": {
+    "title": "打开外部链接？",
+    "copy": "复制地址"
+  },
+  "image": {
+    "name": "图片",
+    "failed": "图片没打开",
+    "enlarge": "放大图片：{{name}}"
+  },
+  "side": {
+    "label": "旁路对话回答",
+    "tag": "旁路",
+    "readOnly": "只读",
+    "front": "↑ 触发时前台：{{title}}",
+    "note": "旁路只读，不修改文件"
+  },
+  "tool": {
+    "duration": "耗时 {{time}}",
+    "allowed": "已按本对话设置允许"
+  },
+  "question": {
+    "approval": "审批",
+    "question": "提问",
+    "fromJob": "后台任务的请求",
+    "answered": "已回答",
+    "content": "请求内容",
+    "gone": "这次请求已处理，或已随任务停止",
+    "answeredWith": "已回答：{{answer}}",
+    "cancelReceipt": "已取消这次提问",
+    "undoWithin": "{{seconds}} 秒内可撤销",
+    "options": "选项",
+    "validUntil": "{{time}} 前有效",
+    "submit": "提交决定",
+    "pick": "选「允许」或「拒绝」",
+    "cancel": "取消请求"
+  },
+  "taskCard": {
+    "label": "任务 {{title}}，{{status}}，查看任务",
+    "view": "查看任务",
+    "current": "当前：{{step}}",
+    "lastStep": "最后步骤：{{step}}",
+    "delivery": "交付 v<num>{{version}}</num>"
+  },
+  "taskPanel": {
+    "title": "任务",
+    "turns": "完整对话轮次 ↗"
+  },
+  "runItems": {
+    "title": "工具调用",
+    "call": "工具调用",
+    "receipt": "{{name}}，{{status}}，查看工具回执",
+    "started": "开始",
+    "duration": "耗时",
+    "request": "调用",
+    "result": "结果",
+    "count_other": "{{count}} 次",
+    "notKept": "此轮没有保留工具记录。",
+    "failed": "工具记录读取失败",
+    "none": "还没有工具调用记录。",
+    "refresh": "刷新工具记录",
+    "status": {
+      "started": "执行中",
+      "in_progress": "执行中",
+      "completed": "完成",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "interrupted": "已中断"
+    }
+  },
+  "roster": {
+    "failed": "读取角色列表失败：后台服务未响应",
+    "import": "前往角色页导入",
+    "empty": "尚无可用角色"
+  },
+  "actions": {
+    "failed": "{{what}}：{{reason}}",
+    "stopFailed": "停止失败",
+    "stopRequested": "已请求停止「{{title}}」",
+    "answerFailed": "回答未能送达",
+    "resumeFailed": "未能继续执行",
+    "resumed": "已继续执行",
+    "dismissFailed": "取消操作未能送达",
+    "queueFailed": "未能派发任务",
+    "queued": "已派发任务：{{title}}",
+    "newFailed": "未能新建对话",
+    "pinFailed": "未能置顶",
+    "unpinFailed": "未能取消置顶",
+    "renameFailed": "未能重命名",
+    "renamed": "已重命名为「{{title}}」",
+    "restoreFailed": "未能恢复对话",
+    "restored": "已恢复「{{title}}」",
+    "archiveFailed": "未能归档",
+    "undoFailed": "未能撤销",
+    "archived": "已归档「{{title}}」",
+    "deleteFailed": "未能删除",
+    "deleted": "已删除「{{title}}」",
+    "swapFailed": "未能切换出场角色",
+    "swapped": "已切换「{{name}}」出场",
+    "activateFailed": "未能切换对话",
+    "kernelReady": "执行内核已就绪",
+    "mainKernelNotReady": "重新检测：主执行内核仍未就绪",
+    "kernelNotReady": "重新检测：执行内核仍未就绪",
+    "acceptFailed": "未能接受",
+    "rejectFailed": "驳回未生效",
+    "accepted": "已接受 v{{version}}",
+    "rejected": "已驳回 v{{version}}",
+    "rejectNoteFailed": "已驳回，补充要求未能送达",
+    "noteFailed": "补充要求未能送达",
+    "noteSent": "已提交补充要求",
+    "openFailed": "未能打开文件",
+    "opened": "已打开：{{name}}",
+    "markOpenedFailed": "未能记录已打开状态",
+    "revealFailed": "未能在文件管理器中显示",
+    "revealed": "已在 Finder 中显示：{{name}}",
+    "copyPathFailed": "未能复制路径",
+    "copiedPath": "已复制路径：{{path}}"
+  },
+  "reasons": {
+    "busy": "角色正在执行，请在结束后重试",
+    "no_llm": "尚无可用模型",
+    "no_history": "对话记录未开启",
+    "archived": "对话已归档",
+    "conversation_not_active": "非当前活跃对话",
+    "unknown_conversation": "对话已不存在",
+    "invalid_text": "内容为空或超过 8000 字符",
+    "invalid_title": "标题长度须为 1–80 个字符",
+    "native_harness_required": "当前执行内核不支持排入后台任务",
+    "character_runtime_unavailable": "执行内核未启动",
+    "invalid_answers": "每个问题均须作答",
+    "invalid_approval": "审批仅支持允许或拒绝",
+    "approval_expired": "审批已过期",
+    "not_implemented": "当前平台暂不支持",
+    "no_reminder_time": "未能识别提醒时间或提醒事项",
+    "switching": "正在切换角色，请稍后重试",
+    "no_task": "当前无运行中的任务",
+    "ambiguous_task": "当前有多个运行中的任务，请在任务页选择指定任务停止",
+    "no_cwd": "缺少工作目录：请先在对话或授权范围中指定目录",
+    "no_memory_dispatch": "开启「此轮不记录」时无法派发任务",
+    "no_pending_approval": "当前无待处理的审批",
+    "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
+    "scope_changed": "工作目录已变动或不可用",
+    "scope_revoked": "工作目录授权已撤销",
+    "scope_expired": "工作目录授权已过期",
+    "unknown_scope": "工作目录授权不存在",
+    "idempotency_conflict": "相同请求已使用不同内容提交",
+    "character_not_present": "角色当前未在桌面显示",
+    "switch_refused": "未能切换角色出场",
+    "switch_timeout": "切换角色超时，尚未完成加载",
+    "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
+    "unfinished": "操作未完成",
+    "offline": "后台服务已断开",
+    "kernelNotReady": "执行内核未就绪",
+    "refused": "后台服务拒绝了该请求"
+  }
+}

@@ -20,6 +20,7 @@ import {
   type WireInteraction,
 } from '../../domain';
 import type { TaskAction } from '../../features/task';
+import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
@@ -103,7 +104,7 @@ const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 export function createChatActions(d: ChatDeps) {
   const failed = (e: unknown, what: string) => {
-    d.push(`${what}：${reasonOf(e)}`, { severity: 'warning' });
+    d.push(i18next.t('chat:actions.failed', { what, reason: reasonOf(e) }), { severity: 'warning' });
     if (isConflict(e)) {
       d.reload.list();
       d.reload.tasks();
@@ -130,39 +131,39 @@ export function createChatActions(d: ChatDeps) {
     resend: (text: string, options: Partial<SendOptions> = {}, to?: SendTarget) => deliver(text, options, false, to),
 
     stop: (t: StopTarget, title: string) =>
-      attempt('停止失败', async () => {
+      attempt(i18next.t('chat:actions.stopFailed'), async () => {
         // agentd's conversation cancel leaves the conversation's jobs running (integration.py _cancel_conversation).
         if (t.job_id) {
           const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {});
           if (!cancelled) throw { code: 'not_stopped' };
         } else await post(`/conversations/${seg(t.conv)}/cancel`, conversationCancel(t));
-        d.push(`已请求停止「${title}」`);
+        d.push(i18next.t('chat:actions.stopRequested', { title }));
         d.reload.tasks();
       }),
 
     answer: (q: Question, answers: Record<string, string[]>) =>
-      attempt('回答未能送达', async () => {
+      attempt(i18next.t('chat:actions.answerFailed'), async () => {
         const reply = await post<WireInteraction & { resume_required?: boolean }>(`/agent/interactions/${seg(q.id)}/answer`, interactionAnswer(q, answers));
         const txt = Object.values(answers).flat().join(' │ ');
         d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
         d.setAnswered((m) => ({ ...m, [q.id]: txt }));
         // An answer that lands while another turn runs waits for an explicit 继续 (interactions.py respond).
         const resume = () =>
-          attempt('未能继续执行', async () => {
+          attempt(i18next.t('chat:actions.resumeFailed'), async () => {
             // A continue refused as busy has still moved the revision on (claimed, then settled back).
             const now = (await get<{ requests: WireInteraction[] }>('/agent/interactions')).requests.find((r) => r.request_id === q.id);
             if (!now) throw { code: 'interaction_version_changed' };
             await post(`/agent/interactions/${seg(q.id)}/continue`, { expected_version: now.revision });
-            d.push('已继续执行');
+            d.push(i18next.t('chat:actions.resumed'));
             d.reload.tasks();
           });
-        d.push(`已回答：${txt}`, reply.resume_required ? { action: { label: '继续', onClick: () => void resume() } } : undefined);
+        d.push(i18next.t('chat:question.answeredWith', { answer: txt }), reply.resume_required ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void resume() } } : undefined);
         d.reload.tasks();
       }),
 
     /** Called by QuestionCard once its 5 s undo window has passed; the card itself shows the receipt. */
     dismiss: (q: Question) =>
-      attempt('取消操作未能送达', async () => {
+      attempt(i18next.t('chat:actions.dismissFailed'), async () => {
         await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
         d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
         d.setCancelled((m) => ({ ...m, [q.id]: true }));
@@ -170,17 +171,17 @@ export function createChatActions(d: ChatDeps) {
       }),
 
     queueSide: (text: string) =>
-      attempt('未能派发任务', async () => {
+      attempt(i18next.t('chat:actions.queueFailed'), async () => {
         // /agent/jobs names no conversation: it works for the character on the desktop.
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
         await post('/agent/jobs', { title, text });
-        d.push(`已派发任务：${title}`, { action: { label: '查看任务', onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
+        d.push(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
         d.reload.tasks();
       }),
 
     newConversation: (character = d.character) =>
-      attempt('未能新建对话', async () => {
+      attempt(i18next.t('chat:actions.newFailed'), async () => {
         const row = await post<WireConversation>('/conversations', character ? conversationCreate(character) : {});
         d.select(row.id);
         d.editTitle(row.id);
@@ -188,58 +189,58 @@ export function createChatActions(d: ChatDeps) {
       }),
 
     pin: (c: Conversation) =>
-      attempt(c.pinned ? '未能取消置顶' : '未能置顶', async () => {
+      attempt(c.pinned ? i18next.t('chat:actions.unpinFailed') : i18next.t('chat:actions.pinFailed'), async () => {
         await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { pinned: !c.pinned }));
         d.reload.list();
       }),
 
     rename: (c: Conversation, title: string) =>
-      attempt('未能重命名', async () => {
+      attempt(i18next.t('chat:actions.renameFailed'), async () => {
         await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { title }));
         d.reload.list();
-        d.push(`已重命名为「${title}」`);
+        d.push(i18next.t('chat:actions.renamed', { title }));
       }),
 
     restore: (c: Conversation) =>
-      attempt('未能恢复对话', async () => {
+      attempt(i18next.t('chat:actions.restoreFailed'), async () => {
         await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: false }));
         d.reload.list();
-        d.push(`已恢复「${c.title}」`);
+        d.push(i18next.t('chat:actions.restored', { title: c.title }));
       }),
 
     archive: (c: Conversation) =>
-      attempt('未能归档', async () => {
+      attempt(i18next.t('chat:actions.archiveFailed'), async () => {
         const row = await put<WireConversation>(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: true }));
         if (d.conv?.id === c.id) d.select(null);
         d.reload.list();
         const undo = () =>
-          void attempt('未能撤销', async () => {
+          void attempt(i18next.t('chat:actions.undoFailed'), async () => {
             await put(`/conversations/${seg(c.id)}`, conversationPatch(fromConversation(row, clock()), { archived: false }));
             d.reload.list();
           });
-        d.push(`已归档「${c.title}」`, { action: { label: '撤销', onClick: undo } });
+        d.push(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 
     remove: (c: Conversation) =>
-      attempt('未能删除', async () => {
+      attempt(i18next.t('chat:actions.deleteFailed'), async () => {
         await del(`/conversations/${seg(c.id)}`, conversationDelete(c));
         if (d.conv?.id === c.id) d.select(null);
         d.reload.list();
-        d.push(`已删除「${c.title}」`);
+        d.push(i18next.t('chat:actions.deleted', { title: c.title }));
       }),
 
     /** 换她出来 from her tab. */
     swap: (id: string, name: string) =>
-      attempt('未能切换出场角色', async () => {
+      attempt(i18next.t('chat:actions.swapFailed'), async () => {
         await bringOut(id);
         d.reload.present();
         d.reload.list();
-        d.push(`已切换「${name}」出场`);
+        d.push(i18next.t('chat:actions.swapped', { name }));
       }),
 
     /** Opening a topic: make it its character's active one. */
     activate: (c: Conversation) =>
-      attempt('未能切换对话', async () => {
+      attempt(i18next.t('chat:actions.activateFailed'), async () => {
         await post(`/conversations/${seg(c.id)}/activate`, conversationDelete(c));
         d.reload.list();
         d.reload.turns();
@@ -248,8 +249,8 @@ export function createChatActions(d: ChatDeps) {
     async recheck() {
       const r = await d.reload.runtime(true).catch(() => undefined);
       // agentd answers a line through the chat route, whatever the main kernel is.
-      if (r?.wire.routes.chat.ready) d.push('执行内核已就绪', { severity: 'success' });
-      else d.push(r ? '重新检测：主执行内核仍未就绪' : '重新检测：执行内核仍未就绪', { severity: 'warning' });
+      if (r?.wire.routes.chat.ready) d.push(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
+      else d.push(r ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.kernelNotReady'), { severity: 'warning' });
     },
 
     async onDrawer(a: TaskAction) {
@@ -261,14 +262,14 @@ export function createChatActions(d: ChatDeps) {
           const delivery = d.view?.deliveries.find((x) => x.id === a.deliveryId);
           if (!task || !delivery) return;
           d.setBusyDecide(true);
-          await attempt(a.kind === 'accept' ? '未能接受' : '驳回未生效', async () => {
+          await attempt(a.kind === 'accept' ? i18next.t('chat:actions.acceptFailed') : i18next.t('chat:actions.rejectFailed'), async () => {
             if (a.kind === 'accept') await post(`/agent/tasks/${seg(task.id)}/accept`, deliveryDecision(delivery));
             else await post(`/agent/tasks/${seg(task.id)}/reject`, deliveryDecision(delivery));
             d.setLocal((l) => ({ ...l, decided: { ...l.decided, [delivery.id]: { state: a.kind === 'accept' ? 'accepted' : 'rejected', at: clock() } } }));
-            d.push(a.kind === 'accept' ? `已接受 v${delivery.version}` : `已驳回 v${delivery.version}`);
+            d.push(a.kind === 'accept' ? i18next.t('chat:actions.accepted', { version: delivery.version }) : i18next.t('chat:actions.rejected', { version: delivery.version }));
             d.reload.tasks();
             if (a.kind === 'reject' && a.note.trim()) {
-              await attempt('已驳回，补充要求未能送达', async () => {
+              await attempt(i18next.t('chat:actions.rejectNoteFailed'), async () => {
                 await carryOn(task, a.note.trim(), a.useCurrentKernel);
                 d.reload.tasks();
               });
@@ -278,31 +279,31 @@ export function createChatActions(d: ChatDeps) {
           return;
         }
         case 'continue':
-          return attempt('补充要求未能送达', async () => {
+          return attempt(i18next.t('chat:actions.noteFailed'), async () => {
             if (!task || (!task.job_id && !task.task_id)) throw { code: 'no_task' };
             await carryOn(task, a.note, a.useCurrentKernel);
-            d.push('已提交补充要求');
+            d.push(i18next.t('chat:actions.noteSent'));
             d.reload.tasks();
           });
         case 'open_artifact':
-          return attempt('未能打开文件', async () => {
+          return attempt(i18next.t('chat:actions.openFailed'), async () => {
             await bridge.open.artifact(a.path);
-            d.push(`已打开：${fileName(a.path)}`);
+            d.push(i18next.t('chat:actions.opened', { name: fileName(a.path) }));
             const view = d.view;
             if (!task || !view) return;
-            await attempt('未能记录已打开状态', async () => {
+            await attempt(i18next.t('chat:actions.markOpenedFailed'), async () => {
               if (await sendOpened(view.deliveries, task.id, a.path)) d.reload.tasks();
             });
           });
         case 'reveal_artifact':
-          return attempt('未能在文件管理器中显示', async () => {
+          return attempt(i18next.t('chat:actions.revealFailed'), async () => {
             await bridge.open.revealInFinder(a.path);
-            d.push(revealText(`已在 Finder 中显示：${fileName(a.path)}`));
+            d.push(revealText(i18next.t('chat:actions.revealed', { name: fileName(a.path) })));
           });
         case 'copy_path':
-          return attempt('未能复制路径', async () => {
+          return attempt(i18next.t('chat:actions.copyPathFailed'), async () => {
             await bridge.clipboard.writeText(a.path);
-            d.push(`已复制路径：${a.path}`);
+            d.push(i18next.t('chat:actions.copiedPath', { path: a.path }));
           });
         case 'open_settings':
           navigate({ page: 'settings', group: a.group, ...(a.item ? { item: a.item } : {}) });

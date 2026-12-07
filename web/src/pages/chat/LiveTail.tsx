@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { failedOf, NEXT } from '../../domain/replyFailure';
 import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
@@ -32,6 +33,7 @@ export interface LiveTailProps extends MessageMenuProps {
 
 /** Typing bubble before her first character: three dots in her bubble; the words stay for screen readers. */
 function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | undefined }) {
+  const { t } = useTranslation('common');
   return (
     <div className={styles.msg} data-first="" data-new="">
       <Head name={roleName} url={headUrl} />
@@ -40,7 +42,7 @@ function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | u
           <i aria-hidden="true" />
           <i aria-hidden="true" />
           <i aria-hidden="true" />
-          <span className={styles.sr}>思考中</span>
+          <span className={styles.sr}>{t('status.thinking')}</span>
         </p>
       </div>
     </div>
@@ -49,6 +51,7 @@ function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | u
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
 export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, ...menu }: LiveTailProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const dev = useDevMode();
   return (
     <>
@@ -69,7 +72,7 @@ export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTit
               !thinking && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} lineId={r.line_id} turnId={r.line_id} {...menu} />
             )}
             {thinking && <Thinking roleName={roleName} headUrl={headUrl} />}
-            {r.cancelled && <p className={styles.note}>■ 已取消</p>}
+            {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
             {failed && (
               <p className={styles.note}>
                 ■ {failed.reason}
@@ -80,7 +83,7 @@ export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTit
                 )}
                 {r.failure?.retryable && (
                   <Btn size="sm" variant="text" onClick={() => onRetry(r)}>
-                    重试
+                    {t('common:actions.retry')}
                   </Btn>
                 )}
                 {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
@@ -89,7 +92,7 @@ export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTit
           </div>
         );
       })}
-      {incomplete && <p className={styles.note}>实时输出曾中断，回复完成后将显示完整内容</p>}
+      {incomplete && <p className={styles.note}>{t('stream.incomplete')}</p>}
       {runEnd && (
         <p className={styles.endline}>
           <span className={styles.endText}>{runEnd}</span>

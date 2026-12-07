@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { navigate } from '../../shell/nav';
@@ -12,13 +13,13 @@ import page from '../settings/Page.module.css';
 import type { GroupId } from '../settings/registry';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
-import { BACKEND_INDICATOR, STEPS, STEP_IDS, pad2 } from './copy';
+import { backendIndicator, STEPS, STEP_IDS, pad2 } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
 import { StepVoice } from './StepVoice';
 import { stepMarks } from './marks';
-import { BLOCKER_TEXT, GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
+import { blockerText, GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useOnboarding, type Onboarding } from './useOnboarding';
 import styles from './Page.module.css';
 
@@ -57,6 +58,7 @@ export function OnboardingPage() {
 let contour: string | undefined;
 
 function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
+  const { t } = useTranslation(['onboarding', 'common']);
   const { s, run } = o;
   const step: OnboardingStep = s?.step ?? 1;
   const root = useRef<HTMLDivElement>(null);
@@ -81,7 +83,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const leave = () =>
     void out.play().then(() => {
       if (window.agenticComplex) return;
-      toast('首次设置已完成');
+      toast(t('page.finished'));
       navigate({ page: 'home' });
     });
   const advance = (skip = false) => void run('advance', (ops) => ops.advance(skip ? { skip: true } : undefined));
@@ -94,14 +96,18 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && voice != null && voiceLamp(voice, null)[0] === 'ok';
     const voiceName = reads ? voiceSource(source?.provider ?? 'none') : null;
     g.ctx.model.ask({
-      title: '跳过首次设置？',
+      title: t('skip.title'),
       list: [
-        `保留当前配置：角色「${o.current?.name ?? '未选择'}」、对话${g.talks ? '已启用' : '未启用'}`,
-        `其余项目沿用当前或默认状态：${g.test.state === 'ok' ? '账号已测试连接' : g.configured ? '账号已配置' : '账号未连接'}、${voiceName ? `${voiceName}已就绪` : '仅文字回复'}、${missing.length === 0 && voiceOn ?'按住语音输入权限已就绪' : '按住语音输入暂未启用'}`,
+        t('skip.keep', { name: o.current?.name ?? t('skip.noOperator'), chat: g.talks ? t('skip.chatOn') : t('skip.chatOff') }),
+        t('skip.rest', {
+          account: g.test.state === 'ok' ? t('skip.accountTested') : g.configured ? t('skip.accountSet') : t('skip.accountNone'),
+          voice: voiceName ? t('skip.voiceReady', { name: voiceName }) : t('skip.textOnly'),
+          ptt: missing.length === 0 && voiceOn ? t('skip.pttReady') : t('skip.pttOff'),
+        }),
       ],
-      note: '以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。',
-      cancelLabel: '继续设置',
-      confirmLabel: '跳过',
+      note: t('skip.note'),
+      cancelLabel: t('skip.continue'),
+      confirmLabel: t('common:actions.skip'),
       onConfirm: async () => {
         const r = await run('skip', (ops) => ops.skip());
         if (r?.done) leave();
@@ -117,37 +123,38 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   };
 
   const C = STEPS[step];
+  const stepLabel = (n: OnboardingStep) => t(`steps.${STEPS[n].id}.label`);
   let body;
   if (!s)
     body = (
       <section className={styles.step}>
-        <GuideCard n={0} title="首次设置" />
-        <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : <Loading tip="正在加载首次设置…" />}</Frame>
+        <GuideCard n={0} title={t('common:nav.firstTimeSetup')} />
+        <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : <Loading tip={t('page.loading')} />}</Frame>
       </section>
     );
   else if (step === 4) body = <StepDone o={o} g={g} missing={missing} goto={goto} />;
   else
     body = (
       <section className={styles.step}>
-        <GuideCard n={step} en={C.en} title={C.title} lead={C.lead} tag="skip" />
+        <GuideCard n={step} en={C.en} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} tag="skip" />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} her={o.current} />}
       </section>
     );
 
   const next = (reason: string) => (
     <Primary>
-      <YellowKey label="下一步" micro="Next" icon="chev" busy={o.busy === 'advance'} disabled={!canNext} disabledReason={reason} onClick={() => advance()} />
+      <YellowKey label={t('common:actions.next')} micro="Next" icon="chev" busy={o.busy === 'advance'} disabled={!canNext} disabledReason={reason} onClick={() => advance()} />
     </Primary>
   );
   let right = null;
   if (live && step === 1) right = roster > 0 ? next('') : <>
-      <Btn onClick={() => advance(true)}>稍后导入</Btn>
-      {next('请先导入角色包，或点击「稍后导入」')}
+      <Btn onClick={() => advance(true)}>{t('page.importLater')}</Btn>
+      {next(t('page.importFirst'))}
     </>;
   if (live && step === 2)
     right = chatReady || !g.blocker ? next('') : <>
-      <Btn onClick={() => advance(true)}>稍后配置</Btn>
-      {next(`${BLOCKER_TEXT[g.blocker]}，或点击「稍后配置」`)}
+      <Btn onClick={() => advance(true)}>{t('page.setUpLater')}</Btn>
+      {next(t('page.blockerOr', { why: blockerText(g.blocker) }))}
     </>;
   if (live && step === 3) right = next('');
   if (live && step === 4) {
@@ -155,44 +162,44 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     right = (
       <>
         <Btn go disabled={o.busy !== null} onClick={() => complete('home')}>
-          打开主窗口
+          {t('page.openMain')}
         </Btn>
         <Primary>
-          <YellowKey label={talk ? '开始对话' : '完成'} micro={talk ? 'Talk' : 'Done'} icon={talk ? 'g-chat' : 'check'} busy={o.busy === 'complete'} onClick={() => complete(talk ? 'talk' : undefined)} />
+          <YellowKey label={talk ? t('page.startChat') : t('common:actions.finish')} micro={talk ? 'Talk' : 'Done'} icon={talk ? 'g-chat' : 'check'} busy={o.busy === 'complete'} onClick={() => complete(talk ? 'talk' : undefined)} />
         </Primary>
       </>
     );
   }
   const error = o.opError ?? s?.completionError ?? null;
-  const lamp = BACKEND_INDICATOR[g.backendStatus];
+  const lamp = backendIndicator(g.backendStatus);
 
   return (
-    <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={`首次设置 │ ${s && step === 4 ? '完成' : C.title}`}>
+    <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.title`) })}>
       <div className={page.page}>
         <div className={page.wall} data-g="blur" data-theme="dark" aria-hidden="true" />
         <div className={styles.win}>
           <header className={styles.cmd} data-theme="dark">
             <span className={styles.brand}>
-              <b>首次设置</b>
+              <b>{t('common:nav.firstTimeSetup')}</b>
               <MicroLabel>Setup / Agentic Complex</MicroLabel>
             </span>
-            <nav className={styles.plate} aria-label="首次设置的步骤">
+            <nav className={styles.plate} aria-label={t('page.steps')}>
               {marks && (
                 <Tabs
                   variant="steps"
-                  label="首次设置的步骤"
+                  label={t('page.steps')}
                   value={String(step)}
                   onChange={onTab}
-                  tabs={STEP_IDS.map((n) => ({ id: String(n), label: STEPS[n].label, icon: STEPS[n].icon, step: marks[n], ariaLabel: `${pad2(n)} ${STEPS[n].label}` }))}
+                  tabs={STEP_IDS.map((n) => ({ id: String(n), label: stepLabel(n), icon: STEPS[n].icon, step: marks[n], ariaLabel: `${pad2(n)} ${stepLabel(n)}` }))}
                 />
               )}
             </nav>
             <span className={styles.rt}>
-              <span className={styles.lamp} title="后台服务" role="status" aria-atomic="true">
+              <span className={styles.lamp} title={t('page.backend')} role="status" aria-atomic="true">
                 <StatusLamp state={lamp.tone} label={lamp.text} onDark />
               </span>
               <Btn disabled={!live} onClick={askSkip}>
-                跳过引导
+                {t('page.skipGuide')}
               </Btn>
             </span>
           </header>
@@ -204,13 +211,13 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
             </div>
           </div>
           <ActionBar
-            label="首次设置操作"
+            label={t('page.actions')}
             micro="Setup"
             left={
               <>
                 {live && step > 1 && (
-                  <Btn label="上一步" disabled={o.busy !== null} onClick={back}>
-                    ‹ 上一步
+                  <Btn label={t('page.back')} disabled={o.busy !== null} onClick={back}>
+                    ‹ {t('page.back')}
                   </Btn>
                 )}
                 {error && (

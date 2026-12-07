@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentdCallError, BRIDGE_REFUSED } from '../../bridge/agentd';
 import { readDiagState } from '../../data/diag';
 import type { WireDiagState } from '../../domain';
+import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { diagView } from '../settings/diag';
 
@@ -65,7 +66,7 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
           if (Date.now() < ends) timer.current = window.setTimeout(poll, POLL_MS);
           else {
             publish('restartPending');
-            toast('后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」', { severity: 'warning', persistent: true });
+            toast(i18next.t('onboarding:backend.notRestarted'), { severity: 'warning', persistent: true });
           }
           return;
         }

@@ -1,6 +1,8 @@
 import { Fragment } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ActiveRun, Message, Question } from '../../domain';
 import { formatClock } from '../../domain';
+import i18next, { intlLocale } from '../../i18n';
 import { Btn } from '../../ui';
 import type { MessageMenuProps } from './MessageMenu';
 import type { TasksView } from '../tasks/model';
@@ -20,11 +22,11 @@ const GAP_MS = 10 * 60_000;
 /** 「今天 17:58」 or 「11月02日 10:12」. */
 function timeLine(at: number, now: number) {
   const d = new Date(at);
-  const day = d.toDateString() === new Date(now).toDateString() ? '今天' : `${d.getMonth() + 1}月${String(d.getDate()).padStart(2, '0')}日`;
-  return `${day} ${formatClock(at)}`;
+  if (d.toDateString() === new Date(now).toDateString()) return i18next.t('chat:stream.todayAt', { time: formatClock(at) });
+  return `${d.toLocaleDateString(intlLocale(), { month: 'short', day: '2-digit' })} ${formatClock(at)}`;
 }
 
-const EXAMPLES = ['你能帮我做些什么？', '帮我回顾一下今天做了什么', '记住：我喜欢简短的回答'];
+const EXAMPLES = ['help', 'recap', 'remember'] as const;
 
 /** Keys by turn, task or request id; the user's lines and side replies have none, so time and text, told apart by their order. */
 function keysOf(messages: Message[]): string[] {
@@ -85,6 +87,7 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
 
 /** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const { messages, view, frontRun = null, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onReplay, onOpenTrace } = p;
   const menu = { onReplay, onOpenTrace };
   const quoting = (from: QuoteFrom) => (onQuote ? { onQuote: (text: string) => onQuote(text, from) } : {});
@@ -112,9 +115,9 @@ export function MessageList(p: MessageListProps) {
     const onExample = p.onExample;
     return (
       <div className={styles.examples}>
-        {EXAMPLES.map((t) => (
-          <Btn key={t} size="sm" variant="secondary" onClick={() => onExample(t)}>
-            {t}
+        {EXAMPLES.map((id) => (
+          <Btn key={id} size="sm" variant="secondary" onClick={() => onExample(t(`examples.${id}`))}>
+            {t(`examples.${id}`)}
           </Btn>
         ))}
       </div>
@@ -132,7 +135,7 @@ export function MessageList(p: MessageListProps) {
             mine={false}
             at={m.at}
             text={m.text}
-            roleName={other ? (names[m.character_id!] ?? '角色') : roleName}
+            roleName={other ? (names[m.character_id!] ?? t('common:nav.operator')) : roleName}
             headUrl={other ? undefined : headUrl}
             first={first[i]}
             latest={i === lastReply}

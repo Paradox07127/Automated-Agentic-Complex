@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatMs } from '../../domain';
 import { Icon } from '../../ui';
 import { ExpandRow } from '../../ui/game';
@@ -15,6 +16,7 @@ export interface ToolRowProps {
 
 /** Tool call in the stream: a slim task plate with a small duration bar; the output unfolds inside it. */
 export function ToolRow({ label, ms, summary, code, sessionAllowed, maxMs = ms }: ToolRowProps) {
+  const { t } = useTranslation('chat');
   const hasDetails = Boolean(code ?? summary);
   return (
     <div className={styles.msg} data-kind="tool">
@@ -26,14 +28,14 @@ export function ToolRow({ label, ms, summary, code, sessionAllowed, maxMs = ms }
             {hasDetails && <span className={styles.tsum}>{summary}</span>}
             {hasDetails && ms > 0 && (
               <>
-                <span className={styles.f09} role="img" aria-label={`耗时 ${formatMs(ms)}`}>
+                <span className={styles.f09} role="img" aria-label={t('tool.duration', { time: formatMs(ms) })}>
                   <i style={{ width: `${(ms / Math.max(1, maxMs)) * 100}%` }} />
                 </span>
                 <span className={styles.f09v}>{formatMs(ms)}</span>
               </>
             )}
           </ExpandRow>
-          {sessionAllowed && <p className={styles.tnote}>已按本对话设置允许</p>}
+          {sessionAllowed && <p className={styles.tnote}>{t('tool.allowed')}</p>}
         </div>
       </div>
     </div>

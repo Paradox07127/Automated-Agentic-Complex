@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Sheet } from '../../ui';
 import styles from './Chat.module.css';
 
@@ -9,8 +10,9 @@ export interface RightPanelProps {
 
 /** The task column: a Sheet docked as the page's third column from 1100 px, a drawer over the page below. */
 export function RightPanel({ onClose, children }: RightPanelProps) {
+  const { t } = useTranslation('chat');
   return (
-    <Sheet open title="任务" width={420} head="close" dockFrom={1100} onClose={onClose}>
+    <Sheet open title={t('taskPanel.title')} width={420} head="close" dockFrom={1100} onClose={onClose}>
       <div className={styles.rpB}>{children}</div>
     </Sheet>
   );

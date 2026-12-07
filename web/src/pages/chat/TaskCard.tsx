@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import type { ActiveRun, Delivery, EffectiveState, PendingItem, Task } from '../../domain';
 import { SegMeter } from '../../charts';
 import { DeliveryChain, useDeliveryVisibility, type OnDeliveryReceipt } from '../../features/delivery';
@@ -29,6 +30,7 @@ function categoryOf(effective: EffectiveState, running: boolean): 'user' | 'run'
 
 /** Inline task card (proto `.task`), inserted when the run starts: task mark, title and state over the step cells with the current step, then the delivery chain. */
 export function TaskCard({ task, effective, activeRun, pending, stoppedAt, delivery = null, now, selected, onOpenTask, onReceipt }: TaskCardProps) {
+  const { t } = useTranslation('chat');
   const visible = useDeliveryVisibility(delivery, onReceipt, 'presented');
   const steps = activeRun?.plan?.steps ?? task.steps;
   const cur = steps.find((s) => s.status === 'in_progress') ?? steps[steps.length - 1];
@@ -37,23 +39,23 @@ export function TaskCard({ task, effective, activeRun, pending, stoppedAt, deliv
     <div ref={visible} className={styles.msg} data-kind="task">
       <div className={styles.stack}>
         <div className={tc.card} data-cat={categoryOf(effective, activeRun != null)} data-on={selected || undefined}>
-          <button type="button" className={tc.head} onClick={onOpenTask} aria-label={`任务 ${task.title}，${label}，查看任务`}>
+          <button type="button" className={tc.head} onClick={onOpenTask} aria-label={t('taskCard.label', { title: task.title, status: label })}>
             <Icon name="g-task" size={20} />
             <b className={tc.title}>{task.title}</b>
             <span className={tc.st} data-wait={effective === 'waiting' || undefined}>{label}</span>
             <span className={tc.sp} />
-            <span className={tc.go}>查看任务</span>
+            <span className={tc.go}>{t('taskCard.view')}</span>
           </button>
           {steps.length > 0 && (
             <div className={tc.steps}>
               <SegMeter steps={steps} />
-              {cur && <span className={`${tc.cap} ${tc.cur}`}>{activeRun ? '当前' : '最后步骤'}：{cur.text}</span>}
+              {cur && <span className={`${tc.cap} ${tc.cur}`}>{activeRun ? t('taskCard.current', { step: cur.text }) : t('taskCard.lastStep', { step: cur.text })}</span>}
             </div>
           )}
           {delivery && (
             <div className={tc.delivery}>
               <span className={tc.cap}>
-                交付 v<span className="num">{delivery.version}</span>
+                <Trans t={t} i18nKey="taskCard.delivery" values={{ version: delivery.version }} components={{ num: <span className="num" /> }} />
               </span>
               <DeliveryChain delivery={delivery} now={now} size="compact" />
             </div>

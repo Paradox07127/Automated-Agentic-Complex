@@ -56,6 +56,8 @@ export const MIGRATED = [
   'src/pages/observe',
   'src/pages/trace',
   'src/pages/pipeline',
+  'src/pages/chat',
+  'src/pages/onboarding',
 ];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
@@ -88,6 +90,11 @@ const UNMIGRATED = [
   'src/pages/settings/demos.ts',
   'src/pages/tasks/route.ts',
   'src/pages/home/route.ts',
+  'src/pages/chat/route.ts',
+  'src/pages/chat/demo.ts',
+  'src/pages/chat/turnTrace.ts',
+  'src/pages/onboarding/route.ts',
+  'src/pages/onboarding/demo.ts',
   'src/pages/character/modSettingsTable.ts',
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',

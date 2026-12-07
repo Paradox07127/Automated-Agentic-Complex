@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { ContextMenu, type MenuItem } from '../../ui';
 
@@ -13,13 +14,14 @@ export interface MessageMenuProps {
 
 /** The right-click menu of one message: 复制, 引用回复, 在桌面上重放表情 (her lines), 在诊断里看这一轮 (with a turn). */
 export function useMessageMenu(text: string, ids: { line?: string | undefined; turn?: string | undefined }, p: MessageMenuProps) {
+  const { t } = useTranslation(['chat', 'common']);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const { line, turn } = ids;
   const items: MenuItem[] = [
-    { kind: 'item', label: '复制', onSelect: () => void getBridge().clipboard.writeText(text) },
-    ...(p.onQuote ? [{ kind: 'item' as const, label: '引用回复', onSelect: () => p.onQuote?.(text) }] : []),
-    ...(p.onReplay && line ? [{ kind: 'item' as const, label: '在桌面上重放表情', onSelect: () => p.onReplay?.(line) }] : []),
-    ...(p.onOpenTrace && turn ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: '在诊断中查看此轮', onSelect: () => p.onOpenTrace?.(turn) }] : []),
+    { kind: 'item', label: t('common:actions.copy'), onSelect: () => void getBridge().clipboard.writeText(text) },
+    ...(p.onQuote ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),
+    ...(p.onReplay && line ? [{ kind: 'item' as const, label: t('menu.replay'), onSelect: () => p.onReplay?.(line) }] : []),
+    ...(p.onOpenTrace && turn ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('menu.trace'), onSelect: () => p.onOpenTrace?.(turn) }] : []),
   ];
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
@@ -31,5 +33,5 @@ export function useMessageMenu(text: string, ids: { line?: string | undefined; t
     const box = e.currentTarget.getBoundingClientRect();
     setAt({ x: box.left, y: box.bottom });
   };
-  return { onContextMenu, onKeyDown, menu: <ContextMenu label="消息操作" items={items} at={at} onClose={() => setAt(null)} /> };
+  return { onContextMenu, onKeyDown, menu: <ContextMenu label={t('menu.label')} items={items} at={at} onClose={() => setAt(null)} /> };
 }
