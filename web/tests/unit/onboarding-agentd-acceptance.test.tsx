@@ -1,7 +1,7 @@
 // The first-run surface must recover over its allowed diagnostics read.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
@@ -15,7 +15,8 @@ const restarting = '正在重启后台服务';
 const lamp = () => document.querySelector('[title="后台服务"]')?.textContent?.trim();
 const failure = (status: number, code: string): Reply => ({ status, body: null, error: { code, detail: code } });
 const unavailable = () => Promise.resolve(failure(0, 'offline'));
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+// The guide polls diagnostics once a second on this clock; testing-library's waitFor would wait on it too, so reads settle through `advance`.
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -53,19 +54,29 @@ function openGuide({ diag, models, restart = false }: { diag?: Reads; models?: R
   return { count, restricted, unmount: rendered.unmount };
 }
 
-const guide = () => screen.findByRole('group', { name: '首次设置操作' });
+async function guide() {
+  await advance(0);
+  return screen.getByRole('group', { name: '首次设置操作' });
+}
 const testButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '测试' });
 const blocked = (button: HTMLButtonElement) => button.disabled || button.getAttribute('aria-disabled') === 'true';
 
 async function openChat() {
-  fireEvent.click(await screen.findByRole('tab', { name: '02 对话' }));
-  return await screen.findByRole<HTMLButtonElement>('button', { name: '测试' });
+  await advance(0);
+  fireEvent.click(screen.getByRole('tab', { name: '02 对话' }));
+  await advance(0);
+  return testButton();
 }
 
 const focus = () => { window.dispatchEvent(new FocusEvent('focus')); };
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete window.agenticComplex;
 });
@@ -87,8 +98,9 @@ describe('onboarding recovery contract', () => {
     expect(blocked(test)).toBe(true);
     const before = h.count('GET', '/model/settings');
     ready = true;
-    await waitFor(() => expect(lamp()).toBe(ok), { timeout: 4000 });
-    await waitFor(() => expect(blocked(testButton())).toBe(false));
+    await advance(1000);
+    expect(lamp()).toBe(ok);
+    expect(blocked(testButton())).toBe(false);
     expect(h.count('GET', '/model/settings')).toBeGreaterThan(before);
     expect(h.count('POST', '/model/test')).toBe(0);
     expect(h.restricted).toEqual([]);
@@ -101,8 +113,9 @@ describe('onboarding recovery contract', () => {
     const before = h.count('GET', '/model/settings');
     ready = true;
     await act(async () => focus());
-    await waitFor(() => expect(lamp()).toBe(ok));
-    await waitFor(() => expect(blocked(testButton())).toBe(false));
+    await advance(0);
+    expect(lamp()).toBe(ok);
+    expect(blocked(testButton())).toBe(false);
     expect(h.count('GET', '/model/settings')).toBeGreaterThan(before);
   });
 
@@ -120,7 +133,7 @@ describe('onboarding recovery contract', () => {
     const h = openGuide({ diag: denied, models: denied });
     const test = await openChat();
     const before = h.count('GET', '/diag/state');
-    await act(async () => pause(2300));
+    await advance(2300);
     expect(lamp()).not.toBe(offline);
     expect(blocked(test)).toBe(true);
     expect(h.count('GET', '/diag/state')).toBe(before);
@@ -132,7 +145,8 @@ describe('onboarding recovery contract', () => {
     const h = openGuide({ diag: (index, next) => index === 1 ? earlier.promise : next() });
     await guide();
     await act(async () => focus());
-    await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(2));
+    await advance(0);
+    expect(h.count('GET', '/diag/state')).toBe(2);
     expect(lamp()).toBe(ok);
     await act(async () => earlier.resolve(failure(0, 'offline')));
     expect(lamp()).toBe(ok);
@@ -147,9 +161,10 @@ describe('onboarding recovery contract', () => {
       return earlier.promise;
     } });
     await guide();
-    await waitFor(() => expect(healthy?.status).toBe(200));
+    expect(healthy?.status).toBe(200);
     await act(async () => focus());
-    await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(2));
+    await advance(0);
+    expect(h.count('GET', '/diag/state')).toBe(2);
     expect(lamp()).not.toBe(ok);
     await act(async () => earlier.resolve(healthy!));
     expect(lamp()).not.toBe(ok);
@@ -162,10 +177,8 @@ describe('onboarding recovery contract', () => {
     expect(h.count('GET', '/diag/state')).toBe(1);
     const before = h.count('GET', '/model/settings');
     h.unmount();
-    await act(async () => {
-      earlier.resolve(failure(0, 'offline'));
-      await pause(2300);
-    });
+    await act(async () => earlier.resolve(failure(0, 'offline')));
+    await advance(2300);
     expect(h.count('GET', '/diag/state')).toBe(1);
     expect(h.count('GET', '/model/settings')).toBe(before);
   });
@@ -176,16 +189,18 @@ describe('onboarding recovery contract', () => {
     let ready = false;
     const h = openGuide({ diag: (_index, next) => ready ? next() : unavailable() });
     await openChat();
-    await waitFor(() => expect(lamp()).toBe(offline));
+    expect(lamp()).toBe(offline);
     now += 11_000;
-    await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(2), { timeout: 2400 });
+    await advance(1000);
+    expect(h.count('GET', '/diag/state')).toBe(2);
     ready = true;
-    await act(async () => pause(1200));
+    await advance(1200);
     expect(h.count('GET', '/diag/state')).toBe(2);
     expect(lamp()).toBe(offline);
     fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
-    await waitFor(() => expect(lamp()).toBe(ok));
-    await waitFor(() => expect(blocked(testButton())).toBe(false));
+    await advance(0);
+    expect(lamp()).toBe(ok);
+    expect(blocked(testButton())).toBe(false);
   });
 
   it('waits for the new backend generation and ignores the old in-flight check after restarting', async () => {
@@ -199,15 +214,19 @@ describe('onboarding recovery contract', () => {
       return { ...reply, body: { ...payload, connections: { ...payload.connections, agentd: { ...payload.connections.agentd, started_at: '2026-12-01T18:00:00Z' } } } };
     } });
     await openChat();
-    await waitFor(() => expect(lamp()).toBe(ok));
+    expect(lamp()).toBe(ok);
     await act(async () => focus());
-    await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(2));
+    await advance(0);
+    expect(h.count('GET', '/diag/state')).toBe(2);
     fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
-    await waitFor(() => expect(lamp()).toBe(restarting));
-    await waitFor(() => expect(h.count('GET', '/diag/state')).toBe(3), { timeout: 1700 });
+    await advance(0);
+    expect(lamp()).toBe(restarting);
+    await advance(1000);
+    expect(h.count('GET', '/diag/state')).toBe(3);
     expect(lamp()).toBe(restarting);
     postRestart = true;
-    await waitFor(() => expect(lamp()).toBe(ok), { timeout: 1700 });
+    await advance(1000);
+    expect(lamp()).toBe(ok);
     await act(async () => earlier.resolve(failure(0, 'offline')));
     expect(lamp()).toBe(ok);
   });
@@ -223,14 +242,18 @@ describe('onboarding recovery contract', () => {
       return { ...reply, body: { ...body, connections: { ...body.connections, agentd: { ...body.connections.agentd, started_at: '2026-12-01T18:00:00Z' } } } };
     } });
     await openChat();
-    await waitFor(() => expect(lamp()).toBe(ok));
+    expect(lamp()).toBe(ok);
     fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
-    await waitFor(() => expect(lamp()).toBe(restarting));
+    await advance(0);
+    expect(lamp()).toBe(restarting);
     now += 61_000;
-    await waitFor(() => expect(lamp()).toBe('后台服务尚未完成重启'), { timeout: 2400 });
+    await advance(1000);
+    expect(lamp()).toBe('后台服务尚未完成重启');
     newGeneration = true;
     fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
-    await waitFor(() => expect(lamp()).toBe(restarting));
-    await waitFor(() => expect(lamp()).toBe(ok), { timeout: 2400 });
+    await advance(0);
+    expect(lamp()).toBe(restarting);
+    await advance(1000);
+    expect(lamp()).toBe(ok);
   });
 });

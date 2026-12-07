@@ -1,7 +1,7 @@
 // 每日简报: a readout opens what it counts — 出错 lists the day's errors in a sheet, a category opens its page or tab.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -27,18 +27,25 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function mount() {
+/** Mounts the page with the fake bridge's reads answered: they settle on promises and react-query's zero-delay timers, which a fake clock runs at once. */
+async function mount() {
   const root = createRootRoute({ component: OverviewPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  try {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(100));
+  } finally {
+    vi.useRealTimers();
+  }
   return router;
 }
 
-const band = async () => within(await screen.findByRole('list', { name: '读数' }, { timeout: 3000 }));
+const band = () => within(screen.getByRole('list', { name: '读数' }));
 
 const sec = (h: number, m: number) => new Date(NOW).setHours(h, m, 0, 0) / 1000;
 const NO_IDS = { task_id: null, run_id: null, turn_id: null, trace_id: null, session_id: null };
@@ -64,8 +71,8 @@ function withErrors(errors: WireBriefError[]) {
 describe('总览 readouts open what they count', () => {
   it('出错 lists exactly the day’s /brief/day errors, newest first; each opens its task or turn, a run also its trace', async () => {
     withErrors(ERRORS);
-    mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^异常 4，/ }));
+    await mount();
+    fireEvent.click(band().getByRole('button', { name: /^异常 4，/ }));
     const sheet = await screen.findByRole('dialog', { name: '异常记录' });
     await waitFor(() => expect(sheet.querySelectorAll('[data-err]')).toHaveLength(4));
     const rows = [...sheet.querySelectorAll<HTMLElement>('[data-err]')];
@@ -88,27 +95,27 @@ describe('总览 readouts open what they count', () => {
 
   it('a day without errors says so', async () => {
     withErrors([]);
-    mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^异常 0，/ }));
+    await mount();
+    fireEvent.click(band().getByRole('button', { name: /^异常 0，/ }));
     const sheet = await screen.findByRole('dialog', { name: '异常记录' });
     expect(await within(sheet).findByText('今日无异常记录')).toBeTruthy();
   });
 
   it('任务完成 opens the tasks page on 已完成', async () => {
-    mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^已完成任务 \d+，/ }));
+    await mount();
+    fireEvent.click(band().getByRole('button', { name: /^已完成任务 \d+，/ }));
     expect(window.location.hash).toMatch(/^#\/tasks\?tab=done/);
   });
 
   it('模型花费 opens 诊断 › 链路 at the model calls', async () => {
-    mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^模型用量费用（按记账日） / }));
+    await mount();
+    fireEvent.click(band().getByRole('button', { name: /^模型用量费用（按记账日） / }));
     expect(window.location.hash).toMatch(/^#\/diag\?tab=flow&item=usage/);
   });
 
   it('主动发言 opens the brief’s character tab', async () => {
-    const router = mount();
-    fireEvent.click((await band()).getByRole('button', { name: /^主动发言 \d+ 次，/ }));
+    const router = await mount();
+    fireEvent.click(band().getByRole('button', { name: /^主动发言 \d+ 次，/ }));
     await waitFor(() => expect((router.state.location.search as Record<string, unknown>).tab).toBe('char'));
   });
 
@@ -116,8 +123,8 @@ describe('总览 readouts open what they count', () => {
     setDevMode(false);
     try {
       withErrors(ERRORS);
-      mount();
-      const b = await band();
+      await mount();
+      const b = band();
       expect(b.queryByRole('button', { name: /^模型用量费用（按记账日） / })).toBeNull();
       expect(b.getByText('模型用量费用（按记账日）')).toBeTruthy();
       fireEvent.click(b.getByRole('button', { name: /^异常 4，/ }));

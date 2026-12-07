@@ -23,11 +23,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   localStorage.clear();
   window.location.hash = '';
 });
 
 const client = () => createQueryClient();
+// Sliders throttle and hold their sends on setTimeout; cases about that timing run this clock by hand.
+const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 function view(tab: CharTab) {
   render(
@@ -120,27 +124,31 @@ describe('CharGroup', () => {
   });
 
   it('saves a dragged slider without toasts and toasts once for the value it is released at', async () => {
+    fakeClock();
     view('render');
-    const yaw = await screen.findByRole('slider', { name: '水平旋转' });
+    await tick(0);
+    const yaw = screen.getByRole('slider', { name: '水平旋转' });
     const save = vi.spyOn(getBridge().settings, 'save');
     const drag = async (values: string[]) => {
       fireEvent.pointerDown(yaw);
       for (const v of values) fireEvent.change(yaw, { target: { value: v } });
-      await new Promise((r) => setTimeout(r, 60));
+      await tick(60);
       fireEvent.pointerUp(window);
     };
     try {
       await drag(['10', '20', '30.5']);
       expect(save.mock.calls.length).toBeGreaterThan(1);
-      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+      await tick(0);
+      expect(toast).toHaveBeenCalledTimes(1);
       expect(save).toHaveBeenLastCalledWith({ 'rnd.yaw': 30.5 });
       expect(toast.mock.calls[0]![0]).toBe('已保存 │ 立即生效');
       save.mockRejectedValue(new Error('down'));
       await drag(['40', '50']);
-      await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+      await tick(0);
+      expect(toast).toHaveBeenCalledTimes(2);
       expect(save).toHaveBeenLastCalledWith({ 'rnd.yaw': 50 });
       expect(toast.mock.calls[1]![0]).toBe('未能保存「水平旋转」：应用设置服务无响应');
-      await new Promise((r) => setTimeout(r, 60));
+      await tick(60);
       expect(toast).toHaveBeenCalledTimes(2);
     } finally {
       save.mockRestore();
@@ -259,31 +267,32 @@ describe('展示台 follows the character', () => {
 
 describe('a slider row that reloads her', () => {
   const row = { id: 'rnd.sharpen', label: '锐化', kind: 'slider', min: 0, max: 1, step: 0.05, format: 'percent', default: 0, restart: 'avatar' } as SchemaRow;
-  const pause = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
-
   it('sends nothing while a pointer drags it and once on release', async () => {
+    fakeClock();
     const send = vi.fn(async () => true);
     render(<>{gameControl(row, 0, false, send)}</>);
     const slider = screen.getByRole('slider', { name: '锐化' });
     fireEvent.pointerDown(slider);
     for (const v of ['10', '20', '35']) fireEvent.change(slider, { target: { value: v } });
-    await pause(80);
+    await tick(1000);
     expect(send).not.toHaveBeenCalled();
     fireEvent.pointerUp(window);
     expect(send.mock.calls).toEqual([[0.35, false]]);
   });
 
   it('sends the keyboard\'s steps once, on keyup or after a short pause', async () => {
+    fakeClock();
     const send = vi.fn(async () => true);
     render(<>{gameControl(row, 0, false, send)}</>);
     const slider = screen.getByRole('slider', { name: '锐化' });
     for (let i = 0; i < 3; i++) fireEvent.keyDown(slider, { key: 'ArrowRight' });
-    await pause(80);
+    await tick(80);
     expect(send).not.toHaveBeenCalled();
     fireEvent.keyUp(slider, { key: 'ArrowRight' });
     expect(send.mock.calls).toEqual([[0.15, false]]);
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    await tick(2000);
+    expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1]).toEqual([0.2, false]);
   });
 });

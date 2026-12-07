@@ -20,6 +20,7 @@ import { stubMatchMedia } from './mediaStub';
 stubMatchMedia();
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
@@ -268,7 +269,8 @@ describe('the wheel', () => {
 
   it('a held press resting 300 ms on a slot that opens a level runs it once; resting on into the next level opens nothing more', async () => {
     const onRun = vi.fn();
-    const rest = (ms: number) => flush(() => new Promise((r) => setTimeout(r, ms)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const rest = (ms: number) => flush(() => vi.advanceTimersByTimeAsync(ms));
     const props = { center, onClose: () => {}, onRun };
     const level1 = wheelItems(STATE);
     const view = render(<CommandRing {...props} items={level1} press={{ phase: 'move', x: -100, y: 0 }} />);
@@ -289,7 +291,8 @@ describe('the wheel', () => {
 
   it('a release still on the slot whose rest opened the level picks nothing there; the pointer must leave it first', async () => {
     const onRun = vi.fn();
-    const rest = (ms: number) => flush(() => new Promise((r) => setTimeout(r, ms)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const rest = (ms: number) => flush(() => vi.advanceTimersByTimeAsync(ms));
     const props = { center, onClose: () => {}, onRun };
     const view = render(<CommandRing {...props} items={wheelItems(STATE)} press={{ phase: 'move', x: -100, y: 0 }} />);
     await rest(350);
@@ -302,7 +305,8 @@ describe('the wheel', () => {
 
   it('a rest armed before Esc goes back up opens nothing once the wait ends', async () => {
     const onRun = vi.fn();
-    const rest = (ms: number) => flush(() => new Promise((r) => setTimeout(r, ms)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const rest = (ms: number) => flush(() => vi.advanceTimersByTimeAsync(ms));
     const level2 = DEEPER_AT_07;
     const props = { center, onClose: () => {}, onRun };
     const press = { phase: 'move', x: -100, y: 0 } as const;
@@ -555,11 +559,12 @@ describe('wheel actions', () => {
     mount('#/cmd?still=1');
     await push({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
     await screen.findByRole('menu', { name: '角色的轮盘' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await push({ kind: 'ringPointer', phase: 'move', x: -100, y: 0 });
-    await flush(() => new Promise((r) => setTimeout(r, 350)));
+    await flush(() => vi.advanceTimersByTimeAsync(350));
     expect(screen.getByRole('menuitem', { name: '1 舞蹈' })).toBeTruthy();
     await push({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
-    await flush(() => new Promise((r) => setTimeout(r, 350)));
+    await flush(() => vi.advanceTimersByTimeAsync(350));
     expect(screen.getByRole('menuitem', { name: '1 极乐净土' })).toBeTruthy();
     await push({ kind: 'ringPointer', phase: 'move', x: 71, y: -71 });
     await push({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
