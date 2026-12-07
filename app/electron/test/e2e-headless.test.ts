@@ -511,7 +511,7 @@ if (process.platform === 'win32') test('Windows: the real efw.exe (offscreen) st
   });
 
 // Windows only, as above: config.json names only the library; the shell finds the character directory itself.
-if (process.platform === 'win32') test('Windows: from character_catalog alone the supervisor starts the real efw.exe with --package <the library character\'s directory>, which says hello and pipeline',
+if (process.platform === 'win32') test('Windows: from character_catalog alone the supervisor starts the real efw.exe with --character-catalog and the library\'s character, which says hello and pipeline',
   { skip: SKIP || REAL_EFW_LIBRARY, timeout: 60_000 }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'efw-')), support = join(dir, 'support');
     mkdirSync(support);
@@ -697,10 +697,10 @@ if (process.platform === 'win32') test('Windows: agentd, the real efw.exe and th
     }
   });
 
-// Windows only, as above: efw answers set_character for the characters its --package-of names, so the switch keeps
+// Windows only, as above: efw answers set_character for the characters of its --character-catalog, so the switch keeps
 // the process; with restartOnly (what a switch to or from a text-only character does) it restarts efw as the other character.
 if (process.platform === 'win32') for (const restartOnly of [false, true]) test(restartOnly
-  ? 'Windows: with restartOnly the switch restarts the real efw.exe with the other library character\'s --package between agentd\'s prepare and commit, and back'
+  ? 'Windows: with restartOnly the switch restarts the real efw.exe as the other library character between agentd\'s prepare and commit, and back'
   : 'Windows: the switch sends the real efw.exe set_character between agentd\'s prepare and commit, and back, in one efw process',
   { skip: SKIP || REAL_SWITCH_LIBRARY, timeout: 240_000 }, async (t) => {
     const stack = new Stack();
