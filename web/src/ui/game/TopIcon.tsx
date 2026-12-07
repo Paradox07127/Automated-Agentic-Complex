@@ -26,7 +26,7 @@ export function TopIcon({ box, icon, label, dot, g, named, onClick }: TopIconPro
           <Icon name={icon} size={20} />
         </span>
         {named && (
-          <span className={styles.topName} aria-hidden="true">
+          <span className={styles.topName} data-label="" aria-hidden="true">
             {label}
           </span>
         )}

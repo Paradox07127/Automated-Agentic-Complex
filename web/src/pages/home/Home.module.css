@@ -117,3 +117,8 @@
     transition: none;
   }
 }
+
+/* The top icons' English and Japanese names one size smaller, so neighbours do not run together. */
+.page:not(:lang(zh)) [data-stub='TopIcon'] [data-label] {
+  font-size: var(--ef-fs-eyebrow);
+}

@@ -16,7 +16,7 @@
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
-    "reminders": "Alerts",
+    "reminders": "Reminders",
     "pendingCount": "Pending {{n}}",
     "quit": {
       "confirm": "Quit",
@@ -68,12 +68,8 @@
   "right": {
     "label": "Tools",
     "quickInput": "Quick Input",
-    "look": "Read My Screen",
     "stopSpeech": "Stop Voice",
-    "sched": "Schedule",
-    "profile": "Profile",
-    "outfit": "Outfit",
-    "motions": "Motion List",
+    "sched": "Scheduled",
     "her": "Activity",
     "time": "Time",
     "perm": "Abilities",

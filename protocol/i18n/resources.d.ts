@@ -3911,12 +3911,8 @@ export interface Resources {
     "right": {
       "label": "工具",
       "quickInput": "快速输入",
-      "look": "屏幕识读",
       "stopSpeech": "停止语音",
       "sched": "定时",
-      "profile": "档案",
-      "outfit": "外观",
-      "motions": "动作表",
       "her": "当日动态",
       "time": "时间",
       "perm": "能力",

@@ -74,3 +74,8 @@
   translate: -50% -50%;
   rotate: 45deg;
 }
+
+/* English and Japanese names one size smaller. */
+.list:not(:lang(zh)) [data-g='label'] {
+  font-size: var(--ef-fs-eyebrow);
+}
