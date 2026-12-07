@@ -336,23 +336,23 @@ export class ControlHost {
     return this.enqueue(async () => {
       try {
         const method = request.method;
-        if (!validSession(session) || method === null) throw new ControlError('invalid_request', '请求缺少会话或方法');
+        if (!validSession(session) || method === null) throw new ControlError('invalid_request', 'invalidRequest');
         const params = request.params;
         if (method === 'desktop_status') return okResponse(id, await this.status(session, params));
         if (!this.ports.enabled()) {
           this.consent.revoke();
-          throw new ControlError('disabled', '电脑操作未启用：请在「设置 › 能力」中启用后重启后台服务');
+          throw new ControlError('disabled', 'disabledSetup');
         }
-        if (!['desktop_observe', 'desktop_act', 'desktop_verify'].includes(method)) throw new ControlError('unknown_method', '未知的桌面工具');
+        if (!['desktop_observe', 'desktop_act', 'desktop_verify'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
         if (method !== 'desktop_observe' && this.userPaused && this.consent.sessionId === session) {
-          throw new ControlError('user_paused', '用户已接管；请在授权卡点击继续并重新观察');
+          throw new ControlError('user_paused', 'userTookOver');
         }
         if (method === 'desktop_observe') return okResponse(id, await this.observe(session, params));
         if (method === 'desktop_act') return okResponse(id, await this.act(session, params));
         return okResponse(id, await this.verify(session, params));
       } catch (e) {
         if (e instanceof ControlError) {
-          if (e.code !== 'permission_required' && e.code !== 'user_paused') this.publish('failed', e.message);
+          if (e.code !== 'permission_required' && e.code !== 'user_paused') this.publish('failed', e.shown());
           return errorResponse(id, e.code, e.message, false);
         }
         this.ports.log(`computer control: ${String(e)}`);
@@ -386,13 +386,13 @@ export class ControlHost {
   /** One app's windows the rules let through, ids and geometry only, at most 32. */
   private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    if (pid === null && bundle === null) throw new ControlError('target_required', '请指定应用bundle_id或pid');
+    if (pid === null && bundle === null) throw new ControlError('target_required', 'targetRequired');
     const ownPids = this.ports.ownPids();
     let app;
     try {
       app = chooseApp(decodeApps(await this.call('apps.running', {})), pid, bundle, ownPids);
     } catch (e) {
-      if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', '应用不唯一或尚未运行');
+      if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', 'targetAmbiguous');
       throw e;
     }
     const refusal = appRefusal(app, this.ports.blacklist(), ownPids);
@@ -414,7 +414,7 @@ export class ControlHost {
       .filter((w) => w.pid === app.pid);
     const requested = requestedInteger(raw, 'window_id', WINDOW_ID_MAX);
     const candidates = windows.filter((w) => requested === null || w.windowId === requested);
-    if (candidates.length !== 1) throw new ControlError('target_ambiguous', '需要指定唯一的可见window_id；不会替你选择其它窗口');
+    if (candidates.length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
     const w = candidates[0];
     const titled = titleRefusal(app, w.title, this.ports.blacklist(), ownPids);
     if (titled) throw titled;
@@ -424,7 +424,7 @@ export class ControlHost {
 
   private async current(target: ControlTarget): Promise<ControlTarget> {
     const fresh = await this.resolve({ pid: target.pid, window_id: target.windowId });
-    if (!sameTarget(fresh.target, target)) throw new ControlError('target_changed', '目标进程、窗口或几何已改变，请重新观察并授权');
+    if (!sameTarget(fresh.target, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     return fresh.target;
   }
 
@@ -432,28 +432,28 @@ export class ControlHost {
     const c = this.consent;
     if (!this.ports.enabled()) {
       c.revoke();
-      throw new ControlError('disabled', '电脑操作已关闭');
+      throw new ControlError('disabled', 'disabled');
     }
     try {
       c.check(session, target, permission, this.now());
     } catch {
       c.targetRequested(session, target);
       if (c.sessionId !== null && c.sessionId !== session && this.now() < c.expiresAt && !c.stopped) {
-        throw new ControlError('desktop_busy', '另一个会话正在使用此桌面，请先停止它');
+        throw new ControlError('desktop_busy', 'desktopBusy');
       }
       if (this.pending?.session !== session || !sameTarget(this.pending.target, target)) {
         this.pending = { id: this.ports.newId(), session, target };
         this.interruption.prepare(session);
       }
       this.publish('waitingPermission', MESSAGES.waiting);
-      throw new ControlError('permission_required', `请在桌面操作卡片中授予「${PERMISSION_TITLES[permission]}」权限后重试，请勿循环轮询`);
+      throw new ControlError('permission_required', 'grantInCard', { title: PERMISSION_TITLES[permission] });
     }
-    if (this.userPaused) throw new ControlError('user_paused', '用户已接管输入，请在授权卡片点击继续');
-    if (this.interruption.isStopped) throw new ControlError('stopped', '用户已停止当前任务');
+    if (this.userPaused) throw new ControlError('user_paused', 'userTookInput');
+    if (this.interruption.isStopped) throw new ControlError('stopped', 'userStopped');
     if (permission === 'control' && !this.inputMonitorAvailable) {
       await this.watchInput();
       if (!this.inputMonitorAvailable) {
-        throw new ControlError('input_monitor_unavailable', '输入监听尚未就绪，暂不执行操作，请检查辅助功能或输入监控权限后重试');
+        throw new ControlError('input_monitor_unavailable', 'inputMonitor');
       }
     }
   }
@@ -470,7 +470,7 @@ export class ControlHost {
     await this.require('observation', session, target);
     if (image) await this.require('image', session, target);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
-    if (snapshotId === '') throw new ControlError('native_error', '桌面工具未能完成');
+    if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
     this.consent.snapshot(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements, text);
     this.snapshots = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)) }]]);
@@ -488,7 +488,7 @@ export class ControlHost {
   private async valid(session: string, params: Record<string, unknown>, permission: ControlPermission) {
     const id = params.snapshot_id;
     const snap = typeof id === 'string' ? this.snapshots.get(id) : undefined;
-    if (typeof id !== 'string' || snap === undefined) throw new ControlError('stale_snapshot', '窗口状态已过期，请先重新执行页面观察');
+    if (typeof id !== 'string' || snap === undefined) throw new ControlError('stale_snapshot', 'windowStale');
     const freshTarget = await this.current(snap.target);
     await this.require(permission, session, snap.target);
     this.consent.validate(id, session, snap.target, permission, this.now());
@@ -497,12 +497,12 @@ export class ControlHost {
 
   private async act(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const { id, target, elements, freshTarget } = await this.valid(session, params, 'control');
-    if (this.now() - this.lastActionAt < ACTION_GAP_SECONDS) throw new ControlError('action_cooldown', '操作间隔过短，请先检查执行结果');
+    if (this.now() - this.lastActionAt < ACTION_GAP_SECONDS) throw new ControlError('action_cooldown', 'cooldown');
     const action = params.action;
-    if (typeof action !== 'string') throw new ControlError('invalid_action', '缺少操作类型');
-    if (!this.actions.includes(action)) throw new ControlError('unsupported', `仅支持 ${this.actions.join(' / ')}`);
+    if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
+    if (!this.actions.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: this.actions.join(' / ') });
     if ((action === 'click' || action === 'scroll') && !sameFrame(freshTarget, target)) {
-      throw new ControlError('target_changed', '目标进程、窗口或几何位置已改变，请重新观察并授权');
+      throw new ControlError('target_changed', 'targetMoved');
     }
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const text = action === 'set_value' || action === 'type';
@@ -510,7 +510,7 @@ export class ControlHost {
     const elementId = params.element_id;
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
     if (this.interruption.isStopped) {
-      throw action === 'click' || action === 'scroll' ? new ControlError('stopped', '操作已停止') : new ControlError('action_refused', '控件未响应此操作，请重新观察后再决定下一步');
+      throw action === 'click' || action === 'scroll' ? new ControlError('stopped', 'actionStopped') : new ControlError('action_refused', 'actionRefusedLook');
     }
     const acting = this.acting = new AbortController();
     const r = await this.call('control.act', helperParams, acting.signal).catch((e: unknown) => {
@@ -530,7 +530,7 @@ export class ControlHost {
     const { id, target, elements } = await this.valid(session, params, 'observation');
     this.publish('verifying', i18n.t('appMain:control.verifying'));
     const ref = params.element_id;
-    if (typeof ref !== 'string' || !elements.has(ref)) throw new ControlError('element_required', '结果核验需要最新观察中的目标控件标识');
+    if (typeof ref !== 'string' || !elements.has(ref)) throw new ControlError('element_required', 'verifyNeedsElement');
     const expectedValue = typeof params.expected_value === 'string' ? params.expected_value : null;
     const expectedTitle = typeof params.expected_title === 'string' ? params.expected_title : null;
     if (expectedValue === null && expectedTitle === null) return { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' };
@@ -668,7 +668,7 @@ export class ControlHost {
   private async call(op: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const r = await this.ports.helper.request(op, params, signal);
     // The helper may have acted before the cancel reached it; a stopped request's success is not one.
-    if (signal?.aborted) throw new ControlError('stopped', '操作已停止');
+    if (signal?.aborted) throw new ControlError('stopped', 'actionStopped');
     if (r.ok) return r.result;
     this.ports.log(`computer control: ${op} failed code=${r.error.code}`);
     throw helperFailure(r.error.code);

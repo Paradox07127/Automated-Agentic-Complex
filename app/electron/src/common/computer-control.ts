@@ -2,7 +2,7 @@
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
 import type { ShellPlatform } from './config.ts';
-import { i18n } from './i18n.ts';
+import { i18n, tKey } from './i18n.ts';
 import { asObject } from './json.ts';
 import type { Point, Rect as PlaceRect, ScreenInfo } from './placement.ts';
 
@@ -29,11 +29,20 @@ export function sameFrame(a: ControlTarget | null | undefined, b: ControlTarget 
   return a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.width === b.frame.width && a.frame.height === b.frame.height;
 }
 
+/** A desktop tool's refusal: `message` is the Chinese text the agent reads, `shown()` the same in the display language. */
 export class ControlError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  private readonly key: string;
+  private readonly params: Record<string, string>;
+  constructor(code: string, key: string, params: Record<string, string> = {}) {
+    super(tKey(`appMain:controlError.${key}`, { ...params, lng: 'zh-Hans' }));
     this.code = code;
+    this.key = key;
+    this.params = params;
+  }
+
+  shown(): string {
+    return tKey(`appMain:controlError.${this.key}`, this.params);
   }
 }
 
@@ -104,16 +113,16 @@ export class ControlConsent {
 
   check(sessionId: string, target: ControlTarget, permission: ControlPermission, now: number): void {
     const control = permission === 'control';
-    if (this.stopped) throw new ControlError('stopped', '任务已停止；重新授权后才可继续');
-    if (now >= this.expiresAt) throw new ControlError(control ? 'approval_required' : 'grant_expired', '本次任务授权已过期');
-    if (this.sessionId !== sessionId) throw new ControlError('session_not_granted', '此会话没有获得桌面授权');
+    if (this.stopped) throw new ControlError('stopped', 'stoppedRegrant');
+    if (now >= this.expiresAt) throw new ControlError(control ? 'approval_required' : 'grant_expired', 'grantExpired');
+    if (this.sessionId !== sessionId) throw new ControlError('session_not_granted', 'sessionNotGranted');
     if (!sameTarget(this.target, target)) {
-      throw new ControlError(control ? 'approval_required' : 'target_changed', '目标窗口或进程已改变，请重新观察和授权');
+      throw new ControlError(control ? 'approval_required' : 'target_changed', 'targetChangedRegrant');
     }
     if (!this.permissions.has(permission)) {
-      throw new ControlError(control ? 'approval_required' : 'permission_required', `需要单独授权：${permission}`);
+      throw new ControlError(control ? 'approval_required' : 'permission_required', 'needsPermission', { permission });
     }
-    if (!this.granted(now).has(permission)) throw new ControlError('approval_required', '本次操作授权已用完或已过期，需要重新允许');
+    if (!this.granted(now).has(permission)) throw new ControlError('approval_required', 'grantUsedUp');
   }
 
   /** What is usable at `now`: control drops out once its act budget or its window is spent. */
@@ -136,9 +145,9 @@ export class ControlConsent {
   validate(snapshotId: string, sessionId: string, target: ControlTarget, permission: ControlPermission, now: number): void {
     this.check(sessionId, target, permission, now);
     const s = this.snapshots.get(snapshotId);
-    if (!s || s.epoch !== this.epoch) throw new ControlError('stale_snapshot', '观察已失效，请重新观察');
+    if (!s || s.epoch !== this.epoch) throw new ControlError('stale_snapshot', 'observationInvalid');
     if (!(now - s.at < CONSENT.snapshotSeconds) || now < s.at || !sameTarget(s.target, target)) {
-      throw new ControlError('stale_snapshot', '观察已过期或窗口已移动');
+      throw new ControlError('stale_snapshot', 'observationStale');
     }
   }
 
@@ -346,7 +355,7 @@ export function requestedInteger(raw: Record<string, unknown>, key: string, max:
   if (!(key in raw) || raw[key] === null) return null;
   const n = num(raw[key]);
   if (n === null || !Number.isFinite(n) || !Number.isInteger(n) || n <= 0 || n > max) {
-    throw new ControlError('invalid_target', `${key}必须是有效正整数`);
+    throw new ControlError('invalid_target', 'positiveInteger', { key });
   }
   return n;
 }
@@ -363,7 +372,7 @@ export function coordinate(v: unknown): number | null {
 export function scrollDelta(v: unknown): number {
   const n = num(v);
   if (n === null || !Number.isFinite(n) || !Number.isInteger(n) || Math.abs(n) > 10000) {
-    throw new ControlError('invalid_scroll', 'delta_y必须是有限整数');
+    throw new ControlError('invalid_scroll', 'deltaInteger');
   }
   return Math.max(-600, Math.min(600, n));
 }
@@ -380,55 +389,55 @@ export const DRIVER = 'endfield-native-ax-v1';
 /** `control.act`'s params for a checked `desktop_act`; throws the code a refusal before acting gives. */
 export function actParams(snapshotId: string, params: Record<string, unknown>, frame: Rect, elementKnown: boolean): Record<string, unknown> {
   const action = params.action;
-  if (typeof action !== 'string') throw new ControlError('invalid_action', '缺少操作类型');
+  if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
   const element = typeof params.element_id === 'string' && elementKnown ? params.element_id : null;
   switch (action) {
     case 'press':
-      if (element === null) throw new ControlError('element_required', '点击控件需要先通过页面观察获取目标控件标识');
+      if (element === null) throw new ControlError('element_required', 'clickNeedsElement');
       return { snapshot_id: snapshotId, action, element_id: element };
     case 'set_value': case 'type': {
       const text = params.text;
       if (element === null || typeof text !== 'string' || new TextEncoder().encode(text).length > TEXT_BYTES) {
-        throw new ControlError('invalid_text', '需要目标控件标识及不超过 4096 字节的文本');
+        throw new ControlError('invalid_text', 'textNeedsElement');
       }
       return { snapshot_id: snapshotId, action, element_id: element, text };
     }
     case 'click': case 'scroll': {
       const x = coordinate(params.x), y = coordinate(params.y);
       if (x === null || y === null || x < 0 || y < 0 || x >= frame.width || y >= frame.height) {
-        throw new ControlError('invalid_point', '坐标必须位于已授权窗口范围内');
+        throw new ControlError('invalid_point', 'pointOutside');
       }
       return action === 'click' ? { snapshot_id: snapshotId, action, x, y }
         : { snapshot_id: snapshotId, action, x, y, delta_y: scrollDelta(params.delta_y) };
     }
     default:
-      throw new ControlError('unsupported', '当前操作类型不受支持');
+      throw new ControlError('unsupported', 'actionUnsupported');
   }
 }
 
 /** The helper's error codes as agentd's; anything else is its catch-all `native_error`. */
 const HELPER_CODES: Record<string, [string, string]> = {
-  permission_denied: ['ax_permission_required', '辅助功能权限未授予'],
-  window_gone: ['target_changed', '目标进程、窗口或几何位置已改变，请重新观察并授权'],
-  target_changed: ['target_changed', '目标进程、窗口或几何位置已改变，请重新观察并授权'],
-  element_gone: ['element_required', '需要重新观察后获取目标控件标识'],
-  element_required: ['element_required', '需要重新观察后获取目标控件标识'],
-  stale_snapshot: ['stale_snapshot', '窗口状态已过期，请先重新执行页面观察'],
-  secure_element: ['secure_element', '出于安全策略，不操作密码输入框'],
-  secure_input: ['secure_input', '当前处于安全输入状态，已暂停电脑操作'],
-  action_refused: ['action_refused', '控件未响应此操作，请重新观察结果后再决定下一步'],
-  unsupported_action: ['unsupported', '当前平台不支持该操作类型'],
-  invalid_text: ['invalid_text', '需要目标控件标识及不超过 4096 字节的文本'],
-  invalid_point: ['invalid_point', '坐标必须位于已授权窗口范围内'],
-  invalid_scroll: ['invalid_scroll', '滚动偏移量须为有效整数'],
-  foreground_required: ['foreground_required', '坐标操作仅适用于位于前台的已授权窗口，系统不会主动切换焦点'],
-  occluded_target: ['occluded_target', '目标位置被其他窗口遮挡或无法验证'],
-  too_large: ['image_too_large', '截图尺寸超出单次工具限制'],
+  permission_denied: ['ax_permission_required', 'axPermission'],
+  window_gone: ['target_changed', 'targetMoved'],
+  target_changed: ['target_changed', 'targetMoved'],
+  element_gone: ['element_required', 'elementGone'],
+  element_required: ['element_required', 'elementGone'],
+  stale_snapshot: ['stale_snapshot', 'windowStale'],
+  secure_element: ['secure_element', 'secureElement'],
+  secure_input: ['secure_input', 'secureInput'],
+  action_refused: ['action_refused', 'actionRefused'],
+  unsupported_action: ['unsupported', 'platformUnsupported'],
+  invalid_text: ['invalid_text', 'textNeedsElement'],
+  invalid_point: ['invalid_point', 'pointOutside'],
+  invalid_scroll: ['invalid_scroll', 'scrollInvalid'],
+  foreground_required: ['foreground_required', 'foregroundRequired'],
+  occluded_target: ['occluded_target', 'occluded'],
+  too_large: ['image_too_large', 'imageTooLarge'],
 };
 
 export function helperFailure(code: string): ControlError {
   const known = HELPER_CODES[code];
-  return known ? new ControlError(known[0], known[1]) : new ControlError('native_error', '桌面控制组件执行失败');
+  return known ? new ControlError(known[0], known[1]) : new ControlError('native_error', 'nativeFailed');
 }
 
 export function targetJSON(t: ControlTarget): Record<string, unknown> {
@@ -466,16 +475,16 @@ export function decodeApps(result: Record<string, unknown>): RunningApp[] {
 export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundle: string | null, ownPids: readonly number[]): RunningApp {
   const found = apps.filter((a) => (pid === null || a.pid === pid) && (bundle === null || a.appId === bundle) && !ownPids.includes(a.pid));
   if ((pid === null && bundle === null) || found.length !== 1 || found[0].appId === '') {
-    throw new ControlError('target_ambiguous', '请指定一个正在运行的应用bundle_id或pid');
+    throw new ControlError('target_ambiguous', 'targetRunningApp');
   }
   return found[0];
 }
 
 /** The refusals of an app: browsers, then the blacklist by app. */
 export function appRefusal(app: RunningApp, rules: BlacklistRules, ownPids: readonly number[]): ControlError | null {
-  if (isBrowser(app.appId)) return new ControlError('browser_driver_required', '桌面操作工具暂不支持直接控制浏览器，请改用浏览器页面工具');
+  if (isBrowser(app.appId)) return new ControlError('browser_driver_required', 'browserUnsupported');
   if (hides(rules, { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: null, urlHost: null }, ownPids)) {
-    return new ControlError('blacklisted', '此应用已被排除');
+    return new ControlError('blacklisted', 'appExcluded');
   }
   return null;
 }
@@ -484,10 +493,10 @@ export function appRefusal(app: RunningApp, rules: BlacklistRules, ownPids: read
  *  Screen Recording): while any title rule exists such a window is refused, since the AX observation would still read it. */
 export function titleRefusal(app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: readonly number[]): ControlError | null {
   if (title === null) {
-    return rules.titles.length > 0 ? new ControlError('blacklisted', '读不到窗口标题，无法核对标题排除规则') : null;
+    return rules.titles.length > 0 ? new ControlError('blacklisted', 'titleUnreadable') : null;
   }
   if (hides(rules, { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title, urlHost: null }, ownPids)) {
-    return new ControlError('blacklisted', '此窗口标题被排除');
+    return new ControlError('blacklisted', 'titleExcluded');
   }
   return null;
 }

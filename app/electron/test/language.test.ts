@@ -11,6 +11,7 @@ import { planSave, schema } from '../src/common/settings.ts';
 import { appMenu } from '../src/main/menus/app.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
 import { trayMenu } from '../src/main/menus/tray.ts';
+import { ControlError } from '../src/common/computer-control.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 
 const deepTitles = (menu: MenuItem[]): string[] =>
@@ -83,4 +84,14 @@ test('a failure code reads in the display language, every code of the table in e
 
 test('a saved 界面语言 relabels the shell and goes to agentd', () => {
   assert.deepEqual(planSave({}, null, { ui_language: 'ja' }).effects, [{ kind: 'agentdLive', keys: ['ui_language'] }, { kind: 'language' }]);
+});
+
+test('a desktop tool refusal reads Chinese to the agent and the display language on the panel', async (t) => {
+  t.after(() => i18n.changeLanguage('zh-Hans'));
+  await i18n.changeLanguage('en');
+  const e = new ControlError('permission_required', 'needsPermission', { permission: 'control' });
+  assert.equal(e.message, '需要单独授权：control');
+  assert.equal(e.shown(), 'Needs its own permission: control');
+  await i18n.changeLanguage('ja');
+  assert.equal(new ControlError('disabled', 'disabled').shown(), 'PC操作はオフです');
 });

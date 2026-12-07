@@ -68,7 +68,6 @@ const UNMIGRATED = [
   '../app/electron/src/common/attention.ts',
   '../app/electron/src/common/c3.ts',
   '../app/electron/src/common/capture-rules.ts',
-  '../app/electron/src/common/computer-control.ts',
   '../app/electron/src/common/config.ts',
   '../app/electron/src/common/stack-source.ts',
   'src/bridge/fake/',
