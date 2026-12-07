@@ -623,11 +623,21 @@ class Run:
                 seen = len(self.result['console'])
                 try:
                     self.page.send('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=False))
+                    self.page.send('Page.bringToFront')
                     self.page.evaluate("location.hash = %s" % json.dumps('#' + route))
                     time.sleep(2.5)
                     hash_now = self.page.evaluate('location.hash')
-                    row.setdefault('visibility', {})['%dx%d' % (width, height)] = self.page.evaluate(
-                        "document.visibilityState + (document.hasFocus() ? ' focused' : ' unfocused')")
+                    visibility = self.page.evaluate("document.visibilityState + (document.hasFocus() ? ' focused' : ' unfocused')")
+                    row.setdefault('visibility', {})['%dx%d' % (width, height)] = visibility
+                    # A hidden page draws no clock ticks and asks for no character preview, so its shot proves nothing.
+                    if not visibility.startswith('visible'):
+                        row.setdefault('errors', []).append('page hidden at %dx%d' % (width, height))
+                    elif route == '/character':
+                        live = self.page.evaluate('''new Promise(done => { const t0 = Date.now(); (function poll() {
+                            if (document.querySelector('[data-preview-stage][data-live]')) return done(true);
+                            if (Date.now() - t0 > 10000) return done(false); setTimeout(poll, 200); })(); })''', 15)
+                        if not live:
+                            row.setdefault('errors', []).append('character preview not live within 10 s at %dx%d' % (width, height))
                     body = self.page.evaluate("document.body ? document.body.innerText.slice(0, 4000) : ''") or ''
                     shot = self.page.send('Page.captureScreenshot', dict(format='png'), 30)
                     path = self.out / 'shots' / ('%s-%dx%d.png' % (route.strip('/') or 'root', width, height))
