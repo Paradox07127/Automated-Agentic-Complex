@@ -119,6 +119,7 @@ export const TOURS: readonly GuideTour[] = [
     start: { page: 'character' },
     steps: [
       { target: 'char-manage', speaker: 'tip', shape: 'circle', gesture: 'click' },
+      { target: 'char-manage-open', speaker: 'tip', gesture: 'click' },
       { target: 'char-import', speaker: 'tip', next: true },
       { speaker: 'her' },
     ],

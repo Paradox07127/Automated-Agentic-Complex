@@ -55,7 +55,7 @@
     "space": 1
   },
   "src/pages/character/HeadStrip.tsx": {
-    "btn": 2
+    "btn": 3
   },
   "src/pages/character/ImportPane.library.css": {
     "fontPx": 7,

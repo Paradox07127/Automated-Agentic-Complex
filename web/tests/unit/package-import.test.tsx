@@ -213,16 +213,46 @@ describe('the heads row and 角色管理', () => {
     { id: 'ding', name: '示例丁', en: 'DING', active: false, voice: true, appearances: [], bytes: 388 * MB },
     { id: 'ji', name: '示例己', en: 'JI', active: false, voice: true, appearances: [], damaged: true },
   ];
-  const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, backoff: null, onRestart: noop, importing: false, onPick: noop, onImport: noop };
+  const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, backoff: null, onRestart: noop, onBack: noop, importing: false, onPick: noop, onImport: noop };
   const manage = () => within(screen.getByRole('region', { name: '角色管理' }));
 
-  it('has no 「+」 in the row; the nine-grid key opens 角色管理', () => {
+  it('has no 「+」 in the row; the nine-grid key pops every head, a head switches, 管理 opens 角色管理', () => {
     const onManage = vi.fn();
+    const onPick = vi.fn();
     render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} />);
-    render(<CharKeys onManage={onManage} bare={false} onBare={noop} />);
+    render(<CharKeys roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={onPick} onManage={onManage} bare={false} onBare={noop} />);
     expect(within(screen.getByRole('group', { name: '角色头像' })).queryByRole('button', { name: '导入角色包' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '角色管理' }));
+    const key = screen.getByRole('button', { name: '全部角色' });
+    fireEvent.click(key);
+    const pop = () => within(screen.getByRole('dialog', { name: '全部角色' }));
+    // Heads and names only: no size, export or uninstall.
+    expect(pop().getAllByRole('button').map((b) => b.textContent)).toEqual(['管理', '示例乙', '示例甲', '示例丁', '示例己']);
+    expect(pop().getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
+    expect((pop().getByRole('button', { name: '示例己' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(pop().getByRole('button', { name: '示例甲' }));
+    expect(onPick).toHaveBeenCalledWith(ROSTER[1]);
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+    fireEvent.click(key);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+    expect(document.activeElement).toBe(key);
+    fireEvent.click(key);
+    fireEvent.click(pop().getByRole('button', { name: '管理' }));
     expect(onManage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+  });
+
+  it('goes back to 总览 from 角色管理 with its back key or Esc, while Esc in 多选 only leaves 多选', () => {
+    const onBack = vi.fn();
+    render(<Manage {...props} onRemove={noop} onBack={onBack} />);
+    fireEvent.click(manage().getByRole('button', { name: '返回总览' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onBack).toHaveBeenCalledTimes(2);
+    fireEvent.click(manage().getByRole('button', { name: '多选' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(manage().queryByRole('toolbar', { name: '多选' })).toBeNull();
   });
 
   it('keeps 导入角色包… and 导入文件夹… off during a switch or an import and says why, and on while she is not running', () => {
@@ -319,8 +349,9 @@ async function openManage() {
     </QueryClientProvider>,
   );
   // Found outside act: inside its scope React holds the page's effect updates until the scope ends, so the key never comes.
-  const key = await screen.findByRole('button', { name: '角色管理' });
+  const key = await screen.findByRole('button', { name: '全部角色' });
   await act(async () => void fireEvent.click(key));
+  await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '管理' })));
   return within(await screen.findByRole('region', { name: '角色管理' }));
 }
 

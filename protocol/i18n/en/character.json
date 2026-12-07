@@ -152,7 +152,8 @@
     "hideUi": "Hide Interface",
     "showUi": "Show Interface",
     "modelOnly": "Model Only",
-    "manage": "Manage Operators"
+    "manage": "Manage Operators",
+    "manageShort": "Manage"
   },
   "expressions": {
     "emotion": {
@@ -314,7 +315,8 @@
     "reimport": "Re-import",
     "exportOf": "Export {{name}}",
     "export": "Export",
-    "removeOf": "Uninstall {{name}}"
+    "removeOf": "Uninstall {{name}}",
+    "back": "Back to Overview"
   },
   "mods": {
     "adjusted": {

@@ -76,7 +76,8 @@ describe('角色页 · 总览', () => {
   it.each(['Escape', '取消', '关闭'])('returns focus to the uninstall key after dismissing uninstall with %s', async (dismiss) => {
     const remove = vi.spyOn(bridge.character, 'removePackage');
     await mount();
-    await click(screen.getByRole('button', { name: '角色管理' }));
+    await click(screen.getByRole('button', { name: '全部角色' }));
+    await click(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '管理' }));
     const list = within(await screen.findByRole('region', { name: '角色管理' }));
     const uninstall = list.getByRole('button', { name: '卸载 示例甲' });
     uninstall.focus();

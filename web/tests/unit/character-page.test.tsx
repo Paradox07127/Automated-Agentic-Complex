@@ -60,8 +60,8 @@ afterEach(() => {
 describe('character · 角色与动作', () => {
   it('draws the roster, the stage and the whole motion table', async () => {
     await mount('&demo=ok');
-    // 「角色管理」 bottom left on 总览 opens its own pane (`?pane=manage`): one row per package, without the keys.
-    await screen.findByRole('button', { name: '角色管理' });
+    // 「全部角色」 bottom left on 总览 pops the heads; its 管理 opens 角色管理 (`?pane=manage`): one row per package, without the keys.
+    await screen.findByRole('button', { name: '全部角色' });
     expect(screen.queryByRole('region', { name: '角色管理' })).toBeNull();
     cleanup();
     await mount('&demo=ok&pane=manage');
@@ -69,14 +69,14 @@ describe('character · 角色与动作', () => {
     expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['示例乙SI当前在桌面411 MB导出', '示例甲VOICE_A276 MB导出', '示例丙CEDAR QIANYU146 MB导出']);
     expect(within(list).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
     expect(within(list).getByTitle('示例乙 │ 当前').tagName).toBe('BUTTON');
-    expect(screen.queryByRole('button', { name: '角色管理' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
     cleanup();
-    // The detail pages keep the heads row, without 「角色管理」.
+    // The detail pages keep the heads row, without 「全部角色」.
     await mount('&demo=ok&pane=motion');
     const grid = await screen.findByRole('grid', { name: '全部动作' });
     // The selected motion is its row alone: the stage has no 当前动作 band repeating it.
     await waitFor(() => expect(grid.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
-    expect(screen.queryByRole('button', { name: '角色管理' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
     expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
     expect(grid.querySelector('[data-motion="nod"]')?.textContent).toContain('批准之后');
     expect(stage().textContent).not.toContain('批准之后');
@@ -343,7 +343,7 @@ describe('head strip, rename, operator and switch confirm edge cases', () => {
 
   describe('head strip', () => {
     it('leaves 多选 of 角色管理 on Escape', async () => {
-      render(<Manage roster={ROSTER} current="si" pending={null} offline={false} backoff={null} onRestart={noop} importing={false} onPick={noop} onRemove={noop} />);
+      render(<Manage roster={ROSTER} current="si" pending={null} offline={false} backoff={null} onRestart={noop} onBack={noop} importing={false} onPick={noop} onRemove={noop} />);
       await act(async () => void fireEvent.click(screen.getByRole('button', { name: '多选' })));
       expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
       await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));

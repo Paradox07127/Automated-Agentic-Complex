@@ -12,7 +12,7 @@
     },
     "character": {
       "1": "My appearance, motions and voice style are all on this page; switch between them with the bar on the right. The last cell is MMD dance.",
-      "2": "Import new Operator Packs in 「Manage Operators」; you can also export or remove Operators there.",
+      "2": "Click here to see all Operators and click a portrait to switch; import, export and remove them under 「Manage」 in the panel that opens.",
       "3": "Want to see me move? Pick one in 「Motions」 and try it."
     },
     "settings": {
@@ -37,9 +37,10 @@
     },
     "teach-import": {
       "title": "Import Operator Pack",
-      "1": "Click here to open 「Manage Operators」.",
-      "2": "Click 「Import Operator Pack…」 and choose the pack file you got. You can pick several at once.",
-      "3": "Installed Operators are listed here. To change who keeps you company, just click one."
+      "1": "Click here to open 「All Operators」.",
+      "2": "Click 「Manage」 to open 「Manage Operators」.",
+      "3": "Click 「Import Operator Pack…」 and choose the pack file you got. You can pick several at once.",
+      "4": "Installed Operators are listed here. To change who keeps you company, just click one."
     },
     "teach-model": {
       "title": "Connect a Model",

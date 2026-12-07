@@ -1,0 +1,201 @@
+/* 全部角色 above the keys: a dark frosted rounded panel, three columns of heads that scroll inside it. */
+.pop {
+  position: absolute;
+  bottom: 46px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: 372px;
+  /* The pop starts 64 px above the scene's bottom and keeps 24 px from its top. */
+  max-height: min(520px, calc(100cqh - 88px));
+  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
+  background: var(--ef-hud-bubble);
+  color: var(--ef-hud-ink);
+  border-radius: var(--ef-r-card);
+  backdrop-filter: blur(14px);
+}
+
+/* Heading: a yellow bar, the title, a rule, then 管理 at the right end. */
+.hd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  margin-bottom: var(--ef-sp-8);
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.hd::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  height: 14px;
+  background: var(--ef-accent);
+}
+
+.hd i {
+  flex: 1;
+  min-width: 12px;
+  height: 8px;
+  background: repeating-linear-gradient(-45deg, var(--ef-g-ring-2) 0 1px, transparent 1px 5px);
+}
+
+/* The wheel stays out of the stage under it. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ef-sp-8);
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* A head card: the head on a light wash, the name on a dark strip along the bottom; the current one with a yellow bottom edge and name. */
+.card {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  height: 112px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-ink) 14%, transparent), color-mix(in srgb, var(--ef-hud-ink) 4%, transparent));
+  color: var(--ef-hud-ink);
+  text-align: left;
+  border-radius: var(--ef-r-card);
+  cursor: pointer;
+  transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.card:hover:not([disabled], [aria-current]) {
+  background-color: color-mix(in srgb, var(--ef-hud-ink) 10%, transparent);
+}
+
+.card[disabled] {
+  cursor: default;
+}
+
+.card[disabled] .art,
+.card[disabled] .name {
+  opacity: 0.45;
+}
+
+/* Target of a switch in progress. */
+.card[data-target] {
+  outline: 2px dashed var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+/* The current one: a yellow bar along the bottom. */
+.card[aria-current]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.art {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  color: color-mix(in srgb, var(--ef-hud-ink) 45%, transparent);
+  translate: -50% 0;
+}
+
+.art :global([data-stub='CharacterArt']) {
+  width: 100%;
+  height: 100%;
+}
+
+.art :global([data-stub='CharacterArt'])::before,
+.art :global([data-stub='CharacterArt'])::after {
+  display: none;
+}
+
+.art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: none;
+}
+
+.name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-hud-card) 75%, transparent);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.card[aria-current] .name {
+  color: var(--ef-accent);
+}
+
+/* Compact (925 × 515 and alike): a narrower pop with smaller cards. */
+@container op (max-width: 1100px) {
+  .pop {
+    width: 262px;
+    max-height: min(400px, calc(100cqh - 66px));
+    padding: var(--ef-sp-8);
+  }
+
+  .grid {
+    gap: var(--ef-sp-6);
+  }
+
+  .card {
+    height: 74px;
+  }
+
+  .art {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+@container op (max-height: 560px) {
+  .pop {
+    width: 262px;
+    max-height: calc(100cqh - 66px);
+    padding: var(--ef-sp-8);
+  }
+
+  .card {
+    height: 74px;
+  }
+
+  .art {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

@@ -11,9 +11,10 @@ const overflowX = (page: Page, id: string) =>
     ),
   id);
 
-/** 角色管理 opens from its key bottom left on 总览, as its own pane. */
+/** 角色管理 opens from 管理 in the 全部角色 pop over its key bottom left on 总览, as its own pane. */
 async function manage(page: Page) {
-  await page.getByRole('button', { name: '角色管理' }).click();
+  await page.getByRole('button', { name: '全部角色' }).click();
+  await page.getByRole('dialog', { name: '全部角色' }).getByRole('button', { name: '管理' }).click();
   const list = page.getByRole('region', { name: '角色管理' });
   await expect(list).toBeVisible();
   await expect(page).toHaveURL(/pane=manage/);
@@ -26,9 +27,9 @@ test('ok: roster, stage and the motion table with two unsaved switches; no state
   await expect(page.getByRole('region', { name: '角色管理' })).toHaveCount(0);
   await manage(page);
   await page.goto('main.html#/character?still=1&demo=ok&pane=motion');
-  // The heads row stays on the detail panes; 「角色管理」 is 总览's.
+  // The heads row stays on the detail panes; 「全部角色」 is 总览's.
   await expect(page.getByRole('group', { name: '角色头像' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '角色管理' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '全部角色' })).toHaveCount(0);
   // The selected motion is its row; the stage has no 当前动作 band.
   await expect(page.locator('[data-motion="nod"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('grid', { name: '全部动作' })).toContainText('移动与姿态');

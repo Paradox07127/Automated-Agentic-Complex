@@ -31,17 +31,17 @@ for (const [w, h] of [[1280, 800], [900, 600]] as const) {
   });
 }
 
-test('只看模型 and 角色管理 sit bottom left; in 只看模型 only its key takes the pointer', async ({ page }) => {
+test('只看模型 and 全部角色 sit bottom left; in 只看模型 only its key takes the pointer', async ({ page }) => {
   await page.goto('main.html#/character?still=1&demo=ok');
   const bare = page.getByRole('button', { name: '隐藏界面' });
   await expect(bare).toBeVisible();
-  const manage = (await page.getByRole('button', { name: '角色管理' }).boundingBox())!;
+  const manage = (await page.getByRole('button', { name: '全部角色' }).boundingBox())!;
   const eye = (await bare.boundingBox())!;
   const view = page.viewportSize()!;
   expect(eye.x).toBeLessThan(view.width / 4);
   expect(eye.y).toBeGreaterThan(view.height * 0.75);
   expect(manage.x).toBeGreaterThan(eye.x + eye.width);
-  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('角色管理');
+  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('全部角色');
   await bare.click();
   await expect(page.getByRole('button', { name: '隐藏界面', pressed: true })).toBeVisible();
   expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('under');

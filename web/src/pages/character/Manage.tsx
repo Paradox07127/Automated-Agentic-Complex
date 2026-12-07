@@ -17,6 +17,8 @@ export interface ManageProps {
   /** supervisor.state backoff seconds. */
   backoff: number | null;
   onRestart: () => void;
+  /** Back to 总览. */
+  onBack: () => void;
   /** A motion, appearance or MMD import is running: no switch until it ends. */
   importing: boolean;
   onPick: (c: CharacterProfile) => void;
@@ -57,17 +59,17 @@ export function Manage(p: ManageProps) {
     // The key that was pressed is gone: focus goes to the key that leaves this mode.
     if (was.current !== multi) (multi ? cancelKey : multiKey).current?.focus({ preventScroll: true });
     was.current = multi;
-    if (!multi) return;
-    // A confirm open over the list takes its own Esc.
+    // Esc leaves 多选, else goes back to 总览. A confirm open over the list takes its own Esc.
     // Taken here, so the shell's Esc does not also go home.
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target as Element | null)?.closest?.('[role="dialog"]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('[role="dialog"]')) return;
       e.preventDefault();
-      leave();
+      if (multi) leave();
+      else p.onBack();
     };
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
-  }, [multi]);
+  }, [multi, p.onBack]);
 
   const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : null;
   const total = bytesOf(p.roster);
@@ -82,6 +84,7 @@ export function Manage(p: ManageProps) {
   return (
     <section className={styles.manage} aria-label={t('keys.manage')} data-manage="">
       <div className={styles.hd}>
+        <IconBtn icon="chevl" size="sm" label={t('manage.back')} shortcut="Esc" onClick={p.onBack} />
         <h2>{t('manage.all')}</h2>
         <i aria-hidden="true" />
         {total !== null && <span>{t('manage.total', { size: sizeText(total) })}</span>}

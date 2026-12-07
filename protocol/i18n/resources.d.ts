@@ -767,7 +767,8 @@ export interface Resources {
       "hideUi": "隐藏界面",
       "showUi": "显示界面",
       "modelOnly": "只看模型",
-      "manage": "角色管理"
+      "manage": "角色管理",
+      "manageShort": "管理"
     },
     "expressions": {
       "emotion": {
@@ -922,7 +923,8 @@ export interface Resources {
       "reimport": "重新导入",
       "exportOf": "导出 {{name}}",
       "export": "导出",
-      "removeOf": "卸载 {{name}}"
+      "removeOf": "卸载 {{name}}",
+      "back": "返回总览"
     },
     "mods": {
       "adjusted": {
@@ -3910,7 +3912,7 @@ export interface Resources {
       },
       "character": {
         "1": "我的外观、动作和声线都在这一页，用右边这一栏切换；最下面一格是 MMD 舞蹈。",
-        "2": "新的角色包在「角色管理」里导入，已有的角色也在那里导出或卸载。",
+        "2": "点这里看全部角色，点头像就能换人；导入、导出和卸载在弹出框的「管理」里。",
         "3": "想看我做什么动作，就到「动作」里挑一个试试。"
       },
       "settings": {
@@ -3934,9 +3936,10 @@ export interface Resources {
         "title": "屏幕识读"
       },
       "teach-import": {
-        "1": "点这里打开「角色管理」。",
-        "2": "点「导入角色包…」，选中拿到的角色包文件；可以一次选好几个。",
-        "3": "装好的角色会列在这里。想换谁来陪你，点一下就行。",
+        "1": "点这里打开「全部角色」。",
+        "2": "点「管理」打开「角色管理」。",
+        "3": "点「导入角色包…」，选中拿到的角色包文件；可以一次选好几个。",
+        "4": "装好的角色会列在这里。想换谁来陪你，点一下就行。",
         "title": "导入角色包"
       },
       "teach-model": {

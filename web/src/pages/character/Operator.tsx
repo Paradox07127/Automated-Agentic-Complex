@@ -417,10 +417,10 @@ export function Operator(p: OperatorProps) {
     <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-theme="light">
       <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
       {view.parts && s.mode === 'overview' && !manage && (
-        <CharKeys onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
+        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} backoff={p.backoff} onRestart={p.onRestart} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} onRestart={p.onRestart} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage

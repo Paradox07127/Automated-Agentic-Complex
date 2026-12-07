@@ -148,7 +148,8 @@
     "hideUi": "隐藏界面",
     "showUi": "显示界面",
     "modelOnly": "只看模型",
-    "manage": "角色管理"
+    "manage": "角色管理",
+    "manageShort": "管理"
   },
   "expressions": {
     "emotion": {
@@ -303,7 +304,8 @@
     "reimport": "重新导入",
     "exportOf": "导出 {{name}}",
     "export": "导出",
-    "removeOf": "卸载 {{name}}"
+    "removeOf": "卸载 {{name}}",
+    "back": "返回总览"
   },
   "mods": {
     "adjusted": {

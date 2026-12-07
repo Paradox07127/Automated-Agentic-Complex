@@ -340,7 +340,7 @@ describe('inspection on the character page', () => {
     expect(cube()).toBeNull();
     expect(resetKey()).toBeNull();
     // OperatorPart1.css hides the op's children but the stage and these keys; the keys hide all but 只看模型.
-    expect(screen.getByRole('button', { name: '角色管理' }).parentElement?.hasAttribute('data-bare')).toBe(true);
+    expect(screen.getByRole('button', { name: '全部角色' }).parentElement?.hasAttribute('data-bare')).toBe(true);
     drag(gripOf(ui), [0, 0], [[30, 0]]);
     release(gripOf(ui));
     flush();

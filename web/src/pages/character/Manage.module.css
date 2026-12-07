@@ -30,6 +30,11 @@
   box-shadow: 0 0 0 1px var(--ef-rowplate-ic);
 }
 
+/* The back key before the yellow bar. */
+.hd > :first-child {
+  order: -1;
+}
+
 .hd h2 {
   margin: 0;
   font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.2 var(--ef-font-sans);

@@ -84,7 +84,7 @@ describe('导入 pane', () => {
   it('shows a character package import above 角色管理 on 总览 with its stage and percent, and holds the heads', async () => {
     const sink = pushes();
     await mount('');
-    await screen.findByRole('button', { name: '角色管理' });
+    await screen.findByRole('button', { name: '全部角色' });
     const other = (await bridge.character.list()).find((c) => !c.active)!;
     const head = () => within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: other.name }) as HTMLButtonElement;
     await act(async () => sink.push({ running: true, kind: 'package', title: 'jsspsi', stage: 'write', fraction: 0.35 }));
