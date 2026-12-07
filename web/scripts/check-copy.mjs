@@ -43,6 +43,7 @@ export const MIGRATED = [
   'src/ui',
   'src/charts',
   'src/features',
+  'src/guide',
   'src/surfaces',
   'src/pages/character',
   'src/pages/settings',

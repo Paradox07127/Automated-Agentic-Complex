@@ -1,0 +1,34 @@
+{
+  "tours": {
+    "home": {
+      "1": "Welcome back! The big keys on the left take you straight to each page.",
+      "2": "On the right are common actions and each page's sections, one click away. A grey feature is not on yet; click it and I'll take you to turn it on.",
+      "3": "The 「?」 at the top right opens Help: page notes, the manual and troubleshooting are all there."
+    },
+    "chat": {
+      "1": "Type here and press Return to send it to me. You can also hold {key:hk_ptt} and talk to me.",
+      "2": "The topic list is on the left; each Operator's topics are kept apart.",
+      "3": "No model is ready yet. Click 「Set Up」 and sign in under Settings › AI Engine, then we can chat."
+    },
+    "character": {
+      "1": "My appearance, motions and voice style are all on this page; switch between them with the bar on the right. The last cell is MMD dance.",
+      "2": "Import new Operator Packs in 「Manage Operators」; you can also export or remove Operators there.",
+      "3": "Want to see me move? Pick one in 「Motions」 and try it."
+    },
+    "settings": {
+      "1": "Settings are grouped by what you want to do; switch groups with the tabs above.",
+      "2": "Under 「Abilities」 each feature has a switch that says what it does; ⓘ shows the permissions and cost it needs.",
+      "3": "Can't remember the group? Search here and you'll find any setting."
+    },
+    "memory": {
+      "1": "These are the things I remember about you. If one is wrong, open it to edit it, or delete it.",
+      "2": "「Recap」 sorts what you did on your computer by time. It records only while Screen Awareness is on."
+    }
+  },
+  "run": {
+    "label": "Tour",
+    "aimed": "Click the lit spot to go on",
+    "armed": "Click anywhere to go on"
+  },
+  "key": "Shortcut"
+}

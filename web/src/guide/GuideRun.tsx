@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Btn, CharacterArt, Icon } from '../ui';
 import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, type Box } from './engine';
 import type { GuideTour } from './tours';
@@ -38,6 +39,7 @@ const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.widt
 
 /** One tour on screen: the frame over the step's target, the dimmed rest, and the step's card or her box. */
 export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
+  const { t } = useTranslation(['guide', 'common']);
   const strong = tour.kind === 'strong';
   const [index, setIndex] = useState(() => nextStep(tour, 0));
   const step = index >= 0 ? tour.steps[index] : undefined;
@@ -168,7 +170,7 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
         data-guide-card={tour.id}
         data-side={tip?.side}
         role="dialog"
-        aria-label={who ?? '导览'}
+        aria-label={who ?? t('run.label')}
         tabIndex={-1}
         style={{ left: pos.left, top: pos.top, '--arrow': tip ? `${tip.arrow}px` : undefined } as CSSProperties}
       >
@@ -188,13 +190,13 @@ export function GuideRun({ tour, saved, her, onEnd }: GuideRunProps) {
             {text}
           </p>
           <div className={styles.foot}>
-            {strong && <span className={styles.hint}>{aimed ? '点亮起的位置继续' : armed ? '点任意处继续' : ''}</span>}
+            {strong && <span className={styles.hint}>{aimed ? t('run.aimed') : armed ? t('run.armed') : ''}</span>}
             <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end('skip')}>
-              跳过
+              {t('common:actions.skip')}
             </Btn>
             {!strong && (
               <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
-                {last ? '完成' : '下一步'}
+                {last ? t('common:actions.finish') : t('common:actions.next')}
               </Btn>
             )}
           </div>
