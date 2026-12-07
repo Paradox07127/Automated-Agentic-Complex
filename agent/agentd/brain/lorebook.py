@@ -5,15 +5,15 @@ priority (higher first), sticky (turns it stays after a match) and cooldown (tur
 starts another; a match itself always injects the entry, and without sticky cooldown does nothing).
 Keys and aliases with ASCII letters or digits require ASCII word boundaries; others match substrings."""
 import json
-from pathlib import Path
 import re
 
 KINDS = ("world", "relations", "events")
 
 
 class Lorebook:
-    def __init__(self, path):
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    def __init__(self, file):
+        """file: the lore document, a Traversable (a package entry or a pathlib.Path)."""
+        data = json.loads(file.read_text(encoding="utf-8"))
         self.budget = data["budget_tokens"]
         for e in data["entries"]:
             if e.get("tier") not in ("official", "inferred", "fanon"):

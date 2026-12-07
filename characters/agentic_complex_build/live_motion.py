@@ -1,14 +1,14 @@
 """Retarget one Kimodo SOMA-30 npz at runtime into an in-place metal-actor-clip-v1 document and its EFKEY001 keys.
 
-The installed package is only read; the secondary_fit model and the reference idle pose are cached per package SHA-256
-in cache_dir.
+The installed package is only read; the secondary_fit model and the reference idle pose are cached per package key in
+cache_dir.
 """
 import io
 from pathlib import Path
 
 import numpy as np
 from character import pack_rows
-from character_library import Package, read_json, write_json
+from character_library import read_json, write_json
 from resource_store import digest
 from .common import canonical_json, need, sha256_bytes
 from .import_generated import KIND, DEFAULT_MODEL, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
@@ -36,13 +36,17 @@ def window_seated_fraction(joints):
     return float(np.mean(np.all(-thighs[:, :, 1] < max_down, axis=1)))
 
 
+def cache_stem(package):
+    """The name of package's cache files: its key_text with the overlay revision after a +."""
+    return package.key_text.replace('#', '+')
+
+
 def seat_offset(package):
     """Unity rig root offset from the pelvis to the seat centre, averaged over the authored seat loop; None without seat anchors
     or an affordance seat use."""
-    pack_path = package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
-    files = set(pack_rows.names(read_json(pack_path), 'interaction'))
-    if 'seat-anchors.json' not in files or 'affordance-uses.json' not in files: return None
-    interaction = pack_path.parent/'interaction'; anchors = read_json(interaction/'seat-anchors.json')
+    files = set(pack_rows.names(read_json(package.resolve(package.native_entry['presentation'])), 'interaction'))
+    if 'interaction/seat-anchors.json' not in files or 'interaction/affordance-uses.json' not in files: return None
+    interaction = package.root/'interaction'; anchors = read_json(interaction/'seat-anchors.json')
     # The host's choice of the loop: the affordance seat use's.
     loop = next((u['loop'] for u in read_json(interaction/'affordance-uses.json')['uses'] if u['surface'] == 'seat'), None)
     if loop is None: return None
@@ -61,15 +65,15 @@ def _heading(xyz, si):
 
 
 class LiveRetarget:
-    def __init__(self, package_root, cache_dir):
-        package = Package(package_root)
-        self.rig_doc, self.rig_sha256 = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
-        self.secondary_path = Path(cache_dir)/(package.sha256+'.secondary.json')
+    def __init__(self, package, cache_dir):
+        """package: the character_library Package of the target character."""
+        self.rig_doc, self.rig_package = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
+        self.secondary_path = Path(cache_dir)/(cache_stem(package)+'.secondary.json')
         if not self.secondary_path.exists(): write_json(self.secondary_path, secondary_fit.fit(package.root))
         self.secondary = read_json(self.secondary_path); self.secondary_sha256 = digest(self.secondary_path)
         # null when the package has no usable idle clip.
-        reference_path = Path(cache_dir)/(package.sha256+'.reference.json')
-        if not reference_path.exists(): write_json(reference_path, style_retarget.rig_reference(package.root))
+        reference_path = Path(cache_dir)/(cache_stem(package)+'.reference.json')
+        if not reference_path.exists(): write_json(reference_path, style_retarget.rig_reference(package))
         self.reference = read_json(reference_path); self.stand = style_retarget.load_stand()
         self.seat_offset = seat_offset(package)
         self.sk = self.convert = None
@@ -199,7 +203,7 @@ class LiveRetarget:
             pelvis = t[:, hips]
             tracks.update(seat_centre=(pelvis+self.seat_offset).tolist(), pelvis=pelvis[:, 1].tolist())
         provenance = dict(kind=KIND, npz_sha256=sha256_bytes(npz_bytes), slot=0, model=DEFAULT_MODEL, foot_lock=True,
-                          skeleton_sha256=self.skeleton_sha256, rig_sha256=self.rig_sha256,
+                          skeleton_sha256=self.skeleton_sha256, rig_package=self.rig_package,
                           coordinate_boundary='Kimodo SOMA Y-up RH -> calibrated RH -> Unity mirrorX',
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
@@ -210,5 +214,4 @@ class LiveRetarget:
         if window_seated is not None:
             provenance['quality']['window_seated_fraction'] = window_seated
         meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, provenance)
-        sha = sha256_bytes(keys)
-        return dict(meta, keys=dict(file=sha+'.keys', sha256=sha, byte_count=len(keys))), keys, tracks
+        return dict(meta, keys=dict(file=motion_id+'.keys')), keys, tracks

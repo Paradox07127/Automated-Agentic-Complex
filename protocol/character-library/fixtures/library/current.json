@@ -1,1 +1,1 @@
-{"characters":[{"id":"fixture","package":"packages/fixture/1.0.0.endfield-character","version":"1.0.0"}],"default_character":"fixture","revision":"42e5d17ef7523a0925d3e9fb7cb785584c99b98193953bb04dbf8873763de2bb","schema":"endfield-character-library/v2"}
+{"characters":[{"id":"fixture","package":"packages/fixture/1.0.0.acchar","version":"1.0.0"}],"default_character":"fixture","revision":"b7d19dd58e139b11205267a3c4bac774a56bfde59ea05036de3a27a2077d9d06","schema":"endfield-character-library/v2"}

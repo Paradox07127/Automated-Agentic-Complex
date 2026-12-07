@@ -44,7 +44,7 @@ def reapply(target, base, previous, work):
     takes = [e for e in (motion_index or {}).get("imports", [])
              if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
     if not appearances and not takes: return []
-    built_from = base.key
+    built_from = base.key_text
     overlay, applied, failures = None, [], []
 
     def stage(name):

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion.chooser import MotionChooser, Pack, blend_seconds, f32  # noqa: E402
 
-PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
+PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a package's motion entries
 FRAME = 1 / 60
 
 
@@ -134,20 +134,17 @@ class ChooserTest(unittest.TestCase):
     def test_each_agentd_process_draws_its_own_opening_idle_clips(self):
         """The chooser agentd builds for a character does not start at SEEDS: an agentd restart does not play the
         opening idle clips again in the order the last process played them."""
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, root)
-        shutil.copytree(PACK, root / "runtime" / "characters" / "demo")
         script = "\n".join([
             "import json, sys, types",
             "from pathlib import Path",
             "sys.path[:0] = sys.argv[1:3]",
             "from test_motion_chooser import replay",
             "from daemon.character_switch import CharacterSwitchMixin",
-            "package = types.SimpleNamespace(root=Path(sys.argv[3]), sha256='0' * 64)",
+            "package = types.SimpleNamespace(root=Path(sys.argv[3]), key=('demo', '1.0.0', 'demo', None), key_text='demo@1.0.0#0')",
             "server = types.SimpleNamespace(characters=types.SimpleNamespace(package=lambda cid: package))",
             "print(json.dumps(replay(CharacterSwitchMixin.motion_chooser(server, 'demo'), 120)))"])
         here = Path(__file__).resolve().parent
-        runs = [json.loads(subprocess.run([sys.executable, "-I", "-c", script, str(here.parent), str(here), str(root)],
+        runs = [json.loads(subprocess.run([sys.executable, "-I", "-c", script, str(here.parent), str(here), str(PACK)],
                                           capture_output=True, encoding="utf-8", check=True).stdout.splitlines()[-1])
                 for _ in range(2)]
         self.assertGreaterEqual(len([c for c in runs[0] if c["why"] == "idle.t1"]), 3)
@@ -191,7 +188,7 @@ def prefs_pack(root, rows=ROWS):
         kneel={"stance_start": "stand", "stance_end": "floor"}))
     for section, section_rows in rows.items():
         edit(f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/motion-graph.json"}))
     edges = [{"from": b, "to": "kneel", "kind": "start", "blend_s": 0.25} for b in ("base_loop", "relax_loop")]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(
         {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "edges": edges}), encoding="utf-8")
@@ -232,7 +229,7 @@ def families_pack(root):
     edit("animation/intent-motion-map.json", motion_map)
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in FAMILY_CLIPS.items()}))
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "pose-families.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/pose-families.json"}))
     rows = {n: r[5] for n, r in FAMILY_CLIPS.items()}
     rows.update({c: ("dialog", "dialog", 0, 0) for c in ("nod", "tap", "wave")},
                 sit_enter=("dialog", "sit", 0, 0), sit_loop=("sit", "sit", 0, 0))
@@ -431,7 +428,7 @@ def transitions_pack(root):
     edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": "stand", "stance_end": "stand"} for n in TRANSITIONS}))
     edit("animation/pose-families.json", families)
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/motion-graph.json"}))
     edges = [("base_loop", "lean_in", "base", 0.4, 0.0), ("relax_loop", "lean_out", "end", 0.3, 0.0),
              ("base_loop", "far_in", "start", 0.2, 0.0), ("relax_loop", "base_loop", "base", 0.6, 10.0)]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [
@@ -577,7 +574,7 @@ def stances_pack(root, edges, activities=None, events=None):
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in STANCE_CLIPS.items()}))
     edit("animation/pose-families.json", lambda d: d["clips"].update(
         {n: dict(zip(("start", "end", "start_cm", "end_cm"), r[5])) for n, r in STANCE_CLIPS.items()}))
-    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "animation/motion-graph.json"}))
     (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": edges}), encoding="utf-8")
     return pack
 
@@ -762,7 +759,7 @@ class FamilyPoolTest(unittest.TestCase):
     def test_an_edge_into_a_clip_that_ends_where_she_stands_is_its_path(self):
         path = self.pack / "presentation.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
-        doc["animation"]["data"].append({"file": "motion-graph.json"})
+        doc["animation"]["data"].append({"file": "animation/motion-graph.json"})
         path.write_text(json.dumps(doc), encoding="utf-8")
         (self.pack / "animation" / "motion-graph.json").write_text(json.dumps(
             {"chains": {}, "edges": [edge("base_loop", "ponder", "bridge", blend=0.3)]}), encoding="utf-8")
@@ -1377,7 +1374,7 @@ class AbsentClipsLogTest(unittest.TestCase):
         ghosts = self.pack("ghosts", lambda table: table["clips"].update({f"ghost_{n}": {} for n in range(6)}))
         with self.assertLogs("motion.chooser", "INFO") as logged:
             self.assertEqual(len(Pack(ghosts).absent), 7)
-        self.assertEqual(logged.output, ["WARNING:motion.chooser:motion: ghosts: 7 clips the presentation tables name "
+        self.assertEqual(logged.output, ["WARNING:motion.chooser:motion: demo: 7 clips the presentation tables name "
                                          "are not in actor/manifest.json: ghost, ghost_0, ghost_1, ghost_2, ghost_3"])
 
 

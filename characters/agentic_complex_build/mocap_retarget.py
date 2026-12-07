@@ -18,11 +18,12 @@ from pathlib import Path
 import numpy as np
 
 from character import pack_rows
-from character_library import Package, read_json, write_json
+from character_library import read_json, write_json
 from resource_store import digest
 from . import secondary_fit, style_retarget
 from .common import need, sha256_bytes
 from .import_vmd import encode_clip, package_rig
+from .live_motion import cache_stem
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.rig_math import DIGITS, basis, bone, swing, unit
@@ -190,13 +191,10 @@ def _hand_digit_points(hand_obs, dname, flip_yz):
 def _package_face_profile(package):
     """Return (controls_set, poses_dict, vowels_dict) from original-face-controls.json if present, else None."""
     try:
-        native = read_json(package.root / package.native_ref['file'])
-        pres = Path(native['characters'][0]['presentation']['file'])
-        pack_dir = package.root / Path(package.native_ref['file']).parent / pres.parent
-        pack_doc = read_json(package.root / Path(package.native_ref['file']).parent / pres)
-        ctrl_path = pack_rows.find(pack_dir, pack_doc, 'animation', 'original-face-controls.json')
+        pack_doc = read_json(package.resolve(package.native_entry['presentation']))
+        ctrl_path = pack_rows.find(package.root, pack_doc, 'animation', 'original-face-controls.json')
         if ctrl_path is None:
-            anim_ctrl = pack_dir / 'animation' / 'original-face-controls.json'
+            anim_ctrl = package.root / 'animation' / 'original-face-controls.json'
             ctrl_path = anim_ctrl if anim_ctrl.is_file() else None
         if ctrl_path is None:
             return None
@@ -356,9 +354,9 @@ def _smooth_quats(Q_seq, node_indices, passes=1):
 class MocapRetarget:
     """Runtime monocular mocap-to-Endfield NativeRig V3 anime retargeter."""
 
-    def __init__(self, package_root, cache_dir):
-        package = Package(package_root)
-        self.rig_doc, self.rig_sha256 = package_rig(package)
+    def __init__(self, package, cache_dir):
+        """package: the character_library Package of the target character."""
+        self.rig_doc, self.rig_package = package_rig(package)
         self.rig = NativeRig(self.rig_doc, package_humanoid(package))
         self.meta = _build_bone_meta(self.rig)
 
@@ -366,7 +364,7 @@ class MocapRetarget:
         cache_path.mkdir(parents=True, exist_ok=True)
         self.secondary = None
         self.secondary_sha256 = None
-        sec_path = cache_path / (package.sha256 + '.secondary.json')
+        sec_path = cache_path / (cache_stem(package) + '.secondary.json')
         try:
             if not sec_path.exists():
                 write_json(sec_path, secondary_fit.fit(package.root))
@@ -376,10 +374,10 @@ class MocapRetarget:
             self.secondary = None
             self.secondary_sha256 = None
 
-        ref_path = cache_path / (package.sha256 + '.reference.json')
+        ref_path = cache_path / (cache_stem(package) + '.reference.json')
         try:
             if not ref_path.exists():
-                write_json(ref_path, style_retarget.rig_reference(package.root))
+                write_json(ref_path, style_retarget.rig_reference(package))
             self.reference = read_json(ref_path)
         except Exception:
             self.reference = None
@@ -859,14 +857,13 @@ class MocapRetarget:
             npz_sha256=sha256_bytes(npz_bytes),
             source_format=fmt,
             anime_style=bool(anime_style),
-            rig_sha256=self.rig_sha256,
+            rig_package=self.rig_package,
             secondary_sha256=self.secondary_sha256,
             coordinate_boundary=f'Mocap {fmt} -> V3 NativeRig RH -> Unity mirrorX',
             quality=quality,
         )
         meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, provenance)
-        sha = sha256_bytes(keys)
-        return dict(meta, keys=dict(file=sha + '.keys', sha256=sha, byte_count=len(keys))), keys, face_doc, quality
+        return dict(meta, keys=dict(file=motion_id + '.keys')), keys, face_doc, quality
 
     def _semantic_to_controls(self, sem):
         if self.face_profile is None or not isinstance(sem, dict):

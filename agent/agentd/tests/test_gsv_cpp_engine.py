@@ -73,7 +73,8 @@ class Case(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.library = Library(self.dir / "library")
-        self.library.install(FIXTURE)
+        self.package_file = support.pack(FIXTURE, self.dir / "voiced.acchar")
+        self.library.install(self.package_file)
         self.repository = Repository(self.library.root / "current.json")
         self.base = Base(self.dir / "voice-base" / "v1")
         self.base.root.mkdir(parents=True)
@@ -88,7 +89,7 @@ class Case(unittest.TestCase):
     def ar_key(self, cid="voiced"):
         """The digest of the path of package cid's zh AR that keys its registered voice."""
         package = self.repository.package(cid)
-        ar = package.resolve(package.components["voice"]["model"]["languages"]["zh"]["ar"])
+        ar = package.unpacked_path(package.components["voice"]["model"]["languages"]["zh"]["ar"])
         return hashlib.sha256(plain_path(ar).encode()).hexdigest()[:12]
 
     def voice_name(self, version="1.0.0", variant="v5turbo", cid="voiced"):
@@ -101,7 +102,7 @@ class Case(unittest.TestCase):
         definition = json.loads((copy / "character.json").read_text(encoding="utf-8"))
         change(definition, copy)
         (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
-        self.library.install(copy, replace=replace)
+        self.library.install(support.pack(copy), replace=replace)
 
 
 def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
@@ -250,7 +251,7 @@ class EngineTest(Case):
         package, entry = self.model_entry()
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
-                                       "ref_audio_path": plain_path(package.resolve(entry["reference"])),
+                                       "ref_audio_path": plain_path(package.unpacked_path(entry["reference"])),
                                        "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True,
                                        "sample_steps": 4, "cfg_rate": 0})
         self.assertEqual(procs.status().state, READY)
@@ -376,7 +377,7 @@ class RegistrationTest(Case):
         package, entry = self.model_entry()
         self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo")), self.voice_name())
         document = json.loads(self.manifest().read_bytes())
-        ar = package.resolve(entry["ar"])
+        ar = package.unpacked_path(entry["ar"])
         self.assertEqual(document, {"name": self.voice_name(), "version": "v5turbo", "ar": plain_path(ar),
                                     **{key: f"../../{name}" for key, name in BASE_FILES.items()}})
         self.assertTrue(Path(document["ar"]).is_absolute())
@@ -395,7 +396,7 @@ class RegistrationTest(Case):
         definition = json.loads((update / "character.json").read_text(encoding="utf-8"))
         definition["version"] = "1.0.1"
         (update / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
-        self.library.install(update, replace=True)
+        self.library.install(support.pack(update), replace=True)
         self.assertEqual(register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo")),
                          self.voice_name("1.0.1"))
         after = json.loads(self.manifest().read_bytes())
@@ -405,7 +406,7 @@ class RegistrationTest(Case):
 
     def test_the_same_package_in_another_library_registers_its_own_voice(self):
         other = Library(self.dir / "other-library")
-        other.install(FIXTURE)
+        other.install(self.package_file)
         others = Repository(other.root / "current.json")
         mine = register(self.base.root, voice_model(self.repository, "voiced", "zh", "v5turbo"))
         theirs = register(self.base.root, voice_model(others, "voiced", "zh", "v5turbo"))
@@ -414,8 +415,8 @@ class RegistrationTest(Case):
                       (json.loads(path.read_bytes()) for path in (self.base.root / "voices").glob("*/manifest.json"))}
         package = others.package("voiced")
         self.assertEqual(registered, {
-            mine: plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])),
-            theirs: plain_path(package.resolve(package.components["voice"]["model"]["languages"]["zh"]["ar"]))})
+            mine: plain_path(self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"])),
+            theirs: plain_path(package.unpacked_path(package.components["voice"]["model"]["languages"]["zh"]["ar"]))})
 
     def test_each_package_naming_the_same_voice_has_its_own_model(self):
         def change(definition, copy):
@@ -425,10 +426,10 @@ class RegistrationTest(Case):
         self.assertEqual(self.repository.ids()[0], "another", "the other package comes first")
         model = voice_model(self.repository, "voiced", "zh", "v5turbo")
         self.assertEqual(model.character, "voiced")
-        self.assertEqual(model.ar, self.model_entry()[0].resolve(self.model_entry()[1]["ar"]))
+        self.assertEqual(model.ar, self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"]))
         other = self.repository.package("another")
         self.assertEqual(voice_model(self.repository, "another", "zh", "v5turbo").ar,
-                         other.resolve(other.components["voice"]["model"]["languages"]["zh"]["ar"]))
+                         other.unpacked_path(other.components["voice"]["model"]["languages"]["zh"]["ar"]))
 
     def test_a_package_whose_voice_names_no_package_has_its_own_model(self):
         def change(definition, copy):
@@ -449,7 +450,7 @@ class RegistrationTest(Case):
                          self.voice_name(variant="v5dev"), "a new name, so gsv_server reads the manifest again")
         document = json.loads(self.manifest().read_bytes())
         self.assertEqual(document["version"], "v5dev")
-        self.assertEqual(document["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
+        self.assertEqual(document["ar"], plain_path(self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"])))
         self.assertEqual({key: document[key] for key in BASE_FILES},
                          {**{key: f"../../{name}" for key, name in BASE_FILES.items()},
                           "cond": "../../gsv-v5dev-cond-f16.gguf", "dit": "../../gsv-v5dev-dit-f16all.gguf",
@@ -701,7 +702,7 @@ class PackageRoutesTest(Case):
 
     def test_the_reference_is_her_package_s_clip_of_the_language(self):
         package, entry = self.model_entry()
-        with wave.open(str(package.resolve(entry["reference"]))) as clip:
+        with wave.open(str(package.unpacked_path(entry["reference"]))) as clip:
             pcm = clip.readframes(clip.getnframes())
         self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=zh"),
                          (200, {"sample_rate": 16000, "pcm_base64": base64.b64encode(pcm).decode()}))
@@ -833,9 +834,9 @@ class SwitchTest(Case):
         package = self.repository.package("another")
         manifest = json.loads((self.server.voice.base.root / "voices" / f"another-zh-{self.ar_key('another')}"
                                / "manifest.json").read_bytes())
-        self.assertEqual(manifest["ar"], plain_path(package.resolve(package.components["voice"]["model"]["languages"]
+        self.assertEqual(manifest["ar"], plain_path(package.unpacked_path(package.components["voice"]["model"]["languages"]
                                                                     ["zh"]["ar"])))
-        self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].resolve(self.model_entry()[1]["ar"])))
+        self.assertNotEqual(manifest["ar"], plain_path(self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"])))
         self.assertIn(("GET", f"/set_gpt_weights?weights_path={self.voice_name(cid='another')}"), server.requests)
 
     def install_voice(self, cid, voice):

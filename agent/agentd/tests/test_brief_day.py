@@ -168,7 +168,7 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['her']['motions'][0]['key'], 'wave')
 
     def test_motion_and_reason_labels(self):
-        animation = self.tmp_root / 'pack/runtime/characters/aster/animation'
+        animation = self.tmp_root / 'pack/animation'
         animation.mkdir(parents=True)
         (animation / 'actions.json').write_text(json.dumps({'actions': [
             {'id': 'wave_a', 'name': '挥手', 'clips': ['A_clip_aster_wave']},

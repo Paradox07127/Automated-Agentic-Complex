@@ -2,7 +2,7 @@
 
 Library layout:
   current.json                                    the catalog: characters [{id, version, package}], default_character
-  packages/<id>/<version>[-N].endfield-character  the package file as imported
+  packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the entries an external process opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       the user's import records and kept sources (outfit, motion)
@@ -47,7 +47,7 @@ VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 CURRENT_CATALOG = "current.json"
 SCHEMA = "endfield-character-library/v2"
-SUFFIX = ".endfield-character"
+SUFFIX = ".acchar"
 # A package file's name in packages/<id>/: its version, and -2, -3 ... for a re-import of that version with other bytes.
 PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" + re.escape(SUFFIX))
 # The entries written as files beside the package: the voice model and reference audio gsv_server opens by path.
@@ -110,7 +110,7 @@ def version_key(version):
 
 
 def package_sources(paths):
-    """The package files among paths: a file itself; in a folder each .endfield-character directly in it, by name."""
+    """The package files among paths: a file itself; in a folder each .acchar directly in it, by name."""
     found = []
     for path in map(Path, paths):
         if not path.is_dir(): found.append(path); continue
@@ -340,16 +340,6 @@ def _check_scene(old, package):
         need(theirs in (None, scene), "shared_scene_identity_mismatch")
 
 
-def _check_lore(data):
-    """Lorebook's verdict on the lore document data; it reads a file by path."""
-    from brain.lorebook import Lorebook
-    fd, name = tempfile.mkstemp(prefix="endfield-lore-", suffix=".json")
-    try:
-        with os.fdopen(fd, "wb") as stream: stream.write(data)
-        Lorebook(name)
-    finally: os.unlink(name)
-
-
 class Package:
     """One package file read in place, with the overlay directory whose files take the place of its entries of the same name.
     overlay and unpacked are directories that need not exist; a package outside a library has neither."""
@@ -389,10 +379,11 @@ class Package:
         card, game = self.card(), self.game_data() if self.game_ref is not None else None
         need(card.get("name") == self.name and (game is None or game.get("id") == self.id and game.get("name") == self.name),
              "component_identity_mismatch")
+        from brain.lorebook import Lorebook
         from brain.persona import render_persona
         try:
             render_persona(card)
-            _check_lore(self.resolve(self.lore_ref).read_bytes())
+            Lorebook(self.resolve(self.lore_ref))
         except (KeyError, TypeError, ValueError) as error:
             raise PackageError(f"invalid_persona_or_lore: {type(error).__name__}: {error}") from error
         if game is not None:
@@ -440,6 +431,11 @@ class Package:
         try: overlay = self.overlay.stat().st_mtime_ns if self.overlay is not None else None
         except FileNotFoundError: overlay = None
         return (self.id, self.version, self.path.name, overlay)
+
+    @property
+    def key_text(self):
+        """The package key the wire carries: <id>@<version>#<overlay revision>, the overlay's mtime in ns, 0 without one."""
+        return f"{self.id}@{self.version}#{self.key[3] or 0}"
 
     def has_overlay(self): return self.overlay is not None and self.overlay.is_dir()
 
@@ -783,7 +779,7 @@ class Library:
         return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
 
     def _place(self, package, progress):
-        """Copy package's file to packages/<id>/<version>[-N].endfield-character beside its unpacked entries, under the held
+        """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held
         lock; returns it installed. -N: the first name no file or directory has, so nothing a reader may hold changes."""
         parent = self.root / "packages" / package.id
         parent.mkdir(parents=True, exist_ok=True)
@@ -852,15 +848,15 @@ class Library:
 
     def publish_overlay(self, character, stage, built_from=None):
         """Make a copy of the directory stage the overlay of character's installed package: its files take the place of the
-        package's entries of the same name, what the overlay held before is gone. built_from: the key of the package stage was
-        built from; a change published since then refuses this one. Returns the package with its new overlay."""
+        package's entries of the same name, what the overlay held before is gone. built_from: the key_text of the package stage
+        was built from; a change published since then refuses this one. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
             need(target is not None, "unknown_character")
             current = self.load_entry(target)
-            if built_from is not None: need(tuple(built_from) == current.key, "upgrade_base_changed")
+            if built_from is not None: need(built_from == current.key_text, "upgrade_base_changed")
             for path in stage.rglob("*"):
                 name = path.relative_to(stage).as_posix()
                 need(path.is_dir() or path.is_file() and not path.is_symlink() and container.name_ok(name), "invalid_overlay_entry: " + name)

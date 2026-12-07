@@ -5,7 +5,6 @@ from datetime import date, datetime, time, timedelta
 import hashlib
 import json
 import math
-from pathlib import Path
 
 import c1
 from infra import plugins
@@ -42,7 +41,8 @@ def _motion_names(server):
     except ValueError:
         return {}
     names = {}
-    for path in sorted(Path(root).glob('runtime/characters/*/animation/actions.json')):
+    path = root / 'animation' / 'actions.json'
+    if path.is_file():
         for action in json.loads(path.read_text(encoding='utf-8'))['actions']:
             if action.get('name'):
                 for key in (action['id'], *(action.get('clips') or [])):

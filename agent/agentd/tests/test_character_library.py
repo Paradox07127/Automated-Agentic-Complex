@@ -12,6 +12,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import (SUFFIX, Library, Package, PackageError, container, export_package, package_failure, read_json,
                                relative, write_json)
+from support import pack
 
 PROTOCOL = Path(__file__).resolve().parents[3] / "protocol/character-library/fixtures"
 
@@ -84,13 +85,6 @@ def text_fixture(root, cid="aide", *, personality="brief"):
     return doc
 
 
-def pack(root, output=None):
-    """The package file of the tree at root, written by container.write beside it unless output is given; returns its path."""
-    output = Path(output) if output is not None else root.with_name(root.name + SUFFIX)
-    container.write(output, {path.relative_to(root).as_posix(): path for path in root.rglob("*") if path.is_file()})
-    return output
-
-
 def published(root, version="1.0.0", snapshot="fixture-v1", voice_model=False):
     """The package file of fixture at version, its character.json told apart by its source snapshot; voice_model adds a
     voice component with a model of two files under voice/."""
@@ -146,10 +140,10 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(lost, [])
         self.assertEqual((snapshot["schema"], snapshot["default_character"], snapshot["characters"]),
                          ("endfield-character-library/v2", "fixture",
-                          [{"id": "fixture", "version": "1.0.0", "package": "packages/fixture/1.0.0.endfield-character"}]))
+                          [{"id": "fixture", "version": "1.0.0", "package": "packages/fixture/1.0.0.acchar"}]))
         self.assertEqual(read_json(library.root / "current.json"), snapshot)
         self.assertEqual(tree(library.root), [".lock", "current.json", "packages", "packages/fixture",
-                                              "packages/fixture/1.0.0.endfield-character"])
+                                              "packages/fixture/1.0.0.acchar"])
         self.assertEqual((library.root / snapshot["characters"][0]["package"]).read_bytes(), source.read_bytes())
         package = library.package("fixture")
         self.assertEqual(read_json(package.resolve(package.card_ref))["name"], "fixture")
@@ -170,7 +164,8 @@ class CharacterLibraryTests(unittest.TestCase):
         library = Library(self.root / "library")
         library.install(published(self.root / "base"))
         base = library.package("fixture")
-        before, built_from = library.snapshot()["revision"], base.key
+        before, built_from = library.snapshot()["revision"], base.key_text
+        self.assertEqual(built_from, "fixture@1.0.0#0")
         stage = imported_overlay(base, self.root / "stage", "mod_a")
         (stage / "ui").mkdir(); (stage / "ui/head.png").write_bytes(b"new head")
         (stage / "provenance").mkdir(); write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
@@ -181,7 +176,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual([p.name for p in package.root.glob("provenance/vmd-*.json")], ["vmd-dance.json"])
         self.assertIn("provenance/vmd-dance.json", package.files())
         self.assertTrue((library.root / "user/fixture/1.0.0/ui/head.png").is_file())
-        self.assertNotEqual(package.key, built_from)
+        self.assertNotEqual(package.key_text, built_from)
         self.assertNotEqual(library.snapshot()["revision"], before)
         # A change built from the package before this one is refused.
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
@@ -198,27 +193,27 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(PackageError, "same_version_different_content"):
             library.install(other)
         snapshot, _ = library.install(other, replace=True)
-        self.assertEqual(snapshot["characters"][0]["package"], "packages/fixture/1.0.0-2.endfield-character")
+        self.assertEqual(snapshot["characters"][0]["package"], "packages/fixture/1.0.0-2.acchar")
         self.assertEqual(library.package("fixture").path.read_bytes(), other.read_bytes())
-        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.0-2.endfield-character"])
+        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.0-2.acchar"])
         library.install(first, replace=True)
-        self.assertEqual(library.snapshot()["characters"][0]["package"], "packages/fixture/1.0.0.endfield-character")
+        self.assertEqual(library.snapshot()["characters"][0]["package"], "packages/fixture/1.0.0.acchar")
 
     def test_prune_deletes_what_the_catalog_does_not_name(self):
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "voiced", voice_model=True))
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
         root = library.root
-        left = ["packages/fixture/0.9.0.endfield-character", "packages/fixture/0.9.0.unpacked/voice/zh/ar.gguf",
+        left = ["packages/fixture/0.9.0.acchar", "packages/fixture/0.9.0.unpacked/voice/zh/ar.gguf",
                 "packages/fixture/.import-k2j4x8qa.tmp", "packages/fixture/.import-p0q1r2s3.tmp/voice/zh/ar.gguf",
-                "packages/gone/1.0.0.endfield-character", "user/fixture/0.9.0/presentation.json",
+                "packages/gone/1.0.0.acchar", "user/fixture/0.9.0/presentation.json",
                 "user/fixture/.import-a1b2c3d4.tmp/presentation.json", "user/gone/1.0.0/presentation.json",
                 "user/gone/imports/outfit/imports.json", "user/fixture/imports/motion/imports.json"]
         for name in left:
             (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_bytes(b"left")
         self.assertEqual(Library.prune(root / "current.json", self.fail), "pruned")
         self.assertEqual([p for p in tree(root) if p.startswith(("packages/", "user/")) and (root / p).is_file()],
-                         ["packages/fixture/1.0.0.endfield-character", "packages/fixture/1.0.0.unpacked/voice/zh/ar.gguf",
+                         ["packages/fixture/1.0.0.acchar", "packages/fixture/1.0.0.unpacked/voice/zh/ar.gguf",
                           "packages/fixture/1.0.0.unpacked/voice/zh/reference.wav", "user/fixture/1.0.0/presentation.json",
                           "user/fixture/imports/motion/imports.json", "user/gone/imports/outfit/imports.json"])
         self.assertEqual(sorted(p.name for p in (root / "packages").iterdir()), ["fixture"])
@@ -317,7 +312,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.1", "1.0.1/presentation.json", "imports", "imports/outfit",
                                                                "imports/outfit/imports.json"])
-        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.1.endfield-character"])
+        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.1.acchar"])
         [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
         self.assertIsNone(entry["removed_at"])
 
@@ -393,9 +388,9 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(listed.returncode, 0, listed.stderr)
         [row] = json.loads(listed.stdout)
         self.assertEqual((row["id"], row["version"], row["package"]),
-                         ("fixture", "1.0.0", str(library.resolve() / "packages/fixture/1.0.0.endfield-character")))
+                         ("fixture", "1.0.0", str(library.resolve() / "packages/fixture/1.0.0.acchar")))
         self.assertEqual([p for p in tree(library) if not p.startswith("packages/fixture/1.0.0.unpacked/")],
-                         [".lock", "current.json", "packages", "packages/fixture", "packages/fixture/1.0.0.endfield-character",
+                         [".lock", "current.json", "packages", "packages/fixture", "packages/fixture/1.0.0.acchar",
                           "packages/fixture/1.0.0.unpacked"])
 
     def test_the_protocol_library_holds_what_container_writes_of_the_protocol_package(self):

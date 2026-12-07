@@ -9,12 +9,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
 
-PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/animation
+PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/animation
 CHARACTERS = ("birch", "aster")
 
 
 def package(root, actions, clips):
-    animation = Path(root) / "runtime" / "characters" / "x" / "animation"
+    animation = Path(root) / "animation"
     animation.mkdir(parents=True)
     (animation / "actions.json").write_text(json.dumps({"schema": "endfield-character-actions-v1", "actions": actions}), encoding="utf-8")
     (animation / "clip-catalog.json").write_text(json.dumps({"schema": "endfield-clip-catalog-v1", "clips": clips}), encoding="utf-8")
@@ -34,12 +34,12 @@ class LoadTest(unittest.TestCase):
                 {"id": "lost", "section": "idle", "clips": ["a", "missing"]},
                 {"id": "none", "section": "idle", "clips": []},
             ], [{"name": "a", "length": 1.25}, {"name": "b", "length": 2.0}, {"name": "short", "length": 0.1}, {"name": "long", "length": 10.5}])
-            self.assertEqual(catalog.load(root), {"wave": {"length_s": 3.25, "clips": ["a", "b"], "gestures": []},
+            self.assertEqual(catalog.load(Path(root)), {"wave": {"length_s": 3.25, "clips": ["a", "b"], "gestures": []},
                                                   "gift": {"length_s": 5.5, "clips": ["a"], "gestures": []}})
 
     def test_a_package_without_animation_files_has_no_gestures(self):
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(catalog.load(root), {})
+            self.assertEqual(catalog.load(Path(root)), {})
             self.assertEqual(catalog.load(Path(root) / "missing"), {})
 
     def test_a_package_with_gestures_lists_them_on_every_row(self):
@@ -48,7 +48,7 @@ class LoadTest(unittest.TestCase):
                 {"id": "hello", "section": "talk", "clips": ["a"], "gestures": ["wave", "bow"]},
                 {"id": "plain", "section": "idle", "clips": ["a"]},
             ], [{"name": "a", "length": 1.25}])
-            self.assertEqual(catalog.load(root), {"hello": {"length_s": 1.25, "clips": ["a"], "gestures": ["wave", "bow"]},
+            self.assertEqual(catalog.load(Path(root)), {"hello": {"length_s": 1.25, "clips": ["a"], "gestures": ["wave", "bow"]},
                                                   "plain": {"length_s": 1.25, "clips": ["a"], "gestures": []}})
 
 
@@ -102,7 +102,7 @@ class GesturesTest(unittest.TestCase):
     def load(self, actions):
         with tempfile.TemporaryDirectory() as root:
             package(root, actions, [{"name": "a", "length": 1.0}, {"name": "b", "length": 3.0}])
-            return catalog.load(root)
+            return catalog.load(Path(root))
 
     def test_rows_outside_the_phrase_table_match_by_their_gestures(self):
         found = self.load([

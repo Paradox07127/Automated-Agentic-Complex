@@ -83,8 +83,8 @@ def voice_model(repository, package, language, variant):
     entry = found.components["voice"]["model"]["languages"].get(language)
     if entry is None:
         return None
-    return VoiceModel(found.id, language, found.version, variant, found.resolve(entry["ar"]),
-                      found.resolve(entry["reference"]), entry["reference"]["text"])
+    return VoiceModel(found.id, language, found.version, variant, found.unpacked_path(entry["ar"]),
+                      found.unpacked_path(entry["reference"]), entry["reference"]["text"])
 
 
 def package_profile(repository, package, language, variant):
@@ -97,7 +97,7 @@ def package_profile(repository, package, language, variant):
     package = repository.package(model.character)
     references = []
     for code, entry in package.components["voice"]["model"]["languages"].items():
-        with wave.open(str(package.resolve(entry["reference"]))) as clip:
+        with package.resolve(entry["reference"]).open("rb") as stream, wave.open(stream) as clip:
             duration = clip.getnframes() / clip.getframerate()
         references.append({"id": code, "duration_s": round(duration, 2), "text": entry["reference"]["text"]})
     return {"id": "", "variant": model.variant, "postprocess": None,

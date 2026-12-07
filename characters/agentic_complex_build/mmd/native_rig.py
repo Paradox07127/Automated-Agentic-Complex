@@ -1,12 +1,11 @@
 """ActorArchive rig adapter using the verified Unity-to-glTF mirrorX boundary."""
-from pathlib import Path
 import numpy as np
 from .rig_math import Rig, humanoid_ids, pack_humanoid
 
 
 def package_humanoid(package):
     """The package's humanoid.json document, None without one."""
-    return pack_humanoid(package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file'])
+    return pack_humanoid(package.resolve(package.native_entry['presentation']))
 
 
 class NativeRig(Rig):
