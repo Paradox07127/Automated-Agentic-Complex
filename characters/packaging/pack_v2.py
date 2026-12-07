@@ -245,7 +245,7 @@ class Conversion:
             for path, row in list(refs(self.docs[doc])):
                 if any(p == 'previous_probe_resource' for p in path[:-1]): continue
                 if path and path[-1] == 'previous_probe_resource':
-                    # An old probe's bytes, read by nothing (private/charbuild/chain/graph.py leaves it out of the graph).
+                    # An old probe's bytes, read by nothing (the build's graph stage leaves it out of the graph).
                     self.cut.append((doc, path)); self.report['dropped_refs']['previous_probe_resource'] += 1; continue
                 target = self.resolve(doc, path, row)
                 if target is None and path and path[-1] == 'native_clip':
