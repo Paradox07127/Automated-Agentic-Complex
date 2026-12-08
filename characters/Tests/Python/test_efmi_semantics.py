@@ -487,6 +487,52 @@ filename = Textures/c.dds
         with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:4$'):bone(4, {})
         with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:6$'):bone(6, {'CustomShaderSkirtPhysics': 'compute'})
 
+    def test_a_shape_keyed_pool_slot_draws_the_positions_constants_copied_into_it_for_that_component(self):
+        ini = '''[Constants]
+global $component_id = 0
+global $shapekey_id = 0
+global $shapekey_value = 0
+global $uid = 0
+run = CommandListInitializeShapeKeys
+
+[CommandListInitializeShapeKeys]
+$component_id = 0
+$uid = $component_id * $\\EFMIv1\\cfg_sk_max_lod_level_count
+Pool_PositionsRW[$uid] = copy Resource_VB0
+
+[CommandListSetShapeKey]
+Resource\\EFMIv1\\Output_ShapeKeyValues = ref Pool_ValuesRW[$component_id]
+run = CustomShader\\EFMIv1\\ShapeKeySetter
+
+[CommandListShapes]
+$shapekey_id = 0
+$shapekey_value = 0
+$component_id = 0
+run = CommandListSetShapeKey
+$component_id = 1
+run = CommandListSetShapeKey
+
+[Pool_PositionsRW]
+pool_size = 2
+type = RWBuffer
+format = R32_FLOAT
+
+[Resource_VB0]
+type = Buffer
+format = DXGI_FORMAT_R32G32B32_FLOAT
+stride = 12
+filename = Meshes/vb0.buf
+''' + ''.join(component('vb0 = ref Pool_PositionsRW[$uid]\ndrawindexed = 3, 0, 0', cid, h, 3) for cid, h in ((0, '1111aaaa'), (1, '2222bbbb')))
+        positions = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+        (self.root/'mod/Meshes').mkdir(parents=True); (self.root/'mod/Meshes/vb0.buf').write_bytes(struct.pack('<9f', *positions))
+        mod = self.mod(ini)
+        warnings = []
+        found, counts, _ = efmi_geometry.read_streams(mod, mod.components[0], warnings)
+        self.assertEqual((list(found['POSITION0'][0]), counts, warnings), (positions, [3], ['shapekey_ignored']))
+        # Component 1's slot of the pool was never copied into: what it draws is the shader's alone.
+        with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:custom_shader_output:Pool_PositionsRW$'):
+            efmi_geometry.read_streams(mod, mod.components[1], [])
+
     def test_the_inis_past_the_total_size_are_refused_before_they_are_read(self):
         root = self.root/'inis'; root.mkdir()
         for n in range(3):(root/f'{n}.ini').write_text(f'[Notes{n}]\n' + 'line = 1\n'*20, encoding='utf-8')

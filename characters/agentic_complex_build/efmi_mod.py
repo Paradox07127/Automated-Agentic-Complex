@@ -846,7 +846,7 @@ class Run:
 
 
 def startup(scene, values=None):
-    """The variables of a frame in which the mod draws: [Constants], then `values` over them, the EFMI registration command lists
+    """The Run holding the variables and pool copies of a frame in which the mod draws: [Constants], then `values` over them, the EFMI registration command lists
     and [Present], then [Present] again with $object_detected = 1, which derives the toggles' $draw_* from their swap vars."""
     run = Run(scene, {})
     sections = scene.mod.sections
@@ -863,7 +863,7 @@ def startup(scene, values=None):
     each([s for s in sections if any(phase_key(e.key) == 'run' and target(e.value) == REGISTER for e in s.entries)]+present)
     put('$object_detected', 1.0)
     each(present)
-    return run.values
+    return run
 
 
 def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
@@ -871,7 +871,8 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
     `values` (variable -> number) over them; `slot_formats` (ps-tN -> DXGI code or None for one not known, others unbound)
     decides the game's slot formats and `cb_sizes` (Run's) its programs' constant buffer sizes. `cids`: only these components."""
     scene = Scene(mod)
-    start = startup(scene, values)
+    first = startup(scene, values)
+    start = first.values
     chosen = {}
     for o in mod.overrides:
         if o.component is not None and (o.component not in chosen or (o.index_count or -1) > (chosen[o.component].index_count or -1)):
@@ -880,6 +881,8 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
     for cid, o in sorted(chosen.items()):
         if cids is not None and cid not in cids:continue
         run = Run(scene, start, slot_formats, o, cb_sizes)
+        # A pool slot [Constants] copied a component's buffer into, such as EFMI's shape keyed positions, starts from that buffer.
+        run.copies = dict(first.copies)
         try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
         except Overrun:pass
         out[cid] = scene.component(o, run, shape_keys)
@@ -1055,7 +1058,7 @@ def load_mod(root):
                   warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)
     scene = Scene(mod)
     mod.custom_shaders = {by_name[n].name: kind for n, kind in scene.kinds.items()}
-    mod.defaults = startup(scene)
+    mod.defaults = startup(scene).values
     mod.components = components(mod)
     return mod
 
