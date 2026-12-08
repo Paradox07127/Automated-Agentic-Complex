@@ -53,7 +53,7 @@ DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredo
           "stretch": {"comfort": 0.8, "energy": 0.2},
           "walk": {"comfort": 0.6, "boredom": 0.4, "energy": 0.3}, "observe": {"social": 1.0},
           "window_edge": {"social": 0.5, "boredom": 0.4}, "guard": {"energy": 0.2}}
-# last activity -> {next activity: factor on its score}, as Shimeji's NextBehaviorList (the game has no desktop routine)
+# last activity -> {next activity: factor on its score}
 FOLLOW = {"tea": {"stretch": 1.5, "walk": 1.4, "read": 0.7, "quiet_sit": 0.7},
           "read": {"stretch": 1.5, "walk": 1.3, "tea": 0.8, "quiet_sit": 0.7},
           "quiet_sit": {"stretch": 1.5, "walk": 1.4, "tea": 0.8, "read": 0.8},
