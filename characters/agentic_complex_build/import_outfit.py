@@ -827,6 +827,34 @@ def switch_geometry(mod, component, extra, result, mesh, source, palette, read_b
                                         list(dict.fromkeys(result.warnings+union.warnings)), union.group_states)
 
 
+def joined(result, other, bones):
+    """`result` with the vertices and groups of `other`, a GeometryResult of the same template submesh, after its own, or None
+    when their channels differ; `bones` is the template mesh's bone count, past which channel 13 names extra_bones."""
+    a, b = result.replacement, other.replacement
+    if (a.mesh, a.submesh) != (b.mesh, b.submesh) or set(a.channels) != set(b.channels):return None
+    n, extra = a.vertex_count+b.vertex_count, list(a.extra_bones)
+    index = {x['source_transform_id']: i for i, x in enumerate(extra)}
+    channels = {}
+    for c, raw in b.channels.items():
+        if c == 13 and b.extra_bones and len(raw) == efmi_geometry.WRITTEN[13][1]*b.vertex_count:
+            ids = array('I'); ids.frombytes(raw)
+            for k, i in enumerate(ids):
+                if i < bones:continue
+                bone = b.extra_bones[i-bones]
+                if bone['source_transform_id'] not in index:index[bone['source_transform_id']] = len(extra); extra.append(bone)
+                ids[k] = bones+index[bone['source_transform_id']]
+            raw = ids.tobytes()
+        channels[c] = a.channels[c]+raw
+    width = 2 if n <= 0xFFFF else 4
+    def moved(g, offset):
+        items = array('H' if g.index_bytes == 2 else 'I'); items.frombytes(g.indices)
+        return dataclasses.replace(g, indices=array('H' if width == 2 else 'I', [i+offset for i in items]).tobytes(), index_bytes=width)
+    groups = [moved(g, 0) for g in a.groups]+[moved(g, a.vertex_count) for g in b.groups]
+    return efmi_geometry.GeometryResult(dataclasses.replace(a, vertex_count=n, channels=channels, groups=groups, extra_bones=extra),
+                                        result.group_textures+other.group_textures, list(dict.fromkeys(result.warnings+other.warnings)),
+                                        result.group_states+other.group_states)
+
+
 def resource_of(texture_rows, filename, mesh):
     """The resource the texture match placed `filename` in at `mesh`, also one it left unchanged, or None."""
     row = next((r for r in texture_rows if r['file'] == filename), None)
@@ -1202,14 +1230,16 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
     bones = bone_sources(components, by_component, lod1_bones(package.id, *tables))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
     plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
+    planned = set(plan.used())
     # A segment a value textures apart from the others of its group is drawn in a group of its own.
     for cid in {c for c, _ in plan.split}:
         components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
                                                                          for s in components[cid].segments])
     components = {cid: dataclasses.replace(c, segments=[stated(s) for s in c.segments]) for cid, c in components.items()}
     added = {}
-    for (cid, _), (sid, vals, segment) in plan.extras.items():
-        added.setdefault(cid, []).append(stated(dataclasses.replace(segment, condition=(mod_settings.MARK, sid, tuple(vals)), custom_shader=None)))
+    def marked(segment, when):
+        return stated(dataclasses.replace(segment, condition=(mod_settings.MARK, tuple((i, tuple(v)) for i, v in when.items())), custom_shader=None))
+    for (cid, _), (when, segment) in plan.extras.items():added.setdefault(cid, []).append(marked(segment, when))
     # A component only switch values draw is drawn of their segments alone; without one it stays hidden as at the defaults.
     for row in rows:
         if row.get('reason') == 'switch_only' and row['component'] in added:
@@ -1226,6 +1256,27 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
             plan.warn('segment_unmappable:'+components[cid].section)
             plan.extras = {k: e for k, e in plan.extras.items() if k[0] != cid}; continue
         results[cid] = union; drawn_with[cid] = dataclasses.replace(components[cid], segments=components[cid].segments+extra)
+        next(g for g in geometry if g['component'] == cid)['groups'] = len(union.replacement.groups)
+    # A component a switch's values draw of other buffers gets their geometry after its own, each value's groups drawn under it.
+    moved_layouts = {}
+    for cid, (sid, found) in sorted(plan.moved.items()):
+        union, parts = results.get(cid), []
+        for v, c in sorted(found.items()):
+            part = dataclasses.replace(c, segments=[marked(s, {sid: [v]}) for s in efmi_geometry.kept_segments(mod, c)])
+            try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], source, palette, read_blob, rig_ids, bones)
+            except ValueError:own_geometry = None
+            bone_count = len(next(m for m in palette['meshes'] if m['mesh'] == shown[cid])['bones'])
+            union = own_geometry and joined(union, own_geometry, bone_count); parts.append(part)
+        if union is None:
+            plan.warn('segment_unmappable:'+components[cid].section); del plan.moved[cid]
+            # The defaults' segments are drawn at every value again.
+            for key, when in list(plan.controlled.items()):
+                if key[0] == cid:
+                    when.pop(sid, None)
+                    if not when:del plan.controlled[key]
+            continue
+        results[cid] = union
+        moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
         next(g for g in geometry if g['component'] == cid)['groups'] = len(union.replacement.groups)
     geometric = {c: r for c, r in results.items() if r is not None}
     texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping, values, hints,
@@ -1265,7 +1316,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
     appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
     controlled = {}
     for (cid, span), when in plan.controlled.items():controlled.setdefault(cid, {})[span] = when
-    layouts = {c: mod_settings.groups(mod, drawn_with[c], controlled.get(c, {}), plan.warn) for c in geometric}
+    layouts = {c: mod_settings.groups(mod, drawn_with[c], controlled.get(c, {}), plan.warn)+moved_layouts.get(c, []) for c in geometric}
     blobs = {}
     def texture(filename):
         if filename not in blobs:blobs[filename] = efmi_mod.read_dds(mod.files[filename], mod.color_spaces.get(filename))
@@ -1285,6 +1336,8 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
             at = {b: r for b in before if (r := resource_of(texture_rows, b, mesh))}
             # A hash override is global: one of a texture this mesh does not sample changes nothing here.
             if not at and slot.startswith('hash:'):continue
+            # A slot whose files of the defaults the match left unplaced, under their own warnings, is left so at other values too.
+            if before and not at:continue
             if len(set(at.values())) != 1:plan.warn('variant_unplaced:'+filename); continue
             resource = next(iter(at.values()))
             default_file = next((b for b in at if placed(b)), next(iter(at)))
@@ -1313,7 +1366,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
         for sid, value, default_file, filename, spans in changes:
             # Only mod geometry draws a segment in a block of its own.
             if cid in geometric:wanted.append((sid, value, shown[cid], default_file, filename, (cid, set(spans))))
-            else:plan.warn('variant_unplaced:'+filename)
+            else:plan.warn('variant_unplaced:'+(filename or default_file))
     # A mesh the defaults leave as the template gets a clone of the template's bytes, for its variants to replace a texture of
     # and its switches' segments to hide.
     cloned |= {mesh for _, _, mesh, default_file, _, _ in wanted if resource_of(texture_rows, default_file, mesh) is not None}
@@ -1392,12 +1445,29 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
         # Another component's geometry on the mesh moves the template's indices.
         if (new, block) not in blocks:plan.warn('segment_unmappable:'+components[cid].section)
         else:segments += [dict(mesh=new, indices=block, first=f, count=n, visible_when=w) for f, n, w in runs]
+    def template_texture(mesh, resource, default_file):
+        """The name `texture` reads the template's texture of `resource` at `mesh` by, of the size of `default_file` where
+        several; None for a resource of no encoded template texture."""
+        records = [r for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if r['category'] == 'separate_images'
+                   and r.get('file') and r.get('texture', {}).get('rd_format_name') and resource in r['names']]
+        if not records:return None
+        want = texture(default_file)
+        r = next((r for r in records if (r['texture']['rd_format_name'], r['texture']['width'], r['texture']['height']) ==
+                  (want.rd_format_name, want.width, want.height)), records[0])
+        name = 'template:'+mesh+'/'+resource
+        blobs[name] = outfit_compose.TextureBlob(read_blob(r), r['texture']['width'], r['texture']['height'], r['texture']['rd_format_name'],
+                                                 [dict(m) for m in r['texture']['mips']])
+        return name
     items, program_meshes = [], {p[0] for p in assigned if len(p) > 2}
     for sid, value, mesh, default_file, filename, part in wanted:
         resource = resource_of(texture_rows, default_file, mesh)
-        if resource is None:plan.warn('variant_unplaced:'+filename); continue
+        # A value leaving the slot to the template binds the template's texture as its variant.
+        if resource is not None and filename is None:filename = template_texture(mesh, resource, default_file)
+        if resource is None or filename is None:plan.warn('variant_unplaced:'+(filename or default_file)); continue
         new = 'outfit:'+appearance['id']+'/'+mesh
-        found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]]) if part[1] & set(layout[2])]
+        # A group drawn under a condition holds no segment of the defaults, whose spans `part` names.
+        found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]])
+                                             if layout[0] is None and part[1] & set(layout[2])]
         # A variant replaces its resource in every draw of its mesh or block, also where a program binds it to another file.
         if mesh in program_meshes and any(mixed_files(source, mesh, new, resource, b) for b in found):plan.warn('variant_unplaced:'+filename); continue
         items += [(sid, value, new, resource, filename, b) for b in found]
@@ -1409,6 +1479,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
         write_settings(copy, appearance, settings)
         if variants:source['texture_variants'] = source.get('texture_variants', [])+variants
     named = {s['id'] for s in settings['settings']}
+    for w in switches.ignored(plan, named, planned):plan.warn(w)
     warnings += [w for w in plan.warnings if w.split(':', 1)[0] in mod_settings.REPORTED and w not in warnings]
     return write_package(package, copy, appearance, cloned, hidden,
                          dict(scope='default state, the mod\'s switches as a table of segments and texture variants: a component with '

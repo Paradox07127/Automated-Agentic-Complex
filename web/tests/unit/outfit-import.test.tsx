@@ -416,6 +416,7 @@ describe('导入外观 · 要留意的地方', () => {
     expect(outfitImportWarning('setting_fixed:glow')).toBe('该开关已在模组中固定，不支持切换');
     expect(outfitImportWarning('variant_unplaced')).toBe('部分贴图变体未找到对应部件，未导入');
     expect(outfitImportWarning('segment_unmappable:3')).toBe('部分部件无法匹配当前角色模型，未导入');
+    expect(outfitImportWarning('setting_ignored:v098:no_change')).toBe('模组设置「v098」未导入：切换后当前角色模型没有可见变化');
   });
 });
 

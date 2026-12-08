@@ -541,8 +541,14 @@
       "setting_fixed": "このスイッチは MOD で固定されており、切り替えられません",
       "variant_unplaced": "一部のテクスチャのバリエーションに対応するパーツがなく、インポートされていません",
       "segment_unmappable": "一部のパーツが現在のオペレーターのモデルと合わず、インポートされていません",
+      "setting_ignored": "MOD の設定「{{name}}」はインポートされていません：{{reason}}",
       "eff_target_absent": "MOD が置き換える対象「{{name}}」が現在のオペレーターにないため、適用されていません",
       "eff_material_other": "MOD の「{{name}}」は別のパーツのマテリアルを参照しているため、元のテクスチャを残しました"
+    },
+    "settingIgnored": {
+      "unplaced": "切り替えるパーツやテクスチャを現在のオペレーターのモデルに配置できません",
+      "shader_constant": "MOD のシェーダーのパラメーターを調整するだけで、まだ対応していません",
+      "no_change": "切り替えても現在のオペレーターのモデルに見た目の変化がありません"
     },
     "playRefused": {
       "not_playable": "このモーションは単独で再生できません",

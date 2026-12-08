@@ -545,8 +545,14 @@
       "setting_fixed": "This switch is fixed in the mod and can’t be changed",
       "variant_unplaced": "Some texture variants had no matching part; not imported",
       "segment_unmappable": "Some parts don’t match the current Operator’s model; not imported",
+      "setting_ignored": "Mod setting “{{name}}” not imported: {{reason}}",
       "eff_target_absent": "The current Operator has no “{{name}}” for the mod to replace; not applied",
       "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept"
+    },
+    "settingIgnored": {
+      "unplaced": "the parts or textures it switches don’t fit the current Operator’s model",
+      "shader_constant": "it only adjusts the mod’s shader parameters, which isn’t supported yet",
+      "no_change": "switching it makes no visible change to the current Operator’s model"
     },
     "playRefused": {
       "not_playable": "This motion can’t be played on its own",

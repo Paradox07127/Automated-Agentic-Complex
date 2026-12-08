@@ -541,8 +541,14 @@
       "setting_fixed": "该开关已在模组中固定，不支持切换",
       "variant_unplaced": "部分贴图变体未找到对应部件，未导入",
       "segment_unmappable": "部分部件无法匹配当前角色模型，未导入",
+      "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
       "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
       "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图"
+    },
+    "settingIgnored": {
+      "unplaced": "它切换的部件或贴图无法放到当前角色模型上",
+      "shader_constant": "它只调整模组着色器的参数，暂不支持",
+      "no_change": "切换后当前角色模型没有可见变化"
     },
     "playRefused": {
       "not_playable": "此动作不支持单独播放",

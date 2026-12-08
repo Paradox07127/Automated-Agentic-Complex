@@ -119,6 +119,12 @@ const OUTFIT_WARNING_NAMED = [
   'outline_normals_recomputed', 'color0_ignored', 'setting_fixed', 'variant_unplaced', 'segment_unmappable', 'eff_target_absent', 'eff_material_other',
 ] as const;
 
+/** Why a mod setting stayed out of the settings table (mod_settings.Switches.ignored). */
+const SETTING_IGNORED: Record<string, string> = labelTable(
+  ['unplaced', 'shader_constant', 'no_change'] as const,
+  (id) => i18next.t(`features:character.settingIgnored.${id}`),
+);
+
 /** The import report's warnings by code (import_outfit, efmi_mod, efmi_geometry): `n` is the file, section or shader after the code. */
 const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
   ...labelTable(OUTFIT_WARNING_NAMED, (id) => (n: string) => i18next.t(`features:character.outfitWarning.${id}`, { name: n })),
@@ -134,6 +140,10 @@ const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
   },
   shader_textures_ignored: (n) => i18next.t('features:character.outfitWarning.shader_textures_ignored', { files: quoted(n.split(':')) }),
   bones_appended: (n) => i18next.t('features:character.outfitWarning.bones_appended', { name: n.split(':')[0] ?? '' }),
+  setting_ignored: (n) => {
+    const [name = '', reason = ''] = n.split(':');
+    return i18next.t('features:character.outfitWarning.setting_ignored', { name, reason: SETTING_IGNORED[reason] ?? reason });
+  },
 };
 
 /** One import report warning (`<code>` or `<code>:<name>`) in words; a code this page does not know stays as it came. */

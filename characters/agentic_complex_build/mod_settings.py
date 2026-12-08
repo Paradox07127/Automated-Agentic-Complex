@@ -3,13 +3,16 @@ appearance each value of a switch draws, and which textures it binds instead.
 
 A switch is a [Key*] section; its values are the states repeated presses of its key reach, value 0 the defaults. A switch is also
 a variable a menu the keys drive toggles or cycles, its values the ones it takes. Each switch is
-evaluated alone, the others at their defaults, as efmi_mod evaluates the command lists; none of the mod's shaders or scripts
+evaluated alone, the others at their defaults, as efmi_mod evaluates the command lists, and the switches a computed variable or
+a test reads together at each combination of their values; none of the mod's shaders or scripts
 runs. A switch named like underwear is not listed: it stays at the value whose draws hold the most indices.
 Standard library only: this module ships in the app's content.
 """
 import base64
 import copy
 from dataclasses import dataclass, field
+import itertools
+import math
 from pathlib import PurePosixPath
 import re
 import struct
@@ -48,7 +51,11 @@ ICON_SIZE = 64
 ICON_BYTES = 32768
 EQUALS = re.compile(r'\$[\\\w.]+==(-?\d+)')
 # The table's warnings the import's own warnings carry too.
-REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable')
+REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable', 'setting_ignored')
+# The most value combinations the switches read together are evaluated at.
+MAX_GRID = 16
+# A line setting a constant of the mod's shaders, as `w0 = $x`.
+CONSTANT = re.compile(r'[xyzw]\d*')
 
 
 @dataclass
@@ -71,8 +78,10 @@ class Plan:
     settings: list
     # (component, (first, count)) -> {setting id: values} of a segment the defaults draw and some value hides.
     controlled: dict = field(default_factory=dict)
-    # (component, (first, count)) -> (setting id, values, Segment as drawn) of a segment only other values draw.
+    # (component, (first, count)) -> ({setting id: values}, Segment as drawn) of a segment only other values draw.
     extras: dict = field(default_factory=dict)
+    # Component -> (setting id, {value: Component}) of a component values of one switch draw of another index buffer.
+    moved: dict = field(default_factory=dict)
     # (component, slot) -> (default file, [(setting id, value, file)]) of a slot that other values bind another file at.
     slots: dict = field(default_factory=dict)
     # Default `this` file -> [(setting id, value, file)] of the texture overrides that other values switch.
@@ -89,9 +98,9 @@ class Plan:
 
     def used(self):
         """The ids of the switches that change anything, in table order."""
-        ids = {i for when in self.controlled.values() for i in when} | {e[0] for e in self.extras.values()}
+        ids = {i for when in self.controlled.values() for i in when} | {i for when, _ in self.extras.values() for i in when}
         ids |= {i for _, found in self.slots.values() for i, _, _ in found} | {i for found in self.this.values() for i, _, _ in found}
-        ids |= {x[0] for found in self.partial.values() for x in found}
+        ids |= {x[0] for found in self.partial.values() for x in found} | {i for i, _ in self.moved.values()}
         return [s.id for s in self.settings if s.id in ids]
 
     def drop(self, sid):
@@ -99,7 +108,12 @@ class Plan:
         for key, when in list(self.controlled.items()):
             when.pop(sid, None)
             if not when:del self.controlled[key]
-        self.extras = {k: e for k, e in self.extras.items() if e[0] != sid}
+        # An extra another switch draws too is drawn under that one's values where its value 0 draws it.
+        for key, (when, segment) in list(self.extras.items()):
+            if sid not in when:continue
+            if 0 in when[sid] and len(when) > 1:self.extras[key] = ({i: v for i, v in when.items() if i != sid}, segment)
+            else:del self.extras[key]
+        self.moved = {c: m for c, m in self.moved.items() if m[0] != sid}
         self.slots = {k: (f, [x for x in found if x[0] != sid]) for k, (f, found) in self.slots.items()}
         self.this = {k: [x for x in found if x[0] != sid] for k, found in self.this.items()}
         self.partial = {k: [x for x in found if x[0] != sid] for k, found in self.partial.items()}
@@ -267,8 +281,8 @@ def picture(path):
 
 def menu_options(mod):
     """Variable -> (section, values) of each variable the command lists keys run change only as an option of an in-game menu:
-    `$x = 1 - $x` (0, 1), or `$x = $x + step` wrapped by `if $x > M` `$x = 0` and `elif $x < 0` `$x = M` (0 to M) or by
-    `$x = $x % N` (0 to N-1)."""
+    `$x = 1 - $x` (0, 1), or `$x = $x + step` (step a number, a variable, taken as 1 or -1, or a number times one) wrapped by
+    `if $x > M` `$x = 0` and `elif $x < 0` `$x = L` or by `$x = $x % N`: the values steps reach from its default."""
     lists = key_lists(mod)
     found = {}
     for section in mod.sections:
@@ -277,20 +291,38 @@ def menu_options(mod):
             if not e.key.startswith('$'):continue
             x, value = e.key, re.sub(r'\s+', '', e.value.lower())
             test = re.sub(r'\s+', '', (e.conditions[-1][1] or '').lower()) if e.conditions else ''
-            seen = found.setdefault(x, dict(section=section.name, kinds=set(), high=set(), low=set(), rem=set()))
+            seen = found.setdefault(x, dict(section=section.name, kinds=set(), high=set(), low=set(), rem=set(), steps=set()))
             if value == '1-'+x:seen['kinds'].add('toggle')
-            elif value.startswith(x+'+') and len(value) > len(x)+1:seen['kinds'].add('step')
+            elif value.startswith(x+'+') and len(value) > len(x)+1:
+                seen['kinds'].add('step')
+                m = re.fullmatch(r'(?:(\d+)\*)?(\$[\\\w.]+|\d+)', value[len(x)+1:])
+                seen['steps'].add(int(m.group(1) or (m.group(2) if m.group(2).isdigit() else 1)) if m else 1)
             elif value == '0' and (m := re.fullmatch(re.escape(x)+r'>(\d+)', test)):seen['high'].add(int(m.group(1)))
             elif value.isdigit() and test == x+'<0':seen['low'].add(int(value))
             elif m := re.fullmatch(re.escape(x)+r'%(\d+)', value):seen['rem'].add(int(m.group(1)))
             else:seen['kinds'].add('other')
+    def reached(start, step, wrap, back):
+        out, todo = set(), [start]
+        while todo and len(out) <= MAX_VALUES:
+            v = todo.pop()
+            if v in out:continue
+            out.add(v); todo += [wrap(v+step)]+([wrap(v-step)] if back else [])
+        return sorted(out) if len(out) <= MAX_VALUES else None
     out = {}
     for x, seen in found.items():
-        if seen['kinds'] == {'toggle'} and not seen['high'] | seen['low']:out[x] = (seen['section'], [0, 1])
-        elif seen['kinds'] == {'step'} and len(seen['high']) == 1 and seen['low'] <= seen['high'] and 1 <= (top := min(seen['high'])) < MAX_VALUES:
-            out[x] = (seen['section'], list(range(top+1)))
-        elif seen['kinds'] == {'step'} and not seen['high'] | seen['low'] and len(seen['rem']) == 1 and 2 <= (n := min(seen['rem'])) <= MAX_VALUES:
-            out[x] = (seen['section'], list(range(n)))
+        default = mod.defaults.get(x, 0.0)
+        start = int(default) if default == int(default) else None
+        step = next(iter(seen['steps'])) if len(seen['steps']) == 1 else None
+        values = None
+        if seen['kinds'] == {'toggle'} and not seen['high'] | seen['low']:values = [0, 1]
+        elif seen['kinds'] == {'step'} and step and len(seen['high']) == 1 and len(seen['low']) <= 1 and 1 <= (top := min(seen['high'])) < MAX_VALUES \
+                and seen['low'] <= set(range(top+1)) and start is not None and 0 <= start <= top:
+            low = min(seen['low'], default=None)
+            values = reached(start, step, lambda v: 0 if v > top else low if v < 0 else v, low is not None)
+        elif seen['kinds'] == {'step'} and step and not seen['high'] | seen['low'] and len(seen['rem']) == 1 and 2 <= (n := min(seen['rem'])) <= MAX_VALUES \
+                and start is not None and 0 <= start < n:
+            values = reached(start, step, lambda v: v % n, False)
+        if values and len(values) > 1:out[x] = (seen['section'], values)
     return out
 
 
@@ -365,6 +397,68 @@ class Switches:
         return {cid for s in self.settings if not s.adult for state in s.states[1:]
                 for cid, c in efmi_mod.components(self.mod, self.at(base, state)).items() if efmi_geometry.kept_segments(self.mod, c)}
 
+    def gui(self):
+        """The ids of the switches that are an in-game menu's own state: a held key's, one whose variables a key's condition
+        reads, or one whose key's condition reads another switch's variable."""
+        keys = {s.name: s for s in self.mod.sections if s.name.lower().startswith('key')}
+        def tested(section):return set(VARIABLE.findall((section.get('condition') or '').lower()))
+        read = set().union(*map(tested, keys.values()))
+        out = set()
+        for s in self.settings:
+            key = keys.get(s.origin['section'])
+            mine = {k for state in s.states for k in state}
+            if key is not None and ((key.get('type') or '').lower() == 'hold' or mine & read or tested(key) & (self.own-mine)):out.add(s.id)
+        return out
+
+    def sources(self, owner):
+        """Variable -> the switches of `owner` (variable -> switch id) whose variables the lines computing it read."""
+        out = {}
+        for _ in range(2):
+            for e in self.lines:
+                for v in VARIABLE.findall(e.value.lower()):out.setdefault(e.key, set()).update({owner[v]} if v in owner else out.get(v, set()))
+        return out
+
+    def couples(self, plan):
+        """The sets of switches of `plan` that are no menu state whose values decide something together: those a computed
+        variable or the tests around a line outside the keys read, overlapping sets joined."""
+        gui = self.gui()
+        owner = {k: s.id for s in plan.settings if s.id not in gui for state in s.states for k in state}
+        derived = self.sources(owner)
+        found, skip = [], key_lists(self.mod)
+        for section in self.mod.sections:
+            if section.name.lower() in skip:continue
+            # A variable a line of the section computed before stands for that line's switches: a menu's scratch variable,
+            # computed from one switch after another, joins none of them.
+            local = {}
+            def reads(text):
+                return set().union(*({owner[v]} if v in owner else local.get(v, derived.get(v, set())) for v in VARIABLE.findall(text.lower())))
+            for e in section.entries:
+                if len(d := reads(' '.join(t for earlier, test in e.conditions for t in (*earlier, test) if t))) > 1:found.append(d)
+                if e.key.startswith('$') and e.key not in self.own:
+                    local[e.key] = reads(e.value)
+                    if len(local[e.key]) > 1:found.append(local[e.key])
+        out = []
+        for d in found:
+            joined = set(d)
+            for g in [g for g in out if g & joined]:joined |= g; out.remove(g)
+            out.append(joined)
+        order = [s.id for s in plan.settings]
+        return [tuple(sorted(g, key=order.index)) for g in out]
+
+    def ignored(self, plan, named, planned):
+        """setting_ignored:<id>:<reason> of each switch of `plan` the table (ids `named`) leaves out that is no menu's own state
+        (gui): `unplaced` when the import placed nothing of what it changes (`planned`, the ids Plan.used gave), `shader_constant`
+        when it sets constants of the mod's shaders, else `no_change`."""
+        gui, out = self.gui(), []
+        for s in plan.settings:
+            if s.id in named or s.id in plan.fixed or s.id in gui:continue
+            mine = {k for state in s.states for k in state}
+            mine |= {v for v, found in self.sources({k: s.id for k in mine}).items() if found}
+            constant = any(CONSTANT.fullmatch(efmi_mod.phase_key(e.key)) and mine & set(VARIABLE.findall(e.value.lower()))
+                           for section in self.mod.sections for e in section.entries)
+            out.append(f'setting_ignored:{s.id}:'+('unplaced' if s.id in planned else 'shader_constant' if constant else 'no_change'))
+        return out
+
     def plan(self, base, default, shown, evaluate):
         """The Plan of the listed switches over `base`: `default` is the import's evaluation (component id -> Component),
         `shown` the components it draws (id -> mesh) and evaluate(values) the same evaluation at other values."""
@@ -387,49 +481,77 @@ class Switches:
                     if slot not in covered:out.setdefault((cid, slot), set()).add(f)
             return out
         start = drawn(default); files = bound(start)
+        size = {s.id: len(s.states) for s in plan.settings}
+        states = {s.id: s.states for s in plan.settings}
+        joint = [g for g in self.couples(plan) if math.prod(size[i] for i in g) <= MAX_GRID]
+        group = {i: (i,) for i in size}
+        for g in joint:group.update(dict.fromkeys(g, g))
+        # Each switch's values alone, then the combinations of the values of switches decided together.
+        points = [{s.id: v} for s in plan.settings for v in range(1, size[s.id])]
+        points += [dict(zip(g, p)) for g in joint for p in itertools.product(*(range(size[i]) for i in g)) if sum(map(bool, p)) > 1]
         seen, found, slots, this = {}, {}, {}, {}
-        for s in plan.settings:
-            for v, state in enumerate(s.states[1:], 1):
-                values = self.at(base, state)
-                components = evaluate(values)
-                # Another buffer's ranges are no ranges of the default one.
-                moved = {cid for cid in shown if cid in components and cid in default and components[cid].ib != default[cid].ib}
-                for cid in sorted(moved):plan.warn('segment_unmappable:'+sections[cid])
-                now = {k: seg for k, seg in drawn(components).items() if k[0] not in moved}
-                now.update({k: seg for k, seg in start.items() if k[0] in moved})
+        for point in points:
+            values = self.at(base, {k: x for i, v in point.items() for k, x in states[i][v].items()})
+            components = evaluate(values)
+            moved = {cid for cid in shown if cid in components and cid in default and components[cid].ib != default[cid].ib}
+            if len(point) == 1:
+                [(sid, v)] = point.items()
+                for cid in sorted(moved):
+                    if plan.moved.setdefault(cid, (sid, {}))[0] == sid:plan.moved[cid][1][v] = components[cid]
+            # Another buffer's ranges are no ranges of the default one: a component one switch draws of another buffer is drawn
+            # apart under its values (Plan.moved), a component another switch moves too as the defaults draw it.
+            mine = {cid for cid in moved if plan.moved.get(cid, (None,))[0] in point}
+            for cid in sorted(moved-mine):plan.warn('segment_unmappable:'+sections[cid])
+            now = {k: seg for k, seg in drawn(components).items() if k[0] not in moved}
+            now.update({k: seg for k, seg in start.items() if k[0] in moved-mine})
+            g = group[next(iter(point))]
+            at = tuple(point.get(i, 0) for i in g)
+            for k, seg in now.items():
+                seen.setdefault(k, {}).setdefault(g, set()).add(at); found.setdefault(k, seg)
+            if len(point) > 1:continue
+            for key in {*bound(now), *files}:
+                fs = bound(now).get(key, set())
+                # A component the defaults do not draw has no texture to vary: its own groups bind its files.
+                if not any(k[0] == key[0] for k in start) or (fs and not fs - files.get(key, set())):continue
+                # The segments drawn at the defaults too whose file for the slot changes: (default file, file) by span.
+                parts = {}
                 for k, seg in now.items():
-                    seen.setdefault(k, {}).setdefault(s.id, set()).add(v); found.setdefault((k, s.id), seg)
-                for key, fs in bound(now).items():
-                    # A component the defaults do not draw has no texture to vary: its own groups bind its files.
-                    if not fs - files.get(key, set()) or not any(k[0] == key[0] for k in start):continue
-                    # The segments drawn at the defaults too whose file for the slot changes: (default file, file) by span.
-                    parts = {}
-                    for k, seg in now.items():
-                        if k[0] != key[0] or k not in start:continue
-                        d, f = (efmi_geometry.slot_files(x.textures).get(key[1]) for x in (start[k], seg))
-                        if f != d:parts[k[1]] = (d, f)
-                    # A new file only segments the defaults do not draw bind is their groups' own.
-                    if not parts and len(fs) > 1:continue
-                    slots.setdefault(key, []).append((s.id, v, fs, parts))
-                for section, (first, f) in this_files(mod, dict(mod.defaults, **values)).items():
-                    if f != overrides[section][1]:this.setdefault(section, []).append((s.id, v, f))
+                    if k[0] != key[0] or k not in start:continue
+                    d, f = (efmi_geometry.slot_files(x.textures).get(key[1]) for x in (start[k], seg))
+                    if f != d:parts[k[1]] = (d, f)
+                # A value binding no file where the defaults bind one leaves the slot to the template's texture, file None.
+                if not fs:
+                    if parts and all(key[1] not in now[key[0], span].textures for span in parts):slots.setdefault(key, []).append((sid, v, {None}, parts))
+                    continue
+                # A new file only segments the defaults do not draw bind is their groups' own.
+                if not parts and len(fs) > 1:continue
+                slots.setdefault(key, []).append((sid, v, fs, parts))
+            for section, (first, f) in this_files(mod, dict(mod.defaults, **values)).items():
+                if f != overrides[section][1]:this.setdefault(section, []).append((sid, v, f))
+        groups = list(dict.fromkeys(group.values()))
         for k in sorted(set(start) | set(seen)):
-            hit = seen.get(k, {})
-            if k in start:
-                when = {s.id: sorted({0} | hit.get(s.id, set())) for s in plan.settings}
-                when = {i: vals for i, vals in when.items() if len(vals) < len(next(s for s in plan.settings if s.id == i).states)}
+            # Per group of switches the combinations of their values that draw the segment, those of a group whose values all
+            # draw it left out; the segment is drawn under the values each of them draws it at, a box of their values.
+            hit = {g: d for g in groups if (d := seen.get(k, {}).get(g, set()) | ({(0,)*len(g)} if k in start else set()))
+                   and len(d) < math.prod(size[i] for i in g)}
+            when = {}
+            for g, d in hit.items():
+                axes = [sorted({p[n] for p in d}) for n in range(len(g))]
+                if len(d) != math.prod(map(len, axes)):when = None; break
+                when.update({i: a for i, a in zip(g, axes) if len(a) < size[i]})
+            if when is None or (k not in start and len(hit) != 1):plan.warn('condition_unsupported:'+sections[k[0]])
+            elif k in start:
                 if when:plan.controlled[k] = when
-            elif len(hit) == 1:
-                [(sid, vals)] = hit.items(); plan.extras[k] = (sid, sorted(vals), found[k, sid])
-            else:plan.warn('condition_unsupported:'+sections[k[0]])
+            else:plan.extras[k] = (when, found[k])
         owner = {var: s.id for s in plan.settings for state in s.states for var in state}
         for o in mod.overrides:
             if o.component not in shown:continue
             for e in o.lines:
                 tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-                if not e.key.startswith('drawindexed') or not any(len({owner[x] for x in VARIABLE.findall(t.lower()) if x in owner}) > 1 for t in tests):
-                    continue
-                # A test of two switches is no condition of one switch's values: the segment stays as the defaults draw it.
+                read = [{owner[x] for x in VARIABLE.findall(t.lower()) if x in owner} for t in tests]
+                if not e.key.startswith('drawindexed') or not any(len(r) > 1 and not any(r <= set(g) for g in joint) for r in read):continue
+                # A test of two switches not evaluated together is no condition of their values: the segment stays as the defaults
+                # draw it.
                 d = efmi_mod.draw_call(e); key = (o.component, (d.first, d.count))
                 plan.controlled.pop(key, None); plan.extras.pop(key, None); plan.warn('condition_unsupported:'+o.section)
         for key, changes in slots.items():
@@ -437,9 +559,9 @@ class Switches:
             for sid, v, fs, parts in changes:
                 pairs = set(parts.values())
                 if len(before) == 1 and len(fs) == 1:plan.slots.setdefault(key, (next(iter(before)), []))[1].append((sid, v, next(iter(fs))))
-                elif len(pairs) == 1 and None not in next(iter(pairs)):
+                elif len(pairs) == 1 and next(iter(pairs))[0] is not None and (next(iter(pairs))[1] is not None or fs == {None}):
                     [(d, f)] = pairs; plan.partial.setdefault(key, []).append((sid, v, d, f, sorted(parts)))
-                else:plan.warn('variant_unplaced:'+', '.join(sorted(fs - before)))
+                else:plan.warn('variant_unplaced:'+', '.join(sorted(f or 'template' for f in fs - before)))
         for section, changes in this.items():
             first, now = overrides[section]
             if first is None or now != first:plan.warn('condition_unsupported:'+section); continue
@@ -448,10 +570,11 @@ class Switches:
                 # The sections of one texture's hashes (full, mid, low) switch it alike.
                 elif (sid, v, f) not in plan.this.get(first, []):plan.this.setdefault(first, []).append((sid, v, f))
         bound = {}
+        # The template's texture names no value.
         for default_file, changes in [*plan.slots.values(), *plan.this.items()]:
-            for sid, v, f in changes:bound.setdefault(sid, {0: set()})[0].add(default_file); bound[sid].setdefault(v, set()).add(f)
+            for sid, v, f in changes:bound.setdefault(sid, {0: set()})[0].add(default_file); bound[sid].setdefault(v, set()).update({f} - {None})
         for sid, v, default_file, f, _ in (x for found in plan.partial.values() for x in found):
-            bound.setdefault(sid, {0: set()})[0].add(default_file); bound[sid].setdefault(v, set()).add(f)
+            bound.setdefault(sid, {0: set()})[0].add(default_file); bound[sid].setdefault(v, set()).update({f} - {None})
         plan.labels = {s.id: value_names(mod, s, bound[s.id]) for s in plan.settings if s.id in bound}
         used = plan.used()
         for sid in used[MAX_SETTINGS:]:plan.drop(sid)
@@ -489,15 +612,16 @@ def value_names(mod, setting, bound):
 
 def groups(mod, component, controlled, warn):
     """(condition, runs, spans) of each index group efmi_geometry.index_groups makes of `component`, `spans` the (first, count)
-    of its segments. A group of segments with a MARK condition, a plan's extras, is drawn under its switch's values; a group of
-    the defaults' segments hides the runs `controlled` ((first, count) -> condition) names, adjacent runs of one condition joined."""
+    of its segments. A group of segments with a MARK condition, (MARK, ((setting id, values), ...)) of a plan's extras or moved
+    components, is drawn under those values; a group of the defaults' segments hides the runs `controlled` ((first, count) ->
+    condition) names, adjacent runs of one condition joined."""
     found = {}
     for s in efmi_geometry.kept_segments(mod, component):
         found.setdefault((tuple(sorted(s.textures.items())), s.condition, s.split), []).append(s)
     out = []
     for (_, condition, _), segments in found.items():
         spans = [(s.first, s.count) for s in segments]
-        if condition[:1] == (MARK,):out.append(({condition[1]: list(condition[2])}, [], spans)); continue
+        if condition[:1] == (MARK,):out.append(({sid: list(vals) for sid, vals in condition[1]}, [], spans)); continue
         runs, offset = [], 0
         for s in segments:
             when = controlled.get((s.first, s.count))
