@@ -1,6 +1,7 @@
 // 今天 reads on top of useOverview: the work memory (L1 / L2 / L3) first, today's own reads when a route fails or
 // returns nothing.
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { get } from '../../bridge/agentd';
 import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import type { DemoState } from '../../shell/demo';
@@ -72,7 +73,11 @@ export function useToday(ov: Overview, demo: string | null, state: DemoState | n
   const brief = isToday ? ov.brief : ob.data;
   const segs = isToday && ov.data.day.segments.length === 0 ? null : (segRead.data ?? null);
   const j = joined([briefRead], [segRead]);
-  const localRows = j.data && brief ? timelineFromDay(brief.episodes ?? [], segs, brief.convs ?? [], ov.data.sessions, now) : undefined;
+  const ready = j.data !== undefined;
+  const localRows = useMemo(
+    () => (ready && brief ? timelineFromDay(brief.episodes ?? [], segs, brief.convs ?? [], ov.data.sessions, now) : undefined),
+    [ready, brief, segs, ov.data.sessions, now],
+  );
   const summaryRows = l1Rows ? timelineFromL1(l1Rows) : [];
   const identity = (row: TimelineEntry) => JSON.stringify([row.source, row.t0, row.t1, row.title]);
   const summarized = new Set(summaryRows.map(identity));

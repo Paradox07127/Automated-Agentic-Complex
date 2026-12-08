@@ -116,9 +116,13 @@ export function timelineFromDay(episodes: readonly DayEpisode[], segments: WireD
     prev = { app: ep.app, e };
   }
   // The ledger lists a session under each project it ran in (a worktree and its checkout): one entry over all its spans.
+  const byId = new Map<string, TimelineEntry>();
   const put = (e: TimelineEntry) => {
-    const same = out.find((x) => x.id === e.id);
-    if (!same) return void out.push(e);
+    const same = byId.get(e.id);
+    if (!same) {
+      byId.set(e.id, e);
+      return void out.push(e);
+    }
     same.t0 = Math.min(same.t0, e.t0);
     same.t1 = Math.max(same.t1, e.t1);
   };
