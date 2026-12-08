@@ -49,8 +49,8 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
   const { name: packName, document: pack } = reference(bundle, role.presentation);
   const section = (name: string, file: string): Json | null => {
     const s = pack[name];
-    const ref = isObject(s) && Array.isArray(s.data) ? s.data.find((d: unknown) => isObject(d) && d.file === file) : undefined;
-    return ref === undefined ? null : reference(posix.join(posix.dirname(packName), name, 'owner.json'), ref).document;
+    const ref = isObject(s) && Array.isArray(s.data) ? s.data.find((d: unknown) => isObject(d) && d.file === `${name}/${file}`) : undefined;
+    return ref === undefined ? null : reference(packName, ref).document;
   };
   const actions: Json[] = [];
   for (const part of ['animation', 'interaction']) {
