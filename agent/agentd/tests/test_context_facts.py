@@ -22,7 +22,8 @@ class Server(ContextMixin):
         self.focus_view = dict(focus)
         self.registry = types.SimpleNamespace(body_focus=lambda: dict(self.focus_view))
         self.user_now = types.SimpleNamespace(snapshot=lambda: {
-            "presence": "present", "absence": None, "typing": False, "doing": None, "stage": stage})
+            "presence": "present", "absence": None, "typing": False, "doing": None, "stage": stage,
+            "flags": {"music": False}})
         self.gate = types.SimpleNamespace(fullscreen=False, user_speaking=False)
         self.broker = types.SimpleNamespace(pending=lambda: [])
         self.focus = types.SimpleNamespace(running=lambda: False)

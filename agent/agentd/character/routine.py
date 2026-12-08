@@ -79,6 +79,7 @@ MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
          "waiting_approval": {"observe": 1.5}, "gaming": {"guard": 3.0, "observe": 1.3},
          "typing": {"observe": 1.3, "quiet_sit": 1.2},
          "away": {"walk": 1.5, "window_top": 1.5, "read": 1.3, "tea": 1.3, "observe": 0.2}}
+MUSIC = {"tea": 1.5, "stretch": 1.4, "quiet_sit": 1.3}  # the front app plays music, no video
 WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}  # one of her sessions is at work
 GUARD_WEIGHT = 1.0  # guard is a now-and-then thing: it shares the boredom that walks and climbs answer too
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
@@ -314,7 +315,7 @@ class Routine:
         start.
         kinds: the Spatial types free now; context: {activity: the user's ActivityContext activity, working: one of her
         sessions is at work, seated: she sits now (default False), present: the user is there (default True), guard:
-        her character plays guard in a posture of its own (default False)}."""
+        her character plays guard in a posture of its own (default False), music: the front app plays music (default False)}."""
         with self._lock:
             scores = self._scores(now, kinds, context)
             treat = self._treat is not None and now - self._treat <= TREAT_FOR
@@ -373,6 +374,8 @@ class Routine:
             score *= _hour_factor(name, hour) * match.get(name, 1.0)
             if context.get("working"):
                 score *= WORKING.get(name, 1.0)
+            if context.get("music"):
+                score *= MUSIC.get(name, 1.0)
             if act.sitting:
                 score *= sit_factor
             if name == "guard":

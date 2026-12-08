@@ -146,6 +146,14 @@ class RoutineTest(unittest.TestCase):
         sits = lambda picked: sum(name in ("tea", "read", "quiet_sit") for name in picked)  # noqa: E731
         self.assertGreater(sits(draws("walk", follow)), sits(draws("walk", {})), "after a walk she sits more often")
 
+    def test_music_from_the_front_app_brings_more_relaxed_activities(self):
+        def draws(music):
+            rng = random.Random(7)
+            return [Routine(rng=rng).choose(local(15), KINDS, {"activity": "editing_code", "working": False,
+                                                               "music": music})[0] for _ in range(400)]
+        relaxed = lambda picked: sum(name in ("tea", "stretch", "quiet_sit") for name in picked)  # noqa: E731
+        self.assertGreater(relaxed(draws(True)), relaxed(draws(False)) * 1.2)
+
     def test_an_activity_may_end_only_past_its_least_time_and_has_ended_by_its_most(self):
         early, ends = 0, []
         for seed in range(400):

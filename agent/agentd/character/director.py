@@ -920,7 +920,7 @@ class Director:
         choices = self._choices(s, now, "tick")
         picked = self.routine.choose(now, [kind for kind in TICK_TYPES if choices[kind]],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
-                                      "present": present, "guard": self.port.offers("guard")})
+                                      "present": present, "guard": self.port.offers("guard"), "music": s.get("music")})
         if picked is None:
             self._waiting = moment, None
             return
