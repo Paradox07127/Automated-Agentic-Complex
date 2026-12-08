@@ -41,8 +41,10 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(run(["见 [summary.md]", "(a/b.md) 和 [注] (2)"]), ("见 summary.md 和 [注] (2)", [], []))
         self.assertEqual(run(["[a](b c)"]), ("[a](b c)", [], []))
 
-    def test_unclosed_bracket_is_flushed_as_text(self):
-        self.assertEqual(run(["结尾[intent:of"]), ("结尾[intent:of", [], []))
+    def test_unclosed_bracket_is_flushed_as_text_but_a_cut_marker_is_dropped(self):
+        self.assertEqual(run(["结尾[intent:of"]), ("结尾", [], []))
+        self.assertEqual(run(["结尾[emotion:", "hap"]), ("结尾", [], []))
+        self.assertEqual(run(["结尾[注"]), ("结尾[注", [], []))
         self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, [], []))
 
     def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):

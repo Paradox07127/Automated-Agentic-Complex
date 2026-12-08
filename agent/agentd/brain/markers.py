@@ -13,6 +13,7 @@ MAX_MARKER = 64
 MAX_MOTION_MARKER = 200  # a [motion:...] marker carries an English description
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
+_CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
 _XY = re.compile(r"^(-?\d+),(-?\d+)$")
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
@@ -67,7 +68,8 @@ class MarkerStream:
 
     def close(self):
         text, self._pending = self._pending, ""
-        return text, [], [], []
+        # A control marker the stream cut off is never shown or voiced; other unclosed brackets are her text.
+        return ("" if _CUT.match(text) else text), [], [], []
 
     @staticmethod
     def _marker(name, value, intents, points, motions, emotions):
