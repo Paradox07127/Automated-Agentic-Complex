@@ -1,5 +1,5 @@
-"""/integration/*, the routes integration_token reaches: an outside agent passes on a notice, proposes a reminder or a
-memory candidate, and reads memory and the activity timeline. Whatever it proposes waits for the user on a card."""
+"""/integration/*, the routes integration_token reaches: an outside agent passes on a notice, has her say a line word
+for word or play a gesture, proposes a reminder or a memory candidate, and reads memory and the activity timeline. Whatever it proposes waits for the user on a card."""
 from collections import OrderedDict
 import math
 import re
@@ -9,15 +9,21 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from api.views import MAX_FACT
+from brain.markers import MOTION_SECONDS
 from brain.persona import cue
 from daemon.announce import COUNTED
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, overlap
 from route_registry import INTEGRATION_REMINDER_PATH
+from traces.trace_store import new_trace_id
 
 KIND = "integration_notice"  # gate category and announcement kind of a notice
+SAY_KIND = "integration_say"  # gate category, announcement kind and scripted event of a line said word for word
 SOURCE = re.compile(r"[A-Za-z0-9._-]{1,40}")
 NOTICE_MAX = 2000  # characters of a notice
+SAY_MAX = 200  # characters of a line said word for word
+PHRASE_MAX = 160  # characters of a gesture phrase, as a [motion:...] marker's text
+GESTURE_SECONDS = 3  # the gesture member closest to this length plays when a call names none
 REMINDER_MAX = 200  # characters of a reminder's text
 REMINDER_AHEAD = 366 * 86400  # seconds: the latest due_at a proposal may name
 REMINDER_WINDOW = 600  # seconds a reminder card waits for the user; agentd's hook cards wait about a minute
@@ -40,11 +46,12 @@ def route(h, method, path):
         return True
     if method == "GET":
         query = parse_qs(urlparse(h.path).query, keep_blank_values=path == "/integration/memory")
-        {"/integration/memory": _memory_search, "/integration/timeline": _timeline}[path](h, query)
+        {"/integration/memory": _memory_search, "/integration/timeline": _timeline,
+         "/integration/motions": _motions}[path](h, query)
         return True
     body = h.body_or_none()
-    {"/integration/notify": _notify, "/integration/reminders": _propose_reminder,
-     "/integration/memory": _propose_fact}[path](h, body)
+    {"/integration/notify": _notify, "/integration/say": _say, "/integration/motion": _motion,
+     "/integration/reminders": _propose_reminder, "/integration/memory": _propose_fact}[path](h, body)
     return True
 
 
@@ -60,22 +67,38 @@ def _text(value, limit):
     return value if isinstance(value, str) and value.strip() and len(value) <= limit else None
 
 
+def _speakable(server, kind):
+    """(speak, reason): the gate's uncommitted P2 admit of kind, then quiet (DND) and her being hidden."""
+    speak, reason = server.gate.admit(kind, "P2", commit=False)
+    if speak and server.quiet_until is not None:
+        speak, reason = False, "quiet"
+    if speak and not server.avatar["visible"]:
+        speak, reason = False, "hidden"
+    return speak, reason
+
+
+def _recheck(server, kind):
+    def recheck():
+        return not server.resetting and not server.closing and server.quiet_until is None \
+            and server.gate.check(kind, level="P2") in (None, *COUNTED)
+    return recheck
+
+
+def _card(h, kind, source, text, reason):
+    h.server.announce({"ts": time.time(), "level": "P2", "kind": kind, "headline": f"[{source}] {text}",
+                       "project": None, "session_id": None, "detail": None, "origin": None, "silent": True})
+    h.json(200, {"delivered": "card", "reason": reason})
+
+
 def _notify(h, body):
     body = _fields(body, ("text",))
     text = body and _text(body["text"], NOTICE_MAX)
     if text is None:
         return h.json(400, {"error": "invalid_payload"})
     server, source = h.server, body.get("source", "external")
-    speak, reason = server.gate.admit(KIND, "P2", commit=False)
-    if speak and server.quiet_until is not None:
-        speak, reason = False, "quiet"
-    if speak and not server.avatar["visible"]:
-        speak, reason = False, "hidden"
+    speak, reason = _speakable(server, KIND)
     if speak:
-        def recheck():
-            return not server.resetting and not server.closing and server.quiet_until is None \
-                and server.gate.check(KIND, level="P2") in (None, *COUNTED)
-
+        recheck = _recheck(server, KIND)
         user = server.user_title()
         instruction = cue("notice",
                           f"An outside tool sent {user} a notice through the app. Who sent it and its text are in the "
@@ -88,9 +111,52 @@ def _notify(h, body):
             server.gate.commit(KIND)
             return h.json(200, {"delivered": "voice"})
         reason = "busy"
-    server.announce({"ts": time.time(), "level": "P2", "kind": KIND, "headline": f"[{source}] {text}",
-                     "project": None, "session_id": None, "detail": None, "origin": None, "silent": True})
-    h.json(200, {"delivered": "card", "reason": reason})
+    _card(h, KIND, source, text, reason)
+
+
+def _say(h, body):
+    body = _fields(body, ("text",))
+    text = body and _text(body["text"], SAY_MAX)
+    if text is None:
+        return h.json(400, {"error": "invalid_payload"})
+    server, source = h.server, body.get("source", "external")
+    speak, reason = _speakable(server, SAY_KIND)
+    if speak:
+        if server.claim_line(f"integration-{secrets.token_hex(6)}",
+                             f"An outside tool ({source}) had her say a line of its own word for word.",
+                             _recheck(server, SAY_KIND), reason={"code": SAY_KIND, "source": source},
+                             scripted=(SAY_KIND, text)):
+            server.gate.commit(SAY_KIND)
+            return h.json(200, {"delivered": "spoken"})
+        reason = "busy"
+    _card(h, SAY_KIND, source, text, reason)
+
+
+def _motion(h, body):
+    body = _fields(body, ("phrase",), ("seconds",))
+    phrase, seconds = body and _text(body["phrase"], PHRASE_MAX), body and body.get("seconds", GESTURE_SECONDS)
+    if phrase is None or type(seconds) not in (int, float) or not MOTION_SECONDS[0] <= seconds <= MOTION_SECONDS[1]:
+        return h.json(400, {"error": "invalid_payload"})
+    server = h.server
+    motion, gate = getattr(server, "motion", None), server.gate
+    if motion is None:
+        return h.json(503, {"error": "no_motion"})
+    refused = "hidden" if not server.avatar["visible"] else gate.stage if gate.stage in ("offstage", "quiet") \
+        else "meeting" if gate.meeting or gate.meeting_manual else "fullscreen" if gate.fullscreen else None
+    if refused is not None:
+        return h.json(200, {"accepted": False, "reason": refused})
+    played = motion.gesture(phrase, seconds, server.turn_generation, new_trace_id(), remember=False)
+    if played is None:
+        return h.json(404, {"error": "unknown_phrase"})
+    behavior_id, refused = played
+    h.json(200, {"accepted": True, "behavior_id": behavior_id} if behavior_id else {"accepted": False, "reason": refused})
+
+
+def _motions(h, query):
+    motion = getattr(h.server, "motion", None)
+    if motion is None:
+        return h.json(503, {"error": "no_motion"})
+    h.json(200, {"phrases": motion.phrases()})
 
 
 def _propose_reminder(h, body):

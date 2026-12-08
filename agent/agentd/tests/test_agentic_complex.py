@@ -51,11 +51,24 @@ class McpServeTest(unittest.TestCase):
                                       {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(initialized["result"]["protocolVersion"], "2025-06-18")
         tools = listed["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["character_notify", "reminder_propose", "reminder_status",
+        self.assertEqual([t["name"] for t in tools], ["character_notify", "character_say", "character_motions",
+                                                      "character_motion", "reminder_propose", "reminder_status",
                                                       "memory_search", "memory_propose", "timeline_query"])
         self.assertTrue(all(len(t["description"]) <= 200 for t in tools))
         self.assertEqual({t["name"] for t in tools if t["annotations"]["readOnlyHint"]},
-                         {"reminder_status", "memory_search", "timeline_query"})
+                         {"character_motions", "reminder_status", "memory_search", "timeline_query"})
+
+    def test_say_and_motion_reach_their_routes(self):
+        client = FakeClient([(200, {"delivered": "spoken"}), (200, {"phrases": ["nods her head"]}),
+                             (200, {"accepted": True, "behavior_id": "b-ga-1"}), (404, {"error": "unknown_phrase"})])
+        self.assertEqual(agentic_complex.invoke(client, "character_say", {"text": "好了"}, "x"), (200, {"delivered": "spoken"}))
+        agentic_complex.invoke(client, "character_motions", {}, "x")
+        agentic_complex.invoke(client, "character_motion", {"phrase": "nods her head", "seconds": 2}, "x")
+        agentic_complex.invoke(client, "character_motion", {"phrase": "jumps"}, "x")
+        self.assertEqual(client.calls, [("POST", "/integration/say", {"text": "好了", "source": "x"}, None),
+                                        ("GET", "/integration/motions", None, None),
+                                        ("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2}, None),
+                                        ("POST", "/integration/motion", {"phrase": "jumps"}, None)])
 
     def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
         replies = [serve(FakeClient([]), {"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -139,6 +152,9 @@ class CliTest(unittest.TestCase):
         self.assertEqual((card["source"], card["tool_name"]), ("shell", "reminder"))
         self.assertEqual(self.run_cli("reminder-status", proposed["request_id"])[1]["state"], "pending")
         self.assertEqual(self.run_cli("memory-search", "茶"), (1, {"error": "no_memory"}))
+        self.assertEqual(self.run_cli("character-say", "构建完成"), (0, {"delivered": "card", "reason": "disabled"}))
+        self.assertEqual(self.run_cli("character-motions"), (1, {"error": "no_motion"}))
+        self.assertEqual(self.run_cli("character-motion", "nods her head", "--seconds", "2.5"), (1, {"error": "no_motion"}))
         write_secret(self.state / "integration-runtime.json", json.dumps(
             {"schema": 1, "base_url": f"http://127.0.0.1:{self.server.server_port}", "integration_token": "stale"}))
         self.assertEqual(self.run_cli("timeline-query"), (1, {"error": "unauthorized"}))

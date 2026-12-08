@@ -38,6 +38,19 @@ TOOLS = {
         "as a card. Use it for results the user should hear about.",
         _object({"text": {"type": "string", "maxLength": 2000, "description": "What happened, in plain words"}},
                 ["text"]), False),
+    "character_say": (
+        "Have the user's desktop character say this line word for word now. When she cannot speak it shows as a card.",
+        _object({"text": {"type": "string", "maxLength": 200, "description": "The line, as she should say it"}},
+                ["text"]), False),
+    "character_motions": (
+        "The gesture phrases the user's desktop character can play with character_motion.",
+        _object({}), True),
+    "character_motion": (
+        "Have the user's desktop character play one gesture, named by a phrase from character_motions. It is refused "
+        "while she is hidden or must keep still (quiet, offstage, meeting, fullscreen).",
+        _object({"phrase": {"type": "string", "maxLength": 160},
+                 "seconds": {"type": "number", "minimum": 1, "maximum": 6,
+                             "description": "About how long; the closest of her takes plays"}}, ["phrase"]), False),
     "reminder_propose": (
         "Propose a reminder. The user allows or declines it on a card; it is not kept before that. Returns a "
         "request_id for reminder_status.",
@@ -107,6 +120,13 @@ def invoke(client, name, args, source):
     """One tool call as (status, answer); times go in and come out as local ISO 8601 strings."""
     if name == "character_notify":
         return client.call("POST", "/integration/notify", {"text": args["text"], "source": source})
+    if name == "character_say":
+        return client.call("POST", "/integration/say", {"text": args["text"], "source": source})
+    if name == "character_motions":
+        return client.call("GET", "/integration/motions")
+    if name == "character_motion":
+        return client.call("POST", "/integration/motion",
+                           {"phrase": args["phrase"], **({"seconds": args["seconds"]} if "seconds" in args else {})})
     if name == "reminder_propose":
         return client.call("POST", "/integration/reminders",
                            {"text": args["text"], "due_at": _timestamp(args["due_at"]), "source": source})
@@ -318,7 +338,7 @@ def main(argv=None):
     for name, (description, schema, _) in TOOLS.items():
         sub = commands.add_parser(name.replace("_", "-"), help=description.split(". ")[0])
         for field, spec in schema["properties"].items():
-            kind = int if spec["type"] == "integer" else str
+            kind = {"integer": int, "number": float}.get(spec["type"], str)
             if field in schema["required"]:
                 sub.add_argument(field, type=kind)
             else:

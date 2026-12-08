@@ -120,10 +120,14 @@ class Performer:
 
     def gesture(self, prompt, seconds, generation, trace_id, remember=True):
         """The game driver's start: publishes the character's game gesture whose phrase the prompt is; any other prompt
-        is dropped."""
+        is dropped. Returns _play's (behavior_id, reason), or None for a dropped prompt."""
         hit = catalog.named(prompt, seconds, self._gestures())
         if hit is not None:
-            self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
+            return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
+
+    def phrases(self):
+        """The phrases gesture() plays for the current character, in table order."""
+        return catalog.phrases(self._gestures())
 
     def _gestures(self):
         """The current character's catalog, read again only when her Package.key changes; {} when unreadable."""

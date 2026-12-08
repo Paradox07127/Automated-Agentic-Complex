@@ -260,14 +260,14 @@ class TurnsMixin:
             kwargs={"recheck": recheck, "reason": reason, "on_voiced": on_voiced}, daemon=True).start()
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None):
-        """start_line on an idle mouth as one step: False when a line or speech is in progress."""
+                   resume_run_id=None, on_voiced=None, scripted=None):
+        """start_line on an idle mouth as one step: False when a line or speech is in progress.
+        scripted: start_line's, which needs no character line lane."""
         lane = self._line_lane()
         with self._slot_lock, self._switch_lock:
             if self.resetting or self.switch is not None or self.busy() or self._live_lines:
                 return False
-            scripted = None
-            if lane is None:
+            if scripted is None and lane is None:
                 if reason and reason.get("code") == "back":
                     scripted = self._scripted_line("greeting_back")
                 if scripted is None:
