@@ -83,14 +83,14 @@ export const outfitImportUnknown = (): string => i18next.t('features:character.o
 
 /** Codes whose detail names the mod's file or section after the code: `n` is that name. */
 const OUTFIT_IMPORT_NAMED: Record<string, (n: string) => string> = labelTable(
-  ['unmapped_component', 'texture_mismatch'] as const,
+  ['unmapped_component', 'texture_mismatch', 'ambiguous_ini'] as const,
   (id) => (n: string) => i18next.t(`features:character.outfitImportNamed.${id}`, { name: n }),
 );
 
 /** `unsupported_geometry:<kind>:<name>` and `geometry_invalid:<kind>:<name>` by kind; `n` is the mod's section or resource. */
 const OUTFIT_GEOMETRY: Record<string, (n: string) => string> = {
   ...labelTable(
-    ['custom_shader_output', 'shapekey_default', 'stream_only', 'buffer_layout', 'no_draw', 'submesh', 'bone_unresolved', 'buffer_size', 'index_range', 'stream_count'] as const,
+    ['custom_shader_output', 'shapekey_default', 'stream_only', 'buffer_layout', 'no_draw', 'submesh', 'bone_unresolved', 'buffer_size', 'index_range', 'stream_count', 'virtual_bones'] as const,
     (id) => (n: string) => i18next.t(`features:character.outfitGeometry.${id}`, { name: n }),
   ),
   unknown_bone: () => OUTFIT_IMPORT_REASON.unknown_bone!,

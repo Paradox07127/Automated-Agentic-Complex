@@ -54,8 +54,6 @@ REGISTER = 'commandlist\\efmiv1\\registermod'
 OVERRIDE_TEXTURES = 'commandlist\\efmiv1\\overridetextures'
 DRAW_CUSTOM = 'commandlist\\efmiv1\\callback_component_drawcustom'
 SHAPEKEY_SETTER = 'customshader\\efmiv1\\shapekeysetter'
-# Custom shader kinds, the one that weighs most for a component first; `state` only changes render state.
-KINDS = ('geometry', 'pixel_effect', '2d_panel', 'compute')
 STREAM = re.compile(r'ib|vb\d+')
 SLOT = re.compile(r'ps-t\d+')
 FILTER_SLOT = re.compile(r'ps-t\[\s*([^\]]*?)\s*\]')
@@ -80,6 +78,7 @@ NAMESPACED = ('textureoverride', 'shaderoverride', 'shaderregex', 'customshader'
 PER_FILE = ('constants', 'present')
 # A word of a line that may name a section.
 WORD = re.compile(r'[\w.\\]+')
+VARIABLE = re.compile(r'\$[\\\w.]+')
 
 
 @dataclass
@@ -187,11 +186,8 @@ class Component:
     streams: list[Stream]
     ib: dict | None
     segments: list[Segment]
-    # (vertex group offset, count) in the merged skeleton.
-    merged_pool: tuple | None
     # Shape key id -> its value at the evaluated values.
     shape_keys: dict
-    custom_shader_kind: str | None
     # (section, kind, run at the evaluated values) of each custom shader the component's lines name.
     custom_shaders: list
     # The RW buffers a reached line binds as a vertex stream, the custom shaders writing them, and whether one is bound at the draw.
@@ -631,14 +627,12 @@ class Scene:
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
         named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
         shaders = list(dict.fromkeys(named+run.ran))
-        kinds = {self.kinds[n] for n in run.ran}
         rw = list(dict.fromkeys(n for e in override.lines if STREAM.fullmatch(phase_key(e.key)) and phase_key(e.key) != 'ib'
                                 and self.rw(n := resource_name(e.value).split('[')[0])))
         deform = dict(resources=[self.by_name[n].name for n in rw], writers=sorted({self.by_name[w].name for n in rw for w in self.writers.get(n, ())}),
                       active=any(s.rw for s in streams)) if rw else None
         return Component(cid, override.section, override.hash, override.index_count, streams, self.index_buffer(bound.get('ib')),
-                         run.segments, self.mod.skeleton.get(cid), shape_keys.get(cid, {}), next((k for k in KINDS if k in kinds), None),
-                         [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform)
+                         run.segments, shape_keys.get(cid, {}), [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform)
 
 
 def json_layout(entry):
@@ -862,9 +856,12 @@ def startup(scene, values=None):
             for s in found:run.section(s.entries, (), (), 0)
         except Overrun:pass
     each([s for s in sections if s.name.lower() == 'constants'])
-    run.values.update({k.lower(): float(v) for k, v in (values or {}).items()})
+    # A plain name also sets the variable of that name each ini declares as its own (load_mod's `$\<namespace>\x`).
+    def put(name, value):
+        for n in [name]+[n for n in run.values if n.endswith('\\'+name[1:])]:run.values[n] = value
+    for k, v in (values or {}).items():put(k.lower(), float(v))
     each([s for s in sections if any(phase_key(e.key) == 'run' and target(e.value) == REGISTER for e in s.entries)]+present)
-    run.values['$object_detected'] = 1.0
+    put('$object_detected', 1.0)
     each(present)
     return run.values
 
@@ -926,14 +923,30 @@ def load_mod(root):
             name = qualified(s.name, ns)
             if s.name.lower() in shared:mine.setdefault(ini, {})[s.name.lower()] = s.name = name
             aliases[name.lower()] = s.name
+    # 3DMigoto's IniHandler keeps an ini's [Constants] `global $x` as `$\<namespace>\x`, which `$x` in that ini reads first; a name
+    # one ini declares keeps its plain name, one several declare is renamed per ini.
+    declared = {}
+    for ini, ns, own in parsed:
+        for e in (e for s in own if s.name.lower() == 'constants' for e in s.entries):
+            if len(words := e.key.split()) > 1 and words[-1].startswith('$') and 'global' in words[:-1]:
+                declared.setdefault(words[-1], {})[ini] = f'$\\{ns}\\{words[-1][1:]}'.lower()
+    own_vars, variables = {}, {}
+    for name, found in declared.items():
+        for ini, full in found.items():
+            variables[full] = own_vars.setdefault(ini, {})[name] = full if len(found) > 1 else name
     for ini, _, own in parsed:
         def resolve(match):
             word = match.group(0)
             if word.lower() in mine.get(ini, {}):return mine[ini][word.lower()]
             if word.lower() in shared:raise ValueError(f'ambiguous_ini:{ini.relative_to(root).as_posix()}:{word}')
             return aliases.get(word.lower(), word)
+        def variable(match):
+            word = match.group(0).lower()
+            return own_vars.get(ini, {}).get(word) or variables.get(word) or match.group(0)
+        def rename(text):return VARIABLE.sub(variable, text)
         for e in (e for s in own for e in s.entries):
-            e.key, e.value = WORD.sub(resolve, e.key).lower(), WORD.sub(resolve, e.value)
+            e.conditions = tuple((tuple(map(rename, earlier)), test and rename(test)) for earlier, test in e.conditions)
+            e.key, e.value = WORD.sub(resolve, rename(e.key)).lower(), WORD.sub(resolve, rename(e.value))
         for s in own:owner.setdefault(s.name.lower(), ini)
         sections += own
     # An EFF mod (import_outfit.is_eff) below the chosen folder.

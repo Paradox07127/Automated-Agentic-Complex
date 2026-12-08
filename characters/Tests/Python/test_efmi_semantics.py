@@ -337,6 +337,16 @@ endif
         self.assertEqual(self.textures(mod), [{'ps-t0': (('A/tex.dds', ()),), 'ps-t1': only}])
         self.assertEqual(self.textures(mod, values={'$outfit': 1}), [{'ps-t0': (('B/tex.dds', ()),), 'ps-t1': only}])
 
+    def test_a_variable_two_inis_declare_is_each_file_s_own_and_another_file_names_it_by_namespace(self):
+        def part(value, cid, h, more=''):
+            return (f'[Constants]\nglobal $count = {value}\nglobal $object_detected = 0\n'
+                    + component(f'if $count == {value}\n    drawindexed = 3, 0, 0\nelse\n    drawindexed = 3, 3, 0\nendif\n{more}', cid, h, 9))
+        ini = part(1, 0, '1111aaaa', 'if $\\Part\\count == 2\n    drawindexed = 3, 6, 0\nendif')
+        mod = self.mod(ini, extra=[('Sub/sub.ini', 'namespace = Part\n\n'+part(2, 1, '2222bbbb'))])
+        self.assertEqual((self.spans(mod.components, 0), self.spans(mod.components, 1)), ([(0, 3), (6, 3)], [(0, 3)]))
+        self.assertEqual({k: v for k, v in mod.defaults.items() if k.startswith(('$\\mod.ini\\', '$\\part\\'))},
+                         {'$\\mod.ini\\count': 1.0, '$\\part\\count': 2.0, '$\\mod.ini\\object_detected': 1.0, '$\\part\\object_detected': 1.0})
+
     # 6. Comments.
 
     def test_only_a_line_starting_with_a_semicolon_is_a_comment(self):
@@ -465,6 +475,17 @@ filename = Textures/c.dds
                                     segments=[draw]*(efmi_geometry.MAX_INDICES//1000+1))
         with mock.patch.object(mesh_codec, 'concat_ranges', side_effect=AssertionError('indices joined')):
             with self.assertRaisesRegex(ValueError, 'geometry_too_large:0'):efmi_geometry.index_groups(mod, component, 1000)
+
+    def test_a_merged_bone_past_every_component_s_bones_that_a_compute_shader_makes_is_named_a_virtual_bone(self):
+        palette = {'meshes': [{'mesh': 'body', 'bones': ['b0', 'b1']}, {'mesh': 'skirt', 'bones': ['s0', 's1']}]}
+        parts = SimpleNamespace(elements={'BLENDINDICES0': (None, 'R16G16B16A16_UINT')}, mesh='skirt')
+        def bone(g, shaders):
+            mod = SimpleNamespace(merged_skeleton=True, skeleton={0: (0, 2), 1: (2, 2)}, bones_count=6, custom_shaders=shaders)
+            return efmi_geometry.component_bones(parts, mod, SimpleNamespace(id=1), palette, {0: 'body', 1: 'skirt'})(g)
+        self.assertEqual(bone(3, {'CustomShaderSkirtPhysics': 'compute'}), 's1')
+        with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:virtual_bones:1:4$'):bone(4, {'CustomShaderSkirtPhysics': 'compute'})
+        with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:4$'):bone(4, {})
+        with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:6$'):bone(6, {'CustomShaderSkirtPhysics': 'compute'})
 
     def test_the_inis_past_the_total_size_are_refused_before_they_are_read(self):
         root = self.root/'inis'; root.mkdir()

@@ -3662,7 +3662,7 @@ export interface Resources {
         "geometry_invalid": "模组模型文件已损坏或数据不一致；请重新下载或更换模组",
         "channel_unresolved": "当前版本无法补全此模组的模型数据；请更换模组或等待后续版本支持",
         "geometry_too_large": "模组模型体积超出导入上限；请更换更精简的模组",
-        "ambiguous_ini": "模组目录中存在多个入口 .ini 文件，无法确定使用哪一个；请仅保留目标 .ini 文件后重试",
+        "ambiguous_ini": "模组里有 .ini 无法确定使用哪一个；请只保留要导入的部分后重试",
         "absent_template_mesh": "当前角色模型中不存在该模组试图替换的网格；请确认目标角色或更换模组",
         "absent_template_submesh": "当前角色模型中不存在该模组试图替换的子网格部分；请确认目标角色或更换模组",
         "index_format": "模组模型索引数据格式当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -3687,7 +3687,8 @@ export interface Resources {
       "outfitImportUnknown": "导入器返回了当前版本尚未适配的错误代码；请更换模组或等待后续版本支持",
       "outfitImportNamed": {
         "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
-        "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持"
+        "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持",
+        "ambiguous_ini": "模组中「{{name}}」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试"
       },
       "outfitGeometry": {
         "custom_shader_output": "模组中的「{{name}}」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -3699,7 +3700,8 @@ export interface Resources {
         "bone_unresolved": "模组引用的骨骼无法匹配当前角色骨架，可能适用于其他角色；请确认目标角色或更换模组",
         "buffer_size": "模组模型文件「{{name}}」大小异常，文件可能未下载完整；请重新下载或更换模组",
         "index_range": "模组中的「{{name}}」模型索引超出范围，文件可能已损坏；请重新下载或更换模组",
-        "stream_count": "模组中的「{{name}}」多项模型数据长度不一致，文件可能已损坏；请重新下载或更换模组"
+        "stream_count": "模组中的「{{name}}」多项模型数据长度不一致，文件可能已损坏；请重新下载或更换模组",
+        "virtual_bones": "模组的「{{name}}」用到模组自己生成的骨骼，暂不支持；请更换模组"
       },
       "outfitWarning": {
         "texture_unbound": "贴图「{{name}}」未找到对应部件，未应用",

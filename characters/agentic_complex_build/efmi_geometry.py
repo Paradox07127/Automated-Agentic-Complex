@@ -270,6 +270,9 @@ def component_bones(parts, mod, component, palette, mesh_of_component):
         if merged:
             if mod.bones_count is not None and g >= mod.bones_count:raise ValueError(unresolved)
             hits = [(k, g-o) for o, c, k in table if o <= g < o+c]
+            # A declared bone no component has, with a compute shader in the mod: one the mod's shader makes into the skeleton.
+            if not hits and mod.bones_count is not None and 'compute' in mod.custom_shaders.values():
+                raise ValueError(f'unsupported_geometry:virtual_bones:{component.id}:{g}')
             if len(hits) != 1:raise ValueError(unresolved)
             [(k, l)] = hits
             mesh, order = mesh_of_component[k] if isinstance(mesh_of_component.get(k), tuple) else (mesh_of_component.get(k), None)

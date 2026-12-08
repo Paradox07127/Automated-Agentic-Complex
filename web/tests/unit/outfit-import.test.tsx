@@ -443,6 +443,13 @@ describe('导入外观 · 失败原因', () => {
       '模组默认启用了形态键，当前版本暂不支持；请更换模组或等待后续版本支持',
     );
     expect(outfitImportReason('unsupported_mod', 'summer: unsupported_mod:nothing_to_import')).toBe(OUTFIT_IMPORT_REASON.nothing_to_import);
+    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:Sub/c.ini:ResourceTex')).toBe(
+      '模组中「Sub/c.ini」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试',
+    );
+    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:A, B')).toBe('模组中「A, B」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试');
+    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:virtual_bones:8:526')).toBe(
+      '模组的「8」用到模组自己生成的骨骼，暂不支持；请更换模组',
+    );
   });
 
   it('falls back to the code words, then to words of its own for a code it does not know', () => {

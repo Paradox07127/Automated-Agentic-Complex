@@ -478,7 +478,7 @@
       "geometry_invalid": "The mod’s model files are damaged or inconsistent. Download it again or try another mod",
       "channel_unresolved": "This version can’t complete the mod’s model data. Try another mod or wait for a later version",
       "geometry_too_large": "The mod’s model is over the import size limit. Try a lighter mod",
-      "ambiguous_ini": "The mod folder has more than one entry .ini file. Keep only the one you want, then try again",
+      "ambiguous_ini": "Can’t tell which of the mod’s .ini files to use. Keep only the part you want to import, then try again",
       "absent_template_mesh": "The current Operator’s model has no mesh this mod tries to replace. Check the target Operator or try another mod",
       "absent_template_submesh": "The current Operator’s model has no submesh this mod tries to replace. Check the target Operator or try another mod",
       "index_format": "The mod’s model index format isn’t supported in this version yet. Try another mod or wait for a later version",
@@ -503,7 +503,8 @@
     "outfitImportUnknown": "The importer returned an error code this version doesn’t know yet. Try another mod or wait for a later version",
     "outfitImportNamed": {
       "unmapped_component": "“{{name}}” in the mod doesn’t match the current Operator’s model; it may be for another Operator. Check the target Operator or try another mod",
-      "texture_mismatch": "Can’t tell which model part the mod texture “{{name}}” belongs to. Try another mod or wait for a later version"
+      "texture_mismatch": "Can’t tell which model part the mod texture “{{name}}” belongs to. Try another mod or wait for a later version",
+      "ambiguous_ini": "Can’t tell which .ini to use at “{{name}}” in the mod. Keep only the part you want to import, then try again"
     },
     "outfitGeometry": {
       "custom_shader_output": "“{{name}}” in the mod builds its model with a custom shader, which this version doesn’t support yet. Try another mod or wait for a later version",
@@ -515,7 +516,8 @@
       "bone_unresolved": "The mod’s bones don’t match the current Operator’s skeleton; it may be for another Operator. Check the target Operator or try another mod",
       "buffer_size": "The mod model file “{{name}}” has an odd size and may not have downloaded fully. Download it again or try another mod",
       "index_range": "Model indices in “{{name}}” in the mod are out of range; the file may be damaged. Download it again or try another mod",
-      "stream_count": "Model data in “{{name}}” in the mod has mismatched lengths; the file may be damaged. Download it again or try another mod"
+      "stream_count": "Model data in “{{name}}” in the mod has mismatched lengths; the file may be damaged. Download it again or try another mod",
+      "virtual_bones": "“{{name}}” in the mod uses bones the mod makes itself, which isn’t supported yet. Try another mod"
     },
     "outfitWarning": {
       "texture_unbound": "Texture “{{name}}” has no matching part; not applied",
