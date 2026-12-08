@@ -2,17 +2,15 @@
 
 An import never rewrites the package file: it writes the entries it changes or adds into a stage, a directory holding a copy of
 the package's overlay that the package reads as its overlay (overlay_stage); Library.publish_overlay then makes the stage the
-overlay. new_output, staged, finish and bump_patch derive whole package directories.
+overlay.
 """
-from contextlib import contextmanager
 from pathlib import Path
 import re
 import shutil
-import tempfile
 import unicodedata
 import zlib
 
-from character_library import Library, Package, container, need, skip_file_manager_files, write_json
+from character_library import Library, Package, container, need, skip_file_manager_files
 from resource_store import clone_or_copy
 
 # The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.oracle) stay well under the 120-character name limit.
@@ -86,40 +84,6 @@ class Entries:
         path = self.stage.joinpath(*file.split('/')); path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw)
         self.added.setdefault(key, []).append(file)
         return dict(file=file)
-
-
-def new_output(package, output):
-    """output resolved; PackageError output_already_exists or output_inside_input_package."""
-    output = Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root), 'output_inside_input_package')
-    return output
-
-
-@contextmanager
-def staged(package, output, prefix):
-    """A clone_or_copy copy of package in a new directory beside output, removed on leaving unless finish renamed it."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=prefix, dir=output.parent)); shutil.rmtree(stage)
-    try:
-        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
-        # Package checks only the files it lists; a write or delete through an unlisted link would leave the stage.
-        need(not any(p.is_symlink() for p in stage.rglob('*')), 'runtime_symlink')
-        yield stage
-    finally:
-        if stage.exists(): shutil.rmtree(stage)
-
-
-def bump_patch(version):
-    major, minor, patch = map(int, version.split('.'))
-    return f'{major}.{minor}.{patch+1}'
-
-
-def finish(stage, definition, output):
-    """Write definition, without the inventory older packages carry, as stage's character.json, load the package and rename
-    stage to output."""
-    definition.pop('inventory', None)
-    write_json(stage/'character.json', definition); Package(stage); stage.rename(output)
 
 
 def publish_generation(source, root, overlays):
