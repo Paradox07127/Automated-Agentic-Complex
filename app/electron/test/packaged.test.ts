@@ -138,6 +138,36 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(tools.calls.length, 1);
 });
 
+test('a library of the old package format is deleted and a new one seeded; one outside the app support dir stays on disk', async (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
+  const seeded = readJSON(configPath).character_catalog;
+  const v1 = JSON.stringify({ schema: 'endfield-character-library/v1', revision: 'abc', default_character: 'fixture',
+    characters: [{ id: 'fixture', version: '1.0.0', package: 'packages/fixture/1.0.0' }] });
+  const old = join(app.support, 'character-libraries', 'seed-20261202.1');
+  write(join(old, 'current.json'), v1);
+  write(join(old, 'packages/fixture/1.0.0/character.json'), '{}');
+  rmSync(dirname(seeded as string), { recursive: true });
+  write(configPath, JSON.stringify({ ...readJSON(configPath), character_catalog: join(old, 'current.json'), mute: true }));
+  // As the real distribution_seed.py: it cannot read a v1 library.
+  const seedTool: PackagedPorts = {
+    run: (file, args, log, progress) => (args.some((a) => a.endsWith('distribution_seed.py'))
+      ? Promise.resolve({ status: 2, stderr: 'unsupported_catalog_schema' }) : tools.ports.run(file, args, log, progress)),
+  };
+  await preparePackaged(app.options, seedTool);
+  assert.equal(readJSON(configPath).character_catalog, seeded);
+  assert.equal(readJSON(configPath).mute, true);
+  assert.equal(existsSync(old), false);
+  assert.equal(loadConfig(configPath, 'mac').character, 'fixture');
+
+  const own = join(root, 'own-library');
+  write(join(own, 'current.json'), v1);
+  write(configPath, JSON.stringify({ ...readJSON(configPath), character_catalog: join(own, 'current.json') }));
+  await preparePackaged(app.options, seedTool);
+  assert.equal(readJSON(configPath).character_catalog, seeded);
+  assert.equal(existsSync(join(own, 'current.json')), true);
+});
+
 test('a migration that fails is logged and the launch goes on with the existing library', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;

@@ -253,6 +253,21 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
   }
+  // A library of the old package format cannot be read or migrated: the app's own is deleted and a new one seeded below.
+  if (typeof config.character_catalog === 'string') {
+    let schema: unknown;
+    try {
+      schema = JSON.parse(readFileSync(config.character_catalog, 'utf8')).schema;
+    } catch {
+      schema = undefined;
+    }
+    if (schema === 'endfield-character-library/v1') {
+      const old = dirname(config.character_catalog);
+      appendLog(logDir(), 'companion', `old-format character library dropped: ${old}`);
+      if (dirname(old) === join(support, 'character-libraries')) rmSync(old, { recursive: true, force: true });
+      delete config.character_catalog;
+    }
+  }
   const library = join(support, 'character-libraries', `seed-${build}`);
   // Every path but the first launch without a seed library drops it.
   delete config.character_library_missing;
