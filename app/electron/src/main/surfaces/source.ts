@@ -129,8 +129,10 @@ export class SurfaceSource {
   private running = false;
   private reading = false;
   private probing = false;
-  /** The displays and the primary's height, read again after a `screens` change. */
+  /** The displays and the primary's height, read again after a `screens` change, and with a read `snapshotInterval` after the
+   *  last: a Dock hidden or a taskbar moved changes no display. */
   private screens: { screens: SurfaceScreen[]; mainHeight: number } | null = null;
+  private screensAt = -Infinity;
   /** The front app from `workspace.watch` and `workspace.changed`. */
   private frontPid: number | null = null;
   /** The watch gave the front app: the attention sample's front no longer sets `frontPid`. */
@@ -348,7 +350,7 @@ export class SurfaceSource {
       const full: SurfaceInput = { ...snapshot, excludedPids: new Set([...snapshot.excludedPids, c.avatarPid]) };
       // judges each read once; tracking reuses the cached read every tick.
       if (fresh) {
-        c.coverSurfaces.update(full);
+        c.coverSurfaces.update(full, body);
         // The first read after none, or after a null scene, has nothing to differ from.
         if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
       }
@@ -385,7 +387,7 @@ export class SurfaceSource {
       c.press = p;
       c.pressMoved = false;
       c.pressedId = p !== null && boxContains(boxGrow(body, body.h), p)
-        ? c.coverSurfaces.all.find((w) => onFrame(w.frame, p))?.window_id ?? null : null;
+        ? c.coverSurfaces.all.find((w) => !w.dock && onFrame(w.frame, p))?.window_id ?? null : null;
     }
     const w = c.pressedId === null ? null : c.coverSurfaces.all.find((x) => x.window_id === c.pressedId) ?? null;
     if (w !== null && c.coverSurfaces.changed.has(w.window_id)) c.pressMoved = true;
@@ -433,7 +435,8 @@ export class SurfaceSource {
       attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
-      windows: sceneWindows(c.coverSurfaces.all, body, visual),
+      // The Dock is a seat only: no window agentd covers her with, masks or pushes.
+      windows: sceneWindows(c.coverSurfaces.all.filter((w) => !w.dock), body, visual),
     };
   }
 
@@ -613,12 +616,14 @@ export class SurfaceSource {
     });
   }
 
-  /** The displays when not known, then the windows; null when the helper did not answer. */
+  /** The displays when not known or due, then the windows; null when the helper did not answer. */
   private async readInput(): Promise<SurfaceInput | null> {
-    if (this.screens === null) {
+    const now = this.seconds();
+    if (this.screens === null || now - this.screensAt >= TRACKING.snapshotInterval) {
       const r = await this.ports.helper.request('screens.list');
       if (!this.answered('screens.list', r)) return null;
       this.screens = readScreens(r.result, this.ports.helperY);
+      this.screensAt = now;
     }
     const screens = this.screens;
     const r = await this.ports.helper.request('windows.list');
