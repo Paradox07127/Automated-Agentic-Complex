@@ -7,7 +7,7 @@ import { currentScreen } from '../../common/current-screen.ts';
 import { type Capsule, capsuleHit } from '../../common/desktop-hover.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, defaultOrigin, launchDisplay, placementArgument, readPlacement, type Rect, savedFullscreenScale,
+  type AvatarPlacement, defaultAnchor, defaultOrigin, type DisplayKey, launchDisplay, placementArgument, readPlacement, type Rect, savedFullscreenScale,
   type ScreenInfo, windowTarget,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
@@ -87,6 +87,7 @@ export class AvatarPlacer {
   /** When the refused `ground` goes again, and how many times it went in a row. */
   private groundRetryAt: number | null = null;
   private groundTries = 0;
+  private readonly key: DisplayKey = (id) => this.o.space.displayKey(id);
 
   constructor(options: PlacerOptions) {
     this.o = options;
@@ -112,11 +113,11 @@ export class AvatarPlacer {
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;
     const state = readState(this.o.supportDir);
-    const display = launchDisplay(state, character, screens.map((s) => s.id), screens[0]!.id);
-    const p = readPlacements(this.o.supportDir)[character]?.[String(display)];
+    const display = launchDisplay(state, character, screens, this.key)!, name = this.key(display.id);
+    const p = name === null ? undefined : readPlacements(this.o.supportDir)[character]?.[String(name)];
     const scale = savedFullscreenScale(state, character) ?? p?.scale;
     if (scale === undefined) return null;
-    const anchor = this.o.space.pointToC3(p ?? defaultAnchor(screens.find((s) => s.id === display)!.visibleFrame));
+    const anchor = this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame));
     return placementArgument({ ...anchor, scale });
   }
 
@@ -226,13 +227,13 @@ export class AvatarPlacer {
     if (!frame || character === null) return;
     this.needsPlacement = false;
     if (this.viewport === 'fullscreen') return;
-    const origin = windowTarget(this.files.positions, character, frame, this.o.space.screens());
+    const origin = windowTarget(this.files.positions, character, frame, this.o.space.screens(), this.key);
     if (origin) this.moveWindow(origin, frame);
   }
 
   private recordPosition(frame: Rect): void {
     const character = this.o.link.currentCharacter;
-    if (character !== null) this.files.recordPosition(character, frame, this.o.space.screens());
+    if (character !== null) this.files.recordPosition(character, frame, this.o.space.screens(), this.key);
   }
 
   private reset(): void {
@@ -288,7 +289,7 @@ export class AvatarPlacer {
         // The size slider shows this scale, so saving it again sends nothing.
         this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;
-        if (character !== null) this.files.recordReported(this.placement, this.viewport, character);
+        if (character !== null) this.files.recordReported(this.placement, this.viewport, character, this.key(this.placement.displayId));
         break;
       }
       case 'character_changed': {

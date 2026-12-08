@@ -4,7 +4,9 @@
 // Windows: C3 uses physical pixels, y down; the placement space is those pixels with y negated.
 // Both branches are pure over the `screen` passed in; platform/index.ts picks one by shellPlatform().
 import type { Display, Rectangle } from 'electron';
+import { isObject } from '../../common/json.ts';
 import { boxContains, type Point, type Rect, type ScreenInfo } from '../../common/placement.ts';
+import type { HelperReply } from '../helper/client.ts';
 
 /** What this needs of Electron's `screen`; `dipToScreenRect` exists on Windows only. */
 export interface ElectronScreen {
@@ -26,13 +28,72 @@ export interface PlacementSpace {
   /** The Electron screen id of C3 display `id` whose anchor is `at` (C3). macOS: `id`, both are the CGDirectDisplayID.
    *  Windows: efw numbers its monitors 1..N, so the id of the screen under `at`, else `id`. */
   displayFromC3(id: number, at: Point): number;
+  /** What the placement files name Electron display `id` by, which outlasts a restart. macOS: `id`, the CGDirectDisplayID.
+   *  Windows, whose Electron ids change with a restart: the helper's `stable_key` of the display; null while none is known. */
+  displayKey(id: number): number | string | null;
+}
+
+/** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. */
+export class DisplayKeys {
+  private readonly request: (op: string) => Promise<HelperReply>;
+  private readonly log: (line: string) => void;
+  private keys: { frame: Rect; key: string }[] = [];
+  private answered = false;
+  private readonly waiting = new Set<() => void>();
+
+  constructor(request: (op: string) => Promise<HelperReply>, log: (line: string) => void) {
+    this.request = request;
+    this.log = log;
+  }
+
+  /** The key of the display holding the middle of `frame` (C3) in the helper's last answer; null without one. */
+  at(frame: Rect): string | null {
+    const middle = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
+    return this.keys.find((k) => boxContains(k.frame, middle))?.key ?? null;
+  }
+
+  /** Asks the helper again; its last answer stands when it does not answer. */
+  async read(): Promise<void> {
+    const r = await this.request('screens.list');
+    if (!r.ok) {
+      this.log(`PLACEMENT screens.list failed code=${r.error.code}: the display keys stay as they were`);
+      return;
+    }
+    const list = Array.isArray(r.result.screens) ? r.result.screens.filter(isObject) : [];
+    this.keys = list.flatMap((s) => {
+      const f = s.frame;
+      if (!isObject(f) || ![f.x, f.y, f.width, f.height].every(Number.isFinite) || typeof s.stable_key !== 'string' || s.stable_key === '') return [];
+      return [{ frame: { x: f.x as number, y: f.y as number, w: f.width as number, h: f.height as number }, key: s.stable_key }];
+    });
+    if (this.keys.length < list.length) this.log(`PLACEMENT ${list.length - this.keys.length} of ${list.length} displays have no stable key`);
+    this.answered = true;
+    for (const done of this.waiting) done();
+    this.waiting.clear();
+  }
+
+  /** Whether the helper answered a read before `ms` passed. */
+  ready(ms: number): Promise<boolean> {
+    if (this.answered) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        this.waiting.delete(done);
+        resolve(false);
+      }, ms);
+      this.waiting.add(done);
+    });
+  }
 }
 
 const flip = (r: Rect): Rect => ({ x: r.x, y: -(r.y + r.h), w: r.w, h: r.h });
 const flipPoint = (p: Point): Point => ({ x: p.x, y: -p.y });
 const rect = (r: Rectangle): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.height });
 
-export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'windows'): PlacementSpace {
+/** `keys`: Windows's display keys; a space without them names no display. */
+export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'windows', keys?: DisplayKeys): PlacementSpace {
   const fromDip = platform === 'mac'
     ? (r: Rectangle): Rect => ({ x: r.x, y: screen.getPrimaryDisplay().bounds.height - (r.y + r.height), w: r.width, h: r.height })
     : (r: Rectangle): Rect => flip(rect(screen.dipToScreenRect!(null, r)));
@@ -52,6 +113,11 @@ export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'window
     pointToC3: platform === 'mac' ? same : flipPoint,
     displayFromC3: platform === 'mac' ? same
       : (id, at) => screens().find((s) => boxContains(s.frame, flipPoint(at)))?.id ?? id,
+    displayKey: platform === 'mac' ? same
+      : (id) => {
+        const s = screens().find((d) => d.id === id);
+        return s && keys ? keys.at(flip(s.frame)) : null;
+      },
   };
 }
 

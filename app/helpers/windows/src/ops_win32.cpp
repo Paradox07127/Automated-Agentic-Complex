@@ -139,20 +139,60 @@ std::vector<RECT> taskbars() {
     return found;
 }
 
+// The monitor device path (DISPLAYCONFIG_TARGET_DEVICE_NAME.monitorDevicePath) of each active display path by its source's
+// GDI device name (MONITORINFOEX.szDevice), the first path of a cloned source. It names the monitor across restarts.
+std::map<std::wstring, std::wstring> monitor_paths() {
+    std::map<std::wstring, std::wstring> found;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    LONG status = ERROR_INSUFFICIENT_BUFFER;
+    // A display that comes or goes between the two calls changes the sizes.
+    while (status == ERROR_INSUFFICIENT_BUFFER) {
+        UINT32 path_count = 0, mode_count = 0;
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) != ERROR_SUCCESS) return found;
+        paths.resize(path_count);
+        modes.resize(mode_count);
+        status = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(), &mode_count, modes.data(), nullptr);
+        paths.resize(path_count);
+    }
+    if (status != ERROR_SUCCESS) return found;
+    for (const DISPLAYCONFIG_PATH_INFO& path : paths) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+        source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        source.header.size = sizeof source;
+        source.header.adapterId = path.sourceInfo.adapterId;
+        source.header.id = path.sourceInfo.id;
+        DISPLAYCONFIG_TARGET_DEVICE_NAME target{};
+        target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+        target.header.size = sizeof target;
+        target.header.adapterId = path.targetInfo.adapterId;
+        target.header.id = path.targetInfo.id;
+        if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS || DisplayConfigGetDeviceInfo(&target.header) != ERROR_SUCCESS ||
+            !target.monitorDevicePath[0]) {
+            continue;
+        }
+        found.emplace(source.viewGdiDeviceName, target.monitorDevicePath);
+    }
+    return found;
+}
+
 Outcome screens_list(const json::Value&) {
     struct Into {
         json::Value screens;
         std::vector<RECT> bars;
-    } into{json::array(), taskbars()};
+        std::map<std::wstring, std::wstring> paths;
+    } into{json::array(), taskbars(), monitor_paths()};
     EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM to) -> BOOL {
         Into& into = *reinterpret_cast<Into*>(to);
-        MONITORINFO info{};
+        MONITORINFOEXW info{};
         info.cbSize = sizeof info;
         if (!GetMonitorInfoW(monitor, &info)) return TRUE;
         UINT dpi_x = 96, dpi_y = 96;
         if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y))) dpi_x = 96;
         json::Value screen = json::object();
         screen.set("display_id", handle_id(monitor));
+        auto path = into.paths.find(info.szDevice);
+        if (path != into.paths.end()) screen.set("stable_key", json::str(utf8(path->second)));
         screen.set("frame", rect(info.rcMonitor));
         screen.set("visible", rect(info.rcWork));
         screen.set("scale", json::number(dpi_x / 96.0));

@@ -10,8 +10,8 @@ import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
 import { capsuleBounds, KEEP_CLEAR, keepClearId, type KeepClearKind, type KeepClearRect, KeepClearState, shownFrame } from '../src/common/keepclear.ts';
 import {
-  clamp, defaultAnchor, defaultOrigin, fixed, launchDisplay, placementArgument, type Rect, readPlacement, type ScreenInfo, windowTarget,
-  withPosition,
+  clamp, defaultAnchor, defaultOrigin, type DisplayKey, fixed, launchDisplay, placementArgument, type Rect, readPlacement, type ScreenInfo,
+  windowTarget, withPosition,
 } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -21,7 +21,8 @@ import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter, saveLastDisplay, saveWindowScale } from '../src/main/placement/store.ts';
-import { placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
+import type { HelperReply } from '../src/main/helper/client.ts';
+import { DisplayKeys, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
 import { titleScreen } from '../src/main/title/overlay.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
@@ -30,6 +31,8 @@ const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibl
 const side: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1055 } };
 const frame = (x: number, y: number): Rect => ({ x, y, w: 360, h: 520 });
 const size = { w: 360, h: 520 };
+/** macOS's display key: the display id. */
+const byId: DisplayKey = (id) => id;
 
 function tempDir(prefix = 'e2b-p-'): { dir: string; done: () => void } {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -40,28 +43,28 @@ test('WindowPlacementTests: the default is the main screen bottom-right with mar
   assert.deepEqual(defaultOrigin(size, [main]), { x: 1056, y: 94 });
   assert.deepEqual(defaultOrigin(size, [main, side]), { x: 1056, y: 94 });
   assert.equal(defaultOrigin(size, []), null);
-  assert.deepEqual(windowTarget({}, 'aster', frame(10, 10), [main]), { x: 1056, y: 94 });
+  assert.deepEqual(windowTarget({}, 'aster', frame(10, 10), [main], byId), { x: 1056, y: 94 });
   assert.deepEqual(defaultAnchor(side.visibleFrame), { x: 3360 - 200, y: 0 });
   assert.deepEqual(defaultAnchor(main.visibleFrame), { x: 1240, y: 70 });
 });
 
 test('WindowPlacementTests: remembered per character and display, clamped into the visible frame, the default when the display is gone', () => {
-  let p = withPosition({}, 'aster', frame(1600, 300), [main, side])!;
-  p = withPosition(p, 'aster', frame(100, 200), [main, side])!;
+  let p = withPosition({}, 'aster', frame(1600, 300), [main, side], byId)!;
+  p = withPosition(p, 'aster', frame(100, 200), [main, side], byId)!;
   assert.deepEqual(p.aster, { 2: { x: 1600, y: 300 }, 1: { x: 100, y: 200 } });
   assert.equal(p.birch, undefined);
-  assert.deepEqual(windowTarget(p, 'aster', frame(2000, 500), [main, side]), { x: 1600, y: 300 });
-  assert.deepEqual(windowTarget(p, 'aster', frame(500, 500), [main, side]), { x: 100, y: 200 });
-  assert.deepEqual(windowTarget(p, 'birch', frame(2000, 500), [main, side]), { x: 1056, y: 94 });
-  assert.equal(withPosition({}, 'aster', frame(9000, 9000), [main, side]), null, 'a frame on no display is dropped');
+  assert.deepEqual(windowTarget(p, 'aster', frame(2000, 500), [main, side], byId), { x: 1600, y: 300 });
+  assert.deepEqual(windowTarget(p, 'aster', frame(500, 500), [main, side], byId), { x: 100, y: 200 });
+  assert.deepEqual(windowTarget(p, 'birch', frame(2000, 500), [main, side], byId), { x: 1056, y: 94 });
+  assert.equal(withPosition({}, 'aster', frame(9000, 9000), [main, side], byId), null, 'a frame on no display is dropped');
 
   assert.deepEqual(clamp({ x: 3300, y: -50 }, size, side.visibleFrame), { x: 3000, y: 0 });
   assert.deepEqual(clamp({ x: -20, y: 800 }, size, main.visibleFrame), { x: 0, y: 355 });
   assert.deepEqual(clamp({ x: 200, y: 300 }, size, main.visibleFrame), { x: 200, y: 300 });
-  const high = withPosition({}, 'aster', frame(3200, 900), [main, side])!;
-  assert.deepEqual(windowTarget(high, 'aster', frame(2000, 500), [main, side]), { x: 3000, y: 535 });
-  const gone = withPosition({}, 'aster', frame(1600, 300), [main, side])!;
-  assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main]), { x: 1056, y: 94 });
+  const high = withPosition({}, 'aster', frame(3200, 900), [main, side], byId)!;
+  assert.deepEqual(windowTarget(high, 'aster', frame(2000, 500), [main, side], byId), { x: 3000, y: 535 });
+  const gone = withPosition({}, 'aster', frame(1600, 300), [main, side], byId)!;
+  assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main], byId), { x: 1056, y: 94 });
 });
 
 test('HostLinkTests: a placement without a numeric x, y, scale or display_id is rejected', () => {
@@ -84,21 +87,21 @@ test('AppliedPlacementTests: viewports persist to separate stores across a resta
   const t = tempDir();
   try {
     const store = new PlacementFiles(t.dir);
-    store.recordReported({ x: 100, y: 200, scale: 1.2, displayId: 11 }, 'fullscreen', 'si');
-    store.recordReported({ x: 999, y: 888, scale: 0.7, displayId: 22 }, 'window', 'si');
+    store.recordReported({ x: 100, y: 200, scale: 1.2, displayId: 11 }, 'fullscreen', 'si', 11);
+    store.recordReported({ x: 999, y: 888, scale: 0.7, displayId: 22 }, 'window', 'si', 22);
     const restarted = new PlacementFiles(t.dir);
     assert.deepEqual(restarted.placements.si, { 11: { x: 100, y: 200, scale: 1.2 } });
-    restarted.recordReported({ x: -100, y: 50, scale: 1.4, displayId: 22 }, 'fullscreen', 'si');
+    restarted.recordReported({ x: -100, y: 50, scale: 1.4, displayId: 22 }, 'fullscreen', 'si', 22);
     const final = new PlacementFiles(t.dir), state = readState(t.dir);
     assert.deepEqual(final.placements.si?.[22], { x: -100, y: 50, scale: 1.4 });
-    assert.equal(launchDisplay(state, 'si', [11, 22], 11), 22);
+    assert.equal(launchDisplay(state, 'si', [{ ...main, id: 11 }, { ...side, id: 22 }], byId)?.id, 22);
     assert.deepEqual(state.window_scale, { si: 0.7 });
     assert.equal(final.placements.aster, undefined);
 
     const other = tempDir();
     try {
       const s = new PlacementFiles(other.dir);
-      for (const viewport of [null, 'invalid']) s.recordReported({ x: 1, y: 2, scale: 3, displayId: 9 }, viewport, 'si');
+      for (const viewport of [null, 'invalid']) s.recordReported({ x: 1, y: 2, scale: 3, displayId: 9 }, viewport, 'si', 9);
       assert.deepEqual(readState(other.dir), {});
       assert.deepEqual(new PlacementFiles(other.dir).placements, {});
     } finally {
@@ -170,11 +173,11 @@ test('a state.json that is not an object moves aside; a missing one reads as emp
 test('the launch display is the last one while connected', () => {
   const t = tempDir();
   try {
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [1, 2], 1), 1, 'nothing saved');
+    assert.equal(launchDisplay(readState(t.dir), 'aster', [main, side], byId), main, 'nothing saved');
     saveLastDisplay(t.dir, 'aster', 2);
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [1, 2], 1), 2);
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [1], 1), 1, 'unplugged');
-    assert.equal(launchDisplay(readState(t.dir), 'birch', [1, 2], 1), 1, 'per character');
+    assert.equal(launchDisplay(readState(t.dir), 'aster', [main, side], byId), side);
+    assert.equal(launchDisplay(readState(t.dir), 'aster', [main], byId), main, 'unplugged');
+    assert.equal(launchDisplay(readState(t.dir), 'birch', [main, side], byId), main, 'per character');
   } finally {
     t.done();
   }
@@ -219,7 +222,7 @@ class FakeLink implements PlacementLink {
 }
 
 const identity: Omit<PlacementSpace, 'screens'> = { fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r,
-  pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id };
+  pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: byId };
 
 function placer(screens: ScreenInfo[] = [main, side],
   extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[] } = {}) {
@@ -521,7 +524,7 @@ test("the renderer's arguments: fullscreen passes the launch display's placement
     files.recordPlacement('birch', 2, { x: 2000, y: 0, scale: 0.75 });
     assert.equal(s.p.launchPlacement('birch'), '2000.0,0.0,0.750');
     // She keeps her size on a display she has no place on yet, and her latest size over an older one saved there.
-    files.recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'fullscreen', 'cedar');
+    files.recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'fullscreen', 'cedar', 1);
     saveLastDisplay(s.dir, 'cedar', 2);
     assert.match(s.p.launchPlacement('cedar') ?? '', /,1\.500$/);
     files.recordPlacement('cedar', 2, { x: 2000, y: 0, scale: 0.75 });
@@ -744,17 +747,123 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
   }
 });
 
-test("Windows: efw's display_id (1..N) is the Electron id of the screen under the anchor, remembered, restored, reset and titled there", () => {
+/** The two displays of the Windows tests in C3 (physical pixels, y down), with the helper's `stable_key` of each, if any. */
+const PRIMARY_C3 = { x: 0, y: 0, width: 1920, height: 1080 }, SECOND_C3 = { x: 1920, y: 0, width: 2560, height: 1440 };
+const MONITOR_A = '\\\\?\\DISPLAY#DEL41B8#5&2a5d4b8&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}';
+const MONITOR_B = '\\\\?\\DISPLAY#GSM5B7F#5&2a5d4b8&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}';
+const screensList = (keys: (string | undefined)[]) => (): Promise<HelperReply> => Promise.resolve({ ok: true, result: { screens:
+  [PRIMARY_C3, SECOND_C3].map((frame, i) => ({ display_id: 65537 + i, frame, visible: frame, scale: 1, primary: i === 0,
+    ...(keys[i] !== undefined && { stable_key: keys[i] }) })) } });
+
+/** One Windows launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
+async function windowsBoot(dir: string, ids: [number, number], request: () => Promise<HelperReply>) {
+  const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
+  const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
+  const logs: string[] = [], keys = new DisplayKeys(request, (line) => logs.push(line));
+  await keys.read();
+  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
+    'windows', keys);
+  const link = new FakeLink();
+  const p = new AvatarPlacer({ link, supportDir: dir, space, stayInPlace: () => false, keyIdle: () => 60, mainWindow: () => null, log: () => {} });
+  p.start();
+  const windowFrame = (f: Rect, viewport: string) => link.message({ type: 'window_frame', frame: f, scale: 1, window_number: 7, viewport, display_id: 2 });
+  /** On the second display: her window dragged to (3000, 500), then fullscreen with her anchor at (2500, 1400). */
+  const play = () => {
+    link.hello();
+    windowFrame({ x: 3000, y: 500, w: 540, h: 780 }, 'window');
+    link.message({ type: 'drag', phase: 'begin', x: 0, y: 0 });
+    link.message({ type: 'drag', phase: 'end', x: 0, y: 0 });
+    windowFrame({ x: 1920, y: 0, w: 2560, h: 1400 }, 'fullscreen');
+    link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
+  };
+  return { p, link, logs, windowFrame, play };
+}
+
+test('Windows: across a restart, when Electron numbers the same displays anew, her fullscreen place, last display and window place come back', async () => {
+  const t = tempDir();
+  const boots: AvatarPlacer[] = [];
+  try {
+    const first = await windowsBoot(t.dir, [2779098405, 3546017221], screensList([MONITOR_A, MONITOR_B]));
+    boots.push(first.p);
+    first.play();
+    assert.deepEqual(new PlacementFiles(t.dir).placements, { aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } });
+    assert.deepEqual(new PlacementFiles(t.dir).positions, { aster: { [MONITOR_B]: { x: 3000, y: -1280 } } });
+    assert.deepEqual(readState(t.dir), { last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } });
+
+    const second = await windowsBoot(t.dir, [1182370851, 4019843157], screensList([MONITOR_A, MONITOR_B]));
+    boots.push(second.p);
+    assert.equal(second.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'her fullscreen place on the second display');
+    second.link.hello();
+    second.windowFrame({ x: 2000, y: 100, w: 540, h: 780 }, 'window');
+    assert.deepEqual(second.link.take(), [{ v: 1, type: 'move_window', x: 3000, y: 500 }], 'her window place on the second display');
+  } finally {
+    for (const p of boots) p.stop();
+    t.done();
+  }
+});
+
+test('Windows: without the helper\'s key of a display nothing is recorded or restored there; her fullscreen size still is', async () => {
+  const t = tempDir();
+  const boots: AvatarPlacer[] = [];
+  try {
+    const silent = await windowsBoot(t.dir, [2779098405, 3546017221], () => Promise.resolve({ ok: false, error: { code: 'helper_exited', message: '' } }));
+    boots.push(silent.p);
+    silent.play();
+    assert.deepEqual(silent.logs, ['PLACEMENT screens.list failed code=helper_exited: the display keys stay as they were']);
+    assert.ok(!existsSync(join(t.dir, 'placements.json')) && !existsSync(join(t.dir, 'window-positions.json')));
+    assert.deepEqual(readState(t.dir), { fullscreen_scale: { aster: 1.25 } });
+    assert.equal(silent.p.currentScreen(), '3546017221', 'her screen this launch is still known');
+
+    const keyless = await windowsBoot(t.dir, [2779098405, 3546017221], screensList([MONITOR_A, undefined]));
+    boots.push(keyless.p);
+    keyless.play();
+    assert.deepEqual(keyless.logs, ['PLACEMENT 1 of 2 displays have no stable key']);
+    assert.ok(!existsSync(join(t.dir, 'placements.json')) && !existsSync(join(t.dir, 'window-positions.json')));
+    assert.deepEqual(readState(t.dir), { fullscreen_scale: { aster: 1.25 } });
+
+    // Saved on the second display under its key; read on a launch that has no key for it: the main display's default anchor.
+    const keyed = await windowsBoot(t.dir, [2779098405, 3546017221], screensList([MONITOR_A, MONITOR_B]));
+    boots.push(keyed.p);
+    keyed.play();
+    const unread = await windowsBoot(t.dir, [1182370851, 4019843157], screensList([MONITOR_A, undefined]));
+    boots.push(unread.p);
+    assert.equal(unread.p.launchPlacement('aster'), '1720.0,1040.0,1.250');
+    unread.link.hello();
+    unread.windowFrame({ x: 2000, y: 100, w: 540, h: 780 }, 'window');
+    assert.deepEqual(unread.link.take(), [{ v: 1, type: 'move_window', x: 1356, y: 236 }], 'the default window place');
+  } finally {
+    for (const p of boots) p.stop();
+    t.done();
+  }
+});
+
+test('DisplayKeys.ready: true once the helper answered a read, false after the wait without one', async () => {
+  let answer: (r: HelperReply) => void = () => {};
+  const keys = new DisplayKeys(() => new Promise((resolve) => { answer = resolve; }), () => {});
+  assert.equal(await keys.ready(10), false);
+  const ready = keys.ready(5000), read = keys.read();
+  answer({ ok: true, result: { screens: [{ display_id: 1, frame: PRIMARY_C3, visible: PRIMARY_C3, scale: 1, primary: true, stable_key: MONITOR_A }] } });
+  await read;
+  assert.equal(await ready, true);
+  assert.equal(await keys.ready(0), true);
+  assert.equal(keys.at({ x: 100, y: 100, w: 10, h: 10 }), MONITOR_A);
+  assert.equal(keys.at({ x: 2000, y: 100, w: 10, h: 10 }), null);
+});
+
+test("Windows: efw's display_id (1..N) is the Electron id of the screen under the anchor, remembered, restored, reset and titled there", async () => {
   const primary = display(2779098405, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
-  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r }, 'windows');
+  const keys = new DisplayKeys(screensList([MONITOR_A, MONITOR_B]), () => {});
+  await keys.read();
+  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
+    'windows', keys);
   const s = placer([], { space });
   try {
     s.link.hello();
     s.windowFrame({ x: 1920, y: 0, w: 2560, h: 1400 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
-    assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 3546017221: { x: 2500, y: -1400, scale: 1.25 } } });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: 3546017221 }, fullscreen_scale: { aster: 1.25 } });
+    assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } });
+    assert.deepEqual(readState(s.dir), { last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } });
     assert.equal(s.p.currentScreen(), '3546017221');
     assert.deepEqual(titleScreen(s.p.currentScreen(), space.screens()), { x: 1920, y: -1440, w: 2560, h: 1440 }, 'the title on her screen');
     s.p.resetPosition();

@@ -109,7 +109,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
+  c3Dip, c3Space, c3Transport, displayKeys, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
@@ -706,6 +706,7 @@ const helper = config && new HelperSupervisor({
   executable: helperExecutable(APP_DIR, undefined, CONTENTS), supportDir: config.supportDir, clientVersion: app.getVersion(),
   onStatus: (state) => {
     helperState = state;
+    if (state.kind === 'running') void screenKeys?.read();
     axWatch?.helper(state.kind === 'running');
     pushToTalk?.helper(state.kind === 'running');
     attention?.helper(state.kind === 'running');
@@ -724,6 +725,8 @@ const helper = config && new HelperSupervisor({
     control?.event(e.event, e.data);
   },
 });
+/** Windows: the displays' keys in the placement files, from the helper (screens.ts DisplayKeys); null on macOS. */
+const screenKeys = config && helper && displayKeys((op) => helper.request(op), (line) => appendLog(config.supportDir, 'placement', line));
 axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(helper) : null;
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
@@ -1697,7 +1700,7 @@ void app.whenReady().then(async () => {
   supervisor?.start();
   helper?.start();
   if (config && hostLink) {
-    const space = c3Space(screen);
+    const space = c3Space(screen, screenKeys ?? undefined);
     const p = placer = new AvatarPlacer({
       link: hostLink, supportDir: config.supportDir, space,
       stayInPlace: () => {
@@ -1762,9 +1765,11 @@ void app.whenReady().then(async () => {
       },
       revealCapture: (file) => shell.showItemInFolder(join(CAPTURE_DIR, file)),
     });
-    screen.on('display-added', () => p.screensChanged());
-    screen.on('display-removed', () => p.screensChanged());
-    screen.on('display-metrics-changed', () => p.screensChanged());
+    // The window goes to its place once the keys of the displays as they are now are read.
+    const screensChanged = () => (screenKeys ? void screenKeys.read().then(() => p.screensChanged()) : p.screensChanged());
+    screen.on('display-added', screensChanged);
+    screen.on('display-removed', screensChanged);
+    screen.on('display-metrics-changed', screensChanged);
   }
   await hostLink?.start();
   // A first launch: 画质总档 by the machine, before her launch reads config.json; without GPU info in 3 s, the next launch tries.
@@ -1780,6 +1785,10 @@ void app.whenReady().then(async () => {
         log(`first launch quality not saved: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+  }
+  // Her launch place per display needs the helper's display keys.
+  if (config && screenKeys && !(await screenKeys.ready(3000))) {
+    appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   renderer?.start();
   serve = makeServe();

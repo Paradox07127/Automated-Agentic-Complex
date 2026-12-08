@@ -177,7 +177,7 @@ class Stack {
     // One display whose C3 coordinates are the placement space, as on a Mac.
     const placer = this.placer = new AvatarPlacer({ link: this.link, supportDir: support, stayInPlace: () => false, keyIdle: () => 60,
       mainWindow: () => null, log, space: { screens: () => [SCREEN], fromDip: () => SCREEN.frame, rectFromC3: (r) => r, rectToC3: (r) => r,
-        pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id } });
+        pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id } });
     placer.start();
     this.avatar = new RendererSupervisor({ config: this.config,
       settings: () => ({ ...JSON.parse(readFileSync(this.configPath, 'utf8')) as Record<string, unknown>, viewport }), state: () => readState(support),

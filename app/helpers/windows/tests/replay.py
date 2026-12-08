@@ -2268,6 +2268,14 @@ def desktop_surfaces(exe, checks, window):
     checks.expect(bool(screens) and docks == [(s.get('display_id'), None if hides else bottom_bar(s)) for s in screens],
                   'desktop screens.list gives each display its bottom taskbar as dock, none while they auto-hide',
                   f'{docks!r} taskbars {bars!r} auto-hide {hides}')
+    # screens.list's stable_key: each display's monitor device path, which the shell's placement files name it by.
+    again = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'screens.list', 'params': {}}) or {}
+    keys = [(s.get('display_id'), s.get('stable_key')) for s in screens]
+    print(f'note: screens.list stable keys {keys!a}', flush=True)
+    checks.expect(bool(screens) and all(isinstance(k, str) and k for _, k in keys)
+                  and keys == [(s.get('display_id'), s.get('stable_key')) for s in (again.get('result') or {}).get('screens', [])],
+                  'desktop screens.list gives each display a non-empty stable_key, the same on a second call',
+                  f'{keys!a} then {again!a:.600}')
 
     original = physical_rect(window.hwnd)
     before = frame()

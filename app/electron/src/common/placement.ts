@@ -65,9 +65,13 @@ export function defaultAnchor(visibleFrame: Rect): Point {
   return { x: visibleFrame.x + visibleFrame.w - 200, y: visibleFrame.y };
 }
 
-/** window-positions.json: character → display id → the window's bottom-left. */
+/** What the files name the display of a `ScreenInfo.id` by (PlacementSpace.displayKey); null for one they cannot name now,
+ *  on which nothing is recorded or restored. */
+export type DisplayKey = (id: number) => number | string | null;
+
+/** window-positions.json: character → display key → the window's bottom-left. */
 export type Positions = Record<string, Record<string, Point>>;
-/** placements.json (fullscreen viewport only): character → display id → the last placement. */
+/** placements.json (fullscreen viewport only): character → display key → the last placement. */
 export type Placements = Record<string, Record<string, { x: number; y: number; scale: number }>>;
 
 /** JSONDecoder's all or nothing: one malformed entry and the whole file reads as empty. */
@@ -88,17 +92,17 @@ function decode<T>(v: unknown, keys: string[]): Record<string, Record<string, T>
 export const decodePositions = (v: unknown): Positions => decode<Point>(v, ['x', 'y']);
 export const decodePlacements = (v: unknown): Placements => decode<{ x: number; y: number; scale: number }>(v, ['x', 'y', 'scale']);
 
-/** `frame`'s origin under the display it mostly lies on; null for a frame on no display. */
-export function withPosition(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[]): Positions | null {
-  const screen = screenFor(frame, screens);
-  if (screen === null) return null;
-  return { ...positions, [character]: { ...positions[character], [String(screen.id)]: { x: frame.x, y: frame.y } } };
+/** `frame`'s origin under the display it mostly lies on; null for a frame on no display or on one without a key. */
+export function withPosition(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[], key: DisplayKey): Positions | null {
+  const screen = screenFor(frame, screens), name = screen && key(screen.id);
+  if (name === null) return null;
+  return { ...positions, [character]: { ...positions[character], [String(name)]: { x: frame.x, y: frame.y } } };
 }
 
 /** The record for the window's display clamped onto that screen, else the default. */
-export function windowTarget(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[]): Point | null {
-  const screen = screenFor(frame, screens);
-  const origin = screen === null ? undefined : positions[character]?.[String(screen.id)];
+export function windowTarget(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[], key: DisplayKey): Point | null {
+  const screen = screenFor(frame, screens), name = screen && key(screen.id);
+  const origin = name === null ? undefined : positions[character]?.[String(name)];
   if (screen !== null && origin !== undefined) return clamp(origin, frame, screen.visibleFrame);
   return defaultOrigin(frame, screens);
 }
@@ -133,10 +137,11 @@ export function savedFullscreenScale(state: Record<string, unknown>, character: 
   return typeof scale === 'number' ? scale : null;
 }
 
-/** The character's last fullscreen display while it is connected, else `main`. */
-export function launchDisplay(state: Record<string, unknown>, character: string, connected: number[], main: number): number {
+/** The character's last fullscreen display while it is connected, else the main one; undefined without screens. */
+export function launchDisplay(state: Record<string, unknown>, character: string, screens: ScreenInfo[], key: DisplayKey): ScreenInfo | undefined {
   const last = perCharacter(state, 'last_display', character);
-  return typeof last === 'number' && Number.isInteger(last) && connected.includes(last) ? last : main;
+  const named = typeof last === 'number' || typeof last === 'string';
+  return screens.find((s) => named && key(s.id) === last) ?? screens[0];
 }
 
 /** printf's `%.<digits>f`: an exact tie rounds to even, where toFixed rounds it away from 0. */

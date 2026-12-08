@@ -8,9 +8,10 @@ import { IDS, type ShellPlatform } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import type { Rect } from '../../common/placement.ts';
 import { isLocalPath } from '../../common/routes.ts';
+import type { HelperReply } from '../helper/client.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
-import { dipRect, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
+import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
 
 const mac = process.platform === 'darwin';
 
@@ -184,9 +185,14 @@ export function windowsTerminalLaunch(command: string, cwd: string, wt: string |
     args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
 }
 
-/** The placement space and C3's coordinates over Electron's `screen` (screens.ts). */
-export function c3Space(screen: ElectronScreen): PlacementSpace {
-  return placementSpace(screen, shellPlatform());
+/** The placement space and C3's coordinates over Electron's `screen` (screens.ts), naming displays by `keys` on Windows. */
+export function c3Space(screen: ElectronScreen, keys?: DisplayKeys): PlacementSpace {
+  return placementSpace(screen, shellPlatform(), keys);
+}
+
+/** Windows's display keys over the helper's `request`; null on macOS, whose display ids outlast a restart. */
+export function displayKeys(request: (op: string) => Promise<HelperReply>, log: (line: string) => void): DisplayKeys | null {
+  return shellPlatform() === 'windows' ? new DisplayKeys(request, log) : null;
 }
 
 /** `dipRect` for this platform: a placement space rect as an Electron DIP rect. */

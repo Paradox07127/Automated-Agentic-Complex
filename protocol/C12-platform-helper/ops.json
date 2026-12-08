@@ -22,7 +22,7 @@
     "rect": {"fields": {"x": "num", "y": "num", "width": "num", "height": "num"}},
     "point": {"fields": {"x": "num", "y": "num"}},
     "screen": {"fields": {"display_id": "uint", "frame": "rect", "visible": "rect", "scale": "num", "primary": "bool"},
-               "optional": {"dock": "rect"}},
+               "optional": {"dock": "rect", "stable_key": "str"}},
     "window": {
       "fields": {"window_id": "int+", "pid": "int+", "bounds": "rect"},
       "optional": {"layer": "int", "alpha": "num", "title": "str?", "app_name": "str?", "app_id": "str?"}
