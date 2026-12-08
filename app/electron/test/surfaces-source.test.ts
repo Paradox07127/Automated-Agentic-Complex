@@ -30,7 +30,6 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   let stay = false;
   let fire: (() => void) | null = null;
   let windowList: W[] = [{ id: 640, x: 200, y: 120, w: 900, h: 600 }];
-  let screens = SCREENS;
   let chain: Record<string, unknown>[] = [];
   /** While set, each `windows.list` waits here for `release`. */
   let held: ((a: HelperAnswer) => void)[] | null = null;
@@ -71,7 +70,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   const helper = {
     request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
       requests.push([op, params]);
-      if (op === 'screens.list') return screens;
+      if (op === 'screens.list') return SCREENS;
       if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail } };
       if (op === 'windows.list') return held ? new Promise<HelperAnswer>((r) => held!.push(r)) : windows(windowList);
       if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
@@ -105,7 +104,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   /** The helper's `workspace.changed`, as index.ts hands it to the shared watch. */
   const changed = (data: Record<string, unknown>) => workspace.event('workspace.changed', data);
   return { source, changed, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
-    setWindows: (l: W[]) => { windowList = l; }, setScreens: (a: HelperAnswer) => { screens = a; },
+    setWindows: (l: W[]) => { windowList = l; },
     /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
     moved: (l: W[]) => {
       windowList = l;
@@ -394,26 +393,6 @@ test('Workspace.changed reads again at once; a screens change reads the displays
   s.changed({ reason: 'screens', front_pid: 702 });
   await s.step(17);
   assert.deepEqual(s.ops(), ['windows.list', 'screens.list', 'windows.list']);
-});
-
-test('Her display\'s Dock shown at the bottom goes out first and agentd\'s scene leaves it out; hidden while she sits on it, its track is gone within 0.5 s', async () => {
-  const s = setup();
-  // The Dock's tiles 200...840 in a 70 pt band under the visible frame.
-  s.setScreens(ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 805 },
-    dock: { x: 200, y: 834, width: 640, height: 62 }, scale: 2, primary: true }] }));
-  playing(s);
-  await s.step(20);
-  const snapshot = s.sent.flatMap((m) => (m.type === 'surfaces' ? [m.windows] : [])).at(-1)!;
-  assert.deepEqual(snapshot.map((w) => [w.window_id, w.order, w.frame]), [[2147483647, 0, { x: 200, y: 0, w: 640, h: 70 }], [640, 1, { x: 200, y: 180, w: 900, h: 600 }]]);
-  assert.deepEqual(s.scenes.at(-1)?.scene?.windows.map((w) => w.window_id), [640]);
-  s.source.track({ kind: 'track', trackId: 'd', windowId: 2147483647, generation: null });
-  await s.step(17);
-  s.source.track({ kind: 'attach', trackId: 'd' });
-  assert.deepEqual(s.sent.flatMap((m) => (m.type === 'surface' ? [[m.s.track_id, m.s.state]] : [])), [['d', 'tracking']]);
-  s.clear();
-  s.setScreens(SCREENS);
-  for (let i = 0; i < 30; i += 1) await s.step(17);
-  assert.deepEqual(s.sent.flatMap((m) => (m.type === 'surface' && m.s.state === 'gone' ? [[m.s.track_id, m.s.reason]] : [])), [['d', 'closed']]);
 });
 
 test('A track is answered on the next read and polled at 30 Hz; the fifth is gone too_many; untrack stops it', async () => {

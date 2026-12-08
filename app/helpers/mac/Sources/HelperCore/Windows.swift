@@ -9,36 +9,13 @@ enum Screens {
         // AppKit's screens have a bottom-left origin on the primary screen, which is first and holds the menu bar.
         let mainHeight = screens.first?.frame.height ?? 0
         func flipped(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: mainHeight - r.maxY, width: r.width, height: r.height) }
-        let tiles = dockTiles()
         let list: [[String: Any]] = screens.compactMap { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             let id = number.uint32Value
-            var entry: [String: Any] = ["display_id": Int(id), "frame": rectJSON(flipped(screen.frame)), "visible": rectJSON(flipped(screen.visibleFrame)),
-                                        "scale": Double(screen.backingScaleFactor), "primary": CGDisplayIsMain(id) != 0]
-            if let dock = dock(tiles, on: flipped(screen.frame)) { entry["dock"] = rectJSON(dock) }
-            return entry
+            return ["display_id": Int(id), "frame": rectJSON(flipped(screen.frame)), "visible": rectJSON(flipped(screen.visibleFrame)),
+                    "scale": Double(screen.backingScaleFactor), "primary": CGDisplayIsMain(id) != 0]
         }
         return .success(["screens": list])
-    }
-
-    /// `dock` on the screen of CG `frame` when its middle is there.
-    static func dock(_ dock: CGRect?, on frame: CGRect) -> CGRect? {
-        guard let dock, frame.contains(CGPoint(x: dock.midX, y: dock.midY)) else { return nil }
-        return dock
-    }
-
-    /// macOS has no API for the Dock's frame (NSScreen's visibleFrame leaves out a band as wide as the display): AX's frame of
-    /// the Dock process's tile list, CG global points, wherever it stands and shown or not; nil without the Accessibility
-    /// grant.
-    private static func dockTiles() -> CGRect? {
-        guard AX.trusted, let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier,
-              !AX.skipped(pid) else { return nil }
-        let reader = AXReader(pid: pid, limit: AX.probe)
-        for child in reader.elements(reader.app(), kAXChildrenAttribute) {
-            let d = reader.describe(child)
-            if d.role == kAXListRole { return d.frame }
-        }
-        return nil
     }
 }
 

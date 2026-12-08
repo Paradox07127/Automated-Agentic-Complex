@@ -2106,14 +2106,6 @@ def desktop_surfaces(exe, checks, window):
         return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.nudge', 'params':
             {'pid': os.getpid(), 'window_id': window.hwnd, 'direction': direction, 'expected': bounds, 'contact_y': bounds['y']+48}}) or {}
 
-    # screens.list's dock: the taskbar's window rect, on the display its middle is on.
-    user.FindWindowW.restype = wintypes.HWND
-    bar = user.FindWindowW('Shell_TrayWnd', None)
-    shown = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'screens.list', 'params': {}}) or {}
-    docks = [s.get('dock') for s in (shown.get('result') or {}).get('screens', []) if s.get('primary')]
-    checks.expect(not bar or docks == [physical_rect(bar)], 'desktop screens.list gives the primary display its taskbar as dock',
-                  f'{docks!r} taskbar {bar and physical_rect(bar)!r}')
-
     original = physical_rect(window.hwnd)
     before = frame()
     if before:

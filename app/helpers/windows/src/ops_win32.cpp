@@ -123,26 +123,9 @@ uint64_t started(DWORD pid) {
     return at;
 }
 
-// The taskbars' window rects, wherever they stand and shown or not: Shell_TrayWnd is the primary display's,
-// Shell_SecondaryTrayWnd each other display's that shows one.
-std::vector<RECT> taskbars() {
-    std::vector<RECT> found;
-    for (const wchar_t* name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
-        for (HWND w = FindWindowExW(nullptr, nullptr, name, nullptr); w; w = FindWindowExW(nullptr, w, name, nullptr)) {
-            RECT r{};
-            if (IsWindowVisible(w) && GetWindowRect(w, &r) && r.right > r.left && r.bottom > r.top) found.push_back(r);
-        }
-    }
-    return found;
-}
-
 Outcome screens_list(const json::Value&) {
-    struct Into {
-        json::Value screens;
-        std::vector<RECT> bars;
-    } into{json::array(), taskbars()};
-    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM to) -> BOOL {
-        Into& into = *reinterpret_cast<Into*>(to);
+    json::Value screens = json::array();
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM into) -> BOOL {
         MONITORINFO info{};
         info.cbSize = sizeof info;
         if (!GetMonitorInfoW(monitor, &info)) return TRUE;
@@ -154,17 +137,9 @@ Outcome screens_list(const json::Value&) {
         screen.set("visible", rect(info.rcWork));
         screen.set("scale", json::number(dpi_x / 96.0));
         screen.set("primary", json::boolean((info.dwFlags & MONITORINFOF_PRIMARY) != 0));
-        // The taskbar whose middle is on this display.
-        for (const RECT& r : into.bars) {
-            if (PtInRect(&info.rcMonitor, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2})) {
-                screen.set("dock", rect(r));
-                break;
-            }
-        }
-        into.screens.push(std::move(screen));
+        reinterpret_cast<json::Value*>(into)->push(std::move(screen));
         return TRUE;
-    }, reinterpret_cast<LPARAM>(&into));
-    json::Value& screens = into.screens;
+    }, reinterpret_cast<LPARAM>(&screens));
     json::Value result = json::object();
     result.set("screens", std::move(screens));
     return success(std::move(result));

@@ -21,14 +21,4 @@ final class WindowsTests: XCTestCase {
         XCTAssertEqual(titled?.title, "Bank statement.pdf")
         XCTAssertEqual(titled?.owner, "Preview")
     }
-
-    /// screens.list's `dock`: the Dock's frame on the display its middle is on, wherever it stands; none on the others.
-    func testTheDockGoesWithTheScreenItsMiddleIsOn() {
-        let main = CGRect(x: 0, y: 0, width: 1440, height: 900), side = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
-        let bottom = CGRect(x: 400, y: 834, width: 640, height: 62)
-        XCTAssertEqual(Screens.dock(bottom, on: main), bottom)
-        XCTAssertNil(Screens.dock(bottom, on: side))
-        XCTAssertEqual(Screens.dock(CGRect(x: 1444, y: 200, width: 62, height: 500), on: side), CGRect(x: 1444, y: 200, width: 62, height: 500))
-        XCTAssertNil(Screens.dock(nil, on: main))
-    }
 }

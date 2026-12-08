@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, helperY } from '../src/common/attention.ts';
 import {
-  aboveRects, CoverState, coveringWindow, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, PassThroughCache, readHitChain, readScreens,
+  aboveRects, CoverState, coveringWindow, DesktopSurfaces, firstInteractive, PassThroughCache, readHitChain, readScreens,
   readWindows, type SurfaceInput, type SurfaceMessage, SurfaceTracking,
 } from '../src/common/surfaces.ts';
 
@@ -36,7 +36,7 @@ const updates = (out: SurfaceMessage[]) => out.flatMap((m) => (m.kind === 'surfa
 test('C12 replies decode to global points: screens flip on the primary height, windows keep CG bounds and default layer and alpha', () => {
   const s = readScreens(SCREENS, appKitY);
   assert.equal(s.mainHeight, 900);
-  assert.deepEqual(s.screens, [{ displayId: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visible: { x: 0, y: 0, w: 1440, h: 875 }, dock: null }]);
+  assert.deepEqual(s.screens, [{ displayId: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visible: { x: 0, y: 0, w: 1440, h: 875 } }]);
   assert.deepEqual(readWindows({ windows: [{ window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 } }, { pid: 1 }] }),
     [{ id: 640, pid: 702, layer: 0, alpha: 1, bounds: { x: 200, y: 120, w: 900, h: 600 } }]);
   // examples/ok-ax.ndjson's chain, frames flipped, a null frame kept null.
@@ -48,7 +48,7 @@ test('C12 replies decode to global points: screens flip on the primary height, w
 
 test('Windows: a helperY that keeps the y leaves screens, windows, the cover and the hit chain in the helper\'s pixels, y down', () => {
   const s = readScreens(SCREENS, helperY);
-  assert.deepEqual(s.screens[0], { displayId: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visible: { x: 0, y: 25, w: 1440, h: 875 }, dock: null });
+  assert.deepEqual(s.screens[0], { displayId: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visible: { x: 0, y: 25, w: 1440, h: 875 } });
   const current = { ...input([{ id: 6, pid: 702, x: 100, y: 100, w: 300, h: 200 }], { frontPid: 702 }), screens: s.screens, helperY };
   const d = new DesktopSurfaces();
   d.update(current);
@@ -100,58 +100,6 @@ test('Windows: with the helper\'s y down a window\'s top edge is its top line, y
   // At the top of the screen, outside the work area: no top edge, the sides start where the work area does.
   d.update(down([{ id: 8, x: 0, y: 0, w: 500, h: 300 }]));
   assert.deepEqual(d.all[0]!.edges, [{ side: 'left', segments: [[25, 300]] }, { side: 'right', segments: [[25, 300]] }]);
-});
-
-/** `screens.list` of SCREENS' display with `visible` and `dock` (CG) set. */
-const docked = (visible: { x: number; y: number; width: number; height: number }, dock?: { x: number; y: number; width: number; height: number }) =>
-  ({ screens: [{ ...SCREENS.screens[0]!, visible, ...(dock ? { dock } : {}) }] });
-const HER = { x: 600, y: 100, w: 100, h: 300 };
-
-test('A Dock shown at the bottom of her display is listed first as a seat: its band, its tiles\' width, its top only', () => {
-  // A 70 pt Dock band under the visible frame, the tiles 400...1040 within it.
-  const { screens, mainHeight } = readScreens(docked({ x: 0, y: 25, width: 1440, height: 805 }, { x: 400, y: 834, width: 640, height: 62 }), appKitY);
-  assert.deepEqual(screens[0]!.dock, { x: 400, y: 4, w: 640, h: 62 });
-  const d = new DesktopSurfaces();
-  d.update({ ...input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 25, w: 1440, h: 805 }]), screens, mainHeight }, HER);
-  assert.deepEqual(d.all[0], { window_id: DOCK_WINDOW_ID, generation: 1, display_id: 1, frame: { x: 400, y: 0, w: 640, h: 70 }, order: 0,
-    edges: [{ side: 'top', segments: [[400, 1040]] }], dock: true });
-  assert.deepEqual(d.all.map((w) => [w.window_id, w.order]), [[DOCK_WINDOW_ID, 0], [6, 1], [7, 2]]);
-  assert.deepEqual(d.presence(DOCK_WINDOW_ID), { kind: 'listed', window: d.all[0] });
-  // Hidden it leaves the list; shown again it is the next generation.
-  d.update({ ...input([]), screens: readScreens(docked({ x: 0, y: 25, width: 1440, height: 871 }), appKitY).screens, mainHeight }, HER);
-  assert.deepEqual(d.presence(DOCK_WINDOW_ID), { kind: 'closed' });
-  d.update({ ...input([]), screens, mainHeight }, HER);
-  assert.equal(d.all[0]!.generation, 2);
-  // Without her body, or with it on no display, no Dock.
-  d.update({ ...input([]), screens, mainHeight });
-  d.update({ ...input([]), screens, mainHeight }, { x: 3000, y: 100, w: 100, h: 300 });
-  assert.deepEqual(d.all, []);
-});
-
-test('A Dock auto-hidden, shown over its sliver, or on a side, and a taskbar auto-hidden or at the top, is no seat', () => {
-  const mac = (visible: { x: number; y: number; width: number; height: number }, dock: { x: number; y: number; width: number; height: number }) => {
-    const d = new DesktopSurfaces();
-    const { screens, mainHeight } = readScreens(docked(visible, dock), appKitY);
-    d.update({ ...input([]), screens, mainHeight }, HER);
-    return d.all;
-  };
-  // Auto-hidden: the visible frame keeps a 4 pt sliver; the Dock out below the display, or shown over the sliver.
-  assert.deepEqual(mac({ x: 0, y: 25, width: 1440, height: 871 }, { x: 400, y: 904, width: 640, height: 62 }), []);
-  assert.deepEqual(mac({ x: 0, y: 25, width: 1440, height: 871 }, { x: 400, y: 834, width: 640, height: 62 }), []);
-  // On the left.
-  assert.deepEqual(mac({ x: 70, y: 25, width: 1370, height: 875 }, { x: 4, y: 200, width: 62, height: 500 }), []);
-  const win = (visible: { x: number; y: number; width: number; height: number }, dock: { x: number; y: number; width: number; height: number }) => {
-    const d = new DesktopSurfaces();
-    const { screens, mainHeight } = readScreens(docked(visible, dock), helperY);
-    d.update({ ...input([]), screens, mainHeight, helperY }, HER);
-    return d.all;
-  };
-  // Windows, y down: at the bottom it is a seat whose top line is its y; auto-hidden (the work area is the display) or at the
-  // top it is none.
-  assert.deepEqual(win({ x: 0, y: 0, width: 1440, height: 852 }, { x: 0, y: 852, width: 1440, height: 48 }).map((w) => [w.frame, w.edges]),
-    [[{ x: 0, y: 852, w: 1440, h: 48 }, [{ side: 'top', segments: [[0, 1440]] }]]]);
-  assert.deepEqual(win({ x: 0, y: 0, width: 1440, height: 900 }, { x: 0, y: 898, width: 1440, height: 48 }), []);
-  assert.deepEqual(win({ x: 0, y: 48, width: 1440, height: 852 }, { x: 0, y: 0, width: 1440, height: 48 }), []);
 });
 
 test('A window id that leaves the list and comes back gets the next generation', () => {
