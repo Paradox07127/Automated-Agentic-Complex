@@ -19,7 +19,7 @@ from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
-from test_spatial import T0, Prefer, Quiet, SpatialCase, local_pack, situation  # noqa: E402
+from test_spatial import PACK, T0, Prefer, Quiet, SpatialCase, local_pack, situation  # noqa: E402
 
 THINKING = {"session": "codex:A", "state": "thinking"}
 
@@ -478,6 +478,9 @@ class Port:
 
     def acting(self, name):
         return False
+
+    def gesture(self, intent):
+        pass
 
     def face_user(self, s, face):
         pass
@@ -1258,6 +1261,82 @@ class NeedsUserTest(DirectedCase):
     def test_a_session_that_needs_the_user_is_attended_whatever_state_her_body_shows(self):
         self.step(1, session="codex:A", state="done", related=["codex:A"], needs_user=True)
         self.assertEqual(self.spatial.director.level, "attend")
+
+
+class TypingNodTest(DirectedCase):
+    """While the user types on, now and then she nods over her upper body: the pack's acknowledge clip on the overlay."""
+
+    def setUp(self):
+        super().setUp()
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        pack = root / "nod"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["clips"]["nod"]["intents"] = ["acknowledge"]
+        path.write_text(json.dumps(table), encoding="utf-8")
+        self.spatial.use_motion(MotionChooser(pack))
+        self.spatial._enter = False
+        self.at = {}  # behavior_id -> clock time the fake renderer got it
+        self.flush()
+
+    def flush(self):
+        super().flush()
+        for message in self.sent:
+            self.at.setdefault(message["behavior_id"], self.now)
+
+    def type_for(self, seconds, **over):
+        """A poll each second over seconds with the motion clock's wakes between them."""
+        for _ in range(seconds):
+            for _ in range(round(1 / spatial.MOTION_WAKE)):
+                self.now += spatial.MOTION_WAKE
+                self.spatial.motion_step()
+                self.flush()
+            self.step(0, **{"typing": True, **over})
+
+    def nods(self):
+        return [m for m in self.sent if m["type"] == "perform" and m.get("layer") == "overlay"]
+
+    def test_sustained_typing_gets_a_nod_now_and_then_over_her_upper_body(self):
+        start = self.now
+        self.type_for(400)
+        nods = self.nods()
+        self.assertTrue(4 <= len(nods) <= 8, [self.at[m["behavior_id"]] - start for m in nods])
+        for nod in nods:
+            self.assertEqual((nod["clip"], nod["channels"], nod["trigger"]["source"]),
+                             ({"id": "nod"}, ["head", "left_hand", "right_hand"], "user"))
+        times = [self.at[m["behavior_id"]] for m in nods]
+        self.assertGreaterEqual(times[0] - start, director.TYPING_NOD_AFTER)
+        self.assertTrue(all(45 <= b - a <= 91 for a, b in zip(times, times[1:])), times)
+        self.assertEqual([m["type"] for m in self.sent if "full_body" in m["channels"] and m["type"] != "perform"], [])
+        self.assertEqual(self.spatial.chooser.semantic, "idle")
+        self.assertValid()
+
+    def test_none_in_the_first_twenty_seconds_of_a_typing_run(self):
+        for _ in range(4):
+            self.type_for(19)
+            self.type_for(6, typing=False)
+        self.assertEqual(self.nods(), [])
+
+    def test_none_while_she_speaks_hides_gives_way_or_the_user_meets(self):
+        def hidden():
+            self.stage = "offstage"
+            return {}
+
+        def meeting():
+            self.enter("quiet")
+            return {"activity": "meeting"}
+
+        cases = [("speaking", lambda: {"speaking": True}), ("voicing", lambda: {"voicing": True}),
+                 ("user_speaking", lambda: {"user_speaking": True}), ("hidden", hidden),
+                 ("fullscreen", lambda: {"fullscreen": True}), ("meeting", meeting),
+                 ("meeting_activity", lambda: {"activity": "meeting"})]
+        for case, arrange in cases:
+            with self.subTest(case=case):
+                self.setUp()
+                self.type_for(200, **arrange())
+                self.assertEqual(self.nods(), [])
 
 
 if __name__ == "__main__":

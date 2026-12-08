@@ -1,12 +1,12 @@
-"""The Director: what her body does of her own accord. At each of Spatial's polls it finds the first level of LEVELS
-that holds and acts on that level alone: the execution layer holds her body; the fullscreen give-way; the offstage
-stage, where she rests as she is; the return greeting; speech; a session that needs the user; the quiet stage's one
-walk to the edge; the hard schedule, whose sleep is her rest; her routine with its answers to the user's activity, focus
-walks and climbs; else idle. What it sends goes through its BodyPort, which Spatial implements, and an intent that runs
-or was refused is not sent again while what decided it holds (_offer); her routine, when it could start nothing, waits
-for what it saw to change (_moment). No timer paces her: her routine's needs say how often she does what. It is the one
-source of her body activity: the hard schedule's, a one-shot's or her routine's, which it gives the chooser and
-publishes for her face and bubble. Spatial calls every entry under its lock."""
+"""The Director: what her body does of her own accord. At each of Spatial's polls it finds the first level of LEVELS that
+holds and acts on that level alone: the execution layer holds her body; the fullscreen give-way; the offstage stage,
+where she rests as she is; the return greeting; speech; a session that needs the user; the quiet stage's one walk to the
+edge; the hard schedule, whose sleep is her rest; her routine with its answers to the user's activity, focus walks,
+climbs and a nod now and then while the user types on; else idle. What it sends goes through its BodyPort, which Spatial
+implements, and an intent that runs or was refused is not sent again while what decided it holds (_offer); her routine,
+when it could start nothing, waits for what it saw to change (_moment). No timer paces her: her routine's needs say how
+often she does what. It is the one source of her body activity: the hard schedule's, a one-shot's or her routine's,
+which it gives the chooser and publishes for her face and bubble. Spatial calls every entry under its lock."""
 import json
 import logging
 import math
@@ -60,6 +60,8 @@ REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
 TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
+TYPING_NOD_AFTER = 20.0  # seconds of a typing run before she may nod along
+TYPING_NOD = (45.0, 90.0)  # seconds from one typing nod to the next, uniform
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
@@ -196,6 +198,10 @@ class BodyPort(Protocol):
     def acting(self, name):
         """Whether the one-shot activity `name` waits to go in to the chooser or plays the chain it drew for it."""
 
+    def gesture(self, intent):
+        """The chooser's clip for intent over her upper body while her base loop plays on; nothing when she is not
+        standing on an idle loop the chooser is free to leave, or the pack maps no clip to intent."""
+
     def face_user(self, s, face):
         """Sends observe()'s face toward the user that is due once admit lets it run now."""
 
@@ -231,6 +237,8 @@ class Director:
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
+        self._typing_since = None  # clock time the user's typing run began, None while they do not type
+        self._nod_at = -math.inf  # clock time before which no typing nod goes out
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
         # Behavior, which publishes it with her mood. Without facts she has no body activity.
         self.facts, self.behavior = None, None
@@ -377,8 +385,12 @@ class Director:
                              rate=self.interaction.need_rate)
         if s["typing"]:
             self._typing_off = None
-        elif self._typing_off is None:
-            self._typing_off = now
+            if self._typing_since is None:
+                self._typing_since = now
+        else:
+            self._typing_since = None
+            if self._typing_off is None:
+                self._typing_off = now
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:  # the need of the user and fullscreen as this poll's levels read them
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
@@ -424,6 +436,7 @@ class Director:
             self._focus_walk(s, now)
             if not self._climb_from_cover(s, now):
                 self._follow_routine(s, now, False, facts, seated, thinking)
+            self._typing_nod(s, now)
             # a climb onto the window she stands behind is her own as well
             if self._plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
                                               for r in self.port.active.values()):
@@ -702,6 +715,17 @@ class Director:
         target = {"kind": "window", "window_id": s["window_id"], "side": None}
         self._offer(_spec("observe", target, "user", "typing", 1, EYES, ("focus_change", "target_gone"), 0.3,
                           TYPING_GLANCE), s, now)
+
+    def _typing_nod(self, s, now):
+        """Her routine's level only: once the user's typing run has held TYPING_NOD_AFTER, a nod over her upper body
+        (the acknowledge intent's clip, BodyPort.gesture), the next TYPING_NOD later; none over a meeting or while a
+        one-shot of hers or a one-shot perform on her base layer shows."""
+        since = self._typing_since
+        if since is None or now - since < TYPING_NOD_AFTER or now < self._nod_at or s.get("activity") == "meeting" \
+                or self._one_shot is not None or self.port.performing():
+            return
+        self._nod_at = now + self.rng.uniform(*TYPING_NOD)
+        self.port.gesture("acknowledge")
 
     def _react(self, s, now, event):
         """Her body answers the user's activity once it held USER_SETTLE: one answer per run, the first in

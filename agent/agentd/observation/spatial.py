@@ -1017,6 +1017,25 @@ class Spatial:
                 self._clauses.popitem(last=False)
             self.motion({"kind": "clause", "intent": intent})
 
+    def gesture(self, intent):
+        """The Director's gesture: the chooser's clip for intent goes on the overlay as a clause's does (_choose) while
+        her base loop plays on, and the chooser's intent stays the one before it, so she returns to that loop. Nothing
+        unless she stands on an idle base the chooser plays without a blend, a move, a request or an overlay, and the
+        pack maps a clip to intent."""
+        with self._lock:
+            chooser, s, now = self.chooser, self._seen, self.clock()
+            if chooser is None or s is None or self.posture() != "stand" or self._overlay is not None:
+                return
+            self._advance(now)
+            clip, _, blend = chooser.playhead()
+            if blend is not None or clip not in chooser.pack.idle_bases or chooser.moving or not chooser.ready() \
+                    or not (chooser.pack.primary(intent) or chooser.pack.contexts.get("intent." + intent)):
+                return
+            semantic = chooser.semantic
+            self._take(chooser.send({"kind": "clause", "intent": intent}), "user", "clause")
+            self._propose(s, now)
+            chooser.send({"kind": "semantic", "intent": semantic})
+
     def motion_clause_end(self, key):
         """The clause key names has played out: the chooser takes back its gesture."""
         with self._lock:
