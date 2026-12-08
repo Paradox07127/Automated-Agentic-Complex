@@ -249,9 +249,9 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): Buffer
   }
 }
 
-/** The package's presentation document for id (from its native bundle) and the document's entry name; null for a package
- *  without a native bundle or one that does not list id. */
-function presentationOf(pkg: CharacterPackage, def: Record<string, unknown>, id: string): { file: string; doc: Record<string, unknown> } | null {
+/** The package's presentation document for id (from its native bundle); null for a package without a native bundle or one
+ *  that does not list id. */
+function presentationOf(pkg: CharacterPackage, def: Record<string, unknown>, id: string): Record<string, unknown> | null {
   const read = (file: string) => readEntryJson(pkg, file);
   const render = isObject(def.components) ? def.components.render : undefined;
   const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
@@ -259,19 +259,18 @@ function presentationOf(pkg: CharacterPackage, def: Record<string, unknown>, id:
   const roles = read(bundleFile).characters;
   const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.presentation);
   if (packRef === null) return null;
-  const file = posix.join(posix.dirname(bundleFile), packRef);
-  return { file, doc: read(file) };
+  return read(posix.join(posix.dirname(bundleFile), packRef));
 }
 
 const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
 
 /** Whether the presentation document lists `interaction/stage.json` (the showcase the renderer draws in fullscreen). */
 function hasStage(pkg: CharacterPackage, def: Record<string, unknown>, id: string): boolean {
-  const interaction = presentationOf(pkg, def, id)?.doc.interaction;
-  return isObject(interaction) && Array.isArray(interaction.data) && interaction.data.some((d: unknown) => fileOf(d) === 'stage.json');
+  const interaction = presentationOf(pkg, def, id)?.interaction;
+  return isObject(interaction) && Array.isArray(interaction.data) && interaction.data.some((d: unknown) => fileOf(d) === 'interaction/stage.json');
 }
 
-/** The emotion poses of the package's `animation/expression-availability.json` (beside its presentation document) that her face can show, as
+/** The emotion poses of the package's `animation/expression-availability.json` that her face can show, as
  *  `{id: pose name, name: its emotion key}` in its order; none for a package without a native bundle or the file, or an id the catalog does not list. */
 function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
   const character = loadCatalogCharacter(catalog, id);
@@ -279,11 +278,11 @@ function packageExpressions(catalog: string, id: string): { id: string; name: st
   const { package: pkg, json: def } = character;
   const presentation = presentationOf(pkg, def, id);
   if (presentation === null) return [];
-  const animation = presentation.doc.animation;
+  const animation = presentation.animation;
   const data = isObject(animation) && Array.isArray(animation.data) ? animation.data : [];
-  const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'expression-availability.json'));
+  const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'animation/expression-availability.json'));
   if (ref === null) return [];
-  const poses = readEntryJson(pkg, posix.join(posix.dirname(presentation.file), 'animation', ref)).poses;
+  const poses = readEntryJson(pkg, ref).poses;
   return (Array.isArray(poses) ? poses : []).flatMap((p: unknown) => {
     if (!isObject(p) || p.adaptable !== true || typeof p.name !== 'string') return [];
     const at = p.name.indexOf(EMOTION);

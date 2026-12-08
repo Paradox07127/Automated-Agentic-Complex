@@ -176,6 +176,21 @@ test('motion ops check ids and titles, run motion_tool on the current character 
   assert.deepEqual(toolFailure('Traceback\n{"reason": "nope"}\n'), { reason: 'internal', detail: 'Traceback\n{"reason": "nope"}' });
 }));
 
+test('her expressions and 展示台 come from the presentation rows, which name entries from the package root', withDir(async (dir, fake) => {
+  const ref = (file: string) => ({ file });
+  writeLibrary(join(dir, 'library'), [{ id: 'si', entries: {
+    'character.json': { ...SI, components: { ...SI.components, render: { native_bundle: ref('bundle.json') } } },
+    'bundle.json': { schema: 'metal-native-character-bundle/v1', characters: [{ id: 'si', presentation: ref('presentation.json') }] },
+    'presentation.json': { animation: { data: [ref('animation/expression-availability.json')] }, interaction: { data: [ref('interaction/stage.json')] } },
+    'animation/expression-availability.json': { poses: [{ name: 'data_facialmorph_emotion_happym', adaptable: true },
+      { name: 'data_facialmorph_emotion_sadl', adaptable: false }, { name: 'data_facialmorph_mouth_a', adaptable: true }] },
+    'interaction/stage.json': {},
+  } }]);
+  const call = setUp(dir, fake);
+  assert.deepEqual(await call('character.expressions'), { ok: true, value: [{ id: 'data_facialmorph_emotion_happym', name: 'happym' }] });
+  assert.equal(((await call('character.list')) as { value: { stage: boolean }[] }).value[0]!.stage, true);
+}));
+
 test('the playlist is config.json motion_playlist, one for every character', withDir(async (dir, fake) => {
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3' }));
   const call = setUp(dir, fake);
