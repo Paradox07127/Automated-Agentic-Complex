@@ -297,6 +297,46 @@ endif
         self.assertEqual(self.textures(mod), [{'ps-t0': (('Sub/Tex/sub.dds', ()),)}])
         self.assertEqual(sorted(mod.files), ['Sub/Tex/sub.dds', 'a/../b.dds', 'b.dds'])
 
+    def test_a_section_name_in_two_inis_is_one_per_file_and_each_file_reads_its_own(self):
+        ini = ('[Constants]\nglobal $top = 1\n\n[Present]\n$top_present = 1\n\n[ResourceTex]\nfilename = mod.dds\n'
+               + component('ps-t0 = ResourceTex\ndrawindexed = 30, 0, 0'))
+        sub = ('[Constants]\nglobal $sub = 1\n\n[Present]\n$sub_present = 1\n\n[ResourceTex]\nfilename = sub.dds\n'
+               + component('ps-t0 = ResourceTex\ndrawindexed = 3, 0, 0', 1, '2222bbbb', 3))
+        mod = self.mod(ini, ['mod.dds', 'Sub/sub.dds'], extra=[('Sub/sub.ini', sub)])
+        self.assertEqual(self.textures(mod, 0), [{'ps-t0': (('mod.dds', ()),)}])
+        self.assertEqual(self.textures(mod, 1), [{'ps-t0': (('Sub/sub.dds', ()),)}])
+        self.assertEqual([mod.defaults[v] for v in ('$top', '$sub', '$top_present', '$sub_present')], [1.0]*4)
+        # A file naming a section it does not have, which two other files have, could mean either.
+        with self.assertRaisesRegex(ValueError, r'^ambiguous_ini:c\.ini:ResourceTex$'):
+            self.mod(ini, ['mod.dds', 'Sub/sub.dds'], name='other', extra=[('Sub/sub.ini', sub), ('c.ini', '[CommandListC]\nps-t2 = ResourceTex\n')])
+        for folder in ('A', 'B'):(self.root/'two'/folder).mkdir(parents=True); (self.root/'two'/folder/'mod.ini').write_text(ini)
+        with self.assertRaisesRegex(ValueError, r'^ambiguous_ini:A, B$'):efmi_mod.load_mod(self.root/'two')
+
+    def test_a_reference_into_another_namespace_names_the_section_of_that_file(self):
+        ini = '''namespace = Top
+
+[Constants]
+global $outfit = 0
+
+[TextureOverride_Component0]
+hash = 1111aaaa
+match_index_count = 30
+$\\EFMIv1\\component_id = 0
+ps-t1 = Resource\\B\\OnlyB
+if $outfit == 0
+    run = CommandList\\A\\Draw
+else
+    run = CommandList\\B\\Draw
+endif
+'''
+        def part(ns, extra=''):
+            return f'namespace = {ns}\n\n[CommandListDraw]\nps-t0 = ResourceTex\ndrawindexed = 30, 0, 0\n\n[ResourceTex]\nfilename = tex.dds\n{extra}'
+        mod = self.mod(ini, ['A/tex.dds', 'B/tex.dds', 'B/onlyb.dds'],
+                       extra=[('A/a.ini', part('A')), ('B/b.ini', part('B', '\n[ResourceOnlyB]\nfilename = onlyb.dds\n'))])
+        only = (('B/onlyb.dds', ()),)
+        self.assertEqual(self.textures(mod), [{'ps-t0': (('A/tex.dds', ()),), 'ps-t1': only}])
+        self.assertEqual(self.textures(mod, values={'$outfit': 1}), [{'ps-t0': (('B/tex.dds', ()),), 'ps-t1': only}])
+
     # 6. Comments.
 
     def test_only_a_line_starting_with_a_semicolon_is_a_comment(self):

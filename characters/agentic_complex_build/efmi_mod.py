@@ -75,6 +75,11 @@ MAX_DEPTH = 48
 # CharacterNPR's D3D11 programs declare t0-t29; a mod binds a shader patch's own textures above them.
 TEMPLATE_REGISTERS = 30
 MAX_STEPS = 400000
+# The section kinds another ini names as `<kind>\<namespace>\<rest of the name>`; each ini's [Constants] and [Present] run on their own.
+NAMESPACED = ('textureoverride', 'shaderoverride', 'shaderregex', 'customshader', 'commandlist', 'resource', 'preset', 'filter', 'pool', 'key')
+PER_FILE = ('constants', 'present')
+# A word of a line that may name a section.
+WORD = re.compile(r'[\w.\\]+')
 
 
 @dataclass
@@ -271,6 +276,20 @@ def parse_ini(text):
         current.entries.append(Entry(key, value.strip(), bool(stack), tuple(stack), part if key.startswith('drawindexed') else None, tuple(blocks)))
         if key.startswith('drawindexed'):part = None
     return sections
+
+
+def namespace(text):
+    """The `namespace = ` an ini declares above its first section, or None."""
+    for line in text.splitlines():
+        if line.strip().startswith('['):return None
+        if match := re.fullmatch(r'\s*namespace\s*=\s*(.*?)\s*', line, re.IGNORECASE):return match.group(1)
+    return None
+
+
+def qualified(name, ns):
+    """`name` of a section of namespace `ns` as another ini names it."""
+    kind = next((len(k) for k in NAMESPACED if name.lower().startswith(k)), 0)
+    return f'{name[:kind]}\\{ns}\\{name[kind:]}'
 
 
 def evaluate(test, values):
@@ -879,22 +898,43 @@ def load_mod(root):
             folders[:] = [n for n in folders if not excluded(n)]
             if any(loaded_ini(n) for n in names):found.append((len(Path(d).relative_to(root).parts), Path(d)))
         found.sort()
-        if len(found) > 1 and found[0][0] == found[1][0]:raise ValueError('ambiguous_ini')
+        if len(found) > 1 and found[0][0] == found[1][0]:
+            raise ValueError('ambiguous_ini:'+', '.join(d.relative_to(root).as_posix() for depth, d in found if depth == found[0][0]))
         if found:return load_mod(found[0][1])
         if bem_package(root):raise ValueError('unsupported_mod:BEM 包（BEM\\0PKG\\0）不是 EFMI mod，这里只读 EFMI 的 .ini')
         raise ValueError('unsupported_mod:目录里没有 .ini，不是 EFMI mod')
     inis = ini_files(root)
-    sections, owner, total = [], {}, 0
+    sections, owner, total, parsed = [], {}, 0, []
     for ini in inis:
         size = ini.stat().st_size; total += size
         if size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
-        own = parse_ini(ini.read_text(encoding='utf-8-sig'))
+        text = ini.read_text(encoding='utf-8-sig')
+        own = parse_ini(text)
         # A resource's file is relative to the folder of the ini naming it.
         if (folder := ini.parent.relative_to(root).as_posix()) != '.':
             for e in (e for s in own for e in s.entries if e.key == 'filename'):e.value = folder+'/'+e.value
-        # One section in two files would be two namespaces in 3DMigoto, which the lookups by name here cannot tell apart.
+        # 3DMigoto's namespace of an ini that declares none is its path.
+        parsed.append((ini, namespace(text) or ini.relative_to(root).as_posix().replace('/', '\\'), own))
+    # Each ini is a namespace: a name in two of them is renamed to its qualified name, which its own ini's lines then name.
+    homes = {}
+    for ini, _, own in parsed:
         for s in own:
-            if owner.setdefault(s.name.lower(), ini) != ini:raise ValueError('ambiguous_ini')
+            if s.name.lower() not in PER_FILE:homes.setdefault(s.name.lower(), set()).add(ini)
+    shared, aliases, mine = {n for n, found in homes.items() if len(found) > 1}, {}, {}
+    for ini, ns, own in parsed:
+        for s in own:
+            name = qualified(s.name, ns)
+            if s.name.lower() in shared:mine.setdefault(ini, {})[s.name.lower()] = s.name = name
+            aliases[name.lower()] = s.name
+    for ini, _, own in parsed:
+        def resolve(match):
+            word = match.group(0)
+            if word.lower() in mine.get(ini, {}):return mine[ini][word.lower()]
+            if word.lower() in shared:raise ValueError(f'ambiguous_ini:{ini.relative_to(root).as_posix()}:{word}')
+            return aliases.get(word.lower(), word)
+        for e in (e for s in own for e in s.entries):
+            e.key, e.value = WORD.sub(resolve, e.key).lower(), WORD.sub(resolve, e.value)
+        for s in own:owner.setdefault(s.name.lower(), ini)
         sections += own
     # An EFF mod (import_outfit.is_eff) below the chosen folder.
     if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError(EFF_INSIDE)
