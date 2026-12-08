@@ -40,7 +40,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Display language
 
-- The interface speaks Simplified Chinese, English or Japanese. Settings › General › Display Language (config.json `ui_language`) picks one or follows the system: the first system language the app has, any Chinese as Simplified Chinese, else English. Her replies follow it while Reply Language is Follow the Chat.
+- The interface speaks Simplified Chinese, English or Japanese. Settings › General › Display Language (config.json `ui_language`) picks one or follows the system: the first system language the app has, any Chinese as Simplified Chinese, else English. While Reply Language is Follow the Chat, her replies start in it, and the background's fixed notices (reminders, the usage warning and others) use it.
 - All on-screen text, the shell's menus, dialogs and notifications included, lives in `protocol/i18n/<zh-Hans|en|ja>/<namespace>.json`, one namespace per area; zh-Hans is the source. `npm run i18n:types` writes `protocol/i18n/resources.d.ts`, so a wrong key or a missing `{{placeholder}}` fails `tsc`.
 - A page reads its text with `useTranslation('<namespace>')` or `i18next.t('<namespace>:<key>')`, never from a table filled when its module loads. A sentence is one key with placeholders, never joined from pieces. English plurals use `_one`/`_other` with `count`. Dates and numbers format with `intlLocale()` (`src/i18n.ts`).
 - The page starts in the URL's `lang=zh-Hans|en|ja` (screenshots and tests), else the shell's language. A change arrives as `<html lang>`, which the preload sets; `src/shell/LanguageRoot.tsx` then mounts the page anew and React Query reads the shell's and agentd's text again.

@@ -10,7 +10,7 @@ from voice.clauses import MIN_CLAUSE, ClauseSplitter
 from daemon.error_record import failure
 from infra import plugins
 from brain.persona import recorded
-from brain.language import mismatch
+from brain.language import SUPPORTED, mismatch
 from brain.markers import MarkerStream
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
@@ -669,8 +669,9 @@ class TurnsMixin:
                               "first_sentence_only": False})
             if state == "completed":
                 show(words)  # text or a marker only the tail held back
-                reply_language = self.reply_language_code()
-                if reply_language is not None:
+                agent = self.character_agent
+                reply_language = None if agent is None else agent.settings.snapshot()["reply_language"]
+                if reply_language in SUPPORTED:  # only a language the user picked is checked
                     self.language_lines += 1
                     self.language_mismatched += mismatch(reply_language, words)
             if utterance is None and intents and state == "completed" and not shown_intent \

@@ -407,6 +407,21 @@ class ServerTest(unittest.TestCase):
         settings["reply_language"] = "harness"
         self.assertIsNone(self.request("GET", "/state")[1]["reply_language"])
 
+    def test_fixed_text_follows_the_display_language_under_auto(self):
+        self.server.ui_language = "en"
+        self.addCleanup(setattr, self.server, "ui_language", "zh-Hans")
+        self.assertEqual(self.server.reply_language_code(), "en", "no character agent")
+        settings = {"reply_language": "auto"}
+        self.server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: dict(settings)),
+                                                      reply_language=ReplyLanguage(), close=lambda: None)
+        self.addCleanup(setattr, self.server, "character_agent", None)
+        self.server.character_agent.reply_language.observe("auto", "日本語で話して")
+        self.assertEqual(self.server.reply_language_code(), "en")
+        settings["reply_language"] = "ja"
+        self.assertEqual(self.server.reply_language_code(), "ja")
+        settings["reply_language"] = "harness"
+        self.assertIsNone(self.server.reply_language_code())
+
     def test_get_character_state_has_labels_and_causes_and_no_token_is_401(self):
         self.assertEqual(self.request("GET", "/character/state"), (503, {"error": "no_state"}))
         state = self.server.state = SayTest.her_state(self, 12)

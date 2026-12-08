@@ -54,10 +54,12 @@ class AnnounceMixin:
     _reports_marker = None  # the jobs and schedules _schedules_due last reported with nothing left untold
 
     def reply_language_code(self):
-        """The code of the language the user picked for fixed text; None (Chinese, the app's language) under "auto",
-        "harness" or while no character agent runs."""
+        """The code of the language fixed text is in: the reply language the user picked, else the display language
+        under "auto" or while no character agent runs; None (Chinese) under "harness"."""
         agent = self.character_agent
         setting = None if agent is None else agent.settings.snapshot()['reply_language']
+        if setting in (None, 'auto'):
+            return self.ui_language
         return setting if setting in SUPPORTED else None
 
     def reply_language_now(self):
