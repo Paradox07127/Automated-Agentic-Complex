@@ -579,9 +579,9 @@ def main(secret_store=None):
         server.load_window()
     server.egress, server.usage = egress, usage
     usage.language = server.reply_language_code
-    usage.on_near_cap = lambda headline: server.announce({  # a bubble card only, never voiced
+    usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
-        "session_id": None, "detail": None, "origin": None, "silent": True})
+        "session_id": None, "detail": None, "origin": None})
     from observation.activity import ActivityDecisions
     from character_agent.integration import CharacterAgentController
     from character_agent.services.semantic import SemanticJudge
