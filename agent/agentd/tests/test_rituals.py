@@ -2,6 +2,7 @@ import datetime
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -196,6 +197,23 @@ class RitualsTest(unittest.TestCase):
         memory.set_mark(memory.add("管理员的生日是 10 月 22 日", "confirmed_by_user", kind="birthday"), "quiet", True)
         self.r = self.rituals(memory=memory)
         self.assertEqual(self.r.pending(), ["morning"])
+
+    def test_the_morning_names_a_festival_only_on_its_day(self):
+        def morning(language):
+            kind, data = self.r.pick(language=language)
+            self.assertEqual(kind, "morning")
+            return TEMPLATES["morning"][0].format(**data, user_title=PROMPT_USER)
+
+        self.now = at(8, day=datetime.date(2026, 9, 25))
+        self.assertIn("中秋节", morning("zh-Hans"))
+        self.assertIn("Mid-Autumn Festival", morning("en"))
+        self.assertIn("中秋節", morning("ja"))
+        self.now = at(8, day=datetime.date(2027, 2, 6))
+        self.assertIn("春节", morning("zh-Hans"))
+        self.now = at(8)
+        self.assertEqual(self.r.pick(language="en")[1]["festival"], "")
+        self.assertNotIn("Today is", morning("en"))
+
 
 class HiddenRitualCheckTest(unittest.TestCase):
     def test_hidden_no_report_is_built_and_shown_the_cue_goes_out_again(self):

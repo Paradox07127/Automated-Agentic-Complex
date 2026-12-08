@@ -80,7 +80,7 @@ class RitualsGlueMixin:
                                             self.character_agent is not None and self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
             if scripted is None and self.rituals is not None:
-                picked = self.rituals.pick()
+                picked = self.rituals.pick(language=self.reply_language_code())
             if picked is None:
                 facts, aim = TAP if count == 1 else TAPS
                 line_id = secrets.token_hex(6)

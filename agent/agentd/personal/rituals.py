@@ -9,6 +9,7 @@ import threading
 import time
 
 from character.proactive import WAITING
+from personal import festivals
 
 KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
@@ -32,7 +33,7 @@ BIRTHDAY = (
 TEMPLATES = {
     "birthday": ("{user_title} touched you, and today is their birthday.",
                  "Wish them a happy birthday in one line: sincere, not too grand."),
-    "morning": ("This is the first time {user_title} has touched you today; it is {weekday} {time}.",
+    "morning": ("This is the first time {user_title} has touched you today; it is {weekday} {time}.{festival}",
                 "Give them the first greeting of the day in one line: good morning before noon, and once past noon a "
                 "greeting that fits the hour; you may add a little care about their day; do not announce the time."),
     "report": ("{user_title} touched you, and it is time for today's end-of-day report. What happened today is in the "
@@ -42,6 +43,8 @@ TEMPLATES = {
                "sentence with the session count; if something is still waiting, mention it. Do not read out times one "
                "by one, do not judge."),
 }
+# The morning's {festival} on a festival day, else ""; name: festivals.names in the reply language.
+FESTIVAL = " Today is {name}; you may wish them a happy festival in the same line."
 # A tap with no ritual pending; it goes through egress.authored too. {place}: its region's TAP_REGION_TEXT, else "you".
 TAP = ("{user_title} reached out and lightly touched {place}.",
        "Answer with a line or two: if the earlier topic is not finished, carry on with that topic; with no topic, they "
@@ -97,9 +100,10 @@ class Rituals:
         """The kinds a tap may say now, highest priority first."""
         return [kind for kind, _ in self._due(self.clock() if now is None else now)]
 
-    def pick(self, now=None):
-        """(kind, its template's fields) of the highest pending kind, or None."""
-        return next(iter(self._due(self.clock() if now is None else now)), None)
+    def pick(self, now=None, language=None):
+        """(kind, its template's fields) of the highest pending kind, or None; language: the reply language code a
+        festival is named in."""
+        return next(iter(self._due(self.clock() if now is None else now, language)), None)
 
     def begin(self, kind, line_id):
         """line_id says kind from now; it counts once settled(line_id, "completed")."""
@@ -138,7 +142,7 @@ class Rituals:
         if self.on_change is not None:
             self.on_change()
 
-    def _due(self, now):
+    def _due(self, now, language=None):
         """(kind, fields) of each pending kind in priority order; lazy, so pick() reads the ledger only if it must."""
         local = datetime.datetime.fromtimestamp(now)
         day = local.date().isoformat()
@@ -147,7 +151,9 @@ class Rituals:
         evening = (local.hour, local.minute) >= self.report_time
         if not evening and local.hour >= MORNING_FROM and not self._done("morning", day) \
                 and not self.greeted(local.date()):
-            yield "morning", {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}"}
+            name = festivals.names(local.date(), language)
+            yield "morning", {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}",
+                              "festival": FESTIVAL.format(name=name) if name else ""}
         if evening and not self._done("report", day):
             summary = self.summary(day) if self.summary is not None else None
             arc_text = self.arc(day) if self.arc is not None else None
