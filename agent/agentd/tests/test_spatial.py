@@ -3233,6 +3233,19 @@ class LocalMotionsTest(SpatialCase):
         self.assertIn("attention_left", published())
         self.assertValid()
 
+    def test_the_lift_and_the_drop_stay_in_the_table_while_she_sits_so_a_drag_lifts_her_at_once(self):
+        self.start(enter=False)
+        standing = {t: self.spatial.reactions()[t] for t in spatial.BASE_REACTIONS}
+        self.sit()
+        self.run_clock(1)
+        self.assertEqual({t: self.spatial.reactions().get(t) for t in spatial.BASE_REACTIONS}, standing)
+
+    def test_with_lift_roles_a_seated_drag_still_has_the_lift(self):
+        self.start(local_pack(Path(self.root) / "roles", {"lift_start": "pat_start", "lift_end": "land"}), enter=False)
+        self.sit()
+        self.run_clock(1)
+        self.assertEqual([r["clip"] for r in self.spatial.reactions().get("drag_lift", [])], ["pat_start"])
+
     def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
         self.start(enter=False)
         layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731

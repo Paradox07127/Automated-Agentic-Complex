@@ -121,18 +121,20 @@ def _reactions(chooser, standing, posture):
     Hover's pool is standing, so it plays only while she stands. Standing, every row is on the base layer: the game's
     clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis; the renderer still
     plays a click's or a head pat's row over her upper body while the base clip plays on under it. posture: her body's,
-    which closes the standing clips when it is not stand."""
+    which closes the standing clips when it is not stand, except the lift's and the drop's."""
     pack, pools = chooser.pack, {}
     pool = lambda event: chooser.pool(event, posture)  # noqa: E731
     for trigger, event in REACTION_EVENTS.items():
-        pools[trigger] = pool(event) if standing or trigger != "hover" else []
+        # A drag lifts her out of any posture at once, so the lift and the drop are drawn as she stood.
+        pools[trigger] = chooser.pool(event, "stand") if trigger in BASE_REACTIONS else \
+            pool(event) if standing or trigger != "hover" else []
     for trigger, region in REGION_TRIGGERS.items():
         pools[trigger] = next((rows for rows in map(pool, REGION_KEYS[region]) if rows), [])
     ends, land = {}, None
     if pack.lift is not None:
-        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0], posture) else []
+        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0], "stand") else []
         pools["drop"], ends["drag_lift"] = [], pack.lift[1]
-        if pack.land is not None and chooser._open(pack.land, posture):
+        if pack.land is not None and chooser._open(pack.land, "stand"):
             pools["drop"], land = [(pack.land, 1)], pack.land
     table = {}
     for trigger, pool in pools.items():
