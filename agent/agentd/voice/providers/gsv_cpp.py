@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import hashlib
 import http.client
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import struct
 import threading
 import time
@@ -29,8 +29,8 @@ WAV_HEADER = 44  # bytes a stream sends before its PCM (api.md:74-75)
 SAMPLE_RATE = 48000  # the stream's PCM is 48 kHz mono s16le (api.md:68)
 # The header's fmt chunk: its size, PCM, mono, the rate, byte rate, block align, 16 bits (gsv_server.cpp:1077-1084).
 WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
-# The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile,
-# postprocess or reference clip id, so those tuning fields are not applied.
+# The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile or
+# postprocess, so those tuning fields are not applied. Its reference clip id picks the package clip /tts is sent.
 TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
 # A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
 # (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are each variant's (svc_core.h:737-741).
@@ -58,7 +58,7 @@ class VoiceModel:
     package_version: str
     variant: str  # v5turbo | v5dev: the base model it runs on, which the gsv_variant setting picks
     ar: Path
-    reference: Path
+    reference: Path  # the clip that prompts each line: the chosen one, else the package's default
     reference_text: str
 
     @property
@@ -70,9 +70,15 @@ class VoiceModel:
         return f"{self.character}-{self.language}-{self.variant}-{self.package_version}-{self.key}"
 
 
-def voice_model(repository, package, language, variant):
+def reference_id(reference):
+    """A package reference clip's id: its file name without .wav."""
+    return PurePosixPath(reference["file"]).stem
+
+
+def voice_model(repository, package, language, variant, reference=None):
     """The VoiceModel on the variant's base model of the voice model in language of the available package whose id is
-    package, whatever its voice is named; None for package None, without such a model or with one of an unknown variant.
+    package, whatever its voice is named, prompted by its reference clip whose id is reference, else its first; None for
+    package None, without such a model or with one of an unknown variant.
     Both variants run one AR (their base models extract the same semantic tokens), so the package's own variant does
     not pick the base model."""
     if package is None or not repository.available(package):
@@ -83,25 +89,26 @@ def voice_model(repository, package, language, variant):
     entry = found.components["voice"]["model"]["languages"].get(language)
     if entry is None:
         return None
+    clip = next((r for r in entry["references"] if reference_id(r) == reference), entry["references"][0])
     return VoiceModel(found.id, language, found.version, variant, found.unpacked_path(entry["ar"]),
-                      found.unpacked_path(entry["reference"]), entry["reference"]["text"])
+                      found.unpacked_path(clip), clip["text"])
 
 
 def package_profile(repository, package, language, variant):
     """The voice tab's profile of package's model voice_model() finds in language on variant: the variant, the
-    inference values this engine runs it with, and one reference clip per language of the model, its id the
-    language; None without such a model."""
+    inference values this engine runs it with, and the model's reference clips in language, the first the default;
+    None without such a model."""
     model = voice_model(repository, package, language, variant)
     if model is None:
         return None
     package = repository.package(model.character)
     references = []
-    for code, entry in package.components["voice"]["model"]["languages"].items():
-        with package.resolve(entry["reference"]).open("rb") as stream, wave.open(stream) as clip:
+    for reference in package.components["voice"]["model"]["languages"][language]["references"]:
+        with package.resolve(reference).open("rb") as stream, wave.open(stream) as clip:
             duration = clip.getnframes() / clip.getframerate()
-        references.append({"id": code, "duration_s": round(duration, 2), "text": entry["reference"]["text"]})
+        references.append({"id": reference_id(reference), "duration_s": round(duration, 2), "text": reference["text"]})
     return {"id": "", "variant": model.variant, "postprocess": None,
-            "defaults": {**SAMPLER_DEFAULTS, **STREAM_DEFAULTS[model.variant]}, "default_reference_id": language,
+            "defaults": {**SAMPLER_DEFAULTS, **STREAM_DEFAULTS[model.variant]}, "default_reference_id": references[0]["id"],
             "references": references, "version": model.package_version}
 
 
@@ -325,7 +332,8 @@ class _Stream(ClauseStream):
         if enter:
             self.engine._stream_entered()
         request, engine = self.request, self.engine
-        model = voice_model(engine.repository, request.package, request.language, engine.variant)
+        model = voice_model(engine.repository, request.package, request.language, engine.variant,
+                            request.tuning.get("reference_id"))
         if model is None:
             raise EngineError("no_voice_model")
         name = register(engine.base.root, model)

@@ -416,11 +416,15 @@ class Package:
         need(language in languages, "voice_language_not_in_model")
         files = set()
         for code, entry in languages.items():
-            need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("reference"), dict),
+            # references: the clips the voice can be prompted with, the first its default
+            need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("references"), list)
+                 and entry["references"] and all(isinstance(r, dict) and "file" in r for r in entry["references"]),
                  "invalid_voice_model: " + code)
-            text = entry["reference"].get("text")
-            need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
-            files.update((relative(entry["ar"]["file"]), relative(entry["reference"]["file"])))
+            files.add(relative(entry["ar"]["file"]))
+            for reference in entry["references"]:
+                text = reference.get("text")
+                need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
+                files.add(relative(reference["file"]))
         return files
 
     @property

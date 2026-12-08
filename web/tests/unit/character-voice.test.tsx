@@ -361,14 +361,21 @@ describe('声线 tab on each voice interface', () => {
   const lamp = (row: HTMLElement) => row.querySelector('[data-stub="StatusLamp"]')?.textContent;
   const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
 
-  it('built in: the package\'s model and its reference in her language, read only, then 高级参数', async () => {
+  it('built in: the package\'s model, a pick of its references in her language saved with the tuning, then 高级参数', async () => {
     const iface = await openCfg('gsv_cpp', 'voice-builtin');
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference', 'voice_loudness']);
-    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 turbo │ 中文、日文');
-    expect(screen.getByRole('group', { name: '参考音频' }).textContent).toContain('平静地说完这一句，语气放松一点就好。');
-    expect(screen.queryByRole('button', { name: '参考音频' })).toBeNull();
+    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 turbo │ 中文');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '参考音频' })));
+    const options = within(screen.getByRole('listbox', { name: '参考音频' })).getAllByRole('option');
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-selected')])).toEqual([
+      ['平静地说完这一句，语气放 │ 5.9 s', 'true'], ['今天天气真好，我们出去走 │ 4.2 s', 'false'], ['夜深了，声音放轻一些，慢 │ 6.4 s', 'false'],
+    ]);
+    await act(async () => void fireEvent.click(options[1]!));
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
+    expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: { ...UNSET_TUNING, reference_id: 'reference-2' } }]);
     expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
     await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '前往服务' })));
     expect(window.location.hash).toContain('#/settings?group=services&item=svc_tts');

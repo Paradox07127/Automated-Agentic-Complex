@@ -33,10 +33,16 @@
             "ar": {
               "file": "voice/zh/ar.model"
             },
-            "reference": {
-              "file": "voice/zh/reference.wav",
-              "text": "这是一段测试用的参考文本。"
-            }
+            "references": [
+              {
+                "file": "voice/zh/reference-1.wav",
+                "text": "这是一段测试用的参考文本。"
+              },
+              {
+                "file": "voice/zh/reference-2.wav",
+                "text": "这是第二段参考文本。"
+              }
+            ]
           }
         }
       }

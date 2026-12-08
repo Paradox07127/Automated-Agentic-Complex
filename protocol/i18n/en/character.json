@@ -597,7 +597,6 @@
       "zh": "Chinese",
       "ja": "Japanese"
     },
-    "langJoin": ", ",
     "failure": {
       "badToken": "Invalid token",
       "status": "The service returned status {{status}}",

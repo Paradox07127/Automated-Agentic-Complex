@@ -1200,7 +1200,6 @@ export interface Resources {
         "zh": "中文",
         "ja": "日文"
       },
-      "langJoin": "、",
       "failure": {
         "badToken": "令牌无效",
         "status": "服务返回状态码 {{status}}",

@@ -19,14 +19,11 @@ const PROFILES: WireVoiceProfile[] = [
   { id: 'dev', variant: 'v5dev', postprocess: null, defaults: { temperature: 0.7, top_k: 5, sample_steps: 32, cfg_rate: 0.7 }, default_reference_id: 'calm', references: REFERENCES, version: '20261130.1' },
 ];
 
-/** The package's own model for the built-in engine: one reference per language, its id the language. */
+/** The package's own model for the built-in engine: its reference clips in her language, the first the default. */
 const PACKAGE_PROFILES: WireVoiceProfile[] = [
   {
-    id: '', variant: 'v5turbo', postprocess: null, defaults: { temperature: 1, top_k: 15, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'zh', version: '20261130.1',
-    references: [
-      { id: 'zh', duration_s: 5.9, text: '平静地说完这一句，语气放松一点就好。' },
-      { id: 'ja', duration_s: 4.8, text: '落ち着いて、この一言を最後まで言ってみて。' },
-    ],
+    id: '', variant: 'v5turbo', postprocess: null, defaults: { temperature: 1, top_k: 15, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'reference-1', version: '20261130.1',
+    references: REFERENCES.map((r, i) => ({ ...r, id: `reference-${i + 1}` })),
   },
 ];
 

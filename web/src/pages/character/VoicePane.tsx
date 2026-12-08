@@ -545,9 +545,20 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_model' : 'unsupported:no_voice')
     : null;
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
-  // The package's reference in her language: one per language, its id the language.
-  const pkgRef = refs.find((r) => r.id === voice.language) ?? refs[0];
-  const langs = refs.map((r) => langName(r.id)).filter(Boolean).join(t('voice.langJoin'));
+  const referenceRow = row(
+    'voice_reference',
+    t('voice.reference'),
+    <span className={styles.ref}>
+      <Select
+        label={t('voice.reference')}
+        value={ref}
+        width={280}
+        options={refs.map((r) => ({ value: r.id, label: `${r.text.slice(0, 12)} │ ${r.duration_s.toFixed(1)} s` }))}
+        onChange={(v) => set({ reference_id: v })}
+      />
+      <IconBtn icon="play" size="sm" label={t('voice.playReference')} disabled={ref === ''} onClick={() => void playReference(ref)} />
+    </span>,
+  );
   const voices = voice.openai_voices ?? [];
   // agentd refuses an OpenAI 兼容接口 voice without a model.
   const noModel = provider === 'openai_speech' && diffs(openai, OPENAI_EMPTY) > 0 && openai.model.trim() === '';
@@ -572,17 +583,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         </SRow>
         {provider === 'gsv_cpp' && (
           <>
-            {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langs].filter(Boolean).join(' │ ') : '—'}</span>)}
-            {row(
-              'voice_reference',
-              t('voice.reference'),
-              <span className={styles.ref}>
-                <span className={styles.text} title={pkgRef?.text}>
-                  {pkgRef?.text ?? '—'}
-                </span>
-                <IconBtn icon="play" size="sm" label={t('voice.playReference')} disabled={!pkgRef} onClick={() => pkgRef && void playReference(pkgRef.id)} />
-              </span>,
-            )}
+            {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
+            {referenceRow}
             {params(prof?.defaults ?? {})}
           </>
         )}
@@ -661,20 +663,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               t('voice.postprocess'),
               <Switch label={t('voice.postprocess')} checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />,
             )}
-            {row(
-              'voice_reference',
-              t('voice.reference'),
-              <span className={styles.ref}>
-                <Select
-                  label={t('voice.reference')}
-                  value={ref}
-                  width={280}
-                  options={refs.map((r) => ({ value: r.id, label: `${r.text.slice(0, 12)} │ ${r.duration_s.toFixed(1)} s` }))}
-                  onChange={(v) => set({ reference_id: v })}
-                />
-                <IconBtn icon="play" size="sm" label={t('voice.playReference')} disabled={ref === ''} onClick={() => void playReference(ref)} />
-              </span>,
-            )}
+            {referenceRow}
             {params(prof?.defaults ?? {})}
           </>
         )}

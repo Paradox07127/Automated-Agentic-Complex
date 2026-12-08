@@ -93,9 +93,9 @@ def published(root, version="1.0.0", snapshot="fixture-v1", voice_model=False):
     doc["version"] = version; doc["source_identity"]["snapshot"] = snapshot
     if voice_model:
         doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-            zh=dict(ar=dict(file="voice/zh/ar.gguf"), reference=dict(file="voice/zh/reference.wav", text="你好"))))
+            zh=dict(ar=dict(file="voice/zh/ar.gguf"), references=[dict(file="voice/zh/reference-1.wav", text="你好")])))
         (root / "voice/zh").mkdir(parents=True)
-        (root / "voice/zh/ar.gguf").write_bytes(b"ar"); (root / "voice/zh/reference.wav").write_bytes(b"ref")
+        (root / "voice/zh/ar.gguf").write_bytes(b"ar"); (root / "voice/zh/reference-1.wav").write_bytes(b"ref")
     write_json(root / "character.json", doc)
     return pack(root)
 
@@ -154,11 +154,11 @@ class CharacterLibraryTests(unittest.TestCase):
         library.install(published(self.root / "voiced", voice_model=True))
         package = library.package("fixture")
         unpacked = library.root / "packages/fixture/1.0.0.unpacked"
-        self.assertEqual(tree(unpacked), ["voice", "voice/zh", "voice/zh/ar.gguf", "voice/zh/reference.wav"])
+        self.assertEqual(tree(unpacked), ["voice", "voice/zh", "voice/zh/ar.gguf", "voice/zh/reference-1.wav"])
         model = package.components["voice"]["model"]["languages"]["zh"]
         self.assertEqual(package.unpacked_path(model["ar"]), unpacked / "voice/zh/ar.gguf")
-        self.assertEqual(package.unpacked_path(model["reference"]).read_bytes(), b"ref")
-        self.assertEqual(package.voice_files, {"voice/zh/ar.gguf", "voice/zh/reference.wav"})
+        self.assertEqual(package.unpacked_path(model["references"][0]).read_bytes(), b"ref")
+        self.assertEqual(package.voice_files, {"voice/zh/ar.gguf", "voice/zh/reference-1.wav"})
 
     def test_an_overlay_entry_takes_the_place_of_the_package_entry(self):
         library = Library(self.root / "library")
@@ -225,7 +225,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(Library.prune(root / "current.json", self.fail), "pruned")
         self.assertEqual([p for p in tree(root) if p.startswith(("packages/", "user/")) and (root / p).is_file()],
                          ["packages/fixture/1.0.0.acchar", "packages/fixture/1.0.0.unpacked/voice/zh/ar.gguf",
-                          "packages/fixture/1.0.0.unpacked/voice/zh/reference.wav", "user/fixture/1.0.0/presentation.json",
+                          "packages/fixture/1.0.0.unpacked/voice/zh/reference-1.wav", "user/fixture/1.0.0/presentation.json",
                           "user/fixture/imports/motion/imports.json", "user/gone/imports/outfit/imports.json"])
         self.assertEqual(sorted(p.name for p in (root / "packages").iterdir()), ["fixture"])
         self.assertEqual(sorted(p.name for p in (root / "user/gone").iterdir()), ["imports"])
@@ -353,9 +353,21 @@ class CharacterLibraryTests(unittest.TestCase):
                 root = self.root / str(abs(hash(name))); fixture(root, voice=True)
                 doc = read_json(root / "character.json")
                 doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-                    zh=dict(ar=dict(file=name), reference=dict(file="voice/ref.wav", text="你好"))))
+                    zh=dict(ar=dict(file=name), references=[dict(file="voice/ref.wav", text="你好")])))
                 write_json(root / "character.json", doc)
                 with self.assertRaisesRegex(PackageError, "escaping_path"):
+                    Package(pack(root))
+
+    def test_a_voice_model_language_needs_references_each_with_its_text(self):
+        for references, reason in (([], "invalid_voice_model: zh"), ([dict(file="voice/zh/r.wav", text=" ")], "missing_voice_reference_text: zh"),
+                                   ([dict(file="voice/zh/r.wav", text="你好"), dict(text="你好")], "invalid_voice_model: zh")):
+            with self.subTest(references=references):
+                root = self.root / str(abs(hash(reason + str(len(references))))); fixture(root, voice=True)
+                doc = read_json(root / "character.json")
+                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
+                    zh=dict(ar=dict(file="voice/zh/ar.gguf"), references=references)))
+                write_json(root / "character.json", doc)
+                with self.assertRaisesRegex(PackageError, reason):
                     Package(pack(root))
 
     def test_a_render_entry_missing_a_field_the_renderer_reads_is_refused(self):
@@ -388,7 +400,7 @@ class CharacterLibraryTests(unittest.TestCase):
         package = Library(self.root / "merged").package("fixture")
         self.assertEqual((package.version, package.components["voice"]), ("1.0.1", voice))
         self.assertEqual({name: (package.root / name).read_bytes() for name in package.voice_files},
-                         {"voice/zh/ar.gguf": b"ar", "voice/zh/reference.wav": b"ref"})
+                         {"voice/zh/ar.gguf": b"ar", "voice/zh/reference-1.wav": b"ref"})
         self.assertTrue((self.root / "merged/packages/fixture/1.0.1.unpacked/voice/zh/ar.gguf").is_file())
 
     def test_the_tool_installs_and_lists_a_package_file(self):

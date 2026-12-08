@@ -252,8 +252,8 @@ class EngineTest(Case):
         package, entry = self.model_entry()
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
-                                       "ref_audio_path": plain_path(package.unpacked_path(entry["reference"])),
-                                       "prompt_text": entry["reference"]["text"], "prompt_lang": "zh", "stream": True,
+                                       "ref_audio_path": plain_path(package.unpacked_path(entry["references"][0])),
+                                       "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True,
                                        "sample_steps": 4, "cfg_rate": 0})
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
@@ -365,6 +365,19 @@ class EngineTest(Case):
                          {"temperature": 0.7, "top_k": 20, "sample_steps": 8, "cfg_rate": 1.5})
         self.assertFalse({"model_profile", "postprocess", "reference_id", "inference_overrides"} & set(tts["body"]),
                          "the remote service's fields gsv_server does not take")
+        package, entry = self.model_entry()
+        self.assertEqual(tts["body"]["ref_audio_path"], plain_path(package.unpacked_path(entry["references"][0])),
+                         "a reference id her package does not have reads as the default")
+
+    def test_the_chosen_reference_clip_prompts_the_line(self):
+        procs, relay, voice = self.make()
+        relay.tuning = lambda: request_fields({**EMPTY, "reference_id": "reference-2"})
+        relay.speak("line-1", "你好。")
+        collect(relay, 60)
+        [tts] = self.records("tts")
+        package, entry = self.model_entry()
+        self.assertEqual((tts["body"]["ref_audio_path"], tts["body"]["prompt_text"]),
+                         (plain_path(package.unpacked_path(entry["references"][1])), "这是第二段参考文本。"))
 
     def test_an_english_line_in_a_chinese_voice_sends_english_text_with_the_chinese_prompt(self):
         procs, relay, voice = self.make()
@@ -733,20 +746,22 @@ class PackageRoutesTest(Case):
         self.assertEqual(self.request("GET", "/characters/voiced/voice")[1]["service"], {"reason": None, "profiles": [
             {"id": "", "variant": "v5turbo", "postprocess": None, "version": "1.0.0",
              "defaults": {"temperature": 1.0, "top_k": 15, "sample_steps": 4, "cfg_rate": 0},
-             "default_reference_id": "zh",
-             "references": [{"id": "zh", "duration_s": 0.01, "text": entry["reference"]["text"]}]}]})
+             "default_reference_id": "reference-1",
+             "references": [{"id": "reference-1", "duration_s": 0.01, "text": entry["references"][0]["text"]},
+                            {"id": "reference-2", "duration_s": 0.02, "text": "这是第二段参考文本。"}]}]})
         self.server.gsv_variant = "v5dev"
         [profile] = self.request("GET", "/characters/voiced/voice")[1]["service"]["profiles"]
         self.assertEqual((profile["variant"], profile["defaults"]),
                          ("v5dev", {"temperature": 1.0, "top_k": 15, "sample_steps": 32, "cfg_rate": 1.3}))
 
-    def test_the_reference_is_her_package_s_clip_of_the_language(self):
+    def test_the_reference_is_her_package_s_clip_of_that_id(self):
         package, entry = self.model_entry()
-        with wave.open(str(package.unpacked_path(entry["reference"]))) as clip:
-            pcm = clip.readframes(clip.getnframes())
+        for n, ref in enumerate(entry["references"], 1):
+            with wave.open(str(package.unpacked_path(ref))) as clip:
+                pcm = clip.readframes(clip.getnframes())
+            self.assertEqual(self.request("GET", f"/voice/reference?character=voiced&id=reference-{n}"),
+                             (200, {"sample_rate": 16000, "pcm_base64": base64.b64encode(pcm).decode()}))
         self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=zh"),
-                         (200, {"sample_rate": 16000, "pcm_base64": base64.b64encode(pcm).decode()}))
-        self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=ja"),
                          (404, {"error": "no_reference"}))
 
     def test_preview_speaks_through_the_running_engine_under_the_tuning(self):

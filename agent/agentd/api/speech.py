@@ -534,10 +534,10 @@ class SpeechMixin:
             return self._json(404, {"error": "unknown_character"})
         if voice is None:
             return self._json(409, {"error": "no_voice"})
-        if provider == "gsv_cpp":  # the package's reference clip of the language the id names
-            model = voice_model(bindings.repository, bindings.package(query["character"]), query["id"],
-                                self.server.gsv_variant)
-            if model is None:
+        if provider == "gsv_cpp":  # the package's reference clip in her language whose id the id names
+            model = voice_model(bindings.repository, bindings.package(query["character"]), voice[1],
+                                self.server.gsv_variant, query["id"])
+            if model is None or model.reference.stem != query["id"]:
                 return self._json(404, {"error": "no_reference"})
             error, reply = wav_reply(model.reference.read_bytes())
         elif provider != "gsv_remote":
