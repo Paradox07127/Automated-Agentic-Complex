@@ -1193,15 +1193,14 @@ test('hot key statuses and refusals name Ctrl, Alt and Win on Windows and keep t
 });
 
 test('app.look answers; without a look, offline 屏幕识读不可用（配置出错）', async () => {
-  const look = async (surface: 'main' | 'stack', result: OpsContext['look']) => handle(surface, page0, { op: 'app.look', args: [] },
-    registry({ ...context(tmpdir()), surface, look: result }), new PageSession(() => {}));
-  assert.deepEqual(await look('stack', async () => ({ kind: 'requested', requestId: 'look-1' })), { ok: true, value: { requestId: 'look-1' } });
-  assert.deepEqual(await look('main', async () => ({ kind: 'requested', requestId: 'look-2' })), { ok: true, value: { requestId: 'look-2' } });
-  assert.deepEqual(await look('stack', async () => ({ kind: 'blocked', reason: 'paused' })), { ok: false, error: { code: 'blocked', detail: 'paused' } });
-  assert.deepEqual(await look('stack', async () => ({ kind: 'rejected', status: 503, error: 'busy' })),
+  const look = async (result: OpsContext['look']) => handle('main', page0, { op: 'app.look', args: [] },
+    registry({ ...context(tmpdir()), surface: 'main', look: result }), new PageSession(() => {}));
+  assert.deepEqual(await look(async () => ({ kind: 'requested', requestId: 'look-1' })), { ok: true, value: { requestId: 'look-1' } });
+  assert.deepEqual(await look(async () => ({ kind: 'blocked', reason: 'paused' })), { ok: false, error: { code: 'blocked', detail: 'paused' } });
+  assert.deepEqual(await look(async () => ({ kind: 'rejected', status: 503, error: 'busy' })),
     { ok: false, error: { code: 'failed', detail: 'POST /look status 503 busy' } });
-  assert.deepEqual(await look('stack', async () => ({ kind: 'failed' })), { ok: false, error: { code: 'offline', detail: '' } });
-  assert.deepEqual(await look('stack', null), { ok: false, error: { code: 'offline', detail: '屏幕识读不可用（配置异常）' } });
+  assert.deepEqual(await look(async () => ({ kind: 'failed' })), { ok: false, error: { code: 'offline', detail: '' } });
+  assert.deepEqual(await look(null), { ok: false, error: { code: 'offline', detail: '屏幕识读不可用（配置异常）' } });
 });
 
 test('open.artifact allows expanded artifact extensions and symlinked parent directories while still rejecting trailing symlinks', async () => {

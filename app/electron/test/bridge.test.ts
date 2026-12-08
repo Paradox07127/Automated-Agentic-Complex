@@ -47,6 +47,13 @@ test('an op outside the surface, or outside ops.json, is op_not_allowed', () => 
   }
 });
 
+test("the bubble's load-failure card and the guide window's subscriptions are accepted on their surfaces", () => {
+  for (const [surface, op, args] of [['stack', 'app.action', ['reveal_logs']], ['stack', 'app.action', ['copy_diagnostics']],
+    ['onboarding', 'app.onRuntime', []], ['onboarding', 'settings.onChange', []], ['onboarding', 'window.onRoute', []]] as [Surface, string, unknown[]][]) {
+    assert.deepEqual(handle(surface, page, { op, args }), { ok: false, error: { code: 'not_implemented', detail: op } }, `${surface} ${op}`);
+  }
+});
+
 test("a handler's failure is reported with the op and its code only, never the arguments or the detail; a success is not", async () => {
   const reported: [string, string][] = [];
   const handlers = new Map<string, Handler>([
