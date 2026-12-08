@@ -207,11 +207,11 @@ describe('motion import', () => {
 
   it('says each failure in Chinese and shows the detail of an internal one', async () => {
     vi.spyOn(bridge.character, 'importMotion')
-      .mockResolvedValueOnce({ ok: false, reason: 'too_many_actions', detail: 'si already has 128 action rows' })
+      .mockResolvedValueOnce({ ok: false, reason: 'too_many_actions', detail: 'si already has 192 action rows' })
       .mockResolvedValueOnce({ ok: false, reason: 'internal', detail: 'unknown_character: cedar' });
     await motionImport();
     await click(await screen.findByRole('button', { name: /^导入动作…/ }));
-    expect(line()).toBe('导入没有完成动作数量已达上限（128 条），出错');
+    expect(line()).toBe('导入没有完成动作数量已达上限（192 条），出错');
     await click(importKey());
     expect(line()).toBe('导入没有完成unknown_character: cedar，出错');
   });

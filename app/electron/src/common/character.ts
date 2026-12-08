@@ -117,15 +117,15 @@ const SPEEDS = [0.5, 1, 2];
  *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */
 export function decodePlaylist(raw: unknown): Playlist {
   if (!isObject(raw) || !Array.isArray(raw.items)) return { items: [], loop: 'off', speed: 1 };
-  const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 128);
+  const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 192);
   const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as Playlist['loop'] : 'off';
   const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed : 1;
   return { items, loop, speed };
 }
 
-/** `character.setPlaylist`'s argument: at most 128 action ids, `off|one|all`, 0.5, 1 or 2. */
+/** `character.setPlaylist`'s argument: at most 192 action ids, `off|one|all`, 0.5, 1 or 2. */
 export function playlistArg(value: unknown): Playlist {
-  if (!isObject(value) || !Array.isArray(value.items) || value.items.length > 128 || typeof value.loop !== 'string'
+  if (!isObject(value) || !Array.isArray(value.items) || value.items.length > 192 || typeof value.loop !== 'string'
     || !LOOPS.includes(value.loop) || typeof value.speed !== 'number' || !SPEEDS.includes(value.speed)) {
     throw new BridgeFailure('invalid_args', '{items, loop: off|one|all, speed: 0.5|1|2}');
   }

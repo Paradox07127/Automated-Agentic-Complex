@@ -35,7 +35,7 @@ BODY_ACTION_KINDS = {"seat", "window_seat", "climb", "edge_hold", "walk", "walk_
                      "turn", "auto_facing"}
 BODY_ACTION_PHASES = {"started", "ended", "refused"}
 MAX_TRACE_EVENTS = 50
-MAX_ACTIONS = 128
+MAX_ACTIONS = 192
 ACTION_SECTIONS = {"talk", "react", "idle", "move", "touch", "battle"}
 ACTIONS_ERRORS = {"not_ready", "too_large"}
 SWITCHES_ERRORS = {"wrong_character", "switching", "not_ready"}

@@ -27,8 +27,9 @@ from character_library import Library, PackageError, read_json, write_json
 from infra.platform import MUSIC_TOOL, lock_file
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
-# The host refuses a character with more action rows or motion media tracks than this.
-HOST_ROWS = 128
+# The host refuses a character with more action rows, or more motion media tracks, than these.
+HOST_ROWS = 192
+HOST_TRACKS = 128
 # The importer's ValueError messages start with one of these reasons; any other message is a bad source.
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
 # Hashed in this order.
@@ -130,7 +131,7 @@ def precheck(package, source, fmt, take):
     if rows >= HOST_ROWS: fail("too_many_actions", "%s already has %d action rows; the host loads at most %d" % (package.id, rows, HOST_ROWS))
     media = pack / "animation/motion-media.json"
     tracks = len(read_json(media)["tracks"]) if media.exists() else 0
-    if tracks >= HOST_ROWS: fail("too_many_media", "%s already has %d motion media tracks; the host loads at most %d" % (package.id, tracks, HOST_ROWS))
+    if tracks >= HOST_TRACKS: fail("too_many_media", "%s already has %d motion media tracks; the host loads at most %d" % (package.id, tracks, HOST_TRACKS))
     name = importer()
     module = lambda suffix: importlib.import_module(name + suffix)
     if fmt == "auto":

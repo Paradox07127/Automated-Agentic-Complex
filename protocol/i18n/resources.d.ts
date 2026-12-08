@@ -3622,7 +3622,7 @@ export interface Resources {
         "hard": "硬规则"
       },
       "motionImport": {
-        "too_many_actions": "动作数量已达上限（128 条）",
+        "too_many_actions": "动作数量已达上限（192 条）",
         "too_many_media": "动作配套媒体已达上限（128 条）",
         "bad_vmd": "无法读取该 VMD 文件",
         "too_long": "动作时长超过 360 秒上限",

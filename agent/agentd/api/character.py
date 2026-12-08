@@ -90,7 +90,7 @@ def _motion_prefs_ok(body):
         return False
     o = body["motion_overrides"]
     is_bool = lambda v: isinstance(v, bool)  # noqa: E731
-    return _id64(body["character_id"]) and _table(body["action_switches"], 128, is_bool) \
+    return _id64(body["character_id"]) and _table(body["action_switches"], 192, is_bool) \
         and isinstance(o, dict) and set(o) == {"chains", "pools", "blend_in"} and _table(o["chains"], 512, is_bool) \
         and _table(o["pools"], 64, _pool_ok) and _table(o["blend_in"], 512, lambda v: isinstance(v, (int, float))
                                                         and not isinstance(v, bool) and 0 <= v <= 2)

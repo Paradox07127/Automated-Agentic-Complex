@@ -197,7 +197,7 @@ test('the playlist is config.json motion_playlist, one for every character', wit
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: true, value: { items: [], loop: 'off', speed: 1 } });
   const invalid = { ok: false, error: { code: 'invalid_args', detail: '{items, loop: off|one|all, speed: 0.5|1|2}' } };
   assert.deepEqual(await call('character.setPlaylist', 'si', { items: [], loop: 'all', speed: 3 }), invalid);
-  assert.deepEqual(await call('character.setPlaylist', 'si', { items: Array(129).fill('a'), loop: 'all', speed: 1 }), invalid);
+  assert.deepEqual(await call('character.setPlaylist', 'si', { items: Array(193).fill('a'), loop: 'all', speed: 1 }), invalid);
   assert.deepEqual(await call('character.setPlaylist', 'si', { items: [''], loop: 'all', speed: 1 }),
     { ok: false, error: { code: 'invalid_args', detail: 'items: action ids of 1-64 bytes' } });
   assert.deepEqual(await call('character.setPlaylist', 'si', { items: ['b', 'c'], loop: 'all', speed: 0.5 }), { ok: true, value: { ok: true } });

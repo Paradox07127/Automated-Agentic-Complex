@@ -989,7 +989,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
         await tool(['remove', '--library', library, '--character', character, `--action=${action}`]);
-        // So the stored switch table does not keep ids past C3's 128-entry cap.
+        // So the stored switch table does not keep ids past C3's 192-entry cap.
         const config = readObject(ctx.config.path);
         const all = config.action_switches;
         const table = typeof all === 'object' && all !== null ? (all as Record<string, unknown>)[character] : undefined;

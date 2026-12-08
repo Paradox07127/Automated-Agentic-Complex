@@ -438,7 +438,7 @@
       "hard": "Hard rules"
     },
     "motionImport": {
-      "too_many_actions": "Motion limit reached (128)",
+      "too_many_actions": "Motion limit reached (192)",
       "too_many_media": "Motion media limit reached (128)",
       "bad_vmd": "Can’t read this VMD file",
       "too_long": "Motion is longer than the 360-second limit",

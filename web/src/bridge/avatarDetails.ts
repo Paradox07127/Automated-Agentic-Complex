@@ -65,7 +65,7 @@ export interface CharacterLayer {
 
 /** `character.getPlaylist`/`setPlaylist`: the one MMD list of every character (config.json `motion_playlist`). */
 export interface MotionPlaylist {
-  /** Action ids, 1–64 bytes each, at most 128. */
+  /** Action ids, 1–64 bytes each, at most 192. */
   items: string[];
   loop: 'off' | 'one' | 'all';
   speed: 0.5 | 1 | 2;

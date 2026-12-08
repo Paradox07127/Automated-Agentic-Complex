@@ -2654,7 +2654,7 @@ class MotionPrefsServerTest(ServerCase):
         bad = [None, [], {**self.body, "extra": 1}, {k: v for k, v in self.body.items() if k != "action_switches"},
                {**self.body, "character_id": ""}, {**self.body, "framing": "bust"},
                {**self.body, "action_switches": {"touch_tap": 0}},
-               {**self.body, "action_switches": {f"row{n}": True for n in range(129)}},
+               {**self.body, "action_switches": {f"row{n}": True for n in range(193)}},
                {**self.body, "motion_overrides": {"chains": {}, "pools": {}}},
                {**self.body, "motion_overrides": {**NO_OVERRIDES, "notes": {}}},
                overrides(chains={"a" * 129: False}), overrides(chains={"nod": 1}),
