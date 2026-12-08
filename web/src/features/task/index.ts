@@ -4,4 +4,4 @@ export * from './StopConfirm';
 export * from './TaskDetail';
 export * from './TaskDrawer';
 export { DECIDE_FAIL, type DecideFailCode } from './TaskNeeds';
-export { sourceLabel, statusKey, statusLabel } from './labels';
+export { statusLabel } from './labels';

@@ -4,17 +4,6 @@
   font-size: 12px;
 }
 
-.t1 {
-  color: var(--ef-text-1);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
-}
-
 /* 出处抽屉 */
 .evBody {
   display: grid;
@@ -42,8 +31,3 @@
   white-space: pre-wrap;
 }
 
-@container page (max-width: 1000px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}

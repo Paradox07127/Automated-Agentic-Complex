@@ -1722,7 +1722,6 @@ export interface Resources {
       "logs": "日志"
     },
     "actions": {
-      "confirm": "确认",
       "cancel": "取消",
       "save": "保存",
       "delete": "删除",

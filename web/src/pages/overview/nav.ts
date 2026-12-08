@@ -40,4 +40,3 @@ export function useNow(base: number | undefined, still: boolean, stepMs = 60_000
   return now;
 }
 
-export { call } from '../../bridge/agentd';

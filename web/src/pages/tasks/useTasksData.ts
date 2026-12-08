@@ -26,7 +26,7 @@ import {
   type WireStep,
 } from '../../domain';
 
-export { classify, failText, loadTasksBase, TasksLoadError, type Got, type LoadFail, type TasksBase } from '../../data/tasksBase';
+export { classify, loadTasksBase, TasksLoadError, type TasksBase } from '../../data/tasksBase';
 
 /** The first page of tasks and deliveries, then every other page in the background; `data` is the newer of the two reads, `key` the first's query key. */
 export function useTasksList(roleFail: boolean, enabled = true, demo: string | null = null) {

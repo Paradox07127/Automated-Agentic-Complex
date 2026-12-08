@@ -27,7 +27,6 @@
     "logs": "ログ"
   },
   "actions": {
-    "confirm": "確定",
     "cancel": "キャンセル",
     "save": "保存",
     "delete": "削除",

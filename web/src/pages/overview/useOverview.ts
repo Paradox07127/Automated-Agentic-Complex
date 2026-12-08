@@ -11,7 +11,6 @@ import { clock, emptyWork, overviewOf, readDay, readRole, readRunning, readSnaps
 import { loadBrief, readMood, type MoodPoint, type OverviewBrief } from './loadBrief';
 import type { WireDaySegments } from './wire';
 
-export type { OverviewSnapshot, Reminder } from './load';
 
 /** `demo=sparse` reads the full mocks and keeps a quiet day's share; only the fake bridge honours it. */
 const sparseDemo = (demo: string | null) => demo === 'sparse' && !window.agenticComplex;

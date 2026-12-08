@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { appNow } from '../../bridge/clock';
 
-export { call } from '../../bridge/agentd';
 
 export const pageNow = appNow;
 

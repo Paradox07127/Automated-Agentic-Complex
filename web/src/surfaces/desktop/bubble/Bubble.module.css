@@ -1,4 +1,3 @@
-@import './BubbleArt.css';
 /* The bubble's rows on BubbleRoot's band: 15 px line, 13 px 正在做, notes and text buttons. */
 .main {
   display: flex;
@@ -11,28 +10,6 @@
   display: flex;
   align-items: flex-start;
   gap: var(--ef-sp-8);
-}
-
-.ico {
-  display: inline-flex;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: var(--ef-sp-2);
-  color: var(--bubble-t2);
-}
-
-.main[data-kind='reminder'] .ico {
-  color: var(--ef-accent-text);
-}
-
-/* The thought's radio icon at half strength, in the cloud's old place. */
-.radio {
-  flex: none;
-  width: 12px;
-  height: 21px;
-  color: var(--bubble-t1);
-  opacity: 0.5;
 }
 
 /* aibark TextName: her name between two 2x25 rules. */
@@ -222,19 +199,6 @@
   color: var(--ef-danger-text);
 }
 
-.doing {
-  margin: 0;
-  overflow: hidden;
-  color: var(--bubble-t2);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.verb {
-  color: var(--bubble-t1);
-}
-
 .input {
   display: flex;
   flex-direction: column;
@@ -322,75 +286,6 @@
   background: color-mix(in srgb, var(--bubble-t1) 24%, transparent);
 }
 
-/* The aibark head card: dot tile under a vignette, her comm portrait, then the frame (corner dots, the deco line and tick) and the radio icon bottom right. */
-.headCard {
-  position: relative;
-  display: block;
-  flex: none;
-  width: 70px;
-  height: 90px;
-  background:
-    radial-gradient(closest-side, color-mix(in srgb, var(--ef-hud-shade) 20%, transparent), color-mix(in srgb, var(--ef-hud-shade) 18%, transparent) 45%, transparent),
-    radial-gradient(var(--ef-hud-ink-rail) 0.5px, transparent 0.7px) 0 0 / 2px 2px,
-    var(--band);
-  animation: head-in 500ms var(--ef-ease-g-enter) both;
-}
-
-.headCard::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(var(--ef-text-1), var(--ef-text-1)) left 2px top 2px / 4px 4px no-repeat,
-    linear-gradient(var(--ef-text-1), var(--ef-text-1)) right 2px top 2px / 4px 4px no-repeat,
-    linear-gradient(var(--ef-text-1), var(--ef-text-1)) left 2px bottom 2px / 4px 4px no-repeat,
-    linear-gradient(var(--ef-text-1), var(--ef-text-1)) right 2px bottom 2px / 4px 4px no-repeat,
-    linear-gradient(var(--ef-hud-ink-tick), var(--ef-hud-ink-tick)) left 14px bottom 8px / 1px 7px no-repeat,
-    linear-gradient(var(--ef-hud-ink-line), var(--ef-hud-ink-line)) left 0 bottom 8px / 100% 2px no-repeat;
-  pointer-events: none;
-}
-
-/* CharMask: the portrait fills the card from the top, its bottom edge fading over 25 px (RectMask2D softness). */
-.headArt {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 0;
-  -webkit-mask: linear-gradient(#000 calc(100% - 25px), transparent);
-  mask: linear-gradient(#000 calc(100% - 25px), transparent);
-}
-
-/* Warning text deco 184x32 at scale .4 above the card (recipe desk-deco-warntxt). */
-:global(html[data-art]) .headCard::before {
-  content: '';
-  position: absolute;
-  bottom: calc(100% + 3px);
-  left: 0;
-  width: 37px;
-  height: 7px;
-  background: var(--bubble-t2);
-  -webkit-mask: url('/art/common/desk-deco-warntxt.png') center / 37.6px 7.2px no-repeat;
-  mask: url('/art/common/desk-deco-warntxt.png') center / 37.6px 7.2px no-repeat;
-}
-
-@keyframes head-in {
-  from {
-    opacity: 0;
-    transform: translateX(3.25px);
-  }
-}
-
-.headRadio {
-  position: absolute;
-  right: 8px;
-  bottom: 14px;
-  width: 22px;
-  height: 21px;
-  color: var(--bubble-t2);
-}
-
 /* A new thought, line, reminder or 正在做 phrase fades in instead of swapping in place. */
 .fade {
   animation: fade-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade);
@@ -402,15 +297,13 @@
   }
 }
 
-:global(.still) .dots > i,
-:global(.still) .headCard {
+:global(.still) .dots > i {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fade,
-  .dots > i,
-  .headCard {
+  .dots > i {
     animation: none;
   }
 }

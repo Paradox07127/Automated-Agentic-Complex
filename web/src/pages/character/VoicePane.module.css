@@ -187,16 +187,6 @@
   min-width: 0;
 }
 
-/* The package's reference text, on one line. */
-.text {
-  max-width: 280px;
-  overflow: hidden;
-  font-size: var(--ef-fs-caption);
-  color: var(--ef-text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 撤销 and 应用 of the tuning draft. */
 .save {
   display: flex;
