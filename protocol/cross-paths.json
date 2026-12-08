@@ -80,7 +80,7 @@
    "characters/agentic_complex_build/import_generated.py",
    "characters/agentic_complex_build/import_vmd.py"]},
   {"row": "character-library", "token": "character.json", "files": ["agent/agentd/character_library.py", "agent/agentd/distribution_seed.py",
-   "app/electron/src/main/catalog.ts", "characters/agentic_complex_build/package_copy.py"]},
+   "app/electron/src/main/catalog.ts", "characters/agentic_complex_build/package_copy.py", "characters/packaging/native_bundle.py"]},
   {"row": "character-library", "token": "actions.json", "files": ["agent/agentd/motion/catalog.py", "agent/agentd/motion_tool.py", "agent/agentd/personal/brief_day.py",
    "characters/agentic_complex_build/import_vmd.py", "characters/agentic_complex_build/motion_import/edit.py",
    "characters/agentic_complex_build/motion_import/chain_edit.py"]},
