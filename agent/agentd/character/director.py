@@ -27,6 +27,7 @@ SHOTS = ("quiet", "routine", "idle")  # levels at which a one-shot may show over
 FACING = ("speech", "attend", "hard", "routine")  # levels at which a face toward the user that is due goes out
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
+LOOP_WAIT = 60.0  # seconds a routine activity's behavior outlives its most: room to end on its loop's boundary
 RENEWED = ("accompany", "sit", "listen", "attend_session")
 # reasons that hold a target back while its window stays as it was and the user does not move her (_place)
 TARGET_GONE = c1.PHASE_REASONS["blocked"] + ("covered",)
@@ -186,6 +187,9 @@ class BodyPort(Protocol):
     def offers(self, name):
         """Whether the current character plays activity `name` in an air or boss posture of its own."""
 
+    def loop_left(self):
+        """Seconds until the loop her body plays next comes to a boundary; None when no loop is known."""
+
     def set_activity(self, name, mood):
         """Gives the chooser her body activity."""
 
@@ -208,7 +212,10 @@ class Director:
         self.state = state
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
         self._rows = set()  # behavior ids the event rows sent and that still run
-        self._plan = None  # {name, ids}: the routine activity she plays and the behaviors it sent for it
+        # {name, ids, end}: the routine activity she plays, the behaviors it sent for it and, once its time is up, the
+        # clock time of the loop boundary it ends at
+        self._plan = None
+        self._loop_end = None  # that end, while the last poll waits for it (on_loop)
         # (the _moment her routine could start nothing in, the draw refused busy or None); it tries again once that
         # moment changes or her body is free for that draw
         self._waiting = None
@@ -363,6 +370,7 @@ class Director:
         give-way holds; facts: what facts() read for this poll, None without it. Only the first level of LEVELS that
         holds acts; seated, a level above her routine or a hard think keeps her sit. Her routine's needs take the time
         since the last poll as she spent it."""
+        self._loop_end = None
         self._track(s, now)
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
@@ -622,7 +630,7 @@ class Director:
             if self._plan is not None:
                 self.routine.end(now, self._plan["name"])
             self.routine.take(now, "window_top")
-            self._plan = {"name": "window_top", "ids": [behavior_id]}
+            self._plan = {"name": "window_top", "ids": [behavior_id], "end": None}
         return admitted
 
     def _edge_walk(self, s, now):
@@ -886,6 +894,13 @@ class Director:
             live = [active[i] for i in plan["ids"] if i in active and not active[i].get("exiting")]
             if live and (self.routine.doing(now) == plan["name"]
                          or keep_seat and any(r["behavior"]["type"] in SEATED for r in live)):
+                plan["end"] = None
+                return
+            if live and plan["end"] is None and self.routine.over(plan["name"]):
+                left = self.port.loop_left()  # her time for it is up: it ends at the next boundary of her loop
+                plan["end"] = now if left is None else now + left
+            if live and plan["end"] is not None and now < plan["end"]:
+                self._loop_end = plan["end"]
                 return
             for record in live:  # her time for it is up or it gave way, e.g. a guard to a user who needs her
                 self.port.cancel(record, "expired", "_follow_routine")
@@ -911,13 +926,23 @@ class Director:
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        spec = self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds, act.variant, now)
+        spec = self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds + LOOP_WAIT, act.variant, now)
         admitted, reason, behavior_id = self._offer(spec, s, now)
         if not admitted:  # ended the moment it started: her needs are as before
             self.routine.end(now, name)
             self._waiting = moment, spec if reason == "busy" else None
             return
-        self._plan = {"name": name, "ids": [behavior_id]}
+        self._plan = {"name": name, "ids": [behavior_id], "end": None}
+
+    def on_loop(self, now):
+        """Spatial's motion clock, between polls: her routine's activity ends at the loop boundary the last poll waits
+        for (_follow_routine); the next poll takes up the next one."""
+        if self._loop_end is None or now < self._loop_end:
+            return
+        self._loop_end = None
+        for record in [self.port.active[i] for i in self._plan["ids"] if i in self.port.active]:
+            if not record.get("exiting"):
+                self.port.cancel(record, "expired", "on_loop")
 
     def _moment(self, s, working, seated, present, now):
         """What decides whether her routine can start something: who holds or blocks her body, what runs, the stage,
@@ -964,4 +989,4 @@ class Director:
                 if self._plan is not None:
                     self.routine.end(now, self._plan["name"])
                 self.routine.take(now, "walk")
-                self._plan = {"name": "walk", "ids": [behavior_id]}
+                self._plan = {"name": "walk", "ids": [behavior_id], "end": None}

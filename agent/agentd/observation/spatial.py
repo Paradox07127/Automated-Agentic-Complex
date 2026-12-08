@@ -1268,7 +1268,8 @@ class Spatial:
 
     def motion_step(self):
         """One wake of the motion clock: the chooser's frames up to now with the registry's intents at their times,
-        each choice proposed, and the chooser's loop kept on the base layer and renewed. Her local reaction holds no
+        each choice proposed, and the chooser's loop kept on the base layer and renewed; her routine's activity ends at
+        the loop boundary it waits for (Director.on_loop). Her local reaction holds no
         more once LOCAL_BUSY_MAX passed without a local motion_state."""
         observed = self._seen is None
         if observed:
@@ -1285,6 +1286,7 @@ class Spatial:
                 self._local_busy = False
                 self._local_over()
             self._advance(now)
+            self.director.on_loop(now)
             sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
             if (sit is not None) != self._seated:
                 self._seated = sit is not None
@@ -1883,6 +1885,10 @@ class Spatial:
     def offers(self, name):
         """Whether the current character plays activity `name` in an air or boss posture of its own."""
         return self.chooser is not None and self.chooser.offers(name)
+
+    def loop_left(self):
+        """Seconds until the loop her body plays next comes to a boundary (MotionChooser.loop_left); None unknown."""
+        return self.chooser.loop_left() if self.chooser is not None else None
 
     def set_activity(self, name, mood):
         """The Director's body activity, the one whose pools the chooser draws her activity clips from; it goes in once a

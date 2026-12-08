@@ -23,6 +23,8 @@ Act = namedtuple("Act", "kind variant activity duration need sitting")
 NEED_FLOOR = 0.3  # an activity is on offer while the need that drives it is at least this
 RECENT = 6  # activities she remembers for the repeat penalty
 REPEAT_PENALTY = 0.15  # score taken off for each time an activity is among the recent ones
+# past an activity's least time her chance to end it per second rises linearly, END_RATE / (most - least) at its most
+END_RATE = 6.0
 ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), "unrest", True),
         "read": Act("sit", "read", None, (180.0, 420.0), "boredom", True),
         "quiet_sit": Act("sit", "still", None, (90.0, 240.0), "unrest", True),
@@ -51,6 +53,16 @@ DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredo
           "stretch": {"comfort": 0.8, "energy": 0.2},
           "walk": {"comfort": 0.6, "boredom": 0.4, "energy": 0.3}, "observe": {"social": 1.0},
           "window_edge": {"social": 0.5, "boredom": 0.4}, "guard": {"energy": 0.2}}
+# last activity -> {next activity: factor on its score}, as Shimeji's NextBehaviorList (the game has no desktop routine)
+FOLLOW = {"tea": {"stretch": 1.5, "walk": 1.4, "read": 0.7, "quiet_sit": 0.7},
+          "read": {"stretch": 1.5, "walk": 1.3, "tea": 0.8, "quiet_sit": 0.7},
+          "quiet_sit": {"stretch": 1.5, "walk": 1.4, "tea": 0.8, "read": 0.8},
+          "window_top": {"walk": 1.4, "stretch": 1.3, "observe": 1.2},
+          "stretch": {"walk": 1.3, "observe": 1.2, "tea": 1.2},
+          "walk": {"quiet_sit": 1.4, "tea": 1.3, "read": 1.3, "observe": 1.2},
+          "observe": {"walk": 1.3, "window_edge": 1.2},
+          "window_edge": {"window_top": 1.5, "walk": 1.2},
+          "guard": {"tea": 1.3, "stretch": 1.3, "quiet_sit": 1.2}}
 NOVELTY = {"read": 0.3, "window_top": 0.35, "walk": 0.3, "guard": 0.3}  # boredom taken away as it starts
 SOCIAL = {"observe": 0.5, "window_edge": 0.3, "walk": 0.2, "guard": 0.1}  # social need it meets as it starts
 NIGHT = {"quiet_sit": 2.0, "tea": 1.3, "read": 1.3, "walk": 0.3, "window_top": 0.3, "window_edge": 0.5,
@@ -121,7 +133,7 @@ class Routine:
         self.state, self.rng = state, rng or random.Random()
         self.needs = {"boredom": 0.3, "comfort": 0.6, "social": 0.3, "drowsy": 0.0}
         self.share = SIT_TARGET  # her recent sitting share
-        self.plan = None  # {name, act, since, until} of what she does now
+        self.plan = None  # {name, act, since, at: the last doing() call, over: its time is up} of what she does now
         self._recent = deque(maxlen=RECENT)
         self._held = None  # {name, until, cause} of the guard or fly the hard schedule started, while it holds
         self._raised = {}  # cause (tool_run, gaming, fly) -> the run (a tool run, a game, a busy run) that raised one
@@ -155,10 +167,25 @@ class Routine:
             return list(self._recent)
 
     def doing(self, now):
-        """The name of the activity she does now, or None."""
+        """The name of the activity she does now, or None. Each call past its least time may end it (END_RATE); at its
+        most it ends."""
         with self._lock:
             plan = self.plan
-            return plan["name"] if plan is not None and now < plan["until"] else None
+            if plan is None or plan["over"]:
+                return None
+            least, most = (plan["since"] + seconds for seconds in plan["act"].duration)
+            past = lambda at: max(0.0, at - least) ** 2  # noqa: E731
+            if now >= most or now > least and self.rng.random() >= math.exp(
+                    -END_RATE * (past(now) - past(plan["at"])) / (2 * (most - least) ** 2)):
+                plan["over"] = True
+                return None
+            plan["at"] = max(plan["at"], now)
+            return plan["name"]
+
+    def over(self, name):
+        """Whether activity name, the one she does now, ran its time (doing()), as against one that gave way."""
+        with self._lock:
+            return self.plan is not None and self.plan["name"] == name and self.plan["over"]
 
     def urge(self, relaxing):
         """The one-shot her needs call for now, or None: a yawn once her drowsiness is full, which yawned() eases once
@@ -183,12 +210,12 @@ class Routine:
             return self._value(now, ACTS[name].need) >= NEED_FLOOR
 
     def take(self, now, name):
-        """Starts activity name out of turn, where an event offers it (her window's rim): (name, Act, seconds)."""
+        """Starts activity name out of turn, where an event offers it (her window's rim): (name, Act, seconds it lasts
+        at most)."""
         with self._lock:
             act = ACTS[name]
-            seconds = self.rng.uniform(*act.duration)
-            self._start(name, act, now, seconds)
-            return name, act, seconds
+            self._start(name, act, now)
+            return name, act, act.duration[1]
 
     def end(self, now, name=None):
         """The current activity is over (its time ran out or its behavior ended); name: only if it is that one. One that
@@ -262,7 +289,7 @@ class Routine:
                     and offers(held["name"]):
                 return held["name"], held["cause"]
             self._held = None
-        if self.plan is not None and self.plan["name"] == "guard" and now < self.plan["until"] and calm \
+        if self.plan is not None and self.plan["name"] == "guard" and not self.plan["over"] and calm \
                 and offers("guard"):
             return "guard", "schedule"
         if not start:
@@ -283,7 +310,8 @@ class Routine:
         return None
 
     def choose(self, now, kinds, context):
-        """Starts and returns (name, Act, seconds) of her next activity, or None when nothing can start.
+        """Starts and returns (name, Act, seconds it lasts at most) of her next activity, or None when nothing can
+        start.
         kinds: the Spatial types free now; context: {activity: the user's ActivityContext activity, working: one of her
         sessions is at work, seated: she sits now (default False), present: the user is there (default True), guard:
         her character plays guard in a posture of its own (default False)}."""
@@ -299,15 +327,14 @@ class Routine:
             else:
                 return None
             act = ACTS.get(name, FILLER_ACT)
-            seconds = self.rng.uniform(*act.duration)
-            self._start(name, act, now, seconds)
+            self._start(name, act, now)
             if name == "tea":
                 self._treat = None
-            return name, act, seconds
+            return name, act, act.duration[1]
 
-    def _start(self, name, act, now, seconds):
+    def _start(self, name, act, now):
         self._undo = (dict(self.needs), list(self._recent), self._treat)
-        self.plan = {"name": name, "act": act, "since": now, "until": now + seconds}
+        self.plan = {"name": name, "act": act, "since": now, "at": now, "over": False}
         if name in ACTS:
             self._recent.append(name)
             self.needs["boredom"] = _clamp(self.needs["boredom"] - NOVELTY.get(name, 0.0))
@@ -337,6 +364,7 @@ class Routine:
         values = {**self.needs, "unrest": 1.0 - self.needs["comfort"], "energy": energy, "tired": 1.0 - energy}
         match = MATCH.get(context.get("activity"), {})
         sit_factor = max(0.15, min(3.0, 1.0 + SHARE_GAIN * (SIT_TARGET - self.share)))
+        follow = FOLLOW.get(self._recent[-1], {}) if self._recent else {}
         scores = {}
         for name, act in ACTS.items():
             if act.kind not in kinds or not self._may(name, act, now, context):
@@ -351,6 +379,7 @@ class Routine:
                 score *= GUARD_WEIGHT
             if self.state is not None:
                 score *= self.state.weights([act.kind])[0]  # the card's constant for the type, and her state's
+            score *= follow.get(name, 1.0)
             score -= REPEAT_PENALTY * self._recent.count(name)
             if score > 0:
                 scores[name] = score

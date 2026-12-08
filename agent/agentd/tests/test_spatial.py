@@ -86,7 +86,7 @@ class Quiet(Routine):
         act = ACTS.get(name, FILLER_ACT)
         with self._lock:
             self.wanted = None
-            self._start(name, act, now, act.duration[1])
+            self._start(name, act._replace(duration=(act.duration[1],) * 2), now)
         return name, act, act.duration[1]
 
 
@@ -410,7 +410,7 @@ class ScenarioTest(SpatialCase):
         self.do("quiet_sit")
         sit = self.sent[0]
         self.assertEqual(sit["target"], window(101))
-        self.assertEqual(sit["expires_at_ms"], int((self.now + 240) * 1000))
+        self.assertEqual(sit["expires_at_ms"], int((self.now + 240 + director.LOOP_WAIT) * 1000))
         self.spatial.set_switches({**SWITCHES, "sit_window_top": False})
         self.flush()
         cancel = [m for m in self.log if m["event"] == "behavior_cancel"]

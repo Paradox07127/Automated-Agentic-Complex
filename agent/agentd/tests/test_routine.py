@@ -1,10 +1,12 @@
 """Her own day: the activity scheduler, the looser sit variants and guard, and the no-interrupt zone that stays."""
+import math
 from pathlib import Path
 import random
 import sys
 import time
 import types
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -126,6 +128,43 @@ class RoutineTest(unittest.TestCase):
         quiet, balanced, active = (minutes_until_walk(preset(name).need_rate) for name in ("quiet", "balanced", "active"))
         self.assertLess(active, balanced)
         self.assertLess(balanced, quiet)
+
+    def test_the_next_activity_follows_from_the_last_one(self):
+        def draws(last, follow):
+            rng, picked, now = random.Random(7), [], local(15)
+            with unittest.mock.patch.object(routine, "FOLLOW", follow, create=True):
+                for _ in range(400):
+                    r = Routine(rng=rng)
+                    r.take(now, last)
+                    r.end(now + 1, last)
+                    picked.append(r.choose(now + 2, KINDS, {"activity": "editing_code", "working": False})[0])
+            return picked
+        follow = getattr(routine, "FOLLOW", {})
+        after_sit, plain = draws("quiet_sit", follow), draws("quiet_sit", {})
+        up = lambda picked: picked.count("stretch") + picked.count("walk")  # noqa: E731
+        self.assertGreater(up(after_sit), up(plain), "after a long sit she gets up more often")
+        sits = lambda picked: sum(name in ("tea", "read", "quiet_sit") for name in picked)  # noqa: E731
+        self.assertGreater(sits(draws("walk", follow)), sits(draws("walk", {})), "after a walk she sits more often")
+
+    def test_an_activity_may_end_only_past_its_least_time_and_has_ended_by_its_most(self):
+        early, ends = 0, []
+        for seed in range(400):
+            r, now = Routine(rng=random.Random(seed)), local(15)
+            name, act, _ = r.choose(now, KINDS, {"activity": "editing_code", "working": False})
+            least, most = act.duration
+            second = 1
+            while r.doing(now + second) == name:
+                second += 1
+            self.assertGreaterEqual(second, least, name)
+            self.assertLessEqual(second, math.ceil(most), name)
+            early += second - least < 0.1 * (most - least)
+            ends.append((second - least) / (most - least))
+        # her chance to end starts at nothing and rises: few end just past the least time, and the ends spread over it
+        self.assertLess(early, 0.05 * len(ends))
+        self.assertGreater(sum(end < 0.5 for end in ends), 0.3 * len(ends))
+        self.assertGreater(sum(end > 0.5 for end in ends), 0.3 * len(ends))
+
+
 class SitVariantTest(unittest.TestCase):
     def test_every_variant_under_any_activity(self):
         rng = random.Random(2)
@@ -240,7 +279,7 @@ class HardScheduleTest(unittest.TestCase):
                                  ("fly", "session_busy"))
                 self.assertIsNone(r.hard(now + 1, facts(focus_state=needs, needs_user=True), False, ANY))
                 r = Routine(rng=random.Random(4))
-                r._start("guard", ACTS["guard"], start, 60.0)
+                r._start("guard", ACTS["guard"], start)
                 self.assertEqual(r.hard(start + 1, facts(), False, ANY), ("guard", "schedule"))
                 self.assertIsNone(r.hard(start + 2, facts(focus_state=needs, needs_user=True), False, ANY))
                 self.assertIsNone(r.doing(start + 2))

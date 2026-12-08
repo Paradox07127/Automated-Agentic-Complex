@@ -1881,6 +1881,30 @@ class MotionChooser:
         self.last_event_start = pick
         return pick, p.lengths[pick], p.loop(pick)
 
+    def _seat_boundary(self, s, t):
+        """The seat loop's boundary at which _seat_step hands over next, its loop at time t."""
+        length = self.pack.lengths[s.loop]
+        return s.boundary if s.boundary is not None else f32(
+            f32(float(math.floor(f32(f32(t + SEAT_BLEND) / length))) + 1) * length)
+
+    def loop_left(self):
+        """Seconds until what her base layer plays next comes to a loop boundary, where an activity ends without
+        cutting its loop: seated, where her seat hands over from its loop or its detour (_seat_step); else the end of
+        the loop's cycle. None while it blends, before her seat's loop and on a clip that does not loop."""
+        p, a, s = self.pack, self._play, self._seat
+        if a.target is not None:
+            return None
+        if s is not None:
+            if not s.seated:
+                return None
+            end = (s.detour[1] if a.active == s.detour[0] else None) if s.detour \
+                else self._seat_boundary(s, a.time) if a.active == s.loop else None
+            return None if end is None else max(0.0, float(end - SEAT_BLEND - a.time))
+        length = p.lengths.get(a.active)
+        if not length or not p.loop(a.active):
+            return None
+        return float(f32(f32(float(math.floor(f32(a.time / length))) + 1) * length) - a.time)
+
     def _seat_step(self):
         """HostSeat's sit.seat use: enter, loop, and at each loop boundary a detour: the held session event's seated pool
         clip, else on a rest sit a rest.sleep clip, else the due seated tier's clip."""
@@ -1909,10 +1933,7 @@ class MotionChooser:
         if not (clip == s.loop and a.target is None):
             s.boundary = None
             return
-        length = p.lengths[s.loop]
-        at = s.boundary if s.boundary is not None else f32(
-            f32(float(math.floor(f32(f32(t + SEAT_BLEND) / length))) + 1) * length)
-        s.boundary = at
+        at = s.boundary = self._seat_boundary(s, t)
         if t < f32(at - SEAT_BLEND):
             return
         s.boundary = None

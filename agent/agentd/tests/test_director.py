@@ -201,6 +201,50 @@ class SeatedThinkTest(DirectedCase):
         self.assertValid()
 
 
+class RoutineLoopEndTest(DirectedCase):
+    """Her routine's activity whose time is up ends where the loop she plays comes to a boundary, not mid-loop."""
+
+    def setUp(self):
+        super().setUp()
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(local_pack(root)))
+        self.spatial._enter = False  # no entrance
+        self.flush()
+        self.use(Prefer())  # her sit on the floor
+
+    run_clock = SeatedThinkTest.run_clock
+
+    def test_a_sit_whose_time_is_up_stands_where_her_seat_hands_over_from_its_loop(self):
+        self.directed()
+        chooser = self.spatial.chooser
+        quiet_sit = routine.ACTS["quiet_sit"]._replace(duration=(20.0, 20.0))
+        with unittest.mock.patch.dict(routine.ACTS, quiet_sit=quiet_sit):
+            self.do("quiet_sit")
+        sit, = [m["behavior_id"] for m in self.sent if m["type"] == "sit"]
+        until = self.now + 20
+        while self.now < until - 1:
+            self.run_clock(1)
+            self.step(0)
+        while self.now < until or not (chooser.loop_left() or 0) > 1.0:  # the poll that ends it falls mid-loop
+            self.run_clock(spatial.MOTION_WAKE)
+        left = chooser.loop_left()
+        self.step(0)
+        ended = lambda: sit not in self.spatial.active or sit in [c[0] for c in self.cancels()]  # noqa: E731
+        self.assertFalse(ended(), "not mid-loop")
+        self.assertTrue(self.routine.over("quiet_sit"), "her routine says the sit is over")
+        start, wakes = self.now, 0
+        while not ended():
+            self.assertLess(self.now - start, left + 1, "it ends at her seat's hand-over")
+            self.run_clock(spatial.MOTION_WAKE)
+            wakes += 1
+            if wakes % 10 == 0:  # her polls go on meanwhile
+                self.step(0)
+        self.assertGreaterEqual(self.now - start, left - 1e-6)
+        self.assertLess(self.now - start, left + spatial.MOTION_WAKE + 1e-6)
+        self.assertEqual([c[1] for c in self.cancels() if c[0] == sit], ["expired"])
+
+
 class SessionRestTest(DirectedCase):
     """While a session works she thinks for a spell, then relaxes for one, in turn; a session that needs the user takes
     over at once."""
@@ -425,6 +469,9 @@ class Port:
 
     def offers(self, name):
         return False
+
+    def loop_left(self):
+        return None
 
     def set_activity(self, name, mood):
         pass
