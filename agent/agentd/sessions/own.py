@@ -31,6 +31,7 @@ from character_agent.harness.transport import without_own_env
 
 DETAIL_MAX = 4000
 STDERR_TAIL = 2000  # bytes of stderr kept since the process's current turn began
+STDERR_JOIN_S = 2.0  # seconds an exited process's stderr reader may take to reach the end
 LINE_MAX = 200
 TITLE_MAX = 80
 LINES_KEPT = 500
@@ -216,7 +217,8 @@ class _Process:
                 self.stop(0)  # what the CLI started and left running
             except OSError as error:
                 log.warning("own session %s: process group not stopped: %s", self.session.session_id, error)
-            self._stderr_thread.join(0.2)
+            # The error detail is read from the tail; a child the CLI left running can hold stderr open, hence the cap.
+            self._stderr_thread.join(STDERR_JOIN_S)
             self.manager.exited(self.session, self)
 
     def stop(self, timeout=5.0):
