@@ -34,6 +34,12 @@ export interface BriefCount {
   count: number;
 }
 
+/** Minutes as whole hours and the rest rounded to one decimal; a rest that rounds to 60 carries into the hours. */
+export function hoursMinutes(min: number): { h: number; m: number } {
+  const tenths = Math.round(min * 10);
+  return { h: Math.floor(tenths / 600), m: (tenths % 600) / 10 };
+}
+
 export interface BriefDay {
   /** 本地日期 YYYY-MM-DD。 */
   date: string;

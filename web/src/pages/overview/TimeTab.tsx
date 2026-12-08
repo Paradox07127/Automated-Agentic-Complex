@@ -5,7 +5,7 @@ import { HourArea } from '../../charts';
 import { useDiagState } from '../../data/diag';
 import { formatClock } from '../../domain';
 import { useDemo } from '../../shell/demo';
-import { ITEMS } from './briefDay';
+import { hoursMinutes, ITEMS } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { DayTimeline, EpisodeSheet } from './DayTimeline';
 import { Bars, Big, dayClock, Panel } from './HerTab';
@@ -16,20 +16,26 @@ import type { TimelineEntry } from './today';
 import { useOverview } from './useOverview';
 import { useToday } from './useToday';
 
-const dur = (m: number) => (
-  <>
-    {m >= 60 && (
-      <>
-        {Math.floor(m / 60)}
-        <small>h</small>
-      </>
-    )}
-    {m >= 60 ? String(m % 60).padStart(2, '0') : m}
-    <small>m</small>
-  </>
-);
+const dur = (min: number) => {
+  const { h, m } = hoursMinutes(min);
+  return (
+    <>
+      {h > 0 && (
+        <>
+          {h}
+          <small>h</small>
+        </>
+      )}
+      {h > 0 && m < 10 ? `0${m}` : m}
+      <small>m</small>
+    </>
+  );
+};
 
-const plain = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${m} m`);
+const plain = (min: number) => {
+  const { h, m } = hoursMinutes(min);
+  return h > 0 ? `${h} h ${m} m` : `${m} m`;
+};
 
 // Ink ramp of the app shares, darkest first; the fifth step is the hatch.
 const INK = ['var(--ef-text-1)', 'var(--ef-ink-s1)', 'var(--ef-ink-s2)', 'var(--ef-ink-s3)', 'var(--ef-hatch)', 'var(--ef-rule)'];
@@ -134,7 +140,7 @@ export function TimeTab({ day, dayTimeline }: BriefTabProps) {
       </div>
       <div className={focus.sites.length ? st.two : undefined}>
         <Panel tag={t('time.apps')}>
-          <div className={st.comp} role="img" aria-label={t('time.appsAria', { list: focus.apps.map((a) => `${a.name} ${t('time.minutes', { count: a.minutes })}`).join(t('listComma')) })}>
+          <div className={st.comp} role="img" aria-label={t('time.appsAria', { list: focus.apps.map((a) => `${a.name} ${t('time.minutes', { count: Math.round(a.minutes * 10) / 10 })}`).join(t('listComma')) })}>
             {focus.apps.map((a, i) => (
               <i key={a.name} style={{ flex: a.minutes, background: INK[i] }} title={`${a.name} ${plain(a.minutes)}`} />
             ))}

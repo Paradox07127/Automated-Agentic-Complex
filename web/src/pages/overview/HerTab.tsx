@@ -6,12 +6,11 @@ import { HourArea } from '../../charts';
 import { formatClock } from '../../domain';
 import i18next, { tKey } from '../../i18n';
 import { Btn } from '../../ui';
-import { ITEMS, type BriefCount, type BriefDay } from './briefDay';
+import { hoursMinutes, ITEMS, type BriefCount, type BriefDay } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
 import st from './HerTab.module.css';
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Unix seconds → hour of `day` (0–24, fractional); `now` only while the day is still running. */
 export function dayClock(day: BriefDay): { hour: (t: number) => number; now: number | undefined } {
@@ -85,6 +84,7 @@ export function HerTab({ day }: BriefTabProps) {
   const hours = items.line.hours ?? [];
   const why = her.why.reduce((n, c) => n + c.count, 0);
   const tools = her.tools;
+  const run = hoursMinutes(tools.run_minutes);
   const actBtn = (text: string, onClick: () => void) => (
     <Btn size="sm" variant="text" onClick={onClick}>
       {text} ›
@@ -207,11 +207,11 @@ export function HerTab({ day }: BriefTabProps) {
         {tools.enabled ? (
           <Panel tag={t('her.tools')}>
             <Bars label={t('her.tools')} rows={counted(tools.by_name)} />
-            <p className={st.sub}>{t('her.toolsSub', { files: tools.files_changed, h: Math.floor(tools.run_minutes / 60), m: pad(tools.run_minutes % 60), asked: tools.asked })}</p>
+            <p className={st.sub}>{t('her.toolsSub', { files: tools.files_changed, h: run.h, m: run.m < 10 ? `0${run.m}` : run.m, asked: tools.asked })}</p>
           </Panel>
         ) : (
           <Panel tag={t('her.desk')}>
-            <Bars label={t('her.desk')} rows={her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${d.minutes} m` }))} />
+            <Bars label={t('her.desk')} rows={her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${Math.round(d.minutes * 10) / 10} m` }))} />
           </Panel>
         )}
       </div>

@@ -61,6 +61,15 @@ describe('brief her tab', () => {
     expect(side.textContent).toContain('语音输出');
   });
 
+  it('shows her tool run time and desk minutes with at most one decimal', async () => {
+    const day = await read();
+    const tools = { ...day.her.tools, run_minutes: 69.10251139799754 };
+    const desk = [{ key: 'window_top', label: 'window_top', count: 1, minutes: 12.345678 }];
+    draw(<HerTab {...props({ ...day, switches: { ...day.switches, voice: true }, her: { ...day.her, tools, desk } })} />);
+    expect(document.body.textContent).not.toMatch(/\d\.\d{2,}/);
+    expect(document.body.textContent).toContain('1 h 09.1 m');
+  });
+
   it('names why she spoke in the display language, and a kind it does not know by agentd’s label', async () => {
     const day = await read();
     const why = [{ key: 'break', label: 'break', count: 2 }, { key: 'new_kind', label: 'new_kind', count: 1 }];
@@ -95,6 +104,19 @@ describe('brief time tab', () => {
     routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000 }} />);
     fireEvent.click((await screen.findByText('整理发布清单')).closest('button')!);
     await waitFor(() => expect(spy.mock.calls.map(([, p]) => p)).toContain(`/episodes?date=${day.date}`));
+  });
+
+  it('shows minutes with at most one decimal and an hour carried when they round up to 60', async () => {
+    const day = await read();
+    const focus = { ...day.focus, away_min: 8.774978999296824, longest: { start: day.focus.longest?.start ?? 0, minutes: 119.97 },
+      apps: [{ name: 'Code', minutes: 85.57596764564514 }], sites: [{ host: 'example.com', minutes: 3.1192379037539166 }] };
+    routed(<TimeTab {...props({ ...day, focus, items: { ...day.items, fg: { ...day.items.fg, today: 35.73255178133647 } } })} />);
+    await screen.findByRole('region', { name: '应用' });
+    const shown = [document.body.textContent, ...[...document.querySelectorAll('[title],[aria-label]')].map((e) => `${e.getAttribute('title')} ${e.getAttribute('aria-label')}`)].join(' ');
+    expect(shown).not.toMatch(/\d\.\d{2,}/);
+    expect(shown).toContain('1 h 25.6 m');
+    expect(shown).toContain('3.1 m');
+    expect(document.body.textContent).toContain('2h00m');
   });
 
   it('drops the sites panel when sites are empty', async () => {
