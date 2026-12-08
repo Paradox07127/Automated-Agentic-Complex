@@ -146,6 +146,10 @@
   background: var(--ps-hatch), color-mix(in srgb, var(--ef-canvas) 40%, transparent);
 }
 
+.veil[data-bare] {
+  background: none;
+}
+
 .board {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
