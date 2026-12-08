@@ -20,6 +20,8 @@ from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
 LOG = logging.getLogger(__name__)
 SEATED = ("sit", "climb_window_top")  # types she sits in
+# the window_id of the Dock or taskbar seat the shell lists (protocol/ids.json surfaces.dock_window_id)
+DOCK_WINDOW_ID = 2147483647
 # the priority table, highest first: each poll acts on the first level that holds (routine and idle share one row)
 LEVELS = ("held", "give_way", "offstage", "returned", "speech", "attend", "quiet", "hard", "routine", "idle")
 MOVES = ("attend", "quiet", "hard", "routine", "idle")  # levels at which her body may take up another activity
@@ -913,6 +915,10 @@ class Director:
             sides = ("left", "right") if self.port.body_state.known else (self.rng.choice(("left", "right")),)
             targets["hold_window_edge"] += [on(side) for side in sides]
             targets["climb_window_top"].append(on())
+        # the Dock or taskbar is a window top she sits on once the body_state lists it; she never climbs it
+        places = self.port.body_state.places
+        if sit and places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
+            targets["sit"].append({"kind": "window", "window_id": DOCK_WINDOW_ID, "side": None})
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 
     def _follow_routine(self, s, now, paused, facts, seated, keep_seat=False):

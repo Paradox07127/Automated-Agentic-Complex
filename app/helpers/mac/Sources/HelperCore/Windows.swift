@@ -9,13 +9,45 @@ enum Screens {
         // AppKit's screens have a bottom-left origin on the primary screen, which is first and holds the menu bar.
         let mainHeight = screens.first?.frame.height ?? 0
         func flipped(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: mainHeight - r.maxY, width: r.width, height: r.height) }
+        let tiles = dockHides() ? nil : dockTiles()
         let list: [[String: Any]] = screens.compactMap { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             let id = number.uint32Value
-            return ["display_id": Int(id), "frame": rectJSON(flipped(screen.frame)), "visible": rectJSON(flipped(screen.visibleFrame)),
-                    "scale": Double(screen.backingScaleFactor), "primary": CGDisplayIsMain(id) != 0]
+            let frame = flipped(screen.frame), visible = flipped(screen.visibleFrame)
+            var entry: [String: Any] = ["display_id": Int(id), "frame": rectJSON(frame), "visible": rectJSON(visible),
+                                        "scale": Double(screen.backingScaleFactor), "primary": CGDisplayIsMain(id) != 0]
+            if let dock = dock(tiles, frame: frame, visible: visible) { entry["dock"] = rectJSON(dock) }
+            return entry
         }
         return .success(["screens": list])
+    }
+
+    /// The bottom Dock on the screen of CG `frame` and `visible`: the tiles' x and width over the band the Dock keeps below
+    /// `visible` (its height whatever the magnification); nil unless the tiles' middle is on this screen and that band is
+    /// there, which a side Dock does not keep.
+    static func dock(_ tiles: CGRect?, frame: CGRect, visible: CGRect) -> CGRect? {
+        guard let tiles, frame.contains(CGPoint(x: tiles.midX, y: tiles.midY)), visible.maxY < frame.maxY else { return nil }
+        return CGRect(x: tiles.minX, y: visible.maxY, width: tiles.width, height: frame.maxY - visible.maxY)
+    }
+
+    /// The Dock auto-hides: no seat, though an older macOS keeps a sliver of band below `visible` that the shown Dock stands in.
+    private static func dockHides() -> Bool {
+        CFPreferencesAppSynchronize("com.apple.dock" as CFString)
+        return CFPreferencesCopyAppValue("autohide" as CFString, "com.apple.dock" as CFString) as? Bool ?? false
+    }
+
+    /// macOS has no API for the Dock's frame (NSScreen's visibleFrame leaves out a band as wide as the display): AX's frame of
+    /// the Dock process's tile list, CG global points, wherever it stands and shown or not (an auto-hidden one off the
+    /// display); nil without the Accessibility grant.
+    private static func dockTiles() -> CGRect? {
+        guard AX.trusted, let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier,
+              !AX.skipped(pid) else { return nil }
+        let reader = AXReader(pid: pid, limit: AX.probe)
+        for child in reader.elements(reader.app(), kAXChildrenAttribute) {
+            let d = reader.describe(child)
+            if d.role == kAXListRole { return d.frame }
+        }
+        return nil
     }
 }
 

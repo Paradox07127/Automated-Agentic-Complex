@@ -514,6 +514,47 @@ class DayTest(unittest.TestCase):
         self.assertLess(boredom[again], routine.NEED_FLOOR, "not while boredom was still down")
         self.assertGreaterEqual(2 * boredom[again] - boredom[again - 1], routine.NEED_FLOOR, "as soon as it was up")
 
+    def test_her_routine_sits_on_the_dock_as_on_a_window_top(self):
+        """The Dock or taskbar seat the body_state lists her sit as reaching is one more place her routine's sits take, as
+        the focus window's top; one she does not reach, or without a body_state, is none."""
+        dock = director.DOCK_WINDOW_ID
+        for sit in (True, False, None):
+            with self.subTest(sit=sit):
+                sp = self.spatial(random.Random(3))
+                self.s.update(window_id=None)
+                if sit is not None:
+                    state = body_state()
+                    state["places"]["window_tops"] = [{"window_id": dock, "generation": 1, "sit": sit, "climb": False,
+                                                       "why": "out_of_reach" if sit else "no_headroom"}]
+                    sp.body_state.update(state)
+                seats = set()
+                for _ in range(1440):
+                    self.now += 5.0
+                    sp.poll()
+                    seats |= {b["target"] and b["target"]["window_id"] for b in sp.running() if b["type"] == "sit"}
+                self.assertEqual(dock in seats, bool(sit), seats)
+                self.assertIn(None, seats, "and on the floor")
+
+    def test_after_the_user_drops_her_she_sits_on_the_dock_only_once_she_stood_a_while(self):
+        dock = director.DOCK_WINDOW_ID
+        sp = self.spatial(random.Random(3))
+        self.s.update(window_id=None)
+        state = body_state()
+        state["places"]["window_tops"] = [{"window_id": dock, "generation": 1, "sit": True, "climb": False, "why": None}]
+        for rev, holder in enumerate(("drag", None), 2):
+            sp.body_report({**state, "rev": rev, "at_ms": rev, "holder": holder})
+        dropped, first = self.now, None
+        for _ in range(1440):
+            self.now += 5.0
+            sp.poll()
+            if first is None and any(b["type"] in director.SEATED for b in sp.running()):
+                first = self.now
+            if any(b["type"] == "sit" and b["target"] and b["target"]["window_id"] == dock for b in sp.running()):
+                break
+        else:
+            self.fail("she never sat on the dock")
+        self.assertGreaterEqual(first - dropped, director.AFTER_DROP_STAND)
+
     def test_without_a_body_state_a_cover_climb_goes_and_is_her_own(self):
         sp = self.spatial(random.Random(3), Quiet())
         sp.capabilities = {"climb_window_top": None}

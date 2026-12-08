@@ -5,9 +5,9 @@ import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import { isObject } from './json.ts';
 
-/** A 「桌面表面」 window item; `above` only on the attached track. */
+/** A 「桌面表面」 window item; `above` only on the attached track; `dock` only on the Dock or taskbar's. */
 export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
-  edges: { side: string; segments: [number, number][] }[]; above?: Box[] }
+  edges: { side: string; segments: [number, number][] }[]; above?: Box[]; dock?: true }
 export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow } | { track_id: string; state: 'gone'; reason: string };
 
 type Range = [number, number];
@@ -16,8 +16,9 @@ type Point = { x: number; y: number };
 /** One helper `window`; `bounds` in CG global points. */
 export interface RawWindow { id: number; pid: number; layer: number; alpha: number; bounds: Box }
 
-/** `frame` and `visible` (without the menu bar and the Dock) in global points. */
-export interface SurfaceScreen { displayId: number; frame: Box; visible: Box }
+/** `frame` and `visible` (without the menu bar and the Dock) in global points; `dock`: the Dock or taskbar at the bottom of
+ *  this display that does not auto-hide, null without one. */
+export interface SurfaceScreen { displayId: number; frame: Box; visible: Box; dock: Box | null }
 
 /** One read, windows front to back. */
 export interface SurfaceInput {
@@ -55,9 +56,9 @@ export function readScreens(result: Record<string, unknown>, y: HelperY): { scre
   const list = Array.isArray(result.screens) ? result.screens.filter(isObject) : [];
   const mainHeight = helperRect(list.find((s) => s.primary === true)?.frame)?.h ?? 0;
   const screens = list.flatMap((s) => {
-    const frame = helperRect(s.frame), visible = helperRect(s.visible);
+    const frame = helperRect(s.frame), visible = helperRect(s.visible), dock = helperRect(s.dock);
     if (!finite(s.display_id) || frame === null || visible === null) return [];
-    return [{ displayId: s.display_id, frame: flip(frame, mainHeight, y), visible: flip(visible, mainHeight, y) }];
+    return [{ displayId: s.display_id, frame: flip(frame, mainHeight, y), visible: flip(visible, mainHeight, y), dock: dock && flip(dock, mainHeight, y) }];
   });
   return { screens, mainHeight };
 }
@@ -138,11 +139,28 @@ export function outsideVisible(frame: Box, visible: Box): Box[] {
     { x: maxX(visible), y: frame.y, w: maxX(frame) - maxX(visible), h: frame.h }].filter((r) => r.w > 0 && r.h > 0);
 }
 
+/** The Dock or taskbar seat's `window_id`: above every CG window number and HWND the helper lists; agentd's director
+ *  (protocol/ids.json surfaces.dock_window_id) knows it. */
+export const DOCK_WINDOW_ID = 2147483647;
+
+/** The band below `s`'s visible frame that its Dock or taskbar stands in, as wide as the Dock (a macOS Dock as its tiles, a
+ *  taskbar mostly the display); null unless the Dock's middle is in that band: auto-hidden it keeps no band (or a sliver), on
+ *  a side or at the top none at the bottom. `down`: global y points down. */
+export function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
+  const d = s.dock;
+  if (d === null) return null;
+  const band = down ? { y: maxY(s.visible), h: maxY(s.frame) - maxY(s.visible) } : { y: s.frame.y, h: s.visible.y - s.frame.y };
+  const mid = d.y + d.h / 2;
+  return band.h > 0 && band.y <= mid && mid <= band.y + band.h ? { x: d.x, y: band.y, w: d.w, h: band.h } : null;
+}
+
 /** Which windows are listed, their generations and uncovered edges. */
 export class DesktopSurfaces {
   private readonly generations = new Map<number, number>();
   private listed = new Set<number>();
   private onScreen = new Set<number>();
+  /** The display of the listed Dock or taskbar seat; null while none is listed. */
+  private dockDisplay: number | null = null;
   /** Every listed window, front to back; `windows` is the part a `surfaces` snapshot carries. */
   all: SurfaceWindow[] = [];
   /** By window id, how each listed window differs from the previous update; unchanged ones are absent. */
@@ -152,9 +170,13 @@ export class DesktopSurfaces {
     return this.all.slice(0, SURFACE_LIMITS.maxWindows);
   }
 
-  /** A window id that left the list and comes back gets the next generation. */
-  update(input: SurfaceInput): void {
+  /** A window id that left the list and comes back gets the next generation. `body`: her body frame; the Dock or taskbar of
+   *  the display her body's middle is on, where it is a seat (`dockSeat`), comes first, in front of every window. */
+  update(input: SurfaceInput, body: Box | null = null): void {
     const before = new Map(this.all.map((w) => [w.window_id, w]));
+    const down = keepsDown(input.helperY);
+    const her = body && input.screens.find((s) => boxContains(s.frame, { x: body.x + body.w / 2, y: body.y + body.h / 2 }));
+    const seat = her ? dockSeat(her, down) : null;
     const kept: { raw: RawWindow; frame: Box; display: number }[] = [];
     for (const w of input.windows) {
       const frame = flip(w.bounds, input.mainHeight, input.helperY);
@@ -166,14 +188,21 @@ export class DesktopSurfaces {
       kept.push({ raw: w, frame, display: screen.displayId });
     }
     const ids = new Set(kept.map((k) => k.raw.id));
+    if (seat) ids.add(DOCK_WINDOW_ID);
+    // Another display's Dock or taskbar is another seat: the next generation.
+    if (seat && her && this.dockDisplay !== her.displayId) this.listed.delete(DOCK_WINDOW_ID);
+    this.dockDisplay = seat && her ? her.displayId : null;
     for (const id of ids) if (!this.listed.has(id)) this.generations.set(id, (this.generations.get(id) ?? 0) + 1);
     this.listed = ids;
     this.onScreen = new Set(input.windows.map((w) => w.id));
     const chrome = input.screens.flatMap((s) => outsideVisible(s.frame, s.visible));
-    this.all = kept.map((k, order) => ({
-      window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order,
-      edges: surfaceEdges(k.frame, [...kept.slice(0, order).map((x) => x.frame), ...chrome], input.screens.map((s) => s.frame), keepsDown(input.helperY)),
-    }));
+    const frames = input.screens.map((s) => s.frame);
+    const docks: SurfaceWindow[] = seat && her ? [{ window_id: DOCK_WINDOW_ID, generation: this.generations.get(DOCK_WINDOW_ID) ?? 1,
+      display_id: her.displayId, frame: seat, order: 0, edges: surfaceEdges(seat, [], frames, down).filter((e) => e.side === 'top'), dock: true }] : [];
+    this.all = [...docks, ...kept.map((k, i) => ({
+      window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order: docks.length + i,
+      edges: surfaceEdges(k.frame, [...kept.slice(0, i).map((x) => x.frame), ...chrome], frames, down),
+    }))];
     this.changed = new Map();
     for (const w of this.all) {
       const old = before.get(w.window_id);

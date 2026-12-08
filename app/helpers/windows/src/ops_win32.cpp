@@ -123,9 +123,29 @@ uint64_t started(DWORD pid) {
     return at;
 }
 
+// The taskbars' window rects, wherever they stand: Shell_TrayWnd is the primary display's, Shell_SecondaryTrayWnd each
+// other display's while the taskbar shows on all displays. None while they auto-hide: one setting for all of them.
+std::vector<RECT> taskbars() {
+    APPBARDATA state{};
+    state.cbSize = sizeof state;
+    if (SHAppBarMessage(ABM_GETSTATE, &state) & ABS_AUTOHIDE) return {};
+    std::vector<RECT> found;
+    for (const wchar_t* name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
+        for (HWND w = FindWindowExW(nullptr, nullptr, name, nullptr); w; w = FindWindowExW(nullptr, w, name, nullptr)) {
+            RECT r{};
+            if (IsWindowVisible(w) && GetWindowRect(w, &r) && r.right > r.left && r.bottom > r.top) found.push_back(r);
+        }
+    }
+    return found;
+}
+
 Outcome screens_list(const json::Value&) {
-    json::Value screens = json::array();
-    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM into) -> BOOL {
+    struct Into {
+        json::Value screens;
+        std::vector<RECT> bars;
+    } into{json::array(), taskbars()};
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM to) -> BOOL {
+        Into& into = *reinterpret_cast<Into*>(to);
         MONITORINFO info{};
         info.cbSize = sizeof info;
         if (!GetMonitorInfoW(monitor, &info)) return TRUE;
@@ -137,9 +157,18 @@ Outcome screens_list(const json::Value&) {
         screen.set("visible", rect(info.rcWork));
         screen.set("scale", json::number(dpi_x / 96.0));
         screen.set("primary", json::boolean((info.dwFlags & MONITORINFOF_PRIMARY) != 0));
-        reinterpret_cast<json::Value*>(into)->push(std::move(screen));
+        // The taskbar whose middle is on this display, at its bottom: a side one spans the display's height from its top.
+        for (const RECT& r : into.bars) {
+            if (PtInRect(&info.rcMonitor, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2}) && r.top > info.rcMonitor.top &&
+                r.bottom >= info.rcMonitor.bottom) {
+                screen.set("dock", rect(r));
+                break;
+            }
+        }
+        into.screens.push(std::move(screen));
         return TRUE;
-    }, reinterpret_cast<LPARAM>(&screens));
+    }, reinterpret_cast<LPARAM>(&into));
+    json::Value& screens = into.screens;
     json::Value result = json::object();
     result.set("screens", std::move(screens));
     return success(std::move(result));

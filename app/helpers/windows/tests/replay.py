@@ -2106,6 +2106,45 @@ def desktop_surfaces(exe, checks, window):
         return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.nudge', 'params':
             {'pid': os.getpid(), 'window_id': window.hwnd, 'direction': direction, 'expected': bounds, 'contact_y': bounds['y']+48}}) or {}
 
+    # screens.list's dock: each display's taskbar window rect, on the display its middle is on, only at its bottom and
+    # while taskbars do not auto-hide.
+    user.FindWindowExW.restype = wintypes.HWND
+    user.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user.IsWindowVisible.argtypes = [wintypes.HWND]
+    bars = []
+    for name in ('Shell_TrayWnd', 'Shell_SecondaryTrayWnd'):
+        bar = user.FindWindowExW(None, None, name, None)
+        while bar:
+            if user.IsWindowVisible(bar):
+                bars.append(physical_rect(bar))
+            bar = user.FindWindowExW(None, bar, name, None)
+
+    class AppBarData(ctypes.Structure):
+        _fields_ = [('cbSize', wintypes.DWORD), ('hWnd', wintypes.HWND), ('uCallbackMessage', wintypes.UINT),
+                    ('uEdge', wintypes.UINT), ('rc', wintypes.RECT), ('lParam', wintypes.LPARAM)]
+    shell = ctypes.WinDLL('shell32')
+    shell.SHAppBarMessage.restype = ctypes.c_size_t
+    state = AppBarData(cbSize=ctypes.sizeof(AppBarData))
+    hides = bool(shell.SHAppBarMessage(4, ctypes.byref(state)) & 1)  # ABM_GETSTATE & ABS_AUTOHIDE
+
+    def bottom_bar(s):
+        f = s['frame']
+        for b in bars:
+            mid = (b['x'] + b['width'] // 2, b['y'] + b['height'] // 2)
+            if f['x'] <= mid[0] < f['x'] + f['width'] and f['y'] <= mid[1] < f['y'] + f['height'] \
+                    and b['y'] > f['y'] and b['y'] + b['height'] >= f['y'] + f['height']:
+                return b
+        return None
+
+    shown = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'screens.list', 'params': {}}) or {}
+    screens = (shown.get('result') or {}).get('screens', [])
+    docks = [(s.get('display_id'), s.get('dock')) for s in screens]
+    print(f'note: taskbars {bars!r}, auto-hide {hides}; screens.list docks {docks!r} on frames '
+          f'{[(s.get("frame"), s.get("visible")) for s in screens]!r}', flush=True)
+    checks.expect(bool(screens) and docks == [(s.get('display_id'), None if hides else bottom_bar(s)) for s in screens],
+                  'desktop screens.list gives each display its bottom taskbar as dock, none while they auto-hide',
+                  f'{docks!r} taskbars {bars!r} auto-hide {hides}')
+
     original = physical_rect(window.hwnd)
     before = frame()
     if before:
