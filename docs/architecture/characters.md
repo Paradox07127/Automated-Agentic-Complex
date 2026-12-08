@@ -14,7 +14,7 @@
 
 ## 原生包打包
 
-`characters/packaging/native_bundle.py` 按显式绑定 SHA 的输入新建一个目录。它原样复制表现文档（`presentation.json`）、actor archive、draw 清单、programs 和 payload。生成的光照/HDRI 描述文件会改写路径，SHA 随之级联变化。打包和校验不启动 Metal、不联网、不启动宿主。
+`characters/packaging/native_bundle.py` 按显式绑定 SHA 的输入新建一个包目录，`characters/packaging/pack_v2.py convert` 把它转成角色包文件（每个角色一个 `.acchar`：不压缩的 zip，条目名可读）。它原样复制表现文档（`presentation.json`）、actor archive、draw 清单、programs 和 payload。生成的光照/HDRI 描述文件会改写路径，SHA 随之级联变化。打包和校验不启动 Metal、不联网、不启动宿主。
 
 在 `characters/` 目录下运行：
 
@@ -24,11 +24,11 @@ python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
 python3 -m unittest discover -s packaging -p 'test_*.py'
 ```
 
-- 角色在 `bundle.json` 里的条目用 `file`、`sha256`、`byte_count` 指向它的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），`files` 列出每个打包文件和它的 SHA-256；文档指向的每个 blob 也带自己的 SHA-256。表现文档 `characters/<id>/presentation.json` 只用 `file` 指向自己的文档（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`），路径相对它旁边的 `render/`、`animation/`、`interaction/`：读者按路径打开文件，检查它的 JSON 和字段；这类行若仍带 `sha256`，不检查。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
+- 包根的 `bundle.json` 里，角色的条目只用 `{"file": ...}` 指向它的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），没有 `sha256`、`byte_count`、`files`。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也只用 `file`，写从包根起的条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
 - 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys,oracle}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
 - 有打包文件没有任何运行时文档引用到时，`verify` 报错。它还检查默认外观下默认动作完全备好；调用方用 `required` 传入其他外观时，这些外观也要备好：换装工具传入武器开关的两个外观。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
 - frame graph 不是 `neutral_package.emit_metal` 的写法时，`build` 拒绝；Windows 打包器按这种写法把它拆成中性包。改 frame graph 的工具用 `write_neutral` 按这种写法写回。包里不带中性包。
-- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在同一个角色目录里，格式定义在 `characters/packaging/package_format.py`。`bundle.json` 列出它和 `vulkan/blobs/`。`build` 不写它。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，每条 blob 记录的名字通过 `blob_name_ok`，指向角色目录里一个列出的文件，且 SHA-256 和大小与记录相符。写入方把帧表头的 `scene_sha256` 和 `manifest_sha256` 写成全零，没有读者检查它们。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
+- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。`build` 不写它。条目有它时，对包目录的 `verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，每条 blob 记录的名字通过 `blob_name_ok`，指向角色目录里一个列出的文件，且 SHA-256 和大小与记录相符。写入方把帧表头的 `scene_sha256` 和 `manifest_sha256` 写成全零，没有读者检查它们。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
 - 私有渲染器里的 `host_inputs.py`（不在本仓库）校验包，然后打印宿主现有的启动参数，不启动任何东西。JSON 里的 `argv` 可直接用于 `subprocess.run([host, *argv, ...])`，不经 shell。角色 id 取自包目录，没有内置角色列表；未知 id 报错。
 
 ## 动作生成服务

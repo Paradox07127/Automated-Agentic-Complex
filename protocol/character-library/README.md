@@ -1,6 +1,6 @@
 # 角色包合同
 
-`constants.json` 是角色包读取器（`agent/agentd/character_library.py`）的常量。`fixtures/` 里是合同的样例：`package/` 是一个包的条目树，`library/` 是装了它的角色库（包文件是 `characters/packaging/container.py` 的 `write` 对 `package/` 写出的字节，`test_character_library.py` 核对），`empty-library/` 是空库，`voice-model-package/` 是带声线模型的纯文字角色包的条目树。
+角色包读取器的常量写在 `agent/agentd/character_library.py` 里。`fixtures/` 里是合同的样例：`package/` 是一个包的条目树，`library/` 是装了它的角色库（包文件是 `characters/packaging/container.py` 的 `write` 对 `package/` 写出的字节，`test_character_library.py` 核对），`empty-library/` 是空库，`voice-model-package/` 是带声线模型的纯文字角色包的条目树。
 
 ## 格式
 

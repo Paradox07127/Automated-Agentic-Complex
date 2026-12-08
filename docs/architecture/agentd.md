@@ -347,12 +347,4 @@ agent/.venv/bin/python -I -m unittest discover -s agent/agentd/tests -p 'test_*.
 node --test agent/browser/extension/test_*.mjs
 ```
 
-`AGENTD_DEV_CATALOG` 指向合成的测试角色库（占位人设，不是游戏内容）。这个库由 `agent/agentd/tests/fixtures/characters-src/` 生成，不要手改。改了源文件后，先刷新各 `character.json` 里文件的 SHA-256 和字节数，再在仓库根目录重新生成：
-
-```sh
-out=$(mktemp -d)/lib && agent/.venv/bin/python3 -I agent/agentd/character_tool.py compose \
-  $(for c in cedar birch aster dahlia elder; do echo --package agent/agentd/tests/fixtures/characters-src/$c; done) \
-  --default birch --output "$out" \
-  && find agent/agentd/tests/fixtures/characters -mindepth 1 -delete \
-  && cp -R "$out"/ agent/agentd/tests/fixtures/characters/
-```
+`AGENTD_DEV_CATALOG` 指向合成的测试角色库（占位人设，不是游戏内容）。各角色的源文件树在 `agent/agentd/tests/fixtures/characters/sources/<id>/`，`packages/<id>/<version>.acchar` 由它们生成并提交，不要手改。测试支持模块 `agent/agentd/tests/support.py` 导入时按 `current.json` 重新打包（有变化才写）；改了源文件后跑一次测试，再提交重新生成的 `.acchar`。
