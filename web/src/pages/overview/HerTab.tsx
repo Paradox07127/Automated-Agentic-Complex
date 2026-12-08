@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { HourArea } from '../../charts';
 import { formatClock } from '../../domain';
-import i18next from '../../i18n';
+import i18next, { tKey } from '../../i18n';
 import { Btn } from '../../ui';
 import { ITEMS, type BriefCount, type BriefDay } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
@@ -58,7 +58,7 @@ export function Bars({ rows, label, yellow }: { rows: Array<{ key: string; label
     <ol className={st.bars} role="img" aria-label={i18next.t('overview:her.barsAria', { label, rows: rows.map((r) => `${r.label} ${r.readout}`).join(i18next.t('overview:listComma')) })}>
       {rows.map((r) => (
         <li key={r.key}>
-          <span>{r.label}</span>
+          <span title={r.label}>{r.label}</span>
           <i className={yellow ? st.y : undefined} style={{ width: `${(r.value / max) * 100}%` }} />
           <b>{r.readout}</b>
         </li>
@@ -163,7 +163,7 @@ export function HerTab({ day }: BriefTabProps) {
                     {t(`her.kind.${l.kind}`)}
                   </span>
                   <span className={st.num}>{formatClock(l.at * 1000)}</span>
-                  <span>{l.note}</span>
+                  <span>{t(`her.note.${l.kind}`)}</span>
                 </footer>
               </li>
             ))}
@@ -184,7 +184,7 @@ export function HerTab({ day }: BriefTabProps) {
             </ul>
           </Panel>
           <Panel tag={t('her.why')} sub={t('her.whySub', { total: why, replied: her.said.replied })}>
-            <Bars label={t('her.why')} rows={counted(her.why)} />
+            <Bars label={t('her.why')} rows={counted(her.why.map((c) => ({ ...c, label: i18next.exists(`overview:her.trigger.${c.key}`) ? tKey(`overview:her.trigger.${c.key}`) : c.label })))} />
           </Panel>
         </div>
       </div>

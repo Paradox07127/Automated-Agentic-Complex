@@ -32,7 +32,9 @@ export function ChatgptRow() {
       },
       (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
     );
-  const name = (p: Profile) => p.email || p.label;
+  // agentd never removes a profile, so its place in the list is the number it was added under.
+  const label = (p: Profile) => t('chatgpt.connection', { n: profiles.indexOf(p) + 1 });
+  const name = (p: Profile) => p.email || label(p);
 
   return (
     <SetRow
@@ -57,7 +59,7 @@ export function ChatgptRow() {
             const on = p.id === active?.id;
             return (
               <li key={p.id}>
-                <span className={styles.t2}>{p.label}</span>
+                <span className={styles.t2}>{label(p)}</span>
                 {p.email && <span className={styles.t3}>{p.email}</span>}
                 {stateOf(p, on)}
                 {!on && p.connected && (

@@ -99,7 +99,6 @@ function evidenceOf(e: WireEpisode) {
         ]
       : [];
   return {
-    header: ['角色内核生成；用户原话、助手声明和检查证据分别标注。'],
     lines: items.map((item, i) => ({ n: i + 1, tag: item.kind, text: JSON.stringify(item) })),
     run: { backend: 'claude_agent_sdk', model: 'claude-haiku-4-5', attempt: 1, duration_ms: 6400, outcome: 'committed', reasons: [] },
   };

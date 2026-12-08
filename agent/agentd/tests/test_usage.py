@@ -147,6 +147,16 @@ class UsageMeterTest(unittest.TestCase):
         meter.record("elephant-1", "judge", usage(450_000, 0), local=True)
         self.assertEqual(heard, [("今日 Token 450k / 500k，已到上限的 90%", False)])
 
+    def test_the_headline_is_in_the_reply_language(self):
+        for code, headline in (("en", "Tokens today: 450k / 500k, 90% of the daily limit"),
+                               ("ja", "本日のトークン 450k / 500k、1日の上限の 90%")):
+            meter = self.meter(daily_token_cap=500_000)
+            meter.language = lambda: code
+            heard = self.near_cap(meter)
+            meter.record("elephant-1", "judge", usage(450_000, 0), local=True)
+            self.assertEqual(heard, [(headline, False)])
+            self.now += 86400
+
     def test_without_a_cap_nothing_is_announced(self):
         meter = self.meter()
         heard = self.near_cap(meter)

@@ -188,7 +188,12 @@
     "macTerminalError": "Terminal エラー：{{error}}"
   },
   "permissions": {
-    "openFailed": "システム設定を開けません"
+    "openFailed": "システム設定を開けません",
+    "usage": {
+      "NSAppleEventsUsageDescription": "設定に応じて、最前面のブラウザで開いているサイトを読み取ったり、セッションに移動したりします。",
+      "NSMicrophoneUsageDescription": "長押しで話している間、音声を文字に変換します。",
+      "NSSpeechRecognitionUsageDescription": "長押しで話している間、このMac上で音声を文字に変換します。"
+    }
   },
   "preview": {
     "generatedGone": "生成したモーションを読み込めなくなりました（HTTP {{status}}）",

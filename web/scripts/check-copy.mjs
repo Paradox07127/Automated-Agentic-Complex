@@ -33,38 +33,15 @@ export const RULES = [
 const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部字段名', '· 分隔']);
 
 /** Source (relative to web/) whose on-screen text has moved to protocol/i18n. */
-export const MIGRATED = [
-  '../app/electron/src/main',
-  '../app/electron/src/common',
-  'src/shell',
-  'src/bridge',
-  'src/data',
-  'src/domain',
-  'src/ui',
-  'src/charts',
-  'src/features',
-  'src/guide',
-  'src/surfaces',
-  'src/pages/character',
-  'src/pages/settings',
-  'src/pages/diag',
-  'src/pages/tasks',
-  'src/pages/home',
-  'src/pages/overview',
-  'src/pages/mmd',
-  'src/pages/memory',
-  'src/pages/observe',
-  'src/pages/trace',
-  'src/pages/pipeline',
-  'src/pages/chat',
-  'src/pages/onboarding',
-];
+export const MIGRATED = ['../app/electron/src', 'src'];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
  *  agentd's commitment commands, the route titles Tiles.tsx copies, the receipts stack/actions.ts and protocolWords.json compare,
  *  the profile labels and mod value names character packages write; the sample lines the voice speaks in its own language; and
- *  the shell's text for agentd or a model (redaction marks, tool errors) and its log lines. */
+ *  the shell's text for agentd or a model (redaction marks, tool errors) and its log lines; and the generated CSS's header. */
 const UNMIGRATED = [
+  'src/mock/',
+  'src/design/gen-tokens.ts',
   '../app/electron/src/common/attention.ts',
   '../app/electron/src/common/c3.ts',
   '../app/electron/src/common/capture-rules.ts',

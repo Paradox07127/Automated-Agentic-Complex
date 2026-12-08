@@ -47,7 +47,7 @@
 
 ## 检查
 
-- `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`）和 protocol/i18n 的文字表（zh-Hans 按全部规则，en、ja 按与语言无关的规则），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。列在其 `MIGRATED` 里的源文件出现中文或日文字符串也判红。随后 `scripts/i18n.mjs` 检查三种语言的键和占位一致、`resources.d.ts` 是最新的。
+- `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`）和 protocol/i18n 的文字表（zh-Hans 按全部规则，en、ja 按与语言无关的规则），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。`src/` 和 `app/electron/src/` 下的 `.ts`、`.tsx` 出现中文或日文字符串也判红；演示数据（`src/mock/`、`*.demos.ts(x)`）和要原样比对的中文（`UNMIGRATED` 清单，各写明原因）除外。随后 `scripts/i18n.mjs` 检查三种语言的键和占位一致、`resources.d.ts` 是最新的。
 - `tests/e2e/style-guard.spec.ts` 在亮、暗两种系统外观下打开每个页面的全部 demo 和桌面浮层，检查：可见中文不小于 12px、任何文字不小于 11px；页内元素没有投影（`role=dialog/menu/tooltip`、`[data-overlay]` 和浮层卡片除外；无模糊、无偏移的描边环和内描边不算）；每个视图用 accent 作背景的可见元素不超过 2 个，可见的黄色主按钮不超过 1 个。组件目录挂载页逐个组件打开，同一组件的 demo 并排，只查字号和投影。新浮层加 `data-overlay` 才能带阴影。失败信息逐条列出 `<页面>-<demo>: <规则> <元素>`。
 - `main.tsx` 把只读的路由清单挂在 `window.__EF_ROUTES__`（id、path、demos），smoke 测试从这里读各页的 demo。
 - vitest 关掉了 `fsModuleCache`（`vite.config.ts`）：持久的转换缓存看不到新加进 `src/mock/index.ts` 的 `import.meta.glob` 的文件。

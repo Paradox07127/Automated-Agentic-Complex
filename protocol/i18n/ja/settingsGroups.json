@@ -603,7 +603,8 @@
     "switchFailed": "アカウントを切り替えられませんでした：{{error}}",
     "use": "使う",
     "signedOut": "{{name}} からログアウトしました",
-    "signOut": "ログアウト"
+    "signOut": "ログアウト",
+    "connection": "接続 {{n}}"
   },
   "network": {
     "invalid": "http:// または https:// で始まり、ホストとポートのみを含めてください。ユーザー名とパスワードは含められません",

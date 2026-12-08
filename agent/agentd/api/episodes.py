@@ -54,7 +54,7 @@ class EpisodesMixin:
             by_id = {item['source_id']:item for item in sources}
             ids = list(dict.fromkeys(v for t in episode['threads'] for v in t.get('evidence',[])))
             lines = [{'n':n+1, 'tag':by_id[v]['kind'], 'text':json.dumps(by_id[v],ensure_ascii=False)} for n,v in enumerate(ids) if v in by_id]
-            return self._json(200, {'header':['角色内核生成；用户原话、助手声明和检查证据分别标注。'], 'lines':lines,
+            return self._json(200, {'lines':lines,
                 'run':{'backend':run['backend'],'model':run['model'],'attempt':1,
                     'duration_ms':round(((run['finished_at'] or run['started_at'])-run['started_at'])*1000),
                     'outcome':run['state'],'reasons':[]}})

@@ -188,7 +188,12 @@
     "macTerminalError": "Terminal 出错：{{error}}"
   },
   "permissions": {
-    "openFailed": "无法打开系统设置"
+    "openFailed": "无法打开系统设置",
+    "usage": {
+      "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
+      "NSMicrophoneUsageDescription": "按住说话时将语音转为文字。",
+      "NSSpeechRecognitionUsageDescription": "按住说话时在本机把语音转成文字。"
+    }
   },
   "preview": {
     "generatedGone": "生成的动作读不到了（HTTP {{status}}）",

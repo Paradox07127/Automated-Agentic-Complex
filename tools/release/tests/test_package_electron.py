@@ -102,6 +102,12 @@ class ElectronHostStageTests(unittest.TestCase):
                  LSUIElement=True, AgenticComplexBuildFingerprint=source['fingerprint']))
         self.assertEqual({key for key in info if key.endswith('UsageDescription')},
                          {'NSAppleEventsUsageDescription', 'NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription'})
+        self.assertEqual(info['NSMicrophoneUsageDescription'], '按住说话时将语音转为文字。')
+        prompts = {language: plistlib.loads((self.resources / f'{language}.lproj/InfoPlist.strings').read_bytes())
+                   for language in ('en', 'ja')}
+        self.assertEqual(prompts['en']['NSMicrophoneUsageDescription'], 'Turns your voice into text while you hold to talk.')
+        self.assertEqual(prompts['ja']['NSMicrophoneUsageDescription'], '長押しで話している間、音声を文字に変換します。')
+        for prompt in prompts.values(): self.assertEqual(prompt.keys(), {key for key in info if key.endswith('UsageDescription')})
         self.assertNotIn('ElectronAsarIntegrity', info)
         for kept in ['NSPrincipalClass', 'NSMainNibFile', 'LSEnvironment', 'NSHighResolutionCapable']:
             self.assertIn(kept, info)

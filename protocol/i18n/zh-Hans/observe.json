@@ -165,7 +165,8 @@
     "duration": "用时",
     "attempt": "尝试",
     "attemptN": "第 {{n}} 次",
-    "noRun": "无运行回执"
+    "noRun": "无运行回执",
+    "header": "角色内核生成；用户原话、助手声明和检查证据分别标注。"
   },
   "actions": {
     "range": {

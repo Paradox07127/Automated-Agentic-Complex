@@ -95,7 +95,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertEqual({p.name for p in self.components.iterdir()}, self.payload_ids | {'host', 'renderer'})
         placements = {
             'host': ['MacOS/AgenticComplex', 'MacOS/ac-helper', 'Frameworks', 'Info.plist', 'PkgInfo', 'Resources/app',
-                     'Resources/en.lproj', 'Resources/parent_watch.py', 'Resources/AppIcon.icns'],
+                     'Resources/en.lproj', 'Resources/ja.lproj', 'Resources/parent_watch.py', 'Resources/AppIcon.icns'],
             'renderer': ['MacOS/AgenticComplexMetalAvatar']}
         for directory in sorted(self.components.iterdir()):
             with self.subTest(component=directory.name):

@@ -188,7 +188,12 @@
     "macTerminalError": "Terminal error: {{error}}"
   },
   "permissions": {
-    "openFailed": "Can’t open System Settings"
+    "openFailed": "Can’t open System Settings",
+    "usage": {
+      "NSAppleEventsUsageDescription": "Reads the site open in your front browser, as set in Settings, or jumps to a session.",
+      "NSMicrophoneUsageDescription": "Turns your voice into text while you hold to talk.",
+      "NSSpeechRecognitionUsageDescription": "Turns your voice into text on this Mac while you hold to talk."
+    }
   },
   "preview": {
     "generatedGone": "Can’t read the generated motion anymore (HTTP {{status}})",

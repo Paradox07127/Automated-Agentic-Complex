@@ -4,6 +4,7 @@ import math
 import threading
 import time
 
+from brain.language import localized
 from models.model_auth import ModelError
 
 TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
@@ -81,12 +82,21 @@ def cost(model, usage, at=None):
             + _count(usage, "output_tokens") * out) / 1e6
 
 
+# The near-cap headline by reply language code; "harness" (None) takes the Chinese one.
+NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {percent}%', 'tokens': '今日 Token {used} / {cap}，已到上限的 {percent}%'},
+            'en': {'cost': 'Spent today: {used} / {cap}, {percent}% of the daily limit',
+                   'tokens': 'Tokens today: {used} / {cap}, {percent}% of the daily limit'},
+            'ja': {'cost': '本日の費用 {used} / {cap}、1日の上限の {percent}%',
+                   'tokens': '本日のトークン {used} / {cap}、1日の上限の {percent}%'}}
+
+
 class UsageMeter:
     def __init__(self, db, lock=None, clock=time.time, limits=lambda: NO_LIMITS):
         """limits() -> the daily caps and the unpriced rate, as in NO_LIMITS."""
         self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
         self.on_near_cap = None  # (headline) once a day, when a call takes the cost or the tokens past 80% of its cap first
+        self.language = lambda: None  # the reply language code of that headline; None takes the Chinese one
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
                cost_usd=None, cost_source=None):
@@ -183,9 +193,8 @@ class UsageMeter:
         ratio, name = max((value[1] / cap, name) for name, cap, value in caps)
         if ratio < 0.8:
             return None
-        if name == "cost":
-            return f"今日费用 ${spent[1]:.2f} / ${budget:.2f}，已到上限的 {math.floor(ratio * 100)}%"
-        return f"今日 Token {_tokens(used[1])} / {_tokens(tokens)}，已到上限的 {math.floor(ratio * 100)}%"
+        values = dict(used=f"${spent[1]:.2f}", cap=f"${budget:.2f}") if name == "cost" else dict(used=_tokens(used[1]), cap=_tokens(tokens))
+        return localized(NEAR_CAP, self.language())[name].format(**values, percent=math.floor(ratio * 100))
 
     def _admit(self, call, conversation):
         if call not in BACKGROUND:

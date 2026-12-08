@@ -607,7 +607,8 @@
     "switchFailed": "Couldn’t switch accounts: {{error}}",
     "use": "Use",
     "signedOut": "Signed out of {{name}}",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "connection": "Connection {{n}}"
   },
   "network": {
     "invalid": "Must start with http:// or https:// and contain only the host and port, without a user name or password",

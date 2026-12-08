@@ -12,7 +12,6 @@ import s from './Panels.module.css';
 
 /** GET /episodes/{id}/evidence (server.py `_episode_evidence`). */
 interface WireEvidence {
-  header: string[];
   lines: Array<{ n: number; tag: string; text: string }>;
   run: {
     backend: string;
@@ -87,7 +86,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
   const d = q.data;
   const run = d?.run;
   const lines = (d?.lines ?? []).map((l) => ({ ...l, shown: lineOf(l.text) }));
-  const raw = [...(d?.header ?? []), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
+  const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
   return (
     <Sheet open={id != null} title={t('evidence.title')} width={480} onClose={onClose}>
       {q.isError ? (
@@ -95,7 +94,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
       ) : !d ? (
         <Skel rows={5} />
       ) : (
-        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} {...(raw.length > 0 ? { raw: raw.join('\n'), rawLabel: t('evidence.rawLabel') } : {})}>
+        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} raw={raw.join('\n')} rawLabel={t('evidence.rawLabel')}>
           <div className={s.evBody}>
             <KV
               items={

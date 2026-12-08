@@ -37,9 +37,14 @@ def strip_local_symbols(binary):
     subprocess.run(['strip', '-x', str(binary)], check=True)
 
 
-USAGE_DESCRIPTIONS = dict(NSAppleEventsUsageDescription='按设置读取前台浏览器域名或跳转会话。',
-    NSMicrophoneUsageDescription='按住说话时将语音转为文字。',
-    NSSpeechRecognitionUsageDescription='按住说话时在本机把语音转成文字。')
+def usage_descriptions(language):
+    """The permission prompts' texts in a display language, from the shell's own table."""
+    return json.loads((ROOT / 'protocol/i18n' / language / 'appMain.json').read_text())['permissions']['usage']
+
+
+# Info.plist holds zh-Hans; <language>.lproj/InfoPlist.strings overrides it, and other languages get en (the default region).
+USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
+USAGE_LANGUAGES = ('en', 'ja')
 # The built main process as app/electron/build.mjs writes it; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 # The velopack SDK with its macOS module, a universal Mach-O that sign_bundle.sh signs with the app.
@@ -60,6 +65,9 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
     for resources in (host / 'Resources', host / 'Frameworks/Electron Framework.framework/Versions/A/Resources'):
         for lproj in sorted(resources.glob('*.lproj')):
             if re.sub('_(FEMININE|MASCULINE|NEUTER)$', '', lproj.stem) not in ELECTRON_LANGUAGES: shutil.rmtree(lproj)
+    for language in USAGE_LANGUAGES:
+        (host / f'Resources/{language}.lproj').mkdir(exist_ok=True)
+        (host / f'Resources/{language}.lproj/InfoPlist.strings').write_bytes(plistlib.dumps(usage_descriptions(language)))
     # Electron's helper ids extend its own; they take the distribution id in its place.
     for plist in sorted((host / 'Frameworks').glob('*.app/Contents/Info.plist')):
         info = plistlib.loads(plist.read_bytes())

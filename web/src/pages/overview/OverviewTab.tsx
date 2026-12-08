@@ -308,7 +308,7 @@ export function OverviewTab(p: OverviewTabProps) {
                       {t(`ov.kind.${her.kind}`)}
                     </span>
                     <span className="num">{formatClock(her.at * 1000)}</span>
-                    <span>{her.note}</span>
+                    <span>{t(`her.note.${her.kind}`)}</span>
                   </footer>
                 </div>
               ) : (

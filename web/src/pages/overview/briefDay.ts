@@ -26,8 +26,6 @@ export interface BriefLine {
   at: number;
   kind: 'self' | 'reply' | 'miss';
   text: string;
-  /** 一行补充，如「你回了「加吧」」。 */
-  note: string;
 }
 
 export interface BriefCount {

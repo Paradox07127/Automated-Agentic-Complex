@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import i18n from '../../src/i18n';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION } from '../../src/mock/fixtures';
@@ -150,6 +151,17 @@ describe('ChatGPT accounts', () => {
     expect(sent('POST', '/model/chatgpt/start')).toEqual([{ profile_id: 'p3' }]);
     await click(within(items[1]!).getByRole('button', { name: '退出' }));
     expect(sent('POST', '/model/chatgpt/logout')).toEqual([{ profile_id: 'p2' }]);
+  });
+
+  it.each([['en', 'Connection'], ['ja', '接続']])('in %s, names each connection in the display language', async (lang, word) => {
+    await act(() => i18n.changeLanguage(lang));
+    try {
+      render(<Harness d={{ ...d, models: { ...d.models!, provider: 'chatgpt' as const, chatgpt: gpt } }}><PiSections /></Harness>);
+      const items = within(document.querySelector<HTMLElement>('[data-row="chatgpt"]')!).getAllByRole('listitem');
+      expect(items.map((i) => i.querySelector('span')!.textContent)).toEqual([1, 2, 3].map((n) => `${word} ${n}`));
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('does not say an account that was logged out is in use', () => {

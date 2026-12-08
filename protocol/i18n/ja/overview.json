@@ -263,7 +263,25 @@
     "memAvg": "直近7日平均 {{avg}} 件",
     "tools": "ツール実行",
     "toolsSub": "変更ファイル {{files}} │ 実行 {{h}} h {{m}} m │ 確認 {{asked}} 回",
-    "desk": "デスクトップでの行動"
+    "desk": "デスクトップでの行動",
+    "note": {
+      "reply": "質問に答えた",
+      "self": "返事あり",
+      "miss": "返事なし"
+    },
+    "trigger": {
+      "comment": "自分から話しかけた",
+      "back": "デスクトップに戻ってきた",
+      "break": "休憩リマインド",
+      "water": "水分補給リマインド",
+      "stuck": "作業が止まっていたので手伝いを申し出た",
+      "dispatch_done": "依頼したタスクが完了",
+      "dispatch_review": "依頼したタスクがレビュー待ち",
+      "dispatch_failed": "依頼したタスクが未完了",
+      "succeeded": "バックグラウンドタスクが完了",
+      "needs_review": "バックグラウンドタスクがレビュー待ち",
+      "failed": "バックグラウンドタスクが未完了"
+    }
   },
   "time": {
     "chartLabel": "1時間ごとのPC前の分数",

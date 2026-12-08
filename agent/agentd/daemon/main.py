@@ -578,6 +578,7 @@ def main(secret_store=None):
     if mouth is not None:
         server.load_window()
     server.egress, server.usage = egress, usage
+    usage.language = server.reply_language_code
     usage.on_near_cap = lambda headline: server.announce({  # a bubble card only, never voiced
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None, "silent": True})

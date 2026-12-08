@@ -281,7 +281,25 @@
     "memAvg": "7-day average {{avg}}",
     "tools": "Tool Runs",
     "toolsSub": "Files changed {{files}} │ Ran {{h}} h {{m}} m │ Confirmations asked {{asked}}",
-    "desk": "Desktop Behavior"
+    "desk": "Desktop Behavior",
+    "note": {
+      "reply": "Answered your question",
+      "self": "You replied",
+      "miss": "No reply from you"
+    },
+    "trigger": {
+      "comment": "Started a chat",
+      "back": "You came back to the desktop",
+      "break": "Break reminder",
+      "water": "Water reminder",
+      "stuck": "Noticed you were stuck and offered help",
+      "dispatch_done": "Assigned task done",
+      "dispatch_review": "Assigned task needs review",
+      "dispatch_failed": "Assigned task not done",
+      "succeeded": "Background task done",
+      "needs_review": "Background task needs review",
+      "failed": "Background task not done"
+    }
   },
   "time": {
     "chartLabel": "Minutes at the computer per hour",

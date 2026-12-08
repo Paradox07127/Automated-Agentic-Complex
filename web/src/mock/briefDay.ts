@@ -75,16 +75,16 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
     her: {
       said: { total: items.line.today, self: items.say.today, replied: Math.round(items.say.today * 0.6) },
       lines: [
-        { at: day0 + 13.08 * 3600, kind: 'self', text: '发票归好了，7 张，都在「报销 11 月」。要我顺手把金额加一下吗？', note: '你回了「加吧」' },
-        { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。', note: '回你的问题' },
-        { at: day0 + 15.33 * 3600, kind: 'miss', text: '坐了一个半小时了，起来走两步？', note: '你没回' },
+        { at: day0 + 13.08 * 3600, kind: 'self', text: '发票归好了，7 张，都在「报销 11 月」。要我顺手把金额加一下吗？' },
+        { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。' },
+        { at: day0 + 15.33 * 3600, kind: 'miss', text: '坐了一个半小时了，起来走两步？' },
       ],
       touch: { pat: 3, pinch: 1, drag: 3, wheel: 2 },
       why: [
-        { key: 'dispatch_review', label: '派的任务待复核', count: 2 },
-        { key: 'stuck', label: '你卡住了，问要不要帮忙', count: 1 },
-        { key: 'break', label: '提醒你休息', count: 1 },
-        { key: 'comment', label: '主动搭话', count: 1 },
+        { key: 'dispatch_review', label: 'dispatch_review', count: 2 },
+        { key: 'stuck', label: 'stuck', count: 1 },
+        { key: 'break', label: 'break', count: 1 },
+        { key: 'comment', label: 'comment', count: 1 },
       ],
       motions: [
         { key: 'idle_screen', label: '看屏幕（待机）', count: 12 },

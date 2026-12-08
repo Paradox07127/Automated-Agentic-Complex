@@ -451,7 +451,12 @@ export interface Resources {
       "macTerminalError": "Terminal 出错：{{error}}"
     },
     "permissions": {
-      "openFailed": "无法打开系统设置"
+      "openFailed": "无法打开系统设置",
+      "usage": {
+        "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
+        "NSMicrophoneUsageDescription": "按住说话时将语音转为文字。",
+        "NSSpeechRecognitionUsageDescription": "按住说话时在本机把语音转成文字。"
+      }
     },
     "preview": {
       "generatedGone": "生成的动作读不到了（HTTP {{status}}）",
@@ -5121,7 +5126,8 @@ export interface Resources {
       "duration": "用时",
       "attempt": "尝试",
       "attemptN": "第 {{n}} 次",
-      "noRun": "无运行回执"
+      "noRun": "无运行回执",
+      "header": "角色内核生成；用户原话、助手声明和检查证据分别标注。"
     },
     "actions": {
       "range": {
@@ -5661,7 +5667,25 @@ export interface Resources {
       "memAvg": "近 7 日均值 {{avg}} 条",
       "tools": "工具执行",
       "toolsSub": "修改 {{files}} 个文件 │ 运行 {{h}} h {{m}} m │ {{asked}} 次询问确认",
-      "desk": "桌面行为"
+      "desk": "桌面行为",
+      "note": {
+        "reply": "回复用户提问",
+        "self": "用户已回复",
+        "miss": "用户未回复"
+      },
+      "trigger": {
+        "comment": "主动发起对话",
+        "back": "返回桌面",
+        "break": "休息提醒",
+        "water": "饮水提醒",
+        "stuck": "检测到操作停滞，询问是否需要协助",
+        "dispatch_done": "派发的任务已完成",
+        "dispatch_review": "派发的任务待复核",
+        "dispatch_failed": "派发的任务未完成",
+        "succeeded": "后台任务已完成",
+        "needs_review": "后台任务待复核",
+        "failed": "后台任务未完成"
+      }
     },
     "time": {
       "chartLabel": "每小时在电脑前的分钟数",
@@ -7690,7 +7714,8 @@ export interface Resources {
       "switchFailed": "未能切换账号：{{error}}",
       "use": "使用",
       "signedOut": "已退出 {{name}}",
-      "signOut": "退出"
+      "signOut": "退出",
+      "connection": "连接 {{n}}"
     },
     "network": {
       "invalid": "须以 http:// 或 https:// 开头，仅包含主机与端口，不可携带用户名或密码",

@@ -603,7 +603,8 @@
     "switchFailed": "未能切换账号：{{error}}",
     "use": "使用",
     "signedOut": "已退出 {{name}}",
-    "signOut": "退出"
+    "signOut": "退出",
+    "connection": "连接 {{n}}"
   },
   "network": {
     "invalid": "须以 http:// 或 https:// 开头，仅包含主机与端口，不可携带用户名或密码",

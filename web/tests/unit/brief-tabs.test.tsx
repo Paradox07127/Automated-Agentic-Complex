@@ -1,11 +1,12 @@
 // 每日简报的「角色」「时间」页签：开关决定换哪一块，网站没有记录时不占位，时间页签里有这一天的时间线。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import type { BriefTabProps } from '../../src/pages/overview/briefTabs';
 import { HerTab } from '../../src/pages/overview/HerTab';
@@ -60,10 +61,21 @@ describe('brief her tab', () => {
     expect(side.textContent).toContain('语音输出');
   });
 
-  it('names why she spoke by agentd’s label', async () => {
+  it('names why she spoke in the display language, and a kind it does not know by agentd’s label', async () => {
     const day = await read();
-    draw(<HerTab {...props({ ...day, her: { ...day.her, why: [{ key: 'break', label: '提醒你休息', count: 2 }, { key: 'new_kind', label: 'new_kind', count: 1 }] } })} />);
-    expect(screen.getByRole('img', { name: /^主动触发原因：/ }).getAttribute('aria-label')).toBe('主动触发原因：提醒你休息 2 次，new_kind 1 次');
+    const why = [{ key: 'break', label: 'break', count: 2 }, { key: 'new_kind', label: 'new_kind', count: 1 }];
+    draw(<HerTab {...props({ ...day, her: { ...day.her, why } })} />);
+    expect(screen.getByRole('img', { name: /^主动触发原因：/ }).getAttribute('aria-label')).toBe('主动触发原因：休息提醒 2 次，new_kind 1 次');
+    cleanup();
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      draw(<HerTab {...props({ ...day, her: { ...day.her, why } })} />);
+      expect(screen.getByRole('img', { name: /^Why the Operator Spoke Up: / }).getAttribute('aria-label')).toBe('Why the Operator Spoke Up: Break reminder 2 times, new_kind 1 time');
+      expect(screen.getByText('You replied')).not.toBeNull();
+      expect(screen.getByText('No reply from you')).not.toBeNull();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 });
 
