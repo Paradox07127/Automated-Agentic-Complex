@@ -38,6 +38,8 @@ export interface StageProps {
   offline: boolean;
   /** supervisor.state backoff seconds. */
   backoff: number | null;
+  /** She is hidden: onRestart shows her. */
+  hidden?: boolean;
   onRestart: () => void;
   /** 角色管理 is open over the left column: its list shows the offline row. */
   manage?: boolean;
@@ -135,8 +137,8 @@ export function Stage(p: StageProps) {
               state="unlinked"
               mode="page"
               title={t('stage.desk')}
-              reason={p.backoff != null ? t('stage.offlineRetry', { seconds: p.backoff }) : t('stage.offlinePaused')}
-              action={{ label: t('name.restart'), onClick: p.onRestart }}
+              reason={p.hidden ? t('stage.hiddenPaused') : p.backoff != null ? t('stage.offlineRetry', { seconds: p.backoff }) : t('stage.offlinePaused')}
+              action={{ label: t(p.hidden ? 'name.show' : 'name.restart'), onClick: p.onRestart }}
             >
               {null}
             </PowerState>
@@ -162,7 +164,7 @@ export function Stage(p: StageProps) {
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}
-          {overview && p.offline && p.characterId !== '' && !p.manage && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
+          {overview && p.offline && p.characterId !== '' && !p.manage && <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}
         </div>

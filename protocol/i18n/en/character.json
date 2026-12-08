@@ -436,7 +436,9 @@
     "stillWhy": "Still {{name}} │ ■ {{reason}}",
     "switchFailed": "Couldn’t switch to {{name}}",
     "stoppedHere": ", stopped at this step",
-    "stepDone": ", done"
+    "stepDone": ", done",
+    "hidden": "Operator Hidden",
+    "show": "Show Operator"
   },
   "stage": {
     "retryPreview": "Retry Preview",
@@ -447,7 +449,8 @@
     "resetView": "Reset View",
     "stoppedHere": "Stopped here",
     "done": "Done",
-    "switchFailed": "Switch to {{name}} didn’t finish"
+    "switchFailed": "Switch to {{name}} didn’t finish",
+    "hiddenPaused": "The Operator is hidden; live preview is paused"
   },
   "operator": {
     "wore": "Switched the appearance to “{{name}}”",

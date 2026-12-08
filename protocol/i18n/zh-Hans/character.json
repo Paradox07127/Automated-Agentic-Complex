@@ -423,7 +423,9 @@
     "stillWhy": "当前仍为 {{name}} │ ■ {{reason}}",
     "switchFailed": "未能切换至 {{name}}",
     "stoppedHere": "，中止于此步骤",
-    "stepDone": "，已完成"
+    "stepDone": "，已完成",
+    "hidden": "角色已隐藏",
+    "show": "显示角色"
   },
   "stage": {
     "retryPreview": "重试预览",
@@ -434,7 +436,8 @@
     "resetView": "镜头回正",
     "stoppedHere": "停在这里",
     "done": "完成",
-    "switchFailed": "切换至 {{name}} 未完成"
+    "switchFailed": "切换至 {{name}} 未完成",
+    "hiddenPaused": "角色已隐藏，实时预览已暂停"
   },
   "operator": {
     "wore": "已切换外观为「{{name}}」",

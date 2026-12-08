@@ -16,6 +16,8 @@ export interface ManageProps {
   offline: boolean;
   /** supervisor.state backoff seconds. */
   backoff: number | null;
+  /** She is hidden: onRestart shows her. */
+  hidden?: boolean;
   onRestart: () => void;
   /** Back to 总览. */
   onBack: () => void;
@@ -92,7 +94,7 @@ export function Manage(p: ManageProps) {
       {/* The list covers the stage's left column, so the offline row stands here. */}
       {p.offline && p.current !== '' && (
         <div className={styles.off}>
-          <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />
+          <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />
         </div>
       )}
       {multi ? (

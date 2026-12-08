@@ -268,9 +268,14 @@ export function Operator(p: OperatorProps) {
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
   const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
+  // A hidden avatar owns no renderer process: showing her starts it, a restart does nothing.
+  const hidden = look.visible === false;
+  const wake = hidden
+    ? { label: t('name.show'), onClick: () => void getBridge().avatar.setVisible(true).catch(failed(t('name.show'), p.toast)) }
+    : { label: t('name.restart'), onClick: p.onRestart };
   const unlinked = (reason: string | null, node: ReactNode) =>
     reason == null ? node : (
-      <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={reason} action={{ label: t('name.restart'), onClick: p.onRestart }}>
+      <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={reason} action={wake}>
         {node}
       </PowerState>
     );
@@ -420,7 +425,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} onRestart={p.onRestart} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -436,7 +441,8 @@ export function Operator(p: OperatorProps) {
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}
-          onRestart={p.onRestart}
+          hidden={hidden}
+          onRestart={wake.onClick}
           manage={manage}
           sw={p.sw.state}
           switching={switching}

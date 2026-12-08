@@ -208,14 +208,14 @@ function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; ch
 }
 
 /** 角色未运行：退避秒数和「重启角色」。 */
-export function OfflineRow({ backoff, onRestart }: { backoff: number | null; onRestart: () => void }) {
+export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | null; hidden: boolean; onRestart: () => void }) {
   const { t } = useTranslation('character');
   return (
     <div className={rows.state} role="status">
-      <StateRow title={t('commit.offline')} {...(backoff != null ? { sub: t('name.retryIn', { seconds: backoff }) } : {})} />
+      <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} {...(backoff != null && !hidden ? { sub: t('name.retryIn', { seconds: backoff }) } : {})} />
       <div className={rows.acts}>
-        <Btn variant="primary" size="sm" icon="refresh" onClick={onRestart}>
-          {t('name.restart')}
+        <Btn variant="primary" size="sm" icon={hidden ? 'eye' : 'refresh'} onClick={onRestart}>
+          {t(hidden ? 'name.show' : 'name.restart')}
         </Btn>
       </div>
     </div>

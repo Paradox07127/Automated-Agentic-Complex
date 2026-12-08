@@ -423,7 +423,9 @@
     "stillWhy": "現在も {{name}} のままです │ ■ {{reason}}",
     "switchFailed": "{{name}} に切り替えられませんでした",
     "stoppedHere": "、この手順で中断",
-    "stepDone": "、完了"
+    "stepDone": "、完了",
+    "hidden": "オペレーター非表示中",
+    "show": "オペレーターを表示"
   },
   "stage": {
     "retryPreview": "プレビューを再試行",
@@ -434,7 +436,8 @@
     "resetView": "視点リセット",
     "stoppedHere": "ここで停止",
     "done": "完了",
-    "switchFailed": "{{name}} への切り替えが完了しませんでした"
+    "switchFailed": "{{name}} への切り替えが完了しませんでした",
+    "hiddenPaused": "オペレーターが非表示のため、リアルタイムプレビューを一時停止しています"
   },
   "operator": {
     "wore": "外見を「{{name}}」に切り替えました",

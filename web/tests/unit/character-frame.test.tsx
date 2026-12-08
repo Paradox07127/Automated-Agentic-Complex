@@ -95,6 +95,27 @@ describe('总览', () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
+  it('says she is hidden, not stopped, and 显示角色 shows her instead of restarting', async () => {
+    const bridge = window.agenticComplex!;
+    await bridge.avatar.setVisible(false);
+    const show = vi.spyOn(bridge.avatar, 'setVisible');
+    const restart = vi.fn();
+    render(<Operator {...props} offline onRestart={restart} />, { wrapper: WithQuery });
+    const status = await screen.findByText('角色已隐藏');
+    const row = status.closest('[role="status"]') as HTMLElement;
+    expect(row.textContent).not.toContain('角色进程未运行');
+    fireEvent.click(within(row).getByRole('button', { name: '显示角色' }));
+    expect(show).toHaveBeenCalledWith(true);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('on a detail page says the preview waits for her to be shown', async () => {
+    await window.agenticComplex!.avatar.setVisible(false);
+    render(<Operator {...props} offline pane="look" />, { wrapper: WithQuery });
+    const reason = await screen.findByText('角色已隐藏，实时预览已暂停');
+    expect(within(reason.closest('[role="status"]') as HTMLElement).getByRole('button', { name: '显示角色' })).toBeTruthy();
+  });
+
   it('says where a failed switch stopped, with 重试 and 关闭 outside the stage', () => {
     const retry = vi.fn();
     const dismiss = vi.fn();
