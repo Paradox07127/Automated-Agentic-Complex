@@ -210,6 +210,22 @@ class CharacterLibraryTests(unittest.TestCase):
         library.install(first, replace=True)
         self.assertEqual(library.snapshot()["characters"][0]["package"], "packages/fixture/1.0.0.acchar")
 
+    def test_a_library_kept_without_unpacked_entries_holds_package_files_only_until_turned_back(self):
+        library = self.root / "library"
+        self.assertEqual(tool_command("character_tool.py", "install", "--library", library, published(self.root / "a", voice_model=True)).returncode, 0)
+        off = tool_command("character_tool.py", "unpacked", "--library", library, "off")
+        self.assertEqual(off.returncode, 0, off.stderr)
+        self.assertIs(read_json(library / "current.json")["unpacked"], False)
+        snapshot, _ = Library(library).import_path(published(self.root / "b", version="1.0.1", voice_model=True), replace=True)
+        self.assertIs(snapshot["unpacked"], False)
+        self.assertEqual([p for p in tree(library / "packages") if (library / "packages" / p).is_file()], ["fixture/1.0.1.acchar"])
+        on = tool_command("character_tool.py", "unpacked", "--library", library, "on")
+        self.assertEqual(on.returncode, 0, on.stderr)
+        self.assertNotIn("unpacked", read_json(library / "current.json"))
+        package = Library(library).package("fixture")
+        model = package.components["voice"]["model"]["languages"]["zh"]
+        self.assertEqual(package.unpacked_path(model["references"][0]).read_bytes(), b"ref")
+
     def test_prune_deletes_what_the_catalog_does_not_name(self):
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "voiced", voice_model=True))

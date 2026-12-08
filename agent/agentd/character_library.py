@@ -1,7 +1,8 @@
 """Character packages, one file each read in place, and one atomic catalog for UI, persona and the renderers.
 
 Library layout:
-  current.json                                    the catalog: characters [{id, version, package}], default_character
+  current.json                                    the catalog: characters [{id, version, package}], default_character,
+                                                  unpacked false in a library that keeps no .unpacked directories
   packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the entries an external process opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
@@ -583,7 +584,8 @@ class Library:
             return "skipped"
         current = self.snapshot()
         named = {entry["package"].casefold() for entry in current["characters"]}
-        named |= {f"packages/{entry['id']}/{self.unpacked_dir(entry['package']).name}".casefold() for entry in current["characters"]}
+        if current.get("unpacked", True):
+            named |= {f"packages/{entry['id']}/{self.unpacked_dir(entry['package']).name}".casefold() for entry in current["characters"]}
         overlays = {f"user/{entry['id']}/{entry['version']}".casefold() for entry in current["characters"]}
         # A failed publication sync can leave a readable pointer to the new package; keep the one before it until the sync works.
         try:
@@ -792,7 +794,6 @@ class Library:
         size = package.path.stat().st_size
         if size > shutil.disk_usage(parent).free: raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), plain_path(package.path))
         fd, temporary = tempfile.mkstemp(prefix=".import-", suffix=".tmp", dir=parent)
-        stage = None
         try:
             with os.fdopen(fd, "wb") as out, package.path.open("rb") as src:
                 done, shown = 0, 0.0
@@ -804,21 +805,43 @@ class Library:
             # Read back from the copy: the source may change after it was checked.
             copied = Package(temporary)
             need((copied.id, copied.version) == (package.id, package.version), "invalid_package: the source changed while it was copied")
-            names = [name for name in copied.root._archive.entries if unpacked(name)]
-            if names:
-                stage = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=parent))
-                for name in names:
-                    path = stage.joinpath(*name.split("/")); path.parent.mkdir(parents=True, exist_ok=True)
-                    with path.open("wb") as out:
-                        out.write(copied.root._archive.read(name)); out.flush(); os.fsync(out.fileno())
-                # A package file never stands without its unpacked entries.
-                os.rename(stage, self.unpacked_dir(destination)); stage = None
+            # In a library that keeps them, a package file never stands without its unpacked entries.
+            if self.snapshot().get("unpacked", True): self._unpack(copied, self.unpacked_dir(destination))
             os.rename(temporary, destination)
             sync_directory(parent)
         finally:
             if os.path.exists(temporary): os.unlink(temporary)
-            if stage is not None: shutil.rmtree(stage, ignore_errors=True)
         return Package(destination, self.overlay_dir(package.id, package.version), self.unpacked_dir(destination))
+
+    @staticmethod
+    def _unpack(package, target):
+        """Write package's unpacked entries as files into the new directory target; nothing for a package without any."""
+        names = [name for name in package.root._archive.entries if unpacked(name)]
+        if not names: return
+        stage = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=target.parent))
+        try:
+            for name in names:
+                path = stage.joinpath(*name.split("/")); path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("wb") as out:
+                    out.write(package.root._archive.read(name)); out.flush(); os.fsync(out.fileno())
+            os.rename(stage, target)
+        finally:
+            if stage.exists(): shutil.rmtree(stage, ignore_errors=True)
+
+    def keep_unpacked(self, keep):
+        """Write every package's missing .unpacked directory and keep them (keep), or delete them all and keep none from now on."""
+        with self._locked():
+            doc = self.snapshot()
+            if keep:
+                for entry in doc["characters"]:
+                    target = self.unpacked_dir(self.root / entry["package"])
+                    if not target.exists(): self._unpack(Package(self.root / entry["package"]), target)
+                doc.pop("unpacked", None)
+            else: doc["unpacked"] = False
+            doc["revision"] += 1
+            write_json(self.root / CURRENT_CATALOG, doc)
+            self._prune_locked(lambda line: None)
+            return doc
 
     def remove(self, character, cleanup=None, *, damaged=False):
         """Publish the catalog without character and delete its package; the default moves to another character."""
@@ -892,7 +915,8 @@ class Library:
             previous_default = before.get('default_character')
             default = previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
-        payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}))
+        payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}),
+                       **({"unpacked": False} if before.get("unpacked") is False else {}))
         snapshot = dict(payload, revision=before["revision"] + 1)
         write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot

@@ -63,6 +63,8 @@ def main():
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
     sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser("unpacked", help="keep (on) or delete and stop writing (off) the .unpacked directories beside the package files")
+    sub.add_argument("--library", type=Path, required=True); sub.add_argument("state", choices=("on", "off"))
     sub = commands.add_parser("compose")
     sub.add_argument("--package", type=Path, action="append", default=[])
     sub.add_argument("--default")
@@ -77,6 +79,9 @@ def main():
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
+        elif args.command == "unpacked":
+            doc = Library(args.library).keep_unpacked(args.state == "on")
+            result = dict(revision=doc["revision"], unpacked=args.state)
         elif args.command == "list": result = Library(args.library).entries()
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':

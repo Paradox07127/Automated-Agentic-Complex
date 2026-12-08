@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import stat
 import subprocess
@@ -12,6 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dev_console as dc
+
+FIXTURE_LIBRARY = Path(__file__).resolve().parents[2] / 'protocol/character-library/fixtures/library'
 
 
 class Paths(unittest.TestCase):
@@ -90,26 +93,29 @@ class ShellConfigTest(Paths):
 class DevCatalogTest(Paths):
     """The console's imports go to its own copy of the release library, never into the release library."""
 
-    def test_copies_the_release_library_and_keeps_imports_until_it_changes(self):
+    def test_copies_the_release_library_unpacked_and_keeps_imports_until_it_changes(self):
         release = Path(self.tmp.name, 'library')
-        (release / 'packages/a').mkdir(parents=True)
-        (release / 'packages/a/character.json').write_text('{}')
-        (release / 'current.json').write_text('{"v": 1}')
-        catalog = Path(dc.dev_catalog())
-        self.assertEqual(catalog, dc.DEV_LIBRARY / 'current.json')
-        self.assertEqual(catalog.read_text(), '{"v": 1}')
-        self.assertTrue((dc.DEV_LIBRARY / 'packages/a/character.json').is_file())
-        # An import writes into the copy only, and the copy keeps it while the release library is the same.
-        (dc.DEV_LIBRARY / 'mmd-library').mkdir()
-        catalog.write_text('{"v": 1, "imported": true}')
-        dc.dev_catalog()
-        self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
-        self.assertEqual(sorted(p.name for p in release.iterdir()), ['current.json', 'packages'])
-        # A new release library replaces the copy, its imports dropped.
-        (release / 'current.json').write_text('{"v": 2}')
-        dc.dev_catalog()
-        self.assertEqual(catalog.read_text(), '{"v": 2}')
-        self.assertFalse((dc.DEV_LIBRARY / 'mmd-library').exists())
+        shutil.copytree(FIXTURE_LIBRARY, release)
+        doc = json.loads((release / 'current.json').read_text())
+        doc['unpacked'] = False
+        (release / 'current.json').write_text(json.dumps(doc))
+        with mock.patch.object(dc, 'PYTHON', sys.executable):
+            catalog = Path(dc.dev_catalog())
+            self.assertEqual(catalog, dc.DEV_LIBRARY / 'current.json')
+            # The release library keeps only package files; the copy keeps the voice files the engine opens by path.
+            self.assertNotIn('unpacked', json.loads(catalog.read_text()))
+            self.assertTrue((dc.DEV_LIBRARY / 'packages/fixture/1.0.0.acchar').is_file())
+            # An import writes into the copy only, and the copy keeps it while the release library is the same.
+            (dc.DEV_LIBRARY / 'mmd-library').mkdir()
+            dc.dev_catalog()
+            self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
+            self.assertEqual(sorted(p.name for p in release.iterdir()), ['current.json', 'packages'])
+            self.assertIs(json.loads((release / 'current.json').read_text())['unpacked'], False)
+            # A new release library replaces the copy, its imports dropped.
+            doc['revision'] += 1
+            (release / 'current.json').write_text(json.dumps(doc))
+            dc.dev_catalog()
+            self.assertFalse((dc.DEV_LIBRARY / 'mmd-library').exists())
 
     def test_none_without_a_release_library(self):
         self.assertIsNone(dc.dev_catalog())
@@ -589,7 +595,7 @@ class CheckTest(Paths):
         self.check.mkdir()
         if catalog:
             library.parent.mkdir(parents=True)
-            library.write_text('{}')
+            library.write_text('{"schema": "endfield-character-library/v2", "revision": 0, "characters": []}')
         fakes = {name: mock.Mock(snapshot=mock.Mock(return_value={'phase': phase})) for name in ('web', 'shell')}
         probes = {name: (lambda name=name: name in reached) for name in ('web_listening', 'shell_running', 'agentd_ready', 'renderer_hello')}
         out = []

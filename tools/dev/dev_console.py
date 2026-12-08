@@ -147,10 +147,14 @@ def dev_catalog(platform=sys.platform):
         if release is None:
             subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'compose',
                             '--output', str(DEV_LIBRARY)], check=True, capture_output=True)
-        elif platform == 'darwin':
-            subprocess.run(['cp', '-c', '-R', release.parent, DEV_LIBRARY], check=True)
         else:
-            shutil.copytree(release.parent, DEV_LIBRARY)
+            if platform == 'darwin':
+                subprocess.run(['cp', '-c', '-R', release.parent, DEV_LIBRARY], check=True)
+            else:
+                shutil.copytree(release.parent, DEV_LIBRARY)
+            # The release library keeps only package files; the voice engine opens its files by path.
+            subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'unpacked',
+                            '--library', str(DEV_LIBRARY), 'on'], check=True, capture_output=True)
         stamp.write_text(pin, encoding='utf-8')
     return str(DEV_LIBRARY / 'current.json')
 
