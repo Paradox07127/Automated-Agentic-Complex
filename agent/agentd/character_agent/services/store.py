@@ -119,6 +119,16 @@ class RunStore:
                 row['steps'] = json.loads(row['steps']) if row['steps'] is not None else None
             return rows
 
+    def tool_events(self, run_id):
+        """The run's tool_started and tool_finished events, oldest first, as {kind, tool, tool_call_id}."""
+        with self.lock:
+            if run_id in self._retiring_runs:
+                return []
+            rows = self.db.execute("SELECT kind,metadata FROM character_run_events WHERE run_id=? "
+                                   "AND kind IN ('tool_started','tool_finished') ORDER BY seq", (run_id,)).fetchall()
+        return [{'kind': kind, 'tool': value.get('tool'), 'tool_call_id': value.get('tool_call_id')}
+                for kind, metadata in rows for value in [json.loads(metadata)]]
+
     @property
     def conversation_id(self):
         with self.lock:

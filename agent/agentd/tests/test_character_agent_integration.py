@@ -2054,13 +2054,49 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn(style, call['system_prompt'])
         self.assertIn(f'<reply_style>\n{style}\n</reply_style>\n<reply_language>', call['prompt'])
 
-    def test_a_side_session_reports_only_what_the_brief_shows_and_owns_not_knowing_the_step(self):
+    def test_a_side_session_reports_the_latest_step_and_never_names_the_machinery(self):
         answer = self.c.prepare('side-turn', '进行到哪了', threading.Event(), self.server.turn_generation, 'text',
                                 {'remember': True, 'reset': -1}, side=True)
         self.assertIsNone(answer.error)
         system = self.sessions[-1].calls[-1]['system_prompt']
-        self.assertIn('report only what the foreground brief or a tool result in this session shows', system)
-        self.assertIn('say plainly that you cannot see which step it is on', system)
+        self.assertIn('say the latest step it shows', system)
+        self.assertIn('Never name the machinery to the user', system)
+        self.assertIn('前台', system)
+        self.assertNotIn('cannot see which step', system)
+
+    def foreground_run(self, run_id='fg-run'):
+        self.c.store.begin(run_id, self.server.history.conversations.active, self.server.character, 0)
+        self.c._foreground_request = '跑一下单元测试'
+        return SimpleNamespace(_lock=threading.Lock(), _active={'run_id': run_id, 'task_id': None})
+
+    def brief(self, runtime):
+        with patch.object(self.c, 'runtime', runtime):
+            text = self.c._foreground_brief()
+        return json.loads(text.split(': ', 1)[1])
+
+    def test_the_side_brief_carries_the_latest_tool_step_and_the_steps_done(self):
+        runtime = self.foreground_run()
+        item = {'run_id': 'fg-run', 'kind': 'tool_call', 'name': 'shell', 'text': ''}
+        self.c.store.item({**item, 'item_id': 'call-1', 'seq': 1, 'status': 'completed', 'summary': 'rg --files tests; completed'})
+        self.c.store.item({**item, 'item_id': 'call-2', 'seq': 2, 'status': 'started', 'summary': 'pytest -q'})
+        self.c.store.item({'run_id': 'fg-run', 'item_id': 'call-2:result', 'seq': 3, 'kind': 'tool_result', 'status': 'completed',
+                           'summary': 'Tool completed', 'parent_item_id': 'call-2', 'text': ''})
+        brief = self.brief(runtime)
+        self.assertEqual(brief['latest_step'], {'tool': 'shell', 'summary': 'pytest -q', 'state': 'done'})
+        self.assertEqual(brief['steps_done'], 2)
+        self.c.store.item({**item, 'item_id': 'call-3', 'seq': 4, 'status': 'started', 'summary': 'pytest -q -x'})
+        brief = self.brief(runtime)
+        self.assertEqual(brief['latest_step'], {'tool': 'shell', 'summary': 'pytest -q -x', 'state': 'running'})
+        self.assertEqual(brief['steps_done'], 2)
+
+    def test_the_side_brief_reads_tool_events_when_the_harness_records_no_tool_items(self):
+        runtime = self.foreground_run()
+        self.c.store.event('fg-run', 'tool_started', {'tool': 'document_read', 'tool_call_id': 'a'})
+        self.c.store.event('fg-run', 'tool_finished', {'tool': 'document_read', 'tool_call_id': 'a'})
+        self.c.store.event('fg-run', 'tool_started', {'tool': 'artifact_write', 'tool_call_id': 'b'})
+        brief = self.brief(runtime)
+        self.assertEqual(brief['latest_step'], {'tool': 'artifact_write', 'summary': None, 'state': 'running'})
+        self.assertEqual(brief['steps_done'], 1)
 
     def test_a_catchphrase_from_her_recent_replies_is_named_in_the_turn_tail_only(self):
         phrase = self.server.characters.load_card(self.server.character)['catchphrases'][0]['phrase']

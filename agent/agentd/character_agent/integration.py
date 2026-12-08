@@ -873,11 +873,27 @@ class CharacterAgentController:
         if active is None:
             return ''
         task = self.server.tasks.get(active['task_id']) if active.get('task_id') and self.server.tasks else None
-        plan = next((item['summary'] for item in self.store.items(active['run_id'])
-                     if item['item_id'] == active['run_id'] + ':plan'), None)
-        return '\nForeground brief (state at query time): ' + json.dumps({
+        items = self.store.items(active['run_id'])
+        plan = next((item['summary'] for item in items if item['item_id'] == active['run_id'] + ':plan'), None)
+        results = {item['parent_item_id']: item['summary'] for item in items if item['kind'] == 'tool_result'}
+        steps = [{'tool': item['name'], 'summary': item['summary'],
+                  'state': 'failed' if results.get(item['item_id']) == 'Tool failed' or (item['summary'] or '').endswith('; failed')
+                  else 'done' if item['item_id'] in results or item['status'] == 'completed' else 'running'}
+                 for item in items if item['kind'] == 'tool_call']
+        if not steps:
+            # Harnesses that record no tool items (Pi, Claude) leave the tool names in the run's events.
+            started = {}
+            for event in self.store.tool_events(active['run_id']):
+                if event['kind'] == 'tool_started':
+                    started[event['tool_call_id']] = {'tool': event['tool'], 'summary': None, 'state': 'running'}
+                elif event['tool_call_id'] in started:
+                    started[event['tool_call_id']]['state'] = 'done'
+            steps = list(started.values())
+        return '\nWork under way for the user (state at query time): ' + json.dumps({
             'run_id': active['run_id'], 'request': self._foreground_request,
-            'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan}, ensure_ascii=False)
+            'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan,
+            'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps)},
+            ensure_ascii=False)
 
     def delivered(self, history, line_id):
         # A run compares the history as the harness gets it.

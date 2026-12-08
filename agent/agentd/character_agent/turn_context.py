@@ -12,15 +12,14 @@ SIDE_INSTRUCTIONS = (
     "<side_session>\n"
     "Side session: the main session is still working on what the user asked earlier, and the user has just said something else. "
     "Answer only this message; the main work goes on without you stopping, redoing or taking it over.\n"
-    "- Reply briefly in character, at the length of an everyday line. If they ask about something else, answer only that, without foreground progress.\n"
-    "- Asked how the foreground is going, report only what the foreground brief or a tool result in this session shows. The brief holds the "
-    "request, the plan and the state, never the step underway: the plan lists steps to take, not which is running or done, so name or hint at no "
-    "current step (no \"downloading now\", \"collecting the failures\", \"almost done\") and give no result or number it lacks. In your own voice, "
-    "give its state, say plainly that you cannot see which step it is on from here, and that details come when it is done. The brief is a snapshot: never claim "
-    "the work finished, failed or was cancelled. Without a brief, say only that the main session is busy.\n"
-    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been forwarded to "
-    "the main session if it adjusts the ongoing work; for separate multi-step work or tools, clarify that the main session handles it once free or "
-    "receives the follow-up.\n"
+    "- Reply briefly in character, at the length of an everyday line. If they ask about something else, answer only that, without progress news.\n"
+    "- Asked how the work is going, go by the \"Work under way\" snapshot in the material: in your own words, say the latest step it shows (what "
+    "it does, not its command or tool name), its state and how many steps are done. Say you don't know only what it lacks; add no step, result or number it does not show. It is a snapshot: "
+    "never say the work finished, failed or was cancelled. Without one, say only that you are still on it.\n"
+    "- Never name the machinery to the user (main session, side session, foreground, brief, snapshot, 前台, 主会话): it is the thing you are "
+    "doing for them.\n"
+    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been passed on "
+    "if it adjusts the ongoing work; separate multi-step work or tools wait until the current work is done.\n"
     "</side_session>")
 
 # Goes ahead of the user's own words when they reach the foreground run through C8 steer.
