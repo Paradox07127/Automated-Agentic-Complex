@@ -17,6 +17,7 @@ from test_server import EVENTS, HOOK, UI  # noqa: E402
 from test_spatial import Quiet  # noqa: E402
 
 BODY = {"x": 150, "y": 350, "w": 100, "h": 300}  # y up: her feet at 350
+DAY = 86400.0
 
 
 def situation(**over):
@@ -61,7 +62,8 @@ class WindowSceneCase(unittest.TestCase):
         self.now, self.s = 0.0, situation()
         self.registry = Registry(epoch=7)
         rng = random.Random(3)
-        self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
+        # The wall clock a day ahead of the fake one: the routine reads its local hour, and Windows' localtime refuses a negative time.
+        self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: DAY + self.now,
                           monotonic=lambda: self.now, rng=rng,
                           routine=Routine(rng=rng))
         self.sp.begin()

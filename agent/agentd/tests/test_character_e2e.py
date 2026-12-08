@@ -92,7 +92,9 @@ class CharacterSwitchEndToEndTest(unittest.TestCase):
         ledger.mkdir()
         cls.proc = subprocess.Popen([sys.executable, str(AGENTD), "--port", "0", "--state-dir", str(state),
                                      "--ledger-root", str(ledger), "--character", "aster", "--no-proactive"],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD.parent))
+                                    # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    cwd=str(AGENTD.parent))
         deadline = time.monotonic() + 15
         runtime = state / "ui-runtime.json"
         while not runtime.exists() and time.monotonic() < deadline and cls.proc.poll() is None:
@@ -107,7 +109,7 @@ class CharacterSwitchEndToEndTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         cls.proc.wait(10)
-        cls.proc.stdout.close()
+        cls.proc.stdin.close(); cls.proc.stdout.close()
         cls.tmp.cleanup()
 
     def request(self, method, path, body=None):

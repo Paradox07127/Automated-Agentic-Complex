@@ -609,7 +609,7 @@ class UninstallCleanupTest(MemoryServerCase):
         synchronize = character_library.sync_directory
 
         def fail_after_replace(directory):
-            if Path(platform.plain_path(directory)) == self.library.root and catalog.read_bytes() != previous:
+            if Path(platform.plain_path(directory)) == Path(platform.plain_path(self.library.root)) and catalog.read_bytes() != previous:
                 # A successful recovery must confirm the same directory under the library writer lock.
                 with (self.library.root / ".lock").open("a", encoding="utf-8") as lock:
                     with self.assertRaises(BlockingIOError):

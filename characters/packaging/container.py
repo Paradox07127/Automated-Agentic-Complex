@@ -36,6 +36,7 @@ def write(path, entries):
         for name in sorted(entries):
             data = entries[name]
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.create_system = 3  # Unix on every platform (zipfile's default is the writer's), so the bytes do not depend on it
             info.file_size = len(data) if isinstance(data, (bytes, bytearray, memoryview)) else Path(data).stat().st_size
             # Local header (30) + name + this extra (6 + pad) puts the data on an ALIGN boundary.
             pad = -(out.tell() + 30 + len(name) + 6) % ALIGN

@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
@@ -201,6 +202,16 @@ class ConvertTest(unittest.TestCase):
             self.assertEqual({i.compress_type for i in z.infolist()}, {zipfile.ZIP_STORED})
         self.assertEqual([n for n, (start, _) in self.package.entries.items() if start % container.ALIGN], [])
         self.assertEqual(self.package.read('actor/clips/A.keys'), b'EFKEY002'+b'\5'*8)
+
+
+class ContainerTest(unittest.TestCase):
+    def test_a_package_has_the_same_bytes_whichever_platform_writes_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            here, windows = Path(d)/'here.acchar', Path(d)/'windows.acchar'
+            container.write(here, {'a.json': b'{}', 'b/c.bin': b'\0'*20})
+            with unittest.mock.patch.object(zipfile.sys, 'platform', 'win32'):
+                container.write(windows, {'a.json': b'{}', 'b/c.bin': b'\0'*20})
+            self.assertEqual(windows.read_bytes(), here.read_bytes())
 
 
 class LeftOutTest(unittest.TestCase):

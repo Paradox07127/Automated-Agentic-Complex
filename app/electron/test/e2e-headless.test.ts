@@ -697,7 +697,7 @@ if (process.platform === 'win32') test('Windows: agentd, the real efw.exe and th
       stack.start();
       assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}\n${stack.companionLog}`);
       let agentd: string | null | undefined;
-      assert.ok(await until(10, async () => (agentd = await stack.character()) === character), `agentd says ${agentd}`);
+      assert.ok(await until(10, async () => (agentd = await stack.character()) === character), `agentd says ${agentd}\n${stack.companionLog}`);
       assert.ok(await until(60, () => link.connected && link.lastPipeline !== null), `${states}\n${stack.companionLog}`);
       assert.equal(renderer.state.kind, 'running');
       assert.equal(link.hello?.pid, renderer.pid);
@@ -771,7 +771,7 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
       await sw.agentdReady();
       assert.ok(await until(60, () => link.connected && link.lastPipeline !== null && sw.current === first), `${states}\n${avatarLog()}`);
       let agentd: string | null | undefined;
-      assert.ok(await until(10, async () => (agentd = await stack.character()) === first), `agentd says ${agentd}`);
+      assert.ok(await until(10, async () => (agentd = await stack.character()) === first), `agentd says ${agentd}\n${stack.companionLog}`);
       for (const [from, to] of [[first, second], [second, first]] as const) {
         const before = renderer.pid;
         assert.deepEqual(await sw.switchOutcome(to), { kind: 'switched' }, `${JSON.stringify(sw.failure)}\n${states}\n${avatarLog()}`);

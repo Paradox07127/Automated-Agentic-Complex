@@ -451,7 +451,8 @@ class PackageWindowsTests(unittest.TestCase):
     def test_the_velopack_lock_pins_vpk_to_the_shell_package(self):
         lock = json.loads((ROOT / 'app/packaging/velopack.lock.json').read_text())
         self.assertEqual(lock['version'], lock['npm_version'])
-        self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text())['dependencies'], {'velopack': lock['npm_version']})
+        # The other dependencies are bundled into dist/main.mjs; velopack is the one package_windows ships from node_modules.
+        self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text())['dependencies']['velopack'], lock['npm_version'])
         # The SDK vpk runs on: win-x64 at the top, as the Windows host reads it, and osx-arm64 for release.py.
         sdk = lock['dotnet_sdk']
         for platform, entry in (('win-x64', sdk), ('osx-arm64', sdk['platforms']['osx-arm64'])):

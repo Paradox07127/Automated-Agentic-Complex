@@ -151,14 +151,16 @@ class ObservationTests(unittest.TestCase):
 
     def test_hidden_a_coding_session_frame_still_reaches_the_worklog(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-        self.addCleanup(setattr,self.server,'attention',None);self.addCleanup(attention.db.close)
-        self.server.set_avatar(False,'user')
-        body={'session_id':'live-hidden','cwd':str(self.root),'tool_name':'exec_command',
-            'tool_input':{'command':'make test'},'tool_response':'BUILD SUCCEEDED'}
-        self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
-        self.assertTrue(self.o.allowed(('agent_sessions',)))
-        worklog=WorkLogService.__new__(WorkLogService)
-        self.assertEqual(len(worklog._frames(self.o,time.time()-3600)),1)
+        self.addCleanup(setattr,self.server,'attention',None)
+        try:
+            self.server.set_avatar(False,'user')
+            body={'session_id':'live-hidden','cwd':str(self.root),'tool_name':'exec_command',
+                'tool_input':{'command':'make test'},'tool_response':'BUILD SUCCEEDED'}
+            self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
+            self.assertTrue(self.o.allowed(('agent_sessions',)))
+            worklog=WorkLogService.__new__(WorkLogService)
+            self.assertEqual(len(worklog._frames(self.o,time.time()-3600)),1)
+        finally: attention.db.close()  # before tearDown deletes its directory, which Windows refuses while it is open
 
     def test_task_continuity_new_source_during_analysis_and_corrections(self):
         self.ready();one=self.source();self.reply=self.finding(one)
