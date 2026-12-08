@@ -6,7 +6,7 @@ required) nor unavailable names it, or the first available row of a section with
 composite entities, walks, turns, interactions, the bundle's default clip), or when a clip that stays names it (next, exit,
 prepare_clips, idle_variants, auto_return_clip, family, source_clip_name, its visibility alias, any field of its entry). A
 default-off or unavailable action row with a clip that stays keeps every clip it names; one whose clips all go is removed.
-RECORDS name clips as provenance only. prune() does this on documents in memory, which the chain's prune stage builds with.
+prune() does this on documents in memory, which the chain's prune stage builds with.
 """
 from character_library import need
 from ..motion_graph import FILE as GRAPH
@@ -32,11 +32,6 @@ ENTRIES = {
     'interaction/animated-shader-properties.json': [('tracks', 'clip'), ('controller_defaults', 'clips', 'clip'),
                                                     ('additional_controller_defaults', '*', 'clips', 'clip')],
 }
-# Documents no runtime reader opens: what they name records where a clip came from. They are left as they are.
-RECORDS = frozenset({'interaction/source-motion-index.json', 'interaction/source-ui-migration-receipt.json',
-                     'interaction/original-ui-motion-material.json', 'interaction/finite-step-provenance.json',
-                     'interaction/source-motion-provenance.json', 'interaction/source-state-transitions.json',
-                     'interaction/social-motion-families.json'})
 # Action row labels, which may equal a clip name.
 LABELS = {('id',), ('name',)}
 
@@ -82,7 +77,7 @@ def references(names, docs, clip_docs, default_clip):
     ({clip: actor clip document}); names: the archive's clips. Action rows are left to rows()."""
     roots, edges = {default_clip} & names, {}
     for key, doc in docs.items():
-        if key in RECORDS or key in ACTIONS or key == 'animation/' + GRAPH: continue
+        if key in ACTIONS or key == 'animation/' + GRAPH: continue
         entries = {at: clip for path in ENTRIES.get(key, []) for at, clip in _entries(doc, path[:-1], path[-1])}
         for at, s in _strings(doc):
             if s not in names: continue
@@ -106,7 +101,7 @@ def rows(names, docs):
 
 def named(names, docs):
     """The clips of names that a runtime document of docs names anywhere."""
-    out = {s for key, doc in docs.items() if key not in RECORDS and key not in ACTIONS and key != 'animation/' + GRAPH
+    out = {s for key, doc in docs.items() if key not in ACTIONS and key != 'animation/' + GRAPH
            for _, s in _strings(doc) if s in names}
     return out.union(*(clips for _, clips in rows(names, docs)))
 

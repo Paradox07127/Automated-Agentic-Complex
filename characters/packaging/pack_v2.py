@@ -30,7 +30,10 @@ import package_format as pf  # noqa: E402
 EXTENSION = '.acchar'
 V1_EXTENSION = '.endfield-character'
 HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objects|ProductObjects|AAObjects))/[^/]+')
-DROPPED = re.compile(r'interaction/physics-source/.*|provenance/edit-[^/]*\.json|lighting/environment/evidence/.*')
+# Entries no runtime reader opens: build sources, evidence and records (presentation rows name the interaction records).
+DROPPED = re.compile(r'interaction/physics-source/.*|provenance/(edit-[^/]*|layout-rename|sit-reroot|weapon-graft)\.json|lighting/environment/evidence/.*'
+                     r'|interaction/(source-motion-index|source-motion-provenance|original-ui-motion-material|source-ui-migration-receipt'
+                     r'|source-state-transitions|social-motion-families|source-cg-inspection|weapon-state-timing|finite-step-provenance)\.json')
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
 PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
@@ -250,13 +253,25 @@ class Conversion:
         return self.by_content[sha][0] if isinstance(sha, str) and self.by_content.get(sha) else None
 
     def link(self):
-        """Resolves every reference: self.links {(doc, path): target}; unresolvable optional rows and rows naming dropped entries
-        are listed in self.cut; rows naming files outside the package (build provenance) stay as they are."""
+        """Resolves every reference: self.links {(doc, path): target}; unresolvable optional rows, rows naming dropped entries and
+        program rows no draw stage names are listed in self.cut, the artifacts only those rows name dropped; rows naming files outside
+        the package (build provenance) stay as they are; bundle.json's files list goes."""
         self.links, self.cut, self.external = {}, [], []
         archive = self.docs.get('actor/manifest.json') or {}
         clips = {r.get('name'): self.resolve('actor/manifest.json', ('clips', i), r) for i, r in enumerate(archive.get('clips') or [])}
+        # The renderer opens a program by the id a draw stage names: the programs no stage names go with their artifacts.
+        self.drawn = {(s.get('source_spirv_sha256'), s.get('stage')) for doc in self.docs if doc == 'source/manifest.json' or doc.startswith('graph/')
+                      for s in self.stages(self.docs[doc])}
+        undrawn, artifacts = set(), set()
+        for doc in (d for d in self.docs if PROGRAM_MANIFEST.fullmatch(d)):
+            for i, p in enumerate(self.docs[doc].get('programs') or []):
+                if (p.get('source_sha256'), p.get('stage')) in self.drawn: continue
+                undrawn.add((doc, i)); self.cut.append((doc, ('programs', i))); self.report['dropped_refs']['program no draw names'] += 1
         for doc in sorted(self.docs):
             for path, row in list(refs(self.docs[doc])):
+                if doc == 'bundle.json' and path[:1] == ('files',): continue
+                if len(path) > 1 and path[0] == 'programs' and (doc, path[1]) in undrawn:
+                    artifacts.add(self.resolve(doc, path, row)); continue
                 if any(p == 'previous_probe_resource' for p in path[:-1]): continue
                 if path and path[-1] == 'previous_probe_resource':
                     # An old probe's bytes, read by nothing (the build's graph stage leaves it out of the graph).
@@ -279,6 +294,9 @@ class Conversion:
                     self.cut.append((doc, path)); self.report['dropped_refs'][target.split('/')[-2]] += 1; continue
                 if isinstance(row.get('sha256'), str) and row['sha256'] != self.content[target]: self.report['sha_mismatch'] += 1
                 self.links[(doc, path)] = target
+        orphans = artifacts - set(self.links.values()) - {None}
+        self.dropped = sorted(set(self.dropped) | orphans); self.kept = [n for n in self.kept if n not in orphans]
+        self.report['dropped_entries'] = len(self.dropped)
 
     # -- naming
 
@@ -462,8 +480,8 @@ class Conversion:
         return san(pas or 'draw%d' % k), False
 
     def program_names(self):
-        """{(SPIR-V sha256, stage): program id}, one id per SPIR-V (`<Shader>.<Pass>.<vs|ps>`, qualified by its first material
-        or fullscreen pass when two SPIR-V share it)."""
+        """{(SPIR-V sha256, stage): program id}, one id per SPIR-V a draw stage or frame.bin names (`<Shader>.<Pass>.<vs|ps>`,
+        qualified by its first material or fullscreen pass when two SPIR-V share it)."""
         base, qualifier = {}, {}
         source = self.docs.get('source/manifest.json') or {'draws': []}
         shader_of, material_shader = {}, {}  # source draw, material -> `HGRP/<Shader>` of its frame.bin programs
@@ -482,14 +500,11 @@ class Conversion:
                 if key in base: continue
                 base[key] = program_base(text(strings, p['name']) or 'program', p['stage'])
                 qualifier[key] = self.frame_material(first[i])[0] if i in first else 'unused'
-        drawn = {(s.get('source_spirv_sha256'), s.get('stage')) for doc in self.docs if doc == 'source/manifest.json' or doc.startswith('graph/')
-                 for s in self.stages(self.docs[doc])}
-        unused = set()
         for doc in ('programs/manifest.json', 'programs/manifest-ssaa1.json'):
             for p in (self.docs.get(doc) or {}).get('programs') or []:
                 key, stage = (p.get('source_sha256'), p.get('stage')), p.get('stage')
-                if key in base: continue
-                if key not in drawn: unused.add(key)
+                # A program neither a draw stage nor frame.bin names is left out (link) and takes no id.
+                if key in base or key not in self.drawn: continue
                 rows = [r for r in p.get('references') or [] if isinstance(r, dict)]
                 shader = next((r for r in rows if r.get('shader')), None)
                 draws = [r for r in rows if isinstance(r.get('draw'), int)]
@@ -515,9 +530,7 @@ class Conversion:
                     qualifier[key] = san(material)
                 else:
                     base[key] = program_base('program', stage); qualifier[key] = 'unmapped'
-        # A program no draw stage names stands back for one that a draw does.
-        return self.settle({k: [base[k], base[k]+'.'+qualifier[k]]+([base[k]+'.'+qualifier[k]+'.unused'] if k in unused else []) for k in base},
-                           'program id', count=lambda name, n: '%s-%d' % (name, n))
+        return self.settle({k: [base[k], base[k]+'.'+qualifier[k]] for k in base}, 'program id', count=lambda name, n: '%s-%d' % (name, n))
 
     def stages(self, value):
         """Each dict with a source_spirv_sha256 under value: the stages of draws and graph geometry."""
@@ -639,6 +652,8 @@ class Conversion:
             parent = value
             for p in path[:-1]: parent = parent[p]
             parent[path[-1]] = {('path' if k == 'file' else k): v for k, v in parent[path[-1]].items()}; changed = True
+        if doc == 'bundle.json' and 'files' in value:
+            del value['files']; changed = True; self.report['removed_keys']['files'] += 1
         # Later list items first, so earlier indices stay valid; a list left empty goes with them.
         for path in sorted((p for d, p in self.cut if d == doc), key=lambda p: [(isinstance(x, str), x) for x in p], reverse=True):
             parent = value

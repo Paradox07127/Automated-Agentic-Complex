@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build/verify relocatable native character assets without Unity, Metal or network.
-Only the generated HDRI/lighting descriptors may be rebased; every payload/program
-byte is SHA-bound.
+build writes a bundle directory (pack_v2's input) whose references are SHA-bound; only the generated HDRI/lighting
+descriptors may be rebased. verify and prune also take an extracted package (character.json beside bundle.json), whose
+references name entries from its root.
 """
 from __future__ import annotations
 import argparse, hashlib, json, os, pathlib, shutil, uuid, sys
@@ -14,6 +15,9 @@ import neutral_package, package_format
 class BundleError(ValueError): pass
 # The Windows frame table: entry field, path in the folder that holds graph/; its blob records name files of that folder.
 VULKAN=('vulkan_frame','vulkan/frame.bin')
+DEFINITION='character.json'
+# Import reports, which their readers find by name (provenance/outfit-<appearance>.json, motion_import.edit.imported_report).
+REPORTS={'endfield-outfit-import/v1','endfield-vmd-import/v1','endfield-motion-import/v1'}
 
 def require(ok, message):
     if not ok: raise BundleError(message)
@@ -178,8 +182,9 @@ class Builder:
             self.files.pop(target);original=self.record(target,hashlib.sha256(data).hexdigest(),len(data),'runtime_'+kind)
         self.documents[identity]=original;return original
 
-def character_coverage(root,entry,required=()):
-    """required: appearances besides the default that must show the default clip fully prepared."""
+def character_coverage(root,entry,required=(),package=False):
+    """required: appearances besides the default that must show the default clip fully prepared; package: root is an extracted
+    package."""
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['presentation']['file']);archive=load(root/entry['actor_archive']['file'])
     presentation=(root/entry['presentation']['file']).parent
     contract=load(pack_rows.resolve(presentation,pack_rows.single(pack,'animation','palette_contract')))
@@ -206,8 +211,9 @@ def character_coverage(root,entry,required=()):
     if composite_path:
         base=presentation/'interaction'
         def checked(ref):
-            path=base/str(relative(ref['file']))
-            require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'composite dependency identity mismatch')
+            # A package names the entry from its root; a bundle directory pins it by SHA beside composites.json.
+            path=(presentation if package else base)/str(relative(ref['file']))
+            require(path.resolve().is_relative_to(root.resolve()) and (package or digest(path)==ref['sha256']),'composite dependency identity mismatch')
             return load(path)
         doc=load(composite_path)
         require(doc.get('schema')=='endfield-runtime-composites/v1','invalid composite owner')
@@ -324,8 +330,38 @@ def build(recipe_path,output):
     except BaseException:
         shutil.rmtree(staging);raise
 
+def file_names(value):
+    """Each string "file" of a dict under value, rows nested in a row included."""
+    if isinstance(value,dict):
+        if isinstance(value.get('file'),str):yield value['file']
+        for child in value.values():yield from file_names(child)
+    elif isinstance(value,list):
+        for child in value:yield from file_names(child)
+
 def reached(root,manifest,indexed):
-    """The paths of indexed ({bundle path: row}) that the runtime documents of manifest, the bundle at root, reach."""
+    """The paths of indexed ({path: row}, the files under root but bundle.json) that manifest (root's bundle.json) and, in an
+    extracted package, its character.json reach."""
+    return (package_reached if (pathlib.Path(root)/DEFINITION).is_file() else bundle_reached)(root,manifest,indexed)
+
+def package_reached(root,manifest,indexed):
+    """reached of an extracted package: character.json, each entry a "file" of a reached document or of manifest names from the
+    package root, each blob a reached vulkan frame table names, and the import reports. A name indexed lacks raises."""
+    root=pathlib.Path(root);runtime={DEFINITION};queue=[load(root/DEFINITION),manifest]
+    frames={e[VULKAN[0]]['file'] for e in manifest['characters'] if VULKAN[0] in e}
+    def add(name,what):require(name in indexed,what+' names no package entry: '+name);runtime.add(name)
+    while queue:
+        for name in file_names(queue.pop()):
+            # character.json's render.native_bundle: manifest stands for it.
+            if (name:=str(relative(name)))=='bundle.json' or name in runtime:continue
+            add(name,'reference')
+            if name.endswith('.json'):queue.append(load(root/name))
+            elif name in frames:
+                for blob,_ in vulkan_blobs((root/name).read_bytes()):add(blob,'vulkan blob')
+    reports={n for n in indexed if n.startswith('provenance/') and n.endswith('.json') and isinstance(d:=load(root/n),dict) and d.get('schema') in REPORTS}
+    return runtime|reports
+
+def bundle_reached(root,manifest,indexed):
+    """reached of a bundle directory build writes: references resolve from their document's folder, pinned by SHA."""
     visited=set();runtime=set();pools={}
     def visit(ref,kind,actor_root=None,pool=None):
         named=path=str(relative(ref['file']));item=indexed.get(path)
@@ -350,18 +386,12 @@ def reached(root,manifest,indexed):
     if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
     # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the
     # document's folder or a folder above it.
-    def names(value):
-        if isinstance(value,dict):
-            if isinstance(value.get('file'),str):yield value['file']
-            for child in value.values():yield from names(child)
-        elif isinstance(value,list):
-            for child in value:yield from names(child)
     queue=[path for path in runtime if path.endswith('.json')];scanned=set()
     while queue:
         path=queue.pop()
         if path in scanned:continue
         scanned.add(path)
-        for name in names(load(root/path)):
+        for name in file_names(load(root/path)):
             name=pathlib.PurePosixPath(name)
             if name.is_absolute() or '..' in name.parts:continue
             for folder in pathlib.PurePosixPath(path).parents:
@@ -370,21 +400,22 @@ def reached(root,manifest,indexed):
                     if named.endswith('.json'):queue.append(named)
     return runtime
 def verify(root,required=None):
-    """required: {character id: appearances besides its default that must show its default clip fully prepared}."""
+    """root: an extracted package or a bundle directory build writes. required: {character id: appearances besides its default
+    that must show its default clip fully prepared}."""
     required=required or {}
     root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json');require(manifest.get('schema')=='metal-native-character-bundle/v1','unknown bundle')
     require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
     sizes={p.relative_to(root).as_posix():p.stat().st_size for p in root.rglob('*') if p.is_file() and p!=root/'bundle.json'}
     indexed={rel:dict(file=rel) for rel in sizes};bytes_total=sum(sizes.values())
-    runtime=reached(root,manifest,indexed)
-    for e in manifest['characters']:character_coverage(root,e,required.get(e['id'],()));motion_media_faces(root,e)
+    runtime=reached(root,manifest,indexed);package=(root/DEFINITION).is_file()
+    for e in manifest['characters']:character_coverage(root,e,required.get(e['id'],()),package);motion_media_faces(root,e)
     unreached=sorted(set(indexed)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
     return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],**({'scene':manifest['scene']} if 'scene' in manifest else {}),file_count=len(indexed),runtime_file_count=len(runtime),byte_count=bytes_total,all_runtime_dependencies_relative=True,unity_runtime_required=False)
 
 def prune(root,manifest):
-    """For a tool that edits the bundle at root, before it lists root's files again: deletes each file under root that the runtime
-    documents of manifest (its bundle.json as the tool will write it) do not reach, and each directory it leaves empty.
-    Returns the deleted paths."""
+    """For a tool that edits the extracted package or bundle directory at root, before it lists root's files again: deletes each
+    file under root that reached (manifest: its bundle.json as the tool will write it) leaves out, and each directory it leaves
+    empty. Returns the deleted paths."""
     root=pathlib.Path(root)
     present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
     gone=set(present)-reached(root,manifest,present)

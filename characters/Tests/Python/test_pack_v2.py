@@ -37,18 +37,28 @@ def frame(blobs, version=5):
     return pack_v2.frame_bytes(dict(layout['Header'].defaults(), magic=pf.MAGIC, version=version, character=1, **package_version), bodies)
 
 
-def presentation(rows):
+def presentation(rows, records=()):
     """{member: bytes} of a presentation.json whose rows name files beside their section (rows 'section', as a v1 package has them)
-    or from the character directory (rows 'root', as a chain build writes them), and the files they name."""
+    or from the character directory (rows 'root', as a chain build writes them), and the files they name; records: interaction
+    documents it lists besides."""
     def row(section, name):return dict(file=name if rows == 'section' else section+'/'+name)
     pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source', 'manifest.json'), config=row('render', 'render-config.json')),
                 animation=dict(palette_contract=row('animation', 'palette-contract.json'), data=[row('animation', 'humanoid.json')]),
-                interaction=dict(data=[row('interaction', 'efmi-pass-table.json')]))
+                interaction=dict(data=[row('interaction', n) for n in ('efmi-pass-table.json', *records)]))
     return {C+'presentation.json': json.dumps(pack, indent=2).encode(), C+'animation/palette-contract.json': b'{"clips": []}',
-            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}'}
+            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}',
+            **{C+'interaction/'+n: b'{"clips": ["A"]}' for n in records}}
 
 
-def v1_package(path, frame_version=5, rows=None):
+# Build records no runtime reader opens.
+RECORDS = ('source-motion-index.json', 'source-motion-provenance.json', 'original-ui-motion-material.json', 'source-ui-migration-receipt.json',
+           'source-state-transitions.json', 'social-motion-families.json', 'source-cg-inspection.json', 'weapon-state-timing.json',
+           'finite-step-provenance.json')
+PROVENANCE = ('layout-rename.json', 'sit-reroot.json', 'weapon-graft.json')
+
+
+def v1_package(path, frame_version=5, rows=None, records=False):
+    """records: with the build records, provenance files, bundle files list and a program no draw names that a release leaves out."""
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
@@ -88,7 +98,16 @@ def v1_package(path, frame_version=5, rows=None):
         C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)], frame_version),
     }
     members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
-    if rows:members.update(presentation(rows))
+    if rows:members.update(presentation(rows, RECORDS if records else ()))
+    if records:
+        members.update({C+'provenance/'+n: b'{"tool": "x"}' for n in PROVENANCE})
+        bundle = json.loads(members['runtime/bundle.json'])
+        members['runtime/bundle.json'] = json.dumps(dict(bundle, files=[ref('characters/t/actor/rig.json', rig)])).encode()
+        # The drawn program's shader and material: it would take that program's name.
+        undrawn = b'MTLB'+b'\4'*12
+        manifest = json.loads(members[C+'programs/manifest.json'])
+        manifest['programs'].append(dict(program, source_sha256='cd'*32, library=ref('artifacts/%s.metallib' % sha(undrawn), undrawn)))
+        members[C+'programs/manifest.json'] = json.dumps(manifest).encode(); members[C+'programs/artifacts/%s.metallib' % sha(undrawn)] = undrawn
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
         for name, data in members.items(): z.writestr(name, data)
 
@@ -182,6 +201,19 @@ class ConvertTest(unittest.TestCase):
             self.assertEqual({i.compress_type for i in z.infolist()}, {zipfile.ZIP_STORED})
         self.assertEqual([n for n, (start, _) in self.package.entries.items() if start % container.ALIGN], [])
         self.assertEqual(self.package.read('actor/clips/A.keys'), b'EFKEY002'+b'\5'*8)
+
+
+class LeftOutTest(unittest.TestCase):
+    def test_records_provenance_files_list_and_undrawn_programs_are_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1, rows='section', records=True); (root/'out').mkdir()
+            package = container.Package(pack_v2.convert(v1, root/'out')[0])
+            names = package.names()
+            self.assertEqual([n for n in names if n.startswith('provenance/') or n.split('/')[-1] in RECORDS], [])
+            self.assertEqual(json.loads(package.read('presentation.json'))['interaction']['data'], [dict(file='interaction/efmi-pass-table.json')])
+            self.assertNotIn('files', json.loads(package.read('bundle.json')))
+            self.assertEqual([p['program'] for p in json.loads(package.read('programs/manifest.json'))['programs']], ['Body.ForwardLit.vs'])
+            self.assertEqual(package.names('programs/'), ['programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json'])
 
 
 class TreeTest(unittest.TestCase):
