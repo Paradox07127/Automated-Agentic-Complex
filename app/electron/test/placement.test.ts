@@ -22,6 +22,7 @@ import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter, saveLastDisplay, saveWindowScale } from '../src/main/placement/store.ts';
 import { placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
+import { titleScreen } from '../src/main/title/overlay.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 
@@ -218,7 +219,7 @@ class FakeLink implements PlacementLink {
 }
 
 const identity: Omit<PlacementSpace, 'screens'> = { fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r,
-  pointFromC3: (p) => p, pointToC3: (p) => p };
+  pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id };
 
 function placer(screens: ScreenInfo[] = [main, side],
   extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[] } = {}) {
@@ -732,6 +733,30 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
     s.windowFrame({ x: 0, y: 0, w: 1920, h: 1035 }, 'fullscreen', 7);
     s.p.resetPosition();
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 1720, y: 1035 }]);
+  } finally {
+    s.done();
+  }
+});
+
+test("Windows: efw's display_id (1..N) is the Electron id of the screen under the anchor, remembered, restored, reset and titled there", () => {
+  const primary = display(2779098405, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
+  const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
+  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r }, 'windows');
+  const s = placer([], { space });
+  try {
+    s.link.hello();
+    s.windowFrame({ x: 1920, y: 0, w: 2560, h: 1400 }, 'fullscreen', 2);
+    s.link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
+    assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 3546017221: { x: 2500, y: -1400, scale: 1.25 } } });
+    assert.deepEqual(readState(s.dir), { last_display: { aster: 3546017221 } });
+    assert.equal(s.p.currentScreen(), '3546017221');
+    assert.deepEqual(titleScreen(s.p.currentScreen(), space.screens()), { x: 1920, y: -1440, w: 2560, h: 1440 }, 'the title on her screen');
+    s.p.resetPosition();
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 4280, y: 1400 }], "the anchor's screen, not the main one");
+
+    const restarted = new AvatarPlacer({ link: new FakeLink(), supportDir: s.dir, space, stayInPlace: () => false, keyIdle: () => 60,
+      mainWindow: () => null, log: () => {} });
+    assert.equal(restarted.launchPlacement('aster'), '2500.0,1400.0,1.250', 'the next launch stands her on the second screen');
   } finally {
     s.done();
   }

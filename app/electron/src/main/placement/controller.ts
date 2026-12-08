@@ -281,7 +281,7 @@ export class AvatarPlacer {
         const p = readPlacement(m);
         if ('rejected' in p) return;
         const anchor = this.o.space.pointFromC3(p);
-        this.placement = { ...p, ...anchor };
+        this.placement = { ...p, ...anchor, displayId: this.o.space.displayFromC3(p.displayId, p) };
         // The size slider shows this scale, so saving it again sends nothing.
         this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;

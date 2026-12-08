@@ -4,7 +4,7 @@
 // Windows: C3 uses physical pixels, y down; the placement space is those pixels with y negated.
 // Both branches are pure over the `screen` passed in; platform/index.ts picks one by shellPlatform().
 import type { Display, Rectangle } from 'electron';
-import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
+import { boxContains, type Point, type Rect, type ScreenInfo } from '../../common/placement.ts';
 
 /** What this needs of Electron's `screen`; `dipToScreenRect` exists on Windows only. */
 export interface ElectronScreen {
@@ -23,6 +23,9 @@ export interface PlacementSpace {
   rectToC3(r: Rect): Rect;
   pointFromC3(p: Point): Point;
   pointToC3(p: Point): Point;
+  /** The Electron screen id of C3 display `id` whose anchor is `at` (C3). macOS: `id`, both are the CGDirectDisplayID.
+   *  Windows: efw numbers its monitors 1..N, so the id of the screen under `at`, else `id`. */
+  displayFromC3(id: number, at: Point): number;
 }
 
 const flip = (r: Rect): Rect => ({ x: r.x, y: -(r.y + r.h), w: r.w, h: r.h });
@@ -34,18 +37,21 @@ export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'window
     ? (r: Rectangle): Rect => ({ x: r.x, y: screen.getPrimaryDisplay().bounds.height - (r.y + r.height), w: r.width, h: r.height })
     : (r: Rectangle): Rect => flip(rect(screen.dipToScreenRect!(null, r)));
   const same = <T>(v: T) => v;
+  const screens = (): ScreenInfo[] => {
+    const primary = screen.getPrimaryDisplay().id;
+    const all = screen.getAllDisplays();
+    return [...all.filter((d) => d.id === primary), ...all.filter((d) => d.id !== primary)]
+      .map((d) => ({ id: d.id, frame: fromDip(d.bounds), visibleFrame: fromDip(d.workArea) }));
+  };
   return {
-    screens: () => {
-      const primary = screen.getPrimaryDisplay().id;
-      const all = screen.getAllDisplays();
-      return [...all.filter((d) => d.id === primary), ...all.filter((d) => d.id !== primary)]
-        .map((d) => ({ id: d.id, frame: fromDip(d.bounds), visibleFrame: fromDip(d.workArea) }));
-    },
+    screens,
     fromDip,
     rectFromC3: platform === 'mac' ? same : flip,
     rectToC3: platform === 'mac' ? same : flip,
     pointFromC3: platform === 'mac' ? same : flipPoint,
     pointToC3: platform === 'mac' ? same : flipPoint,
+    displayFromC3: platform === 'mac' ? same
+      : (id, at) => screens().find((s) => boxContains(s.frame, flipPoint(at)))?.id ?? id,
   };
 }
 
