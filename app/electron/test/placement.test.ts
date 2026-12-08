@@ -341,10 +341,10 @@ test('placements are remembered by the applied viewport: fullscreen per display 
     s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 3000.5, y: 0, scale: 1.25, display_id: 2, reason: 'drag' });
     assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 2: { x: 3000.5, y: 0, scale: 1.25 } } });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: 2 } });
+    assert.deepEqual(readState(s.dir), { last_display: { aster: 2 }, fullscreen_scale: { aster: 1.25 } });
     s.windowFrame(frame(100, 100), 'window');
     s.link.message({ type: 'placement', x: 280, y: 100, scale: 0.75, display_id: 1, reason: 'set_placement' });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: 2 }, window_scale: { aster: 0.75 } });
+    assert.deepEqual(readState(s.dir), { last_display: { aster: 2 }, fullscreen_scale: { aster: 1.25 }, window_scale: { aster: 0.75 } });
     assert.equal(new PlacementFiles(s.dir).placements.aster?.[1], undefined);
   } finally {
     s.done();
@@ -520,6 +520,12 @@ test("the renderer's arguments: fullscreen passes the launch display's placement
     assert.equal(s.p.launchPlacement('birch'), null, 'the last display is connected but has no placement there');
     files.recordPlacement('birch', 2, { x: 2000, y: 0, scale: 0.75 });
     assert.equal(s.p.launchPlacement('birch'), '2000.0,0.0,0.750');
+    // She keeps her size on a display she has no place on yet, and her latest size over an older one saved there.
+    files.recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'fullscreen', 'cedar');
+    saveLastDisplay(s.dir, 'cedar', 2);
+    assert.match(s.p.launchPlacement('cedar') ?? '', /,1\.500$/);
+    files.recordPlacement('cedar', 2, { x: 2000, y: 0, scale: 0.75 });
+    assert.equal(s.p.launchPlacement('cedar'), '2000.0,0.0,1.500');
 
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'A.app') }], agentd_dir: dir, python: '/py', agentd_port: 1,
       support_dir: s.dir, agentd_state_dir: join(dir, 'state') }));
@@ -748,7 +754,7 @@ test("Windows: efw's display_id (1..N) is the Electron id of the screen under th
     s.windowFrame({ x: 1920, y: 0, w: 2560, h: 1400 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
     assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 3546017221: { x: 2500, y: -1400, scale: 1.25 } } });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: 3546017221 } });
+    assert.deepEqual(readState(s.dir), { last_display: { aster: 3546017221 }, fullscreen_scale: { aster: 1.25 } });
     assert.equal(s.p.currentScreen(), '3546017221');
     assert.deepEqual(titleScreen(s.p.currentScreen(), space.screens()), { x: 1920, y: -1440, w: 2560, h: 1440 }, 'the title on her screen');
     s.p.resetPosition();

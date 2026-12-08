@@ -127,6 +127,12 @@ export function savedWindowScale(state: Record<string, unknown>, character: stri
   return typeof scale === 'number' ? scale : null;
 }
 
+/** The character's latest fullscreen scale, on any display. */
+export function savedFullscreenScale(state: Record<string, unknown>, character: string): number | null {
+  const scale = perCharacter(state, 'fullscreen_scale', character);
+  return typeof scale === 'number' ? scale : null;
+}
+
 /** The character's last fullscreen display while it is connected, else `main`. */
 export function launchDisplay(state: Record<string, unknown>, character: string, connected: number[], main: number): number {
   const last = perCharacter(state, 'last_display', character);

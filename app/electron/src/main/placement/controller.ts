@@ -7,7 +7,7 @@ import { currentScreen } from '../../common/current-screen.ts';
 import { type Capsule, capsuleHit } from '../../common/desktop-hover.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, defaultOrigin, launchDisplay, placementArgument, readPlacement, type Rect,
+  type AvatarPlacement, defaultAnchor, defaultOrigin, launchDisplay, placementArgument, readPlacement, type Rect, savedFullscreenScale,
   type ScreenInfo, windowTarget,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
@@ -106,15 +106,18 @@ export class AvatarPlacer {
     this.timer = null;
   }
 
-  /** The value of `--agentic-complex-placement` for a fullscreen launch: the character's placement on its launch display. */
+  /** The value of `--agentic-complex-placement` for a fullscreen launch: the character's place on its launch display (else
+   *  that display's default anchor) at her latest scale (else the one saved there). */
   launchPlacement(character: string): string | null {
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;
-    const display = launchDisplay(readState(this.o.supportDir), character, screens.map((s) => s.id), screens[0]!.id);
+    const state = readState(this.o.supportDir);
+    const display = launchDisplay(state, character, screens.map((s) => s.id), screens[0]!.id);
     const p = readPlacements(this.o.supportDir)[character]?.[String(display)];
-    if (p === undefined) return null;
-    const anchor = this.o.space.pointToC3({ x: p.x, y: p.y });
-    return placementArgument({ ...anchor, scale: p.scale });
+    const scale = savedFullscreenScale(state, character) ?? p?.scale;
+    if (scale === undefined) return null;
+    const anchor = this.o.space.pointToC3(p ?? defaultAnchor(screens.find((s) => s.id === display)!.visibleFrame));
+    return placementArgument({ ...anchor, scale });
   }
 
   /** `avatar.setScale`: sends when the value differs from the last one known. */

@@ -68,6 +68,8 @@ export const saveWindowScale = (supportDir: string, character: string, scale: nu
   savePerCharacter(supportDir, 'window_scale', character, scale);
 export const saveLastDisplay = (supportDir: string, character: string, display: number) =>
   savePerCharacter(supportDir, 'last_display', character, display);
+const saveFullscreenScale = (supportDir: string, character: string, scale: number) =>
+  savePerCharacter(supportDir, 'fullscreen_scale', character, scale);
 export const saveLastAppearance = (supportDir: string, character: string, appearance: string) =>
   savePerCharacter(supportDir, 'last_appearance', character, appearance);
 export const saveHiddenLayers = (supportDir: string, character: string, hidden: string[]) =>
@@ -140,6 +142,7 @@ export class PlacementFiles {
     } else if (viewport === 'fullscreen') {
       this.recordPlacement(character, p.displayId, { x: p.x, y: p.y, scale: p.scale });
       saveLastDisplay(this.supportDir, character, p.displayId);
+      saveFullscreenScale(this.supportDir, character, p.scale);
     }
   }
 }

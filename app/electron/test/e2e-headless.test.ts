@@ -375,7 +375,7 @@ e2e('the fullscreen placement the renderer reports comes back as --agentic-compl
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
   assert.ok(await until(5, () => readPlacements(stack.support).aster?.['7'] !== undefined), 'the start placement was not remembered');
   assert.deepEqual(readPlacements(stack.support), { aster: { 7: { x: 321.5, y: 40, scale: 1.25 } } });
-  assert.deepEqual(readState(stack.support), { last_display: { aster: 7 } });
+  assert.deepEqual(readState(stack.support), { last_display: { aster: 7 }, fullscreen_scale: { aster: 1.25 } });
   assert.ok(!stack.launchArgs()[0]!.includes('--agentic-complex-placement'), 'nothing remembered at the first launch');
 
   assert.deepEqual(await stack.avatarOp('avatar.setScale', 1.25), { ok: true, value: null });
