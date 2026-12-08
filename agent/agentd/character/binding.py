@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 import logging
+import os
 from pathlib import Path
 import threading
 
@@ -98,12 +99,14 @@ class Bindings:
             saved = None
         if not isinstance(saved, dict) or type(saved.get("revision")) is not int \
                 or not isinstance(saved.get("characters"), dict):
-            LOG.warning("character-bindings.json unreadable; taken as absent")
+            aside = self.path.with_name(self.path.name + ".unreadable")
+            os.replace(self.path, aside)
+            LOG.warning("character-bindings.json unreadable; moved to %s, starting without bindings", aside.name)
             saved = {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
-        known = repository.ids()
+        # A character not installed now keeps her record for a reinstall; effective() serves installed ones only.
         self._characters = {cid: _interface_voices_held(record) for cid, record in saved["characters"].items()
-                            if cid in known and readable(record)}
+                            if readable(record)}
 
     def effective(self, cid):
         with self._lock:

@@ -363,6 +363,18 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
+    def test_a_repair_of_a_damaged_package_names_the_imports_it_cannot_carry_over(self):
+        library = self.installed_with_an_outfit()
+        (library.root / library.snapshot()["characters"][0]["package"]).write_bytes(b"damaged")
+        self.assertEqual(library.damaged_entries(), [{"id": "fixture", "package": "packages/fixture/1.0.0.acchar"}])
+        _, lost = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True, repair=True)
+        self.assertEqual(lost, ["雨衣"])
+        self.assertEqual(library.package("fixture").version, "1.0.1")
+        self.assertFalse(library.package("fixture").has_overlay())
+        [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
+        self.assertTrue(entry["migration_failure"].startswith("damaged_package"))
+        self.assertIsNotNone(entry["removed_at"])
+
     def test_a_voice_model_file_outside_the_package_is_refused(self):
         for name in ("../../victim.gguf", "/abs/victim.gguf"):
             with self.subTest(name=name):

@@ -5,6 +5,7 @@ import http.client
 import io
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import threading
@@ -76,7 +77,9 @@ class VoiceTuning:
         except (OSError, ValueError):
             saved = None
         if not isinstance(saved, dict) or not isinstance(saved.get("characters"), dict):
-            LOG.warning("voice-tuning.json unreadable; taken as absent")
+            aside = self.path.with_name(self.path.name + ".unreadable")
+            os.replace(self.path, aside)
+            LOG.warning("voice-tuning.json unreadable; moved to %s, starting without tuning", aside.name)
             saved = {"characters": {}}
         # a value that does not hold reads as unset
         self._characters = {cid: {key: tuning.get(key) if valid({**EMPTY, key: tuning.get(key)}) else None

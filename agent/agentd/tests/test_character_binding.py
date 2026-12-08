@@ -346,6 +346,32 @@ class BindingsTest(BindingCase):
                     loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
                 self.assertEqual(loaded.effective("aster"), self.bindings.effective("aster"))
 
+    def test_an_unreadable_file_is_moved_aside_with_its_bytes_and_a_save_writes_a_new_one(self):
+        from character.binding import Bindings
+        aside = self.state_dir / "character-bindings.json.unreadable"
+        aside.write_bytes(b"an older unreadable file")
+        damaged = b'{"revision": 3, "characters": {"aster": {"voice": {"voice_id": "cust'
+        self.path.write_bytes(damaged)
+        with self.assertLogs("character.binding", "WARNING"):
+            loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual(aside.read_bytes(), damaged)
+        self.assertFalse(self.path.exists())
+        loaded.set_voice("aster", "custom", "ja")
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
+                         {"revision": 1, "characters": {"aster": {"voice": {"voice_id": "custom", "language": "ja"}}}})
+        self.assertEqual(aside.read_bytes(), damaged)
+
+    def test_a_record_of_a_character_not_installed_outlives_a_save_of_another(self):
+        from character.binding import Bindings
+        ghost = {"voice": {"voice_id": "ghost_voice", "language": "ja"}, "motion": {"driver": "generated"}}
+        self.path.write_text(json.dumps({"revision": 2, "characters": {"ghost": ghost}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        with self.assertRaises(ValueError):
+            loaded.effective("ghost")
+        loaded.set_voice("aster", "custom", "ja")
+        loaded.set_interface_voice("birch", openai_speech={"model": "kokoro", "voice": "x"})
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"]["ghost"], ghost)
+
     def test_a_damaged_record_is_dropped_and_an_unknown_field_ignored(self):
         from character.binding import Bindings
         voice = {"voice_id": "custom", "language": "ja"}

@@ -153,6 +153,20 @@ class TuningTest(unittest.TestCase):
                         store = VoiceTuning(tmp)
                     self.assertEqual(store.get("aster"), EMPTY)
 
+    def test_an_unreadable_file_is_moved_aside_with_its_bytes_and_a_save_writes_a_new_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, aside = Path(tmp) / "voice-tuning.json", Path(tmp) / "voice-tuning.json.unreadable"
+            aside.write_bytes(b"an older unreadable file")
+            damaged = b'{"characters": {"aster": {"profile": "tur'
+            path.write_bytes(damaged)
+            with self.assertLogs("voice.tuning", "WARNING"):
+                store = VoiceTuning(tmp)
+            self.assertEqual(aside.read_bytes(), damaged)
+            self.assertFalse(path.exists())
+            store.put("aster", FULL)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"characters": {"aster": FULL}})
+            self.assertEqual(aside.read_bytes(), damaged)
+
     def test_a_damaged_field_reads_as_unset_and_an_unknown_one_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "voice-tuning.json").write_text(json.dumps({"renamed": 1, "characters": {

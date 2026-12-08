@@ -13,6 +13,7 @@ an installed package is not a claim of visual or hardware acceptance.
 """
 from contextlib import ExitStack, contextmanager, suppress
 import copy
+import datetime
 import errno
 import filecmp
 from importlib.resources.abc import Traversable
@@ -729,6 +730,27 @@ class Library:
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry["id"] in baked]
         return len(outfits), len(takes) + len(dances)
 
+    def _not_carried_over(self, character):
+        """Mark each live outfit and motion take import record of character not carried over, as distribution_seed.reapply
+        marks one it cannot rebuild; returns them as its failures. MMD motions are left to mmd-sync."""
+        when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        reason = "damaged_package: the package these imports were made on cannot be read"
+        failures = []
+        outfits, motions = self.imports_dir(character) / "outfit" / "imports.json", self.imports_dir(character) / "motion" / "imports.json"
+        if outfits.exists():
+            index = read_json(outfits)
+            for entry in index["imports"]:
+                if entry["removed_at"] is None:
+                    entry.update(removed_at=when, migration_failure=reason); failures.append((("outfit", entry["appearance"]), reason))
+            write_json(outfits, index)
+        if motions.exists():
+            index = read_json(motions)
+            for entry in index["imports"]:
+                if entry["format"] != "vmd" and entry["removed_at"] is None and entry["action"] is not None:
+                    entry["removed_at"] = when; failures.append((("motion", entry), reason))
+            write_json(motions, index)
+        return failures
+
     def import_path(self, source, progress=None, replace=False, repair=False):
         """install of the package file at source."""
         return self.install(source, progress, replace=replace, repair=repair)
@@ -759,6 +781,8 @@ class Library:
             if damaged is not None:
                 need(replace, 'character_installed_requires_replace')
             installed = self._place(package, progress)
+            # Another version's overlay is rebuilt from the package its imports were made on, which is damaged here.
+            unbuilt = damaged is not None and target["version"] != installed.version
             progress("publish", 0.95)
             snapshot = self.publish(old + [installed], before=before, retained=retained)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
@@ -776,6 +800,7 @@ class Library:
                     raise
                 finally: shutil.rmtree(work, ignore_errors=True)
                 snapshot = self.snapshot()
+            elif unbuilt: failures = self._not_carried_over(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
         index = self.imports_dir(package.id) / "outfit" / "imports.json"
