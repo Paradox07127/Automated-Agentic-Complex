@@ -138,7 +138,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ## 会话与焦点
 
-焦点优先级：error > awaiting_approval > awaiting_input > running_tool > thinking > compacting > subagent > done > stale > idle；同优先级保持当前焦点。
+焦点优先级：awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle；同优先级保持当前焦点。
 
 ## 自有会话
 

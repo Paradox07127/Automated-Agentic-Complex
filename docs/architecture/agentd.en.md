@@ -138,7 +138,7 @@ Optional engines, runtimes and weights can be downloaded from a catalog and remo
 
 ## Sessions and focus
 
-Focus priority: error > awaiting_approval > awaiting_input > running_tool > thinking > compacting > subagent > done > stale > idle; on a tie the current focus stays.
+Focus priority: awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle; on a tie the current focus stays.
 
 ## Own sessions
 
