@@ -335,7 +335,7 @@ export class SurfaceSource {
       if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
-    if (c.tracks.size > 0) interval = TRACKING.trackInterval;
+    if (c.tracks.size > 0) interval = c.tracking?.interval ?? TRACKING.trackInterval;
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;

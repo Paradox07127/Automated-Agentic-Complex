@@ -417,6 +417,31 @@ test('A track is answered on the next read and polled at 30 Hz; the fifth is gon
   assert.ok(!s.sent.some((m) => m.type === 'surface'), 'no keepalive after untrack');
 });
 
+test('While she sits on a tracked window (attached) it is read and sent every ~16 ms tick; detached, read at 30 Hz again', async () => {
+  const s = setup();
+  s.source.helper(true);
+  s.hello();
+  await s.step(17);
+  s.source.track({ kind: 'track', trackId: 'a', windowId: 640, generation: null });
+  await s.step(17);
+  s.source.track({ kind: 'attach', trackId: 'a' });
+  await s.step(17);
+  // The window dragged 10 pt every tick.
+  const ticks = async () => {
+    s.clear();
+    for (let i = 0; i < 6; i += 1) {
+      s.setWindows([{ id: 640, x: 210 + 10 * i, y: 120, w: 900, h: 600 }]);
+      await s.step(1000 / 60);
+    }
+    return { reads: s.ops().filter((op) => op === 'windows.list').length,
+      frames: s.sent.filter((m) => m.type === 'surface' && m.s.state === 'tracking').length };
+  };
+  assert.deepEqual(await ticks(), { reads: 6, frames: 6 }, 'seated: one read and one frame per tick');
+  s.source.track({ kind: 'attach', trackId: null });
+  await s.step(17);
+  assert.equal((await ticks()).reads, 3, 'off the seat: one read per 1/30 s');
+});
+
 test('A request that arrives during a read waits for the next read', async () => {
   const s = setup();
   s.source.helper(true);

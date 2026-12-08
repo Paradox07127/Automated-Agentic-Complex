@@ -191,9 +191,10 @@ export class DesktopSurfaces {
   }
 }
 
-/** Tracking intervals in seconds. `aboveMargin` is in points. */
-export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, keepalive: 0.1, maxTracks: 4, requestsPerSecond: 10,
-  aboveMargin: 40, maxAbove: 8 } as const;
+/** Tracking intervals in seconds. `aboveMargin` is in points. `seatInterval`: while a track is attached (she sits on its
+ *  window), every 60 Hz link tick, less the timer's whole-millisecond rounding. */
+export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInterval: 0.015, keepalive: 0.1, maxTracks: 4,
+  requestsPerSecond: 10, aboveMargin: 40, maxAbove: 8 } as const;
 
 /** One line SurfaceTracking hands out. */
 export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { kind: 'surface'; update: SurfaceUpdate };
@@ -225,6 +226,11 @@ export class SurfaceTracking {
   /** The attached `track_id`, tracked or still pending. */
   get attached(): string | null {
     return this.attachedId;
+  }
+
+  /** How often the owner reads for the tracks: `seatInterval` while one is attached, else `trackInterval`. */
+  get interval(): number {
+    return this.attachedId === null ? TRACKING.trackInterval : TRACKING.seatInterval;
   }
 
   /** The `above` of the attached track's latest `surface`; null while nothing is attached. */
@@ -271,7 +277,8 @@ export class SurfaceTracking {
    *  requested read is pending. `body` is her body frame, null without one. */
   tick(now: number, body: Box | null, read: () => SurfaceInput | null): SurfaceMessage[] {
     const polling = this.refresh || this.attachDue || this.pending.length > 0 || now - this.polledAt >= TRACKING.snapshotInterval
-      || (this.tracks.length > 0 && now - this.polledAt >= TRACKING.trackInterval);
+      // Attached, every tick: the owner's read then goes out on the tick it lands.
+      || (this.tracks.length > 0 && (this.attachedId !== null || now - this.polledAt >= TRACKING.trackInterval));
     const out: SurfaceMessage[] = [];
     let input: SurfaceInput | null = null;
     const fresh = polling ? read() : null;
