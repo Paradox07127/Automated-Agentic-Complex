@@ -140,7 +140,7 @@ export function TimeTab({ day, dayTimeline }: BriefTabProps) {
       </div>
       <div className={focus.sites.length ? st.two : undefined}>
         <Panel tag={t('time.apps')}>
-          <div className={st.comp} role="img" aria-label={t('time.appsAria', { list: focus.apps.map((a) => `${a.name} ${t('time.minutes', { count: Math.round(a.minutes * 10) / 10 })}`).join(t('listComma')) })}>
+          <div className={st.comp} role="img" aria-label={t('time.appsAria', { list: focus.apps.map((a) => `${a.name} ${t('time.minutes', { count: Math.round(a.minutes) })}`).join(t('listComma')) })}>
             {focus.apps.map((a, i) => (
               <i key={a.name} style={{ flex: a.minutes, background: INK[i] }} title={`${a.name} ${plain(a.minutes)}`} />
             ))}

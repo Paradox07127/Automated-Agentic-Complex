@@ -211,7 +211,7 @@ export function HerTab({ day }: BriefTabProps) {
           </Panel>
         ) : (
           <Panel tag={t('her.desk')}>
-            <Bars label={t('her.desk')} rows={her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${Math.round(d.minutes * 10) / 10} m` }))} />
+            <Bars label={t('her.desk')} rows={her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${Math.round(d.minutes)} m` }))} />
           </Panel>
         )}
       </div>

@@ -34,10 +34,10 @@ export interface BriefCount {
   count: number;
 }
 
-/** Minutes as whole hours and the rest rounded to one decimal; a rest that rounds to 60 carries into the hours. */
+/** Minutes rounded to whole minutes, as hours and the minutes left over. */
 export function hoursMinutes(min: number): { h: number; m: number } {
-  const tenths = Math.round(min * 10);
-  return { h: Math.floor(tenths / 600), m: (tenths % 600) / 10 };
+  const total = Math.round(min);
+  return { h: Math.floor(total / 60), m: total % 60 };
 }
 
 export interface BriefDay {
