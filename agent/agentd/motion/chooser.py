@@ -81,7 +81,7 @@ RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon aft
 # APPENDED list entry by entry, anything else whole. The tier clocks are not: a refused pick waits out its interval
 # rather than being proposed again each frame while what refused it lasts.
 PLANNED = ("_rand", "drawn", "drawn_at", "reacted", "tier_last", "activity", "activity_start",
-           "activity_mood", "last_intent_key", "last_intent_start", "last_event_start", "departed_base", "posture_base",
+           "activity_mood", "last_intent_key", "last_intent_start", "departed_base", "posture_base",
            "session_key", "session_intent", "bridging", "deferred", "detour_loop", "requested", "pending",
            "exact_event", "climbed", "posture_event")
 APPENDED = frozenset(["drawn"])
@@ -973,7 +973,7 @@ class MotionChooser:
         p = self.pack
         self._play = Playhead(p.overview)
         self._rand = dict(self.seeds)
-        self.semantic, self.clock, self.last_event_start, self.waiting_event = "idle", 0.0, None, None
+        self.semantic, self.clock, self.waiting_event = "idle", 0.0, None
         self.clause_gestures = False
         self.deferred, self.bridging = None, None
         self.handover = None  # the clip a bridge handed over to, while the chooser may still blend into it
@@ -1795,7 +1795,6 @@ class MotionChooser:
         self.detour_loop, self.held_idle_at = loop, None
         self._transition(pick, self._detour_blend(loop, pick), source_duration=True)
         self._react(key)
-        self.last_event_start = pick
 
     def _detour_blend(self, loop, clip):
         p = self.pack
@@ -1878,7 +1877,6 @@ class MotionChooser:
             self._react(key)
         if not taken or key in SEATED_ACTIVITIES.values():  # her seated activity's pool played within this sit
             self.reacted["seat"] = seat
-        self.last_event_start = pick
         return pick, p.lengths[pick], p.loop(pick)
 
     def _seat_boundary(self, s, t):
@@ -2384,7 +2382,6 @@ class MotionChooser:
         if level == "user":
             self.since_user = 0.0
         self.activity_start = None
-        self.last_event_start = pick
         return None
 
     # The frame.

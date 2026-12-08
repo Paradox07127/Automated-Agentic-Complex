@@ -14,13 +14,6 @@ FPS = 30
 MAX_SECONDS = 360
 # A last sample closer than this many frames to the one before is dropped: float32 glTF key times are not exact.
 END_TOLERANCE = 1e-3
-REASONS = ('validate_failed', 'too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'internal',
-           'unsupported_format', 'bad_source', 'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action',
-           'not_imported', 'bad_title', 'bad_zip', 'linked_motion', 'outside_package')
-# synthesized_bones comes as 'synthesized_bones: <canonical joints, comma-separated>'.
-WARNINGS = ('fingers_rest', 'toe_synthesized', 'hand_tip_synthesized', 'shoulder_synthesized', 'scale_ignored',
-            'translation_ignored', 'expression_clamped', 'expressions_not_applied', 'look_at_ignored', 'unmapped_bones',
-            'synthesized_bones')
 
 # The SOMA-style joints mmd.rig_math.Retarget reads, in MmdSource's order.
 CANONICAL = ('Hips', 'Spine1', 'Spine2', 'Chest', 'Neck1', 'Head',
@@ -138,7 +131,6 @@ def _bool(x): return isinstance(x, bool)
 def _object(x): return isinstance(x, dict)
 def _optional_object(x): return x is None or isinstance(x, dict)
 def _strings(x): return isinstance(x, list) and all(map(_string, x))
-def _any(x): return True
 
 
 def _check(kind, path, doc, spec, optional=None):
@@ -148,39 +140,6 @@ def _check(kind, path, doc, spec, optional=None):
     for key in [*spec, *doc]:
         if key not in doc or key not in allowed or not allowed[key](doc[key]):
             raise ValueError('invalid_%s: %s' % (kind, path + '.' + key if path else key))
-
-
-_ACTION = dict(id=_string, clip=_string, title=_string, duration_s=_number, frames=_int, has_bgm=_bool)
-_SOURCE = dict(name=_string, take=_int, takes=_int, frame_rate=_number, frames=_int, zip=_optional_object,
-               expressions=_strings)
-_TRACKS = dict(body=_object, face=_optional_object, camera=_optional_object, audio=_optional_object)
-_BODY = dict(retarget=lambda x: x in ('mmd-vmd', 'humanoid-bone-direction'), unmapped=_strings,
-             fingers=lambda x: x in ('rest', 'retargeted'), foot_lock=_bool)
-_FACE = dict(facial_animation=_string, file=_string, mapping=lambda x: x in ('package', 'default'), mapped=_strings,
-             unmapped=_strings, applied=_bool)
-_CAMERA = dict(file=_string, source=_string, frames=_int, cuts=lambda x: isinstance(x, list) and all(map(_int, x)),
-               perspective=_bool, coordinate_boundary=_string, applied=_bool)
-_AUDIO = dict(file=_string, source=_string, offset_s=_number, padded_frames=_int, sample_rate=_int, channels=_int,
-              length_s=_number, rate=_number)
-# Report-only diagnostics motion-mmd may add to face and camera.
-_DIAGNOSTICS = dict(controls=_any, keys=_any, tolerance=_any)
-_PLAYBACK = dict(speeds=lambda x: isinstance(x, list) and all(map(_number, x)), loop=_bool)
-
-
-def check_result(doc, report=False):
-    shell = dict(schema=lambda x: x == RESULT_SCHEMA, character=_string, format=lambda x: x in FORMATS, action=_object,
-                 source=_object, tracks=_object, playback=_object, warnings=_strings)
-    if not report: shell.update(ok=lambda x: x is True, version=_string, created_at=_string)
-    _check('result', '', doc, shell)
-    _check('result', 'action', doc['action'], _ACTION)
-    _check('result', 'source', doc['source'], _SOURCE)
-    tracks = doc['tracks']
-    _check('result', 'tracks', tracks, _TRACKS)
-    _check('result', 'tracks.body', tracks['body'], _BODY, dict(coverage=_object))
-    for name, spec in (('face', _FACE), ('camera', _CAMERA), ('audio', _AUDIO)):
-        if tracks[name] is not None:
-            _check('result', 'tracks.' + name, tracks[name], spec, _DIAGNOSTICS if report and name != 'audio' else None)
-    _check('result', 'playback', doc['playback'], _PLAYBACK)
 
 
 # take and foot_lock with the kept files are the parameters motion_tool compares to find a re-import.

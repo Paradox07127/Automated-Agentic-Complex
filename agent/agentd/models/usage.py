@@ -5,7 +5,6 @@ import threading
 import time
 
 from brain.language import localized
-from models.model_auth import ModelError
 
 TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 UNFINISHED = ("incomplete", "failed", "cancelled")  # statuses counted beside calls; "completed" only adds a call
@@ -51,11 +50,6 @@ def _tokens(n):
     """1.6M, 2M, 450k: one decimal at most."""
     value, unit = (n / 1e6, "M") if n >= 1_000_000 else (n / 1e3, "k")
     return f"{value:.1f}".rstrip("0").rstrip(".") + unit
-
-
-def failure(error):
-    """The status of a call that raised error: a reply that stopped short is incomplete, anything else failed."""
-    return "incomplete" if isinstance(error, ModelError) and str(error) == "inference_not_completed" else "failed"
 
 
 def cost(model, usage, at=None):

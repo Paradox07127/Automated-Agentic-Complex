@@ -132,7 +132,6 @@ class CharacterAgentController:
                           if plugins.on("harness_bridge") else None)
         self._runtime_config = None
         self._lock = threading.RLock()
-        self._availability = None
         self._last_public = None
         # What the last Pi session with Pi's own tools reported: SDK version, tools and shells found, approval, folder.
         self._pi_facts = None

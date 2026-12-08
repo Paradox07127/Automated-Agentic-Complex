@@ -12,7 +12,6 @@ import os
 from .efmi_mod import mip_size
 from .outfit_compose import TextureBlob
 
-FORMATS = ('BC7_SRGB_BLOCK', 'BC7_UNORM_BLOCK', 'BC5_UNORM_BLOCK', 'BC3_SRGB_BLOCK', 'BC3_UNORM_BLOCK', 'R8G8B8A8_SRGB', 'R8G8B8A8_UNORM')
 # Fewer level-0 blocks than this over all textures are filled in this process; more are split over worker processes.
 POOL_BLOCKS = 4096
 # The level-0 pixel rows of one worker task.

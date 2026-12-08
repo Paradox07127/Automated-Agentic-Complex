@@ -28,18 +28,8 @@ from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.rig_math import DIGITS, basis, bone, swing, unit
 
-SCHEMA = 'endfield-mocap-sequence/v1'
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
-
-# SOMA-77 indices -> NativeRig humanoid bones
-SOMA77_BODY = {
-    'hips': 0, 'spine': 1, 'chest': 2, 'upperChest': 3, 'neck': 4, 'head': 6,
-    'leftShoulder': 11, 'leftUpperArm': 12, 'leftLowerArm': 13, 'leftHand': 14,
-    'rightShoulder': 39, 'rightUpperArm': 40, 'rightLowerArm': 41, 'rightHand': 42,
-    'leftUpperLeg': 67, 'leftLowerLeg': 68, 'leftFoot': 69, 'leftToes': 70, 'leftToeEnd': 71,
-    'rightUpperLeg': 72, 'rightLowerLeg': 73, 'rightFoot': 74, 'rightToes': 75, 'rightToeEnd': 76,
-}
 
 SOMA77_FINGERS = {
     'L': {
@@ -56,14 +46,6 @@ SOMA77_FINGERS = {
         'Ring': (58, 59, 60, 61),
         'Little': (63, 64, 65, 66),
     },
-}
-
-# MHR-70 indices -> joint semantics
-MHR70_BODY = {
-    'nose': 0, 'ls': 5, 'rs': 6, 'le': 7, 're': 8, 'lh': 9, 'rh': 10,
-    'lk': 11, 'rk': 12, 'la': 13, 'ra': 14,
-    'lbig': 15, 'lsmall': 16, 'lheel': 17, 'rbig': 18, 'rsmall': 19, 'rheel': 20,
-    'rw': 41, 'lw': 62,
 }
 
 # FAH / MANO-style 21-joint hand (0: wrist, then 4 joints per digit: MCP, PIP, DIP, Tip)

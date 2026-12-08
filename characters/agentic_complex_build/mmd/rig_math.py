@@ -44,9 +44,6 @@ def swing(a,b):
     return np.eye(3)+k+k@k/max(1+c,1e-12)
 def basis(right,up):
     x=unit(right);y=unit(up-x*np.dot(up,x));return np.stack([x,y,np.cross(x,y)],axis=1)
-def ease(x):
-    x=np.clip(x,0,1);return x*x*x*(10+x*(-15+6*x))
-
 class Rig:
     """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid, hips and twists, which a subclass sets."""
     def chain(self,j):

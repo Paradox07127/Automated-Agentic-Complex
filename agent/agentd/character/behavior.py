@@ -5,7 +5,6 @@ import threading
 import time
 
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
-MOODS = ("normal", "happy", "sad", "surprised", "sleepy", "low")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
 HAPPY = {"dispatch_done", "session_done", "job_done"}

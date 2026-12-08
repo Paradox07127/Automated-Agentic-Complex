@@ -54,10 +54,6 @@ def qpow(q, w):
     return qaxis(axis, ang * w)
 
 
-def qangle(q):
-    return 2 * np.arccos(np.clip(np.abs(q[..., 3]), 0, 1))
-
-
 def to_rh_pos(p):
     return np.asarray(p, float) * FLIP
 

@@ -227,7 +227,6 @@ class SemanticService:
                 and s.character == selected_character and s.consent.snapshot()[1] == consent and c.settings.snapshot() == settings
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
-            knowledge.observation_mode=purpose in ('observation_interpret','observation_brief')
             if purpose in ('memory_extract', 'observation_brief'):
                 # Ephemeral hypotheses cannot become a hidden input to durable
                 # extraction, including through knowledge_search's default sources.

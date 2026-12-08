@@ -12,7 +12,6 @@ from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, SWITCHES, _ca
 from observation.blacklist import HIDDEN
 
 MODES = ("away", "meeting", "relaxing", "coding", "reading", "writing", "other")
-STATES = ("stuck", "flowing", "searching", "idle", "unknown")
 MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writing or messaging", "relaxing": "relaxing",
               "meeting": "in a meeting", "away": "away", "other": "doing something else"}
 

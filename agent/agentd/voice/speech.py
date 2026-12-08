@@ -64,11 +64,9 @@ class _Speech:
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
         self.sent_samples = 0  # forwarded to the renderer so far
         self.total_samples = None  # from `complete`
-        self.generated_at = None  # clock time of `complete` (generated_complete)
         self.played = None  # the renderer's latest receipt state, `unknown` once it is lost; None before any
         self.played_samples = 0  # on the C2 clock
         self.receipt_at = None
-        self.playback_ended_at = None  # clock time of the `ended` receipt (playback_ended)
         self.stream = None  # its engine's ClauseStream once requested
         self.done = threading.Event()
         self.v2 = None  # a clause's request fields; None for a whole line from speak()
@@ -419,8 +417,6 @@ class SpeechRelay:
                 speech.interrupted = True
             speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
-            if state == "ended":
-                speech.playback_ended_at = speech.receipt_at
             return True, None
 
     def heard(self, speech_id):
@@ -548,7 +544,7 @@ class SpeechRelay:
                     self._event("speech.finished", speech, {"total_samples": sent, "cancelled": True})
                 if line["event"] in ENDS:
                     if line["event"] == "complete":
-                        speech.total_samples, speech.generated_at = line["total_samples"], self.clock()
+                        speech.total_samples = line["total_samples"]
                     if line["event"] == "complete" and first_audio is not None:
                         before = speech.after.playback_end if speech.after is not None else None
                         start = first_audio if before is None else max(first_audio, before)

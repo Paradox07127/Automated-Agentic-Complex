@@ -74,13 +74,6 @@ class GeometryReplacement:
     extra_bones: list[dict] = field(default_factory=list)
 
 
-def srgb(texture):
-    """Whether a draw's texture record samples as sRGB, by the renderer's TextureSpec rule."""
-    name = texture.get('rd_format_name')
-    if name:return '_SRGB' in name
-    return texture['storage_color_space_raw'] == 1
-
-
 def entries(name):
     """The entry name prefix of the bytes of clone mesh `name` (outfit:<appearance id>/<mesh>): outfits/<appearance id>/<mesh>."""
     return 'outfits/'+name.split(':', 1)[1]

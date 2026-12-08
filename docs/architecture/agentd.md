@@ -46,7 +46,6 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `character_tool.py`、`motion_tool.py`、`outfit_tool.py`、`distribution_seed.py`：外壳按脚本路径运行的角色包、动作、外观和发行角色库工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。
 - `character_library.py`、`resource_store.py`：角色库的校验与发布、写时复制；`characters/` 的构建脚本按顶层模块导入它们。
 - `fsutil.py`：整文件原子替换。
-- `pool_codec.py`：角色池文件的压缩容器；`character_library.py`、`tools/release/` 和 `characters/` 的构建脚本导入它。
 
 ### 开发约定
 

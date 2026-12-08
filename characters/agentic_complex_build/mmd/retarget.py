@@ -42,8 +42,6 @@ MMD_FINGERS = {0: ['親指０', '親指１', '親指２'], 1: ['人指１', '人
                3: ['薬指１', '薬指２', '薬指３'], 4: ['小指１', '小指２', '小指３']}
 ARM = [('Shoulder', '肩'), ('Arm', '腕'), ('ForeArm', 'ひじ'), ('Hand', '手首')]
 LEG = [('Leg', '足'), ('Shin', 'ひざ'), ('Foot', '足首'), ('ToeBase', 'つま先')]
-NATIVE_ARM = {'Shoulder': 'Clavicle', 'Arm': 'UpperArm', 'ForeArm': 'Forearm', 'Hand': 'Hand'}
-NATIVE_LEG = {'Leg': 'Thigh', 'Shin': 'Calf', 'Foot': 'Foot', 'ToeBase': 'Toe0'}
 # Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind), the MMD bone its
 # roll axis points to, VoiceA segment, its child (humanoid bones), twist nodes (extras.twist names), cumulative share of
 # the roll on each node (node at the segment start, then mid-segment, its child). Upper arm: the centre of the half segment each

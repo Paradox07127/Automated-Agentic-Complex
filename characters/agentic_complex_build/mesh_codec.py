@@ -198,16 +198,6 @@ def normalize_weights(weights):
     return _interleave(columns, 'f'), inverse.count(0.0)
 
 
-def remap_bones(bones, table):
-    """Each bone index looked up in `table` (a sequence or a mapping); an index the table lacks raises ValueError."""
-    bones = _array(bones, 'I')
-    out = array('I')
-    for b in bones:
-        try:out.append(table[b])
-        except (IndexError, KeyError):raise ValueError(f'bone {b} is not in the table') from None
-    return out
-
-
 def widen_indices(data, component_bytes):
     """u16 or u32 index bytes as u32."""
     if component_bytes == 4:return _array(data, 'I')

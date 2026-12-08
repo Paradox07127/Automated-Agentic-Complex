@@ -21,7 +21,6 @@ class PreparedReply:
         self.text, self.error = text, error
         self.final_item_id = final_item_id
         self.facts = facts or {"trusted": [], "low_trust": []}
-        self.used_facts = [(f["fact_id"], f["version"]) for f in self.facts["trusted"] + self.facts["low_trust"]]
         self.dispatch_allowed = lambda: True
 
     def pick_facts(self, *_args, **_kwargs):
@@ -107,7 +106,6 @@ class StreamedReply(PreparedReply):
         self.text, self.error, self.final_item_id = text, error, final_item_id
         self.result_usage = SimpleNamespace(**(usage or {}))
         self.facts = facts or {"trusted": [], "low_trust": []}
-        self.used_facts = [(f["fact_id"], f["version"]) for f in self.facts["trusted"] + self.facts["low_trust"]]
 
     def stream(self, text, _context):
         said, final_said, final_parts, taken, item = [], [], [], 0, None

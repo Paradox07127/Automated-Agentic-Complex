@@ -59,7 +59,6 @@ class Material:
 @dataclass
 class Part:
     name: str
-    mesh_section: str
     mesh: Path
     material: Material | None
     # The expression of its `visible` key, as written.
@@ -82,8 +81,6 @@ class Switch:
 class Replace:
     name: str
     target_asset: str
-    target_path: str
-    target_bundle: str
     parts: list
     skip: bool
 
@@ -170,12 +167,12 @@ def load_eff(root):
         if n.startswith('Part'):
             material = section(out.materials, s['material']) if s.get('material', '').strip() else None
             if not ((slot := s.get('material_slot', '0').strip()).isascii() and slot.isdigit()):raise ValueError(f'unsupported_mod:eff_key:{n}.material_slot')
-            out.parts[n] = Part(n, key(s, 'mesh'), section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip(), int(slot))
+            out.parts[n] = Part(n, section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip(), int(slot))
     for n in names:
         s = ini[n]
         if n.startswith('Replace'):
             parts = [section(out.parts, p) for p in s.get('parts', '').split(',') if p.strip()]
-            out.replaces.append(Replace(n, key(s, 'target.asset'), s.get('target.path', '').strip(), s.get('target.bundle', '').strip(),
+            out.replaces.append(Replace(n, key(s, 'target.asset'),
                                         parts, s.get('handling', '').strip().lower() == 'skip'))
     if ini.has_section('ResourceControls'):
         out.controls_path = file(key(ini['ResourceControls'], 'path'))

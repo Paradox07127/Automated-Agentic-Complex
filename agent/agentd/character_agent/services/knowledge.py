@@ -92,7 +92,6 @@ class KnowledgeService:
         self.observations = observations
         self.worklog = worklog
         self.observation_images = set()
-        self.observation_mode = False
         self._dependencies, self._overflow = {}, False
         self._lock = threading.RLock()
 

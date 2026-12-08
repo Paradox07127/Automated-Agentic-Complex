@@ -46,7 +46,6 @@ The root has 13 `.py` files; something outside the package finds each one by pat
 - `character_tool.py`, `motion_tool.py`, `outfit_tool.py`, `distribution_seed.py`: the character package, motion, outfit and bundled-library tools that the shell runs by script path. The release Python runs with `-I`, so these scripts add their own directory to `sys.path`.
 - `character_library.py`, `resource_store.py`: character library checks and publishing, copy-on-write; the build scripts in `characters/` import them as top-level modules.
 - `fsutil.py`: atomic whole-file replacement.
-- `pool_codec.py`: the compressed container for character pool files; `character_library.py`, `tools/release/` and the build scripts in `characters/` import it.
 
 ### Development conventions
 
