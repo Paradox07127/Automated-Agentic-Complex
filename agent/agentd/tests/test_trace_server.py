@@ -135,6 +135,14 @@ class TypedTurnTest(TraceServerCase):
         self.assertEqual(self.of(full, "line.parsed")[0]["text"], {"text": "你来了，管理员。"})
         self.assertEqual(self.server.trace_errors, 0)
 
+    def test_a_dropped_marker_is_traced_by_kind_and_reason_without_its_text(self):
+        self.use_mouth(["[emotion:nope]你来了。"])
+        self.line("你好")
+        [dropped] = self.of(self.events(self.only_turn()["trace_id"], with_text=True), "marker.dropped")
+        self.assertEqual(dropped["attrs"], {"kind": "emotion", "reason": "unknown"})
+        self.assertNotIn("text", dropped)
+        self.assertEqual(self.server.trace_errors, 0)
+
     def test_voice_timing_lands_on_the_turns_input_received(self):
         timing = {"pressed_ms": 1760000000000, "released_ms": 1760000001200, "final_ms": 1760000001500}
         conn, response = self.open_feed()

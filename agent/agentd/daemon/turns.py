@@ -662,6 +662,8 @@ class TurnsMixin:
                                          and mentions(kept or words, turn["texts"][fact_id])],
                                         line_id, "mentioned")
             self._record(trace, source, text, kept or words, state, started_at, kept or "".join(raw))
+            for dropped in markers.dropped:
+                self._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             self._step(trace, "line.parsed", new_span_id(), texts={"text": words},
                        attrs={"line_id": line_id, "intents": intents, "target": None,
                               "first_sentence_only": False})

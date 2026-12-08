@@ -53,6 +53,15 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(stream.feed("ky]哼。[emotion:bored]"), ("哼。", [], [], ["sulky"]))
         self.assertEqual(stream.close(), ("", [], [], []))
 
+    def test_each_dropped_control_marker_is_counted_by_kind_and_reason(self):
+        stream = MarkerStream()
+        stream.feed("[emotion:nope]嗯[intent:run_shell][point:1,2,3][motion:挥手|3][mood:happy][emotion:happy]")
+        stream.feed("[intent:of")
+        stream.close()
+        self.assertEqual(stream.dropped, [{"kind": "emotion", "reason": "unknown"}, {"kind": "intent", "reason": "unknown"},
+                                          {"kind": "point", "reason": "invalid"}, {"kind": "motion", "reason": "invalid"},
+                                          {"kind": "intent", "reason": "cut_off"}])
+
 
 class ParseCommandTest(unittest.TestCase):
     def test_commands(self):

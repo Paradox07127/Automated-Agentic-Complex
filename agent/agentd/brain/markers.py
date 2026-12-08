@@ -22,11 +22,13 @@ MOTION_SECONDS = (1, 6)
 
 class MarkerStream:
     """feed(chunk) / close() -> (text, intents, points, emotions); markers are removed from the text.
-    motions: {prompt, seconds} of each valid motion marker fed so far, in order."""
+    motions: {prompt, seconds} of each valid motion marker fed so far, in order.
+    dropped: {kind, reason} of each control marker dropped so far, in order; reason is unknown, invalid or cut_off."""
 
     def __init__(self):
         self._pending = ""
         self.motions = []
+        self.dropped = []
 
     def feed(self, chunk):
         data, self._pending = self._pending + chunk, ""
@@ -62,28 +64,36 @@ class MarkerStream:
                     continue
                 text.append(data[:end + 1])
             else:
-                self._marker(match.group(1), match.group(2), intents, points, self.motions, emotions)
+                self._marker(match.group(1), match.group(2), intents, points, emotions)
             data = data[end + 1:]
         return "".join(text), intents, points, emotions
 
     def close(self):
         text, self._pending = self._pending, ""
         # A control marker the stream cut off is never shown or voiced; other unclosed brackets are her text.
-        return ("" if _CUT.match(text) else text), [], [], []
+        cut = _CUT.match(text)
+        if cut:
+            self.dropped.append({"kind": cut.group(1), "reason": "cut_off"})
+        return ("" if cut else text), [], [], []
 
-    @staticmethod
-    def _marker(name, value, intents, points, motions, emotions):
+    def _marker(self, name, value, intents, points, emotions):
         if name == "intent" and value in INTENTS:
             intents.append(value)
         elif name == "emotion" and value in EMOTIONS:
             emotions.append(value)
+        elif name in ("intent", "emotion"):
+            self.dropped.append({"kind": name, "reason": "unknown"})
         elif name == "motion":
             motion = _MOTION.match(value)
             if motion and MOTION_SECONDS[0] <= float(motion.group(2)) <= MOTION_SECONDS[1]:
-                motions.append({"prompt": motion.group(1), "seconds": float(motion.group(2))})
+                self.motions.append({"prompt": motion.group(1), "seconds": float(motion.group(2))})
+            else:
+                self.dropped.append({"kind": name, "reason": "invalid"})
         elif name == "point":
             xy = _XY.match(value)
             if xy:
                 points.append({"x": int(xy.group(1)), "y": int(xy.group(2))})
             elif _WINDOW.match(value):
                 points.append({"window": value})
+            else:
+                self.dropped.append({"kind": name, "reason": "invalid"})

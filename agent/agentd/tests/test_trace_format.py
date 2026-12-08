@@ -102,6 +102,15 @@ class TraceFormatTest(unittest.TestCase):
         event["attrs"]["accepted"] = "no"
         self.assertTrue(any("bad attrs.accepted" in e for e in validate_event(event)))
 
+    def test_marker_dropped_names_the_kind_and_reason_only(self):
+        event = copy.deepcopy(sample()[13])
+        event.pop("duration_ms", None)
+        event.update(kind="marker.dropped", attrs={"kind": "emotion", "reason": "unknown"})
+        self.assertEqual(validate_event(event), [])
+        for key, value in (("kind", "mood"), ("reason", "nope")):
+            with self.subTest(key=key):
+                self.assertIn(f"bad attrs.{key}: {value!r}", validate_event({**event, "attrs": {**event["attrs"], key: value}}))
+
     def test_interrupted_playback_carries_planned_ms(self):
         event = copy.deepcopy(sample()[13])
         event.update(kind="playback.interrupted",

@@ -129,6 +129,9 @@ KINDS = {
                      "error_code": _opt_str, "outcome": _opt_str},
     "line.parsed": {"line_id": _str, "intents": _list, "target": lambda v: v is None or isinstance(v, (str, dict)),
                     "first_sentence_only": _bool, "text": _text},
+    # a control marker of the reply the stream dropped; never its text
+    "marker.dropped": {"kind": _enum("intent", "emotion", "motion", "point"),
+                       "reason": _enum("unknown", "invalid", "cut_off")},
     "speech.requested": {**SPEECH, "line_id": _str, "text": _text},
     "speech.first_audio": SPEECH,
     "speech.finished": {**SPEECH, "total_samples": _int},
