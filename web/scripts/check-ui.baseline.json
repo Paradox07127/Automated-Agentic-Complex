@@ -407,8 +407,7 @@
     "btn": 1
   },
   "src/pages/observe/Panels.module.css": {
-    "fontPx": 1,
-    "space": 1
+    "fontPx": 1
   },
   "src/pages/observe/Timeline.module.css": {
     "fontPx": 7,
@@ -717,7 +716,6 @@
   },
   "src/surfaces/desktop/bubble/Bubble.module.css": {
     "fontPx": 1,
-    "color": 2,
     "space": 6,
     "radius": 1
   },
