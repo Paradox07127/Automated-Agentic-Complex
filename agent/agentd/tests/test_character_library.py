@@ -375,6 +375,45 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertTrue(entry["migration_failure"].startswith("damaged_package"))
         self.assertIsNotNone(entry["removed_at"])
 
+    def test_removing_the_last_imported_outfit_leaves_the_overlay_as_it_was_before_the_import(self):
+        import outfit_tool
+        from types import SimpleNamespace
+        from test_motion_tool import motion_fixture
+        source = self.root / "base"; motion_fixture(source)
+        # The package's JSON in a layout of its own; the overlay's documents are in write_json's.
+        (source / "graph/frame-graph.json").write_text(json.dumps({"schema": "metal-frame-graph-v1", "passes": [], "sampler_overrides": {},
+            "frame_inputs": {"visible_draws": [], "state_overrides": [], "overrides": []}}, indent=2) + "\n", encoding="utf-8")
+        bundle = read_json(source / "bundle.json"); bundle["characters"][0]["vulkan_frame"] = {"file": "vulkan/frame.bin"}
+        write_json(source / "bundle.json", bundle)
+        (source / "vulkan").mkdir(); (source / "vulkan/frame.bin").write_bytes(b"FRAME shipped")
+        library = Library(self.root / "library"); library.install(pack(source))
+        package = library.package("fixture")
+        card = dict(package.card(), personality="warm")
+        write_json(self.root / "persona/persona/card.json", card)
+        library.publish_overlay("fixture", self.root / "persona")
+        # What an outfit import publishes over the user's card: the appearance, its mesh, draw, geometry and report, and the
+        # Windows frame table with a blob it added.
+        stage = self.root / "stage"
+        write_json(stage / "persona/card.json", card)
+        document = lambda name: read_json(package.root / name)
+        pres = document("presentation.json"); pres["appearances"].append({"id": "mod_a", "kind": "imported", "name": "雨衣"})
+        manifest = document("source/manifest.json"); manifest["draws"].append({"mesh": "outfit:mod_a/body", "vertices": {"file": "outfits/mod_a/body.vb"}})
+        graph = document("graph/frame-graph.json"); graph["frame_inputs"]["visible_draws"].append(0)
+        palette = document("animation/palette.json"); palette["meshes"].append({"mesh": "outfit:mod_a/body"})
+        for name, value in (("presentation.json", pres), ("source/manifest.json", manifest), ("graph/frame-graph.json", graph),
+                            ("animation/palette.json", palette), ("provenance/outfit-mod_a.json", {"appearance": "mod_a"})):
+            write_json(stage / name, value)
+        (stage / "outfits/mod_a").mkdir(parents=True); (stage / "outfits/mod_a/body.vb").write_bytes(b"vertices")
+        (stage / "vulkan").mkdir(); (stage / "vulkan/frame.bin").write_bytes(b"FRAME with mod_a"); (stage / "vulkan/mod_a.bin").write_bytes(b"blob")
+        library.publish_overlay("fixture", stage)
+        # vulkan_outfit takes the appearance out of the table, though not back to the shipped bytes.
+        frames = SimpleNamespace(drop=lambda table, *args: table, extend=lambda table, *args: b"FRAME rebuilt",
+                                 prune=lambda table, manifest: table, blob_names=lambda table: set())
+        with mock.patch.dict(sys.modules, vulkan_outfit=frames):
+            outfit_tool.run_remove(SimpleNamespace(library=library.root, character="fixture", appearance="mod_a"))
+        self.assertEqual(tree(package.overlay), ["persona", "persona/card.json"])
+        self.assertEqual(library.package("fixture").card(), card)
+
     def test_a_voice_model_file_outside_the_package_is_refused(self):
         for name in ("../../victim.gguf", "/abs/victim.gguf"):
             with self.subTest(name=name):

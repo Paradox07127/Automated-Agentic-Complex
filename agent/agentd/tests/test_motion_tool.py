@@ -13,7 +13,7 @@ import wave
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_character_library import fixture, tool_command
+from test_character_library import fixture, tool_command, tree
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters/packaging"), str(REPO / "characters"),
@@ -140,6 +140,34 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(self.failure(scan(archive))["reason"], "bad_source")
         shutil.rmtree(unpack)
         self.assertEqual(self.failure(scan(self.wav("song.wav"), self.camera_vmd()))["detail"], "no body motion")
+
+    def installed(self):
+        """A library with motion_fixture installed on a rig a VMD can drive, and a function running motion_tool on it."""
+        from character_library import Library
+        from support import pack
+        from test_vmd_import import authored_rig
+        motion_fixture(self.root / "package", rig=authored_rig())
+        library = Library(self.root / "library"); library.install(pack(self.root / "package"))
+        return library, lambda command, *args: self.success(tool_command("motion_tool.py", command, "--library", library.root,
+                                                                           "--character", "fixture", *args))
+
+    @needs_numpy
+    def test_a_removed_vmd_leaves_the_overlay_as_it_was_before_the_import(self):
+        library, motion = self.installed()
+        overlay = library.package("fixture").overlay
+        imported = motion("import", "--source", self.vmd())
+        self.assertTrue(overlay.is_dir())
+        motion("remove", "--action", imported["action"]["id"])
+        self.assertFalse(overlay.exists(), tree(overlay) if overlay.exists() else None)
+
+    @needs_numpy
+    def test_a_vmd_imported_again_after_its_removal_gets_its_id_back(self):
+        library, motion = self.installed()
+        first = motion("import", "--source", self.vmd())["action"]["id"]
+        motion("remove", "--action", first)
+        self.assertEqual(motion("import", "--source", self.vmd())["action"]["id"], first)
+        motion("remove", "--action", first)
+        self.assertEqual(motion("list")["motions"], [])
 
     def test_windows_decodes_music_with_the_music_tool_and_an_aiff_as_a_wav(self):
         """prepare_music on Windows runs music-decode (Media Foundation), which reads no AIFF, as AAC_MUSIC_TOOL names it."""

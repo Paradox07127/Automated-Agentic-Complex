@@ -511,6 +511,13 @@ def _same_bytes(a, b):
     return filecmp.cmp(a, b, shallow=False)
 
 
+def _same_entry(path, entry):
+    """Whether the file path reads as the PackagePath entry: the same bytes, or a JSON document the same once written as write_json does."""
+    if not entry.is_file(): return False
+    data, theirs = path.read_bytes(), entry.read_bytes()
+    return data == theirs or path.suffix == ".json" and json_bytes(read_json(path)) == json_bytes(read_json(entry))
+
+
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
         # On Windows the \\?\ form: an overlay's deepest files pass MAX_PATH, which only it opens without the system's long-path switch.
@@ -898,8 +905,10 @@ class Library:
 
     def publish_overlay(self, character, stage, built_from=None):
         """Make a copy of the directory stage the overlay of character's installed package: its files take the place of the
-        package's entries of the same name, what the overlay held before is gone. built_from: the key_text of the package stage
-        was built from; a change published since then refuses this one. Returns the package with its new overlay."""
+        package's entries of the same name, what the overlay held before is gone. A file that reads as the package's entry
+        (_same_entry) and a directory left empty are left out; with nothing left the package has no overlay. built_from: the
+        key_text of the package stage was built from; a change published since then refuses this one. Returns the package with
+        its new overlay."""
         stage = Path(stage)
         with self._locked():
             before = self.snapshot()
@@ -915,11 +924,17 @@ class Library:
             copied = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
             try:
                 shutil.copytree(stage, copied, dirs_exist_ok=True, ignore=skip_file_manager_files)
+                shipped = PackagePath(container.Package(current.path), None)
+                # Deepest first: a directory is seen after its files.
+                for path in sorted(copied.rglob("*"), reverse=True):
+                    if path.is_dir():
+                        if not any(path.iterdir()): path.rmdir()
+                    elif _same_entry(path, shipped / path.relative_to(copied).as_posix()): path.unlink()
                 Package(current.path, copied, current.unpacked)
                 if overlay.exists():
                     aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
                     os.rename(overlay, aside / "overlay")
-                os.rename(copied, overlay)
+                if any(copied.iterdir()): os.rename(copied, overlay)
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)

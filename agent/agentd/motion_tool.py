@@ -486,7 +486,12 @@ def run(args):
                 same = next((e for e in shared["entries"] if e["removed_at"] is None and vmd_inputs(e) == given), None)
                 if same is not None and same["id"] in present: fail("already_imported", "%s already has %s" % (package.id, same["id"]))
                 copy = package_copy()
-                taken = {e["id"].casefold() for e in shared["entries"]} | importlib.import_module(importer() + ".import_vmd").taken_names(package)
+                names = importlib.import_module(importer() + ".import_vmd").taken_names(package)
+                taken = {e["id"].casefold() for e in shared["entries"]} | names
+                free = lambda s: ("mmd_" + s).casefold() not in names and ("imported_vmd_" + s).casefold() not in names
+                # The same files imported again after their removal take the id back.
+                if same is None: same = next((e for e in shared["entries"] if e["removed_at"] is not None and vmd_inputs(e) == given
+                                              and free(e["id"][len("mmd_"):])), None)
                 identity = same["id"][len("mmd_"):] if same is not None else copy.unique(copy.slug(body.stem, "vmd"),
                     lambda s: ("mmd_" + s).casefold() in taken or ("imported_vmd_" + s).casefold() in taken)
                 # The bake reads the kept music, whose name mmd-sync compares (music_changed).
@@ -532,7 +537,7 @@ def run(args):
             shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
         if fmt == "vmd":
             entry = next((e for e in shared["entries"] if e["id"] == record["id"] and e["removed_at"] is None), None)
-            if entry is None: shared["entries"].append(record)
+            if entry is None: shared["entries"] = [e for e in shared["entries"] if e["id"] != record["id"]] + [record]
             else: entry["failures"].pop(package.id, None)
             save_mmd(library, shared)
         else:

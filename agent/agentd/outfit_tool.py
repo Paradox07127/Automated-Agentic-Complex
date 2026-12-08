@@ -90,17 +90,21 @@ def documents(package):
 
 def extend_frame(d, package):
     """Carry the appearances d's documents gained and lost into package's Windows frame table, the gained as import_outfit
-    does, writing it into package's overlay stage, where the entries under vulkan/ the table no longer names are deleted."""
+    does, writing it into package's overlay stage, where the entries under vulkan/ the table no longer names are deleted.
+    Without imported appearances left the package's own table holds: the stage keeps no table and nothing under vulkan/."""
     vulkan_outfit = importlib.import_module("vulkan_outfit")
     root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
-    rig = read_json(root / read_json(root / d.entry["actor_archive"]["file"])["rig"]["file"])
-    table = (root / name).read_bytes()
-    for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
-    table = vulkan_outfit.extend(table, d.source, d.graph, d.palette, d.pack, rig, lambda r: (root / r["file"]).read_bytes(),
-                                 outfit_module("package_copy").Entries(package).put)
-    if d.dropped: table = vulkan_outfit.prune(table, d.source)
-    inside(stage, name).parent.mkdir(parents=True, exist_ok=True); inside(stage, name).write_bytes(table)
-    named = vulkan_outfit.blob_names(table) | {name}
+    named = set()
+    if any(a.get("kind") == "imported" for a in d.pack["appearances"]):
+        rig = read_json(root / read_json(root / d.entry["actor_archive"]["file"])["rig"]["file"])
+        table = (root / name).read_bytes()
+        for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
+        table = vulkan_outfit.extend(table, d.source, d.graph, d.palette, d.pack, rig, lambda r: (root / r["file"]).read_bytes(),
+                                     outfit_module("package_copy").Entries(package).put)
+        if d.dropped: table = vulkan_outfit.prune(table, d.source)
+        inside(stage, name).parent.mkdir(parents=True, exist_ok=True); inside(stage, name).write_bytes(table)
+        named = vulkan_outfit.blob_names(table) | {name}
+    else: inside(stage, name).unlink(missing_ok=True)
     for path in [p for p in (stage / "vulkan").rglob("*") if p.is_file()]:
         if path.relative_to(stage).as_posix() not in named: path.unlink()
 
