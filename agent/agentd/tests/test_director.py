@@ -599,6 +599,22 @@ class BodyStateTest(DirectedCase):
                 if kind == "hold_window_edge":
                     self.assertEqual(sent["target"]["side"], "right")
 
+    def test_after_the_user_drops_her_no_sit_or_climb_starts_for_a_while_but_a_walk_does(self):
+        for wanted, kind in (("quiet_sit", "sit"), ("window_top", "climb_window_top")):
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.use(Prefer())
+                tops = [(101, True, True)]
+                for rev, holder in enumerate(("drag", "local", None), 1):
+                    self.spatial.body_report(body(holder, tops=tops, rev=rev))
+                self.do(wanted)
+                self.assertEqual([m for m in self.sent if m["type"] in director.SEATED], [])
+                self.do("walk")
+                self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
+                self.receipt(self.sent[-1]["behavior_id"], "completed")
+                self.do(wanted, director.AFTER_DROP_STAND)
+                self.assertEqual([m["type"] for m in self.sent if m["type"] in director.SEATED], [kind])
+
     def test_a_renderer_that_reports_its_capabilities_again_leaves_the_body_state_unknown(self):
         self.spatial.body_state.update(body("drag"))
         self.assertEqual(self.spatial.running(), [])  # no behavior open, so no connection_lost receipt comes

@@ -31,6 +31,8 @@ RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before i
 RETURN_PARTS = ("face", "welcome", "report")  # a return's parts in the order it sends them, which played keeps
 BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free, without a body_state
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
+# body_state holders of a seat; with no seated behavior of agentd's running, the renderer seated her itself (a drop)
+SEATS = ("seat", "window_seat")
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
@@ -1248,6 +1250,8 @@ class Spatial:
                 self._user_play_over()
             if before in TAKEN and state["holder"] not in TAKEN:
                 self._local_busy = False  # the renderer's word, also when her reaction's last motion_state got lost
+            if before == "drag" and state["holder"] != "drag":
+                self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
                 self._trace_clock()
                 self._local_over()
@@ -1272,6 +1276,8 @@ class Spatial:
         if self._taken_from_chooser() or self.chooser is None or self._seen is None:
             return
         refused, self._refused_local = self._refused_local, []
+        if self._sit() is not None and not self._seated:  # she sits before the chooser's next step tells it so
+            return
         if not self._from_start(refused):
             self._hold_at = 0.0  # now, not at the next retry
             self._hold(self._seen, self.clock())
@@ -1306,7 +1312,7 @@ class Spatial:
                 self._local_over()
             self._advance(now)
             self.director.on_loop(now)
-            sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
+            sit = self._sit()
             if (sit is not None) != self._seated:
                 self._seated = sit is not None
                 if sit is None:  # her sit hands back a standing body; a rejected one, the loop that played on
@@ -1896,10 +1902,18 @@ class Spatial:
         self._frees += 1
 
     def posture(self):
-        """Her body's posture: sit while a seated behavior runs, else the chooser's; stand without a chooser."""
-        if any(r["behavior"]["type"] in SEATED for r in self.active.values()):
+        """Her body's posture: sit while she sits (_sit), else the chooser's; stand without a chooser."""
+        if self._sit() is not None:
             return "sit"
         return self.chooser.posture if self.chooser is not None else "stand"
+
+    def _sit(self):
+        """The seated behavior that runs; else, while the renderer seats her itself, a plain sit without a behavior,
+        within which nothing of the chooser's plays; else None."""
+        sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
+        if sit is None and self.body_state.holder in SEATS:
+            return {"variant": None}
+        return sit
 
     def offers(self, name):
         """Whether the current character plays activity `name` in an air or boss posture of its own."""

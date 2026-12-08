@@ -34,6 +34,7 @@ RENEWED = ("accompany", "sit", "listen", "attend_session")
 # reasons that hold a target back while its window stays as it was and the user does not move her (_place)
 TARGET_GONE = c1.PHASE_REASONS["blocked"] + ("covered",)
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
+AFTER_DROP_STAND = 30.0  # seconds after the user's drag of her ends in which no seated behavior starts
 STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
 TICK_TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top")
 EYES = ("eyes", "head")
@@ -241,6 +242,7 @@ class Director:
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
         self._typing_since = None  # clock time the user's typing run began, None while they do not type
         self._nod_at = -math.inf  # clock time before which no typing nod goes out
+        self._dropped_at = -math.inf  # clock time the user's last drag of her ended
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
         # Behavior, which publishes it with her mood. Without facts she has no body activity.
         self.facts, self.behavior = None, None
@@ -265,6 +267,10 @@ class Director:
         previous = self._window_climb
         first = previous[1] if previous and previous[0] == key and now - previous[2] <= CLIMB_LEASE else now
         self._window_climb = (key, first, now)
+
+    def dropped(self, now):
+        """The user let go of her: for AFTER_DROP_STAND no seated behavior starts (_held, _free)."""
+        self._dropped_at = now
 
     def reset(self):
         """A new chooser: the window climb hint of the last one is gone, the one-shot it played is over, and it and her
@@ -513,6 +519,8 @@ class Director:
             return "unsupported"
         if self.port.busy_on(kind, target, now, _key(spec)):
             return "busy"
+        if kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND:
+            return "dropped"
         scopes = [("sent", slot)] if slot is not None else []
         scopes += [("intent", _identity(spec)), ("unsupported", kind, target and target["kind"], variant),
                    ("target", _target_key(kind, target))]
@@ -825,6 +833,7 @@ class Director:
                 or kind in PARKED and self._edge is not None \
                 or self.port.switches.get("hold_free_walks", False) and _relocates(kind, target) \
                 or self.port.busy_on(kind, target, now) \
+                or kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND \
                 or not self._reachable(kind, target):  # busy whatever its trigger, which is not known yet here
             return False
         channels = set(TICKED[kind][0])

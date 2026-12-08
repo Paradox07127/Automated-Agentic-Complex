@@ -3121,6 +3121,25 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(self.within(), [])
         self.assertValid()
 
+    def test_a_seat_the_renderer_takes_on_its_own_keeps_her_seated_until_it_ends(self):
+        for holder in ("window_seat", "seat"):  # dropped on a window top, or on the floor's seat
+            with self.subTest(holder=holder):
+                self.setUp()
+                self.start(enter=False)
+                [loop] = self.performs()
+                self.spatial.body_report({**BODY, "rev": 1, "holder": "drag"})
+                self.receipt(loop["behavior_id"], "cancelled", "user_drag")
+                self.spatial.body_report({**BODY, "rev": 2, "holder": holder})
+                self.run_clock(30)
+                self.assertEqual([m["clip"]["id"] for m in self.performs()[1:] if "within" not in m], [])
+                self.assertEqual(self.spatial.posture(), "sit")
+                self.spatial.body_report({**BODY, "rev": 3})
+                self.run_clock(1)
+                self.assertEqual(self.spatial.posture(), "stand")
+                stood = self.performs()[1:2]  # her standing loop on the base layer again
+                self.assertEqual([(m["clip"], m["layer"], m.get("loop")) for m in stood], [(loop["clip"], "base", True)])
+                self.assertValid()
+
     def test_a_sit_plays_nothing_within_it_until_she_is_seated(self):
         def edit(name, change):
             path = self.pack / name
