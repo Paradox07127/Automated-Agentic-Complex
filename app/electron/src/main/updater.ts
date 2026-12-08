@@ -1,6 +1,8 @@
-// In-app updates from a GitHub repository's stable releases through Velopack: a check shortly after start and every 6 hours,
-// and 检查更新 from the menus. A new version is only announced; it downloads after 下载 and applies on 立即重启更新, else at the
-// next launch (velopackStartup's auto-apply).
+// In-app updates through Velopack from a GitHub repository's releases on the channel the build was packed with: a check
+// shortly after start and every 6 hours, and 检查更新 from the menus. A new version is only announced; it downloads after
+// 下载 and applies on 立即重启更新, else at the next launch (velopackStartup's auto-apply).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { UpdateInfo } from 'velopack';
 import { i18n } from '../common/i18n.ts';
 
@@ -14,10 +16,24 @@ export interface UpdateManagerPort {
   waitExitThenApplyUpdate(update: UpdateInfo): void;
 }
 
-/** The manager on `repo`'s releases that are not prereleases, in the channel the running build was packed with. */
-export async function githubManager(repo: string): Promise<UpdateManagerPort> {
+/**
+ * Whether the build is on a beta channel, by the `<channel>` of the sq.version vpk writes beside its executable; beta
+ * releases are GitHub prereleases. A stable build must not follow prereleases: Velopack reads only the newest 10 releases.
+ */
+export function followsPrereleases(executableDir: string): boolean {
+  let manifest: string;
+  try {
+    manifest = readFileSync(join(executableDir, 'sq.version'), 'utf8');
+  } catch {
+    return false;
+  }
+  return /<channel>[^<]*-beta<\/channel>/.test(manifest);
+}
+
+/** The manager on `repo`'s releases, prereleases too when `prerelease`, in the channel the running build was packed with. */
+export async function githubManager(repo: string, prerelease: boolean): Promise<UpdateManagerPort> {
   const { GithubSource, UpdateManager } = await import('velopack');
-  return new UpdateManager(new GithubSource(repo, undefined, false));
+  return new UpdateManager(new GithubSource(repo, undefined, prerelease));
 }
 
 export interface UpdaterOptions {

@@ -1,8 +1,11 @@
 // main/updater.ts on a fake UpdateManager and fake dialogs.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import type { UpdateInfo } from 'velopack';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, followsPrereleases, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
 
 const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
@@ -159,4 +162,16 @@ test('a download that ends after the updater stops shows no dialog and applies n
     await h.updater.check(true);
     assert.deepEqual(h.calls, [], String(fails));
   }
+});
+
+test('only a build packed on a beta channel follows prereleases; one without sq.version does not', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'sq-version-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(followsPrereleases(dir), false);
+  const manifest = (channel: string) => `<?xml version="1.0" encoding="utf-8"?>\n<package><metadata><id>AgenticComplex</id>` +
+    `<version>0.2.0-20261207.1</version><channel>${channel}</channel></metadata></package>`;
+  writeFileSync(join(dir, 'sq.version'), manifest('osx-arm64-stable'));
+  assert.equal(followsPrereleases(dir), false);
+  writeFileSync(join(dir, 'sq.version'), manifest('win-x64-beta'));
+  assert.equal(followsPrereleases(dir), true);
 });

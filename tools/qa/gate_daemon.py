@@ -640,9 +640,9 @@ def wait(daemon, commits):
         time.sleep(WAIT_S)
 
 
-def pack(daemon, profile=None, local=False):
+def pack(daemon, profile=None, local=False, beta=False):
     """The gated release of main as it is now, which needs a PASS commit or release receipt; with profile, of that release
-    profile; local skips notarization."""
+    profile; local skips notarization; beta packs on the beta update channel."""
     sha = rev(daemon.root, MAIN)
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
@@ -659,7 +659,7 @@ def pack(daemon, profile=None, local=False):
         for package in ('web', 'app/electron'):
             subprocess.run(['npm', '--prefix', package, 'ci', '--ignore-scripts', '--prefer-offline'], cwd=daemon.pk,
                            check=True, stdout=subprocess.DEVNULL)
-        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True)
+        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True)
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
@@ -693,6 +693,7 @@ def main(argv=None):
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
     packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
+    packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta releases only')
     sub.add_parser('release').add_argument('--profile', type=Path)
     args = parser.parse_args(argv)
     daemon = Daemon(main_root())
@@ -714,7 +715,7 @@ def main(argv=None):
     if args.command == 'wait':
         return wait(daemon, args.commits)
     if args.command == 'pack':
-        return pack(daemon, args.profile, args.local)
+        return pack(daemon, args.profile, args.local, args.beta)
     return release(daemon, args.profile)
 
 

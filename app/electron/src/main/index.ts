@@ -130,7 +130,7 @@ import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
-import { githubManager, Updater } from './updater.ts';
+import { followsPrereleases, githubManager, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
@@ -1409,7 +1409,7 @@ const menus = shellMenus({
 const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string';
 const updater = new Updater({
   enabled: updatesOn,
-  manager: () => githubManager(AAC_UPDATE_REPO!),
+  manager: () => githubManager(AAC_UPDATE_REPO!, followsPrereleases(dirname(process.execPath))),
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),

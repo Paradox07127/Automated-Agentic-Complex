@@ -53,8 +53,6 @@ def velopack_sdk_files(native):
 VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_win_x64_msvc.node')
 # vpk's stable package id, the macOS release's too: Setup.exe installs to %LocalAppData%\<it> and names the uninstall entry after it.
 PACK_ID = 'AgenticComplex'
-# The update channel vpk packs and the app follows; the macOS release's is osx-arm64-stable.
-CHANNEL = 'win-x64-stable'
 # A SemVer2 MAJOR.MINOR.PATCH, and dot-separated numbers without leading zeros.
 APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
@@ -173,12 +171,12 @@ def release_version(app_version, build_version):
     return f'{app_version}-{build_version}'
 
 
-def vpk_pack(vpk, package, releases, version, title, icon):
-    """vpk pack of the staged directory into releases (Setup.exe, the full .nupkg, a delta .nupkg when releases holds an
+def vpk_pack(vpk, package, releases, version, title, icon, channel):
+    """vpk pack of the staged directory into releases on the update channel win-x64-<channel> (Setup.exe, the full .nupkg, a delta .nupkg when releases holds an
     earlier one, the portable zip and the feed files), unsigned; return each file's name, bytes and sha256."""
     argv = ['pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
             # Without --runtime vpk marks the package x86.
-            '--packTitle', title, '--runtime', 'win-x64', '--channel', CHANNEL, '--outputDir', str(releases),
+            '--packTitle', title, '--runtime', 'win-x64', '--channel', 'win-x64-' + channel, '--outputDir', str(releases),
             '--shortcuts', 'StartMenuRoot',
             *(['--icon', str(icon)] if icon else []),
             # No check for a newer vpk and no live console widgets in a build log.
@@ -208,7 +206,7 @@ def check_runtime_python(python):
 
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
-          ui_art=None):
+          ui_art=None, channel='stable'):
     """Write output/Agentic Complex/ with the release profile's content overrides, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
     contents(), the release version and files."""
@@ -277,7 +275,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     icon = output / 'AppIcon.ico' if ui_art else None
     if icon: icon.write_bytes(windows_exe.ico(windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())))
     try:
-        releases = vpk_pack(vpk, package, output / 'releases', version, product_name, icon)
+        releases = vpk_pack(vpk, package, output / 'releases', version, product_name, icon, channel)
     finally:
         if icon: icon.unlink()
     files = [path for path in package.rglob('*') if path.is_file()]
@@ -311,6 +309,7 @@ if __name__ == '__main__':
     parser.add_argument('--id')
     parser.add_argument('--product-name')
     parser.add_argument('--app-version')
+    parser.add_argument('--channel', choices=['stable', 'beta'], default='stable', help='The update channel: a beta build updates from beta releases only')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     print(json.dumps(stage(**{key.replace('-', '_'): value for key, value in vars(args).items()}), ensure_ascii=False), flush=True)

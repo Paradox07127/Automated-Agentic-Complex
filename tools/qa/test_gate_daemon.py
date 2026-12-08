@@ -480,6 +480,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(subprocess.run(['git', '-C', str(self.repo / '.claude/worktrees/pk'), 'rev-parse', 'HEAD'],
                                         capture_output=True, text=True).stdout.strip(), c1)
         self.assertEqual(sorted(p.name for p in releases.iterdir()), ['.DS_Store', 'new'])
+        self.assertEqual(gate_daemon.pack(self.daemon, beta=True), 0)
+        self.assertEqual((self.ctl / 'tools.log').read_text().splitlines()[-1], 'build --channel beta')
 
     def test_pack_reports_a_failed_build_whose_output_ends_in_a_multiline_json_object(self):
         bin_dir = self.tmp / 'bin'

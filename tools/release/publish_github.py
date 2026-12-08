@@ -2,8 +2,8 @@
 """Publish the Velopack releases of one version to a GitHub repository with `vpk upload github`.
 
 Takes the releases directories vpk pack wrote (release.py's <output>/releases on macOS, package_windows.py's on Windows) and
-uploads each under the tag v<version>; --merge lets the second platform join the release the first one made. The release is
-published as a regular release, never a prerelease: the in-app updater skips prereleases. vpk reads the token from
+uploads each under the tag v<version>; --merge lets the second platform join the release the first one made. A stable channel's
+release is a regular release, a beta channel's a prerelease, which only a beta build's updater reads. vpk reads the token from
 VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed; --dmg adds the macOS DMG to
 the same release with gh, which takes the same token as GH_TOKEN, and so does components-index.json, the component catalog
 a packaged app fetches from the latest release.
@@ -30,8 +30,9 @@ def channel(releases):
 
 
 def upload_command(vpk, repo, version, releases):
-    return [str(vpk), 'upload', 'github', '--repoUrl', repo, '--outputDir', str(releases), '--channel', channel(releases),
-            '--publish', '--merge', '--releaseName', version, '--tag', 'v' + version,
+    name = channel(releases)
+    return [str(vpk), 'upload', 'github', '--repoUrl', repo, '--outputDir', str(releases), '--channel', name,
+            '--publish', *(['--pre'] if name.endswith('-beta') else []), '--merge', '--releaseName', version, '--tag', 'v' + version,
             # No check for a newer vpk and no live console widgets in a log.
             '--skip-updates', '--legacyConsole']
 

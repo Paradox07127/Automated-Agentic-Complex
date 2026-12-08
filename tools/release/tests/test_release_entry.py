@@ -156,7 +156,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             runner_sha256=gate_receipt.runner_digest(root))
         receipt.update(fields);return receipt
     def args(self,**fields):
-        values=dict(skip_notarization=False,output=None,port=None,build_version='1',check=False,
+        values=dict(channel='stable',skip_notarization=False,output=None,port=None,build_version='1',check=False,
             harness_runtime=None,python_runtime=Path('/runtime'),gate_receipt=None)
         values.update(fields);return argparse.Namespace(**values)
     def build(self,root,args,run=None):
@@ -320,7 +320,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)))
             if argv[1:2]==['pack']:
                 releases=Path(argv[argv.index('--outputDir')+1]);releases.mkdir()
-                (releases/'AgenticComplex-osx-arm64-stable-Portable.zip').write_bytes(b'portable')
+                (releases/f"AgenticComplex-{argv[argv.index('--channel')+1]}-Portable.zip").write_bytes(b'portable')
             if argv[:3]==['ditto','-x','-k']:(Path(argv[4])/'Agentic Complex.app/Contents/MacOS').mkdir(parents=True)
             if argv[:2]==['hdiutil','create']:Path(argv[-1]).write_bytes(b'dmg')
             if 'artifact_smoke.py' in argv[2]:
@@ -384,7 +384,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity='-',status='Accepted',skip=False,observe=None,**fields):
+    def shell_release(self,root,identity='-',status='Accepted',skip=False,observe=None,channel='stable',**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
         doc=json.loads((root/'app/packaging/release.json').read_text());doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
@@ -400,7 +400,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         with mock.patch.dict('os.environ',{'AAC_SIGN_IDENTITY':identity,'AAC_RELEASE_PROFILE':str(profile)}),\
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,profile=profile,skip_notarization=skip),run=run)
+            self.build(root,self.args(output=output,profile=profile,skip_notarization=skip,channel=channel),run=run)
         return commands,json.loads((output/'release-receipt.json').read_text())
     def test_a_release_builds_the_main_process_and_helper_and_stages_the_locked_electron(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -522,6 +522,13 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertTrue((app/'Contents/MacOS').is_dir());self.assertFalse(Path(folder).exists())
             self.assertFalse([argv for argv in argvs if argv[0]=='bash' and str(app) not in argv and 'sign_bundle.sh' in ' '.join(argv)])
             self.assertEqual((receipt['dmg'],receipt['velopack']),('Agentic Complex.dmg',dict(pack_id='AgenticComplex',version='0.3.0-1',channel='osx-arm64-stable')))
+    def test_a_beta_release_packs_on_the_beta_channel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            commands,receipt=self.shell_release(root,'-',skip=True,channel='beta')
+            pack=next(argv for argv,_ in commands if argv[1:2]==['pack'])
+            self.assertEqual(pack[pack.index('--channel')+1],'osx-arm64-beta')
+            self.assertEqual(receipt['velopack']['channel'],'osx-arm64-beta')
     def test_without_a_developer_id_vpk_signs_nothing_and_sign_bundle_signs_the_unpacked_app(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'

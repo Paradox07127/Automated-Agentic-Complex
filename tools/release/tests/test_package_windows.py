@@ -87,7 +87,7 @@ class PackageWindowsTests(unittest.TestCase):
         args.update(changes)
         order, self.icon = [], None
 
-        def pack(vpk, package, releases, version, title, icon):
+        def pack(vpk, package, releases, version, title, icon, channel):
             order.append('vpk')
             self.icon = icon and icon.read_bytes()
             return [dict(file=PACK_ID + '-win-Setup.exe', bytes=1, sha256='0' * 64)]
@@ -382,9 +382,9 @@ class PackageWindowsTests(unittest.TestCase):
     def test_the_staged_directory_is_packed_by_vpk_into_releases_and_the_receipt_lists_its_files(self):
         art = self.art()
         receipt, *_ = self.stage(ui_art=art, app_version='0.3.1', build_version='20261123.2')
-        (vpk, package, releases, version, title, icon), _ = self.vpk.call_args
+        (vpk, package, releases, version, title, icon, channel), _ = self.vpk.call_args
         self.assertEqual((vpk, package, releases), (self.root / 'vpk/vpk.exe', self.output / 'Agentic Complex', self.output / 'releases'))
-        self.assertEqual((version, title), ('0.3.1-20261123.2', 'Agentic Complex'))
+        self.assertEqual((version, title, channel), ('0.3.1-20261123.2', 'Agentic Complex', 'stable'))
         # The icon brand() embeds, only for vpk.
         self.assertEqual(self.icon, windows_exe.ico(windows_exe.icon((art / 'brand/AppIcon-1024.png').read_bytes())))
         self.assertFalse(icon.exists())
@@ -405,7 +405,7 @@ class PackageWindowsTests(unittest.TestCase):
         with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
                 patch.object(package_windows.subprocess, 'run', side_effect=vpk) as run:
             found = package_windows.vpk_pack(Path('C:/vpk/vpk.exe'), Path('C:/out/Agentic Complex'), releases, '0.2.0-20261121.1',
-                                             'Agentic Complex', Path('C:/out/AppIcon.ico'))
+                                             'Agentic Complex', Path('C:/out/AppIcon.ico'), 'stable')
         argv = run.call_args.args[0]
         options = dict(zip(argv[2:-2:2], argv[3:-2:2]))
         self.assertEqual(argv[:2] + argv[-2:], [str(Path('C:/vpk/vpk.exe')), 'pack', '--skip-updates', '--legacyConsole'])
@@ -419,8 +419,9 @@ class PackageWindowsTests(unittest.TestCase):
                                  for name in sorted(written)])
         with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
                 patch.object(package_windows.subprocess, 'run') as run:
-            package_windows.vpk_pack(Path('vpk.exe'), Path('pack'), releases, '0.2.0-1', 'Agentic Complex', None)
+            package_windows.vpk_pack(Path('vpk.exe'), Path('pack'), releases, '0.2.0-1', 'Agentic Complex', None, 'beta')
         self.assertNotIn('--icon', run.call_args.args[0])
+        self.assertEqual(run.call_args.args[0][run.call_args.args[0].index('--channel') + 1], 'win-x64-beta')
 
     def test_the_release_version_is_the_app_version_with_the_build_as_prerelease_rising_with_the_build(self):
         self.assertEqual(package_windows.release_version('0.2.0', '20261121.1'), '0.2.0-20261121.1')

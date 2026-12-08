@@ -120,8 +120,6 @@ def default_build_version(now):
 
 
 VELOPACK_LOCK='app/packaging/velopack.lock.json'
-# The update channel of the macOS release; package_windows.CHANNEL is the Windows one.
-CHANNEL='osx-arm64-stable'
 # The staged app's CFBundleExecutable.
 MAIN_EXE='AgenticComplex'
 
@@ -161,8 +159,8 @@ def prepare_vpk(cache,root=ROOT):
     return tool/'vpk',env
 
 
-def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,root=ROOT):
-    """vpk pack of the signed app into releases on CHANNEL: the full .nupkg, <pack_id>-<CHANNEL>-Portable.zip and the feed
+def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=ROOT):
+    """vpk pack of the signed app into releases on the update channel osx-arm64-<channel>: the full .nupkg, the Portable.zip and the feed
     files, no .pkg; returns the Portable.zip. vpk adds UpdateMac and sq.version to its copy of the app, so with a Developer ID
     identity it signs that copy (sign_bundle.sh signed everything inside) and, with notary, notarizes and staples it."""
     with tempfile.TemporaryDirectory(prefix='endfield-vpk-') as temporary:
@@ -171,11 +169,11 @@ def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,root=ROOT):
         shutil.copyfile(Path(root)/'app/packaging/entitlements/main.plist',entitlements)
         signing=['--signAppIdentity',identity,'--signDisableDeep','--signEntitlements',str(entitlements)] if developer_id(identity) else []
         subprocess.run([str(vpk),'pack','--packId',pack_id,'--packVersion',version,'--packDir',str(app),'--mainExe',MAIN_EXE,
-            '--packTitle',app.stem,'--runtime','osx-arm64','--outputDir',str(releases),'--channel',CHANNEL,'--noInst',*signing,
+            '--packTitle',app.stem,'--runtime','osx-arm64','--outputDir',str(releases),'--channel','osx-arm64-'+channel,'--noInst',*signing,
             *(['--notaryProfile',notary] if notary else []),
             # No check for a newer vpk and no live console widgets in a build log.
             '--skip-updates','--legacyConsole'],env=os.environ|env,check=True)
-    return Path(releases)/f'{pack_id}-{CHANNEL}-Portable.zip'
+    return Path(releases)/f'{pack_id}-osx-arm64-{channel}-Portable.zip'
 
 
 def build_fbx_tool(root,directory):
@@ -266,7 +264,7 @@ def build(args,root=ROOT):
     subprocess.run([*sign_bundle,str(app)],check=True)
     identity=signing_identity(root)
     vpk,vpk_env=prepare_vpk(root/'.local/cache/velopack',root)
-    portable=vpk_pack(vpk,vpk_env,app,output/'releases',package_windows.PACK_ID,version,identity,notary,root)
+    portable=vpk_pack(vpk,vpk_env,app,output/'releases',package_windows.PACK_ID,version,identity,notary,args.channel,root)
     # From here the app is the one vpk packed, which an update replaces: with UpdateMac and sq.version.
     shutil.rmtree(app)
     dmg=output/(app.stem+'.dmg')
@@ -304,7 +302,7 @@ def build(args,root=ROOT):
     if sources_moved(state,source_state(root)):raise ValueError('Sources changed while building')
     (output/'release-receipt.json').write_text(json.dumps(dict(schema='endfield-canonical-release/v1',**state,
         layout='portable',app=app.name,dmg=dmg.name,distribution='portable',
-        velopack=dict(pack_id=package_windows.PACK_ID,version=version,channel=CHANNEL),
+        velopack=dict(pack_id=package_windows.PACK_ID,version=version,channel='osx-arm64-'+args.channel),
         electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
         host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n')
     print(json.dumps(dict(release_ready=True,app=str(app),dmg=str(dmg),**state)))
@@ -314,6 +312,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
     p.add_argument('--skip-notarization',action='store_true',help='Sign but do not notarize: for an app run on this Mac only')
+    p.add_argument('--channel',choices=['stable','beta'],default='stable',help='The update channel: a beta build updates from beta releases only')
     p.add_argument('--profile',type=Path,help='Release config; default: the local profile when present, else app/packaging/release.json')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
     p.add_argument('--port',type=int)

@@ -38,6 +38,15 @@ class PublishGithubTests(unittest.TestCase):
                 self.assertFalse([part for part in call.args[0] if 'secret-token' in part])
                 self.assertEqual((call.kwargs['env']['VPK_TOKEN'], call.kwargs['check']), ('secret-token', True))
 
+    def test_a_beta_channel_is_published_as_a_prerelease(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            win, mac = self.releases(tmp, 'win-x64-beta'), self.releases(tmp, 'osx-arm64-beta')
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
+            for call in run.call_args_list[:2]:
+                self.assertEqual(call.args[0][call.args[0].index('--publish'):call.args[0].index('--merge')], ['--publish', '--pre'])
+
     def test_the_dmg_joins_the_same_release_after_the_feeds_with_the_same_token(self):
         with tempfile.TemporaryDirectory() as tmp:
             mac = self.releases(tmp, 'osx-arm64-stable')
