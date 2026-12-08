@@ -1,6 +1,6 @@
 // The desktop panels' user offsets across launches: each under `desktopPanelOffset.v3.<kind>` in one JSON file of the
 // support dir.
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
@@ -57,14 +57,28 @@ export class OffsetFile implements OffsetStore {
       this.mtimeMs = null;
       return this.cache;
     }
+    let text: string | null = null, v: Record<string, unknown> | null = null;
     try {
-      const v: unknown = JSON.parse(readFileSync(this.path, 'utf8'));
-      this.cache = asObject(v) ?? {};
+      text = readFileSync(this.path, 'utf8');
+      v = asObject(JSON.parse(text));
     } catch {
-      this.cache = {};
+      // Unread, it reads as empty; read but not JSON, it is moved aside below.
     }
+    this.cache = v ?? {};
     this.mtimeMs = mtime;
+    if (text !== null && v === null) this.setAside();
     return this.cache;
+  }
+
+  /** To `<path>.unreadable`, replacing an older one, so the next write does not replace its bytes. */
+  private setAside(): void {
+    try {
+      renameSync(this.path, `${this.path}.unreadable`);
+      this.mtimeMs = null;
+      this.log(`DESKTOP offsets_unreadable moved ${this.path} to ${this.path}.unreadable`);
+    } catch (e) {
+      this.log(`DESKTOP offsets_unreadable not moved ${this.path}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /** A temp file renamed over the old one; a failed write is logged and the offset lasts this launch only. */

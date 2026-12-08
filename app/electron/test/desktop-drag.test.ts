@@ -2,7 +2,7 @@
 // 复位浮窗 and the panel window's drag.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -432,6 +432,29 @@ test('OffsetFile caches parsed offsets by mtime and updates the cache on set/cle
     assert.deepEqual(store.get('dock'), { side: 'left', gap: 20, along: 5 });
     store.clear('dock');
     assert.equal(store.get('dock'), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('OffsetFile moves a file that does not parse as an object to <name>.unreadable once, and the next set writes a valid one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'offsets-'));
+  try {
+    const file = join(dir, 'offsets.json'), lines: string[] = [];
+    writeFileSync(file, '{"desktopPanelOffset.v3.dock":');
+    writeFileSync(`${file}.unreadable`, 'older');
+    const store = new OffsetFile(file, (l) => lines.push(l));
+    assert.equal(store.get('dock'), null);
+    assert.equal(store.get('bubble'), null);
+    assert.equal(readFileSync(`${file}.unreadable`, 'utf8'), '{"desktopPanelOffset.v3.dock":');
+    assert.deepEqual(lines, [`DESKTOP offsets_unreadable moved ${file} to ${file}.unreadable`]);
+    store.set('bubble', { side: 'right', gap: 12, along: -4 });
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'desktopPanelOffset.v3.bubble': { side: 'right', gap: 12, along: -4 } });
+    writeFileSync(file, '[]');
+    utimesSync(file, new Date(), new Date(Date.now() + 5000));
+    assert.equal(store.get('bubble'), null);
+    assert.equal(readFileSync(`${file}.unreadable`, 'utf8'), '[]');
+    assert.equal(lines.length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

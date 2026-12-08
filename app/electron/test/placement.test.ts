@@ -1,6 +1,6 @@
 // Where the avatar stands (src/common/placement.ts, src/common/keepclear.ts, src/main/placement/, src/main/platform/screens.ts).
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -20,7 +20,7 @@ import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
-import { PlacementFiles, readState, saveLastDisplay, saveWindowScale } from '../src/main/placement/store.ts';
+import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter, saveLastDisplay, saveWindowScale } from '../src/main/placement/store.ts';
 import { placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
@@ -108,14 +108,59 @@ test('AppliedPlacementTests: viewports persist to separate stores across a resta
   }
 });
 
-test('a malformed file reads as empty, as a failed JSONDecoder decode', () => {
+test('a malformed file reads as empty, as a failed JSONDecoder decode, and moves to <name>.unreadable before a save', async () => {
   const t = tempDir();
   try {
-    writeFileSync(join(t.dir, 'window-positions.json'), JSON.stringify({ aster: { 1: { x: 1, y: 2 } }, birch: { 1: { x: 'a', y: 2 } } }));
+    const positions = JSON.stringify({ aster: { 1: { x: 1, y: 2 } }, birch: { 1: { x: 'a', y: 2 } } });
+    writeFileSync(join(t.dir, 'window-positions.json'), positions);
     writeFileSync(join(t.dir, 'placements.json'), '[');
+    writeFileSync(join(t.dir, 'placements.json.unreadable'), 'older');
     const files = new PlacementFiles(t.dir);
     assert.deepEqual(files.positions, {});
     assert.deepEqual(files.placements, {});
+    assert.equal(readFileSync(join(t.dir, 'window-positions.json.unreadable'), 'utf8'), positions);
+    assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), '[');
+    files.recordPlacement('aster', 1, { x: 1, y: 2, scale: 1 });
+    assert.deepEqual(new PlacementFiles(t.dir).placements, { aster: { 1: { x: 1, y: 2, scale: 1 } } });
+    assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), '[');
+    await flushLogs();
+    const log = readFileSync(join(t.dir, 'logs', 'companion.log'), 'utf8');
+    assert.match(log, /PLACEMENT unreadable window-positions\.json moved to window-positions\.json\.unreadable\n/);
+    assert.match(log, /PLACEMENT unreadable placements\.json moved to placements\.json\.unreadable\n/);
+  } finally {
+    await flushLogs();
+    t.done();
+  }
+});
+
+test('a state.json that does not parse moves to state.json.unreadable with its bytes, once, and the next save writes a valid one', async () => {
+  const t = tempDir();
+  try {
+    writeFileSync(join(t.dir, 'state.json'), '{');
+    assert.equal(nextTraceEpoch(t.dir, 5000), 5000);
+    assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '{');
+    assert.deepEqual(JSON.parse(readFileSync(join(t.dir, 'state.json'), 'utf8')), { trace_epoch: 5000 });
+    saveLastCharacter(t.dir, 'aster');
+    assert.deepEqual(readState(t.dir), { trace_epoch: 5000, last_character: 'aster' });
+    assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '{');
+    await flushLogs();
+    const log = readFileSync(join(t.dir, 'logs', 'companion.log'), 'utf8');
+    assert.equal(log.match(/PLACEMENT unreadable state\.json moved to state\.json\.unreadable\n/g)?.length, 1, log);
+  } finally {
+    await flushLogs();
+    t.done();
+  }
+});
+
+test('a state.json that is not an object moves aside; a missing one reads as empty and moves nothing', () => {
+  const t = tempDir();
+  try {
+    assert.deepEqual(readState(t.dir), {});
+    assert.ok(!existsSync(join(t.dir, 'state.json.unreadable')));
+    writeFileSync(join(t.dir, 'state.json'), '[1]');
+    assert.deepEqual(readState(t.dir), {});
+    assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '[1]');
+    assert.ok(!existsSync(join(t.dir, 'state.json')));
   } finally {
     t.done();
   }

@@ -45,8 +45,6 @@ export type LinkEvent =
   | { kind: 'appearance'; event: AppearanceEvent }
   | { kind: 'layers'; event: LayersEvent }
   | { kind: 'modSettings'; receipt: ModReceipt }
-  /** She acked a remembered set resent at hello `invalid`. */
-  | { kind: 'modSettingsInvalid'; character: string; appearance: string }
   | { kind: 'actionProgress'; progress: ActionProgress | null };
 
 /** Where the play playAction sent last stands, `t` of `duration` seconds into the clip playing now. */
@@ -96,10 +94,8 @@ const timedOut = () => new ActionFailure('failed', i18n.t('appMain:shared.timeou
 
 /** A `set_mod_settings` she refused; `ack` is her ack's error. */
 class ModRefusal extends ActionFailure {
-  readonly ack: string;
   constructor(ack: string) {
     super('failed', ack === 'busy' ? i18n.t('appMain:link.modBusy') : i18n.t('appMain:link.modRefused'));
-    this.ack = ack;
   }
 }
 
@@ -808,17 +804,15 @@ export class HostLink {
       this.emit({ kind: 'character', event: { kind: 'current', id: character, ...(fellBack !== null && { fallback: fellBack }) } });
       this.reportLooks(hello, character, true);
     }
-    // One `set_mod_settings` per remembered appearance she lists.
+    // One `set_mod_settings` per remembered appearance she lists. A refusal keeps the stored set: her table may lack the
+    // appearance only this launch.
     if (character === null || !c.capabilities.includes('mod_settings')) return;
     const listed = this.appearanceOptions.map((a) => a.id);
     const stored = this.options.remembered?.modSettings(character) ?? {};
     for (const appearance of Object.keys(stored).sort()) {
       if (listed.length > 0 && !listed.includes(appearance)) continue;
       this.sendModSettings(c, character, appearance, stored[appearance]!).then((receipt) => this.emit({ kind: 'modSettings', receipt }),
-        (e: Error) => {
-          this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`);
-          if (e instanceof ModRefusal && e.ack === 'invalid') this.emit({ kind: 'modSettingsInvalid', character, appearance });
-        });
+        (e: Error) => this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`));
     }
   }
 

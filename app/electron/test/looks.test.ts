@@ -314,21 +314,23 @@ test('at hello a remembered appearance and hidden layers that differ are sent on
   }
 });
 
-test('at hello a remembered appearance\'s mod settings she refuses as invalid are dropped, and not sent at the next hello', { skip: UNIX_LINK }, async () => {
+test('at hello a remembered appearance\'s mod settings she refuses as invalid stay in config.json and go out at the next hello', { skip: UNIX_LINK }, async () => {
   const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 }, plain: { coat: 1 } } } } });
   const listing = { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] };
   const a = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
   try {
     assert.ok(await until(2, () => a.sent('set_mod_settings').length === 2), `${a.got.map((m) => m.type)}`);
-    assert.ok(await until(2, () => !('plain' in storedModSettings(s.config(), 'aster'))), JSON.stringify(s.config()));
-    assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 } });
+    assert.ok(await until(2, () => s.lines.some((l) => l.startsWith('set_mod_settings appearance=plain at hello failed'))), s.lines.join('\n'));
+    await sleep(50);
+    assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
     a.socket.destroy();
     assert.ok(await until(2, () => s.link.hello === null));
     const b = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
     try {
-      assert.ok(await until(2, () => b.sent('set_mod_settings').length === 1));
+      assert.ok(await until(2, () => b.sent('set_mod_settings').length === 2));
       await sleep(50);
-      assert.deepEqual(b.sent('set_mod_settings').map((m) => m.appearance), ['default']);
+      assert.deepEqual(b.sent('set_mod_settings').map((m) => m.appearance), ['default', 'plain']);
+      assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
     } finally {
       b.socket.destroy();
     }

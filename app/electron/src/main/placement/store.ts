@@ -1,6 +1,6 @@
 // The placement files of a support dir: window-positions.json and placements.json (read once, written whole on each record) and the placement keys
 // of state.json (read, changed and written back on each save, its other keys kept).
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   type AvatarPlacement, decodePlacements, decodePositions, type Placements, type Positions, type Rect, type ScreenInfo, withPosition,
@@ -9,13 +9,36 @@ import { asObject, isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 import { appendLog } from '../log.ts';
 
-function readJson(path: string): unknown {
+/** `file` as `decode` takes its JSON; null when it is missing or does not read. One whose bytes do not decode moves to
+ *  `<file>.unreadable`, replacing an older one, so the next save does not write over them. */
+function readJson<T>(supportDir: string, file: string, decode: (v: unknown) => T | null): T | null {
+  const path = join(supportDir, file);
+  let text: string;
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    text = readFileSync(path, 'utf8');
   } catch {
-    return undefined;
+    return null;
   }
+  try {
+    const v = decode(JSON.parse(text));
+    if (v !== null) return v;
+  } catch {
+    // Not JSON: moved aside below.
+  }
+  try {
+    renameSync(path, `${path}.unreadable`);
+    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} moved to ${file}.unreadable`);
+  } catch (e) {
+    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} not moved: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return null;
 }
+
+/** A placement file's decode, null for one that holds entries the all-or-nothing decode drops. */
+const whole = <T extends object>(decode: (v: unknown) => T) => (v: unknown): T | null => {
+  const d = decode(v);
+  return isObject(v) && (Object.keys(d).length > 0 || Object.keys(v).length === 0) ? d : null;
+};
 
 /** `.atomic`: a temp file renamed over the old one; a failed write is logged and the value lasts this launch only. */
 function writeJson(supportDir: string, file: string, value: unknown): void {
@@ -28,10 +51,9 @@ function writeJson(supportDir: string, file: string, value: unknown): void {
   }
 }
 
-/** `<support>/state.json` as an object; `{}` when it is missing or not one. */
+/** `<support>/state.json` as an object; `{}` when it is missing or not one (then moved aside). */
 export function readState(supportDir: string): Record<string, unknown> {
-  const v = readJson(join(supportDir, 'state.json'));
-  return asObject(v) ?? {};
+  return readJson(supportDir, 'state.json', asObject) ?? {};
 }
 
 /** state.json's per-character saves: `state[key][character] = value`. */
@@ -78,9 +100,9 @@ export function saveLastCharacter(supportDir: string, character: string): void {
   writeJson(supportDir, 'state.json', { ...readState(supportDir), last_character: character });
 }
 
-/** `<support>/placements.json` as it is now; `{}` when it is missing or does not decode. */
+/** `<support>/placements.json` as it is now; `{}` when it is missing or does not decode (then moved aside). */
 export function readPlacements(supportDir: string): Placements {
-  return decodePlacements(readJson(join(supportDir, 'placements.json')));
+  return readJson(supportDir, 'placements.json', whole(decodePlacements)) ?? {};
 }
 
 /** The placement files of one support dir. */
@@ -91,7 +113,7 @@ export class PlacementFiles {
 
   constructor(supportDir: string) {
     this.supportDir = supportDir;
-    this.positionsDoc = decodePositions(readJson(join(supportDir, 'window-positions.json')));
+    this.positionsDoc = readJson(supportDir, 'window-positions.json', whole(decodePositions)) ?? {};
     this.placementsDoc = readPlacements(supportDir);
   }
 

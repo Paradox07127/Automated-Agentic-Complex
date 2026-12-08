@@ -87,10 +87,6 @@ export class AvatarLooks {
   private event(e: LinkEvent): void {
     const { link, supportDir } = this.o;
     if (e.kind === 'modSettings') return this.unattended(e.receipt.character, () => this.record(e.receipt));
-    // Else the same refused set goes out at every hello.
-    if (e.kind === 'modSettingsInvalid') {
-      return this.unattended(e.character, () => this.prune(e.character, Object.keys(this.modSettings(e.character)).filter((a) => a !== e.appearance)));
-    }
     if (e.kind === 'appearance') {
       const a = e.event;
       if (a.kind === 'list') {
