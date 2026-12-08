@@ -1,5 +1,5 @@
 // Giving way over the platform helper: after each attention sample with a fresh workspace the screen targets
-// (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the fullscreen hiding. `screens.list` gives the main display height for the helper's rects.
+// (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the screen-capture hiding. `screens.list` gives the main display height for the helper's rects.
 import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
 import { decodeFocus, decodeRects, feedRects, type Focus, FullscreenHider, othersFocus } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
@@ -16,8 +16,7 @@ export interface GiveWayPorts {
   reflex(): ReflexState | null;
   /** The screen targets, in C3 global points, each time a read changes them. */
   keepClear(rects: KeepClearRect[]): void;
-  /** config.json `fullscreen_behavior` and `hide_on_screen_capture`. */
-  fullscreenBehavior(): string;
+  /** config.json `hide_on_screen_capture`. */
   hideOnScreenCapture(): boolean;
   /** She is hidden, for any reason. */
   avatarHidden(): boolean;
@@ -80,11 +79,10 @@ export class GiveWay {
   sampled(s: AttentionSample, freshWorkspace = true): void {
     if (freshWorkspace) void this.feed();
     const p = this.ports;
-    const step = this.hider.sampled(s, p.reflex() !== null, p.avatarHidden(),
-      { behavior: () => p.fullscreenBehavior(), hideOnScreenCapture: () => p.hideOnScreenCapture() });
+    const step = this.hider.sampled(s, p.avatarHidden(), { hideOnScreenCapture: () => p.hideOnScreenCapture() });
     if (step === null) return;
     p.setHidden(step.hide, step.hide ? 'fullscreen' : 'fullscreen_exit');
-    p.log(step.hide ? `FULLSCREEN hide behavior=${step.behavior} captured=${step.captured}` : `FULLSCREEN show behavior=${step.behavior}`);
+    p.log(step.hide ? 'FULLSCREEN hide captured=true' : 'FULLSCREEN show');
   }
 
   /** She was hidden or shown for a reason other than this rule's. */

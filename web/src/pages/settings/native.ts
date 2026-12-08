@@ -1,14 +1,9 @@
 // Settings the shell stores in config.json: its schema and saved values.
-import type { AgenticComplexBridge, SettingSchema, SettingValue } from '../../bridge';
+import type { AgenticComplexBridge, SettingSchema } from '../../bridge';
 import type { Opt, Vals } from './fields';
 
-export type Restart = 'none' | 'backend' | 'avatar';
-
-/** settings.schema() row; the shell adds `default` and `restart` to protocol.ts SettingSchema. */
-export interface SchemaRow extends SettingSchema {
-  default: SettingValue;
-  restart: Restart;
-}
+/** settings.schema() row. */
+export type SchemaRow = SettingSchema;
 
 export interface Native {
   rows: Record<string, SchemaRow>;
@@ -19,7 +14,7 @@ export interface Native {
 
 /** Schema and saved values; rejects when config.json cannot be read. */
 export async function loadNative(bridge: AgenticComplexBridge): Promise<Native> {
-  const schema = (await bridge.settings.schema()) as SchemaRow[];
+  const schema = await bridge.settings.schema();
   const snap = await bridge.settings.read();
   return { rows: Object.fromEntries(schema.map((r) => [r.id, r])), saved: snap.saved, statuses: snap.statuses };
 }

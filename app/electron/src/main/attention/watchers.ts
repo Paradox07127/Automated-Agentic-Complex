@@ -146,8 +146,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const giveWay = startGiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
-    // A fullscreen app hides her only when the setting says 'hide'; else she gives way. On Windows efw keeps her out of captures itself.
-    fullscreenBehavior: () => { const v = o.saved()?.fullscreen_behavior; return typeof v === 'string' ? v : 'corner'; },
+    // A fullscreen app is given way to, not hidden from. On Windows efw keeps her out of captures itself.
     hideOnScreenCapture: () => o.platform === 'mac' && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y,

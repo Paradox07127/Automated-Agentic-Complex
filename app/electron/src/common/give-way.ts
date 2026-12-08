@@ -1,5 +1,5 @@
 // Giving way to the user over the platform helper's readings: the screen targets she walks clear of and
-// hiding her in fullscreen. The front window covering her is src/common/surfaces.ts's. Helper rects come in its
+// hiding her during a screen capture. The front window covering her is src/common/surfaces.ts's. Helper rects come in its
 // coordinates (the main display's top left, y down) and leave in C3 global points through a `HelperY`.
 // The helper already applies ScreenTargets.isEditable, caretRect, dialogButtons, bannerRects and imeRects (AX.swift AXRules).
 import { type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
@@ -62,69 +62,51 @@ export function feedRects(r: FeedReading, mainHeight: number, y: HelperY): KeepC
   return out;
 }
 
-// ---- Fullscreen
+// ---- Screen capture (a fullscreen app is given way to, not hidden from)
 
 export type FullscreenStep = 'hide' | 'show' | 'none';
 
-/** `behavior` is the raw `fullscreen_behavior`. */
-export function fullscreenStep(o: { fullscreen: boolean; wasFullscreen: boolean; behavior: string; hiddenByUser: boolean;
-  hiddenByFullscreen: boolean; captureStarted?: boolean }): FullscreenStep {
-  const hide = o.behavior === 'hide';
-  if (o.hiddenByFullscreen && (!o.fullscreen || !hide)) return 'show';
-  // Only on entering, so a user who shows her again during fullscreen keeps it.
-  if (o.fullscreen && (!o.wasFullscreen || o.captureStarted === true) && hide && !o.hiddenByUser && !o.hiddenByFullscreen) return 'hide';
+/** `captureStarted`: a capture began, or began while she was hidden for another reason that has since shown her. */
+export function fullscreenStep(o: { captured: boolean; captureStarted: boolean; hiddenByUser: boolean;
+  hiddenByFullscreen: boolean }): FullscreenStep {
+  if (o.hiddenByFullscreen && !o.captured) return 'show';
+  // Only on starting, so a user who shows her again during a capture keeps it.
+  if (o.captureStarted && !o.hiddenByUser && !o.hiddenByFullscreen) return 'hide';
   return 'none';
-}
-
-/** A video or game seen in fullscreen keeps her watching until the
- *  front app changes or leaves fullscreen. */
-export function fullscreenWatching(was: boolean, fullscreen: boolean, reflex: boolean, samePid: boolean): boolean {
-  return fullscreen && (reflex || (was && samePid));
 }
 
 export function captureHides(screenCaptured: boolean | null, hideOnScreenCapture: () => boolean): boolean {
   return screenCaptured === true && hideOnScreenCapture();
 }
 
-/** 全屏时：隐藏, and a screen capture, after each attention sample. */
+/** Hides her during a screen capture, after each attention sample; the hidden reason stays 'fullscreen'. */
 export class FullscreenHider {
   /** She is hidden by this rule. */
   hidden = false;
-  private was = false;
   private wasCaptured = false;
   /** The last read screenCaptured: an unread one (the mic or camera in use) does not end a capture. */
   private capturing = false;
   /** A capture began while she was hidden for another reason: hide her when that reason shows her. */
   private captureOwed = false;
-  private watching = false;
-  private watchPid: number | null = null;
 
-  /** `reflex`: AttentionSampler.reflex is set; `avatarHidden`: she is hidden for any reason. The step to take, or null. */
-  sampled(s: AttentionSample, reflex: boolean, avatarHidden: boolean, config: { behavior(): string; hideOnScreenCapture(): boolean }):
-    { hide: boolean; behavior: string; captured: boolean } | null {
-    const front = s.fullscreen ?? this.was;
-    const pid = s.front?.pid ?? null;
-    this.watching = fullscreenWatching(this.watching, front, reflex, pid === this.watchPid);
-    this.watchPid = pid;
+  /** `avatarHidden`: she is hidden for any reason. The step to take, or null. */
+  sampled(s: AttentionSample, avatarHidden: boolean, config: { hideOnScreenCapture(): boolean }): { hide: boolean } | null {
     if (s.screenCaptured !== null) this.capturing = s.screenCaptured;
     const captured = captureHides(this.capturing, config.hideOnScreenCapture);
-    const fullscreen = (front && !this.watching) || captured;
-    const was = this.was, wasCaptured = this.wasCaptured;
-    this.was = fullscreen;
+    const wasCaptured = this.wasCaptured;
     this.wasCaptured = captured;
     const owed = captured && (this.captureOwed || !wasCaptured);
     this.captureOwed = owed;
-    if (fullscreen === was && captured === wasCaptured && !this.hidden && !(owed && !avatarHidden)) return null;
-    const behavior = captured ? 'hide' : config.behavior();
-    const step = fullscreenStep({ fullscreen, wasFullscreen: was, behavior, hiddenByUser: avatarHidden && !this.hidden,
-      hiddenByFullscreen: this.hidden, captureStarted: owed });
+    if (captured === wasCaptured && !this.hidden && !(owed && !avatarHidden)) return null;
+    const step = fullscreenStep({ captured, captureStarted: owed, hiddenByUser: avatarHidden && !this.hidden,
+      hiddenByFullscreen: this.hidden });
     this.captureOwed = step === 'none' && owed && !this.hidden;
     if (step === 'none') return null;
     this.hidden = step === 'hide';
-    return { hide: this.hidden, behavior, captured };
+    return { hide: this.hidden };
   }
 
-  /** A hide or show for any other reason: leaving fullscreen does not undo it. */
+  /** A hide or show for any other reason: the capture ending does not undo it. */
   userSet(): void {
     this.hidden = false;
   }

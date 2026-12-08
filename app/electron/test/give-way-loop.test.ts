@@ -1,4 +1,4 @@
-// The give-way loop (src/main/give-way/): the keep-clear feed's reads and the fullscreen
+// The give-way loop (src/main/give-way/): the keep-clear feed's reads and the screen-capture
 // hiding, on a fake platform helper. Nothing here reads the real system's windows.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -29,7 +29,7 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
   const keepClear: KeepClearRect[][] = [];
   const hides: [boolean, string][] = [];
   const logs: string[] = [];
-  const state = { hidden: false, behavior: 'hide', reflex: null as ReflexState | null };
+  const state = { hidden: false, reflex: null as ReflexState | null };
   const helper: Record<string, Answer> = {
     'screens.list': SCREENS, 'workspace.watch': (p) => ok({ watching: p.enabled }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [] }), 'ax.overlays': ok({ banners: [], ime: [] }), ...o.helper,
@@ -47,7 +47,6 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     ownPids: () => [4000, 4001],
     reflex: () => state.reflex,
     keepClear: (rects) => keepClear.push(rects),
-    fullscreenBehavior: () => state.behavior,
     hideOnScreenCapture: () => true,
     avatarHidden: () => state.hidden,
     setHidden: (hidden, reason) => { hides.push([hidden, reason]); state.hidden = hidden; },
@@ -203,7 +202,7 @@ test('the helper going away stops the reads and clears the targets', async () =>
   assert.deepEqual(t.ops(), []);
 });
 
-// ---- Fullscreen
+// ---- Screen capture
 
 function sample(over: Partial<AttentionSample>): AttentionSample {
   return {
@@ -214,25 +213,23 @@ function sample(over: Partial<AttentionSample>): AttentionSample {
   };
 }
 
-test('each attention sample may hide her for fullscreen and show her after it', async () => {
+test('a fullscreen front app hides nothing; each attention sample may hide her for a screen capture and show her after it', async () => {
   const t = setup();
-  t.giveWay.sampled(sample({ fullscreen: true }));
-  assert.deepEqual(t.hides, [[true, 'fullscreen']]);
-  assert.equal(t.giveWay.fullscreenHidden, true);
-  t.giveWay.sampled(sample({ fullscreen: true }));
-  t.giveWay.sampled(sample({ fullscreen: false }));
-  assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
-  assert.deepEqual(t.logs, ['FULLSCREEN hide behavior=hide captured=false', 'FULLSCREEN show behavior=hide']);
-});
-
-test('a fullscreen game she watches is not hidden; a hide by the user is kept after fullscreen', async () => {
-  const t = setup();
-  t.state.reflex = { kind: 'game', rect: r(0, 0, 1440, 900) };
   t.giveWay.sampled(sample({ fullscreen: true }));
   assert.deepEqual(t.hides, []);
+  t.giveWay.sampled(sample({ fullscreen: true, screenCaptured: true }));
+  assert.deepEqual(t.hides, [[true, 'fullscreen']]);
+  assert.equal(t.giveWay.fullscreenHidden, true);
+  t.giveWay.sampled(sample({ screenCaptured: true }));
+  t.giveWay.sampled(sample({ screenCaptured: false }));
+  assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
+  assert.deepEqual(t.logs, ['FULLSCREEN hide captured=true', 'FULLSCREEN show']);
+});
+
+test('a hide by the user is kept after the capture', async () => {
   const u = setup();
-  u.giveWay.sampled(sample({ fullscreen: true }));
+  u.giveWay.sampled(sample({ screenCaptured: true }));
   u.giveWay.userSetHidden();
-  u.giveWay.sampled(sample({ fullscreen: false }));
+  u.giveWay.sampled(sample({ screenCaptured: false }));
   assert.deepEqual(u.hides, [[true, 'fullscreen']]);
 });

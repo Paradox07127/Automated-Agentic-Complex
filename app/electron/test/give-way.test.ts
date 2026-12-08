@@ -1,9 +1,9 @@
-// src/common/give-way.ts: the user's screen targets to keep clear and the fullscreen hide.
+// src/common/give-way.ts: the user's screen targets to keep clear and the screen-capture hide.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample } from '../src/common/attention.ts';
 import {
-  decodeFocus, decodeRects, feedRects, type FeedReading, FullscreenHider, fullscreenStep, fullscreenWatching, captureHides,
+  decodeFocus, decodeRects, feedRects, type FeedReading, FullscreenHider, fullscreenStep, captureHides,
   fromHelper, othersFocus,
 } from '../src/common/give-way.ts';
 
@@ -64,25 +64,15 @@ test('dialog buttons, banners, input method windows and the reflex follow, in th
   assert.deepEqual(feedRects(reading({ reflex: { kind: 'game', rect: r(0, 0, 10, 10) } }), MAIN, appKitY)[0]!.kind, 'game');
 });
 
-// ---- Fullscreen
+// ---- Screen capture
 
-test('FullscreenHide.step: hide on entering fullscreen with 隐藏 unless the user hid her; show when it ends or the setting changes', () => {
-  const base = { fullscreen: true, wasFullscreen: false, behavior: 'hide', hiddenByUser: false, hiddenByFullscreen: false };
+test('fullscreenStep: hide when a capture starts unless the user hid her; show when it ends', () => {
+  const base = { captured: true, captureStarted: true, hiddenByUser: false, hiddenByFullscreen: false };
   assert.equal(fullscreenStep(base), 'hide');
-  assert.equal(fullscreenStep({ ...base, wasFullscreen: true }), 'none');
-  assert.equal(fullscreenStep({ ...base, wasFullscreen: true, captureStarted: true }), 'hide');
-  assert.equal(fullscreenStep({ ...base, behavior: 'corner' }), 'none');
+  assert.equal(fullscreenStep({ ...base, captureStarted: false }), 'none');
   assert.equal(fullscreenStep({ ...base, hiddenByUser: true }), 'none');
-  assert.equal(fullscreenStep({ ...base, fullscreen: false, hiddenByFullscreen: true }), 'show');
-  assert.equal(fullscreenStep({ ...base, behavior: 'corner', hiddenByFullscreen: true }), 'show');
-  assert.equal(fullscreenStep({ ...base, wasFullscreen: true, hiddenByFullscreen: true }), 'none');
-});
-
-test('a fullscreen video or game keeps her watching until the front app changes or fullscreen ends', () => {
-  assert.equal(fullscreenWatching(false, true, true, false), true);
-  assert.equal(fullscreenWatching(true, true, false, true), true);
-  assert.equal(fullscreenWatching(true, true, false, false), false);
-  assert.equal(fullscreenWatching(true, false, true, true), false);
+  assert.equal(fullscreenStep({ ...base, captured: false, captureStarted: false, hiddenByFullscreen: true }), 'show');
+  assert.equal(fullscreenStep({ ...base, captureStarted: false, hiddenByFullscreen: true }), 'none');
 });
 
 test('a screen capture counts only while hide_on_screen_capture is on', () => {
@@ -100,45 +90,29 @@ const sample = (over: Partial<AttentionSample> = {}): AttentionSample => ({
 
 function hider() {
   const h = new FullscreenHider();
-  let behavior = 'hide', hideOnCapture = true, reads = 0;
-  const config = { behavior: () => { reads += 1; return behavior; }, hideOnScreenCapture: () => hideOnCapture };
+  let hideOnCapture = true, reads = 0;
+  const config = { hideOnScreenCapture: () => { reads += 1; return hideOnCapture; } };
   return {
-    h, set behavior(v: string) { behavior = v; }, set hideOnCapture(v: boolean) { hideOnCapture = v; }, get reads() { return reads; },
-    run: (s: Partial<AttentionSample>, o: { reflex?: boolean; hidden?: boolean } = {}) => h.sampled(sample(s), o.reflex ?? false, o.hidden ?? false, config),
+    h, set hideOnCapture(v: boolean) { hideOnCapture = v; }, get reads() { return reads; },
+    run: (s: Partial<AttentionSample>, o: { hidden?: boolean } = {}) => h.sampled(sample(s), o.hidden ?? false, config),
   };
 }
 
-test('fullscreenSampled hides on entering, shows on leaving, and reads config.json only when something changed', () => {
+test('a fullscreen front app is given way to, not hidden from', () => {
   const t = hider();
-  assert.equal(t.run({}), null);
-  assert.equal(t.reads, 0);
-  assert.deepEqual(t.run({ fullscreen: true }), { hide: true, behavior: 'hide', captured: false });
-  assert.equal(t.h.hidden, true);
-  assert.equal(t.run({ fullscreen: true }, { hidden: true }), null);
-  assert.deepEqual(t.run({ fullscreen: false }, { hidden: true }), { hide: false, behavior: 'hide', captured: false });
-  assert.equal(t.h.hidden, false);
-});
-
-test('an unread fullscreen keeps the last one', () => {
-  const t = hider();
-  t.run({ fullscreen: true });
-  assert.equal(t.run({ fullscreen: null }, { hidden: true }), null);
-  assert.equal(t.h.hidden, true);
-});
-
-test('a fullscreen video or game is watched from the edge, not hidden', () => {
-  const t = hider();
-  assert.equal(t.run({ fullscreen: true }, { reflex: true }), null);
   assert.equal(t.run({ fullscreen: true }), null);
-  // Another front app in fullscreen without a reflex is fullscreen again.
-  assert.equal(t.run({ fullscreen: true, front: { app: 'Y', bundleId: 'y', pid: 800, windowId: 2, title: null, urlHost: null } })?.hide, true);
+  assert.equal(t.run({ fullscreen: false }), null);
+  assert.equal(t.h.hidden, false);
+  assert.equal(t.reads, 0);
 });
 
-test('a screen capture hides her whatever fullscreen_behavior says', () => {
+test('a screen capture hides her and its end shows her', () => {
   const t = hider();
-  t.behavior = 'corner';
-  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true, behavior: 'hide', captured: true });
-  assert.deepEqual(t.run({ screenCaptured: false }, { hidden: true }), { hide: false, behavior: 'corner', captured: false });
+  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true });
+  assert.equal(t.h.hidden, true);
+  assert.equal(t.run({ screenCaptured: true }, { hidden: true }), null);
+  assert.deepEqual(t.run({ screenCaptured: false }, { hidden: true }), { hide: false });
+  assert.equal(t.h.hidden, false);
   const off = hider();
   off.hideOnCapture = false;
   assert.equal(off.run({ screenCaptured: true }), null);
@@ -146,10 +120,10 @@ test('a screen capture hides her whatever fullscreen_behavior says', () => {
 
 test('an unread capture keeps the last read one, so unmuting during a share does not show her', () => {
   const t = hider();
-  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true, behavior: 'hide', captured: true });
+  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true });
   assert.equal(t.run({ screenCaptured: null, micActive: true }, { hidden: true }), null);
   assert.equal(t.h.hidden, true);
-  assert.deepEqual(t.run({ screenCaptured: false }, { hidden: true }), { hide: false, behavior: 'hide', captured: false });
+  assert.deepEqual(t.run({ screenCaptured: false }, { hidden: true }), { hide: false });
 });
 
 test('a capture that starts while she is hidden for another reason hides her once that reason shows her', () => {
@@ -157,8 +131,8 @@ test('a capture that starts while she is hidden for another reason hides her onc
   assert.equal(t.run({ screenCaptured: true }, { hidden: true }), null);
   assert.equal(t.run({ screenCaptured: true }, { hidden: true }), null);
   t.h.userSet();
-  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true, behavior: 'hide', captured: true });
-  // Shown again by the user after that hide: theirs, as in fullscreen.
+  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true });
+  // Shown again by the user after that hide: theirs.
   t.h.userSet();
   assert.equal(t.run({ screenCaptured: true }), null);
   const ended = hider();
@@ -167,12 +141,10 @@ test('a capture that starts while she is hidden for another reason hides her onc
   assert.equal(ended.run({ screenCaptured: false }), null);
 });
 
-test('a hide or show by the user during fullscreen is theirs; leaving fullscreen does not undo it', () => {
+test('a hide or show by the user during a capture is theirs; the capture ending does not undo it', () => {
   const t = hider();
-  t.run({ fullscreen: true });
+  t.run({ screenCaptured: true });
   t.h.userSet();
   assert.equal(t.h.hidden, false);
-  assert.equal(t.run({ fullscreen: false }, { hidden: true }), null);
-  const user = hider();
-  assert.equal(user.run({ fullscreen: true }, { hidden: true }), null);
+  assert.equal(t.run({ screenCaptured: false }, { hidden: true }), null);
 });

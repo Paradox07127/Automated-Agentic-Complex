@@ -223,29 +223,26 @@ test('before agentd first answers neither recorder watches or turns actions on; 
   t.recorders!.stop();
 });
 
-test('a fullscreen front app hides her only with fullscreen_behavior hide, a capture on macOS whatever it says; the front fullscreen is the sampler\'s', () => {
+test('a fullscreen front app hides nothing, a capture on macOS hides her; the front fullscreen is the sampler\'s', () => {
   const t = setup({ frontFullscreen: true });
   const w = t.watchers!;
   assert.equal(w.frontFullscreen, true);
   w.sampled(sample({ fullscreen: true }));
-  assert.deepEqual(t.hides, [], 'by default she gives way instead');
+  assert.deepEqual(t.hides, [], 'she gives way instead');
   const captured = setup();
   captured.watchers!.sampled(sample({ screenCaptured: true }));
   assert.deepEqual(captured.hides, [[true, 'fullscreen']]);
-  const hide = setup({ saved: { fullscreen_behavior: 'hide' } });
-  hide.watchers!.sampled(sample({ fullscreen: true }));
-  assert.deepEqual(hide.hides, [[true, 'fullscreen']]);
-  assert.equal(hide.watchers!.fullscreenHidden, true);
-  hide.watchers!.userSetHidden();
-  assert.equal(hide.watchers!.fullscreenHidden, false);
+  assert.equal(captured.watchers!.fullscreenHidden, true);
+  captured.watchers!.userSetHidden();
+  assert.equal(captured.watchers!.fullscreenHidden, false);
   assert.equal(setup().watchers!.frontFullscreen, false);
   // Windows: efw keeps her out of captures itself, so a capture hides nothing here.
   const win = setup({ platform: 'windows', saved: { hide_on_screen_capture: true } });
   win.watchers!.sampled(sample({ screenCaptured: true }));
   assert.deepEqual(win.hides, []);
-  const mac = setup({ saved: { fullscreen_behavior: 'corner' } });
-  mac.watchers!.sampled(sample({ screenCaptured: true }));
-  assert.deepEqual(mac.hides, [[true, 'fullscreen']]);
+  const off = setup({ saved: { hide_on_screen_capture: false } });
+  off.watchers!.sampled(sample({ screenCaptured: true }));
+  assert.deepEqual(off.hides, []);
 });
 
 test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps its pixels, which the placement space negates', async () => {

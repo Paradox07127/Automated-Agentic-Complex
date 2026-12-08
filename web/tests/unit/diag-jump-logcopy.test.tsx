@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppInfo } from '../../src/bridge/appInfo';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { LogLine } from '../../src/bridge/logs';
-import type { AgenticComplexBridge, AvatarDetails, ProcessState } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, AvatarDetails } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { isoWithOffset } from '../../src/domain/units';
 import { CAPABILITIES, DIAG_STATE } from '../../src/mock/diag';
@@ -21,7 +21,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 
 let clipboard: string[];
 
-function install(opts: { sup?: Record<string, ProcessState>; gateOff?: boolean } = {}) {
+function install(opts: { sup?: Awaited<ReturnType<AgenticComplexBridge['supervisor']['state']>>; gateOff?: boolean } = {}) {
   const routes = opts.gateOff ? [{ method: 'GET' as const, path: '/diag/state', handler: () => ({ status: 200, body: { ...DIAG_STATE, gate: { ...DIAG_STATE.gate, enabled: false } } }) }] : [];
   const fake = createFakeBridge({ surface: 'main', still: true, routes });
   const bridge: AgenticComplexBridge = {
@@ -65,7 +65,7 @@ describe('诊断 jumps to where a problem is fixed', () => {
   });
 
   it('a failed service row on 总览 and on 进程 opens its row in 设置 › 服务', async () => {
-    const sup = { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, tts: { state: 'failed(exit 1)', pid: null } } as Record<string, ProcessState>;
+    const sup = { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, tts: { state: 'failed(exit 1)', pid: null } };
     install({ sup });
     mount('');
     fireEvent.click(within(await row('tts')).getByRole('button', { name: '前往设置' }));

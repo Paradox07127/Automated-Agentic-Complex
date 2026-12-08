@@ -8,7 +8,7 @@ import { useRuntimePublic } from '../../data/runtime';
 import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
-import { loadNative, type SchemaRow } from './native';
+import { loadNative } from './native';
 import type { WireModelSettings } from './wire';
 import { useAgentdConnection } from '../../data/agentdConnection';
 import { usePlugins } from '../../shell/plugins';
@@ -29,7 +29,7 @@ export function useSettingsData(demo: string | null) {
   const native = useQuery({ queryKey: ['settings', 'native', demo], queryFn: () => loadNative(bridge), ...once });
   const schema = useQuery({
     queryKey: ['settings', 'schema'],
-    queryFn: async () => Object.fromEntries(((await bridge.settings.schema()) as SchemaRow[]).map((r) => [r.id, r])),
+    queryFn: async () => Object.fromEntries((await bridge.settings.schema()).map((r) => [r.id, r])),
     ...once,
   });
   const connection = useAgentdConnection();

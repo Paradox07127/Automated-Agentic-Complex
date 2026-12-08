@@ -10,6 +10,9 @@ export interface SettingSchema {
   group: string;
   kind: 'toggle' | 'select' | 'text' | 'number' | 'hotkey' | 'path' | 'slider';
   label: string;
+  default: SettingValue;
+  /** What a change of this row restarts. */
+  restart: 'none' | 'backend' | 'avatar';
   destructive?: boolean;
   options?: Array<{ value: string; label: string }>;
   /** Slider rows: range and step of the stored value; `percent` reads it ×100, `points` is a whole percent read as is. */

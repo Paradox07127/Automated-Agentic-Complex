@@ -15,7 +15,7 @@ import type { OnboardingOps } from './onboarding';
 import type { PermissionKind, PermissionState, SystemSettingsPane } from './permissions';
 import type { PhotoOps } from './photo';
 import type { ResizeOps } from './resize';
-import type { ServicesOps } from './services';
+import type { ServiceId, ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { DecideOptions, StackPayload } from './stackCards';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
@@ -200,7 +200,8 @@ export interface AgenticComplexBridge {
     subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;
   };
   supervisor: {
-    state(): Promise<Record<SupervisorTarget, ProcessState>>;
+    /** Also each service that has a state, and agentd's voice engine (`voice`) and its text sidecar (`voiceText`) while running. */
+    state(): Promise<Record<SupervisorTarget, ProcessState> & Partial<Record<ServiceId | 'voice' | 'voiceText', ProcessState>>>;
     restart(target: SupervisorTarget | 'all'): Promise<void>;
   };
   settings: SettingsOps;
