@@ -37,7 +37,23 @@
     "expand": "全文表示",
     "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした",
     "sentToOperator": "オペレーターに送信済み",
-    "dropFailed": "クイック入力を開けませんでした：{{reason}}"
+    "dropFailed": "クイック入力を開けませんでした：{{reason}}",
+    "drop": {
+      "tag": "彼女に渡す",
+      "ask": "彼女に聞く…",
+      "read": "読む",
+      "analyze": "分析",
+      "readFolder": "読む",
+      "analyzeFolder": "分析",
+      "readPage": "ページを読む",
+      "say": {
+        "read": "渡したファイルを読んで、内容を教えて",
+        "analyze": "渡したファイルを分析して、まとめのファイルを渡して",
+        "readFolder": "渡したフォルダを読んで、中身を教えて",
+        "analyzeFolder": "渡したフォルダを分析して、まとめのファイルを渡して",
+        "readPage": "このページを読んで、内容を教えて：{{url}}"
+      }
+    }
   },
   "confirm": {
     "label": "承認待ち：{{title}}",

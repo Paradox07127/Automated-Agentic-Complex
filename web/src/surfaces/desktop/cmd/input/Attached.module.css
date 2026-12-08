@@ -23,8 +23,9 @@
   font-size: var(--ef-fs-caption);
 }
 
+/* Whole lines only: a longer text scrolls instead of showing a line cut in half over the box below. */
 .text {
-  max-height: 84px;
+  max-height: calc(4 * var(--ef-lh-meta));
   margin: 0;
   padding: 0 var(--ef-sp-12) var(--ef-sp-6);
   overflow: auto;

@@ -30,13 +30,16 @@ test('the body is postSay\'s: a window to read replaces look, the rest only when
     text: '你好', source: 'text', no_memory: true, look_window: { window_id: 812, pid: 4242 }, scope_id: 's1', surface: 'quick_input',
     quote: { text: '选中的', app: null }, reply_to: { kind: 'line', id: 'l9' },
   });
+  assert.deepEqual(sayBody(parseSay({ text: '读一下', attachWindow: false, noMemory: false, readUrl: 'https://lake.example/a' })),
+    { text: '读一下', source: 'text', read_url: 'https://lake.example/a' });
 });
 
 test('arguments the bridge refuses are invalid_args', () => {
   const base = { text: 'x', attachWindow: false, noMemory: false };
   for (const bad of [null, { ...base, text: '  ' }, { ...base, text: 'x'.repeat(2001) }, { ...base, noMemory: 1 },
     { ...base, scopeId: '' }, { ...base, surface: 'menu' }, { ...base, surface: 'chat' }, { ...base, quote: { text: '' } }, { ...base, replyTo: { kind: 'card', id: 'a' } },
-    { ...base, lookWindow: { windowId: 0, pid: 1 } }, { ...base, lookWindow: { windowId: 1, pid: 1.5 } }]) {
+    { ...base, lookWindow: { windowId: 0, pid: 1 } }, { ...base, lookWindow: { windowId: 1, pid: 1.5 } },
+    { ...base, readUrl: '' }, { ...base, readUrl: 7 }, { ...base, readUrl: `https://a.example/${'x'.repeat(2048)}` }]) {
     assert.throws(() => parseSay(bad), (e) => e instanceof BridgeFailure && e.code === 'invalid_args', JSON.stringify(bad));
   }
   assert.equal(parseSay({ ...base, text: '佩'.repeat(2000) }).text.length, 2000);

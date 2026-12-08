@@ -114,6 +114,13 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(names(turn('search', native=frozenset({'fetch'}))), ['web_search'])
         self.assertEqual(web.offered('search_and_fetch', False, frozenset({'search'})), ['web_fetch'])
 
+    def test_a_read_page_consent_offers_fetch_for_that_turn_unless_web_access_is_off(self):
+        self.assertEqual(names(turn('search', consented='lake.example')), ['web_search', 'web_fetch'])
+        # The kernel's own fetch is off under search only, so agentd's reads the consented site.
+        self.assertEqual(names(turn('search', native=frozenset({'search', 'fetch'}), consented='lake.example')), ['web_fetch'])
+        self.assertEqual(names(turn('search_and_fetch', consented='lake.example')), ['web_search', 'web_fetch'])
+        self.assertEqual(names(turn('off', consented='lake.example')), [])
+
     def test_capabilities_say_whether_the_kernel_or_agentd_serves_search_and_fetch(self):
         for mode, kernel_web, search_ready, search_via, fetch_via, backend_required in (
                 ('off', {'search', 'fetch'}, False, None, None, False),
@@ -154,6 +161,23 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(fetch.urls, [])
         session.call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(len(approvals.cards), 2)
+
+    def test_the_consented_site_reads_without_a_card_and_search_only_refuses_any_other(self):
+        approvals, fetch = Approvals(), FakeFetch()
+        session, verdicts = turn('search', approve=approvals, fetch=fetch, consented='lake.example'), []
+        self.assertIn('content', session.call('web_fetch', {'url': 'https://LAKE.example/a'}, report=verdicts.append))
+        self.assertEqual(session.call('web_fetch', {'url': 'https://river.example/'}, report=verdicts.append),
+                         {'error': {'code': 'site_not_allowed', 'retryable': False}})
+        self.assertEqual(approvals.cards, [])
+        self.assertEqual(fetch.urls, ['https://LAKE.example/a'])
+        self.assertEqual([v.method for v in verdicts], ['none', 'card'])
+        # With search and fetch on, another site still asks; the consented one does not.
+        both = turn('search_and_fetch', approve=approvals, fetch=fetch, consented='lake.example')
+        both.call('web_fetch', {'url': 'https://lake.example/b'})
+        both.call('web_fetch', {'url': 'https://river.example/'})
+        self.assertEqual([raw['host'] for _, raw in approvals.cards], ['river.example'])
+        # The next turn has no consent.
+        self.assertEqual(names(turn('search', approve=approvals, fetch=fetch)), ['web_search'])
 
     def test_policy_asks_for_a_new_host_only(self):
         self.assertEqual(POLICY.web('web_search').method, 'none')
@@ -472,6 +496,31 @@ class ConversationWebTests(integration.IntegrationFixture):
         self.assertEqual(len(cards), 1)
         self.assertIn('lake.example', json.dumps(cards[0], ensure_ascii=False))
         self.assertEqual(results['web_fetch']['error']['code'], 'user_declined')
+
+    def test_read_url_lets_that_turn_read_its_site_without_a_card_under_search_only(self):
+        self.controller.configure({'web_access': 'search'})
+        results = {}
+        def fetch(session, prompt, options):
+            results['lake'] = options['tool_handler']('web_fetch', {'url': 'https://lake.example/a'})
+            results['river'] = options['tool_handler']('web_fetch', {'url': 'https://river.example/'})
+            yield from integration.chat(session, prompt, options)
+        self.script = fetch
+        page = ('https://lake.example/a', 'text/html', 'Lake', 'A quiet lake.')
+        with mock.patch.object(web, 'fetch_page', return_value=page) as fetched:
+            self.line('读一下这个网页', read_url='https://lake.example/a?ref=x')
+        self.assertIn('web_fetch', self.names())
+        self.assertIn('A quiet lake.', results['lake']['content'])
+        self.assertEqual(results['river']['error']['code'], 'site_not_allowed')
+        self.assertEqual([c.args[0] for c in fetched.call_args_list], ['https://lake.example/a'])
+        self.assertFalse([row for row in self.controller.interactions.list() if row['kind'] == 'approval'])
+        self.script = integration.chat
+        self.line('再说说')
+        self.assertNotIn('web_fetch', self.names())
+
+    def test_read_url_must_be_a_web_address(self):
+        for value in ('lake.example', 'file:///etc/hosts', 'https://', 7):
+            status, body = self.request('POST', '/say', {'text': '读一下', 'read_url': value})
+            self.assertEqual((status, body), (400, {'error': 'invalid_payload', 'field': 'read_url'}), value)
 
     def test_the_search_backend_settings_route_never_returns_the_key(self):
         status, body = self.request('GET', '/agent/web-search')

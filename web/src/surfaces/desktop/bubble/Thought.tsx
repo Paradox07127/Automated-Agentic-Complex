@@ -9,7 +9,7 @@ import styles from './Bubble.module.css';
 
 type Offer = 'idle' | 'busy' | 'sent' | { failed: string };
 
-function sayFailure(r: Extract<SayResult, { ok: false }>): string {
+export function sayFailure(r: Extract<SayResult, { ok: false }>): string {
   if (r.reason === 'agentd') return i18next.t('surfaces:agentd.notRunning');
   if (r.reason === 'kernel') return i18next.t('surfaces:agentd.kernelNotReady');
   return r.detail ?? i18next.t('surfaces:bubble.notAccepted');

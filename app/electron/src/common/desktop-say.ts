@@ -9,12 +9,13 @@ import { markNow, type TurnMarks } from './turn-marks.ts';
 export interface SayRequest {
   text: string; attachWindow: boolean; noMemory: boolean; scopeId?: string; surface?: string;
   quote?: { text: string; app: string | null }; replyTo?: { kind: string; id: string }; lookWindow?: { windowId: number; pid: number };
+  readUrl?: string;
 }
 
 export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
-const ARGS = '{text, attachWindow, noMemory, scopeId?, surface?, quote?, replyTo?, lookWindow?}';
+const ARGS = '{text, attachWindow, noMemory, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
 
 /** agentd's `/say` takes 1–2000 characters once its surrounding whitespace is off (`say_text`). */
 const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= 2000;
@@ -48,6 +49,11 @@ export function parseSay(arg: unknown): SayRequest {
     if (!w || !whole(w.windowId, 0xffff_ffff) || !whole(w.pid, 0x7fff_ffff)) throw bad();
     out.lookWindow = { windowId: w.windowId, pid: w.pid };
   }
+  if (r.readUrl != null) {
+    // agentd judges the address (`page_host`); 2048 is its longest URL.
+    if (typeof r.readUrl !== 'string' || r.readUrl.length < 1 || r.readUrl.length > 2048) throw bad();
+    out.readUrl = r.readUrl;
+  }
   return out;
 }
 
@@ -61,6 +67,7 @@ export function sayBody(r: SayRequest): Record<string, unknown> {
   if (r.surface !== undefined) body.surface = r.surface;
   if (r.quote) body.quote = { text: r.quote.text, app: r.quote.app };
   if (r.replyTo) body.reply_to = { kind: r.replyTo.kind, id: r.replyTo.id };
+  if (r.readUrl !== undefined) body.read_url = r.readUrl;
   return body;
 }
 

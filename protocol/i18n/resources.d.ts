@@ -8381,7 +8381,23 @@ export interface Resources {
       "expand": "展开全文",
       "notAccepted": "后台服务未接收该请求",
       "sentToOperator": "已发送至角色",
-      "dropFailed": "快速输入没有打开：{{reason}}"
+      "dropFailed": "快速输入没有打开：{{reason}}",
+      "drop": {
+        "tag": "交给她",
+        "ask": "问她…",
+        "read": "读文件",
+        "analyze": "分析文件",
+        "readFolder": "读文件夹",
+        "analyzeFolder": "分析文件夹",
+        "readPage": "读网页",
+        "say": {
+          "read": "读一下我拖给你的文件，告诉我讲了什么",
+          "analyze": "分析我拖给你的文件，把结果写成一份摘要文件交给我",
+          "readFolder": "读一下我拖给你的文件夹，告诉我里面有什么",
+          "analyzeFolder": "分析我拖给你的文件夹，把结果写成一份摘要文件交给我",
+          "readPage": "读一下这个网页，告诉我讲了什么：{{url}}"
+        }
+      }
     },
     "confirm": {
       "label": "待批准：{{title}}",

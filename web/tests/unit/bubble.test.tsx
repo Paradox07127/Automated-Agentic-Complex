@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { navRoute } from '../../src/shell/nav';
+import { setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { sayMs } from '../../src/surfaces/desktop/bubble/sayTime';
@@ -20,7 +21,13 @@ afterEach(() => {
   delete window.agenticComplex;
   window.location.hash = '';
   localStorage.clear();
+  setRunningPlugins({});
 });
+
+/** The bubble with the personal agent running: a drop of files gets agentd's scope. */
+const AGENT = '#/bubble?plugins=light_ai,personal_agent';
+/** 问她… on the drop's 交给她 card. */
+const askHer = () => flush(async () => fireEvent.click(within(screen.getByRole('dialog', { name: '交给她' })).getByRole('button', { name: '问她…' })));
 
 const SAMPLED = 1_800_000_000;
 const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看', reason: 'error', at: SAMPLED, session_id: null };
@@ -271,8 +278,8 @@ describe('the bubble', () => {
     expect(said('角色在忙，等这一轮做完')).toBeNull();
   });
 
-  it('a drop card opens 快速输入 with a scope over its files', async () => {
-    const b = mountBubble();
+  it('a drop card’s 问她… opens 快速输入 with a scope over its files', async () => {
+    const b = mountBubble(AGENT);
     const SCOPE: AgentdResponse<unknown> = { status: 201, body: { scope_id: 's1', expires_at: SAMPLED + 86400, files: [{ path: '/a/周报.md' }, { path: '/a/notes.txt' }], roots: [], unsupported: [] } };
     const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (method, path) => (`${method} ${path}` === 'POST /agent/scopes' ? SCOPE : { status: 404, body: null }));
     // Native answers quickInput with the scope, then the open.
@@ -297,6 +304,8 @@ describe('the bubble', () => {
     await b.cards([drop]);
     await flush(async () => {});
     expect(request).toHaveBeenCalledWith('POST', '/agent/scopes', { files: [{ handle: 'H:周报.md' }, { handle: 'H:notes.txt' }] });
+    expect(action).not.toHaveBeenCalled();
+    await askHer();
     expect(action).toHaveBeenCalledWith('quickInput', JSON.stringify({ scopeId: 's1', files: 2 }));
     within(screen.getByRole('dialog', { name: '快速输入' })).getByText('可读取 2 个文件');
     // The same card pushed again does not open it a second time.
@@ -358,6 +367,7 @@ describe('the bubble', () => {
         items: [{ kind: 'text', text: '长'.repeat(3000) }] },
     ]);
     await flush(async () => {});
+    await askHer();
     const box = within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox');
     fireEvent.change(box, { target: { value: '请总结' } });
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
@@ -386,24 +396,27 @@ describe('the bubble', () => {
   });
 
   it('shows a drop-open failure even with no reminder, and clears it on a later drop', async () => {
-    const b = mountBubble();
-    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue(FOLDER_SCOPE([]));
+    const b = mountBubble(AGENT);
+    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue(FOLDER_SCOPE([{ path: '/a/a.pdf', reason: 'unsupported_type' }]));
     const action = vi.spyOn(b.bridge.desktop, 'action')
       .mockRejectedValueOnce(Object.assign(new Error('failed: 窗口不可用'), { detail: '窗口不可用' }))
       .mockResolvedValueOnce(undefined);
     const collapse = vi.spyOn(b.bridge.stack, 'collapse');
     await b.cards([PDF_AND_FOLDER]);
+    await flush(() => new Promise((r) => setTimeout(r, 0)));
     expect(screen.getByRole('alert').textContent).toBe('快速输入没有打开：窗口不可用');
     expect(collapse).not.toHaveBeenCalled();
     await b.cards([{ ...PDF_AND_FOLDER, id: 'drop-retry', at: PDF_AND_FOLDER.at + 1 }]);
+    await flush(() => new Promise((r) => setTimeout(r, 0)));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(action).toHaveBeenCalledTimes(2);
     expect(collapse).toHaveBeenCalledWith('drop-retry');
   });
 
-  /** The bubble with a drop of `card`, agentd answering `POST /agent/scopes` with `scope`, and native opening 快速输入 for it. */
-  async function dropped(card: StackPayload['cards'][number], scope: AgentdResponse<unknown>) {
-    const b = mountBubble();
+  /** The bubble with a drop of `card`, agentd answering `POST /agent/scopes` with `scope`, and native opening 快速输入 for it
+   *  at once, or on 问她… (`ask`) for a drop with a card. */
+  async function dropped(card: StackPayload['cards'][number], scope: AgentdResponse<unknown>, ask = false) {
+    const b = mountBubble(AGENT);
     const say = vi.spyOn(b.bridge.desktop, 'say');
     const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (method, path) => (`${method} ${path}` === 'POST /agent/scopes' ? scope : { status: 404, body: null }));
     const action = vi.spyOn(b.bridge.desktop, 'action').mockImplementation(async (name, arg) => {
@@ -414,6 +427,7 @@ describe('the bubble', () => {
     await b.presence(presenceOf());
     await b.cards([card]);
     await flush(async () => {});
+    if (ask) await askHer();
     const box = within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox');
     const send = async (text: string) => {
       fireEvent.change(box, { target: { value: text } });
@@ -447,7 +461,7 @@ describe('the bubble', () => {
   });
 
   it('⏎ with nothing typed sends 看看这些 with the drop’s scope', async () => {
-    const { send } = await dropped(PDF_AND_FOLDER, FOLDER_SCOPE([]));
+    const { send } = await dropped(PDF_AND_FOLDER, FOLDER_SCOPE([]), true);
     const sent = await send('');
     expect(sent.text).toBe('看看这些');
     expect(sent.scopeId).toBe('s2');

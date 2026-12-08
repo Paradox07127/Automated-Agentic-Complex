@@ -45,7 +45,7 @@ from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
-from tool_gateway.web import WebSearchSettings, WebTurn
+from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
 # Failure codes a failed job reports as its readable reason.
@@ -793,11 +793,12 @@ class CharacterAgentController:
         from character_agent.harness import acp_agents
         return acp_agents.install(agent_id)
 
-    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None):
+    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None):
         """The run's web tools under web_access and the saved search backend, less the kernel's own (native: empty on a
-        restricted turn); a fetch card goes to the request inbox."""
+        restricted turn); a fetch card goes to the request inbox. read_url: the /say page whose site the run reads unasked."""
         language = self.semantic.reply()
         return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
+                       consented=read_url and page_host(read_url),
                        approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
                            character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
 
@@ -1928,7 +1929,7 @@ class CharacterAgentController:
             runtime.close()
 
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None, expected_outputs=None,
-                 wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0):
+                 wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):
         turn_started = datetime.now().astimezone()
         setting = self.settings.snapshot()['reply_language']
         server = self.server
@@ -2002,7 +2003,7 @@ class CharacterAgentController:
                         if main_session and trace.get("remember", True) else None,
                     web_session=self._web_turn(self.settings.snapshot()['web_access'],
                                                native_web(route_config) if native else frozenset(), line_id,
-                                               server.character, scope_id, current, egress)
+                                               server.character, scope_id, current, egress, read_url=read_url)
                         if main_session and trace.get("remember", True) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=lambda: server._step(trace, "model.first_token", span),

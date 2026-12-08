@@ -140,6 +140,14 @@ class SpeechMixin:
                                         or not positive(look_window.get("window_id"))
                                         or "pid" in look_window and not positive(look_window["pid"])):
             return 400, {"error": "invalid_payload", "field": "look_window"}
+        # 读网页: the page the user asked her to read, whose site this turn may read without asking.
+        read_url = body.get("read_url")
+        if read_url is not None:
+            from tool_gateway.web import page_host
+            try:
+                page_host(read_url)
+            except ValueError:
+                return 400, {"error": "invalid_payload", "field": "read_url"}
         from character_agent.routes.http import validate_say
         try:
             options = validate_say(body)
@@ -147,7 +155,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         return self.server.say(text, source, not no_memory, look, cwd, verify_cmd,
                                voice_timing=voice_timing, surface=surface, quote=quote, reply_to=reply_to,
-                               look_window=look_window, **options)
+                               look_window=look_window, read_url=read_url, **options)
 
     def _speech_cancel(self, body):
         relay = self.server.speech

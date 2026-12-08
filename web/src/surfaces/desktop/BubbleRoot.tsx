@@ -18,6 +18,7 @@ import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Act
 import { BubbleInput } from './bubble/BubbleInput';
 import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
+import { DropCard } from './bubble/DropCard';
 import { bubbleCards, bubbleLine, bubblePresence, commLog } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, type NoticeTone } from './bubble/NoticeStrip';
@@ -150,7 +151,7 @@ export function BubbleRoot() {
   const pushed = usePresence();
   const presence = useMemo(() => bubblePresence(pushed, demo), [pushed, demo]);
   const view = useMemo(() => readPresence(presence), [presence]);
-  const cards = useBubbleCards(demoCards);
+  const cards = useBubbleCards(demoCards, plugins.personal_agent);
   const input = useQuickInput(demoLog);
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -530,6 +531,14 @@ export function BubbleRoot() {
         }}>
         <BubbleInput open={input.open} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={input.said} />
       </CommWindow>
+    );
+  } else if (cards.drop) {
+    // The user's own drop of a moment ago comes before an approval waiting on them; it has the approval's room.
+    mode = 'confirm';
+    const { offer, act: dropAct, close: closeDrop } = cards.drop;
+    body = (
+      <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} acts={offer.acts} tail={tail === 'top' ? null : tail}
+        busy={offer.busy} note={offer.note} onAct={dropAct} onClose={closeDrop} />
     );
   } else if (confirm) {
     mode = 'confirm';

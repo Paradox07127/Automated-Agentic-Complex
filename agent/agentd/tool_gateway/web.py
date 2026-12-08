@@ -74,6 +74,17 @@ def offered(web_access, search_ready, native=frozenset()):
     return names + (["web_fetch"] if web_access == "search_and_fetch" and "fetch" not in native else [])
 
 
+def page_host(url):
+    """The host of an http(s) page URL as web_fetch compares it; ValueError for anything else."""
+    if not isinstance(url, str) or len(url) > net_guard.MAX_URL_LEN:
+        raise ValueError("invalid_url")
+    parts = urllib.parse.urlsplit(url.strip())
+    host = (parts.hostname or "").rstrip(".")
+    if parts.scheme.lower() not in ("http", "https") or not host or "@" in parts.netloc:
+        raise ValueError("invalid_url")
+    return host
+
+
 def _check_search_url(value):
     """A SearXNG address is the user's own and may be on this machine or the local network; only its form is checked."""
     if not isinstance(value, str) or len(value) > net_guard.MAX_URL_LEN:
@@ -230,14 +241,21 @@ def _valid(args, schema):
 class WebTurn:
     """One run's web tools: which the web_access setting and search backend offer, and the hosts the user allowed in
     this run. approve(title, raw_input) is interactions.approved for the run: 'allowed', 'denied', 'expired' or
-    'dismissed'. observed(text) is the egress for text bound to the model."""
+    'dismissed'. observed(text) is the egress for text bound to the model. consented: the host of the page the user
+    asked her to read (读网页), allowed in this run unless web_access is off; under search only it is the one site
+    web_fetch reads."""
 
     def __init__(self, web_access, backend, *, approve, observed, language=None, transport=None, fetch=net_guard.fetch,
-                 native=frozenset()):
+                 native=frozenset(), consented=None):
         self.backend, self.approve, self.observed, self.language = backend, approve, observed, language
         self.transport, self.fetch = transport, fetch
         self.names = offered(web_access, backend is not None, native)
         self.allowed, self._lock = set(), threading.Lock()
+        self.ask = web_access == "search_and_fetch"
+        if consented and web_access != "off":
+            self.allowed.add(consented)
+            if "web_fetch" not in self.names:
+                self.names.append("web_fetch")
 
     def tool_definitions(self):
         return [{"web_search": SEARCH_TOOL, "web_fetch": FETCH_TOOL}[name] for name in self.names]
@@ -278,6 +296,8 @@ class WebTurn:
         with self._lock:
             verdict = POLICY.web("web_fetch", host, frozenset(self.allowed))
         report(verdict)
+        if verdict.method == "card" and not self.ask:
+            raise WebError("site_not_allowed")
         if verdict.method == "card":
             outcome = self.approve(localized(FETCH_CARD, self.language).format(host=host), {"url": url, "host": host})
             if outcome != "allowed":

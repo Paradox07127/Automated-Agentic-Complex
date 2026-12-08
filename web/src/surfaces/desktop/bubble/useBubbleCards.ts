@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { getBridge, type DropItem, type StackPayload } from '../../../bridge';
-import { AgentdCallError, call } from '../../../bridge/agentd';
+import { getBridge, type DropItem, type SayResult, type StackPayload } from '../../../bridge';
+import { AgentdCallError, call, get } from '../../../bridge/agentd';
+import type { CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import type { NoticeVariant } from '../../../domain';
 import i18next from '../../../i18n';
 import type { ApprovalStackItem } from '../../../features/approval';
 import { isStackApproval, type StackCard } from '../../stack/model';
 import { stageDrop } from '../cmd/input/selection';
+import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
+import { sayFailure } from './Thought';
 import { why } from './why';
 
 export type ReminderCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'reminder' };
@@ -27,18 +30,29 @@ const isUsage = (c: StackCard): c is UsageCard => c.kind === 'notice' && c.varia
 const isError = (c: StackCard): c is ErrorCard => c.kind === 'error' && !c.collapsed;
 const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | null>((a, c) => (a && a.at >= c.at ? a : c), null);
 
-/** Opens 快速输入 for a drop, with a read scope over its files when agentd can read any of them (the drop card's 问). */
-async function askAbout(card: DropCard) {
-  const bridge = getBridge();
+/** agentd's read scope over the drop's files; null without files, with the personal agent off, or with none it can read. */
+async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null> {
   const files = card.items.filter((i): i is Extract<DropItem, { kind: 'file' }> => i.kind === 'file');
-  const scope = files.length
-    ? await call<{ scope_id: string; files: unknown[]; roots: unknown[]; unsupported: Array<{ path: string }> }>('POST', '/agent/scopes', {
-        files: files.map((f) => ({ handle: f.handle })),
-      }).catch((e: unknown) => {
-        if (e instanceof AgentdCallError && e.code === 'no_supported_files') return null;
-        throw e;
-      })
-    : null;
+  if (!agent || !files.length) return null;
+  return call<DropScope>('POST', '/agent/scopes', { files: files.map((f) => ({ handle: f.handle })) }).catch((e: unknown) => {
+    if (e instanceof AgentdCallError && e.code === 'no_supported_files') return null;
+    throw e;
+  });
+}
+
+/** Whether her web access is on at all: 读网页 needs it. */
+const webOn = () => get<CharacterRuntimeResponse>('/character/runtime').then((r) => r.web_access !== 'off', () => false);
+
+/** The drop's scope and the card it gets (null: none, 快速输入 opens at once). */
+async function offerOf(card: DropCard, agent: boolean) {
+  const scope = await scopeOf(card, agent);
+  const web = agent && card.items.length === 1 && card.items[0]!.kind === 'url' ? await webOn() : false;
+  return { scope, choices: dropChoices(card.items, scope, agent, web) };
+}
+
+/** Opens 快速输入 for a drop, with its read scope when agentd can read any of its files (问她…, or a drop with no card). */
+async function askAbout(card: DropCard, scope: DropScope | null) {
+  const bridge = getBridge();
   const arg = scope ? { scopeId: scope.scope_id, files: scope.files.length + scope.roots.length } : undefined;
   // Without a scope every dropped path goes with the message (`dropSay`).
   stageDrop(card.items, arg && { ...arg, unsupported: scope?.unsupported.map((u) => u.path) });
@@ -50,16 +64,30 @@ async function askAbout(card: DropCard) {
   }
 }
 
+/** 交给她 as the bubble shows it: the drop, its choices, the one on its way out and why the last did not go. */
+export interface DropOffer {
+  card: DropCard;
+  scope: DropScope | null;
+  kind: DropKind;
+  acts: DropAct[];
+  busy: DropAct | 'ask' | null;
+  note: string | null;
+}
+
 /**
  * What the bubble takes from `stack.onCards`: the approvals waiting on the user (oldest first; `folded` the ones ✕ put
  * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
- * 屏幕识读 receipt, and each new drop card, which opens 快速输入 once and leaves native's stack.
+ * 屏幕识读 receipt, and each new drop card, which offers its choices on 交给她 (or, with none for it, opens 快速输入) once and
+ * leaves native's stack once one is taken or ✕ puts it away. `agent`: the personal agent runs.
  */
-export function useBubbleCards(demo: StackPayload | null) {
+export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [dropError, setDropError] = useState<string | null>(null);
+  const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
   const latestDrop = useRef<string | null>(null);
+  const agentOn = useRef(agent);
+  agentOn.current = agent;
 
   useEffect(() => {
     if (demo) return setCards(demo.cards);
@@ -75,13 +103,41 @@ export function useBubbleCards(demo: StackPayload | null) {
     asked.current.add(drop.id);
     latestDrop.current = drop.id;
     setDropError(null);
-    void askAbout(drop).then(
-      () => void getBridge().stack.collapse(drop.id).catch(() => {}),
-      (e: unknown) => {
+    setOffer(null);
+    void offerOf(drop, agentOn.current)
+      .then(({ scope, choices }) => {
+        if (latestDrop.current !== drop.id) return;
+        if (choices) return setOffer({ card: drop, scope, ...choices, busy: null, note: null });
+        return askAbout(drop, scope).then(() => void getBridge().stack.collapse(drop.id).catch(() => {}));
+      })
+      .catch((e: unknown) => {
         if (latestDrop.current === drop.id) setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
-      },
-    );
+      });
   }, [drop]);
+
+  /** The card goes from here and from native's stack. */
+  const putDrop = (id: string) => {
+    setOffer((o) => (o?.card.id === id ? null : o));
+    void getBridge().stack.collapse(id).catch(() => {});
+  };
+  const noteDrop = (id: string, note: string | null) => setOffer((o) => (o?.card.id === id ? { ...o, busy: null, note } : o));
+  const dropAct = async (a: DropAct | 'ask') => {
+    const o = offer;
+    if (!o || o.busy) return;
+    const id = o.card.id;
+    setOffer({ ...o, busy: a, note: null });
+    if (a === 'ask') {
+      return askAbout(o.card, o.scope).then(
+        () => putDrop(id),
+        (e: unknown) => noteDrop(id, i18next.t('surfaces:bubble.dropFailed', { reason: why(e) })),
+      );
+    }
+    const r = await getBridge()
+      .desktop.say(dropSayOf(a, o.kind, o.card.items, o.scope?.scope_id ?? null))
+      .catch((e: unknown): SayResult => ({ ok: false, reason: 'rejected', detail: why(e) }));
+    if (r.ok) putDrop(id);
+    else noteDrop(id, i18next.t('surfaces:shared.sendFailed', { reason: sayFailure(r) }));
+  };
 
   const reminder = newest(cards.filter(isReminder));
   const voice = newest(cards.filter(isVoice));
@@ -97,5 +153,6 @@ export function useBubbleCards(demo: StackPayload | null) {
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),
     all: cards, dropError,
+    drop: offer && { offer, act: (a: DropAct | 'ask') => void dropAct(a), close: () => putDrop(offer.card.id) },
   };
 }

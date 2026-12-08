@@ -50,7 +50,7 @@ class TurnsMixin:
 
     def say(self, text, source="text", remember=True, look=False, cwd=None, verify_cmd=None, voice_timing=None,
             scope_id=None, expected_outputs=None, resume_run_id=None, surface=None, quote=None, reply_to=None,
-            look_window=None, conversation_id=None, ready_chat=None):
+            look_window=None, conversation_id=None, ready_chat=None, read_url=None):
         """Run one /say: a deterministic command, or a new streamed line. Returns (status, body).
         remember False: a 「记住…」 in this turn writes no fact, and no dispatch card opens.
         look True: a line that is no command runs as 「看一下」. cwd: a dispatch's directory, before the focus's.
@@ -58,7 +58,8 @@ class TurnsMixin:
         verify_cmd: the command whose exit code verifies a dispatch's result (tasks.check_verify).
         voice_timing: {"pressed_ms", "released_ms", "final_ms"} in Unix ms of a voice turn, or None.
         surface: the entry the text was typed in. quote: {"text", "app"} of a selection, for this turn's context only.
-        reply_to: {"kind": "line"|"thought", "id"} of what of hers the text answers."""
+        reply_to: {"kind": "line"|"thought", "id"} of what of hers the text answers.
+        read_url: the page of 读网页, whose site this turn's web_fetch reads without asking (WebTurn consented)."""
         if self.closing:
             return 503, {"error": "shutting_down"}
         if not remember and (expected_outputs is not None or resume_run_id is not None):
@@ -151,7 +152,8 @@ class TurnsMixin:
                                        attrs={"request_id": secrets.token_hex(6), "state": looked["status"]})
                 self._look = wait
                 options = {"remember": remember, "voice_timing": voice_timing, "scope_id": scope_id,
-                           "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side}
+                           "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
+                           "read_url": read_url}
                 body.update(run_id=line_id, runtime=status["backend"])
                 if not remember:
                     body["runtime_reason"] = "temporary_read_only"
@@ -277,7 +279,7 @@ class TurnsMixin:
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, voice_timing=None, scope_id=None, expected_outputs=None, resume_run_id=None,
-                            recheck=None, reason=None, side=False, on_voiced=None):
+                            recheck=None, reason=None, side=False, on_voiced=None, read_url=None):
         """The harness runs outside the delivery lock; only its completed reply enters the speech pipeline.
         side: a side line (see say), whose cancel is in _side_lines until this returns."""
         started = time.monotonic()
@@ -308,7 +310,7 @@ class TurnsMixin:
                 return
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
-                resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked))
+                resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
             worker = None
             if side:
                 prepared = prepare()

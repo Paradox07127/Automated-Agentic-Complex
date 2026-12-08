@@ -158,6 +158,8 @@ export interface SayRequest {
   replyTo?: SayReplyTo;
   /** agentd `/say` `look_window`. */
   lookWindow?: { windowId: number; pid: number };
+  /** agentd `/say` `read_url`: the page of 读网页, whose site this turn reads without asking. */
+  readUrl?: string;
 }
 
 /** agentd `/say` `reply_to`. */

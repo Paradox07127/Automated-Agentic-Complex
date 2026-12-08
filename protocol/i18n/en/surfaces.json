@@ -37,7 +37,23 @@
     "expand": "Show All",
     "notAccepted": "The background service didn't accept the request",
     "sentToOperator": "Sent to the Operator",
-    "dropFailed": "Quick Input didn't open: {{reason}}"
+    "dropFailed": "Quick Input didn't open: {{reason}}",
+    "drop": {
+      "tag": "Hand to her",
+      "ask": "Ask her…",
+      "read": "Read",
+      "analyze": "Analyze",
+      "readFolder": "Read",
+      "analyzeFolder": "Analyze",
+      "readPage": "Read page",
+      "say": {
+        "read": "Read the files I gave you and tell me what they're about",
+        "analyze": "Analyze the files I gave you and hand me a summary file",
+        "readFolder": "Read the folder I gave you and tell me what's in it",
+        "analyzeFolder": "Analyze the folder I gave you and hand me a summary file",
+        "readPage": "Read this page and tell me what it's about: {{url}}"
+      }
+    }
   },
   "confirm": {
     "label": "Awaiting approval: {{title}}",
