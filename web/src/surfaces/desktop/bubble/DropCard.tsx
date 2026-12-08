@@ -9,7 +9,7 @@ import styles from './DropCard.module.css';
 export interface DropCardProps {
   kind: DropKind;
   items: DropItem[];
-  /** The choices after 问她…, the primary last. */
+  /** The choices after 问角色…, the primary last. */
   acts: DropAct[];
   tail?: 'left' | 'right' | 'bottom' | null;
   /** The choice on its way out; the others wait. */
@@ -61,8 +61,8 @@ function Item({ item, kind }: { item: DropItem; kind: DropKind }) {
 }
 
 /**
- * 交给她: what a drop on her offers, on the approval card's paper and tape: what was dropped (each name whole, a link as its
- * host over its path, the full path or address on hover), 问她… and the choices for that kind, ✕ to put it away.
+ * 拖给角色: what a drop on her offers, on the approval card's paper and tape: what was dropped (each name whole, a link as its
+ * host over its path, the full path or address on hover), 问角色… and the choices for that kind, ✕ to put it away.
  */
 export function DropCard({ kind, items, acts, tail = null, busy, note, onAct, onClose }: DropCardProps) {
   const { t } = useTranslation(['surfaces', 'common']);

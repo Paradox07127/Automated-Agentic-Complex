@@ -50,7 +50,7 @@ async function offerOf(card: DropCard, agent: boolean) {
   return { scope, choices: dropChoices(card.items, scope, agent, web) };
 }
 
-/** Opens 快速输入 for a drop, with its read scope when agentd can read any of its files (问她…, or a drop with no card). */
+/** Opens 快速输入 for a drop, with its read scope when agentd can read any of its files (问角色…, or a drop with no card). */
 async function askAbout(card: DropCard, scope: DropScope | null) {
   const bridge = getBridge();
   const arg = scope ? { scopeId: scope.scope_id, files: scope.files.length + scope.roots.length } : undefined;
@@ -64,7 +64,7 @@ async function askAbout(card: DropCard, scope: DropScope | null) {
   }
 }
 
-/** 交给她 as the bubble shows it: the drop, its choices, the one on its way out and why the last did not go. */
+/** 拖给角色 as the bubble shows it: the drop, its choices, the one on its way out and why the last did not go. */
 export interface DropOffer {
   card: DropCard;
   scope: DropScope | null;
@@ -77,7 +77,7 @@ export interface DropOffer {
 /**
  * What the bubble takes from `stack.onCards`: the approvals waiting on the user (oldest first; `folded` the ones ✕ put
  * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
- * 屏幕识读 receipt, and each new drop card, which offers its choices on 交给她 (or, with none for it, opens 快速输入) once and
+ * 屏幕识读 receipt, and each new drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) once and
  * leaves native's stack once one is taken or ✕ puts it away. `agent`: the personal agent runs.
  */
 export function useBubbleCards(demo: StackPayload | null, agent: boolean) {

@@ -8,7 +8,7 @@ import { dropChoices } from '../../src/surfaces/desktop/bubble/drop';
 import { selectionSay } from '../../src/surfaces/desktop/cmd/input/selection';
 import { stubMatchMedia } from './mediaStub';
 
-// 交给她: what a drop on her offers on its card, per kind of drop and with the personal agent and web access on or off,
+// 拖给角色: what a drop on her offers on its card, per kind of drop and with the personal agent and web access on or off,
 // and what each of its buttons sends.
 
 stubMatchMedia();
@@ -33,7 +33,7 @@ const scope = (files: number, roots: number, unsupported: string[] = []) => ({
 });
 
 describe('dropChoices', () => {
-  it('offers per kind of drop, after 问她…: files and folders read or analyze, a link reads its page, text explains or translates', () => {
+  it('offers per kind of drop, after 问角色…: files and folders read or analyze, a link reads its page, text explains or translates', () => {
     expect(dropChoices([REPORT], scope(1, 0), true, true)).toEqual({ kind: 'files', acts: ['analyze', 'read'] });
     expect(dropChoices([REPORT, file('/a/b.md')], scope(2, 0), true, true)).toEqual({ kind: 'files', acts: ['analyze', 'read'] });
     expect(dropChoices([FOLDER], scope(0, 1), true, true)).toEqual({ kind: 'folder', acts: ['analyze', 'read'] });
@@ -41,11 +41,11 @@ describe('dropChoices', () => {
     expect(dropChoices([TEXT], null, true, true)).toEqual({ kind: 'text', acts: ['translate', 'explain'] });
   });
 
-  it('with web access off a link offers only 问她…', () => {
+  it('with web access off a link offers only 问角色…', () => {
     expect(dropChoices([LINK], null, true, false)).toEqual({ kind: 'link', acts: [] });
   });
 
-  it('with the personal agent off every card offers only 问她…', () => {
+  it('with the personal agent off every card offers only 问角色…', () => {
     expect(dropChoices([REPORT], null, false, true)).toEqual({ kind: 'files', acts: [] });
     expect(dropChoices([LINK], null, false, true)).toEqual({ kind: 'link', acts: [] });
     expect(dropChoices([TEXT], null, false, true)).toEqual({ kind: 'text', acts: ['translate', 'explain'] });
@@ -98,17 +98,17 @@ function mount({ agent = true, web = 'search', scoped = scope(1, 0) as unknown }
   return { bridge, request, say, collapse, action, drop };
 }
 
-const card = () => screen.getByRole('dialog', { name: '交给她' });
+const card = () => screen.getByRole('dialog', { name: '拖给角色' });
 const buttons = () => within(card()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
 const press = (name: string) => flush(async () => fireEvent.click(within(card()).getByRole('button', { name })));
 
 describe('the drop card', () => {
-  it('a file shows its name and offers 问她… 分析文件 读文件, without opening 快速输入', async () => {
+  it('a file shows its name and offers 问角色… 分析文件 读文件, without opening 快速输入', async () => {
     const b = mount();
     await b.drop(REPORT);
     within(card()).getByText('季度报告.pdf');
     expect(within(card()).getByText('季度报告.pdf').closest('[title]')?.getAttribute('title')).toBe(REPORT.kind === 'file' ? REPORT.path : '');
-    expect(buttons()).toEqual(['关闭', '问她…', '分析文件', '读文件']);
+    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件', '读文件']);
     expect(b.action).not.toHaveBeenCalled();
     expect(b.request).toHaveBeenCalledWith('POST', '/agent/scopes', { files: [{ handle: `H:${REPORT.kind === 'file' ? REPORT.path : ''}` }] });
   });
@@ -119,7 +119,7 @@ describe('the drop card', () => {
     await press('读文件');
     expect(b.say).toHaveBeenCalledWith({ text: '读一下我拖给你的文件，告诉我讲了什么', attachWindow: false, noMemory: false, scopeId: 's1' });
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
-    expect(screen.queryByRole('dialog', { name: '交给她' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
   });
 
   it('分析文件 asks for a summary file handed over', async () => {
@@ -133,7 +133,7 @@ describe('the drop card', () => {
     const b = mount({ scoped: scope(0, 1) });
     await b.drop(FOLDER);
     within(card()).getByText('工业区物流规划');
-    expect(buttons()).toEqual(['关闭', '问她…', '分析文件夹', '读文件夹']);
+    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件夹', '读文件夹']);
     await press('读文件夹');
     expect(b.say).toHaveBeenCalledWith({ text: '读一下我拖给你的文件夹，告诉我里面有什么', attachWindow: false, noMemory: false, scopeId: 's1' });
   });
@@ -144,41 +144,41 @@ describe('the drop card', () => {
     within(card()).getByText('www.example-news.com');
     within(card()).getByText('/2026/12/07/technology/desktop-agents');
     expect(within(card()).getByText('www.example-news.com').closest('[title]')?.getAttribute('title')).toBe(LINK.kind === 'url' ? LINK.url : '');
-    expect(buttons()).toEqual(['关闭', '问她…', '读网页']);
+    expect(buttons()).toEqual(['关闭', '问角色…', '读网页']);
     await press('读网页');
     const url = LINK.kind === 'url' ? LINK.url : '';
     expect(b.say).toHaveBeenCalledWith({ text: `读一下这个网页，告诉我讲了什么：${url}`, attachWindow: false, noMemory: false, readUrl: url });
   });
 
-  it('with web access off a link offers only 问她…', async () => {
+  it('with web access off a link offers only 问角色…', async () => {
     const b = mount({ web: 'off' });
     await b.drop(LINK);
-    expect(buttons()).toEqual(['关闭', '问她…']);
+    expect(buttons()).toEqual(['关闭', '问角色…']);
   });
 
   it('text explains or translates as the selection actions do', async () => {
     const b = mount();
     await b.drop(TEXT);
-    expect(buttons()).toEqual(['关闭', '问她…', '翻译', '解释']);
+    expect(buttons()).toEqual(['关闭', '问角色…', '翻译', '解释']);
     await press('解释');
     expect(b.say).toHaveBeenCalledWith(selectionSay('explain', TEXT.kind === 'text' ? TEXT.text : ''));
   });
 
-  it('with the personal agent off only 问她… shows, and it opens 快速输入 with the dropped path and no scope', async () => {
+  it('with the personal agent off only 问角色… shows, and it opens 快速输入 with the dropped path and no scope', async () => {
     const b = mount({ agent: false });
     await b.drop(REPORT);
-    expect(buttons()).toEqual(['关闭', '问她…']);
-    await press('问她…');
+    expect(buttons()).toEqual(['关闭', '问角色…']);
+    await press('问角色…');
     expect(b.request).not.toHaveBeenCalledWith('POST', '/agent/scopes', expect.anything());
     expect(b.action).toHaveBeenCalledWith('quickInput');
     screen.getByRole('dialog', { name: '快速输入' });
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
   });
 
-  it('问她… opens 快速输入 with the drop’s scope', async () => {
+  it('问角色… opens 快速输入 with the drop’s scope', async () => {
     const b = mount();
     await b.drop(REPORT);
-    await press('问她…');
+    await press('问角色…');
     expect(b.action).toHaveBeenCalledWith('quickInput', JSON.stringify({ scopeId: 's1', files: 1 }));
     within(screen.getByRole('dialog', { name: '快速输入' })).getByText('可读取 1 个文件');
   });
@@ -187,7 +187,7 @@ describe('the drop card', () => {
     const b = mount();
     await b.drop(REPORT);
     await press('关闭');
-    expect(screen.queryByRole('dialog', { name: '交给她' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
     expect(b.say).not.toHaveBeenCalled();
     expect(b.action).not.toHaveBeenCalled();
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
@@ -205,7 +205,7 @@ describe('the drop card', () => {
   it('a mixed drop has no card and opens 快速输入 as before', async () => {
     const b = mount();
     await b.drop(REPORT, LINK);
-    expect(screen.queryByRole('dialog', { name: '交给她' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
     screen.getByRole('dialog', { name: '快速输入' });
   });
 });

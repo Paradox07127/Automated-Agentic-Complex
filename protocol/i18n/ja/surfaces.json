@@ -39,8 +39,8 @@
     "sentToOperator": "オペレーターに送信済み",
     "dropFailed": "クイック入力を開けませんでした：{{reason}}",
     "drop": {
-      "tag": "彼女に渡す",
-      "ask": "彼女に聞く…",
+      "tag": "オペレーターへ渡す",
+      "ask": "オペレーターに聞く…",
       "read": "読む",
       "analyze": "分析",
       "readFolder": "読む",

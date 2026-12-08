@@ -1,4 +1,4 @@
-/* 交给她 on ConfirmCard's paper: the dropped items, one row each, icon then the name in full (it wraps, never cut). */
+/* 拖给角色 on ConfirmCard's paper: the dropped items, one row each, icon then the name in full (it wraps, never cut). */
 [data-drop] .tag {
   color: var(--ef-paper-text);
 }
@@ -6,8 +6,8 @@
 .items {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
+  gap: var(--ef-sp-4);
+  margin: var(--ef-sp-8) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -15,28 +15,28 @@
 .item {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  column-gap: 8px;
+  column-gap: var(--ef-sp-8);
   align-items: start;
 }
 
 .item > svg {
-  margin-top: 3px;
+  margin-top: var(--ef-sp-2);
   color: var(--ef-paper-text);
 }
 
 .name,
 .host {
-  font: var(--ef-fw-semibold) 15px / 22px var(--ef-font-sans);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 22px var(--ef-font-sans);
   overflow-wrap: anywhere;
 }
 
 /* Several files: the names at body size. */
 .items[data-many] .name {
-  font: var(--ef-fw-regular) 13px / 20px var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
 }
 
 .items[data-many] .item > svg {
-  margin-top: 2px;
+  margin-top: var(--ef-sp-2);
 }
 
 .host {
@@ -46,31 +46,31 @@
 .path {
   display: block;
   color: var(--ef-paper-text-2);
-  font: 12px / 18px var(--ef-font-mono);
+  font: var(--ef-fs-caption) / 18px var(--ef-font-mono);
   overflow-wrap: anywhere;
 }
 
 .quote {
   display: block;
-  margin: 8px 0 0;
-  padding: 6px 10px;
+  margin: var(--ef-sp-8) 0 0;
+  padding: var(--ef-sp-6) var(--ef-sp-12);
   border-left: 3px solid var(--ef-paper-text);
   background: var(--ef-step-bg);
-  font: 13px / 20px var(--ef-font-sans);
+  font: var(--ef-fs-body) / 20px var(--ef-font-sans);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   quotes: none;
 }
 
-/* 问她… on the left, the choices on the right with room between them; a choice that does not fit goes to a row of its own. */
+/* 问角色… on the left, the choices on the right with room between them; a choice that does not fit goes to a row of its own. */
 .row {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: var(--ef-sp-6) var(--ef-sp-8);
   align-items: center;
   justify-content: flex-end;
-  margin-top: 10px;
+  margin-top: var(--ef-sp-12);
 }
 
 .ask {

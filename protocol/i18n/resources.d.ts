@@ -8383,8 +8383,8 @@ export interface Resources {
       "sentToOperator": "已发送至角色",
       "dropFailed": "快速输入没有打开：{{reason}}",
       "drop": {
-        "tag": "交给她",
-        "ask": "问她…",
+        "tag": "拖给角色",
+        "ask": "问角色…",
         "read": "读文件",
         "analyze": "分析文件",
         "readFolder": "读文件夹",

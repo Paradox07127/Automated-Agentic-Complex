@@ -39,8 +39,8 @@
     "sentToOperator": "Sent to the Operator",
     "dropFailed": "Quick Input didn't open: {{reason}}",
     "drop": {
-      "tag": "Hand to her",
-      "ask": "Ask her…",
+      "tag": "Handed to Operator",
+      "ask": "Ask the Operator…",
       "read": "Read",
       "analyze": "Analyze",
       "readFolder": "Read",

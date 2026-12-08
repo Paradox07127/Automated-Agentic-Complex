@@ -731,6 +731,9 @@
   "src/surfaces/desktop/bubble/ConfirmCard.tsx": {
     "btn": 1
   },
+  "src/surfaces/desktop/bubble/DropCard.tsx": {
+    "btn": 1
+  },
   "src/surfaces/desktop/bubble/HeadBubble.module.css": {
     "fontPx": 3,
     "color": 2,

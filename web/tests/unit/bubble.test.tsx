@@ -26,8 +26,8 @@ afterEach(() => {
 
 /** The bubble with the personal agent running: a drop of files gets agentd's scope. */
 const AGENT = '#/bubble?plugins=light_ai,personal_agent';
-/** 问她… on the drop's 交给她 card. */
-const askHer = () => flush(async () => fireEvent.click(within(screen.getByRole('dialog', { name: '交给她' })).getByRole('button', { name: '问她…' })));
+/** 问角色… on the drop's 拖给角色 card. */
+const askHer = () => flush(async () => fireEvent.click(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('button', { name: '问角色…' })));
 
 const SAMPLED = 1_800_000_000;
 const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看', reason: 'error', at: SAMPLED, session_id: null };
@@ -278,7 +278,7 @@ describe('the bubble', () => {
     expect(said('角色在忙，等这一轮做完')).toBeNull();
   });
 
-  it('a drop card’s 问她… opens 快速输入 with a scope over its files', async () => {
+  it('a drop card’s 问角色… opens 快速输入 with a scope over its files', async () => {
     const b = mountBubble(AGENT);
     const SCOPE: AgentdResponse<unknown> = { status: 201, body: { scope_id: 's1', expires_at: SAMPLED + 86400, files: [{ path: '/a/周报.md' }, { path: '/a/notes.txt' }], roots: [], unsupported: [] } };
     const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (method, path) => (`${method} ${path}` === 'POST /agent/scopes' ? SCOPE : { status: 404, body: null }));
@@ -414,7 +414,7 @@ describe('the bubble', () => {
   });
 
   /** The bubble with a drop of `card`, agentd answering `POST /agent/scopes` with `scope`, and native opening 快速输入 for it
-   *  at once, or on 问她… (`ask`) for a drop with a card. */
+   *  at once, or on 问角色… (`ask`) for a drop with a card. */
   async function dropped(card: StackPayload['cards'][number], scope: AgentdResponse<unknown>, ask = false) {
     const b = mountBubble(AGENT);
     const say = vi.spyOn(b.bridge.desktop, 'say');
