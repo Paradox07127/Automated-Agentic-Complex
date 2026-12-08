@@ -515,7 +515,7 @@ class Scene:
                     if re.fullmatch(r'cs-u\d+', e.key) and (name := resource_name(e.value)) != 'null':
                         self.writers.setdefault(name.split('[')[0], []).append(s.name.lower())
                     if e.key == 'cs-t0' and (name := resource_name(e.value)) != 'null':self.inputs.setdefault(s.name.lower(), name.split('[')[0])
-        self.copies, self.formats = {}, {}
+        self.formats = {}
         self.filters = filter_keys(mod.sections)
         # The overrides a texture check runs, those that reach a `this` line, in the runtime's (match_priority, section name) order.
         self.checked = sorted((o for o in mod.overrides if any(phase_key(e.key) == 'this' for e in o.lines)),
@@ -565,17 +565,18 @@ class Scene:
             if (found := json_layout(self.mod.layouts.get(name))) is not None:return found
         return stride_layout(slot, stride)
 
-    def origin(self, name, cid, depth=0):
-        """The file buffer section an RW buffer starts from: the one copied into its pool slot, or what its writer reads as cs-t0."""
-        source = self.copies.get((name, cid)) or next((self.inputs[w] for w in self.writers.get(name, ()) if w in self.inputs), None)
+    def origin(self, name, cid, copies, depth=0):
+        """The file buffer section an RW buffer starts from: the one copied into its pool slot (`copies`, Run's), or what its
+        writer reads as cs-t0."""
+        source = copies.get((name, cid)) or next((self.inputs[w] for w in self.writers.get(name, ()) if w in self.inputs), None)
         if source is None or depth > 8:return None
-        return source if self.file(source) and not self.rw(source) else self.origin(source, cid, depth+1)
+        return source if self.file(source) and not self.rw(source) else self.origin(source, cid, copies, depth+1)
 
-    def stream(self, slot, name, formats, cid):
+    def stream(self, slot, name, formats, cid, copies):
         base = name.split('[')[0]
         section = self.by_name.get(base)
         rw = self.rw(base)
-        source = self.origin(base, cid) if rw else None
+        source = self.origin(base, cid, copies) if rw else None
         base_file = self.file(source) if source else None
         stride = next((int(s.get('stride')) for s in (section, self.by_name.get(source or '')) if s and (s.get('stride') or '').isdigit()), 0)
         layout = self.layout(slot, self.by_name.get(source) if source else section, base_file or self.file(base), stride)
@@ -608,7 +609,7 @@ class Scene:
     def component(self, override, run, shape_keys):
         bound, formats = run.drawn or (run.bound, run.element_formats)
         cid = override.component
-        streams = [self.stream(slot, name, formats, cid) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
+        streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
         named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
         shaders = list(dict.fromkeys(named+run.ran))
         kinds = {self.kinds[n] for n in run.ran}
@@ -672,6 +673,8 @@ class Run:
         mod binds after a custom shader of UNRUN ran, since the last draw, keeps the file the mod bound it to before."""
         self.scene, self.values, self.slot_formats, self.override, self.cb_sizes = scene, dict(values), slot_formats, override, cb_sizes
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
+        # (RW buffer, $component_id) -> the section this pass copied into its pool slot.
+        self.copies = {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded = [], [], [], None, 0, False
         self.states = []
         # `hash:<h>` -> candidates of the `this` of texture hash h a texture check decided; `this` is the hash being checked.
@@ -749,7 +752,7 @@ class Run:
             name = resource_name(value)
             self.saved[key] = self.slots.get(name, ORIGINAL) if SLOT.fullmatch(name) else self.saved.get(name, name)
         elif '[' in key and value.strip().lower().startswith('copy ') and self.values.get('$component_id') is not None:
-            self.scene.copies[key.split('[')[0], int(self.values['$component_id'])] = resource_name(value)
+            self.copies[key.split('[')[0], int(self.values['$component_id'])] = resource_name(value)
 
     def call(self, name, conditions, fork, depth):
         for _ in range(8):
@@ -847,10 +850,10 @@ def startup(scene, values=None):
     return run.values
 
 
-def components(mod, values=None, slot_formats=None, cb_sizes=None):
+def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
     """Component id -> Component of each component's override with the largest match_index_count, evaluated at the defaults with
     `values` (variable -> number) over them; `slot_formats` (ps-tN -> DXGI code or None for one not known, others unbound)
-    decides the game's slot formats and `cb_sizes` (Run's) its programs' constant buffer sizes."""
+    decides the game's slot formats and `cb_sizes` (Run's) its programs' constant buffer sizes. `cids`: only these components."""
     scene = Scene(mod)
     start = startup(scene, values)
     chosen = {}
@@ -859,6 +862,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None):
             chosen[o.component] = o
     shape_keys, out = scene.shape_keys(start), {}
     for cid, o in sorted(chosen.items()):
+        if cids is not None and cid not in cids:continue
         run = Run(scene, start, slot_formats, o, cb_sizes)
         try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
         except Overrun:pass

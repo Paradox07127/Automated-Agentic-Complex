@@ -595,16 +595,17 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
     out = dict(base)
     formats = {cid: slot_formats(source, mesh, hints) for cid, mesh in by_component.items()}
     for key in {tuple(sorted(f.items())) for f in formats.values() if f}:
-        found = efmi_mod.components(mod, values, dict(key))
-        out.update({cid: found[cid] for cid, f in formats.items() if f and tuple(sorted(f.items())) == key})
+        wanted = {cid for cid, f in formats.items() if f and tuple(sorted(f.items())) == key}
+        found = efmi_mod.components(mod, values, dict(key), cids=wanted)
+        out.update({cid: found[cid] for cid in wanted})
     runs = {}
     for cid, mesh in by_component.items():
         facts = pass_facts(source, mesh, table or {})
         if not facts or cid not in out:continue
         passes = {}
         for program, (slots, sizes) in facts.items():
-            key = json.dumps([sorted(slots.items()), sizes], sort_keys=True)
-            if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes)
+            key = json.dumps([cid, sorted(slots.items()), sizes], sort_keys=True)
+            if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes, cids={cid})
             if cid in runs[key]:passes[program] = runs[key][cid]
         out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh))
     return out
