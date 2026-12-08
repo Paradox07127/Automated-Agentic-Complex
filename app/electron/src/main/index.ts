@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -31,7 +31,7 @@ import {
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
-import { asObject } from '../common/json.ts';
+import { readObject, readSaved } from './saved.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
@@ -299,28 +299,6 @@ let voicePids: VoicePids | null = null;
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (config && rendererPreflight(config)) ?? { kind: 'stopped' };
 const launched = config ? childCharacter(config) : '';
-
-/** A JSON object file as read; null when it is missing or not an object. */
-const savedCache = new Map<string, { mtimeMs: number; size: number; value: Record<string, unknown> | null }>();
-
-function readSaved(path: string): Record<string, unknown> | null {
-  try {
-    const st = statSync(path);
-    const hit = savedCache.get(path);
-    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.value;
-    const v: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    const value = asObject(v);
-    savedCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, value });
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-/** A JSON object file as read; `{}` when it is missing or not an object. */
-function readObject(path: string): Record<string, unknown> {
-  return readSaved(path) ?? {};
-}
 
 const transport = c3Transport();
 const runtimePath = config ? join(config.agentdStateDir, 'ui-runtime.json') : null;

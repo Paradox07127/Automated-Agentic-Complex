@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import electronPath from 'electron';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
@@ -298,6 +299,22 @@ function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void
     }
   });
 }
+
+test('the shell starts in the display language config.json names: its first error, a config one, is in that language', { skip: SKIP, timeout: 60_000 }, async () => {
+  // Japanese, which no gate machine's system prefers, so a shell that missed the setting starts in another language.
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-language-'));
+  const configPath = join(dir, 'config.json'), log = join(dir, 'logs', 'companion.log');
+  writeFileSync(configPath, JSON.stringify({ ui_language: 'ja', support_dir: dir }));
+  const shell = spawn(electronPath as unknown as string, [resolve(import.meta.dirname, '..'), '--config', configPath], { stdio: 'ignore' });
+  try {
+    const line = () => (existsSync(log) ? readFileSync(log, 'utf8').match(/ERROR config .*/)?.[0] : undefined);
+    assert.ok(await until(30, () => line() !== undefined), `no config error in ${log}`);
+    assert.equal(line(), `ERROR config ${i18n.t('appCommon:config.missingField', { key: 'agentd_dir', lng: 'ja' })}`);
+  } finally {
+    shell.kill('SIGKILL');
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 e2e('agentd starts as the configured character and answers ready; the renderer stays stopped', 120, async (stack) => {
   stack.start();
