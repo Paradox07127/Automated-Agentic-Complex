@@ -1,5 +1,6 @@
 """A coding session's title from its logs: the name the user gave it, else its first human prompt, readable or none."""
 from datetime import datetime, timezone
+import itertools
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,9 @@ from sessions.logs import SessionLogs  # noqa: E402
 from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 
+TURNS = itertools.count()
+
+
 def stamp():
     return datetime.now(timezone.utc).isoformat()
 
@@ -34,9 +38,10 @@ def renamed(session, name):
 
 
 def stop(session):
+    turn = next(TURNS)  # unique ids: a repeated (message id, requestId) is a duplicate end_turn
     return {"type": "assistant", "sessionId": session, "cwd": "/work/demo", "isSidechain": False, "timestamp": stamp(),
-            "requestId": f"r-{time.monotonic_ns()}",
-            "message": {"id": f"m-{time.monotonic_ns()}", "stop_reason": "end_turn",
+            "requestId": f"r-{turn}",
+            "message": {"id": f"m-{turn}", "stop_reason": "end_turn",
                         "content": [{"type": "text", "text": "done"}]}}
 
 
