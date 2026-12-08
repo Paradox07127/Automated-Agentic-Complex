@@ -171,7 +171,10 @@
     "sessionNotFoundIn": "This session wasn’t found in {{name}}",
     "desktopActivated": "This session wasn’t found in Desktop; brought Desktop to the front",
     "tmuxNoTerminal": "Switched the tmux pane, but found no terminal around it",
-    "noApp": "No app found for process {{pid}}"
+    "noApp": "No app found for process {{pid}}",
+    "processGone": "The session's process has exited; its terminal may be closed",
+    "foregroundRefused": "Windows did not let the session's window come to the front; click it in the taskbar",
+    "tabNotSelected": "Switched to the terminal window, but could not select the session's tab"
   },
   "observation": {
     "notObject": "The background service’s reply is not an object"

@@ -171,7 +171,10 @@
     "sessionNotFoundIn": "{{name}} にこのセッションが見つかりません",
     "desktopActivated": "Desktop にこのセッションが見つからないため、Desktop を前面に出しました",
     "tmuxNoTerminal": "tmux のペインを切り替えましたが、外側のターミナルが見つかりません",
-    "noApp": "プロセス {{pid}} のアプリが見つかりません"
+    "noApp": "プロセス {{pid}} のアプリが見つかりません",
+    "processGone": "セッションのプロセスは終了しています。ターミナルが閉じられた可能性があります",
+    "foregroundRefused": "Windows がセッションのウィンドウを前面に出しませんでした。タスクバーでクリックしてください",
+    "tabNotSelected": "ターミナルのウィンドウに切り替えましたが、セッションのタブを選択できませんでした"
   },
   "observation": {
     "notObject": "バックグラウンドサービスの応答がオブジェクトではありません"

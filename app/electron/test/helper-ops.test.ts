@@ -325,21 +325,47 @@ test('on Windows the apps a session runs in are their exe names and install fold
   assert.equal(windowsApp('com.example.ide', env), null);
 });
 
-test('open.jumpToSession on Windows activates a running app found by exe name or install folder, a pid by its window or an ancestor\'s', async () => {
+test('open.jumpToSession on Windows activates a running app found by exe name or install folder, a pid by its console\'s window', async () => {
   const sessions = [session('code', { kind: 'unknown', bundle_id: 'com.microsoft.VSCode' }), session('idea', { kind: 'unknown', bundle_id: 'com.jetbrains.pycharm' }),
     session('pid', { kind: 'unknown', pid: 4321 }), session('other', { kind: 'unknown', bundle_id: 'notepad.exe' })];
   const pf = process.env.ProgramFiles ?? 'C:\\Program Files';
   const running = ok({ apps: [{ pid: 7, name: 'Explorer', app_id: 'explorer.exe', path: 'C:\\Windows\\explorer.exe' },
     { pid: 8, name: 'Visual Studio Code', app_id: 'code.exe', path: 'D:\\Tools\\VS Code\\Code.exe' },
     { pid: 9, name: 'PyCharm', app_id: 'pycharm.exe', path: `${pf}\\JetBrains\\PyCharm 2026.2\\bin\\pycharm.exe` }] });
-  const helper = new FakeHelper({ 'apps.running': running, 'apps.activate': ok({ activated: true, pid: 1 }) });
+  const helper = new FakeHelper({ 'apps.running': running, 'apps.activate': ok({ activated: true, pid: 1 }),
+    'console.focus': ok({ window: 'app', pid: 1, activated: true, tab_selected: null }) });
   const { call } = setup({ helper, sessions, platform: 'windows' });
   for (const id of ['code', 'idea', 'pid', 'other']) assert.equal(value(await call('open.jumpToSession', [id])), null, id);
   assert.deepEqual(helper.requests, [['apps.running', { regular_only: true }], ['apps.activate', { pid: 8 }],
-    ['apps.running', { regular_only: true }], ['apps.activate', { pid: 9 }], ['apps.activate', { pid: 4321, ancestors: true }],
+    ['apps.running', { regular_only: true }], ['apps.activate', { pid: 9 }], ['console.focus', { pid: 4321 }],
     ['apps.activate', { app_id: 'notepad.exe' }]]);
   const none = setup({ helper: new FakeHelper({ 'apps.running': ok({ apps: [] }) }), sessions, platform: 'windows' });
   assert.equal(failure(await none.call('open.jumpToSession', ['code'])).detail, 'VS Code 未运行');
+});
+
+test('open.jumpToSession on Windows brings the window of the session\'s console forward: Windows Terminal with its tab, a console window, an IDE', async () => {
+  // agentd records the agent CLI's pid; Windows Terminal and a classic console set no TERM_PROGRAM, VS Code's terminal sets vscode.
+  const sessions = [session('wt', { kind: 'unknown', pid: 51 }), session('conhost', { kind: 'unknown', pid: 52 }),
+    session('vscode', { kind: 'unknown', term_program: 'vscode', pid: 53 })];
+  const found: Record<number, Record<string, unknown>> = {
+    51: { window: 'terminal', pid: 900, activated: true, tab_selected: true },
+    52: { window: 'console', pid: 52, activated: true, tab_selected: null },
+    53: { window: 'app', pid: 700, activated: true, tab_selected: null },
+  };
+  const helper = new FakeHelper({ 'console.focus': (p) => ok(found[p.pid as number]!) });
+  const { call } = setup({ helper, sessions, platform: 'windows' });
+  for (const id of ['wt', 'conhost', 'vscode']) assert.equal(value(await call('open.jumpToSession', [id])), null, id);
+  assert.deepEqual(helper.requests, [['console.focus', { pid: 51 }], ['console.focus', { pid: 52 }], ['console.focus', { pid: 53 }]]);
+  const text = async (reply: HelperReply) =>
+    failure(await setup({ helper: new FakeHelper({ 'console.focus': reply }), sessions, platform: 'windows' }).call('open.jumpToSession', ['wt'])).detail;
+  assert.equal(await text(ok({ window: 'terminal', pid: 900, activated: true, tab_selected: false })), '已切到终端窗口，但没能选中会话所在的标签页');
+  assert.equal(await text(ok({ window: 'console', pid: 51, activated: false, tab_selected: null })), 'Windows 没让会话的窗口切到前台，请在任务栏点它');
+  assert.equal(await text(ok({ window: null, pid: null, activated: false, tab_selected: null })), '未找到进程 51 所属应用');
+  assert.equal(await text(err('process_gone')), '会话的进程已退出，它所在的终端可能已关闭');
+  // macOS keeps activating the process or its nearest ancestor with a window.
+  const mac = new FakeHelper({ 'apps.activate': ok({ activated: true, pid: 1 }) });
+  assert.equal(value(await setup({ helper: mac, sessions }).call('open.jumpToSession', ['vscode'])), null);
+  assert.deepEqual(mac.requests, [['apps.activate', { pid: 53, ancestors: true }]]);
 });
 
 test('desktopLocalId reads only <root>/*/*/local_*.json records that list the CLI session', () => {

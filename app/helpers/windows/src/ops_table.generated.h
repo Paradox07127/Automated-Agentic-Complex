@@ -83,6 +83,7 @@ inline const std::vector<Op>& ops() {
         {"apps.running", Platforms::both, {}, {{"regular_only", "bool"}}, {}},
         {"apps.activate", Platforms::both, {}, {{"pid", "int+"}, {"app_id", "str+"}, {"ancestors", "bool"}}, {"pid", "app_id"}},
         {"terminal.focus", Platforms::mac, {{"app", "enum(terminal|iterm|ghostty)"}}, {{"tty", "str+"}, {"cwd", "str+"}}, {"tty", "cwd"}},
+        {"console.focus", Platforms::windows, {{"pid", "int+"}}, {}, {}},
         {"process.usage", Platforms::both, {{"pids", "arr<int+>"}}, {}, {}},
     };
     return table;

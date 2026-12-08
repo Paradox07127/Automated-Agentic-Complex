@@ -70,6 +70,7 @@ enum C12Ops {
         Op(name: "apps.running", platforms: .both, params: [], optional: [("regular_only", "bool")], oneOf: []),
         Op(name: "apps.activate", platforms: .both, params: [], optional: [("pid", "int+"), ("app_id", "str+"), ("ancestors", "bool")], oneOf: ["pid", "app_id"]),
         Op(name: "terminal.focus", platforms: .mac, params: [("app", "enum(terminal|iterm|ghostty)")], optional: [("tty", "str+"), ("cwd", "str+")], oneOf: ["tty", "cwd"]),
+        Op(name: "console.focus", platforms: .windows, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "process.usage", platforms: .both, params: [("pids", "arr<int+>")], optional: [], oneOf: []),
     ]
 

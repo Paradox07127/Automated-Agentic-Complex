@@ -1,4 +1,4 @@
-// Carries out a JumpPlan through the platform helper (`apps.running`, `terminal.focus`, `apps.activate`),
+// Carries out a JumpPlan through the platform helper (`apps.running`, `terminal.focus`, `apps.activate`, `console.focus`),
 // the terminals' own command lines and Claude Desktop's route; the answer is the jump's text, `JUMPED` on success. On Windows
 // an app is the running process with its exe name or under its install folder.
 import { spawn } from 'node:child_process';
@@ -203,6 +203,16 @@ async function focusTerminal(ctx: OpsContext, name: string, bundleId: string, pa
   return r.ok && r.result.focused === true ? JUMPED : i18n.t('appMain:jump.sessionNotFoundIn', { name });
 }
 
+/** The helper's `console.focus`: the window of the console `pid` runs in (Windows Terminal's with its tab selected, a console
+ *  window's), else of its nearest ancestor with one (an IDE). */
+async function focusConsole(ctx: OpsContext, pid: number): Promise<string> {
+  const r = await helperReply(ctx, 'console.focus', { pid }, ['process_gone']);
+  if (!r.ok) return i18n.t('appMain:jump.processGone');
+  if (r.result.window === null || r.result.window === undefined) return i18n.t('appMain:jump.noApp', { pid });
+  if (r.result.activated !== true) return i18n.t('appMain:jump.foregroundRefused');
+  return r.result.window === 'terminal' && r.result.tab_selected === false ? i18n.t('appMain:jump.tabNotSelected') : JUMPED;
+}
+
 export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
   const commands = ctx.commands ?? systemCommands;
   const windows = ctx.platform === 'windows';
@@ -244,6 +254,7 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
       return (await activate(ctx, { app_id: plan.bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: plan.bundleId });
     }
     case 'activatePid':
+      if (windows) return focusConsole(ctx, plan.pid);
       return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? JUMPED : i18n.t('appMain:jump.noApp', { pid: plan.pid });
   }
 }

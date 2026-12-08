@@ -54,6 +54,9 @@ std::string params_error(const OpSpec& op, const json::Value& params);
 
 // The handler of an op this helper implements, else nullptr (ops_win32.cpp).
 Handler find_handler(const std::string& name);
+// ac-helper.exe --console-of <pid>, which console.focus starts: prints the console window of pid's console (a number,
+// 0 when it has none) and, on the next line, the console's title; exit 1 when it cannot attach to that console.
+int console_of(const wchar_t* pid);
 
 // Writes one event while live holds, checked under the session lock (main.cpp), so that nothing follows the answer
 // that turned live off.

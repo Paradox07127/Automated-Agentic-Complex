@@ -1,5 +1,5 @@
 // The C12 ops this helper implements with plain Win32 and COM: screens, windows, permissions, clipboard.read
-// (files, URL, text), apps.running, apps.activate, ax.video_rect and process.usage.
+// (files, URL, text), apps.running, apps.activate, console.focus, ax.video_rect and process.usage.
 #define NOMINMAX
 #include <windows.h>
 #include <appmodel.h>
@@ -425,6 +425,145 @@ Outcome apps_activate(const json::Value& params) {
     return success(std::move(result));
 }
 
+// The console window of pid's console and that console's title, read by `ac-helper.exe --console-of <pid>`: attaching
+// to another console replaces a process's standard handles, which this one's protocol runs on.
+HWND console_window(DWORD pid, std::wstring& title) {
+    std::wstring exe(512, L'\0');
+    for (;;) {
+        DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+        if (length == 0) return nullptr;
+        if (length < exe.size()) {
+            exe.resize(length);
+            break;
+        }
+        exe.resize(exe.size() * 2);
+    }
+    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
+    HANDLE read = nullptr, write = nullptr;
+    if (!CreatePipe(&read, &write, &inherit, 1 << 13)) return nullptr;
+    SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
+    // Only the pipe is inherited: other ops' threads may start processes at the same time.
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<char> list(size);
+    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = sizeof startup;
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdOutput = write;
+    startup.lpAttributeList = attributes;
+    PROCESS_INFORMATION child{};
+    std::wstring command = L"\"" + exe + L"\" --console-of " + std::to_wstring(pid);
+    bool listed = InitializeProcThreadAttributeList(attributes, 1, 0, &size) != FALSE;
+    bool started = listed &&
+                   UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &write, sizeof write,
+                                             nullptr, nullptr) &&
+                   CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
+                                  DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                                  &startup.StartupInfo, &child);
+    if (listed) DeleteProcThreadAttributeList(attributes);
+    CloseHandle(write);
+    if (!started) {
+        CloseHandle(read);
+        return nullptr;
+    }
+    DWORD code = 1;
+    if (WaitForSingleObject(child.hProcess, 2000) != WAIT_OBJECT_0) TerminateProcess(child.hProcess, 1);
+    else GetExitCodeProcess(child.hProcess, &code);
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    std::string out;
+    char chunk[4096];
+    DWORD got = 0;
+    while (ReadFile(read, chunk, sizeof chunk, &got, nullptr) && got) out.append(chunk, got);
+    CloseHandle(read);
+    size_t newline = out.find('\n');
+    if (code != 0 || newline == std::string::npos) return nullptr;
+    title = wide(out.substr(newline + 1));
+    return reinterpret_cast<HWND>(static_cast<uintptr_t>(std::strtoull(out.c_str(), nullptr, 10)));
+}
+
+// Selects the one TabItem of window named title (a terminal names a tab after its console's title); false when no tab
+// or more than one has that name, or UIA does not answer in time.
+bool select_tab(HWND window, const std::wstring& title) {
+    if (title.empty() || !uia::available()) return false;
+    auto selected = std::make_shared<bool>(false);
+    bool answered = uia::call(uia::kTabMs, owner_pid(window), [selected, window, title](IUIAutomation* automation) {
+        uia::ComPtr<IUIAutomationElement> root;
+        uia::ComPtr<IUIAutomationElementArray> found;
+        auto tabs = uia::condition(automation, UIA_ControlTypePropertyId, UIA_TabItemControlTypeId);
+        if (!tabs || FAILED(automation->ElementFromHandle(window, &root)) || !root ||
+            FAILED(root->FindAll(TreeScope_Descendants, tabs.Get(), &found))) {
+            return;
+        }
+        std::vector<uia::ComPtr<IUIAutomationElement>> named;
+        for (const auto& tab : uia::elements(found.Get())) {
+            BSTR name = nullptr;
+            if (SUCCEEDED(tab->get_CurrentName(&name)) && uia::take_wide(name) == title) named.push_back(tab);
+        }
+        uia::ComPtr<IUIAutomationSelectionItemPattern> item;
+        if (named.size() != 1 ||
+            FAILED(named[0]->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&item))) || !item) {
+            return;
+        }
+        BOOL already = FALSE;
+        *selected = (SUCCEEDED(item->get_CurrentIsSelected(&already)) && already) || SUCCEEDED(item->Select());
+    });
+    return answered && *selected;
+}
+
+// The window pid's session shows in: its console's own window, else the terminal window that owns its pseudo console
+// (Windows Terminal's), its tab selected, else the window of pid or its nearest ancestor with one (an IDE's).
+Outcome console_focus(const json::Value& params) {
+    const json::Value* given = params.get("pid");
+    if (given->i > static_cast<int64_t>(MAXDWORD) || !alive(static_cast<DWORD>(given->i))) {
+        return failure("process_gone", "no process has that pid");
+    }
+    DWORD pid = static_cast<DWORD>(given->i);
+    std::wstring title;
+    HWND console = console_window(pid, title), window = nullptr;
+    const char* kind = nullptr;
+    bool terminal = false;
+    if (console && is_app_window(console)) {
+        window = console;
+        kind = "console";
+    } else if (console) {
+        HWND host = GetWindow(console, GW_OWNER);
+        while (host && GetWindow(host, GW_OWNER)) host = GetWindow(host, GW_OWNER);
+        host = host ? GetAncestor(host, GA_ROOT) : nullptr;
+        if (host && is_app_window(host)) {
+            window = host;
+            kind = "terminal";
+            terminal = true;
+        }
+    }
+    if (!window && ((window = app_window(pid)) != nullptr || app_ancestor(pid, window))) kind = "app";
+    json::Value result = json::object();
+    result.set("window", kind ? json::str(kind) : json::null());
+    result.set("pid", window ? json::integer(owner_pid(window)) : json::null());
+    result.set("tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null());
+    bool activated = false;
+    if (window) {
+        if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+        if (!SetForegroundWindow(window) || GetForegroundWindow() != window) {
+            // The foreground lock refuses a process that had no recent input; one joined to the input of the
+            // foreground window's thread may take it. Not of a thread that answers no message: the switch would wait
+            // on it.
+            HWND front = GetForegroundWindow();
+            DWORD theirs = front ? GetWindowThreadProcessId(front, nullptr) : 0, mine = GetCurrentThreadId();
+            bool joined = theirs && theirs != mine && uia::answers(front) && AttachThreadInput(mine, theirs, TRUE);
+            BringWindowToTop(window);
+            SetForegroundWindow(window);
+            if (joined) AttachThreadInput(mine, theirs, FALSE);
+        }
+        // The switch can land a moment after the call.
+        for (int wait = 0; wait < 10 && GetForegroundWindow() != window; ++wait) Sleep(20);
+        activated = GetForegroundWindow() == window;
+    }
+    result.set("activated", json::boolean(activated));
+    return success(std::move(result));
+}
+
 // ax.video_rect: the app's front window when it covers its whole display (a fullscreen player or browser) gives that
 // display's rect, else null. UIA names no video: Chromium's <video> is a plain Group, its controls' names translated.
 Outcome ax_video_rect(const json::Value& params) {
@@ -573,6 +712,7 @@ Handler find_handler(const std::string& name) {
         {"clipboard.read", clipboard_read},
         {"apps.running", apps_running},
         {"apps.activate", apps_activate},
+        {"console.focus", console_focus},
         {"process.usage", process_usage},
         {"permissions.status", permissions_status},
         {"permissions.request", permissions_request},
@@ -608,4 +748,18 @@ Handler find_handler(const std::string& name) {
     };
     auto found = handlers.find(name);
     return found == handlers.end() ? nullptr : found->second;
+}
+
+int console_of(const wchar_t* pid) {
+    // AttachConsole replaces the standard handles; the answer goes to the pipe the helper gave.
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    FreeConsole();
+    if (!AttachConsole(static_cast<DWORD>(std::wcstoul(pid, nullptr, 10)))) return 1;
+    HWND window = GetConsoleWindow();
+    wchar_t title[1024] = {};
+    GetConsoleTitleW(title, 1024);
+    FreeConsole();
+    std::string line = std::to_string(reinterpret_cast<uintptr_t>(window)) + "\n" + win32::utf8(title, std::wcslen(title));
+    DWORD written = 0;
+    return WriteFile(out, line.data(), static_cast<DWORD>(line.size()), &written, nullptr) ? 0 : 1;
 }

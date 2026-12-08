@@ -384,6 +384,12 @@
       "result": {"focused": "bool"},
       "errors": ["automation_denied", "not_found", "script_failed"]
     },
+    "console.focus": {
+      "group": "apps", "platforms": ["windows"], "timeout_ms": 5000,
+      "params": {"pid": "int+"},
+      "result": {"window": "enum(console|terminal|app)?", "pid": "int+?", "activated": "bool", "tab_selected": "bool?"},
+      "errors": ["process_gone"]
+    },
     "process.usage": {
       "group": "apps", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {"pids": "arr<int+>"},

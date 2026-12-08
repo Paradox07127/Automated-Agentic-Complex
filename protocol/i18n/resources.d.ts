@@ -434,7 +434,10 @@ export interface Resources {
       "sessionNotFoundIn": "{{name}} 中未找到该会话",
       "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
       "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
-      "noApp": "未找到进程 {{pid}} 所属应用"
+      "noApp": "未找到进程 {{pid}} 所属应用",
+      "processGone": "会话的进程已退出，它所在的终端可能已关闭",
+      "foregroundRefused": "Windows 没让会话的窗口切到前台，请在任务栏点它",
+      "tabNotSelected": "已切到终端窗口，但没能选中会话所在的标签页"
     },
     "observation": {
       "notObject": "后台的回包不是对象"

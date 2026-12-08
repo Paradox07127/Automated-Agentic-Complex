@@ -92,6 +92,8 @@ whichever was raised last and leaves the second one out while it is cloaked (DWM
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
 profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
 window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
+console.focus of a process in a Windows Terminal tab behind another tab, and of one in a classic console window, each
+with PUMPING_APP in front, brings that terminal window with its tab selected, and that console window, to the front.
 Events the helper sends between answers go into the session that validate.check reads.
 Prints a line for each failed check and ends with `HELPER-WIN: <n> checks, <m> failed`; exits 1 when one failed.
 """
@@ -181,6 +183,15 @@ user.SetForegroundWindow(user.CreateWindowExW(0, 'STATIC', 'C12 replay other app
 print(os.getpid(), flush=True)
 sys.stdin.read()
 '''
+# OTHER_APP whose thread answers its window's messages, as an app in front does, until its stdin closes.
+PUMPING_APP = OTHER_APP.replace('sys.stdin.read()\n', '''import threading
+from ctypes import wintypes
+thread = ctypes.WinDLL('kernel32').GetCurrentThreadId()
+threading.Thread(target=lambda: (sys.stdin.read(), user.PostThreadMessageW(thread, 0x12, 0, 0)), daemon=True).start()
+message = wintypes.MSG()
+while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+    user.DispatchMessageW(ctypes.byref(message))
+''')
 
 
 def load_validate():
@@ -714,6 +725,8 @@ def aim(request, helper, target, window):
             params['pid'] = os.getpid()
         else:
             params['app_id'] = ABSENT_APP
+    elif op == 'console.focus':
+        params['pid'] = helper.proc.pid  # in the replay's console, under the replay
     elif op == 'windows.nudge':
         params.update(pid=helper.proc.pid, window_id=2147483647)
     elif op == 'windows.at_point' and params.get('include_titles'):
@@ -871,6 +884,9 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         checks.expect(result.get('pid') == os.getpid(), f'{name} finds the test window', f'result {result}')
     elif op == 'apps.activate':
         checks.expect(result == {'activated': False, 'pid': None}, f'{name} of an app that is not running',
+                      f'result {result}')
+    elif op == 'console.focus' and target:
+        checks.expect(result.get('window') is not None, f'{name} finds a window of the replay\'s console or the replay',
                       f'result {result}')
     elif op == 'browser.front_tab':
         checks.expect(result == {'url_host': None, 'incognito': None}, f'{name} of an app that is no browser',
@@ -1860,9 +1876,9 @@ def desktop_control(exe, checks, window, target):
 
 
 @contextlib.contextmanager
-def other_app_in_front():
-    """OTHER_APP's window for the block; yields whether it has the foreground within 2 s."""
-    child = subprocess.Popen([sys.executable, '-I', '-c', OTHER_APP], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+def other_app_in_front(script=OTHER_APP):
+    """OTHER_APP's window (or script's) for the block; yields whether it has the foreground within 2 s."""
+    child = subprocess.Popen([sys.executable, '-I', '-c', script], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         pid = int(child.stdout.readline() or 0)
         deadline = time.monotonic() + 2
@@ -1872,6 +1888,114 @@ def other_app_in_front():
     finally:
         child.stdin.close()
         child.wait(5)
+
+
+# A session's long-running process in a console: sets the console's title, writes its pid and lives until the stop file
+# appears (2 minutes at most), then exits 0, which closes its Windows Terminal tab or console window.
+SLEEPER = '''
+import ctypes, os, sys, time
+pid_file, title, stop = sys.argv[1:4]
+ctypes.WinDLL('kernel32').SetConsoleTitleW(title)
+with open(pid_file + '.tmp', 'w') as f:
+    f.write(str(os.getpid()))
+os.replace(pid_file + '.tmp', pid_file)
+deadline = time.monotonic() + 120
+while not os.path.exists(stop) and time.monotonic() < deadline:
+    time.sleep(0.2)
+'''
+
+
+def front_window():
+    """(exe name, window class, title) of the foreground window."""
+    from ctypes import wintypes
+    user, kernel, pid = user32(), ctypes.WinDLL('kernel32'), wintypes.DWORD()
+    user.GetWindowTextW.argtypes = user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                  ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    front = user.GetForegroundWindow()
+    title, cls, path = ctypes.create_unicode_buffer(512), ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(1024)
+    if not front:
+        return '', '', ''
+    user.GetWindowTextW(front, title, 512)
+    user.GetClassNameW(front, cls, 256)
+    user.GetWindowThreadProcessId(front, ctypes.byref(pid))
+    process = kernel.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if process:
+        size = wintypes.DWORD(1024)
+        kernel.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size))
+        kernel.CloseHandle(process)
+    return os.path.basename(path.value).lower(), cls.value, title.value
+
+
+def end_sleepers(stop, pids):
+    """Writes the stop file and waits up to 10 s for each pid to exit; terminates the ones that did not."""
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    stop.write_text('stop')
+    for pid in pids:
+        process = kernel.OpenProcess(0x100001, False, pid)  # SYNCHRONIZE | PROCESS_TERMINATE
+        if process:
+            if kernel.WaitForSingleObject(process, 10000) != 0:
+                kernel.TerminateProcess(process, 1)
+            kernel.CloseHandle(process)
+
+
+def console_jump(exe, checks):
+    """console.focus as a session jump: a process in a Windows Terminal tab (behind another tab of its window) and one
+    in a classic console window (conhost.exe), each with another app in front, come to the front: the terminal's
+    window with that tab selected, the console's window. A process that has exited is process_gone."""
+    work = REPO / '.local' / 'console-jump'
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    sleeper, stop = work / 'sleeper.py', work / 'stop'
+    sleeper.write_text(SLEEPER, encoding='utf-8')
+    run = lambda name: [sys.executable, '-I', str(sleeper), str(work / f'{name}.pid'), f'C12-replay-{name}', str(stop)]
+    wt = shutil.which('wt.exe') or str(Path(os.environ.get('LOCALAPPDATA', '')) / 'Microsoft' / 'WindowsApps' / 'wt.exe')
+    has_wt = os.path.exists(wt)
+    if has_wt:
+        subprocess.Popen([wt, '-w', 'new', 'new-tab', *run('tab-A'), ';', 'new-tab', *run('tab-B')])
+    else:
+        print('note: no Windows Terminal (wt.exe); only the classic console is checked', flush=True)
+    conhost = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'conhost.exe'
+    subprocess.Popen([str(conhost), *run('console')], creationflags=0x8)  # DETACHED_PROCESS
+    names = ['tab-A', 'tab-B', 'console'] if has_wt else ['console']
+    deadline = time.monotonic() + 20
+    while not all((work / f'{n}.pid').exists() for n in names) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    pids = {n: int((work / f'{n}.pid').read_text()) for n in names if (work / f'{n}.pid').exists()}
+    checks.expect(len(pids) == len(names), 'console jump: the sessions\' processes start', f'started {sorted(pids)}')
+    time.sleep(1)  # the terminal shows the titles
+    helper = Helper(exe)
+    helper.request(HELLO)
+    wanted = [('tab-A', 'terminal', 'windowsterminal.exe')] if has_wt else []
+    for n, (name, kind, host) in enumerate(wanted + [('console', 'console', None)], start=2):
+        if name not in pids:
+            continue
+        with other_app_in_front(PUMPING_APP) as took:
+            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'console.focus', 'params': {'pid': pids[name]}}) or {}
+            time.sleep(0.5)
+            front = front_window()
+        result = got.get('result', {})
+        print(ascii(f'console.focus {name}: other app in front {took}, result {result}, front {front}'), flush=True)
+        checks.expect(took and result.get('window') == kind and result.get('activated') is True
+                      and (kind != 'terminal' or result.get('tab_selected') is True),
+                      f'console jump: console.focus of the {name} process finds its {kind} window', f'result {result}')
+        checks.expect(front[2] == f'C12-replay-{name}' and (host is None or front[0] == host),
+                      f'console jump: the {name} window is in front, showing its session', f'front {front}')
+    end_sleepers(stop, list(pids.values()))
+    if pids:
+        gone = helper.request({'v': PROTOCOL, 'id': 9, 'op': 'console.focus', 'params': {'pid': next(iter(pids.values()))}})
+        checks.expect((gone or {}).get('error', {}).get('code') == 'process_gone',
+                      'console jump: console.focus of a process that exited is process_gone', f'answer {gone}')
+    checks.expect(helper.exit_code() == 0, 'console jump session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'console jump session validate.check', problem)
+    shutil.rmtree(work, ignore_errors=True)
 
 
 def virtual_screen():
@@ -2579,6 +2703,7 @@ def main(argv=None):
         # Before replay_ok, whose apps.activate gives the replay the foreground.
         if target:
             desktop(args.exe, checks, window, target)
+            console_jump(args.exe, checks)
             voice_download(args.exe, checks, wavs)
         browser_tab(args.exe, checks, target)
         voice(args.exe, checks)
