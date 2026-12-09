@@ -1,5 +1,6 @@
 """A reply's [motion:...] marker as a C1 `perform` behavior: the character's game action when the text names one
-(motion.catalog), else generate, retarget for the current character, store, and offer it to Spatial. Late, failed
+(motion.catalog), else her library's motion of the same prompt key, else generate, retarget for the current character,
+store, keep in her library and offer it to Spatial. Late, failed
 or refused, nothing is published: the line's clause_intent already drives the pack's gesture.
 
 A host's POST /motions/generate runs in a slot of its own and always answers with one C1 `motion` event."""
@@ -19,10 +20,11 @@ import time
 import uuid
 
 import fsutil
-from infra import service_ensure
+from infra import plugins, service_ensure
 from infra.localtime import ms_between
 from motion import catalog
 from motion.provider import HttpMotionProvider, ServiceError
+from traces.trace_store import new_trace_id
 
 LOG = logging.getLogger(__name__)
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
@@ -92,6 +94,7 @@ class Performer:
         self._motion_cache = (None, [])  # (Package.key, motions() of it)
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
+        self._varying = False  # a library variant is generated in the background
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
         self._requesting = False  # the geometry worker thread runs
         self._lock = threading.Lock()
@@ -102,13 +105,15 @@ class Performer:
         return HttpMotionProvider()
 
     def start(self, prompt, seconds, generation, trace_id, remember=True):
-        """Publishes the character's game gesture the prompt names at once; any other motion runs on the worker
-        thread, one at a time, a newer one replacing one still waiting. remember False (「这一轮不记」): its traces
-        leave the prompt out."""
+        """Publishes the character's game gesture the prompt names at once, else her library's motion of the prompt's
+        key; any other motion runs on the worker thread, one at a time, a newer one replacing one still waiting.
+        remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it."""
         texts = {"prompt": prompt} if remember else {}
         hit = catalog.match(prompt, seconds, self._gestures())
         if hit is not None:
             self._play(*hit, seconds, generation, trace_id, texts)
+            return
+        if self._reuse(prompt, seconds, generation, trace_id, texts):
             return
         with self._lock:
             replaced, self._pending = self._pending, (prompt, seconds, generation, trace_id, self.clock(), texts)
@@ -186,6 +191,130 @@ class Performer:
             attrs["prompt"] = None
         self.trace("motion.matched", trace_id, attrs=attrs, texts=texts)
         return spec["behavior_id"], None
+
+    def _reuse(self, prompt, seconds, generation, trace_id, texts):
+        """Offers the library's motion of the prompt's key, topping the key up to VARIANTS in the background; False
+        when the library has none and the prompt goes to generation."""
+        began = self.clock()
+        try:
+            package = self.package()
+            chosen = self.tried.choose((package.id, package.version), prompt_key(prompt))
+        except Exception:  # this runs on the turn's thread, like _gestures
+            return False
+        if chosen is None:
+            return False
+        row, variants = chosen
+        spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(package, row), generation, trace_id)
+        admitted, refused = self.offer(spec)
+        if not admitted:
+            self.trace("motion.fallback", trace_id, attrs={"reason": refused, "cached": True,
+                                                           "total_ms": ms_between(began, self.clock())}, texts=texts)
+            return True
+        self.tried.played((package.id, package.version), row["id"])
+        self.trace("motion.published", trace_id, attrs={"motion_id": row["id"], "behavior_id": spec["behavior_id"],
+                                                        "cached": True, "total_ms": ms_between(began, self.clock())},
+                   texts=texts)
+        if variants < VARIANTS and "prompt" in texts:
+            self._vary(prompt, seconds)
+        return True
+
+    def _vary(self, prompt, seconds):
+        """One more library motion of prompt on a thread of its own, never played: only while the plug-in is on, the
+        service has a URL and last answered ready, and no other motion generates."""
+        ready = self.ensurer is None or self.ensurer.wait_ready(0)
+        with self._lock:
+            if not ready or self._busy or self._varying or self.service_url is None \
+                    or not plugins.on("motion_generation"):
+                return
+            self._varying = True
+        threading.Thread(target=self._variant, args=(prompt, seconds), name="motion-variant", daemon=True).start()
+
+    def _variant(self, prompt, seconds):
+        try:
+            url, token = self.service_url, self.settings.token()
+            package = self.package()
+            retarget = self._retarget_for(package, url, token)
+            kwargs = self._stand_constraints(url, retarget, seconds)
+            if _takes(self.client.generate, "seed"):
+                kwargs["seed"] = secrets.randbelow(2**31 - 1)
+            npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET, **kwargs)
+            motion_id = "gm-" + secrets.token_hex(8)
+            meta, keys, _ = retarget.clip(npz, motion_id)
+            length = meta.get("length")
+            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
+                    or _failed_checks(meta["curve_provenance"]["quality"], prompt):
+                raise ServiceError("quality")
+            self.tried.put((package.id, package.version), motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
+                           source="chat", length_s=length)
+        except Exception as error:  # the key's next reuse asks again
+            LOG.info("motion variant failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
+        finally:
+            with self._lock:
+                self._varying = False
+
+    def _stand_constraints(self, url, retarget, seconds):
+        """generate's constraints keyword: standing keyframes at both ends when the service takes keyframes, else {}."""
+        caps = self.client.capabilities(url) if hasattr(self.client, "capabilities") else {}
+        if caps.get("keyframes") is not True or not hasattr(retarget, "stand_keyframe") \
+                or not _takes(self.client.generate, "constraints"):
+            return {}
+        kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds))) if kf is not None]
+        return {"constraints": {"keyframes": kfs}} if kfs else {}
+
+    def _library(self):
+        """(the current character's Package, its library key), or None without a loadable one."""
+        try:
+            package = self.package()
+        except Exception:  # no current character, or her package does not load, as clip()
+            return None
+        return package, (package.id, package.version)
+
+    def library(self):
+        """GET /motions/library: the current package version's rows, newest first."""
+        found = self._library()
+        rows = [] if found is None else self.tried.rows(found[1])
+        return [{key: row[key] for key in LIBRARY_FIELDS} for row in sorted(rows, key=lambda row: row["created"], reverse=True)]
+
+    def library_prompts(self):
+        """The prompts of her library a generated turn names: kept first, then the most played, one per key."""
+        found = self._library()
+        rows = [] if found is None else self.tried.rows(found[1])
+        seen, prompts = set(), []
+        for row in sorted(rows, key=lambda row: (not row["kept"], -row["plays"])):
+            if row["prompt"] and row["key"] not in seen:
+                seen.add(row["key"])
+                prompts.append(row["prompt"])
+        return prompts[:REMINDED]
+
+    def keep(self, motion_id, kept):
+        """PUT /motions/library/<id>: (the changed row, None), or (None, unknown_motion or library_full)."""
+        found = self._library()
+        if found is None:
+            return None, "unknown_motion"
+        return self.tried.keep(found[1], motion_id, kept)
+
+    def forget(self, motion_id):
+        """DELETE /motions/library/<id>: True when the current package version had it, now gone from disk and memory."""
+        found = self._library()
+        if found is None or not self.tried.delete(found[1], motion_id):
+            return False
+        self.store.delete(motion_id)
+        return True
+
+    def play_kept(self, motion_id, generation):
+        """POST /motions/library/<id>/play: the user's perform of a library motion. {accepted: True}, {accepted:
+        False, reason} for Spatial.offer's refusal, or None for a motion the current package version lacks."""
+        found = self._library()
+        row = None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
+        if row is None:
+            return None
+        spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(found[0], row), generation, new_trace_id(),
+                             source="user")
+        admitted, refused = self.offer(spec)
+        if not admitted:
+            return {"accepted": False, "reason": refused}
+        self.tried.played(found[1], motion_id)
+        return {"accepted": True}
 
     def request(self, body):
         """Runs a checked POST /motions/generate body on the geometry thread; a newer request for the same
@@ -334,7 +463,8 @@ class Performer:
             raise ServiceError(f"{stage}_failed") from error
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
-        self.tried.put((package.id, package.version), motion_id, meta_bytes, keys)
+        self.tried.put((package.id, package.version), motion_id, meta_bytes, keys, prompt=prompt, source="try",
+                       length_s=length)
         return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
@@ -345,21 +475,12 @@ class Performer:
                 raise ServiceError("no_service")
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.perform_budget))
-            retarget = self._retarget_for(self.package(), url, token)
+            package = self.package()
+            retarget = self._retarget_for(package, url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
-            caps = self.client.capabilities(url) if hasattr(self.client, "capabilities") else {}
-            constraints = None
-            if caps.get("keyframes") is True and hasattr(retarget, "stand_keyframe"):
-                kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds)))
-                       if kf is not None]
-                if kfs:
-                    constraints = {"keyframes": kfs}
-            gen_params = inspect.signature(self.client.generate).parameters
-            accepts_seed = "seed" in gen_params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_params.values())
-            accepts_constraints = ("constraints" in gen_params
-                                   or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_params.values()))
-            kwargs = {"constraints": constraints} if constraints is not None and accepts_constraints else {}
+            kwargs = self._stand_constraints(url, retarget, seconds)
+            accepts_seed = _takes(self.client.generate, "seed")
             attempt = 0
             while True:
                 stage = "generate"
@@ -380,14 +501,7 @@ class Performer:
                 if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
                     raise ServiceError("retarget_failed")
                 quality = meta["curve_provenance"]["quality"]
-                toe_min = quality["toe_min_cm"]
-                if "target_toe_min_cm" in quality:
-                    toe_min = min(toe_min, quality["target_toe_min_cm"])
-                failures = [("travel", quality["removed_travel_m"] > MAX_TRAVEL_M),
-                            ("floor", toe_min < MIN_TOE_CM)]
-                if "pelvis_min_m" in quality:
-                    failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
-                checks = [name for name, failed in failures if failed]
+                checks = _failed_checks(quality, prompt)
                 if not checks:
                     break
                 if attempt == 0 and accepts_seed and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
@@ -402,12 +516,8 @@ class Performer:
                 self.trace("motion.fallback", trace_id, attrs=attrs, texts=texts)
                 return
             meta_bytes = json.dumps(meta).encode()
-            spec = {"behavior_id": f"b-{motion_id}", "type": "perform", "target": None,
-                    "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
-                    "turn_generation": generation, "priority": PRIORITY,
-                    "expires_at_ms": int((time.time() + length + HOST_WAIT) * 1000), "intensity": 1.0,
-                    "channels": ["full_body"], "exit": [], "trace_id": trace_id,
-                    "motion": {"id": motion_id, "package": retarget.rig_package, "length_s": length}}
+            spec = _perform_spec(f"b-{motion_id}", {"id": motion_id, "package": retarget.rig_package, "length_s": length},
+                                 generation, trace_id)
             self.store.put(motion_id, meta_bytes, keys)
             # an offer that raises may have published already: its files stay until the store evicts them
             admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
@@ -422,6 +532,12 @@ class Performer:
             self.trace("motion.fallback", trace_id, attrs={"reason": refused, "total_ms": ms_between(began, self.clock())},
                        texts=texts)
             return
+        if "prompt" in texts:
+            try:
+                self.tried.put((package.id, package.version), motion_id, meta_bytes, keys, prompt=prompt, source="chat",
+                               length_s=length, played=True)
+            except OSError as error:  # it played: only its reuse is lost, and the worker thread must go on
+                LOG.warning("motion library write failed: %r", error)
         pub_attrs = {"motion_id": motion_id, "behavior_id": spec["behavior_id"],
                      "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
                      "total_ms": ms_between(began, self.clock())}
@@ -488,13 +604,34 @@ class Performer:
 KEPT = 16
 
 
-class TriedStore:
-    """The user's tried motions on disk: root/<character id>/<package version>/<motion id>/{meta.json, keys.bin},
-    index.json listing the last `kept` of that package version, oldest first. Another version sees none of them.
-    package: (character id, version)."""
+LIBRARY_LOOSE = 48  # rows not kept by the user; the least recently played goes first
+LIBRARY_KEPT = 200  # rows the user kept; one more is refused
+VARIANTS = 3  # rows of one key a reuse tops up to in the background
+REMINDED = 12  # library prompts a generated turn's tail names
+_KEY_LEADS = ("a person ", "she ", "her ")
+# what a row reads as when an older index.json lacks the field
+ROW_DEFAULTS = {"prompt": "", "key": "", "source": "try", "length_s": None, "played": None, "plays": 0, "kept": False}
+LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept")  # a row as the library routes show it
 
-    def __init__(self, root, kept=KEPT):
-        self.root, self.kept = Path(root), kept
+
+def prompt_key(prompt):
+    """The prompt as the library matches it: lowercase words without punctuation or a leading 'a person'/'she'/'her'."""
+    text = " ".join(re.sub(r"[^\w\s]", " ", prompt.lower()).split())
+    lead = next((lead for lead in _KEY_LEADS if text.startswith(lead)), "")
+    return text[len(lead):]
+
+
+def _last_played(row):
+    return row["played"] if row["played"] is not None else row["created"]
+
+
+class TriedStore:
+    """Her motion library on disk: root/<character id>/<package version>/<motion id>/{meta.json, keys.bin}, index.json
+    listing that package version's rows {id, prompt, key, source (try, chat), length_s, created, played, plays, kept},
+    oldest first. Another version sees none of them. package: (character id, version)."""
+
+    def __init__(self, root):
+        self.root = Path(root)
         self._lock = threading.Lock()
 
     def _dir(self, package):
@@ -502,22 +639,35 @@ class TriedStore:
 
     def _index(self, folder):
         try:
-            return fsutil.read_json(folder / "index.json")
+            index = fsutil.read_json(folder / "index.json")
         except (OSError, ValueError):
             return []
+        rows = [{**ROW_DEFAULTS, **row} for row in index]
+        for row in rows:
+            if row["length_s"] is None:
+                try:
+                    row["length_s"] = json.loads((folder / row["id"] / "meta.json").read_bytes()).get("length")
+                except (OSError, ValueError):
+                    pass
+        return rows
 
-    def put(self, package, motion_id, meta_bytes, keys_bytes):
+    def put(self, package, motion_id, meta_bytes, keys_bytes, *, prompt, source, length_s, played=False):
+        """played: it plays now, as a chat motion published as it is put."""
         folder = self._dir(package)
         with self._lock:
             clip = folder / motion_id
             clip.mkdir(parents=True, exist_ok=True)
             (clip / "meta.json").write_bytes(meta_bytes)
             (clip / "keys.bin").write_bytes(keys_bytes)
-            index = self._index(folder) + [{"id": motion_id, "created": time.time()}]
-            dropped, index = index[:-self.kept], index[-self.kept:]
-            fsutil.atomic_write_json(folder / "index.json", index)
-            for row in dropped:
-                shutil.rmtree(folder / row["id"], ignore_errors=True)
+            now = time.time()
+            index = self._index(folder) + [{
+                "id": motion_id, "prompt": prompt, "key": prompt_key(prompt), "source": source, "length_s": length_s,
+                "created": now, "played": now if played else None, "plays": 1 if played else 0, "kept": False}]
+            loose = sorted((row for row in index if not row["kept"]), key=_last_played)
+            dropped = {row["id"] for row in loose[:max(0, len(loose) - LIBRARY_LOOSE)]}
+            fsutil.atomic_write_json(folder / "index.json", [row for row in index if row["id"] not in dropped])
+            for motion in dropped:
+                shutil.rmtree(folder / motion, ignore_errors=True)
 
     def get(self, package, motion_id):
         """(meta_bytes, keys_bytes, None, created) as MotionStore.get, or None."""
@@ -531,6 +681,55 @@ class TriedStore:
                     None, row["created"]
             except OSError:
                 return None
+
+    def rows(self, package):
+        """The package version's rows, oldest first."""
+        with self._lock:
+            return self._index(self._dir(package))
+
+    def choose(self, package, key):
+        """(the row of key played longest ago, a never played one first; how many rows key has), or None."""
+        with self._lock:
+            rows = [row for row in self._index(self._dir(package)) if row["key"] == key and key]
+        if not rows:
+            return None
+        return min(rows, key=lambda row: (row["played"] is not None, _last_played(row))), len(rows)
+
+    def played(self, package, motion_id):
+        self._change(package, motion_id, lambda row: {"played": time.time(), "plays": row["plays"] + 1})
+
+    def keep(self, package, motion_id, kept):
+        """(the changed row, None), or (None, unknown_motion or library_full)."""
+        return self._change(package, motion_id, lambda row: {"kept": kept},
+                            lambda index, row: kept and not row["kept"]
+                            and sum(r["kept"] for r in index) >= LIBRARY_KEPT and "library_full")
+
+    def delete(self, package, motion_id):
+        """True when the row was there; its files go with it."""
+        folder = self._dir(package)
+        with self._lock:
+            index = self._index(folder)
+            left = [row for row in index if row["id"] != motion_id]
+            if len(left) == len(index):
+                return False
+            fsutil.atomic_write_json(folder / "index.json", left)
+            shutil.rmtree(folder / motion_id, ignore_errors=True)
+            return True
+
+    def _change(self, package, motion_id, fields, refused=lambda index, row: None):
+        """(row updated with fields(row), None), or (None, unknown_motion or what refused(index, row) answers)."""
+        folder = self._dir(package)
+        with self._lock:
+            index = self._index(folder)
+            row = next((r for r in index if r["id"] == motion_id), None)
+            if row is None:
+                return None, "unknown_motion"
+            problem = refused(index, row)
+            if problem:
+                return None, problem
+            row.update(fields(row))
+            fsutil.atomic_write_json(folder / "index.json", index)
+            return row, None
 
 
 class MotionStore:
@@ -581,6 +780,37 @@ SEAT_AT = 2.5  # s: sit_enter has the hips on the seat by then
 def _number(value):
     # an int never goes through float: one past its range would raise
     return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
+
+
+def _takes(function, name):
+    """Whether function takes the keyword name."""
+    params = inspect.signature(function).parameters
+    return name in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _failed_checks(quality, prompt):
+    """The quality checks a perform's retarget fails: travel, floor, pelvis; [] to publish it."""
+    toe_min = quality["toe_min_cm"]
+    if "target_toe_min_cm" in quality:
+        toe_min = min(toe_min, quality["target_toe_min_cm"])
+    failures = [("travel", quality["removed_travel_m"] > MAX_TRAVEL_M), ("floor", toe_min < MIN_TOE_CM)]
+    if "pelvis_min_m" in quality:
+        failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
+    return [name for name, failed in failures if failed]
+
+
+def _perform_spec(behavior_id, motion, generation, trace_id, source="agent"):
+    """The perform behavior Spatial.offer takes for a generated motion {id, package, length_s}."""
+    return {"behavior_id": behavior_id, "type": "perform", "target": None,
+            "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
+            "turn_generation": generation, "priority": PRIORITY,
+            "expires_at_ms": int((time.time() + motion["length_s"] + HOST_WAIT) * 1000), "intensity": 1.0,
+            "channels": ["full_body"], "exit": [], "trace_id": trace_id, "motion": motion}
+
+
+def _library_motion(package, row):
+    # LiveRetarget's rig_package is the package's <id>@<version>
+    return {"id": row["id"], "package": f"{package.id}@{package.version}", "length_s": row["length_s"]}
 
 
 def _point(value, size):

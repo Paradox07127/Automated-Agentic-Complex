@@ -1,0 +1,235 @@
+"""Her motion library: generated motions kept per character and package version, reused by their prompt's key, and
+GET/PUT/DELETE /motions/library and POST /motions/library/<id>/play."""
+import json
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import c1  # noqa: E402
+from infra import plugins  # noqa: E402
+from motion.performer import LIBRARY_KEPT, LIBRARY_LOOSE, TriedStore, prompt_key  # noqa: E402
+import test_motion_performer as base  # noqa: E402
+
+PACKAGE = ("pkg", "1.0.0")  # base.fixture_package of state/pkg
+
+
+def seed(store, prompt, count=1, source="chat", package=PACKAGE):
+    """count rows of prompt put in store; their ids, oldest first."""
+    ids = []
+    for _ in range(count):
+        motion_id = "gm-" + secrets.token_hex(8)
+        store.put(package, motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
+                  prompt=prompt, source=source, length_s=2.5)
+        ids.append(motion_id)
+    return ids
+
+
+class PromptKeyTest(unittest.TestCase):
+    def test_the_key_is_lowercase_words_without_punctuation_or_a_leading_subject(self):
+        self.assertEqual(prompt_key("A person waves, happily!"), "waves happily")
+        self.assertEqual(prompt_key("  She   BOWS slightly. "), "bows slightly")
+        self.assertEqual(prompt_key("Her head tilts to the right-hand side"), "head tilts to the right hand side")
+        self.assertEqual(prompt_key("waves happily"), "waves happily")
+        self.assertEqual(prompt_key("a personal wave"), "a personal wave")
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "motion-tried"
+        self.store = TriedStore(self.root)
+
+    def index(self):
+        return json.loads((self.root / "pkg" / "1.0.0" / "index.json").read_text())
+
+    def write_index(self, rows):
+        (self.root / "pkg" / "1.0.0").mkdir(parents=True, exist_ok=True)
+        (self.root / "pkg" / "1.0.0" / "index.json").write_text(json.dumps(rows))
+
+    def test_a_row_carries_its_prompt_key_source_and_counts(self):
+        [motion_id] = seed(self.store, "A person waves.", source="try")
+        [row] = self.index()
+        self.assertEqual({k: v for k, v in row.items() if k != "created"},
+                         {"id": motion_id, "prompt": "A person waves.", "key": "waves", "source": "try",
+                          "length_s": 2.5, "played": None, "plays": 0, "kept": False})
+
+    def test_loose_rows_beyond_the_limit_go_least_recently_played_first_and_kept_ones_stay(self):
+        ids = seed(self.store, "waves", LIBRARY_LOOSE)
+        rows = self.index()
+        for at, row in enumerate(rows):
+            row["created"] = 1000.0 + at
+        rows[0]["played"] = 5000.0  # the oldest, but played lately
+        rows[1]["kept"] = True
+        self.write_index(rows)
+        new = seed(self.store, "bows", 2)  # 49 loose with the second
+        left = {row["id"] for row in self.index()}
+        self.assertEqual(left, set(ids) - {ids[2]} | set(new))
+        self.assertFalse((self.root / "pkg" / "1.0.0" / ids[2]).exists())
+        self.assertTrue((self.root / "pkg" / "1.0.0" / ids[0] / "keys.bin").exists())
+
+    def test_keeping_past_the_kept_limit_is_refused(self):
+        self.write_index([{"id": f"gm-{i:016x}", "prompt": "waves", "key": "waves", "source": "chat", "length_s": 2.0,
+                           "created": float(i), "played": None, "plays": 0, "kept": True} for i in range(LIBRARY_KEPT)]
+                         + [{"id": "gm-ffffffffffffffff", "created": 1.0}])
+        self.assertEqual(self.store.keep(PACKAGE, "gm-ffffffffffffffff", True), (None, "library_full"))
+        row, problem = self.store.keep(PACKAGE, "gm-0000000000000000", False)
+        self.assertEqual((row["kept"], problem), (False, None))
+        self.assertEqual(self.store.keep(PACKAGE, "gm-ffffffffffffffff", True)[0]["kept"], True)
+        self.assertEqual(self.store.keep(PACKAGE, "gm-1111111111111111", True), (None, "unknown_motion"))
+
+    def test_an_old_row_without_the_new_fields_reads_with_defaults_and_its_clips_length(self):
+        clip = self.root / "pkg" / "1.0.0" / "gm-00000000000000aa"
+        clip.mkdir(parents=True)
+        (clip / "meta.json").write_text(json.dumps({"length": 2.5}))
+        (clip / "keys.bin").write_bytes(b"EFKEY001")
+        self.write_index([{"id": "gm-00000000000000aa", "created": 12.0}])
+        self.assertEqual(self.store.rows(PACKAGE), [
+            {"id": "gm-00000000000000aa", "created": 12.0, "prompt": "", "key": "", "source": "try", "length_s": 2.5,
+             "played": None, "plays": 0, "kept": False}])
+        self.assertIsNone(self.store.choose(PACKAGE, ""))
+        self.assertIsNotNone(self.store.get(PACKAGE, "gm-00000000000000aa"))
+
+    def test_choose_takes_the_variant_played_longest_ago(self):
+        ids = seed(self.store, "a person waves", 3)
+        self.store.played(PACKAGE, ids[0])
+        self.store.played(PACKAGE, ids[1])
+        row, count = self.store.choose(PACKAGE, "waves")
+        self.assertEqual((row["id"], count), (ids[2], 3))
+        self.store.played(PACKAGE, ids[2])
+        self.assertEqual(self.store.choose(PACKAGE, "waves")[0]["id"], ids[0])
+        self.assertEqual(self.store.rows(PACKAGE)[0]["plays"], 1)
+
+
+class ReuseTest(base.MotionCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.update(base.SERVICE)
+
+    def test_a_known_prompt_plays_its_kept_motion_without_the_service(self):
+        performer = self.performer()
+        ids = seed(performer.tried, "a person waves happily", 3)
+        performer.start("She waves, happily!", 3.0, 4, "trace-1")
+        self.assertEqual(self.client.calls, [])
+        [(kind, trace_id, attrs)] = self.traced
+        self.assertEqual((kind, trace_id, attrs["cached"]), ("motion.published", "trace-1", True))
+        self.assertIn("total_ms", attrs)
+        [behavior] = self.behaviors()
+        self.assertEqual(c1.check_message(behavior), [])
+        self.assertEqual((behavior["trigger"]["source"], behavior["motion"]),
+                         ("agent", {"id": ids[0], "package": "pkg@1.0.0", "length_s": 2.5}))
+        self.assertEqual(self.fetch(f"/motions/{ids[0]}/keys")[::2], (200, b"EFKEY001"))
+        row = next(r for r in performer.tried.rows(PACKAGE) if r["id"] == ids[0])
+        self.assertEqual(row["plays"], 1)
+        self.assertIsNotNone(row["played"])
+        threading.Event().wait(0.1)
+        self.assertEqual(self.client.calls, [])  # three variants: none more
+
+    def test_an_unknown_prompt_is_generated_and_kept_for_chat(self):
+        performer = self.performer()
+        performer.start("A person bows slightly.", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertEqual(self.traced[0][0], "motion.published")
+        self.assertNotIn("cached", self.traced[0][2])
+        [row] = performer.tried.rows(PACKAGE)
+        self.assertEqual((row["id"], row["prompt"], row["key"], row["source"], row["length_s"], row["plays"]),
+                         (self.behaviors()[0]["motion"]["id"], "A person bows slightly.", "bows slightly", "chat", 3.0, 1))
+
+    def test_a_turn_not_remembered_keeps_nothing(self):
+        performer = self.performer()
+        performer.start("A person bows slightly.", 3.0, 4, "trace-1", False)
+        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertEqual(performer.tried.rows(PACKAGE), [])
+
+    def test_a_hit_with_few_variants_generates_one_more_in_the_background_without_playing_it(self):
+        performer = self.performer()
+        seed(performer.tried, "a person waves happily")
+        performer.start("she waves happily", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: len(performer.tried.rows(PACKAGE)) == 2))
+        self.assertEqual([call[2] for call in self.client.calls], ["she waves happily"])
+        self.assertEqual(len(self.behaviors()), 1)
+        self.assertEqual([t[0] for t in self.traced], ["motion.published"])
+        self.assertEqual(performer.tried.rows(PACKAGE)[1]["plays"], 0)
+
+    def test_no_variant_while_the_plugin_is_off_the_service_is_down_or_has_no_url(self):
+        cases = {"plugin_off": {}, "not_ready": {"ensurer": base.FakeEnsurer(self.clock, ready=False)},
+                 "no_url": {"service_url": None}}
+        for name, kwargs in cases.items():
+            with self.subTest(name), patch.dict(plugins.resolved, {"motion_generation": name != "plugin_off"}):
+                performer = self.performer(lambda: base.fixture_package(self.state / "pkg", name), **kwargs)
+                seed(performer.tried, "a person waves happily", package=("pkg", name))
+                self.traced.clear()
+                performer.start("waves happily", 3.0, 4, "trace-1")
+                self.assertEqual(self.traced[0][2]["cached"], True)
+                threading.Event().wait(0.1)
+                self.assertEqual(self.client.calls, [])
+                self.assertEqual(len(performer.tried.rows(("pkg", name))), 1)
+
+    def test_library_prompts_put_kept_then_most_played_first(self):
+        performer = self.performer()
+        seed(performer.tried, "waves")
+        [bow] = seed(performer.tried, "bows")
+        [nod] = seed(performer.tried, "nods")
+        seed(performer.tried, "a person waves")  # the same key as the first
+        performer.tried.played(PACKAGE, bow)
+        performer.tried.keep(PACKAGE, nod, True)
+        self.assertEqual(performer.library_prompts(), ["nods", "bows", "waves"])
+
+
+class LibraryRouteTest(base.MotionCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.update(base.SERVICE)
+        self.performer()
+        self.ids = seed(self.server.motion.tried, "a person waves", 2)
+
+    def test_the_list_is_this_package_newest_first(self):
+        status, reply = self.request("GET", "/motions/library")
+        self.assertEqual(status, 200)
+        self.assertEqual([row["id"] for row in reply["motions"]], self.ids[::-1])
+        self.assertEqual(set(reply["motions"][0]), {"id", "prompt", "source", "length_s", "created", "plays", "kept"})
+
+    def test_put_keeps_a_motion_and_refuses_bad_bodies_unknown_ids_and_a_full_library(self):
+        status, row = self.request("PUT", f"/motions/library/{self.ids[0]}", {"kept": True})
+        self.assertEqual((status, row["id"], row["kept"]), (200, self.ids[0], True))
+        self.assertEqual(self.request("PUT", f"/motions/library/{self.ids[0]}", {"kept": 1})[0], 400)
+        self.assertEqual(self.request("PUT", "/motions/library/gm-0123456789abcdef", {"kept": True}),
+                         (404, {"error": "unknown_motion"}))
+        with patch("motion.performer.LIBRARY_KEPT", 1):
+            self.assertEqual(self.request("PUT", f"/motions/library/{self.ids[1]}", {"kept": True}),
+                             (409, {"error": "library_full"}))
+
+    def test_delete_drops_it_from_disk_and_memory(self):
+        self.server.motion.store.put(self.ids[0], b"{}", b"EFKEY001")
+        self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (204, None))
+        self.assertEqual(self.fetch(f"/motions/{self.ids[0]}/meta")[0], 404)
+        self.assertEqual([row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]], [self.ids[1]])
+        self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (404, {"error": "unknown_motion"}))
+
+    def test_play_offers_it_as_the_users_perform(self):
+        self.assertEqual(self.request("POST", f"/motions/library/{self.ids[1]}/play"), (200, {"accepted": True}))
+        [behavior] = self.behaviors()
+        self.assertEqual(c1.check_message(behavior), [])
+        self.assertEqual((behavior["type"], behavior["trigger"]["source"], behavior["motion"]),
+                         ("perform", "user", {"id": self.ids[1], "package": "pkg@1.0.0", "length_s": 2.5}))
+        self.assertEqual(self.request("POST", "/motions/library/gm-0123456789abcdef/play"),
+                         (404, {"error": "unknown_motion"}))
+        self.server.motion.offer = lambda spec: (False, "busy")
+        self.assertEqual(self.request("POST", f"/motions/library/{self.ids[0]}/play"),
+                         (200, {"accepted": False, "reason": "busy"}))
+
+    def test_the_library_routes_answer_no_motion_without_a_performer(self):
+        self.server.motion = None
+        for method, path in (("GET", "/motions/library"), ("DELETE", f"/motions/library/{self.ids[0]}"),
+                             ("POST", f"/motions/library/{self.ids[0]}/play")):
+            self.assertEqual(self.request(method, path), (503, {"error": "no_motion"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

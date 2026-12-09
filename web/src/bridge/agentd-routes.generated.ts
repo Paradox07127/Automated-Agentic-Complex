@@ -64,6 +64,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/tracks$', templates: ['/motions/:motion_id/tracks'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
+  { method: 'GET', path: '/motions/library', templates: ['/motions/library'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
@@ -182,6 +183,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/play$', templates: ['/motions/library/:motion_id/play'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', noBody: ['/motions/library/:motion_id/play'] },
   { method: 'POST', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/interaction/gift', templates: ['/interaction/gift'], class: 'host_only', surfaces: [] },
@@ -228,6 +230,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'PUT', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'PUT', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'PUT', path: '/context/activity', templates: ['/context/activity'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'PUT', path: '/behavior/capabilities', templates: ['/behavior/capabilities'], class: 'host_only', surfaces: [] },
@@ -256,6 +259,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/episodes/(\\d{1,18})$', templates: ['/episodes/:episode_id'], class: 'write', surfaces: ['main'], plugin: 'daily_brief' },
   { method: 'DELETE', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'DELETE', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
+  { method: 'DELETE', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
 ];
 
 /** protocol/C6-agentd-api/fixtures/health.json */

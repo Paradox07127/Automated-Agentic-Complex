@@ -18,6 +18,8 @@ EPISODE_PATH = re.compile(r"^/episodes/(\d{1,18})$")
 EVIDENCE_PATH = re.compile(r"^/episodes/([^/]{1,64})/evidence$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
+MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
+MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
@@ -212,6 +214,8 @@ REGISTRY = (
           owner=MOTION, summary="A generated motion's clip document or EFKEY001 keys"),
     Route("GET", MOTION_TRACKS_PATH, UI_EVENTS, "host_only", (), templates=("/motions/:motion_id/tracks",),
           owner=MOTION, summary="A host-requested motion's endfield-generated-tracks/v1 document"),
+    Route("GET", "/motions/library", UI, "read", ("main",),
+          owner=MOTION, summary="The current character's motion library for her package version, newest first"),
     Route("GET", "/mocap/settings", UI, "read", ("main",),
           owner=MOCAP, summary="Video mocap default engine, options and token status without the token"),
     Route("GET", "/mocap/health", UI, "read", ("main",),
@@ -482,6 +486,9 @@ REGISTRY = (
           owner=MOTION, summary="Generate a motion from the user's words for the character page to try; its id, kept with the last motions"),
     Route("POST", "/motion/test", UI, "write", ("main",),
           owner=MOTION, summary="Check the motion service's health and skeleton and time one short clip retargeted for the current character"),
+    Route("POST", MOTION_LIBRARY_PLAY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id/play",),
+          owner=MOTION, summary="Offer a library motion as the user's perform on the desktop",
+          no_body=("/motions/library/:motion_id/play",)),
     Route("POST", "/focus", UI, "write", ("main", "stack"),
           owner=SERVER, action="_focus_post", summary="Start a focus session"),
     Route("POST", "/interaction/tap", UI, "host_only", (),
@@ -585,6 +592,8 @@ REGISTRY = (
           owner=SERVER, action="_proactive_settings_put", summary="Set companion mode and quiet hours without restarting"),
     Route("PUT", "/motion/settings", UI, "write", ("main",),
           owner=MOTION, summary="Set the motion backend and token"),
+    Route("PUT", MOTION_LIBRARY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id",),
+          owner=MOTION, summary="Keep or let go a library motion; 409 library_full past the kept limit"),
     Route("PUT", "/mocap/settings", UI, "write", ("main",),
           owner=MOCAP, summary="Set the video mocap default options and token"),
     Route("PUT", "/context/activity", UI, "write", ("main",),
@@ -643,6 +652,8 @@ REGISTRY = (
           owner=CONTROL_PANEL, summary="Delete a conversation"),
     Route("DELETE", OWN_SESSION_PATH, UI, "write", ("main",), templates=("/sessions/:session_id",),
           owner=CONTROL_PANEL, summary="Delete an own session"),
+    Route("DELETE", MOTION_LIBRARY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id",),
+          owner=MOTION, summary="Delete a library motion from disk and memory"),
 )
 
 

@@ -1,8 +1,9 @@
-"""GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, and GET /motions/<id>/meta|keys|tracks;
+"""GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, GET /motions/<id>/meta|keys|tracks,
+and her library: GET /motions/library, PUT/DELETE /motions/library/<id>, POST /motions/library/<id>/play;
 server.motion is the Performer."""
 from character.binding import effective, motion_service_available
 from motion import performer
-from route_registry import MOTION_FILE_PATH, MOTION_TRACKS_PATH
+from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_TRACKS_PATH
 
 
 def _generate(h, motion):
@@ -41,14 +42,45 @@ def _test(h, motion):
     h.json(200, motion.test_service(body.get("token")))
 
 
+def _library_item(h, motion, method, motion_id):
+    if method == "DELETE":
+        if motion.forget(motion_id):
+            h._no_content()
+        else:
+            h.json(404, {"error": "unknown_motion"})
+        return
+    body = h.body_or_none()
+    if not isinstance(body, dict) or set(body) != {"kept"} or not isinstance(body["kept"], bool):
+        h.json(400, {"error": "invalid_payload"})
+        return
+    row, problem = motion.keep(motion_id, body["kept"])
+    if row is None:
+        h.json(404 if problem == "unknown_motion" else 409, {"error": problem})
+    else:
+        h.json(200, {key: row[key] for key in performer.LIBRARY_FIELDS})
+
+
 def route(h, method, path):
     motion = getattr(h.server, "motion", None)
     file = MOTION_FILE_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
-    if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try") and file is None and tracks is None:
+    item = MOTION_LIBRARY_PATH.fullmatch(path)
+    play = MOTION_LIBRARY_PLAY_PATH.fullmatch(path)
+    if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try", "/motions/library") \
+            and file is None and tracks is None and item is None and play is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
+    elif path == "/motions/library":
+        h.json(200, {"motions": motion.library()})
+    elif item is not None:
+        _library_item(h, motion, method, item[1])
+    elif play is not None:
+        played = motion.play_kept(play[1], h.server.turn_generation)
+        if played is None:
+            h.json(404, {"error": "unknown_motion"})
+        else:
+            h.json(200, played)
     elif path == "/motion/test":
         _test(h, motion)
     elif path == "/motions/generate":

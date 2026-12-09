@@ -29,6 +29,8 @@ STEER_NOTE = ("The user said this while you were working. A separate reply has a
 # Leads the turn's last instructions while the system prompt carries a motion rule.
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
+# Follows MOTION_REMINDER for the generated driver: her library's prompts, which play at once when written again.
+MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
@@ -241,8 +243,10 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
+    known = server.motion.library_prompts() if motion is True else []  # in the tail: the system prompt stays cached
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
         (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
+        (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
     history = _egressed(history, egress)

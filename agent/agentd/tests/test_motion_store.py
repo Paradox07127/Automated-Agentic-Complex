@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from motion.performer import KEPT  # noqa: E402
+from motion.performer import LIBRARY_LOOSE  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
 
@@ -45,7 +45,7 @@ class TriedStoreTest(base.MotionCase):
 
     def test_each_package_keeps_its_last_tried_motions(self):
         self.performer()
-        ids = [self.tried()["id"] for _ in range(KEPT + 1)]
+        ids = [self.tried()["id"] for _ in range(LIBRARY_LOOSE + 1)]
         self.performer()
         self.assertEqual(self.fetch(f"/motions/{ids[0]}/meta")[0], 404)
         self.assertEqual(self.fetch(f"/motions/{ids[-1]}/keys")[0], 200)
@@ -58,10 +58,11 @@ class TriedStoreTest(base.MotionCase):
         self.performer(package=none)
         self.assertEqual(self.fetch("/motions/gm-0000000000000000/meta")[::2], (404, b'{"error": "unknown_motion"}'))
 
-    def test_a_performed_motion_is_not_kept(self):
+    def test_a_performed_motion_is_kept_with_the_tried_ones(self):
         self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
         self.assertTrue(base.wait_for(lambda: self.traced))
-        self.assertEqual(list((self.state / "motion-tried").rglob("meta.json")), [])
+        [meta] = (self.state / "motion-tried" / "aster" / self.version).rglob("meta.json")
+        self.assertEqual(meta.parent.name, self.behaviors()[0]["motion"]["id"])
 
 
 if __name__ == "__main__":

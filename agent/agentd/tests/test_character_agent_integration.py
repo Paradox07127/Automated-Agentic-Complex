@@ -106,13 +106,27 @@ class IntegrationTests(IntegrationFixture):
                 'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}}},
         }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830')
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [])
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', system)
         self.assertNotIn('回答控制在两句以内。', system)
         self.assertIn('<reply_style>\n回答控制在两句以内。\n</reply_style>', self.sessions[0].calls[0]['prompt'])
         self.assertIn(MOTION_RULE, system)
+        self.assertNotIn('Motions you have done', self.sessions[0].calls[0]['prompt'])
+
+    def test_the_generated_drivers_turn_tail_names_her_library_prompts_outside_the_system(self):
+        from character.binding import Bindings
+        (self.root / 'character-bindings.json').write_text(json.dumps({
+            'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
+        self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830',
+                                             library_prompts=lambda: ['curtsies with both hands', 'bows "slightly"'])
+        self.line()
+        call = self.sessions[0].calls[0]
+        tail = call['prompt'].split('\n<reply_style>', 1)[0]
+        self.assertIn('Motions you have done: ["curtsies with both hands", "bows \\"slightly\\""]', tail)
+        self.assertNotIn('curtsies', call['system_prompt'])
 
     def test_delivery_decisions_allow_the_next_role_conversation(self):
         for action in ('accept','reject'):

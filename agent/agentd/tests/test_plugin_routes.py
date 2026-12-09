@@ -82,7 +82,10 @@ class PluginRoutesTest(unittest.TestCase):
         server = self.server
         routes = {"motion_generation": (("GET", "/motion/settings"), ("PUT", "/motion/settings"), ("POST", "/motion/test"),
                                         ("POST", "/motions/try"), ("POST", "/motions/generate"),
-                                        ("GET", "/motions/gm-0123456789abcdef/meta")),
+                                        ("GET", "/motions/gm-0123456789abcdef/meta"), ("GET", "/motions/library"),
+                                        ("PUT", "/motions/library/gm-0123456789abcdef"),
+                                        ("DELETE", "/motions/library/gm-0123456789abcdef"),
+                                        ("POST", "/motions/library/gm-0123456789abcdef/play")),
                   "motion_capture": (("GET", "/mocap/settings"), ("GET", "/mocap/health"), ("POST", "/mocap/capture"),
                                      ("GET", "/mocap/clips/mc-0123456789abcdef/keys"))}
         unbuilt = {"motion_generation": {"error": "no_motion"}, "motion_capture": {"error": "no_mocap"}}

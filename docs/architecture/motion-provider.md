@@ -2,7 +2,11 @@
 
 在「设置 › 服务 › 动作服务」配置地址和令牌，支持直连、本机命令或 SSH 隧道。「测试连接」（`POST /motion/test`）依次检查服务健康、格式声明和骨架，再以固定种子生成一段 2 秒动作并为当前角色重定向，返回生成与重定向的耗时，或失败原因码；整次测试受 30 秒试播预算约束，可使用页面上尚未保存的令牌。「角色 › 动作」中的生成试播会走完整路径，包括生成、重定向和播放。ARDY（`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`，默认）和 Kimodo 是这个接口的参考实现，其他模型可用适配器输出相同格式。替换地址或骨架版本后重启后台服务，使骨架与角色校准缓存一起更新。
 
-「角色 › 动作」试播生成的动作写入后台状态目录 `motion-tried/<角色 id>/<character.json 的 sha256>/`，每段动作一个子目录（`meta.json`、`keys.bin`），`index.json` 按时间记录该包版本最近 16 段，更早的随新试播删除。重启后 `GET /motions/<id>/meta|keys` 仍可取到当前角色当前包版本的试播动作；升级角色包后旧版本的动作不再提供，但留在磁盘上；卸载角色时删除该角色的整个目录。实时动作和宿主请求的动作只在内存中保留最近 16 段。
+角色的动作库在后台状态目录 `motion-tried/<角色 id>/<character.json 的 sha256>/`，每段动作一个子目录（`meta.json`、`keys.bin`），`index.json` 每段一行：`id, prompt, key, source, length_s, created, played, plays, kept`。来源有两种：「角色 › 动作」试播（`try`），以及对话中 `[motion:...]` 生成并被 Spatial 接收的动作和它的后台变体（`chat`）；「这一轮不记」的对话不入库。`key` 是提示词的归一化：小写、去标点、合并空白、去掉开头的 `a person ` / `she ` / `her `。未收藏的最多 48 段，超出时删除最久未播的（没播过按创建时间）；收藏的最多 200 段，满了拒绝再收藏。旧版 `index.json` 缺少的字段按默认值读取。
+
+对话中的标记先匹配角色的游戏动作，未命中再查库：同一 `key` 有库存时直接把最久未播的那段交给 Spatial，不调动作服务，trace `motion.published` 带 `cached: true`；该 `key` 不足 3 段、没有动作在生成、插件开启、服务有地址且上次就绪时，后台再生成一段新种子的变体入库但不播放。生成驱动的每轮尾部（不在系统提示里）列出库中最多 12 条提示词，收藏优先、再按播放次数，让模型意思相同时照抄原词。
+
+接口（插件 `motion_generation`）：`GET /motions/library` 返回当前角色当前包版本的 `{"motions": [{id, prompt, source, length_s, created, plays, kept}]}`，按创建时间倒序；`PUT /motions/library/<id>` 以 `{"kept": bool}` 收藏或取消，返回该行，未知 id 为 404，收藏已满为 409 `{"error": "library_full"}`；`DELETE /motions/library/<id>` 从磁盘和内存删除，返回 204；`POST /motions/library/<id>/play` 以用户触发的 perform 交给 Spatial，返回 `{"accepted": bool, "reason"?}`。重启后 `GET /motions/<id>/meta|keys` 仍可取到当前角色当前包版本的库内动作；升级角色包后旧版本的动作不再提供，但留在磁盘上；卸载角色时删除该角色的整个目录。宿主请求的动作和「这一轮不记」的实时动作只在内存中保留，内存中共留最近 16 段。
 
 ## HTTP 接口
 
