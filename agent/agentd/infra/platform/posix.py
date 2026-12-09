@@ -4,6 +4,7 @@ import errno
 import fcntl
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import signal
@@ -152,6 +153,20 @@ def child_environment(tmp):
 
 def store_app_folders(prefix):
     return []
+
+
+def parse_pmset_batt(text):
+    """`pmset -g batt`'s power source: True on AC (also a Mac without a battery), False on battery, None unknown."""
+    source = re.search(r"Now drawing from '([^']+)'", text)
+    return None if source is None else source[1] == "AC Power"
+
+
+def read_ac_power(*, run=subprocess.run):
+    try:
+        done = run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):  # Linux has no pmset
+        return None
+    return parse_pmset_batt(done.stdout) if done.returncode == 0 else None
 
 
 def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):

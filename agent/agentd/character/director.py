@@ -246,6 +246,8 @@ class Director:
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
         # Behavior, which publishes it with her mood. Without facts she has no body activity.
         self.facts, self.behavior = None, None
+        # motion.ambient's Ambient: ticked at each poll with facts, asked for a library motion at a restless fidget
+        self.ambient = None
         self.activity = None  # the body activity she shows
         self._given = self._shown = None  # (activity, mood) last given to the chooser, last published
         self._one_shot = None  # {name, mood, cause} while a one-shot shows
@@ -450,7 +452,9 @@ class Director:
                                               for r in self.port.active.values()):
                 self.level = "idle"
         if facts is not None:
-            self._show(now, facts, hard)
+            self._show(s, now, facts, hard)
+            if self.ambient is not None:
+                self.ambient.tick(s, facts, self.level)
 
     def _spell_of(self, hard, now):
         """The hard activity in spells: a working session's think is THINK_SPELL of think, then REST_SPELL of relax, in
@@ -581,7 +585,7 @@ class Director:
             return self.port.stage() == context
         return True
 
-    def _show(self, now, facts, hard):
+    def _show(self, s, now, facts, hard):
         """Her body activity: the hard schedule's, else her routine's or her default (relax while the user is there,
         else idle), with a one-shot over it once its trigger fires at a level of SHOTS, until the chooser has played the
         chain it drew for it or drew none; a level above them ends it. The chooser gets it each time it changes at a
@@ -599,7 +603,7 @@ class Director:
                 self.routine.yawned()
             shot = self._one_shot = None  # her sustained activity shows for a poll before another one-shot
         elif shot is None and self.level in SHOTS:
-            shot = self._trigger(now, name, hard is None)
+            shot = self._trigger(s, now, name, hard is None)
         if shot is not None:
             name, mood, cause = shot["name"], shot["mood"], shot["cause"]
         label = (name, mood)
@@ -612,19 +616,28 @@ class Director:
             self.behavior.show(name, mood, reason, cause, previous)
         self.activity = name
 
-    def _trigger(self, now, sustained, free):
+    def _trigger(self, s, now, sustained, free):
         """The one-shot whose trigger fires now, started, or None: react to a fresh result unless she sleeps; with no
-        hard activity the yawn or, while she relaxes, the fidget her routine's needs call for (Routine.urge)."""
+        hard activity the yawn or, while she relaxes, the fidget her routine's needs call for (Routine.urge), unless a
+        library motion plays in the fidget's place (_ambient)."""
         shot = None
         mood = sustained != "sleep" and self.behavior.reaction(now)
         urge = None if mood or not free else self.routine.urge(sustained == "relax")
         if mood:
             shot = {"name": "react", "mood": mood, "cause": "result"}
-        elif urge is not None:
+        elif urge is not None and not (urge == "fidget" and self._ambient(s, now)):
             shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless"}
         if shot is not None:
             self._one_shot = shot
         return self._one_shot
+
+    def _ambient(self, s, now):
+        """Whether her library's ambient motion went out for a restless fidget (Ambient.play), sent as Spatial sends her
+        own behaviors; only while no walk, sit, hold, climb or perform of agentd's but the chooser's holds her body."""
+        if self.ambient is None or any(r["behavior"]["type"] in c1.EXECUTORS and not r["spec"].get("chosen")
+                                       for r in self.port.active.values()):
+            return False
+        return self.ambient.play(lambda spec: self.port.submit(spec, s, now)[:2])
 
     def _climb_from_cover(self, s, now):
         """A climb onto the window she stands behind (window_scene's hint) once she reaches its top, as her routine's

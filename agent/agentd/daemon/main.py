@@ -551,6 +551,10 @@ def main(secret_store=None):
                               offer=server.spatial.offer, trace=server._trace,
                               service_url=args.motion_url if generation else None,
                               ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script) if generation else None)
+    if generation:
+        from motion.ambient import Ambient
+        server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
+                                                  lambda: server.turn_generation)
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 service_url=args.mocap_url,

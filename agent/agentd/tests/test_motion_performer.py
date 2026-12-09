@@ -446,11 +446,12 @@ class SettingsRouteTest(MotionCase):
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_put_never_echoes_the_token_rejects_a_service_url_and_persists(self):
-        self.assertEqual(self.request("GET", "/motion/settings"), (200, {"backend": "game", "token_set": False}))
+        self.assertEqual(self.request("GET", "/motion/settings"),
+                         (200, {"backend": "game", "token_set": False, "ambient": True}))
         status, saved = self.request("PUT", "/motion/settings", SERVICE)
         self.assertEqual(status, 200)
         self.assertNotIn("service-secret", json.dumps(saved))
-        self.assertEqual(saved, {"backend": "generated", "token_set": True})
+        self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True})
         self.assertNotIn("service-secret", json.dumps(self.request("GET", "/motion/settings")))
         # the URL is agentd's --motion-url
         self.assertEqual(self.request("PUT", "/motion/settings", {**SERVICE, "service_url": SERVICE_URL}),

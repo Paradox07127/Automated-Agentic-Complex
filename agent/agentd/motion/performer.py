@@ -231,26 +231,61 @@ class Performer:
 
     def _variant(self, prompt, seconds):
         try:
-            url, token = self.service_url, self.settings.token()
-            package = self.package()
-            retarget = self._retarget_for(package, url, token)
-            kwargs = self._stand_constraints(url, retarget, seconds)
-            if _takes(self.client.generate, "seed"):
-                kwargs["seed"] = secrets.randbelow(2**31 - 1)
-            npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET, **kwargs)
-            motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, _ = retarget.clip(npz, motion_id)
-            length = meta.get("length")
-            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
-                    or _failed_checks(meta["curve_provenance"]["quality"], prompt):
-                raise ServiceError("quality")
-            self.tried.put((package.id, package.version), motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
-                           source="chat", length_s=length)
+            self._library_variant(prompt, seconds, "chat")
         except Exception as error:  # the key's next reuse asks again
             LOG.info("motion variant failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         finally:
             with self._lock:
                 self._varying = False
+
+    def _library_variant(self, prompt, seconds, source):
+        """One motion of prompt with a new seed, checked as a perform is and put in her library with source, never
+        played; its id. ServiceError quality for one that fails the checks."""
+        url, token = self.service_url, self.settings.token()
+        package = self.package()
+        retarget = self._retarget_for(package, url, token)
+        kwargs = self._stand_constraints(url, retarget, seconds)
+        if _takes(self.client.generate, "seed"):
+            kwargs["seed"] = secrets.randbelow(2**31 - 1)
+        npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET, **kwargs)
+        motion_id = "gm-" + secrets.token_hex(8)
+        meta, keys, _ = retarget.clip(npz, motion_id)
+        length = meta.get("length")
+        if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
+                or _failed_checks(meta["curve_provenance"]["quality"], prompt):
+            raise ServiceError("quality")
+        self.tried.put((package.id, package.version), motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
+                       source=source, length_s=length)
+        return motion_id
+
+    def generating(self):
+        """Whether the worker thread or a library variant generates."""
+        with self._lock:
+            return self._busy or self._varying
+
+    def generate_variant(self, prompt, seconds, source, done):
+        """One library motion of prompt with source on a thread of its own, the service started first, never played;
+        False, starting nothing, while anything else generates. done(motion_id, reason, ms) once it ends: the stored
+        id and None, or None and why it failed; ms from the start."""
+        with self._lock:
+            if self._busy or self._varying:
+                return False
+            self._varying = True
+        threading.Thread(target=self._sourced_variant, args=(prompt, seconds, source, done), name="motion-variant",
+                         daemon=True).start()
+        return True
+
+    def _sourced_variant(self, prompt, seconds, source, done):
+        began, motion_id, reason = self.clock(), None, None
+        try:
+            self._ensure(service_ensure.TIMEOUT)
+            motion_id = self._library_variant(prompt, seconds, source)
+        except Exception as error:
+            reason = error.reason if isinstance(error, ServiceError) else "failed"
+        finally:
+            with self._lock:
+                self._varying = False
+        done(motion_id, reason, ms_between(began, self.clock()))
 
     def _stand_constraints(self, url, retarget, seconds):
         """generate's constraints keyword: standing keyframes at both ends when the service takes keyframes, else {}."""
@@ -274,6 +309,11 @@ class Performer:
         found = self._library()
         rows = [] if found is None else self.tried.rows(found[1])
         return [{key: row[key] for key in LIBRARY_FIELDS} for row in sorted(rows, key=lambda row: row["created"], reverse=True)]
+
+    def library_rows(self):
+        """The current package version's rows as TriedStore keeps them, oldest first; [] without a loadable package."""
+        found = self._library()
+        return [] if found is None else self.tried.rows(found[1])
 
     def library_prompts(self):
         """The prompts of her library a generated turn names: kept first, then the most played, one per key."""
@@ -301,16 +341,17 @@ class Performer:
         self.store.delete(motion_id)
         return True
 
-    def play_kept(self, motion_id, generation):
-        """POST /motions/library/<id>/play: the user's perform of a library motion. {accepted: True}, {accepted:
-        False, reason} for Spatial.offer's refusal, or None for a motion the current package version lacks."""
+    def play_kept(self, motion_id, generation, source="user", offer=None):
+        """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one
+        (motion.ambient), offered through offer, by default Spatial.offer. {accepted: True}, {accepted: False, reason}
+        for the offer's refusal, or None for a motion the current package version lacks."""
         found = self._library()
         row = None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
         if row is None:
             return None
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(found[0], row), generation, new_trace_id(),
-                             source="user")
-        admitted, refused = self.offer(spec)
+                             source=source)
+        admitted, refused = (offer or self.offer)(spec)
         if not admitted:
             return {"accepted": False, "reason": refused}
         self.tried.played(found[1], motion_id)
@@ -627,7 +668,8 @@ def _last_played(row):
 
 class TriedStore:
     """Her motion library on disk: root/<character id>/<package version>/<motion id>/{meta.json, keys.bin}, index.json
-    listing that package version's rows {id, prompt, key, source (try, chat), length_s, created, played, plays, kept},
+    listing that package version's rows {id, prompt, key, source (try, chat, ambient), length_s, created, played, plays,
+    kept},
     oldest first. Another version sees none of them. package: (character id, version)."""
 
     def __init__(self, root):

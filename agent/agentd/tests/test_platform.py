@@ -174,5 +174,31 @@ class MachineWordTests(unittest.TestCase):
         self.assertIn(platform.USER_MACHINE, computer_toolset.SYSTEM.splitlines()[0])
 
 
+class PowerTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "pmset is macOS's; Windows reads GetSystemPowerStatus")
+    def test_pmset_names_the_power_source_and_a_mac_without_a_battery_draws_ac(self):
+        from infra.platform.posix import parse_pmset_batt
+        laptop_ac = ("Now drawing from 'AC Power'\n"
+                     " -InternalBattery-0 (id=4653155)\t100%; charged; 0:00 remaining present: true\n")
+        laptop_battery = ("Now drawing from 'Battery Power'\n"
+                          " -InternalBattery-0 (id=4653155)\t87%; discharging; 5:12 remaining present: true\n")
+        desktop = "Now drawing from 'AC Power'\n"
+        self.assertIs(parse_pmset_batt(laptop_ac), True)
+        self.assertIs(parse_pmset_batt(laptop_battery), False)
+        self.assertIs(parse_pmset_batt(desktop), True)
+        self.assertIsNone(parse_pmset_batt(""))
+
+    def test_the_answer_is_read_again_only_after_a_minute(self):
+        import infra.platform as platform
+        reads, now = [True, False], [1000.0]
+        with unittest.mock.patch.object(platform, "read_ac_power", side_effect=reads.pop), \
+                unittest.mock.patch.object(platform, "_ac_power", [None, None]):
+            self.assertIs(platform.on_ac_power(clock=lambda: now[0]), False)
+            now[0] += 59
+            self.assertIs(platform.on_ac_power(clock=lambda: now[0]), False)
+            now[0] += 2
+            self.assertIs(platform.on_ac_power(clock=lambda: now[0]), True)
+
+
 if __name__ == "__main__":
     unittest.main()

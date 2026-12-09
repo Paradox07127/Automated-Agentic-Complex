@@ -260,9 +260,9 @@ class ClientTest(unittest.TestCase):
             self.assertEqual(settings.update({'backend': 'generated', 'service_url': 'https://first.example'}),
                              (400, {'error': 'invalid_payload'}))
             self.assertEqual(settings.update({'backend': 'generated', 'token': 'sentinel'}),
-                             (200, {'backend': 'generated', 'token_set': True}))
+                             (200, {'backend': 'generated', 'token_set': True, 'ambient': True}))
             self.assertEqual(json.loads((Path(directory) / 'motion-settings.json').read_text(encoding='utf-8')).keys(),
-                             {'backend', 'token_ref'})
+                             {'backend', 'token_ref', 'ambient'})
             status, result = settings.update({'backend': 'generated'})
             self.assertEqual((status, result['token_set'], MotionSettings(directory, settings.secrets).token()), (200, True, 'sentinel'))
 

@@ -78,6 +78,12 @@ class _SecurityAttributes(ctypes.Structure):
                 ("bInheritHandle", wintypes.BOOL)]
 
 
+class _PowerStatus(ctypes.Structure):
+    _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
+                ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", wintypes.DWORD),
+                ("BatteryFullLifeTime", wintypes.DWORD)]
+
+
 def _declare(function, restype, *argtypes):
     function.restype, function.argtypes = restype, argtypes
 
@@ -98,6 +104,7 @@ _declare(_kernel32.GetProcessTimes, wintypes.BOOL, wintypes.HANDLE, *[ctypes.POI
 _declare(_kernel32.CreateNamedPipeW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
          wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_SecurityAttributes))
 _declare(_kernel32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
+_declare(_kernel32.GetSystemPowerStatus, wintypes.BOOL, ctypes.POINTER(_PowerStatus))
 _declare(_advapi32.OpenProcessToken, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
 _declare(_advapi32.GetTokenInformation, wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
          ctypes.POINTER(wintypes.DWORD))
@@ -414,6 +421,13 @@ def store_app_folders(prefix):
             return folders
     except OSError:
         return []
+
+
+def read_ac_power():
+    status = _PowerStatus()
+    if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+        return None
+    return {1: True, 0: False}.get(status.ACLineStatus)  # 255: unknown
 
 
 def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):

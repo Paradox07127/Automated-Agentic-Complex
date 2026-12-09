@@ -52,15 +52,20 @@ plain_path(path)                   the str of path without that prefix, for what
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
+read_ac_power()                    whether the machine runs on AC power, read now: `pmset -g batt` on macOS (a Mac without
+                                   a battery reports AC), GetSystemPowerStatus on Windows; None when unknown.
+on_ac_power()                      read_ac_power's answer, read again at most every AC_POWER_TTL seconds.
 """
 import ntpath
 import os
 import platform
 import shlex
 import sys
+import time
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
+AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
 
@@ -95,18 +100,29 @@ if sys.platform == "win32":
     from infra.platform.windows import (child_environment, connect_ipc, connect_tcp, interrupt_socket,
                                         launch_desktop_app, lock_file, make_private_dir, make_private_tree,
                                         new_group_options, on_stop_signals, open_private_file, owned_by_current_user,
-                                        private_mode, release_group, serve_ipc, set_private_mode, signal_group,
-                                        stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
-                                        watch_parent)
+                                        private_mode, read_ac_power, release_group, serve_ipc, set_private_mode,
+                                        signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
+                                        unlock_file, watch_parent)
 else:
     from infra.platform.posix import (child_environment, connect_ipc, connect_tcp, interrupt_socket, launch_desktop_app,
                                       lock_file, make_private_dir, make_private_tree, new_group_options,
                                       on_stop_signals, open_private_file, owned_by_current_user, private_mode,
-                                      release_group, serve_ipc, set_private_mode, signal_group, stop_own_group,
-                                      store_app_folders, sync_directory, track_group, unlock_file, watch_parent)
+                                      read_ac_power, release_group, serve_ipc, set_private_mode, signal_group,
+                                      stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
+                                      watch_parent)
+
+_ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
+
+
+def on_ac_power(clock=time.monotonic):
+    now = clock()
+    if _ac_power[1] is None or now - _ac_power[1] >= AC_POWER_TTL:
+        _ac_power[:] = [read_ac_power(), now]
+    return _ac_power[0]
+
 
 __all__ = ["child_environment", "command_line", "connect_ipc", "connect_tcp", "interrupt_socket", "launch_desktop_app",
-           "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_stop_signals",
-           "open_private_file", "owned_by_current_user", "plain_path", "private_mode", "release_group", "serve_ipc",
-           "set_private_mode", "signal_group", "stop_own_group", "store_app_folders", "sync_directory", "track_group",
-           "unlock_file", "watch_parent"]
+           "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
+           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_mode", "read_ac_power",
+           "release_group", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
+           "sync_directory", "track_group", "unlock_file", "watch_parent"]

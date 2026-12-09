@@ -219,6 +219,8 @@ KINDS = {
     "motion.published": {"motion_id": _str, "behavior_id": _str, "total_ms": _int},
     "motion.fallback": {"reason": _str},
     "motion.matched": {"action_id": _str, "group": _str, "length_s": _positive, "seconds": _positive, "prompt": _opt_text},
+    # one of motion.ambient's decisions: {started}, {skipped}, or its generation's end {motion_id or failed, ms}
+    "motion.ambient": {},
     "ui.submitted": {},
     "ui.ack": {},
     "ui.first_text": {},
