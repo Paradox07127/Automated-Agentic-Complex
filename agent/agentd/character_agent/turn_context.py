@@ -33,6 +33,8 @@ MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker w
 MOTION_OPENING = ("You are starting this conversation yourself: put a [motion:...|seconds] marker after the intent "
                   "marker, a greeting or a small gesture that fits how you open.")
 # Follows MOTION_REMINDER for the generated driver: her library's prompts, which play at once when written again.
+# Follows the motion reminder: her last replies' [motion:] prompts, so one gesture does not repeat in every reply.
+MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
@@ -246,10 +248,12 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
+    recent = server.motion.recent_prompts() if motion is True else []
     known = server.motion.library_prompts() if motion is True else []  # in the tail: the system prompt stays cached
     reminder = MOTION_OPENING if motion is True and source in ("proactive", "ritual") else MOTION_REMINDER
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
         (reminder + "\n" if motion and (motion != "game" or phrases) else "") + \
+        (MOTION_RECENT_NOTE.format(json.dumps(recent)) + "\n" if recent else "") + \
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")

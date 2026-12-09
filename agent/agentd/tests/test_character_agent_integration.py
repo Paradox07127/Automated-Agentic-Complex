@@ -106,7 +106,7 @@ class IntegrationTests(IntegrationFixture):
                 'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}}},
         }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [])
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [])
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', system)
@@ -121,12 +121,26 @@ class IntegrationTests(IntegrationFixture):
             'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
         self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830',
-                                             library_prompts=lambda: ['curtsies with both hands', 'bows "slightly"'])
+                                             library_prompts=lambda: ['curtsies with both hands', 'bows "slightly"'],
+                                             recent_prompts=lambda: [])
         self.line()
         call = self.sessions[0].calls[0]
         tail = call['prompt'].split('\n<reply_style>', 1)[0]
         self.assertIn('Motions you have done: ["curtsies with both hands", "bows \\"slightly\\""]', tail)
         self.assertNotIn('curtsies', call['system_prompt'])
+
+    def test_the_turn_tail_names_the_motions_of_her_last_replies(self):
+        from character.binding import Bindings
+        (self.root / 'character-bindings.json').write_text(json.dumps({
+            'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
+        self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [],
+                                             recent_prompts=lambda: ['raises one hand halfway'])
+        self.line()
+        call = self.sessions[0].calls[0]
+        tail = call['prompt'].split('\n<reply_style>', 1)[0]
+        self.assertIn('Motions in your last replies: ["raises one hand halfway"]', tail)
+        self.assertNotIn('raises one hand halfway', call['system_prompt'])
 
     def test_delivery_decisions_allow_the_next_role_conversation(self):
         for action in ('accept','reject'):

@@ -6,6 +6,7 @@ or refused, nothing is published: the line's clause_intent already drives the pa
 A host's POST /motions/generate runs in a slot of its own and always answers with one C1 `motion` event."""
 from collections import OrderedDict
 from functools import cached_property
+import collections
 import importlib
 import inspect
 import json
@@ -95,6 +96,7 @@ class Performer:
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
         self._varying = False  # a library variant is generated in the background
+        self._recent = collections.deque(maxlen=RECENT)  # the last remembered markers' prompts, oldest first
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
         self._requesting = False  # the geometry worker thread runs
         self._lock = threading.Lock()
@@ -109,6 +111,8 @@ class Performer:
         key; any other motion runs on the worker thread, one at a time, a newer one replacing one still waiting.
         remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it."""
         texts = {"prompt": prompt} if remember else {}
+        if remember:
+            self._recent.append(prompt)
         hit = catalog.match(prompt, seconds, self._gestures())
         if hit is not None:
             self._play(*hit, seconds, generation, trace_id, texts)
@@ -314,6 +318,10 @@ class Performer:
         """The current package version's rows as TriedStore keeps them, oldest first; [] without a loadable package."""
         found = self._library()
         return [] if found is None else self.tried.rows(found[1])
+
+    def recent_prompts(self):
+        """The prompts of her last RECENT remembered markers, oldest first."""
+        return list(self._recent)
 
     def library_prompts(self):
         """The prompts of her library a generated turn names: kept first, then the most played, one per key."""
@@ -649,6 +657,7 @@ LIBRARY_LOOSE = 48  # rows not kept by the user; the least recently played goes 
 LIBRARY_KEPT = 200  # rows the user kept; one more is refused
 VARIANTS = 3  # rows of one key a reuse tops up to in the background
 REMINDED = 12  # library prompts a generated turn's tail names
+RECENT = 3  # last markers a turn's tail names so the next reply picks another motion
 _KEY_LEADS = ("a person ", "she ", "her ")
 # what a row reads as when an older index.json lacks the field
 ROW_DEFAULTS = {"prompt": "", "key": "", "source": "try", "length_s": None, "played": None, "plays": 0, "kept": False}

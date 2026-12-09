@@ -171,6 +171,13 @@ class ReuseTest(base.MotionCase):
                 self.assertEqual(self.client.calls, [])
                 self.assertEqual(len(performer.tried.rows(("pkg", name))), 1)
 
+    def test_recent_prompts_keep_the_last_remembered_markers(self):
+        performer = self.performer()
+        for prompt in ("waves", "bows", "nods", "claps"):
+            performer.start(prompt, 2.0, 4, "trace-1")
+        performer.start("hidden", 2.0, 4, "trace-1", False)
+        self.assertEqual(performer.recent_prompts(), ["bows", "nods", "claps"])
+
     def test_library_prompts_put_kept_then_most_played_first(self):
         performer = self.performer()
         seed(performer.tried, "waves")
