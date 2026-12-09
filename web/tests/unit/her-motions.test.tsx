@@ -1,10 +1,12 @@
 // 角色页 动作 →「生成」's list of the character's own motions: 收藏 then 最近 with its slots used, a row picked and played on the
-// preview, 收藏 and 删除 through agentd's motion library, no play key of its own, and nothing of it while the plug-in or the model
-// is off.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+// preview, 收藏 and 删除 through agentd's motion library, a kept one added to the 动作表, no play key of its own, and nothing of it
+// while the plug-in or the model is off.
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react';
+import { type ReactElement, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
@@ -18,6 +20,7 @@ let library: Row[];
 let calls: Array<[string, string, unknown]>;
 const toast = vi.fn();
 const picked = vi.fn();
+const render = (ui: ReactElement) => mount(<QueryClientProvider client={createQueryClient()}>{ui}</QueryClientProvider>);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, source, length_s: 2.5, created: 0, plays: 0, kept });
@@ -102,10 +105,26 @@ describe('角色的动作', () => {
     expect(within(long).getByRole('button', { name: '收藏' }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('has no play key on a row: the row itself, 收藏 and 删除 only', async () => {
+  it('has no play key on a row: the row itself, 加入动作表 on a kept one, 收藏 and 删除', async () => {
     render(<Her />);
     await list();
-    for (const el of items()) expect(within(el).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? 'row')).toEqual(['row', expect.stringMatching(/收藏/), '删除']);
+    const keys = (id: string) => within(item(id)).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? 'row');
+    expect(keys('gm-000000000000000a')).toEqual(['row', '加入动作表', '取消收藏', '删除']);
+    for (const id of ['gm-000000000000000c', 'gm-000000000000000b']) expect(keys(id)).toEqual(['row', '收藏', '删除']);
+  });
+
+  it('adds a kept motion to the 动作表 under its words and says so, or why not', async () => {
+    const add = vi.spyOn(bridge.character, 'addHerMotion');
+    render(<Her />);
+    await list();
+    const key = () => within(item('gm-000000000000000a')).getByRole('button', { name: '加入动作表' });
+    await click(key());
+    expect(add).toHaveBeenCalledWith('si', 'gm-000000000000000a', 'A girl bows');
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('「A girl bows」已加入动作表'));
+    expect(key().hasAttribute('disabled')).toBe(false);
+    await click(key());
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没能加入动作表：该动作已导入', { severity: 'danger' }));
+    expect(calls).toEqual([]);
   });
 
   it('leaves out a group that has nothing', async () => {

@@ -1,7 +1,7 @@
 """The one entry point motion_tool and build.py import a motion source through, whatever its format."""
 from pathlib import Path
 
-from . import formats, vmd
+from . import formats, generated, vmd
 from .take import bad_source
 
 
@@ -23,6 +23,7 @@ def import_file(package, path, fmt, stage, *, take=0, title=None, bgm=None, bgm_
         return vmd.import_file(package, path, stage, title=title, bgm=bgm, bgm_start=bgm_start, foot_lock=foot_lock,
                                camera=camera, morph=morph, progress=progress, identity=identity)
     if camera is not None or morph is not None: raise bad_source('a camera or face VMD goes only with a VMD body motion')
+    if fmt == 'generated': return generated.import_file(package, path, stage, title=title)
     module = formats.importer(fmt)
     motion = module.load(path, take, {'bone_map': bone_map})
     try: from .bake import import_take

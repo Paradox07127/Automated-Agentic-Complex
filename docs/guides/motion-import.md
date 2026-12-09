@@ -72,16 +72,17 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 `--format auto`（缺省）时，`motion_import/formats.py` 的 `detect` 先看内容、最后看后缀：
 
-1. `Vocaloid Motion Data` 文件头 → `vmd`；
+1. `Vocaloid Motion Data` 文件头 → `vmd`；`EFGEN001` 文件头 → `generated`；
 2. `glTF` 文件头的 GLB 2 → 用了 `VRMC_vrm_animation` 扩展为 `vrma`，否则 `gltf`；
 3. `PK\x03\x04` → `zip`；`Kaydara FBX Binary` → `fbx`；
 4. 文本以 `HIERARCHY` 开头 → `bvh`；以 `; FBX` 开头 → `fbx`；
 5. 以 `{` 开头且是带 `asset` 的 JSON → `vrma` 或 `gltf`（同 2）；
 6. 都不是时按后缀：`.vmd`、`.bvh`、`.glb`/`.gltf`、`.vrma`、`.fbx`、`.zip`。
 
-- 能导入的是 `vmd`、`bvh`、`gltf`、`vrma`、`fbx`。
+- 能导入的是 `vmd`、`bvh`、`gltf`、`vrma`、`fbx`、`generated`。
 - `fbx` 由 `AAC_FBX_TOOL` 指的 `fbx-motion` 工具读，没有时报 `unsupported_format: fbx_tool_missing`。App 自带这个工具；离线用时可用 `characters/agentic_complex_build/motion_import/native/build.sh <输出路径>` 编出来。
 - `zip` 只认出、不导入（报 `unsupported_format: zip`）。App 侧由 `agent/agentd/motion/zip_import.py` 展开 ZIP。
+- `generated` 是角色自己生成并播放过的一段动作：`EFGEN001`、u32 小端长度 n、n 字节的 UTF-8 clip 文档（`metal-actor-clip-v1`），后接它的 EFKEY001 关键帧。曲线已在角色原生骨架上，原样装进动作表（`retarget: "generated"`），clip 的 `curve_provenance.kind` 保持生成动作的种类，编排按它认作「生成」。「角色 › 动作 › 生成」收藏的动作由 agentd 的 `POST /motions/library/<id>/table` 写成这种文件再导入。
 - VMD 由 `import_vmd.import_motion` 重定向（`retarget: "mmd-vmd"`）。其他格式先读成规范关节上的 `MotionTake`，重采样到 30 fps，再由 `motion_import/bake.py` 按骨骼方向烘到角色原生骨架（`retarget: "humanoid-bone-direction"`）。
 
 ## 重定向

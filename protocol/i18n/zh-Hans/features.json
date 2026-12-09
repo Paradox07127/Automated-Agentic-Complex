@@ -603,7 +603,8 @@
     "motionLibrary": {
       "renameFailed": "改名没有完成：{{reason}}",
       "removeFailed": "删除没有完成：{{reason}}"
-    }
+    },
+    "generatedFormat": "生成"
   },
   "fix": {
     "copied": "诊断信息已复制",

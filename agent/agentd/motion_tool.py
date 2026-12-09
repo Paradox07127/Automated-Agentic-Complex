@@ -147,6 +147,7 @@ def precheck(package, source, fmt, take):
     else:
         try: motion_import(".pipeline").probe_file(source, fmt, take)
         except ValueError as error: source_failure(error)
+    if fmt == "generated": return fmt  # its keys already drive this rig
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
     skeleton = module(".mmd.skeleton")
     source = skeleton.MmdSkeleton(skeleton.add_semi_standard_bones(module(".mmd.reference").build_pmd()))

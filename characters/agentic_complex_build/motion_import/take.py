@@ -9,7 +9,7 @@ from ..mmd import rotation
 RESULT_SCHEMA = 'endfield-motion-import/v1'
 VMD_SCHEMA = 'endfield-vmd-import/v1'
 INDEX_SCHEMA = 'endfield-motion-imports/v2'
-FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip')
+FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip', 'generated')
 FPS = 30
 MAX_SECONDS = 360
 # A last sample closer than this many frames to the one before is dropped: float32 glTF key times are not exact.

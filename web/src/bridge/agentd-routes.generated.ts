@@ -184,6 +184,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/play$', templates: ['/motions/library/:motion_id/play'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', noBody: ['/motions/library/:motion_id/play'] },
+  { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/table$', templates: ['/motions/library/:motion_id/table'], class: 'host_only', surfaces: [], plugin: 'motion_generation', noBody: ['/motions/library/:motion_id/table'] },
   { method: 'POST', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/interaction/gift', templates: ['/interaction/gift'], class: 'host_only', surfaces: [] },

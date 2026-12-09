@@ -16,12 +16,16 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import uuid
 
 import fsutil
 from infra import plugins, service_ensure
+from infra.platform import new_group_options
 from infra.localtime import ms_between
 from motion import catalog
 from motion.provider import HttpMotionProvider, ServiceError
@@ -42,6 +46,7 @@ WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 5 i
 WARM_ENSURE = 30.0  # s a warm waits for the service to start
 WARM_TIMEOUT = 5.0  # s for POST /v1/warm, which answers before the encoder loads
 TRIED_DIR = "motion-tried"
+MOTION_TOOL_SCRIPT = Path(__file__).resolve().parents[1] / "motion_tool.py"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0  # POST /motion/test's clip
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}  # others are "failed"
 
@@ -352,6 +357,32 @@ class Performer:
             return False
         self.store.delete(motion_id)
         return True
+
+    def add_to_table(self, motion_id, library):
+        """POST /motions/library/<id>/table: motion_tool's import of the library motion into the current character's motion
+        table in library, the character library's directory: its result line, its {ok: False, reason, detail}, or None for a
+        motion the current package version lacks."""
+        found = self._library()
+        row = None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
+        clip = None if row is None else self.tried.get(found[1], motion_id)
+        if clip is None:
+            return None
+        from motion_tool import importer
+        pack = importlib.import_module(importer() + ".motion_import.generated").pack
+        with tempfile.TemporaryDirectory() as work:
+            # motion_tool keeps a copy under this name: the same motion added again is refused as already_imported.
+            source = Path(work) / (motion_id + ".efgen")
+            source.write_bytes(pack(clip[0], clip[1]))
+            # With agentd's own interpreter flags: -I -B on packaged Windows, none where the app's Python needs its environment.
+            done = subprocess.run([sys.executable, *subprocess._args_from_interpreter_flags(), str(MOTION_TOOL_SCRIPT), "import",
+                                   "--library", str(library), "--character", found[0].id, "--source", str(source),
+                                   "--title", row["prompt"]],
+                                  stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", **new_group_options())
+        lines = (done.stdout if done.returncode == 0 else done.stderr).strip().splitlines()
+        try:
+            return json.loads(lines[-1])
+        except (IndexError, ValueError):  # killed before its result line
+            return {"ok": False, "reason": "internal", "detail": done.stderr[-500:]}
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one

@@ -259,6 +259,30 @@ test('character.importMotion: busy while switching or holding, internal without 
   }
 });
 
+test('character.addHerMotion posts her motion to agentd while holding the switch, restarts the renderer, passes on a refusal', async () => {
+  const posts: string[] = [];
+  let reply = { status: 200, body: JSON.parse(MOTION_LINE.replace('"vmd"', '"generated"')) as Record<string, unknown> };
+  const f = fixture({ agentd: { json: async (method: string, path: string) => {
+    posts.push(`${method} ${path} held=${f.switcher.held}`);
+    return reply;
+  } } as unknown as OpsContext['agentd'] });
+  try {
+    assert.deepEqual(await f.call('character.addHerMotion', 'si', 'gm-0123456789abcdef', 'a bow'), { ok: true, action: { ...ACTION, format: 'generated' } });
+    assert.deepEqual(posts, ['POST /motions/library/gm-0123456789abcdef/table held=true']);
+    assert.deepEqual(f.calls, ['restartAvatar held=true']);
+    assert.equal(f.switcher.held, false);
+    reply = { status: 409, body: { error: 'already_imported', detail: 'si already has an import of gm-0123456789abcdef.efgen' } };
+    assert.deepEqual(await f.call('character.addHerMotion', 'si', 'gm-0123456789abcdef', 'a bow'),
+      { ok: false, reason: 'already_imported', detail: 'si already has an import of gm-0123456789abcdef.efgen' });
+    assert.deepEqual(f.calls, ['restartAvatar held=true']);
+    assert.deepEqual(await f.call('character.addHerMotion', 'other', 'gm-0123456789abcdef', 'a bow'),
+      { ok: false, reason: 'character_changed', detail: '当前角色已切换，本次修改未生效' });
+    assert.equal(posts.length, 2);
+  } finally {
+    await f.done();
+  }
+});
+
 const SCANS = (f: Fixture) => join(f.dir, 'scans');
 const arg = (args: string[], name: string) => args[args.indexOf(name) + 1]!;
 

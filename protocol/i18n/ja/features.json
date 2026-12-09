@@ -603,7 +603,8 @@
     "motionLibrary": {
       "renameFailed": "名前の変更が完了しませんでした：{{reason}}",
       "removeFailed": "削除が完了しませんでした：{{reason}}"
-    }
+    },
+    "generatedFormat": "生成"
   },
   "fix": {
     "copied": "診断情報をコピーしました",

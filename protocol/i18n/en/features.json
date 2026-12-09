@@ -607,7 +607,8 @@
     "motionLibrary": {
       "renameFailed": "Rename didn’t finish: {{reason}}",
       "removeFailed": "Delete didn’t finish: {{reason}}"
-    }
+    },
+    "generatedFormat": "Generated"
   },
   "fix": {
     "copied": "Diagnostics copied",

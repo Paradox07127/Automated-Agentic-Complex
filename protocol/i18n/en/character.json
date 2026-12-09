@@ -228,13 +228,16 @@
     "recent": "Recent",
     "keep": "Favorite",
     "unkeep": "Remove from favorites",
+    "addToTable": "Add to Motion List",
+    "added": "“{{title}}” added to the Motion List",
     "remove": "Delete this motion?",
     "removeNote": "The Operator won’t do this motion again once it’s deleted.",
     "failed": {
       "keep": "Couldn’t add to favorites: {{reason}}",
       "unkeep": "Couldn’t remove from favorites: {{reason}}",
       "remove": "Couldn’t delete: {{reason}}",
-      "play": "The Operator couldn’t do this motion: {{reason}}"
+      "play": "The Operator couldn’t do this motion: {{reason}}",
+      "add": "Couldn’t add to the Motion List: {{reason}}"
     },
     "reason": {
       "offline": "The background service isn’t connected",

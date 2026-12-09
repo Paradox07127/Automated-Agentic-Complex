@@ -1,9 +1,10 @@
 """GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, GET /motions/<id>/meta|keys|tracks,
-and her library: GET /motions/library, PUT/DELETE /motions/library/<id>, POST /motions/library/<id>/play;
+and her library: GET /motions/library, PUT/DELETE /motions/library/<id>, POST /motions/library/<id>/play and /table;
 server.motion is the Performer."""
 from character.binding import effective, motion_service_available
 from motion import performer
-from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_TRACKS_PATH
+from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_LIBRARY_TABLE_PATH, \
+    MOTION_TRACKS_PATH
 
 
 def _generate(h, motion):
@@ -66,8 +67,9 @@ def route(h, method, path):
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
     item = MOTION_LIBRARY_PATH.fullmatch(path)
     play = MOTION_LIBRARY_PLAY_PATH.fullmatch(path)
+    table = MOTION_LIBRARY_TABLE_PATH.fullmatch(path)
     if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try", "/motions/library") \
-            and file is None and tracks is None and item is None and play is None:
+            and file is None and tracks is None and item is None and play is None and table is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
@@ -81,6 +83,14 @@ def route(h, method, path):
             h.json(404, {"error": "unknown_motion"})
         else:
             h.json(200, played)
+    elif table is not None:
+        added = motion.add_to_table(table[1], h.server.characters.catalog.parent)
+        if added is None:
+            h.json(404, {"error": "unknown_motion"})
+        elif added["ok"]:
+            h.json(200, added)
+        else:
+            h.json(409, {"error": added["reason"], "detail": added["detail"]})
     elif path == "/motion/test":
         _test(h, motion)
     elif path == "/motions/generate":

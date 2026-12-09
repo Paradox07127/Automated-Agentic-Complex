@@ -1,5 +1,6 @@
 """Her motion library: generated motions kept per character and package version, reused by their prompt's key, and
-GET/PUT/DELETE /motions/library and POST /motions/library/<id>/play."""
+GET/PUT/DELETE /motions/library and POST /motions/library/<id>/play and /table."""
+import importlib.util
 import json
 from pathlib import Path
 import secrets
@@ -245,6 +246,59 @@ class LibraryRouteTest(base.MotionCase):
         for method, path in (("GET", "/motions/library"), ("DELETE", f"/motions/library/{self.ids[0]}"),
                              ("POST", f"/motions/library/{self.ids[0]}/play")):
             self.assertEqual(self.request(method, path), (503, {"error": "no_motion"}))
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "the importer needs numpy; run with .local/venvs/pipeline/bin/python3")
+class LibraryTableTest(base.MotionCase):
+    """POST /motions/library/<id>/table runs motion_tool's import on an installed character's rig."""
+    def setUp(self):
+        super().setUp()
+        repo = Path(__file__).resolve().parents[3]
+        sys.path[:0] = [str(repo / "characters/packaging"), str(repo / "characters"), str(repo / "characters/Tests/Python")]
+        import numpy as np
+        from agentic_complex_build.import_vmd import encode_clip
+        from brain.characters import Repository
+        from character_library import Library, read_json
+        from support import pack
+        from test_motion_tool import motion_fixture
+        from test_vmd_import import authored_rig
+        rig = authored_rig()
+        motion_fixture(self.state / "package", rig=rig)
+        self.library = Library(self.state / "library")
+        self.library.install(pack(self.state / "package"))
+        self.server.characters = Repository(self.library.root / "current.json")
+        self.performer(package=lambda: self.library.package("fixture"))
+        # Her clip as live_motion writes it: the head turns over 1 s, every other node at its rest.
+        q = np.tile([node["rotation"] for node in rig["nodes"]], (31, 1, 1)).astype(float)
+        t = np.tile([node["position"] for node in rig["nodes"]], (31, 1, 1)).astype(float)
+        self.head = next(node["index"] for node in rig["nodes"] if node["path"] == "Bip001_Head")
+        self.turn = [float(np.sin(a)) for a in np.linspace(0, .3, 31)]
+        q[:, self.head] = [[0, y, 0, (1 - y * y) ** .5] for y in self.turn]
+        meta, keys = encode_clip(rig, "gm-0123456789abcdef", q, t, 30, {"kind": "kimodo-soma-retargeted-linear-samples"})
+        self.id = "gm-0123456789abcdef"
+        self.server.motion.tried.put(("fixture", self.library.package("fixture").version), self.id, json.dumps(meta).encode(),
+                                     keys, prompt="a person turns her head", source="try", length_s=1.0)
+        self.read_json, self.np = read_json, np
+
+    def test_a_library_motion_joins_the_motion_table_once(self):
+        status, reply = self.request("POST", f"/motions/library/{self.id}/table")
+        self.assertEqual(status, 200, reply)
+        self.assertEqual((reply["format"], reply["action"]["title"], reply["action"]["duration_s"]),
+                         ("generated", "a person turns her head", 1.0))
+        package = self.library.package("fixture")
+        actions = self.read_json(package.root / "animation/actions.json")
+        row = next(row for row in actions["actions"] if row["id"] == reply["action"]["id"])
+        self.assertEqual((row["name"], row["clips"]), ("a person turns her head", [reply["action"]["clip"]]))
+        archive = self.read_json(package.root / "actor/manifest.json")
+        clip = self.read_json(package.root / next(c["file"] for c in archive["clips"] if c["name"] == reply["action"]["clip"]))
+        # 编排 reads a clip's origin from its kind: this one is generated.
+        self.assertEqual(clip["curve_provenance"]["kind"], "kimodo-soma-retargeted-linear-samples")
+        keys = (package.root / clip["keys"]["file"]).read_bytes()
+        [turn] = [c for c in clip["curves"] if (c["node"], c["attribute"], c["component"]) == (self.head, "rotation", 1)]
+        values = self.np.frombuffer(keys, self.np.dtype([("t", "<f4"), ("v", "<f4"), ("pad", "<f4", 5)]), turn["count"], turn["offset"])["v"]
+        self.assertTrue(self.np.allclose(values, self.turn, atol=1e-6))
+        self.assertEqual(self.request("POST", f"/motions/library/{self.id}/table")[1]["error"], "already_imported")
+        self.assertEqual(self.request("POST", "/motions/library/gm-fedcba9876543210/table"), (404, {"error": "unknown_motion"}))
 
 
 if __name__ == "__main__":

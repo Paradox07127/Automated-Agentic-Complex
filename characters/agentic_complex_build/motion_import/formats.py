@@ -38,6 +38,7 @@ def detect(path):
     with Path(path).open('rb') as file:
         head = file.read(64 * 1024)
     if head.startswith(b'Vocaloid Motion Data'): return 'vmd'
+    if head.startswith(b'EFGEN001'): return 'generated'
     if head[:4] == b'glTF':
         document = _glb_json(path, head)
         if document is not None: return _gltf_kind(document)

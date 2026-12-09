@@ -149,6 +149,31 @@ async function importMotionWithFiles(
   }
 }
 
+/** agentd's import of her library motion `motion` into the current character `expected`'s motion table while the switch is held,
+ *  then the renderer restarts; `title` names the import while it runs. */
+async function addHerMotion(ctx: OpsContext, expected: string, motion: string, title: string): Promise<Record<string, unknown>> {
+  try {
+    const link = ctx.avatar, sw = ctx.switcher, agentd = ctx.agentd;
+    if (!link || !sw || !agentd) throw new MotionFailureError({ reason: 'internal', detail: NO_LINK() });
+    return await holdingMotions(link, sw, async (character) => {
+      if (character !== expected) throw new MotionFailureError({ reason: 'character_changed', detail: CHANGED() });
+      ctx.mmdSync?.sync.checkIdle();
+      const action = await imports(ctx).tracker.run('motion', title, async () => {
+        const reply = await agentd.json('POST', `/motions/library/${encodeURIComponent(motion)}/table`);
+        const body = reply.body ?? {};
+        if (reply.status !== 200) {
+          throw new MotionFailureError({ reason: typeof body.error === 'string' ? body.error : `http_${reply.status}`,
+            detail: typeof body.detail === 'string' ? body.detail : '' });
+        }
+        return importedMotion(JSON.stringify(body));
+      }, () => reloadAvatar(ctx, link));
+      return { ok: true, action };
+    }) as Record<string, unknown>;
+  } catch (e) {
+    return motionReply(motionFailure(e), false);
+  }
+}
+
 /** Direct motion import for files dropped onto the avatar without going through picker dialogs. */
 export function importDroppedMotion(
   ctx: OpsContext,
@@ -937,6 +962,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
       i18n.t('appMain:character.motionFiles'), NO_LIBRARY()),
+    'character.addHerMotion': ([of, id, title]) => {
+      const expected = characterArg(of), motion = motionID(id);
+      if (expected === null || motion === null || typeof title !== 'string') throw new BridgeFailure('bad_args', 'character.addHerMotion');
+      return addHerMotion(ctx, expected, motion, title);
+    },
     'character.importOutfit': () => onOutfit(ctx, null, async (library, character, link) => {
       const missing = missingComponent(ctx);
       if (missing !== null) throw new BridgeFailure('internal', missing);

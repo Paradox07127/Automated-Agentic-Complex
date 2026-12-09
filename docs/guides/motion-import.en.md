@@ -72,16 +72,17 @@ On failure the whole output directory is removed. The offline entry point writes
 
 With `--format auto` (the default), `detect` in `motion_import/formats.py` checks the content first and the suffix last:
 
-1. A `Vocaloid Motion Data` header → `vmd`;
+1. A `Vocaloid Motion Data` header → `vmd`; an `EFGEN001` header → `generated`;
 2. A GLB 2 with the `glTF` header → `vrma` when it uses the `VRMC_vrm_animation` extension, else `gltf`;
 3. `PK\x03\x04` → `zip`; `Kaydara FBX Binary` → `fbx`;
 4. Text starting with `HIERARCHY` → `bvh`; starting with `; FBX` → `fbx`;
 5. JSON starting with `{` that has `asset` → `vrma` or `gltf` (as in 2);
 6. Otherwise by suffix: `.vmd`, `.bvh`, `.glb`/`.gltf`, `.vrma`, `.fbx`, `.zip`.
 
-- `vmd`, `bvh`, `gltf`, `vrma` and `fbx` can be imported.
+- `vmd`, `bvh`, `gltf`, `vrma`, `fbx` and `generated` can be imported.
 - `fbx` is read by the `fbx-motion` tool named by `AAC_FBX_TOOL`; without it the import fails with `unsupported_format: fbx_tool_missing`. The app ships this tool; for offline use, build it with `characters/agentic_complex_build/motion_import/native/build.sh <output path>`.
 - `zip` is recognized but not imported (`unsupported_format: zip`). On the app side, `agent/agentd/motion/zip_import.py` unpacks ZIP files.
+- `generated` is a motion the character generated and played: `EFGEN001`, a u32 little-endian length n, n bytes of the UTF-8 clip document (`metal-actor-clip-v1`), then its EFKEY001 keys. Its curves already drive the character's native skeleton, so it is installed as it is (`retarget: "generated"`); the clip keeps the generated `curve_provenance.kind`, which the motion graph reads as a generated clip. A motion kept under Character › Motions › Generate is written to such a file and imported by agentd's `POST /motions/library/<id>/table`.
 - VMD is retargeted by `import_vmd.import_motion` (`retarget: "mmd-vmd"`). Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the character's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
 
 ## Retargeting

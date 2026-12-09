@@ -851,13 +851,16 @@ export interface Resources {
       "recent": "最近",
       "keep": "收藏",
       "unkeep": "取消收藏",
+      "addToTable": "加入动作表",
+      "added": "「{{title}}」已加入动作表",
       "remove": "删除这个动作？",
       "removeNote": "删除后角色不会再做这个动作。",
       "failed": {
         "keep": "没能收藏：{{reason}}",
         "unkeep": "没能取消收藏：{{reason}}",
         "remove": "没能删除：{{reason}}",
-        "play": "角色没能做这个动作：{{reason}}"
+        "play": "角色没能做这个动作：{{reason}}",
+        "add": "没能加入动作表：{{reason}}"
       },
       "reason": {
         "offline": "后台没有连上",
@@ -3824,7 +3827,8 @@ export interface Resources {
       "motionLibrary": {
         "renameFailed": "改名没有完成：{{reason}}",
         "removeFailed": "删除没有完成：{{reason}}"
-      }
+      },
+      "generatedFormat": "生成"
     },
     "fix": {
       "copied": "诊断信息已复制",

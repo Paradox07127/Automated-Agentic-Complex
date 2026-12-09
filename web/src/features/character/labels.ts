@@ -156,7 +156,8 @@ export const outfitImportWarning = (warning: string): string => {
 /** motion_tool's format code as written on screen. */
 const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 
-export const motionFormatLabel = (format: string): string => MOTION_FORMAT[format] ?? format.toUpperCase();
+export const motionFormatLabel = (format: string): string =>
+  format === 'generated' ? i18next.t('features:character.generatedFormat') : MOTION_FORMAT[format] ?? format.toUpperCase();
 
 /** Why the host refused to play an action. */
 export const PLAY_REFUSED: Record<string, string> = labelTable(

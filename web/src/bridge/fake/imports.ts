@@ -64,7 +64,7 @@ export function fakeImports(character: () => string) {
     report(IMPORT_IDLE);
     return done();
   };
-  const motions: Pick<AgenticComplexBridge['character'], 'importMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
+  const motions: Pick<AgenticComplexBridge['character'], 'importMotion' | 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
     // As if the user picked a .vmd and a BGM and the import took a second.
     importMotion: () => progressed('motion', '示例舞蹈', 1000, () => {
       const action = { id: `mmd_sample_${imported.length + 1}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
@@ -74,6 +74,18 @@ export function fakeImports(character: () => string) {
       });
       return { ok: true as const, action };
     }),
+    addHerMotion: (c, id, title) => {
+      if (c !== character()) return Promise.resolve(CHANGED);
+      if (imported.some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
+      return progressed('motion', title, 600, () => {
+        const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
+        imported.push({
+          id: action.id, label: title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, isNew: true, missingReason: null, playable: true,
+          media: { bgm: false, face: false, camera: false },
+        });
+        return { ok: true as const, action };
+      });
+    },
     importState: async () => ({ ...importing }),
     onImport: (cb) => {
       importWatchers.add(cb);
@@ -84,7 +96,8 @@ export function fakeImports(character: () => string) {
       if (c !== character()) return CHANGED;
       if (character() !== packaged) return { ok: false, reason: 'internal', detail: `unknown_character: ${character()}` };
       const motions = imported.map((a) => ({
-        id: a.id, clip: `imported_${a.id}`, title: a.label, format: 'vmd', durationS: a.durationS ?? 0, hasBgm: true, createdAt: null, warnings: [],
+        id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'vmd', durationS: a.durationS ?? 0,
+        hasBgm: a.media?.bgm ?? true, createdAt: null, warnings: [],
       }));
       return { ok: true, motions };
     },

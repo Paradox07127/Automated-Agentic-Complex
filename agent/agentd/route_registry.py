@@ -20,6 +20,7 @@ MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
+MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
 MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
@@ -489,6 +490,9 @@ REGISTRY = (
     Route("POST", MOTION_LIBRARY_PLAY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id/play",),
           owner=MOTION, summary="Offer a library motion as the user's perform on the desktop",
           no_body=("/motions/library/:motion_id/play",)),
+    Route("POST", MOTION_LIBRARY_TABLE_PATH, UI, "host_only", (), templates=("/motions/library/:motion_id/table",),
+          owner=MOTION, summary="Add a library motion to the current character's motion table: motion_tool's import result",
+          no_body=("/motions/library/:motion_id/table",)),
     Route("POST", "/focus", UI, "write", ("main", "stack"),
           owner=SERVER, action="_focus_post", summary="Start a focus session"),
     Route("POST", "/interaction/tap", UI, "host_only", (),

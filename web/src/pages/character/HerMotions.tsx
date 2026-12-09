@@ -1,10 +1,12 @@
 // 角色页 动作 →「生成」under the try block: 角色的动作, the motions she made from chat, while idle or from the user's words, as 收藏
 // (kept) and 最近 (the newest not-kept ones agentd holds a slot for). A row selects it for the bar's 桌面预览 and plays it on the
-// live preview; its keys keep it or delete it.
+// live preview; its keys keep it or delete it, and a kept one joins the 动作表, where 编排 can use it.
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
+import { motionImportReason } from '../../features/character/labels';
 import { Btn, Dialog, Empty, ErrBar, Icon, IconBtn, SecHead, type IconName } from '../../ui';
 import { DarkRow } from '../../ui/game';
 import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type HerMotion, type HerMotionSource } from './api';
@@ -32,6 +34,8 @@ export function HerMotions(p: HerMotionsProps) {
   const [read, setRead] = useState<{ character: string; read: Read }>({ character: p.character, read: null });
   const [reads, setReads] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const qc = useQueryClient();
   useEffect(() => {
     // Only the newest read lands: an older one may answer after it.
     let on = true;
@@ -57,6 +61,22 @@ export function HerMotions(p: HerMotionsProps) {
       fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e));
       again();
     });
+  const add = (m: HerMotion) => {
+    setAdding(true);
+    void getBridge().character.addHerMotion(p.character, m.id, m.prompt).then((r) => {
+      setAdding(false);
+      if (!r.ok) {
+        p.toast(t('herMotions.failed.add', { reason: motionImportReason(r.reason, r.detail) }), { severity: 'danger' });
+        return;
+      }
+      p.toast(t('herMotions.added', { title: r.action.title }));
+      // Her rebuilt pack: the 动作表 and 编排 read it again.
+      for (const key of ['motions', 'importedMotions', 'motion-graph', 'motion-groups']) void qc.invalidateQueries({ queryKey: ['character', key] });
+    }, (e: unknown) => {
+      setAdding(false);
+      p.toast(t('herMotions.failed.add', { reason: herMotionReason(e) }), { severity: 'danger' });
+    });
+  };
   const remove = (id: string) => {
     setRemoving(null);
     void forgetHerMotion(id).then(() => {
@@ -90,6 +110,7 @@ export function HerMotions(p: HerMotionsProps) {
                 onPress={() => show(m)}
                 end={
                   <>
+                    {m.kept && <IconBtn icon="plus" size="sm" label={t('herMotions.addToTable')} disabled={adding} onClick={() => add(m)} />}
                     <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} onClick={() => keep(m)} />
                     <IconBtn icon="del" size="sm" label={t('common:actions.delete')} onClick={() => setRemoving(m.id)} />
                   </>
