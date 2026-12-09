@@ -5,4 +5,4 @@
 {"v":1,"type":"move_window","x":10.0,"y":20.0,"req":8}
 {"v":1,"type":"set_visible","visible":false,"req":9}
 {"v":1,"type":"set_placement","x":1180.0,"y":0.0}
-{"v":1,"type":"fps_tier","tier":"idle","fps":15,"req":10}
+{"v":1,"type":"fps_tier","tier":"paused","fps":0,"req":10}
