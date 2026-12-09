@@ -847,7 +847,8 @@ export interface Resources {
         "ambient": "空闲时自己想的",
         "try": "你让角色试的"
       },
-      "playOnce": "让角色做一次",
+      "kept": "收藏",
+      "recent": "最近",
       "keep": "收藏",
       "unkeep": "取消收藏",
       "remove": "删除这个动作？",

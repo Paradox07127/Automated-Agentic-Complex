@@ -114,8 +114,9 @@ interface WireHerMotion {
 
 const herMotion = (w: WireHerMotion): HerMotion => ({ id: w.id, prompt: w.prompt, source: w.source, seconds: w.length_s, kept: w.kept });
 
-/** GET /motions/library: newest first. */
-export const readHerMotions = () => get<{ motions: WireHerMotion[] }>('/motions/library').then((r) => r.motions.map(herMotion));
+/** GET /motions/library: newest first; `recentLimit` is how many not-kept ones agentd keeps. */
+export const readHerMotions = () =>
+  get<{ motions: WireHerMotion[]; recent_limit: number }>('/motions/library').then((r) => ({ rows: r.motions.map(herMotion), recentLimit: r.recent_limit }));
 
 /** PUT /motions/library/<id>: a kept motion stays until the user deletes it; 409 library_full past agentd's limit. */
 export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`/motions/library/${seg(id)}`, { kept }).then(herMotion);

@@ -22,6 +22,7 @@ import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, PANEL, useSceneReport, type SceneReport } from './operatorScene';
+import { herMotionReason, playHerMotion } from './api';
 import { GO, go } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
 import { VoicePane } from './VoicePane';
@@ -132,6 +133,9 @@ export function Operator(p: OperatorProps) {
     request: number;
   }>();
   const previewRequest = useRef(0);
+  // 生成's pick for 桌面预览, the character's own; `herPlays` counts the desktop plays, after each the list reads again.
+  const [herPick, setHerPick] = useState<{ character: string; id: string; seconds: number } | null>(null);
+  const [herPlays, setHerPlays] = useState(0);
   const transport = useActionTransport(p.toast);
   const m = useMotions({
     character: p.current,
@@ -219,10 +223,26 @@ export function Operator(p: OperatorProps) {
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
-  // 动作表 always has its action bar; another detail page only while switches wait to be saved (总览 has no room; 编排 has its own commit bar).
-  // Outside 开发者模式 a switch saves as it flips, so there is no bar.
-  const deck = dev && mode === 'detail' && pane !== 'chain' && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0);
+  // A pick goes when the character or the tab changes: the bar never plays another character's motion.
+  const onGenerate = pane === 'motion' && motionTab === 'generate';
+  if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
+  const her = onGenerate && herPick?.character === p.current ? herPick : null;
+  const herWhy = p.offline ? t('shared.notRunning') : switching ? t('shared.switchLock') : her ? null : t('preview.noPick');
+  const herBlocked = herWhy ?? (importing ? t('heads.importing') : null);
+  // agentd plays her motions once at 1×: on 生成 the bar's speed and loop stay off.
+  const herFailed = (reason: string) => p.toast(t('herMotions.failed.play', { reason }), { severity: 'danger' });
+  const playHer = (id: string) =>
+    void playHerMotion(id)
+      .then(
+        (r) => void (r.accepted || herFailed(herMotionReason(r.reason ?? ''))),
+        (e: unknown) => herFailed(herMotionReason(e)),
+      )
+      .finally(() => setHerPlays((n) => n + 1));
+  // 动作表 always has its action bar; 生成 once one of her motions is picked; another detail page only while switches wait to be
+  // saved (总览 has no room; 编排 has its own commit bar). Outside 开发者模式 a switch saves as it flips, so only 生成's bar is there.
+  const deck = mode === 'detail' && pane !== 'chain' && (her != null || (dev && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0)));
   const play = m.play;
+  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes, saving: m.saving, onUndo: m.undo, onSave: m.save };
   const toMmd = () => {
     const leave = () => navigate({ page: 'character', pane: 'mmd' });
     if (changes.length === 0 || !p.ask) return leave();
@@ -317,7 +337,7 @@ export function Operator(p: OperatorProps) {
       mode,
       panel,
       deck,
-      status: deck ? deckLine(why, blocked, play, oneSpeed) : null,
+      status: !deck ? null : onGenerate ? deckLine(herWhy, herBlocked, null, false) : deckLine(why, blocked, play, oneSpeed),
       right: overview ? null : pane === 'voice' ? (
         <VoicePane character={p.current} toast={p.toast} />
       ) : (
@@ -337,7 +357,16 @@ export function Operator(p: OperatorProps) {
             </section>
           ) : pane === 'motion' && motionTab === 'generate' ? (
             <section className={styles.motions} aria-label={t('operator.generate')}>
-              {unlinked(noAvatar, <GenerateTry character={p.current} toast={p.toast} />)}
+              {unlinked(
+                noAvatar,
+                <GenerateTry
+                  character={p.current}
+                  toast={p.toast}
+                  stamp={herPlays}
+                  selected={her?.id ?? null}
+                  onSelect={(x) => setHerPick(x && { character: p.current, ...x })}
+                />,
+              )}
             </section>
           ) : pane === 'motion' ? null : pane === 'chain' ? (
             <section className={styles.chain} aria-label={t('operator.tab.chain')}>{unlinked(noAvatar, chains)}</section>
@@ -378,14 +407,25 @@ export function Operator(p: OperatorProps) {
           )}
         </Panel>
       ),
-      commit: deck && (
+      commit: deck && (onGenerate ? (
         <Commit
-          offline={p.offline}
-          lock={switching ? t('shared.switchLock') : null}
-          changes={changes}
-          saving={m.saving}
-          onUndo={m.undo}
-          onSave={m.save}
+          {...saves}
+          speed="1"
+          onSpeed={setSpeed}
+          oneSpeed
+          blocked={herBlocked}
+          onPlay={() => her && playHer(her.id)}
+          loop={false}
+          onLoop={setLoop}
+          canLoop={false}
+          looping={false}
+          onStop={() => void m.stop()}
+          progress={null}
+          clock={null}
+        />
+      ) : (
+        <Commit
+          {...saves}
           speed={oneSpeed ? '1' : speed}
           onSpeed={setSpeed}
           oneSpeed={oneSpeed}
@@ -401,7 +441,7 @@ export function Operator(p: OperatorProps) {
           clock={play && !play.loop ? play.clock : null}
           transport={play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} /> : null}
         />
-      ),
+      )),
     },
     opRef,
   );

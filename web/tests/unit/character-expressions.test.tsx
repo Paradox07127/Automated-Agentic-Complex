@@ -96,37 +96,55 @@ describe('表情', () => {
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });
 const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
 const generateKey = () => screen.getByRole('button', { name: /(^|\s)生成$/ });
+const pick = vi.fn();
+const Try = ({ character }: { character: string }) => <GenerateTry character={character} toast={toast} stamp={0} selected={null} onSelect={pick} />;
+afterEach(() => pick.mockReset());
 
 describe('生成', () => {
   it('a clip for the character shown is not replaced by one asked for an earlier character', async () => {
     motionOn();
     const answers: Array<(r: { ok: true; id: string; seconds: number }) => void> = [];
     vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(() => new Promise((r) => answers.push(r)));
-    const { rerender } = render(<GenerateTry character="si" toast={toast} />);
+    const { rerender } = render(<Try character="si" />);
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
     await click(generateKey());
-    rerender(<GenerateTry character="voice_a" toast={toast} />);
+    rerender(<Try character="voice_a" />);
     await click(generateKey());
     await act(async () => answers[1]!({ ok: true, id: 'gm-b', seconds: 3 }));
     await act(async () => answers[0]!({ ok: true, id: 'gm-a', seconds: 4 }));
     expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('3.0 秒');
+    expect(pick.mock.calls).toEqual([[{ id: 'gm-b', seconds: 3 }]]);
+  });
+
+  it('a clip that lands after the character changed is neither picked nor played', async () => {
+    motionOn();
+    let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};
+    vi.spyOn(bridge.motion, 'tryGenerate').mockReturnValue(new Promise((r) => (answer = r)));
+    const play = vi.spyOn(bridge.avatar.preview, 'playGenerated');
+    const { rerender } = render(<Try character="si" />);
+    fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
+    await click(generateKey());
+    rerender(<Try character="voice_a" />);
+    await act(async () => answer({ ok: true, id: 'gm-a', seconds: 4 }));
+    expect(pick).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('with 动作生成 off, leads to its switch rather than to the motion model', async () => {
     pluginsReset();
     motionOn();
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try character="si" />);
     await click(await screen.findByRole('button', { name: /去开启/ }));
     expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_generation');
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('generates a clip from the words, shows its progress, then plays it on the preview', async () => {
+  it('generates a clip from the words, shows its progress, then picks it and plays it once on the preview', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};
     const generate = vi.spyOn(bridge.motion, 'tryGenerate').mockReturnValue(new Promise((r) => (answer = r)));
     const play = vi.spyOn(bridge.avatar.preview, 'playGenerated');
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try character="si" />);
     const box = await screen.findByRole('textbox', { name: '动作描述' });
     expect(box.getAttribute('maxlength')).toBe('300');
     expect((generateKey() as HTMLButtonElement).disabled).toBe(true);
@@ -137,8 +155,9 @@ describe('生成', () => {
     await act(async () => answer({ ok: true, id: 'gm-0123456789abcdef', seconds: 4 }));
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('4.0 秒');
-    await click(screen.getByRole('button', { name: /播放/ }));
-    expect(play).toHaveBeenCalledWith('gm-0123456789abcdef');
+    expect(play.mock.calls).toEqual([['gm-0123456789abcdef']]);
+    expect(pick).toHaveBeenLastCalledWith({ id: 'gm-0123456789abcdef', seconds: 4 });
+    expect(screen.queryByRole('button', { name: /播放/ })).toBeNull();
     generate.mockResolvedValue({ ok: true, id: 'gm-fedcba9876543210', seconds: 3 });
     await click(screen.getByRole('button', { name: /再生成/ }));
     await waitFor(() => expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('3.0 秒'));
@@ -148,7 +167,7 @@ describe('生成', () => {
   it('says why a clip was not made, in the pane, and keeps the key for another try', async () => {
     motionOn();
     vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: false, reason: 'retarget_failed' });
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try character="si" />);
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '转一圈' } });
     await click(generateKey());
     expect(screen.getByRole('alert').textContent).toContain('生成的动作套不到这个角色身上');
@@ -156,7 +175,7 @@ describe('生成', () => {
   });
 
   it('shows only 去连接 while the motion model is off, and after the model answers no_service', async () => {
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try character="si" />);
     const connect = await screen.findByRole('button', { name: /去连接/ });
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -166,7 +185,7 @@ describe('生成', () => {
 
     motionOn();
     vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: false, reason: 'no_service' });
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try character="si" />);
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '跳一下' } });
     await click(generateKey());
     expect(screen.getAllByRole('button')).toHaveLength(1);

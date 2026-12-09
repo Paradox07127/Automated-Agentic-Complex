@@ -1,10 +1,12 @@
-// 角色页 动作 →「生成」's list of the character's own motions: kept ones first, a row on the preview, 让角色做一次, 收藏 and 删除
-// through agentd's motion library, a refused play in a toast, and nothing of it while the plug-in or the model is off.
+// 角色页 动作 →「生成」's list of the character's own motions: 收藏 then 最近 with its slots used, a row picked and played on the
+// preview, 收藏 and 删除 through agentd's motion library, no play key of its own, and nothing of it while the plug-in or the model
+// is off.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
-import type { MockResponse, MockRoute } from '../../src/mock';
+import type { MockRoute } from '../../src/mock';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { HerMotions } from '../../src/pages/character/HerMotions';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -14,8 +16,8 @@ type Row = { id: string; prompt: string; source: 'chat' | 'ambient' | 'try'; len
 let bridge: AgenticComplexBridge;
 let library: Row[];
 let calls: Array<[string, string, unknown]>;
-let play: MockResponse;
 const toast = vi.fn();
+const picked = vi.fn();
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, source, length_s: 2.5, created: 0, plays: 0, kept });
@@ -25,7 +27,7 @@ function routes(): MockRoute[] {
   const seen = (method: string, path: string, body: unknown) => calls.push([method, path, body]);
   const of = (id: string | undefined) => library.find((r) => r.id === id);
   return [
-    { method: 'GET', path: '/motions/library', handler: () => ({ status: 200, body: { motions: library.map((r) => ({ ...r })) } }) },
+    { method: 'GET', path: '/motions/library', handler: () => ({ status: 200, body: { motions: library.map((r) => ({ ...r })), recent_limit: 10 } }) },
     {
       method: 'PUT', path: '/motions/library/:id', handler: ({ path, params, body }) => {
         seen('PUT', path, body);
@@ -42,7 +44,7 @@ function routes(): MockRoute[] {
         return { status: 204, body: null };
       },
     },
-    { method: 'POST', path: '/motions/library/:id/play', handler: ({ path, body }) => (seen('POST', path, body), play) },
+    { method: 'POST', path: '/motions/library/:id/play', handler: ({ path, body }) => (seen('POST', path, body), { status: 200, body: { accepted: true } }) },
   ];
 }
 
@@ -50,7 +52,6 @@ beforeEach(() => {
   pluginsOn('motion_generation');
   library = [row('gm-000000000000000c', 'A girl waves', 'chat'), row('gm-000000000000000b', LONG, 'ambient'), row('gm-000000000000000a', 'A girl bows', 'try', true)];
   calls = [];
-  play = { status: 200, body: { accepted: true } };
   bridge = createFakeBridge({ surface: 'main', still: true, routes: routes() });
   window.agenticComplex = bridge;
 });
@@ -61,17 +62,37 @@ afterEach(() => {
   window.location.hash = '';
   vi.restoreAllMocks();
   toast.mockReset();
+  picked.mockReset();
 });
 
-const list = () => screen.findByRole('list', { name: '角色的动作' });
-const items = () => within(screen.getByRole('list', { name: '角色的动作' })).getAllByRole('listitem');
+/** The page holds the pick, as Operator does. */
+function Her() {
+  const [selected, setSelected] = useState<string | null>(null);
+  const onSelect = (m: { id: string; seconds: number } | null) => (picked(m), setSelected(m?.id ?? null));
+  return <HerMotions character="si" stamp={0} toast={toast} selected={selected} onSelect={onSelect} />;
+}
+
+function Try() {
+  const [selected, setSelected] = useState<string | null>(null);
+  return <GenerateTry character="si" toast={toast} stamp={0} selected={selected} onSelect={(m) => setSelected(m?.id ?? null)} />;
+}
+
+const region = () => screen.getByRole('region', { name: '角色的动作' });
+const list = () => screen.findByRole('list', { name: '最近' });
+const items = () => within(region()).getAllByRole('listitem');
+const ids = (name: string) => within(within(region()).getByRole('list', { name })).getAllByRole('listitem').map((el) => el.getAttribute('data-her-motion'));
 const item = (id: string) => items().find((el) => el.getAttribute('data-her-motion') === id)!;
+const head = (name: string) => within(region()).getByRole('heading', { name }).parentElement!.textContent;
 
 describe('角色的动作', () => {
-  it('lists kept motions first, each with its words, its length and where it came from', async () => {
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+  it('lists 收藏 then 最近, each newest first, with the kept count and the recent slots used', async () => {
+    render(<Her />);
     await list();
-    expect(items().map((el) => el.getAttribute('data-her-motion'))).toEqual(['gm-000000000000000a', 'gm-000000000000000c', 'gm-000000000000000b']);
+    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['收藏', '最近']);
+    expect(ids('收藏')).toEqual(['gm-000000000000000a']);
+    expect(ids('最近')).toEqual(['gm-000000000000000c', 'gm-000000000000000b']);
+    expect(head('收藏')).toContain('[1]');
+    expect(head('最近')).toContain('[2/10]');
     expect(items().map((el) => el.getAttribute('data-source'))).toEqual(['try', 'chat', 'ambient']);
     const long = item('gm-000000000000000b');
     expect(within(long).getByTitle(LONG).textContent).toBe(LONG);
@@ -81,26 +102,52 @@ describe('角色的动作', () => {
     expect(within(long).getByRole('button', { name: '收藏' }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('plays a row on the live preview', async () => {
-    const preview = vi.spyOn(bridge.avatar.preview, 'playGenerated');
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+  it('has no play key on a row: the row itself, 收藏 and 删除 only', async () => {
+    render(<Her />);
     await list();
-    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
-    expect(preview).toHaveBeenCalledWith('gm-000000000000000c');
-    expect(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }).getAttribute('aria-pressed')).toBe('true');
+    for (const el of items()) expect(within(el).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? 'row')).toEqual(['row', expect.stringMatching(/收藏/), '删除']);
   });
 
-  it('keeps a motion, which then sorts first', async () => {
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+  it('leaves out a group that has nothing', async () => {
+    library = library.filter((r) => !r.kept);
+    render(<Her />);
+    await list();
+    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['最近']);
+    cleanup();
+
+    library = [row('gm-000000000000000a', 'A girl bows', 'try', true)];
+    render(<Her />);
+    await screen.findByRole('list', { name: '收藏' });
+    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['收藏']);
+  });
+
+  it('a row press picks it for the bar and plays it on the live preview', async () => {
+    const preview = vi.spyOn(bridge.avatar.preview, 'playGenerated');
+    render(<Her />);
+    await list();
+    const waves = () => within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ });
+    await click(waves());
+    expect(preview).toHaveBeenCalledWith('gm-000000000000000c');
+    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000c', seconds: 2.5 });
+    expect(waves().getAttribute('aria-pressed')).toBe('true');
+    await click(within(item('gm-000000000000000a')).getByRole('button', { name: /A girl bows/ }));
+    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000a', seconds: 2.5 });
+    expect(waves().getAttribute('aria-pressed')).toBe('false');
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps a motion, which then moves to 收藏', async () => {
+    render(<Her />);
     await list();
     await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
     expect(calls).toEqual([['PUT', '/motions/library/gm-000000000000000b', { kept: true }]]);
-    await waitFor(() => expect(items().map((el) => el.getAttribute('data-her-motion'))).toEqual(['gm-000000000000000b', 'gm-000000000000000a', 'gm-000000000000000c']));
-    expect(items().map((el) => el.getAttribute('data-kept'))).toEqual(['true', 'true', null]);
+    await waitFor(() => expect(ids('收藏')).toEqual(['gm-000000000000000b', 'gm-000000000000000a']));
+    expect(ids('最近')).toEqual(['gm-000000000000000c']);
+    expect(head('最近')).toContain('[1/10]');
   });
 
   it('deletes a motion only after the confirm', async () => {
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+    render(<Her />);
     await list();
     await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
     const dialog = screen.getByRole('dialog');
@@ -110,23 +157,18 @@ describe('角色的动作', () => {
     await waitFor(() => expect(items()).toHaveLength(2));
   });
 
-  it('has the character do one once on the desktop, and says why when she would not', async () => {
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+  it('drops the pick when the picked motion is deleted, so the bar never plays a gone one', async () => {
+    render(<Her />);
     await list();
-    await click(within(item('gm-000000000000000a')).getByRole('button', { name: '让角色做一次' }));
-    expect(calls).toEqual([['POST', '/motions/library/gm-000000000000000a/play', undefined]]);
-    expect(toast).not.toHaveBeenCalled();
-    play = { status: 200, body: { accepted: false, reason: 'busy' } };
-    await click(within(item('gm-000000000000000a')).getByRole('button', { name: '让角色做一次' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('角色没能做这个动作：角色正忙，稍后再试', { severity: 'danger' }));
-    play = { status: 409, body: { error: 'plugin_off' } };
-    await click(within(item('gm-000000000000000a')).getByRole('button', { name: '让角色做一次' }));
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('角色没能做这个动作：动作生成已关闭', { severity: 'danger' }));
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
   });
 
   it('says so in one line when there is none', async () => {
     library = [];
-    render(<HerMotions character="si" stamp={0} toast={toast} />);
+    render(<Her />);
     expect((await screen.findByRole('status')).textContent).toContain('角色还没有自己的动作');
     expect(screen.queryByRole('list')).toBeNull();
   });
@@ -136,9 +178,9 @@ const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'ht
 const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
 
 describe('角色的动作 under 生成', () => {
-  it('shows under the try block and reads again once a try made a motion', async () => {
+  it('shows under the try block and reads again once a try made a motion, which it picks', async () => {
     motionOn();
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try />);
     await list();
     expect(items()).toHaveLength(3);
     vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(async () => {
@@ -148,19 +190,21 @@ describe('角色的动作 under 生成', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '动作描述' }), { target: { value: '转一圈' } });
     await click(screen.getByRole('button', { name: /(^|\s)生成$/ }));
     await waitFor(() => expect(items()).toHaveLength(4));
+    expect(ids('最近')[0]).toBe('gm-000000000000000d');
+    expect(within(item('gm-000000000000000d')).getByRole('button', { name: /转一圈/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('is not shown while 动作生成 is off or no motion model is connected', async () => {
     pluginsReset();
     motionOn();
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try />);
     await screen.findByRole('button', { name: /去开启/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     cleanup();
 
     vi.restoreAllMocks();
     pluginsOn('motion_generation');
-    render(<GenerateTry character="si" toast={toast} />);
+    render(<Try />);
     await screen.findByRole('button', { name: /去连接/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);

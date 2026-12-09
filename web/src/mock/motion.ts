@@ -13,6 +13,8 @@ const pub = (): MotionSource => ({ backend: SAVED.backend, token_set: SAVED.toke
 
 /** agentd's LIBRARY_KEPT. */
 const KEPT_MAX = 200;
+/** agentd's recent_limit: the not-kept motions it holds. */
+const RECENT_MAX = 10;
 const NOW = 1_796_000_000;
 const LONG = 'A girl slowly raises her right hand, waves three times in front of her chest, turns half around, looks back with a smile, ' +
   'clasps her hands behind her back, rocks on her toes twice, then shades her eyes and gazes into the distance before she sits down.';
@@ -20,7 +22,7 @@ const LONG = 'A girl slowly raises her right hand, waves three times in front of
 const LIBRARY = [
   { id: 'gm-00000000000000a6', prompt: 'A girl waves happily with her right hand', source: 'chat', length_s: 2.5, created: NOW - 60, plays: 1, kept: false },
   { id: 'gm-00000000000000a5', prompt: LONG.slice(0, 200), source: 'try', length_s: 6, created: NOW - 600, plays: 0, kept: false },
-  { id: 'gm-00000000000000a4', prompt: 'She stretches both arms over her head and yawns', source: 'ambient', length_s: 3.2, created: NOW - 4000, plays: 2, kept: false },
+  { id: 'gm-00000000000000a4', prompt: 'She stretches both arms over her head and yawns', source: 'ambient', length_s: 3.2, created: NOW - 4000, plays: 2, kept: true },
   { id: 'gm-00000000000000a3', prompt: 'A girl bows politely', source: 'chat', length_s: 1.8, created: NOW - 9000, plays: 5, kept: true },
   { id: 'gm-00000000000000a2', prompt: 'She hums and sways side to side', source: 'ambient', length_s: 4, created: NOW - 20000, plays: 0, kept: false },
   { id: 'gm-00000000000000a1', prompt: '开心地挥手，再转一圈', source: 'try', length_s: 4, created: NOW - 50000, plays: 3, kept: false },
@@ -44,7 +46,7 @@ export const routes: MockRoute[] = [
       return ok(pub());
     },
   },
-  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: empty() ? [] : LIBRARY.map((m) => ({ ...m })) }) },
+  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: empty() ? [] : LIBRARY.map((m) => ({ ...m })), recent_limit: RECENT_MAX }) },
   {
     method: 'PUT',
     path: '/motions/library/:id',

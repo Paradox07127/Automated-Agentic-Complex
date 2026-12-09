@@ -1,5 +1,5 @@
-// 角色页 动作 →「生成」: a line of text to the user's motion model, the clip it makes played on the live preview. Without a model
-// connected, only the way to connect one.
+// 角色页 动作 →「生成」: a line of text to the user's motion model, the clip it makes played once on the live preview and selected
+// for the bar's 桌面预览. Without a model connected, only the way to connect one.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -19,6 +19,11 @@ export interface GenerateTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
   toast: Toast;
+  /** Changes after the desktop played one of her motions; 角色的动作 reads again. */
+  stamp: number;
+  /** The motion the bar's 桌面预览 plays. */
+  selected: string | null;
+  onSelect: (m: { id: string; seconds: number } | null) => void;
 }
 
 type Run =
@@ -45,6 +50,8 @@ export function GenerateTry(p: GenerateTryProps) {
   const live = useRef(true);
   // Only the newest request lands: one asked for the character shown before would take her slot.
   const asked = useRef(0);
+  const shown = useRef(p.character);
+  shown.current = p.character;
   const enabled = usePlugins().motion_generation;
   useEffect(() => {
     live.current = true;
@@ -73,12 +80,16 @@ export function GenerateTry(p: GenerateTryProps) {
           if (!mine()) return;
           if (!r.ok && r.reason === 'no_service') setOff(true);
           if (r.ok) setMade((n) => n + 1);
+          // Only the character it was made for gets it on the preview and the bar.
+          if (r.ok && shown.current === character) {
+            p.onSelect({ id: r.id, seconds: r.seconds });
+            void getBridge().avatar.preview.playGenerated(r.id).catch(failed(t('generate.play'), p.toast));
+          }
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
         (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
       );
   };
-  const play = (id: string) => void getBridge().avatar.preview.playGenerated(id).catch(failed(t('generate.play'), p.toast));
 
   if (!enabled)
     return (
@@ -103,7 +114,6 @@ export function GenerateTry(p: GenerateTryProps) {
         <div className={styles.done} role="group" aria-label={t('generate.result')}>
           <DarkRow mark="ok" title={now.prompt} sub={t('generate.seconds', { seconds: now.seconds.toFixed(1) })} />
           <div className={styles.keys}>
-            <WhiteCapsule label={t('common:actions.play')} icon="play" tone="accent" size="lg" onClick={() => play(now.id)} />
             <WhiteCapsule label={t('generate.again')} icon="refresh" size="lg" disabled={text.trim() === ''} onClick={generate} />
           </div>
         </div>
@@ -117,7 +127,7 @@ export function GenerateTry(p: GenerateTryProps) {
           <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />
         </div>
       )}
-      <HerMotions character={p.character} stamp={made} toast={p.toast} />
+      <HerMotions character={p.character} stamp={made + p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} />
     </div>
   );
 }

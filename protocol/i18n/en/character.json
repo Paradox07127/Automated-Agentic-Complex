@@ -224,7 +224,8 @@
       "ambient": "Made up while idle",
       "try": "You had the Operator try it"
     },
-    "playOnce": "Do It Once",
+    "kept": "Kept",
+    "recent": "Recent",
     "keep": "Favorite",
     "unkeep": "Remove from favorites",
     "remove": "Delete this motion?",
