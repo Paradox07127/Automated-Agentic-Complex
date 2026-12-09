@@ -243,6 +243,22 @@
     }
   },
   {
+    "op": "character.addHerMotion",
+    "surface": "main",
+    "args": ["si", "gm-0123456789abcdef", "A girl bows politely"],
+    "value": {
+      "ok": true,
+      "action": {
+        "id": "generated_gm-0123456789abcdef",
+        "title": "A girl bows politely",
+        "durationS": 3,
+        "hasBgm": false,
+        "format": "generated",
+        "warnings": []
+      }
+    }
+  },
+  {
     "op": "character.importOutfit",
     "surface": "main",
     "value": {

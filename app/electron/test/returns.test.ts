@@ -55,7 +55,7 @@ const IMPLEMENTED = [
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
   'components.list',
   'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
-  'mocap.listSources', 'mocap.pushFrame', 'mocap.stopLive', 'avatar.preview.playGenerated',
+  'mocap.listSources', 'mocap.pushFrame', 'mocap.stopLive', 'avatar.preview.playGenerated', 'character.addHerMotion',
 ];
 
 /** A platform helper that has every grant and activates what it is asked to. */
@@ -118,6 +118,9 @@ const answers = new Map<string, { status: number; body: unknown }>([
   ['GET /diag/state', { status: 200, body: { hooks: { claude: { installed: true, last_at: '2026-11-19T10:00:00.000Z' } } } }],
   ['POST /motions/try', { status: 200, body: { motion: { id: 'gm-0123456789abcdef', meta_sha256: 'a'.repeat(64), keys_sha256: 'b'.repeat(64),
     rig_sha256: 'c'.repeat(64), length_s: 4 } } }],
+  ['POST /motions/library/gm-0123456789abcdef/table', { status: 200, body: { ok: true, format: 'generated', warnings: [],
+    action: { id: 'generated_gm-0123456789abcdef', clip: 'imported_generated_gm-0123456789abcdef', title: 'A girl bows politely',
+      duration_s: 3, frames: 91, has_bgm: false } } }],
   ['POST /mocap/capture', { status: 200, body: { clip: { id: 'mc-0123456789abcdef', length_s: 2.0, frames: 60, engine: 'instant',
     has_hands: true, has_face: true, face_frames: 42,
     quality: { frames: 60, fps: 30, finger_lateral_max_deg: 0.0, self_collision_frames: 0, stance_hover_mm: 4.2, foot_slide_mm_per_step: 1.8, finite: true },

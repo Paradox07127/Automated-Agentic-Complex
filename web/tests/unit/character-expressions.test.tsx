@@ -97,7 +97,14 @@ const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'ht
 const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
 const generateKey = () => screen.getByRole('button', { name: /(^|\s)生成$/ });
 const pick = vi.fn();
-const Try = ({ character }: { character: string }) => <GenerateTry character={character} toast={toast} stamp={0} selected={null} onSelect={pick} />;
+function Try({ character }: { character: string }) {
+  const [client] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={client}>
+      <GenerateTry character={character} toast={toast} stamp={0} selected={null} onSelect={pick} />
+    </QueryClientProvider>
+  );
+}
 afterEach(() => pick.mockReset());
 
 describe('生成', () => {
