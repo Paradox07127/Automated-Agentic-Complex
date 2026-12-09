@@ -96,6 +96,15 @@ class LazyTextEncoder:
             self.cache.put(text, vec)
             return self.cache.get(text)
 
+    def warm(self):
+        """Loads the encoder if it is closed and restarts the idle clock; True when it loaded now."""
+        with self._lock:
+            loading = self._encoder is None
+            if loading:
+                self._encoder = self._load()
+            self._last = self._clock()
+            return loading
+
     def release_if_idle(self):
         with self._lock:
             if self._encoder is None or self.idle_s <= 0 or self._clock() - self._last < self.idle_s:

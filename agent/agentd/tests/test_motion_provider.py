@@ -34,7 +34,10 @@ class ProviderTest(unittest.TestCase):
                 if self.headers.get("Authorization") != "Bearer local-fixture":
                     self.send_error(401)
                     return
-                value = state[self.path.rsplit("/", 1)[-1]]
+                value = state.get(self.path.rsplit("/", 1)[-1])
+                if value is None:
+                    self.send_error(404)
+                    return
                 n = int(self.headers.get("Content-Length", 0))
                 if n:
                     requests.append(json.loads(self.rfile.read(n)))
@@ -99,6 +102,15 @@ class ProviderTest(unittest.TestCase):
         hand = {"effectors": [{"joint": "RightHand", "t": 1, "pos": [0, 1, 0]}]}
         self.client.generate(self.url, self.token, "A person waves", 3, constraints=hand)
         self.assertEqual(len(self.requests), 1)
+
+    def test_warm_posts_and_an_older_service_without_it_is_no_error(self):
+        self.state["warm"] = {"loading": True}
+        self.assertIsNone(self.client.warm(self.url, self.token, 1.0))
+        with self.assertRaisesRegex(ServiceError, "http_401"):
+            self.client.warm(self.url, "wrong-token", 1.0)
+        del self.state["warm"]
+        self.assertIsNone(self.client.warm(self.url, self.token, 1.0))
+        self.assertEqual(self.requests, [])
 
     def test_malformed_capabilities_are_refused(self):
         for capabilities in ([], {"max_seconds": "long"}, {"effectors": "RightHand"}, {"fps": 24}):

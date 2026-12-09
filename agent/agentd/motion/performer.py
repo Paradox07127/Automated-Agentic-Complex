@@ -38,6 +38,9 @@ _LOW_POSE_RE = re.compile(r"\b(?:sit(?:s|ting)?|kneel(?:s|ing)?|crouch(?:es|ing)
 PRIORITY = 1
 HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
+WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 5 idle minutes
+WARM_ENSURE = 30.0  # s a warm waits for the service to start
+WARM_TIMEOUT = 5.0  # s for POST /v1/warm, which answers before the encoder loads
 TRIED_DIR = "motion-tried"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0  # POST /motion/test's clip
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}  # others are "failed"
@@ -99,6 +102,7 @@ class Performer:
         self._recent = collections.deque(maxlen=RECENT)  # the last remembered markers' prompts, oldest first
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
         self._requesting = False  # the geometry worker thread runs
+        self._warmed = None  # clock() of the last warm
         self._lock = threading.Lock()
         self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets; a fit takes ~10 s
 
@@ -445,6 +449,24 @@ class Performer:
             except Exception as error:
                 LOG.warning("motion prewarm failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
+
+    def warm(self, driver):
+        """With driver (the current character's effective motion driver) generated, the plug-in on and a service URL:
+        on a thread, starts the service and asks it to load its text encoder, so a marker the model is about to write
+        meets the perform budget; at most once per WARM_EVERY. A failure is only logged: the marker reports its own."""
+        with self._lock:
+            if driver != "generated" or self.service_url is None or not plugins.on("motion_generation") \
+                    or self._warmed is not None and self.clock() - self._warmed < WARM_EVERY:
+                return
+            self._warmed = self.clock()
+        threading.Thread(target=self._warm, name="motion-warm", daemon=True).start()
+
+    def _warm(self):
+        try:
+            self._ensure(WARM_ENSURE)
+            self.client.warm(self.service_url, self.settings.token(), WARM_TIMEOUT)
+        except Exception as error:
+            LOG.info("motion warm failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
 
     def test_service(self, token=None):
         """POST /motion/test, on the caller's thread within TRY_BUDGET: the service's health and skeleton, then one

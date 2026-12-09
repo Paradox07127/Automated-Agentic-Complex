@@ -346,6 +346,46 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/generate', {'prompt': 'wave', 'seconds': 1})[0], 200)
         self.assertEqual(json.loads(self.call('/v1/health')[2])['text_encoder'], {'kind': 'mlx', 'loaded': True, 'cache_size': 1})
 
+    def test_warm_answers_at_once_and_loads_the_text_encoder_on_a_thread(self):
+        import text_encoder_mlx
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+
+        def load():
+            gate.wait(5)
+            return FakeQwen()
+
+        class TextBackend(FakeBackend):
+            def __init__(self):
+                super().__init__()
+                self.text = text_encoder_mlx.LazyTextEncoder(load, idle_s=0, cache=text_encoder_mlx.EmbedCache(None))
+
+            def text_status(self):
+                return {'kind': 'mlx', **self.text.status()}
+
+            def warm_text(self):
+                return self.text.warm()
+
+        FakeQwen.loads = 0
+        self.start(TextBackend())
+        self.assertEqual(self.call('/v1/warm', token=None, raw=b'')[0], 401)
+        self.assertEqual(self.call('/v1/warm', token='wrong', raw=b'')[0], 401)
+        status, _, body = self.call('/v1/warm', raw=b'')
+        self.assertEqual((status, json.loads(body)), (202, {'loading': True}))
+        gate.set()
+        for _ in range(250):
+            if self.backend.text.loaded:
+                break
+            time.sleep(0.02)
+        self.assertEqual((self.backend.text.loaded, FakeQwen.loads), (True, 1))
+        status, _, body = self.call('/v1/warm', {})
+        self.assertEqual((status, json.loads(body)), (202, {'loading': False}))
+
+    def test_warm_without_a_lazy_text_encoder_is_a_no_op(self):
+        self.start(FakeBackend())
+        status, _, body = self.call('/v1/warm', raw=b'')
+        self.assertEqual((status, json.loads(body)), (202, {'loading': False}))
+
 
 class FakeQwen:
     """Stands in for MLXQwen3Encoder: a vector derived from the text, and a record of loads and closes."""
@@ -418,6 +458,21 @@ class TextEncoderTest(unittest.TestCase):
         now[0] = 1e9
         self.assertFalse(never.release_if_idle())
         self.assertTrue(never.loaded)
+
+    def test_warm_loads_once_and_restarts_the_idle_clock(self):
+        now = [100.0]
+        text = self.mod.LazyTextEncoder(FakeQwen, idle_s=20, cache=self.mod.EmbedCache(None), clock=lambda: now[0])
+        self.assertTrue(text.warm())
+        self.assertEqual((text.loaded, FakeQwen.loads), (True, 1))
+        now[0] = 115.0
+        self.assertFalse(text.warm())
+        self.assertEqual(FakeQwen.loads, 1)
+        now[0] = 130.0
+        self.assertFalse(text.release_if_idle())  # 15 s since the last warm, not 30 s since the load
+        now[0] = 135.5
+        self.assertTrue(text.release_if_idle())
+        self.assertTrue(text.warm())
+        self.assertEqual(FakeQwen.loads, 2)
 
     def test_reaper_releases_the_idle_encoder(self):
         text = self.mod.LazyTextEncoder(FakeQwen, idle_s=0.05, cache=self.mod.EmbedCache(None))

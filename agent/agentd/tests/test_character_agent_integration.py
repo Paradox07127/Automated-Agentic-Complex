@@ -106,7 +106,8 @@ class IntegrationTests(IntegrationFixture):
                 'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}}},
         }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [])
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [],
+                                             warm=lambda driver: None)
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', system)
@@ -122,7 +123,7 @@ class IntegrationTests(IntegrationFixture):
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
         self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830',
                                              library_prompts=lambda: ['curtsies with both hands', 'bows "slightly"'],
-                                             recent_prompts=lambda: [])
+                                             recent_prompts=lambda: [], warm=lambda driver: None)
         self.line()
         call = self.sessions[0].calls[0]
         tail = call['prompt'].split('\n<reply_style>', 1)[0]
@@ -135,7 +136,7 @@ class IntegrationTests(IntegrationFixture):
             'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
         self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [],
-                                             recent_prompts=lambda: ['raises one hand halfway'])
+                                             recent_prompts=lambda: ['raises one hand halfway'], warm=lambda driver: None)
         self.line()
         call = self.sessions[0].calls[0]
         tail = call['prompt'].split('\n<reply_style>', 1)[0]

@@ -92,6 +92,15 @@ class HttpMotionProvider:
             raise ServiceError("invalid_motion_format") from error
         return raw
 
+    def warm(self, url, token, timeout):
+        """POST /v1/warm: the service loads what its next generate needs; timeout: s. An older service without the
+        route (404) is left as it is."""
+        try:
+            self._call(url, "/v1/warm", token, timeout, b"")
+        except ServiceError as error:
+            if error.reason != "http_404":
+                raise
+
     def skeleton(self, url, token):
         """The service's skeleton document, fetched once per service URL after its health declared the format."""
         with self._lock:

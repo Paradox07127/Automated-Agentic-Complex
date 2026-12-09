@@ -295,6 +295,8 @@ class TurnsMixin:
             if recheck is not None and not recheck():
                 cancel.set()
                 return
+            if motion_service_available(self):  # its text encoder loads while the model writes the reply
+                self.motion.warm(effective(self)["motion"]["driver"])
             looked = time.monotonic()
             if wait is not None:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)

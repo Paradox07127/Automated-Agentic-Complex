@@ -202,6 +202,11 @@ class ArdyBackend:
         loaded = self.text.loaded if self.text is not None else self.text_kind == 'torch'
         return {'kind': self.text_kind, 'loaded': loaded, 'cache_size': len(self.cache)}
 
+    def warm_text(self):
+        """Loads the mlx text encoder if it is closed and restarts its idle clock; True when it loaded now. Torch keeps
+        its encoder loaded and http has none here: False."""
+        return self.text is not None and self.text.warm()
+
     def _encode(self, prompt):
         if self.text is not None:
             return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.dev)[None]

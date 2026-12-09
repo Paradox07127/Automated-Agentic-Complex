@@ -269,7 +269,8 @@ class OpeningTest(IntegrationFixture):
         (self.root / 'character-bindings.json').write_text(json.dumps({
             'revision': 1, 'characters': {self.server.character: {'motion': {'driver': driver}}}}), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [])
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [],
+                                             warm=lambda driver: None)
         conn, response = self.open_feed()
         self.server.start_line(f'opening-{driver}', '轻声问候', source='proactive')
         events = self.lines_until_final(response); conn.close()
@@ -292,7 +293,8 @@ class OpeningTest(IntegrationFixture):
         (self.root / 'character-bindings.json').write_text(json.dumps({
             'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [])
+        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [],
+                                             warm=lambda driver: None)
         self.line()
         tail = self.sessions[-1].calls[-1]['prompt'].split('\n<reply_style>', 1)[0]
         self.assertIn(MOTION_REMINDER, tail)

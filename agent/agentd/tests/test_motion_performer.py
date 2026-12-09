@@ -56,7 +56,12 @@ class FakeClient:
     """The motion service: generate takes `delay` seconds of the fake clock, or raises `error`."""
 
     def __init__(self, clock, delay=0.4, error=None, gate=None):
-        self.clock, self.delay, self.error, self.gate, self.calls = clock, delay, error, gate, []
+        self.clock, self.delay, self.error, self.gate, self.calls, self.warms = clock, delay, error, gate, [], []
+
+    def warm(self, url, token, timeout):
+        self.warms.append(("warm", url, token, timeout))
+        if self.error is not None:
+            raise self.error
 
     def generate(self, url, token, prompt, seconds, timeout=None):
         self.calls.append((url, token, prompt, seconds))
@@ -439,6 +444,50 @@ class PrewarmTest(MotionCase):
         self.assertEqual(performer._retargets, {})
 
 
+class WarmTest(MotionCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.update(SERVICE)
+
+    def test_warm_starts_the_service_then_asks_it_at_most_once_a_minute(self):
+        ensurer = FakeEnsurer(self.clock, delay=0)
+        performer = self.performer(ensurer=ensurer)
+        self.client.warms = ensurer.calls  # one log, to see the order
+        performer.warm("generated")
+        self.assertTrue(wait_for(lambda: len(ensurer.calls) == 3))
+        self.assertEqual(ensurer.calls, ["request", ("wait_ready", 30.0), ("warm", SERVICE_URL, "service-secret", 5.0)])
+        self.clock.t += 59
+        performer.warm("generated")
+        time.sleep(0.2)
+        self.assertEqual(len(ensurer.calls), 3)
+        self.clock.t += 2
+        performer.warm("generated")
+        self.assertTrue(wait_for(lambda: len(ensurer.calls) == 6))
+
+    def test_warm_does_nothing_without_the_generated_driver_the_plug_in_or_a_service(self):
+        from unittest.mock import patch
+        from infra import plugins
+        ensurer = FakeEnsurer(self.clock, delay=0)
+        self.performer(ensurer=ensurer).warm("game")
+        with patch.dict(plugins.resolved, motion_generation=False):
+            self.performer(ensurer=ensurer).warm("generated")
+        self.performer(ensurer=ensurer, service_url=None).warm("generated")
+        time.sleep(0.2)
+        self.assertEqual((ensurer.calls, self.client.warms), ([], []))
+
+    def test_a_failed_warm_is_logged_and_the_next_minute_tries_again(self):
+        performer = self.performer(ensurer=FakeEnsurer(self.clock, ready=False, delay=0))
+        with self.assertLogs("motion.performer", "INFO") as logs:
+            performer.warm("generated")
+            self.assertTrue(wait_for(lambda: logs.output))
+        self.assertEqual(logs.output, ["INFO:motion.performer:motion warm failed: ensure_failed"])
+        self.assertEqual(self.client.warms, [])
+        performer.ensurer.ready = True
+        self.clock.t += 61
+        performer.warm("generated")
+        self.assertTrue(wait_for(lambda: self.client.warms))
+
+
 class SettingsRouteTest(MotionCase):
     def setUp(self):
         super().setUp()
@@ -558,10 +607,13 @@ class MotionTurnTest(MotionCase):
     def setUp(self):
         super().setUp()
         self.server.character = "aster"
-        self.starts, self.gestures = [], []
+        self.starts, self.gestures, self.warms = [], [], []
         self.server.motion = type("Motion", (), {"settings": self.settings, "service_url": SERVICE_URL,
                                                  "start": lambda _, *args: self.starts.append(args),
-                                                 "gesture": lambda _, *args: self.gestures.append(args)})()
+                                                 "gesture": lambda _, *args: self.gestures.append(args),
+                                                 # (driver, model calls made by then)
+                                                 "warm": lambda _, driver: self.warms.append(
+                                                     (driver, len(self.server.mouth.calls)))})()
 
     def say(self):
         self.server.mouth = test_server.FakeMouth(self.REPLY + ["[motion:bows deeply|2]"])
@@ -622,6 +674,23 @@ class MotionTurnTest(MotionCase):
         self.assertEqual((second[0], second[1], second[2], second[4]), ("bows deeply", 2.0, self.server.turn_generation, True))
         self.assertIsInstance(first[3], str)
         self.assertIsInstance(second[3], str)
+
+    def test_the_users_turn_and_her_own_warm_the_service_before_the_model_writes(self):
+        self.settings.update(SERVICE)
+        self.say()
+        self.assertEqual(self.warms, [("generated", 0)])
+        self.server.mouth = test_server.FakeMouth(self.REPLY)
+        self.server.start_line("opening-1", "轻声问候", source="proactive")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.warms, [("generated", 0), ("generated", 0)])
+
+    def test_no_warm_while_motion_generation_is_off(self):
+        from unittest.mock import patch
+        from infra import plugins
+        self.settings.update(SERVICE)
+        with patch.dict(plugins.resolved, motion_generation=False):
+            self.say()
+        self.assertEqual(self.warms, [])
 
     def test_a_turn_not_remembered_tells_the_performer(self):
         self.settings.update(SERVICE)
