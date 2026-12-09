@@ -47,11 +47,11 @@ class StoreTest(unittest.TestCase):
         self.store = TriedStore(self.root)
 
     def index(self):
-        return json.loads((self.root / "pkg" / "1.0.0" / "index.json").read_text())
+        return json.loads((self.root / "pkg" / "1.0.0" / "index.json").read_text(encoding="utf-8"))
 
     def write_index(self, rows):
         (self.root / "pkg" / "1.0.0").mkdir(parents=True, exist_ok=True)
-        (self.root / "pkg" / "1.0.0" / "index.json").write_text(json.dumps(rows))
+        (self.root / "pkg" / "1.0.0" / "index.json").write_text(json.dumps(rows), encoding="utf-8")
 
     def test_a_row_carries_its_prompt_key_source_and_counts(self):
         [motion_id] = seed(self.store, "A person waves.", source="try")
@@ -87,7 +87,7 @@ class StoreTest(unittest.TestCase):
     def test_an_old_row_without_the_new_fields_reads_with_defaults_and_its_clips_length(self):
         clip = self.root / "pkg" / "1.0.0" / "gm-00000000000000aa"
         clip.mkdir(parents=True)
-        (clip / "meta.json").write_text(json.dumps({"length": 2.5}))
+        (clip / "meta.json").write_text(json.dumps({"length": 2.5}), encoding="utf-8")
         (clip / "keys.bin").write_bytes(b"EFKEY001")
         self.write_index([{"id": "gm-00000000000000aa", "created": 12.0}])
         self.assertEqual(self.store.rows(PACKAGE), [
