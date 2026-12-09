@@ -93,7 +93,7 @@ class Performer:
         self.store = store or MotionStore()
         self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR)  # beside motion-cache in agentd's state dir
         self._retarget = retarget
-        self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton
+        self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton; the last one only
         self._gesture_cache = (None, {})  # (Package.key, catalog.load of it): current character's game gestures
         self._motion_cache = (None, [])  # (Package.key, motions() of it)
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
@@ -433,7 +433,8 @@ class Performer:
             if key not in self._retargets:
                 retarget = self._retarget(package, self.cache_dir)
                 retarget.skeleton(self.client.skeleton(url, token))
-                self._retargets[key] = retarget
+                # Only the current package's: each switch or overlay change is a new key.
+                self._retargets = {key: retarget}
             return self._retargets[key]
 
     def prewarm(self, driver):

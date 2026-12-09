@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import secrets
+import shutil
 import threading
 import time
 import urllib.error
@@ -42,22 +43,39 @@ def default_retarget(package, cache_dir):
 
 
 class MocapStore:
-    """In-memory bounded store mapping mc-<16 hex> to (meta_bytes, keys_bytes, face_bytes|None)."""
+    """The last `kept` clips as files root/<mc-<16 hex>>/{meta.json, keys.bin, face.json}, read back as (meta_bytes,
+    keys_bytes, face_bytes|None, created); a clip runs to megabytes. A new store removes the clips of the last run."""
 
-    def __init__(self, kept=KEPT):
-        self.kept = kept
-        self._clips = OrderedDict()
+    def __init__(self, root, kept=KEPT):
+        self.root, self.kept = Path(root), kept
+        self._clips = OrderedDict()  # clip_id -> created, oldest first
         self._lock = threading.Lock()
+        shutil.rmtree(self.root, ignore_errors=True)
+        self.root.mkdir(parents=True, exist_ok=True)
 
     def put(self, clip_id, meta_bytes, keys_bytes, face_bytes=None):
         with self._lock:
-            self._clips[clip_id] = (meta_bytes, keys_bytes, face_bytes, time.time())
+            clip = self.root / clip_id
+            clip.mkdir()
+            (clip / "meta.json").write_bytes(meta_bytes)
+            (clip / "keys.bin").write_bytes(keys_bytes)
+            if face_bytes is not None: (clip / "face.json").write_bytes(face_bytes)
+            self._clips[clip_id] = time.time()
             while len(self._clips) > self.kept:
-                self._clips.popitem(last=False)
+                shutil.rmtree(self.root / self._clips.popitem(last=False)[0], ignore_errors=True)
 
     def get(self, clip_id):
         with self._lock:
-            return self._clips.get(clip_id)
+            created = self._clips.get(clip_id)
+            if created is None:
+                return None
+            clip = self.root / clip_id
+            try:
+                face = clip / "face.json"
+                return (clip / "meta.json").read_bytes(), (clip / "keys.bin").read_bytes(), \
+                    face.read_bytes() if face.exists() else None, created
+            except OSError:
+                return None
 
 
 class MocapClient:
@@ -217,7 +235,7 @@ class MocapService:
         self.ensurer = ensurer
         if client is not None:
             self.client = client
-        self.store = store or MocapStore()
+        self.store = store or MocapStore(self.cache_dir / "clips")
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
@@ -237,7 +255,8 @@ class MocapService:
         key = package.key
         with self._fit_lock:
             if key not in self._retargets:
-                self._retargets[key] = self._retarget_factory(package, self.cache_dir)
+                # Only the current package's: each switch or overlay change is a new key.
+                self._retargets = {key: self._retarget_factory(package, self.cache_dir)}
             return self._retargets[key]
 
     def health(self):

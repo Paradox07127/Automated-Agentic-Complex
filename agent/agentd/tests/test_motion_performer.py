@@ -417,6 +417,19 @@ class PrewarmTest(MotionCase):
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(len(performer._retargets), 1)
 
+    def test_only_the_current_packages_retarget_is_kept(self):
+        # Each overlay change makes another key of the same character.
+        packages = [fixture_package(self.state / "pkg", version) for version in ("1.0.0", "1.0.1")]
+        current = [packages[0]]
+        performer = self.performer(package=lambda: current[0])
+        self.settings.update(SERVICE)
+        performer.prewarm("generated")
+        self.assertTrue(wait_for(lambda: performer._retargets))
+        current[0] = packages[1]
+        performer.prewarm("generated")
+        self.assertTrue(wait_for(lambda: (packages[1].key, SERVICE_URL) in performer._retargets))
+        self.assertEqual(list(performer._retargets), [(packages[1].key, SERVICE_URL)])
+
     def test_without_a_service_to_call_the_secret_store_is_not_opened(self):
         self.settings.update(SERVICE)
 

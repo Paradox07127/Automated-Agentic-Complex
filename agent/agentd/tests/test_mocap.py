@@ -25,7 +25,7 @@ from character_library import Package  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService  # noqa: E402
+from mocap.service import MocapService, MocapStore  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 
@@ -219,6 +219,48 @@ class CaptureCharacterTests(unittest.TestCase):
                                    client=type("Client", (), {"analyze": staticmethod(analyze)})())
             service.capture_video(root / "sample.mp4")
             self.assertEqual(retargeted, ["a"])
+
+    def test_only_the_current_packages_retarget_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
+            # The same character after an overlay change is another key.
+            packages = [SimpleNamespace(id="a", key=("a", "1.0.0", "a", revision)) for revision in (None, 1, 1)]
+            current, made = [0], []
+
+            def retarget(package, cache_dir):
+                made.append(package.key)
+                fit = lambda npz, clip_id, anime_style: ({"length": 1.0}, b"keys", None, {"frames": 30})  # noqa: E731
+                return type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()
+            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
+                                   service_url="http://127.0.0.1:1", retarget=retarget,
+                                   client=type("Client", (), {"analyze": staticmethod(lambda *a, **k: (b"npz", {}))})())
+            for current[0] in range(3):
+                service.capture_video(root / "sample.mp4")
+            self.assertEqual(made, [packages[0].key, packages[1].key])
+            self.assertEqual(list(service._retargets), [packages[1].key])
+
+
+class MocapStoreTests(unittest.TestCase):
+    def test_clips_are_files_and_the_oldest_goes_past_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "clips"
+            store = MocapStore(root, kept=2)
+            ids = [f"mc-{n:016x}" for n in range(3)]
+            for n, clip_id in enumerate(ids):
+                store.put(clip_id, b"meta%d" % n, b"keys%d" % n, b"face%d" % n if n != 1 else None)
+            self.assertIsNone(store.get(ids[0]))
+            self.assertEqual(sorted(path.name for path in root.iterdir()), ids[1:])
+            self.assertEqual(store.get(ids[1])[:3], (b"meta1", b"keys1", None))
+            self.assertEqual(store.get(ids[2])[:3], (b"meta2", b"keys2", b"face2"))
+
+    def test_a_new_store_drops_the_clips_of_the_last_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "clips"
+            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys")
+            store = MocapStore(root)
+            self.assertIsNone(store.get("mc-0000000000000000"))
+            self.assertEqual(list(root.iterdir()), [])
 
 
 if __name__ == "__main__":
