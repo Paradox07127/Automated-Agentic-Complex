@@ -189,6 +189,35 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertEqual(info['contact_intervals'],dict(L=1,R=0));self.assertEqual(info['solve_limb_overshoot_max_m'],0)
         self.assertAlmostEqual(info['contact_ankle_speed_cm_s']['before_lock']['median'],30,places=2)
         self.assertLess(info['contact_ankle_speed_cm_s']['after_lock']['p95'],3)
+    def testSolveLimbFramesMatchesSolveLimbOnEachFrame(self):
+        rig=self.rig;F=6;rng=np.random.default_rng(7)
+        Q=np.repeat(rig.q0[None],F,0);T=np.repeat(rig.t0[None],F,0)
+        for name in ('Bip001_L_Thigh','Bip001_L_Calf','Bip001_L_Foot','Bip001_Spine'):
+            j=rig.ids[name];Q[:,j]=rotation.compose(rotation.from_rotvec(rng.normal(0,.3,(F,3))),Q[:,j])
+        chain=tuple(rig.ids[f'Bip001_L_{n}']for n in ('Thigh','Calf','Foot'))
+        p=rig.fk(Q,T,chain)[:,chain[0],:3,3];frames=np.array([0,2,3,4,5])
+        # Frame 0 within reach; 2 beyond it; 3 and 4 with the hint along the reach (the fallback poles off z and x).
+        offsets=np.array([[.05,-.4,.1],[0,-5,1],[.1,-.3,0],[0,.1,.35],[-.1,-.5,.05]])
+        targets=p[frames]+offsets;hints=rng.normal(0,1,(5,3));hints[2]=2*offsets[2];hints[3]=-offsets[3]
+        endR=rotation.as_matrix(rotation.from_rotvec(rng.normal(0,.5,(5,3))))
+        for kwargs in (dict(endR=endR,hints=hints),dict()):
+            each=Q.copy();expected=0
+            for k,f in enumerate(frames):
+                expected=max(expected,rig.solve_limb(each[f],T[f],chain,targets[k],endR=kwargs.get('endR',[None]*5)[k],
+                                                     hint=kwargs.get('hints',[None]*5)[k]))
+            batch=Q.copy();got=rig.solve_limb_frames(batch,T,chain,targets,frames=frames,**kwargs)
+            np.testing.assert_allclose(batch,each,atol=1e-6);np.testing.assert_array_equal(batch[1],Q[1])
+            self.assertGreater(expected,4);self.assertAlmostEqual(got,expected,places=9)
+    def testSpreadTwistsOverFramesMatchesEachFrame(self):
+        convert=SomaToRig(self.rig,self.sk);F=5;rng=np.random.default_rng(3)
+        Q=np.repeat(self.rig.q0[None],F,0)
+        for side in 'LR':
+            for n in ('UpperArm','Forearm','Hand'):
+                j=self.rig.ids[f'Bip001_{side}_{n}'];Q[:,j]=rotation.compose(rotation.from_rotvec(rng.normal(0,.6,(F,3))),Q[:,j])
+        before=Q.copy();each=Q.copy()
+        for f in range(F):convert.spread_twists(each[f])
+        convert.spread_twists(Q);np.testing.assert_allclose(Q,each,atol=1e-9)
+        self.assertGreater(np.abs(Q-before).max(),.01)
     def testReferencePoseHipsTakeTheSourceHipsRotation(self):
         doc=twisted_rig()
         # The thighs on the hips' lateral axis, as on the game rigs, so pitching the hips leaves the legs in place.

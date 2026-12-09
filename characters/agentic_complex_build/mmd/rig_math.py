@@ -42,6 +42,17 @@ def swing(a,b):
         return rotation.as_matrix(rotation.from_rotvec(axis*np.pi))
     k=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]])
     return np.eye(3)+k+k@k/max(1+c,1e-12)
+def units(v):
+    return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-12)
+def swings(a,b):
+    """swing over a leading frame axis: a, b (F,3) -> (F,3,3)."""
+    a=units(a);b=units(b);v=np.cross(a,b);c=np.sum(a*b,-1);k=np.zeros(a.shape+(3,))
+    k[:,0,1],k[:,0,2],k[:,1,2]=-v[:,2],v[:,1],-v[:,0];k[:,1,0],k[:,2,0],k[:,2,1]=v[:,2],-v[:,1],v[:,0]
+    out=np.eye(3)+k+k@k/np.maximum(1+c,1e-12)[:,None,None];flip=c<-.999999
+    if flip.any():
+        af=a[flip];axis=units(np.where(abs(af[:,:1])<.8,np.cross(af,[1,0,0]),np.cross(af,[0,1,0])))
+        out[flip]=rotation.as_matrix(rotation.from_rotvec(axis*np.pi))
+    return out
 def basis(right,up):
     x=unit(right);y=unit(up-x*np.dot(up,x));return np.stack([x,y,np.cross(x,y)],axis=1)
 class Rig:
@@ -76,6 +87,24 @@ class Rig:
         self.set_world_rotation(q,t,a,newA);self.set_world_rotation(q,t,b,newB)
         if endR is not None:self.set_world_rotation(q,t,c,endR)
         return max(0,rawdist-l1-l2)
+    def solve_limb_frames(self,Q,T,chain,targets,endR=None,hints=None,frames=None):
+        """solve_limb on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
+        have one row per solved frame. Returns the largest overshoot."""
+        frames=np.arange(len(Q)) if frames is None else np.asarray(frames,int)
+        if not len(frames):return 0.0
+        a,b,c=[self.ids[x] if isinstance(x,str) else x for x in chain];q,t=Q[frames],T[frames];w=self.fk(q,t,[a,b,c])
+        wa,wb=self.rotations(w[:,[a,b]]).swapaxes(0,1);p,e,h=w[:,a,:3,3],w[:,b,:3,3],w[:,c,:3,3]
+        l1=np.linalg.norm(e-p,axis=-1);l2=np.linalg.norm(h-e,axis=-1)
+        d=targets-p;rawdist=np.linalg.norm(d,axis=-1);d=units(d);dist=np.clip(rawdist,abs(l1-l2)+1e-6,l1+l2-1e-6)
+        along=(l1*l1-l2*l2+dist*dist)/(2*dist);height=np.sqrt(np.maximum(0,l1*l1-along*along))
+        hints=(e-p) if hints is None else hints
+        pole=hints-d*np.sum(hints*d,-1,keepdims=True)
+        pole=np.where(np.linalg.norm(pole,axis=-1,keepdims=True)<1e-6,np.where(abs(d[:,2:])<.8,np.cross(d,[0,0,1]),np.cross(d,[1,0,0])),pole)
+        desired_elbow=p+d*along[:,None]+units(pole)*height[:,None];clamped=p+d*dist[:,None]
+        for j,r in [(a,swings(e-p,desired_elbow-p)@wa),(b,swings(h-e,clamped-desired_elbow)@wb)]+([] if endR is None else [(c,endR)]):
+            par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q,t,[par])[:,par,:3,:3]
+            q[:,j]=rotation.from_matrix(np.linalg.inv(pw)@r);Q[frames,j]=q[:,j]
+        return float(max(0,np.max(rawdist-l1-l2)))
     def finger(self,side,n):
         """Finger n's (0 thumb .. 4 little) joint nodes from the hand out and its tip node, None for each the rig lacks;
         without a named tip, the last joint's first child."""

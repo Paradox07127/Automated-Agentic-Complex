@@ -145,12 +145,13 @@ class SomaToRig:
             ret.hips_from_rotation = True
 
     def spread_twists(self, q):
+        """q (..., N, 4) in place; leading frame axes are batched."""
         r = self.rig
         for u, E, nodes, shares in self.twist:
-            tau = _twist_angle(rotation.compose(q[E], rotation.inv(r.q0[E])), u)
+            tau = _twist_angle(rotation.compose(q[..., E, :], rotation.inv(r.q0[E])), u)[..., None]
             prev = 0.0
             for (j, axis), share in zip(nodes, shares):
-                q[j] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau), q[j])
+                q[..., j, :] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau), q[..., j, :])
                 prev = share
 
     def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False):
@@ -162,20 +163,19 @@ class SomaToRig:
         if strip_hips_drift and F > 1:
             net = T[-1, r.hips, [0, 2]]-T[0, r.hips, [0, 2]]
             T[:, r.hips, [0, 2]] -= np.linspace(0, 1, F)[:, None]*net; removed = float(np.hypot(*net))
-            worlds = r.fk(Q, T)
+            worlds = r.fk(Q, T, self.leg['L']+self.leg['R'])
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = 0.0
         for side in 'LR' if foot_lock else '':
-            th, ca, fo, to = self.leg[side]
-            for f, (weight, interval) in enumerate(lock_schedule(intervals[side], F)):
-                if not weight: continue
-                w = worlds[f]; fwd = w[to, :3, 3]-w[fo, :3, 3]; fwd[1] = 0
-                goal = (1-weight)*free[side][f]+weight*free[side][interval[0]]
-                hint = (w[ca, :3, 3]-w[th, :3, 3])+.05*unit(fwd)
-                overshoot = max(overshoot, r.solve_limb(Q[f], T[f], (th, ca, fo), goal, endR=r.rotations(w)[fo], hint=hint))
-        for f in range(F): self.spread_twists(Q[f])
-        ankles = r.fk(Q, T)[:, [self.leg[side][2] for side in 'LR']][..., :3, 3]
+            th, ca, fo, to = self.leg[side]; schedule = lock_schedule(intervals[side], F)
+            weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
+            w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
+            goal = (1-weight[frames, None])*free[side][frames]+weight[frames, None]*free[side][first]
+            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*unit(fwd)
+            overshoot = max(overshoot, r.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=r.rotations(w[:, fo]), hints=hint, frames=frames))
+        self.spread_twists(Q)
+        feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         locked = dict(L=ankles[:, 0], R=ankles[:, 1])
         before = np.concatenate([ankle_speeds(free[side], intervals[side]) for side in 'LR'])
         after = np.concatenate([ankle_speeds(locked[side], intervals[side]) for side in 'LR'])

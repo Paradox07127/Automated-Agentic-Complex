@@ -17,7 +17,7 @@ from . import import_generated, secondary_fit
 from .import_vmd import package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import basis, bone, unit
+from .mmd.rig_math import basis, bone, unit, units
 
 STAND_SCHEMA = 'endfield-kimodo-stand-reference/v2'
 STAND_FILE = 'kimodo_stand_reference.json'
@@ -178,7 +178,8 @@ def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift=0.10):
     smoothstep between intervals, held before the first and after the last. Q, T: (F, N, 4/3) RH local; returns the
     edited copy of Q."""
     Q = Q.copy(); ids = rig.humanoid; F = len(Q)
-    world = rig.fk(Q, T); lat, centre, hipw = hip_frame(rig, world)
+    world = rig.fk(Q, T, [ids[bone(side, n)] for side in 'LR' for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')])
+    lat, centre, hipw = hip_frame(rig, world)
     for side in 'LR':
         th, ca, fo, to = (ids[bone(side, n)] for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes'))
         keys = []
@@ -189,11 +190,9 @@ def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift=0.10):
         shift = np.repeat(keys[0][2][None], F, 0)
         for (_, last, a), (first, _, b) in zip(keys, keys[1:]):
             shift += smoothstep((np.arange(F)-last)/(first-last))[:, None]*(b-a)
-        for f in range(F):
-            if not shift[f].any(): continue
-            w = world[f]; fwd = w[to, :3, 3]-w[fo, :3, 3]; fwd[1] = 0
-            rig.solve_limb(Q[f], T[f], (th, ca, fo), w[fo, :3, 3]+shift[f], endR=rig.rotations(w)[fo],
-                           hint=(w[ca, :3, 3]-w[th, :3, 3])+.05*unit(fwd))
+        frames = np.flatnonzero(shift.any(-1)); w = world[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
+        rig.solve_limb_frames(Q, T, (th, ca, fo), w[:, fo, :3, 3]+shift[frames], endR=rig.rotations(w[:, fo]),
+                              hints=(w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd), frames=frames)
     return Q
 
 
