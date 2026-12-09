@@ -351,7 +351,7 @@ def main():
     p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx'))
     p.add_argument('--text-model')
     p.add_argument('--text-projection')
-    p.add_argument('--text-idle-s', type=float, default=300.0)
+    p.add_argument('--text-idle-s', type=float, default=900.0)
     p.add_argument('--embed-cache')
     p.add_argument('--lora')
     args = p.parse_args()

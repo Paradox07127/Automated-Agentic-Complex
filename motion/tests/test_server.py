@@ -122,7 +122,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(made, [(('mps',), {'half': 'fp16', 'fast_sampler': True, 'mmap_vocab': True,
                                             'warm_prompts': ['a person sits down on a stool', 'a person stands up from a stool'],
                                             'lora': None, 'text_encoder_url': 'http://127.0.0.1:9550/encode', 'text_encoder': 'http',
-                                            'text_model': None, 'text_projection': None, 'text_idle_s': 300.0, 'embed_cache': None})])
+                                            'text_model': None, 'text_projection': None, 'text_idle_s': 900.0, 'embed_cache': None})])
         self.assertEqual(served[0][1]['default_steps'], 4)
         self.assertEqual(served[0][1]['steps_bounds'], (1, 10))
         self.start(served[0][0][0])
@@ -152,7 +152,7 @@ class ServerTest(unittest.TestCase):
                 server.main()
             return {k: made[0][k] for k in ('text_encoder', 'text_model', 'text_projection', 'text_idle_s', 'embed_cache')}
 
-        self.assertEqual(run(), {'text_encoder': 'torch', 'text_model': None, 'text_projection': None, 'text_idle_s': 300.0, 'embed_cache': None})
+        self.assertEqual(run(), {'text_encoder': 'torch', 'text_model': None, 'text_projection': None, 'text_idle_s': 900.0, 'embed_cache': None})
         self.assertEqual(run('--text-encoder', 'mlx', '--text-model', '/m/Qwen3-8B-4bit', '--text-projection', '/m/p.safetensors',
                              '--text-idle-s', '20', '--embed-cache', '/m/embed-cache.npz'),
                          {'text_encoder': 'mlx', 'text_model': '/m/Qwen3-8B-4bit', 'text_projection': '/m/p.safetensors',
