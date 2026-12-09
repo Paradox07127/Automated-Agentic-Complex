@@ -71,7 +71,7 @@ class MotionPromptTest(unittest.TestCase):
         text = persona.render_persona(self.card, motion=True)
         markers = text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
         self.assertTrue(markers.startswith(persona.INTENT_RULE))
-        self.assertIn("[motion:waves her right hand happily|3]", markers[len(persona.INTENT_RULE):])
+        self.assertIn("[motion:raises her right hand beside her face and waves|3]", markers[len(persona.INTENT_RULE):])
 
     def markers(self, phrases=None):
         text = persona.render_persona(self.card, motion=True, motion_phrases=phrases)

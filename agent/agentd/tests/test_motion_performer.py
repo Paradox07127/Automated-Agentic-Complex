@@ -529,7 +529,7 @@ class SettingsRouteTest(MotionCase):
         text = self.mouth()
         self.assertNotIn("[motion:", text())
         self.request("PUT", "/motion/settings", SERVICE)
-        self.assertIn("[motion:waves her right hand happily|3]", text())
+        self.assertIn("[motion:raises her right hand beside her face and waves|3]", text())
         self.request("PUT", "/motion/settings", {"backend": "game"})
         self.assertNotIn("[motion:", text())
 
