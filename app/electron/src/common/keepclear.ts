@@ -38,7 +38,8 @@ export class KeepClearState {
   private sentIds: string[] = [];
   private outstanding = false;
 
-  /** `body` is her capsules' bounds, null without any; `keyIdle` the seconds since the last key press. */
+  /** `body` is her standing rect when the renderer sent one, else her capsules' bounds, null without any; `keyIdle` the
+   *  seconds since the last key press. */
   update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
     const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin), body) !== null);

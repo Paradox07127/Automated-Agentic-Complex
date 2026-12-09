@@ -706,6 +706,46 @@ test('avatar.keepClearOfMain: in fullscreen the main window over her body goes o
   }
 });
 
+test('keep_clear: her standing rect, when sent, decides whether she covers a target; an arm out over it does not', () => {
+  const caret: KeepClearRect = { kind: 'caret', frame: { x: 200, y: 150, w: 20, h: 20 } };
+  const torso = { a: [120, 110], b: [120, 230], r: 10 }, arm = { a: [120, 150], b: [195, 150], r: 10 };
+  const s = placer([main, side], { keepClearSources: () => [caret] });
+  try {
+    s.link.hello();
+    s.windowFrame({ x: 0, y: 0, w: 1440, h: 875 }, 'fullscreen');
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [torso, arm], stand: [100, 100, 40, 140] });
+    for (const t of [0, 0.25, 1.5, 3]) {
+      s.clock.now = t;
+      s.p.tick();
+    }
+    assert.deepEqual(s.link.take(), [], 'the arm reaches the caret, her standing width does not');
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [torso, arm] });
+    for (const t of [3.25, 4.5]) {
+      s.clock.now = t;
+      s.p.tick();
+    }
+    const [sent] = s.link.take();
+    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] }, 'without stand: her capsules');
+  } finally {
+    s.done();
+  }
+  // Window space: stand moves by the window frame as the capsules do.
+  const w = placer([main, side], { keepClearSources: () => [caret] });
+  try {
+    w.link.hello();
+    w.windowFrame({ x: 150, y: 0, w: 1290, h: 875 }, 'fullscreen');
+    w.link.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [-30, 110], b: [-30, 230], r: 10 }], stand: [40, 100, 20, 140] });
+    for (const t of [0, 0.25, 1.5]) {
+      w.clock.now = t;
+      w.p.tick();
+    }
+    const [sent] = w.link.take();
+    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] });
+  } finally {
+    w.done();
+  }
+});
+
 const display = (id: number, bounds: Rectangle, workArea: Rectangle) => ({ id, bounds, workArea }) as unknown as Display;
 
 test('macOS: Electron DIPs (y down from the primary top-left) are AppKit points (y up from its bottom-left), the primary first', () => {

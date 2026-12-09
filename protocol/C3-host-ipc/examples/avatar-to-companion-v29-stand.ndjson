@@ -1,0 +1,4 @@
+{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":1,"character":"aster","capabilities":["heartbeat","ack","placement","keep_clear","capsules_global"],"build":{"git":"51d7141e","renderer":"metal"}}
+{"v":1,"type":"hit_capsules","frame":240,"capsules":[{"a":[1180.0,60.0],"b":[1180.0,250.0],"r":38.0},{"a":[1180.0,150.0],"b":[1260.0,160.0],"r":14.0}],"space":"global","pose_revision":238,"submitted_frame":240,"stand":[1136.0,22.0,88.0,266.0]}
+{"v":1,"type":"hit_capsules","frame":241,"capsules":[{"a":[135.0,60.0],"b":[135.0,250.0],"r":38.0}],"space":"window","stand":[91.0,22.0,88.0,266.0]}
+{"v":1,"type":"hit_capsules","frame":242,"capsules":[{"a":[135.0,60.0],"b":[135.0,250.0],"r":38.0}],"space":"window"}

@@ -71,6 +71,8 @@ export class AvatarPlacer {
   private visual: Rect | null = null;
   /** Her head capsule's disc sent with `body`, in the placement space; null when the renderer left it out. */
   private head: Rect | null = null;
+  /** Her locked standing width over `body`'s height, sent with it, in the placement space; keep-clear tests it in place of `body`. */
+  private stand: Rect | null = null;
   /** `body`'s capsules in the placement space, for the pointer's hit. */
   private capsules: Capsule[] = [];
   private keepClear = new KeepClearState();
@@ -237,7 +239,7 @@ export class AvatarPlacer {
   }
 
   private reset(): void {
-    this.frame = this.c3Frame = this.placement = this.body = this.visual = this.head = this.viewport = null;
+    this.frame = this.c3Frame = this.placement = this.body = this.visual = this.head = this.stand = this.viewport = null;
     this.bodyAt = null;
     this.capsules = [];
     this.dragging = false;
@@ -320,6 +322,13 @@ export class AvatarPlacer {
           const origin = m.space === 'global' ? { x: 0, y: 0 } : this.c3Frame!;
           this.head = this.o.space.rectFromC3({ x: h[0] + origin.x - h[2], y: h[1] + origin.y - h[2], w: 2 * h[2], h: 2 * h[2] });
         }
+        const st = m.stand;
+        this.stand = null;
+        if (this.body && Array.isArray(st) && st.length === 4 && st.every(finite) && st[2] > 0 && st[3] > 0
+          && st.every((n) => Math.abs(n as number) <= MAX_COORDINATE)) {
+          const origin = m.space === 'global' ? { x: 0, y: 0 } : this.c3Frame!;
+          this.stand = this.o.space.rectFromC3({ x: st[0] + origin.x, y: st[1] + origin.y, w: st[2], h: st[3] });
+        }
         break;
       }
     }
@@ -371,7 +380,7 @@ export class AvatarPlacer {
       const main = this.keepClearOfMainOn ? this.o.mainWindow() : null;
       this.sources = [...this.o.keepClearSources?.() ?? [], ...(main ? [{ kind: 'dialog' as const, frame: main }] : [])];
     }
-    const out = this.keepClear.update(this.sources, this.body, this.o.keyIdle(), blocked, now);
+    const out = this.keepClear.update(this.sources, this.stand ?? this.body, this.o.keyIdle(), blocked, now);
     if (out === null) return;
     if (out === 'drop') {
       link.send({ v: 1, type: 'keep_clear', id: null });
