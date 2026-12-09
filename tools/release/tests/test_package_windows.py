@@ -69,7 +69,8 @@ class PackageWindowsTests(unittest.TestCase):
         # build.bat puts the speech runtime's DLLs beside ac-helper.exe.
         for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): (self.root / name).write_text('dll ' + name)
         self.renderer = self.root / 'renderer'; self.renderer.mkdir()
-        for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
+        # run.bat's build directory: the QA build efw-qa.exe and the objects beside efw.exe and its .spv stay out of the release.
+        for name in ('efw.exe', 'efw-qa.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
             (self.renderer / name).write_text('renderer ' + name)
         self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx')
         self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music')

@@ -104,7 +104,7 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
 
 
 def stage_renderer(renderer, build):
-    """Copy efw.exe and the product .spv it loads from its own directory. Return their names, efw.exe first."""
+    """Copy efw.exe and the product .spv it loads from its own directory, not efw-qa.exe beside them. Return their names, efw.exe first."""
     shaders = sorted(path.name for path in Path(build).glob('*.spv'))
     if not shaders: raise ValueError('renderer_shaders_missing: ' + str(build))
     renderer.mkdir(parents=True)
