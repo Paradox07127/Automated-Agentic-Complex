@@ -6,6 +6,8 @@ Generations run one at a time on one worker thread; one more may wait, further r
 usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off] [--mmap-vocab on|off]
                  [--warm-prompts PATH (JSON list of prompts)] [--text-encoder-url URL (ardy only)]
+                 [--text-encoder torch|http|mlx --text-model DIR --text-projection FILE --text-idle-s S
+                  --embed-cache PATH (ardy only; mlx loads on demand and closes after S idle seconds, 0 never)]
                  [--lora PATH (kimodo only: lora.pt from lora/train.py)]
 """
 import argparse
@@ -248,11 +250,14 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None, steps_bou
                 styles = getattr(b, 'styles', None)
                 if styles is None:
                     styles = [b.lora['name']] if getattr(b, 'lora', None) else []
-                self._json(200, {'ok': True, 'model': b.model_name, 'device': b.device, 'default_steps': default_steps, 'busy': worker.busy,
-                                 'half': b.half, 'fast_sampler': b.fast_sampler, 'cache_size': len(b.cache), 'warm_prompts': b.warm_prompts,
-                                 'lora': b.lora, 'format': 'endfield-soma30-npz/v1',
-                                 'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS,
-                                                  'keyframes': bool(getattr(b, 'supports_keyframes', False)), 'styles': list(styles)}})
+                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'default_steps': default_steps, 'busy': worker.busy,
+                          'half': b.half, 'fast_sampler': b.fast_sampler, 'cache_size': len(b.cache), 'warm_prompts': b.warm_prompts,
+                          'lora': b.lora, 'format': 'endfield-soma30-npz/v1',
+                          'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS,
+                                           'keyframes': bool(getattr(b, 'supports_keyframes', False)), 'styles': list(styles)}}
+                if hasattr(b, 'text_status'):
+                    health['text_encoder'] = b.text_status()
+                self._json(200, health)
             elif path == '/v1/skeleton':
                 self._json(200, {**worker.backend.skeleton, 'lora': worker.backend.lora})
             else:
@@ -330,12 +335,24 @@ def main():
     p.add_argument('--mmap-vocab', choices=('on', 'off'), default='off')
     p.add_argument('--warm-prompts')
     p.add_argument('--text-encoder-url')
+    p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx'))
+    p.add_argument('--text-model')
+    p.add_argument('--text-projection')
+    p.add_argument('--text-idle-s', type=float, default=300.0)
+    p.add_argument('--embed-cache')
     p.add_argument('--lora')
     args = p.parse_args()
     min_s, max_s, fallback_steps = BACKEND_STEPS[args.backend]
     default_steps = fallback_steps if args.default_steps is None else args.default_steps
     if not min_s <= default_steps <= max_s:
         p.error(f'--default-steps must be in [{min_s}, {max_s}] for backend {args.backend}')
+    text_encoder = args.text_encoder or ('http' if args.text_encoder_url else 'torch')
+    if text_encoder == 'http' and not args.text_encoder_url:
+        p.error('--text-encoder http needs --text-encoder-url')
+    if text_encoder == 'mlx' and not (args.text_model and args.text_projection):
+        p.error('--text-encoder mlx needs --text-model and --text-projection')
+    if args.text_idle_s < 0:
+        p.error('--text-idle-s must be 0 (never release) or more')
     token = Path(args.token_file).read_text().strip()
     if not token:
         sys.exit(f'empty token file: {args.token_file}')
@@ -345,7 +362,8 @@ def main():
         from backend_ardy import ArdyBackend
         backend = ArdyBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
                               mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm, lora=args.lora,
-                              text_encoder_url=args.text_encoder_url)
+                              text_encoder_url=args.text_encoder_url, text_encoder=text_encoder, text_model=args.text_model,
+                              text_projection=args.text_projection, text_idle_s=args.text_idle_s, embed_cache=args.embed_cache)
     else:
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
@@ -354,7 +372,8 @@ def main():
     server = serve(backend, token, args.host, args.port, default_steps=default_steps, steps_bounds=steps_bounds)
     print(f'listening on {args.host}:{args.port} backend {args.backend} model {backend.model_name} device {args.device} '
           f'default steps {default_steps} half {args.half} fast sampler {args.fast_sampler} '
-          f'mmap vocab {args.mmap_vocab} warm prompts {len(warm)} lora {backend.lora}', flush=True)
+          f'mmap vocab {args.mmap_vocab} warm prompts {len(warm)} lora {backend.lora}'
+          + (f' text encoder {text_encoder}' if args.backend == 'ardy' else ''), flush=True)
     server.serve_forever()
 
 

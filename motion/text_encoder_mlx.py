@@ -4,9 +4,12 @@
 Serves GET /health and POST /encode {"text": "..."} -> {"embedding": [4096 floats], "encode_ms": float}.
 Pairs with `motion/server.py --backend ardy --text-encoder-url http://127.0.0.1:48831/encode` so Mac
 deployments use ~4.1 GB for the text encoder instead of ~16.5 GB BF16 PyTorch weights.
+`server.py --text-encoder mlx` runs the same encoder in-process through LazyTextEncoder and EmbedCache.
 """
 import argparse
+import gc
 import json
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -17,8 +20,102 @@ from urllib.parse import urlsplit
 import numpy as np
 
 CACHE = 256
+DISK_CACHE = 4096
 MAX_TOKENS = 512
 MAX_BODY = 1 << 16
+TEXT_DIM = 4096
+
+
+class EmbedCache:
+    """Stripped prompt -> float16 [4096] embedding, kept in an .npz file (None: memory only); least recently used goes first."""
+
+    def __init__(self, path, limit=DISK_CACHE):
+        self.path = Path(path) if path else None
+        self.limit = limit
+        self._items = OrderedDict()
+        if self.path is not None and self.path.exists():
+            with np.load(self.path, allow_pickle=False) as z:
+                for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
+                    self._items[prompt] = vec
+
+    def __len__(self):
+        return len(self._items)
+
+    def __contains__(self, prompt):
+        return prompt in self._items
+
+    def get(self, prompt):
+        vec = self._items.get(prompt)
+        if vec is not None:
+            self._items.move_to_end(prompt)
+        return vec
+
+    def put(self, prompt, vec):
+        self._items[prompt] = np.asarray(vec, dtype=np.float16)
+        self._items.move_to_end(prompt)
+        while len(self._items) > self.limit:
+            self._items.popitem(last=False)
+        if self.path is not None:
+            tmp = self.path.with_name(f'.{self.path.name}.{os.getpid()}.tmp')
+            with open(tmp, 'wb') as f:
+                np.savez(f, prompts=np.array(list(self._items), dtype=str),
+                         vectors=np.stack(list(self._items.values())) if self._items else np.zeros((0, TEXT_DIM), np.float16))
+            os.replace(tmp, self.path)
+
+
+class LazyTextEncoder:
+    """Embeddings from cache, else from an encoder made by load() on the first miss and closed after idle_s seconds
+    without encoding (0: never). One lock serialises encoding and release."""
+
+    def __init__(self, load, idle_s=300, cache=None, clock=time.monotonic):
+        self._load = load
+        self.idle_s = idle_s
+        self.cache = cache if cache is not None else EmbedCache(None)
+        self._clock = clock
+        self._encoder = None
+        self._last = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def loaded(self):
+        return self._encoder is not None
+
+    def status(self):
+        return {'loaded': self.loaded, 'cache_size': len(self.cache)}
+
+    def encode(self, prompt):
+        text = prompt.strip()
+        with self._lock:
+            vec = self.cache.get(text)
+            if vec is not None:
+                return vec
+            if self._encoder is None:
+                self._encoder = self._load()
+            vec = self._encoder.embed(text)
+            self._last = self._clock()
+            self.cache.put(text, vec)
+            return self.cache.get(text)
+
+    def release_if_idle(self):
+        with self._lock:
+            if self._encoder is None or self.idle_s <= 0 or self._clock() - self._last < self.idle_s:
+                return False
+            self._encoder.close()
+            self._encoder = None
+            return True
+
+    def start_reaper(self, interval=None):
+        """Checks for an idle encoder in a daemon thread; nothing to do when idle_s is 0."""
+        if self.idle_s <= 0:
+            return
+        interval = interval or min(5.0, self.idle_s / 4)
+
+        def run():
+            while True:
+                time.sleep(interval)
+                self.release_if_idle()
+
+        threading.Thread(target=run, name='text-encoder-reaper', daemon=True).start()
 
 
 class MLXQwen3Encoder:
@@ -46,8 +143,19 @@ class MLXQwen3Encoder:
             self.encode(prompt)
         self.warm_prompts = len(warm_prompts)
 
-    def encode(self, prompt):
+    def embed(self, text):
+        """Uncached float32 [4096] embedding of text."""
         mx = self._mx
+        ids = self.tokenizer.encode(text, add_special_tokens=True)[:MAX_TOKENS]
+        if not ids:
+            ids = [self.tokenizer.eos_token_id or 0]
+        h = self.lm.model(mx.array([ids], dtype=mx.int32))  # [1, T, 4096]
+        pooled = mx.mean(h.astype(mx.float32), axis=1)[0]  # [4096]
+        feat = pooled @ self.proj_w.T + self.proj_b
+        mx.eval(feat)
+        return np.asarray(feat, dtype=np.float32)
+
+    def encode(self, prompt):
         text = prompt.strip()
         with self._lock:
             cached = self._cache.get(text)
@@ -55,19 +163,18 @@ class MLXQwen3Encoder:
                 self._cache.move_to_end(text)
                 return cached, 0.0
             t0 = time.perf_counter()
-            ids = self.tokenizer.encode(text, add_special_tokens=True)[:MAX_TOKENS]
-            if not ids:
-                ids = [self.tokenizer.eos_token_id or 0]
-            h = self.lm.model(mx.array([ids], dtype=mx.int32))  # [1, T, 4096]
-            pooled = mx.mean(h.astype(mx.float32), axis=1)[0]  # [4096]
-            feat = pooled @ self.proj_w.T + self.proj_b
-            mx.eval(feat)
-            vec = np.asarray(feat, dtype=np.float32).tolist()
+            vec = self.embed(text).tolist()
             ms = (time.perf_counter() - t0) * 1000.0
             self._cache[text] = vec
             if len(self._cache) > CACHE:
                 self._cache.popitem(last=False)
             return vec, ms
+
+    def close(self):
+        """Drops the weights and returns MLX's buffer cache to the system."""
+        self.lm = self.tokenizer = self.proj_w = self.proj_b = None
+        gc.collect()
+        self._mx.clear_cache()
 
     def memory_mb(self):
         mx = self._mx

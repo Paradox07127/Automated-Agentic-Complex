@@ -4,8 +4,10 @@ Output is the native SOMA-30 KimodoMotionRep inverse, matching `endfield-soma30-
 Text: by default uses Qwen3-8B mean-pooled last hidden state through the community projection (same 4096-d LLM2Vec
 space as Kimodo, needing MOTION_QWEN and MOTION_QWEN_PROJECTION), or calls an external JSON text-encoder service
 when MOTION_TEXT_ENCODER_URL is set (POST {"text": prompt} -> {"embedding": [4096 floats]}, e.g. an MLX 4-bit
-encoder on Apple Silicon). Model checkpoints are read from CHECKPOINTS_DIR or CHECKPOINT_DIR (ARDY_MODEL overrides
-the default checkpoint name); set HF_HUB_OFFLINE=1 for offline runs.
+encoder on Apple Silicon). text_encoder='mlx' runs that MLX 4-bit encoder in this process instead: loaded on the
+first prompt missing from the embed_cache file and released after text_idle_s idle seconds. Model checkpoints are read
+from CHECKPOINTS_DIR or CHECKPOINT_DIR (ARDY_MODEL overrides the default checkpoint name); set HF_HUB_OFFLINE=1 for
+offline runs.
 """
 import contextlib
 import json
@@ -124,7 +126,8 @@ class ArdyBackend:
         return []
 
     def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
-                 model_name=None, checkpoints_dir=None, text_encoder_url=None):
+                 model_name=None, checkpoints_dir=None, text_encoder_url=None, text_encoder=None, text_model=None,
+                 text_projection=None, text_idle_s=300, embed_cache=None):
         if lora is not None:
             raise ValueError('ARDY backend does not support --lora')
         self.device = self.dev = device
@@ -143,8 +146,16 @@ class ArdyBackend:
         self.max_steps = int(self.model.diffusion.num_base_steps)
         self.sk = self.model.skeleton
         self._text_url = text_encoder_url or os.environ.get('MOTION_TEXT_ENCODER_URL') or None
-        self.tok = self.qwen = self.vocab = self.proj = None
-        if self._text_url is None:
+        self.text_kind = text_encoder or ('http' if self._text_url else 'torch')
+        if self.text_kind == 'http' and self._text_url is None:
+            raise ValueError('text_encoder http needs text_encoder_url')
+        self.tok = self.qwen = self.vocab = self.proj = self.text = None
+        if self.text_kind == 'mlx':
+            from text_encoder_mlx import EmbedCache, LazyTextEncoder, MLXQwen3Encoder
+            self.cache = EmbedCache(embed_cache)
+            self.text = LazyTextEncoder(lambda: MLXQwen3Encoder(text_model, text_projection), text_idle_s, self.cache)
+            self.text.start_reaper()
+        elif self.text_kind == 'torch':
             qwen, projection = qwen_paths()
             self.tok = AutoTokenizer.from_pretrained(qwen)
             self.tok.padding_side = 'left'
@@ -186,10 +197,17 @@ class ArdyBackend:
             'hand_index': sk.bone_index[sk.right_hand_joint_names[0]],
         }
 
+    def text_status(self):
+        """Text path kind, whether its encoder is in memory, and how many prompts are cached."""
+        loaded = self.text.loaded if self.text is not None else self.text_kind == 'torch'
+        return {'kind': self.text_kind, 'loaded': loaded, 'cache_size': len(self.cache)}
+
     def _encode(self, prompt):
+        if self.text is not None:
+            return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.dev)[None]
         if prompt in self.cache:
             return self.cache[prompt]
-        if self._text_url is not None:
+        if self.text_kind == 'http':
             vec = _encode_via_http(self._text_url, prompt)
             feat = torch.from_numpy(vec).to(self.dev)[None]  # [1, 4096]
         else:

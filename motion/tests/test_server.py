@@ -31,7 +31,7 @@ class FakeBackend:
     skeleton = {'names': [f'j{i}' for i in range(J)], 'parents': [-1]+[0]*(J-1), 'neutral_joints': [[0, 0, 0]]*J, 'foot_indices': [24, 25, 28, 29]}
 
     def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
-                 text_encoder_url=None):
+                 text_encoder_url=None, **text):
         self.gate = gate
         self.lora = lora
         self.text_encoder_url = text_encoder_url
@@ -121,7 +121,8 @@ class ServerTest(unittest.TestCase):
             server.main()
         self.assertEqual(made, [(('mps',), {'half': 'fp16', 'fast_sampler': True, 'mmap_vocab': True,
                                             'warm_prompts': ['a person sits down on a stool', 'a person stands up from a stool'],
-                                            'lora': None, 'text_encoder_url': 'http://127.0.0.1:9550/encode'})])
+                                            'lora': None, 'text_encoder_url': 'http://127.0.0.1:9550/encode', 'text_encoder': 'http',
+                                            'text_model': None, 'text_projection': None, 'text_idle_s': 300.0, 'embed_cache': None})])
         self.assertEqual(served[0][1]['default_steps'], 4)
         self.assertEqual(served[0][1]['steps_bounds'], (1, 10))
         self.start(served[0][0][0])
@@ -136,6 +137,29 @@ class ServerTest(unittest.TestCase):
             server.main()
         self.assertEqual(served[0][1]['default_steps'], 50)
         self.assertEqual(made[0][0], ('mps',))
+
+    def test_main_selects_the_text_encoder(self):
+        made = []
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / 'token').write_text(TOKEN)
+        base = ['server.py', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps']
+
+        def run(*extra):
+            made.clear()
+            with mock.patch.object(sys, 'argv', base + list(extra)), \
+                    mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=lambda *a, **k: made.append(k) or FakeBackend(**k))}), \
+                    mock.patch.object(server, 'serve', lambda *a, **k: mock.Mock()), redirect_stdout(io.StringIO()):
+                server.main()
+            return {k: made[0][k] for k in ('text_encoder', 'text_model', 'text_projection', 'text_idle_s', 'embed_cache')}
+
+        self.assertEqual(run(), {'text_encoder': 'torch', 'text_model': None, 'text_projection': None, 'text_idle_s': 300.0, 'embed_cache': None})
+        self.assertEqual(run('--text-encoder', 'mlx', '--text-model', '/m/Qwen3-8B-4bit', '--text-projection', '/m/p.safetensors',
+                             '--text-idle-s', '20', '--embed-cache', '/m/embed-cache.npz'),
+                         {'text_encoder': 'mlx', 'text_model': '/m/Qwen3-8B-4bit', 'text_projection': '/m/p.safetensors',
+                          'text_idle_s': 20.0, 'embed_cache': '/m/embed-cache.npz'})
+        for bad in (['--text-encoder', 'mlx'], ['--text-encoder', 'http'], ['--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p', '--text-idle-s', '-1']):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit), mock.patch('sys.stderr', io.StringIO()):
+                run(*bad)
 
     def test_missing_or_wrong_token_is_401(self):
         self.start(FakeBackend())
@@ -301,6 +325,109 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(bad, timeout=5)
         self.assertEqual(ctx.exception.code, 400)
+
+    def test_health_reports_the_text_encoder(self):
+        import text_encoder_mlx
+
+        class TextBackend(FakeBackend):
+            def __init__(self):
+                super().__init__()
+                self.text = text_encoder_mlx.LazyTextEncoder(FakeQwen, idle_s=0, cache=text_encoder_mlx.EmbedCache(None))
+
+            def text_status(self):
+                return {'kind': 'mlx', **self.text.status()}
+
+            def generate(self, prompt, frames, seed, steps, root, effectors):
+                self.text.encode(prompt)
+                return super().generate(prompt, frames, seed, steps, root, effectors)
+
+        self.start(TextBackend())
+        self.assertEqual(json.loads(self.call('/v1/health')[2])['text_encoder'], {'kind': 'mlx', 'loaded': False, 'cache_size': 0})
+        self.assertEqual(self.call('/v1/generate', {'prompt': 'wave', 'seconds': 1})[0], 200)
+        self.assertEqual(json.loads(self.call('/v1/health')[2])['text_encoder'], {'kind': 'mlx', 'loaded': True, 'cache_size': 1})
+
+
+class FakeQwen:
+    """Stands in for MLXQwen3Encoder: a vector derived from the text, and a record of loads and closes."""
+    loads = closes = 0
+
+    def __init__(self):
+        type(self).loads += 1
+
+    def embed(self, text):
+        return np.full(4096, float(len(text)), np.float32)
+
+    def close(self):
+        type(self).closes += 1
+
+
+class TextEncoderTest(unittest.TestCase):
+    def setUp(self):
+        import text_encoder_mlx
+        self.mod = text_encoder_mlx
+        FakeQwen.loads = FakeQwen.closes = 0
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_embed_cache_hits_after_restart_without_loading_the_encoder(self):
+        path = self.tmp / 'embed-cache.npz'
+        first = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(path))
+        vec = first.encode('  A person waves hello. ')
+        self.assertEqual((vec.dtype, vec.shape, float(vec[0]), FakeQwen.loads), (np.float16, (4096,), 21.0, 1))
+        self.assertEqual(first.status(), {'loaded': True, 'cache_size': 1})
+
+        def no_load():
+            raise AssertionError('encoder loaded on a cached prompt')
+
+        again = self.mod.LazyTextEncoder(no_load, idle_s=0, cache=self.mod.EmbedCache(path))
+        self.assertEqual(again.status(), {'loaded': False, 'cache_size': 1})
+        np.testing.assert_array_equal(again.encode('A person waves hello.'), vec)
+        self.assertFalse(again.loaded)
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ['embed-cache.npz'])
+
+    def test_embed_cache_drops_the_least_recently_used(self):
+        path = self.tmp / 'embed-cache.npz'
+        cache = self.mod.EmbedCache(path, limit=2)
+        cache.put('a', np.ones(4096, np.float32))
+        cache.put('b', np.ones(4096, np.float32))
+        self.assertIsNotNone(cache.get('a'))
+        cache.put('c', np.ones(4096, np.float32))
+        self.assertIsNone(cache.get('b'))
+        reloaded = self.mod.EmbedCache(path, limit=2)
+        self.assertEqual((len(reloaded), 'a' in reloaded, 'c' in reloaded, 'b' in reloaded), (2, True, True, False))
+        self.assertEqual(len(self.mod.EmbedCache(None)), 0)
+
+    def test_idle_encoder_is_released_and_reloaded_on_the_next_miss(self):
+        now = [100.0]
+        text = self.mod.LazyTextEncoder(FakeQwen, idle_s=20, cache=self.mod.EmbedCache(None), clock=lambda: now[0])
+        self.assertFalse(text.loaded)
+        text.encode('wave')
+        self.assertTrue(text.loaded)
+        now[0] = 119.0
+        self.assertFalse(text.release_if_idle())
+        text.encode('wave')  # a cache hit does not keep the encoder alive
+        now[0] = 120.5
+        self.assertTrue(text.release_if_idle())
+        self.assertEqual((text.loaded, FakeQwen.loads, FakeQwen.closes), (False, 1, 1))
+        text.encode('wave')
+        self.assertFalse(text.loaded)
+        text.encode('sit down')
+        self.assertEqual((text.loaded, FakeQwen.loads), (True, 2))
+
+        never = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(None), clock=lambda: now[0])
+        never.encode('wave')
+        now[0] = 1e9
+        self.assertFalse(never.release_if_idle())
+        self.assertTrue(never.loaded)
+
+    def test_reaper_releases_the_idle_encoder(self):
+        text = self.mod.LazyTextEncoder(FakeQwen, idle_s=0.05, cache=self.mod.EmbedCache(None))
+        text.start_reaper(interval=0.01)
+        text.encode('wave')
+        for _ in range(200):
+            if not text.loaded:
+                break
+            time.sleep(0.01)
+        self.assertEqual((text.loaded, FakeQwen.closes), (False, 1))
 
 
 if __name__ == '__main__':
