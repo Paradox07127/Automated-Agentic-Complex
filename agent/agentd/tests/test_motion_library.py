@@ -60,19 +60,27 @@ class StoreTest(unittest.TestCase):
                          {"id": motion_id, "prompt": "A person waves.", "key": "waves", "source": "try",
                           "length_s": 2.5, "played": None, "plays": 0, "kept": False})
 
-    def test_loose_rows_beyond_the_limit_go_least_recently_played_first_and_kept_ones_stay(self):
+    def test_the_newest_loose_rows_stay_and_kept_ones_take_no_slot(self):
+        self.assertEqual(LIBRARY_LOOSE, 10)
         ids = seed(self.store, "waves", LIBRARY_LOOSE)
         rows = self.index()
         for at, row in enumerate(rows):
             row["created"] = 1000.0 + at
-        rows[0]["played"] = 5000.0  # the oldest, but played lately
+        rows[0]["played"] = 5000.0  # the oldest, though played lately
         rows[1]["kept"] = True
         self.write_index(rows)
-        new = seed(self.store, "bows", 2)  # 49 loose with the second
+        new = seed(self.store, "bows", 2)  # 11 loose with the second
         left = {row["id"] for row in self.index()}
-        self.assertEqual(left, set(ids) - {ids[2]} | set(new))
-        self.assertFalse((self.root / "pkg" / "1.0.0" / ids[2]).exists())
-        self.assertTrue((self.root / "pkg" / "1.0.0" / ids[0] / "keys.bin").exists())
+        self.assertEqual(left, set(ids) - {ids[0]} | set(new))
+        self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
+        self.assertTrue((self.root / "pkg" / "1.0.0" / ids[1] / "keys.bin").exists())
+
+    def test_a_put_drops_the_loose_rows_of_her_other_package_versions(self):
+        old = seed(self.store, "waves", 2, package=("pkg", "0.9.0"))
+        self.store.keep(("pkg", "0.9.0"), old[0], True)
+        seed(self.store, "bows")
+        self.assertEqual([row["id"] for row in self.store.rows(("pkg", "0.9.0"))], [old[0]])
+        self.assertFalse((self.root / "pkg" / "0.9.0" / old[1]).exists())
 
     def test_keeping_past_the_kept_limit_is_refused(self):
         self.write_index([{"id": f"gm-{i:016x}", "prompt": "waves", "key": "waves", "source": "chat", "length_s": 2.0,
@@ -201,6 +209,7 @@ class LibraryRouteTest(base.MotionCase):
         self.assertEqual(status, 200)
         self.assertEqual([row["id"] for row in reply["motions"]], self.ids[::-1])
         self.assertEqual(set(reply["motions"][0]), {"id", "prompt", "source", "length_s", "created", "plays", "kept"})
+        self.assertEqual(reply["recent_limit"], LIBRARY_LOOSE)  # the slots of the rows not kept, which the page shows
 
     def test_put_keeps_a_motion_and_refuses_bad_bodies_unknown_ids_and_a_full_library(self):
         status, row = self.request("PUT", f"/motions/library/{self.ids[0]}", {"kept": True})

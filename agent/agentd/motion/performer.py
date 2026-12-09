@@ -676,7 +676,7 @@ class Performer:
 KEPT = 16
 
 
-LIBRARY_LOOSE = 48  # rows not kept by the user; the least recently played goes first
+LIBRARY_LOOSE = 10  # rows not kept by the user; the oldest made goes first
 LIBRARY_KEPT = 200  # rows the user kept; one more is refused
 VARIANTS = 3  # rows of one key a reuse tops up to in the background
 REMINDED = 12  # library prompts a generated turn's tail names
@@ -737,11 +737,19 @@ class TriedStore:
             index = self._index(folder) + [{
                 "id": motion_id, "prompt": prompt, "key": prompt_key(prompt), "source": source, "length_s": length_s,
                 "created": now, "played": now if played else None, "plays": 1 if played else 0, "kept": False}]
-            loose = sorted((row for row in index if not row["kept"]), key=_last_played)
-            dropped = {row["id"] for row in loose[:max(0, len(loose) - LIBRARY_LOOSE)]}
-            fsutil.atomic_write_json(folder / "index.json", [row for row in index if row["id"] not in dropped])
-            for motion in dropped:
-                shutil.rmtree(folder / motion, ignore_errors=True)
+            loose = sorted((row for row in index if not row["kept"]), key=lambda row: row["created"])
+            self._drop(folder, index, {row["id"] for row in loose[:max(0, len(loose) - LIBRARY_LOOSE)]})
+            for other in folder.parent.iterdir():  # her other package versions' rows nothing plays any more
+                if other != folder and other.is_dir():
+                    rows = self._index(other)
+                    if dropped := {row["id"] for row in rows if not row["kept"]}:
+                        self._drop(other, rows, dropped)
+
+    @staticmethod
+    def _drop(folder, index, dropped):
+        fsutil.atomic_write_json(folder / "index.json", [row for row in index if row["id"] not in dropped])
+        for motion in dropped:
+            shutil.rmtree(folder / motion, ignore_errors=True)
 
     def get(self, package, motion_id):
         """(meta_bytes, keys_bytes, None, created) as MotionStore.get, or None."""

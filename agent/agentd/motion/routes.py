@@ -72,7 +72,7 @@ def route(h, method, path):
     if motion is None:
         h.json(503, {"error": "no_motion"})
     elif path == "/motions/library":
-        h.json(200, {"motions": motion.library()})
+        h.json(200, {"motions": motion.library(), "recent_limit": performer.LIBRARY_LOOSE})
     elif item is not None:
         _library_item(h, motion, method, item[1])
     elif play is not None:
