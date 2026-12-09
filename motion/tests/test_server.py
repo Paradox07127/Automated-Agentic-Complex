@@ -394,8 +394,14 @@ class FakeQwen:
     def __init__(self):
         type(self).loads += 1
 
+    translated = []
+
     def embed(self, text):
         return np.full(4096, float(len(text)), np.float32)
+
+    def translate(self, text):
+        type(self).translated.append(text)
+        return 'A person waves.'
 
     def close(self):
         type(self).closes += 1
@@ -406,7 +412,16 @@ class TextEncoderTest(unittest.TestCase):
         import text_encoder_mlx
         self.mod = text_encoder_mlx
         FakeQwen.loads = FakeQwen.closes = 0
+        FakeQwen.translated = []
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_a_chinese_prompt_is_embedded_as_its_english_translation_once(self):
+        lazy = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(None))
+        self.assertEqual(float(lazy.encode(' 挥手 ')[0]), float(len('A person waves.')))
+        self.assertEqual(float(lazy.encode('挥手')[0]), float(len('A person waves.')))
+        self.assertEqual(FakeQwen.translated, ['挥手'])  # the cache keeps the Chinese prompt's vector
+        self.assertEqual(float(lazy.encode('A person nods.')[0]), float(len('A person nods.')))
+        self.assertEqual(FakeQwen.translated, ['挥手'])
 
     def test_embed_cache_hits_after_restart_without_loading_the_encoder(self):
         path = self.tmp / 'embed-cache.npz'

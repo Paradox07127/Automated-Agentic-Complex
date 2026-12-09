@@ -10,6 +10,8 @@ import argparse
 import gc
 import json
 import os
+import re
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -24,6 +26,19 @@ DISK_CACHE = 4096
 MAX_TOKENS = 512
 MAX_BODY = 1 << 16
 TEXT_DIM = 4096
+CJK = re.compile(r'[\u3400-\u9fff]')
+# The projection and the motion model only know English captions: a prompt with Chinese is translated before it is embedded.
+TRANSLATE_SYSTEM = (
+    "You translate a Chinese description of a human body motion into English for a text-to-motion model.\n"
+    "Rules: write one plain English sentence that starts with 'A person'. Translate only what is said: never add a side "
+    "(left/right), a count, a body part or an action that the Chinese does not state. Keep every side, count, direction "
+    "and manner it does state. Use only English words. Output the sentence and nothing else.")
+TRANSLATE_SHOTS = (
+    ("挥手", "A person waves a hand."),
+    ("举起右手，在头顶左右挥动几下，然后放下", "A person raises the right hand above the head, waves it side to side a few times, then lowers it."),
+    ("害羞地双手放在身后", "A person shyly puts both hands behind the back."),
+    ("踢腿", "A person kicks a leg."),
+)
 
 
 class EmbedCache:
@@ -91,7 +106,7 @@ class LazyTextEncoder:
                 return vec
             if self._encoder is None:
                 self._encoder = self._load()
-            vec = self._encoder.embed(text)
+            vec = self._encoder.embed(self._encoder.translate(text) if CJK.search(text) else text)
             self._last = self._clock()
             self.cache.put(text, vec)
             return self.cache.get(text)
@@ -138,9 +153,6 @@ class MLXQwen3Encoder:
         self.projection_path = str(projection_path)
         t0 = time.perf_counter()
         self.lm, self.tokenizer = mlx_load(self.model_dir)
-        # Drop lm_head when present: we only need the backbone's post-norm hidden states.
-        if hasattr(self.lm, 'lm_head'):
-            self.lm.lm_head = None
         sd = load_file(self.projection_path)
         self.proj_w = mx.array(np.asarray(sd['weight'], dtype=np.float32))
         self.proj_b = mx.array(np.asarray(sd['bias'], dtype=np.float32))
@@ -163,6 +175,20 @@ class MLXQwen3Encoder:
         feat = pooled @ self.proj_w.T + self.proj_b
         mx.eval(feat)
         return np.asarray(feat, dtype=np.float32)
+
+    def translate(self, text):
+        """English for a Chinese motion description: a greedy, non-thinking turn of the loaded Qwen3."""
+        from mlx_lm import generate
+        messages = [{'role': 'system', 'content': TRANSLATE_SYSTEM}]
+        for chinese, english in TRANSLATE_SHOTS:
+            messages += [{'role': 'user', 'content': chinese}, {'role': 'assistant', 'content': english}]
+        messages.append({'role': 'user', 'content': text})
+        prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        t0 = time.perf_counter()
+        lines = generate(self.lm, self.tokenizer, prompt=prompt, max_tokens=60, verbose=False).strip().splitlines()
+        english = lines[0].strip() if lines else text
+        print(f'translated in {(time.perf_counter() - t0) * 1000:.0f} ms: {text} -> {english}', file=sys.stderr, flush=True)
+        return english
 
     def encode(self, prompt):
         text = prompt.strip()
