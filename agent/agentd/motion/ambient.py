@@ -15,17 +15,15 @@ AMBIENT_EVERY = 600.0  # seconds from one generation attempt, done or failed, to
 AMBIENT_MAX = 24  # ambient rows of the current package version past which none is generated
 AMBIENT_SHARE = 0.5  # share of restless fidgets that play a library motion
 AMBIENT_SECONDS = (3.0, 4.0)
+# Each moves the hands >= 0.25 m against the spine on two seeds; head-only, hands-on-hips and chin-rest prompts barely do.
 AMBIENT_PROMPTS = (
-    "A girl stretches both arms over her head and relaxes.",
-    "A girl looks around curiously, turning her head left and right.",
-    "A girl shifts her weight from foot to foot while standing.",
-    "A girl tilts her head to the side curiously.",
-    "A girl clasps her hands behind her back and sways gently.",
-    "A girl yawns and covers her mouth with one hand.",
-    "A girl rolls her shoulders and stretches her neck.",
-    "A girl brushes her hair behind her ear with one hand.",
-    "A girl hums and sways lightly from side to side.",
-    "A girl looks down at her hands and fidgets with her fingers.",
+    "A person stretches both arms up over the head, then lowers them.",
+    "A person clasps the hands behind the back and sways from side to side.",
+    "A person clasps the hands together in front of the chest and sways.",
+    "A person raises the right hand to the back of the head.",
+    "A person rubs the hands together in front of the body.",
+    "A person raises both hands to the chest and bounces on the toes.",
+    "A person dances happily in place.",
 )
 
 
