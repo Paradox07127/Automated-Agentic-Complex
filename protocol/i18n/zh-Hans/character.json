@@ -211,6 +211,35 @@
     "again": "再生成",
     "failed": "没有生成出来"
   },
+  "herMotions": {
+    "title": "角色的动作",
+    "empty": "角色还没有自己的动作",
+    "readFailed": "没能读出角色的动作：{{error}}",
+    "source": {
+      "chat": "聊天时想出的",
+      "ambient": "空闲时自己想的",
+      "try": "你让角色试的"
+    },
+    "playOnce": "让角色做一次",
+    "keep": "收藏",
+    "unkeep": "取消收藏",
+    "remove": "删除这个动作？",
+    "removeNote": "删除后角色不会再做这个动作。",
+    "failed": {
+      "keep": "没能收藏：{{reason}}",
+      "unkeep": "没能取消收藏：{{reason}}",
+      "remove": "没能删除：{{reason}}",
+      "play": "角色没能做这个动作：{{reason}}"
+    },
+    "reason": {
+      "offline": "后台没有连上",
+      "plugin_off": "动作生成已关闭",
+      "unknown_motion": "这个动作已经不在了",
+      "library_full": "收藏已满，最多 200 个",
+      "busy": "角色正忙，稍后再试",
+      "other": "{{reason}}"
+    }
+  },
   "commit": {
     "offline": "角色进程未运行",
     "readOnly": "只读",

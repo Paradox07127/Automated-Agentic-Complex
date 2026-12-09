@@ -189,6 +189,7 @@ const RAW: Raw[] = [
   ['svc_tts', 'services', 'services', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'services', 'services'],
   ['motionBackend', 'services', 'services'],
+  ['motionAmbient', 'services', 'services'],
   ['motionToken', 'services', 'services'],
   ['svc_mocap', 'services', 'services'],
   ['mocapToken', 'services', 'services'],
@@ -283,6 +284,7 @@ const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   voice_volume: 'voice',
   tts: 'voice',
   hk_new: 'personal_agent',
+  motionAmbient: 'motion_generation',
   ...Object.fromEntries(
     ['acpAgent', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
   ),

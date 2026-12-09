@@ -215,6 +215,35 @@
     "again": "Regenerate",
     "failed": "Nothing was generated"
   },
+  "herMotions": {
+    "title": "Operator’s Motions",
+    "empty": "The Operator has no motions of their own yet",
+    "readFailed": "Couldn’t read the Operator’s motions: {{error}}",
+    "source": {
+      "chat": "Came up in chat",
+      "ambient": "Made up while idle",
+      "try": "You had the Operator try it"
+    },
+    "playOnce": "Do It Once",
+    "keep": "Favorite",
+    "unkeep": "Remove from favorites",
+    "remove": "Delete this motion?",
+    "removeNote": "The Operator won’t do this motion again once it’s deleted.",
+    "failed": {
+      "keep": "Couldn’t add to favorites: {{reason}}",
+      "unkeep": "Couldn’t remove from favorites: {{reason}}",
+      "remove": "Couldn’t delete: {{reason}}",
+      "play": "The Operator couldn’t do this motion: {{reason}}"
+    },
+    "reason": {
+      "offline": "The background service isn’t connected",
+      "plugin_off": "Motion generation is off",
+      "unknown_motion": "This motion is gone",
+      "library_full": "Favorites are full (200 at most)",
+      "busy": "The Operator is busy; try again in a moment",
+      "other": "{{reason}}"
+    }
+  },
   "commit": {
     "offline": "Operator Process Not Running",
     "readOnly": "Read-Only",

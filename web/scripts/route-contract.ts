@@ -46,7 +46,7 @@ const SAMPLES = [
   'job:0123456789ab', 'task:0123456789ab', 'delivery-0123456789abcdef0123456789abcdef',
   'own:0123456789ab', 'brief-0123456789abcdef0123456789abcdef',
   'obs-0123456789abcdef0123456789abcdef', 'work-0123456789abcdef0123456789abcdef',
-  '1', 'x1', '2026-11-04',
+  '1', 'x1', '2026-11-04', 'gm-0123456789abcdef',
 ];
 const PARAM = /:[A-Za-z_]\w*/g;
 

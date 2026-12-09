@@ -11,6 +11,7 @@ import { usePlugins } from '../../shell/plugins';
 import { switchRoute } from '../../shell/switches';
 import { TextArea } from '../../ui';
 import { DarkRow, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
+import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
 import styles from './GenerateTry.module.css';
 
@@ -39,6 +40,8 @@ export function GenerateTry(p: GenerateTryProps) {
   const [off, setOff] = useState<boolean | null>(null);
   const [text, setText] = useState('');
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
+  // Clips made so far: each one joins 角色的动作.
+  const [made, setMade] = useState(0);
   const live = useRef(true);
   // Only the newest request lands: one asked for the character shown before would take her slot.
   const asked = useRef(0);
@@ -69,6 +72,7 @@ export function GenerateTry(p: GenerateTryProps) {
         (r) => {
           if (!mine()) return;
           if (!r.ok && r.reason === 'no_service') setOff(true);
+          if (r.ok) setMade((n) => n + 1);
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
         (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
@@ -113,6 +117,7 @@ export function GenerateTry(p: GenerateTryProps) {
           <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />
         </div>
       )}
+      <HerMotions character={p.character} stamp={made} toast={p.toast} />
     </div>
   );
 }

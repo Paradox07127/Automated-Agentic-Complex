@@ -1,0 +1,21 @@
+/* 动作 → 生成 → 角色的动作: the head, then her motions as dark rows; the panel scrolls them. */
+.her {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  padding-bottom: var(--ef-sp-16);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+}
+
+/* Who asked for it, by its icon alone; its name is the tooltip. */
+.source {
+  display: grid;
+  place-items: center;
+}

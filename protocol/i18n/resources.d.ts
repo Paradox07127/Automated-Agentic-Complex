@@ -838,6 +838,35 @@ export interface Resources {
       "again": "再生成",
       "failed": "没有生成出来"
     },
+    "herMotions": {
+      "title": "角色的动作",
+      "empty": "角色还没有自己的动作",
+      "readFailed": "没能读出角色的动作：{{error}}",
+      "source": {
+        "chat": "聊天时想出的",
+        "ambient": "空闲时自己想的",
+        "try": "你让角色试的"
+      },
+      "playOnce": "让角色做一次",
+      "keep": "收藏",
+      "unkeep": "取消收藏",
+      "remove": "删除这个动作？",
+      "removeNote": "删除后角色不会再做这个动作。",
+      "failed": {
+        "keep": "没能收藏：{{reason}}",
+        "unkeep": "没能取消收藏：{{reason}}",
+        "remove": "没能删除：{{reason}}",
+        "play": "角色没能做这个动作：{{reason}}"
+      },
+      "reason": {
+        "offline": "后台没有连上",
+        "plugin_off": "动作生成已关闭",
+        "unknown_motion": "这个动作已经不在了",
+        "library_full": "收藏已满，最多 200 个",
+        "busy": "角色正忙，稍后再试",
+        "other": "{{reason}}"
+      }
+    },
     "commit": {
       "offline": "角色进程未运行",
       "readOnly": "只读",
@@ -6791,6 +6820,7 @@ export interface Resources {
       "exe": "可执行文件",
       "svc_motion": "动作服务",
       "motionBackend": "对话实时动作生成",
+      "motionAmbient": "空闲时想新动作",
       "motionToken": "动作服务令牌",
       "svc_mocap": "动捕服务",
       "mocapToken": "动捕服务令牌",
@@ -6911,6 +6941,7 @@ export interface Resources {
       "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试",
       "svc_motion": "Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志",
       "motionBackend": "动作 生成 对话 motion generated",
+      "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
       "motionToken": "Kimodo 动作 令牌 token",
       "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志",
       "mocapToken": "视频 动捕 令牌 token",
@@ -7791,6 +7822,12 @@ export interface Resources {
       "backendOff": "关闭：对话仅使用角色自带动作，动作服务仅用于手动试播",
       "realtime": "对话实时动作生成",
       "realtimeInfo": "开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。",
+      "ambient": "空闲时想新动作",
+      "ambientDesc": "你不忙时，角色偶尔自己想一个新的小动作；只在接通电源时",
+      "ambientInfo": "会在后台使用动作模型，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
+      "ambientNeedRealtime": "需先开启上方的「对话实时动作生成」",
+      "ambientOn": "角色空闲时会想新动作了",
+      "ambientOff": "角色空闲时不再想新动作",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
       "motionTokenInfo": "令牌仅保存于后台服务；更改动作服务地址后将自动清除旧令牌。",
       "motionTokenLabel": "动作服务令牌",

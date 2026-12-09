@@ -33,6 +33,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [savingBackend, setSavingBackend] = useState(false);
+  const [savingAmbient, setSavingAmbient] = useState(false);
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
   useEffect(() => {
@@ -72,6 +73,19 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
       )
       .finally(() => setSavingBackend(false));
   };
+  const toggleAmbient = (on: boolean) => {
+    if (!src) return;
+    setSavingAmbient(true);
+    void saveMotion({ backend: src.backend, ambient: on })
+      .then(
+        (r) => {
+          setSrc(r);
+          model.notify({ message: on ? t('secrets.ambientOn') : t('secrets.ambientOff'), severity: 'success' });
+        },
+        (e) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSavingAmbient(false));
+  };
   const runTest = async () => {
     setTesting(true);
     const typed = token.trim();
@@ -103,6 +117,16 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
         : src.backend === 'generated'
           ? t('secrets.backendOn')
           : t('secrets.backendOff');
+  const ambientReason = backendReason ?? (src?.backend !== 'generated' ? t('secrets.ambientNeedRealtime') : undefined);
+  const ambientDesc = !motionOn
+    ? t('secrets.needPlugin')
+    : !configured
+      ? t('secrets.needService')
+      : src == null
+        ? t('shared.notReadBackend')
+        : src.backend !== 'generated'
+          ? t('secrets.ambientNeedRealtime')
+          : t('secrets.ambientDesc');
   return (
     <>
       <SetRow
@@ -117,6 +141,21 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
             disabled={off || !configured || pending || savingBackend}
             disabledReason={backendReason}
             onChange={toggleBackend}
+          />
+        }
+      />
+      <SetRow
+        id="motionAmbient"
+        title={t('secrets.ambient')}
+        desc={ambientDesc}
+        info={t('secrets.ambientInfo')}
+        control={
+          <Switch
+            label={t('secrets.ambient')}
+            checked={src?.backend === 'generated' && src.ambient}
+            disabled={ambientReason !== undefined || savingAmbient}
+            disabledReason={ambientReason}
+            onChange={toggleAmbient}
           />
         }
       />
