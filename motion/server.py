@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Motion service: keeps a Kimodo backend loaded and returns one generated SOMA-30 motion per request.
+"""Motion service: keeps an ARDY (default) or Kimodo backend loaded and returns one generated SOMA-30 motion per request.
 
 GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1). Every request needs `Authorization: Bearer <token>`.
 Generations run one at a time on one worker thread; one more may wait, further requests get 503.
-usage: server.py --token-file PATH [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu] [--default-steps 50]
-                 [--half fp16|none] [--fast-sampler on|off] [--mmap-vocab on|off] [--warm-prompts PATH (JSON list of prompts)]
-                 [--lora PATH (lora.pt from lora/train.py; health and skeleton report its name and sha256)]
+usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
+                 [--default-steps N] [--half fp16|none] [--fast-sampler on|off] [--mmap-vocab on|off]
+                 [--warm-prompts PATH (JSON list of prompts)] [--text-encoder-url URL (ardy only)]
+                 [--lora PATH (kimodo only: lora.pt from lora/train.py)]
 """
 import argparse
 import hmac
@@ -28,8 +29,10 @@ import numpy as np
 FPS = 30
 MAX_PROMPT = 300
 SECONDS = (1, 10)
-STEPS = (10, 100)
-DEFAULT_STEPS = 50
+STEPS = (1, 100)
+DEFAULT_BACKEND = 'ardy'
+BACKEND_STEPS = {'ardy': (1, 10, 4), 'kimodo': (10, 100, 50)}
+DEFAULT_STEPS = 4
 TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
@@ -78,7 +81,7 @@ def _list(v, name):
     return v
 
 
-def parse_generate(body, default_steps=DEFAULT_STEPS):
+def parse_generate(body, default_steps=DEFAULT_STEPS, steps_bounds=STEPS):
     """The validated generate request: prompt, frames, seed, steps (default_steps when absent), root keys, effectors, keyframes and style."""
     body = _object(body, 'body', ('prompt', 'seconds'), ('seed', 'steps', 'constraints', 'style'))
     prompt = body['prompt']
@@ -89,7 +92,7 @@ def parse_generate(body, default_steps=DEFAULT_STEPS):
         raise BadRequest(f'seconds must be in [{SECONDS[0]}, {SECONDS[1]}]')
     frames = round(seconds*FPS)
     seed = _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32)
-    steps = _int(body.get('steps', default_steps), 'steps', *STEPS)
+    steps = _int(body.get('steps', default_steps), 'steps', *steps_bounds)
     style = None
     if 'style' in body:
         style = body['style']
@@ -207,8 +210,15 @@ class Worker:
                 job.done.set()
 
 
-def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
+def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None, steps_bounds=None):
     expected = f'Bearer {token}'.encode()
+    b = worker.backend
+    if steps_bounds is None:
+        lo, hi = getattr(b, 'min_steps', None), getattr(b, 'max_steps', None)
+        steps_bounds = (lo, hi) if type(lo) is int and type(hi) is int else STEPS
+    if default_steps is None:
+        ds = getattr(b, 'default_steps', None)
+        default_steps = ds if type(ds) is int else DEFAULT_STEPS
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status, body, content_type='application/json', headers=()):
@@ -269,7 +279,7 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
                     chunk = self.rfile.read1(length - len(raw))
                     if not chunk: return self._json(400, {'error': 'incomplete body'})
                     raw.extend(chunk)
-                request = parse_generate(json.loads(raw), default_steps)
+                request = parse_generate(json.loads(raw), default_steps, steps_bounds)
             except TimeoutError:
                 return self._json(408, {'error': 'body read timed out'})
             except ValueError as e:
@@ -298,10 +308,10 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
     return Handler
 
 
-def serve(backend, token, host, port, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
+def serve(backend, token, host, port, timeout=TIMEOUT_S, default_steps=None, steps_bounds=None):
     """A bound ThreadingHTTPServer (not yet serving) over a fresh worker for backend."""
     worker = Worker(backend)
-    server = ThreadingHTTPServer((host, port), make_handler(worker, token, timeout, default_steps))
+    server = ThreadingHTTPServer((host, port), make_handler(worker, token, timeout, default_steps, steps_bounds))
     server.daemon_threads = True
     server.worker = worker
     return server
@@ -310,29 +320,41 @@ def serve(backend, token, host, port, timeout=TIMEOUT_S, default_steps=DEFAULT_S
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--token-file', required=True)
+    p.add_argument('--backend', choices=('ardy', 'kimodo'), default=DEFAULT_BACKEND)
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48830)
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
-    p.add_argument('--default-steps', type=int, default=DEFAULT_STEPS)
+    p.add_argument('--default-steps', type=int, default=None)
     p.add_argument('--half', choices=('fp16', 'none'), default='none')
     p.add_argument('--fast-sampler', choices=('on', 'off'), default='off')
     p.add_argument('--mmap-vocab', choices=('on', 'off'), default='off')
     p.add_argument('--warm-prompts')
+    p.add_argument('--text-encoder-url')
     p.add_argument('--lora')
     args = p.parse_args()
-    if not STEPS[0] <= args.default_steps <= STEPS[1]:
-        p.error(f'--default-steps must be in [{STEPS[0]}, {STEPS[1]}]')
+    min_s, max_s, fallback_steps = BACKEND_STEPS[args.backend]
+    default_steps = fallback_steps if args.default_steps is None else args.default_steps
+    if not min_s <= default_steps <= max_s:
+        p.error(f'--default-steps must be in [{min_s}, {max_s}] for backend {args.backend}')
     token = Path(args.token_file).read_text().strip()
     if not token:
         sys.exit(f'empty token file: {args.token_file}')
     warm = json.loads(Path(args.warm_prompts).read_text()) if args.warm_prompts else []
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from backend_kimodo import KimodoBackend
-    backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on', mmap_vocab=args.mmap_vocab == 'on',
-                            warm_prompts=warm, lora=args.lora)
-    server = serve(backend, token, args.host, args.port, default_steps=args.default_steps)
-    print(f'listening on {args.host}:{args.port} model {backend.model_name} device {args.device} default steps {args.default_steps} '
-          f'half {args.half} fast sampler {args.fast_sampler} mmap vocab {args.mmap_vocab} warm prompts {len(warm)} lora {backend.lora}', flush=True)
+    if args.backend == 'ardy':
+        from backend_ardy import ArdyBackend
+        backend = ArdyBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
+                              mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm, lora=args.lora,
+                              text_encoder_url=args.text_encoder_url)
+    else:
+        from backend_kimodo import KimodoBackend
+        backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
+                                mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm, lora=args.lora)
+    steps_bounds = (getattr(backend, 'min_steps', min_s), getattr(backend, 'max_steps', max_s))
+    server = serve(backend, token, args.host, args.port, default_steps=default_steps, steps_bounds=steps_bounds)
+    print(f'listening on {args.host}:{args.port} backend {args.backend} model {backend.model_name} device {args.device} '
+          f'default steps {default_steps} half {args.half} fast sampler {args.fast_sampler} '
+          f'mmap vocab {args.mmap_vocab} warm prompts {len(warm)} lora {backend.lora}', flush=True)
     server.serve_forever()
 
 

@@ -23,13 +23,18 @@ J = 30
 
 class FakeBackend:
     """SOMA-30-shaped zeros; with a gate, each generate blocks until the gate opens."""
-    model_name = 'Kimodo-SOMA-RP-v1.2'
+    model_name = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
     device = 'cpu'
+    min_steps = 1
+    max_steps = 10
+    default_steps = 4
     skeleton = {'names': [f'j{i}' for i in range(J)], 'parents': [-1]+[0]*(J-1), 'neutral_joints': [[0, 0, 0]]*J, 'foot_indices': [24, 25, 28, 29]}
 
-    def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None):
+    def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
+                 text_encoder_url=None):
         self.gate = gate
         self.lora = lora
+        self.text_encoder_url = text_encoder_url
         self.started = threading.Semaphore(0)
         self.requests = []
         self.half, self.fast_sampler, self.mmap_vocab = half, fast_sampler, mmap_vocab
@@ -47,9 +52,9 @@ class FakeBackend:
 
 
 class ServerTest(unittest.TestCase):
-    def start(self, backend, timeout=server.TIMEOUT_S, default_steps=server.DEFAULT_STEPS):
+    def start(self, backend, timeout=server.TIMEOUT_S, default_steps=None, steps_bounds=None):
         self.backend = backend
-        self.httpd = server.serve(backend, TOKEN, '127.0.0.1', 0, timeout, default_steps)
+        self.httpd = server.serve(backend, TOKEN, '127.0.0.1', 0, timeout, default_steps, steps_bounds)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
@@ -89,7 +94,7 @@ class ServerTest(unittest.TestCase):
         self.start(FakeBackend())
         status, _, body = self.call('/v1/health')
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {'ok': True, 'model': 'Kimodo-SOMA-RP-v1.2', 'device': 'cpu', 'default_steps': 50, 'busy': False,
+        self.assertEqual(json.loads(body), {'ok': True, 'model': 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60', 'device': 'cpu', 'default_steps': 4, 'busy': False,
                                             'half': 'none', 'fast_sampler': False, 'cache_size': 0, 'warm_prompts': 0, 'lora': None, 'format': 'endfield-soma30-npz/v1',
                                             'capabilities': {'effectors': ['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips'],
                                                              'max_seconds': 10, 'fps': 30, 'keyframes': False, 'styles': []}})
@@ -97,7 +102,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {**FakeBackend.skeleton, 'lora': None})
 
-    def test_main_passes_the_options_to_the_backend_and_health_reports_them(self):
+    def test_main_passes_the_options_to_ardy_by_default_and_supports_kimodo(self):
         made = []
 
         def backend(*args, **kwargs):
@@ -108,17 +113,29 @@ class ServerTest(unittest.TestCase):
         (tmp / 'token').write_text(TOKEN)
         (tmp / 'warm.json').write_text(json.dumps(['a person sits down on a stool', 'a person stands up from a stool']))
         argv = ['server.py', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps', '--half', 'fp16',
-                '--fast-sampler', 'on', '--mmap-vocab', 'on', '--warm-prompts', str(tmp / 'warm.json')]
+                '--fast-sampler', 'on', '--mmap-vocab', 'on', '--warm-prompts', str(tmp / 'warm.json'),
+                '--text-encoder-url', 'http://127.0.0.1:9550/encode']
         served = []
-        with mock.patch.object(sys, 'argv', argv), mock.patch.dict(sys.modules, {'backend_kimodo': types.SimpleNamespace(KimodoBackend=backend)}), \
+        with mock.patch.object(sys, 'argv', argv), mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=backend)}), \
                 mock.patch.object(server, 'serve', lambda *a, **k: served.append((a, k)) or mock.Mock()), redirect_stdout(io.StringIO()):
             server.main()
         self.assertEqual(made, [(('mps',), {'half': 'fp16', 'fast_sampler': True, 'mmap_vocab': True,
-                                            'warm_prompts': ['a person sits down on a stool', 'a person stands up from a stool'], 'lora': None})])
+                                            'warm_prompts': ['a person sits down on a stool', 'a person stands up from a stool'],
+                                            'lora': None, 'text_encoder_url': 'http://127.0.0.1:9550/encode'})])
+        self.assertEqual(served[0][1]['default_steps'], 4)
+        self.assertEqual(served[0][1]['steps_bounds'], (1, 10))
         self.start(served[0][0][0])
         health = json.loads(self.call('/v1/health')[2])
-        self.assertEqual({k: health[k] for k in ('half', 'fast_sampler', 'cache_size', 'warm_prompts')},
-                         {'half': 'fp16', 'fast_sampler': True, 'cache_size': 2, 'warm_prompts': 2})
+        self.assertEqual({k: health[k] for k in ('half', 'fast_sampler', 'cache_size', 'warm_prompts', 'default_steps')},
+                         {'half': 'fp16', 'fast_sampler': True, 'cache_size': 2, 'warm_prompts': 2, 'default_steps': 4})
+
+        made.clear(); served.clear()
+        kimodo_argv = ['server.py', '--backend', 'kimodo', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps']
+        with mock.patch.object(sys, 'argv', kimodo_argv), mock.patch.dict(sys.modules, {'backend_kimodo': types.SimpleNamespace(KimodoBackend=backend)}), \
+                mock.patch.object(server, 'serve', lambda *a, **k: served.append((a, k)) or mock.Mock()), redirect_stdout(io.StringIO()):
+            server.main()
+        self.assertEqual(served[0][1]['default_steps'], 50)
+        self.assertEqual(made[0][0], ('mps',))
 
     def test_missing_or_wrong_token_is_401(self):
         self.start(FakeBackend())
@@ -134,7 +151,8 @@ class ServerTest(unittest.TestCase):
             {'prompt': 'a', 'seconds': 2, 'extra': 1},
             {'prompt': 'a'*301, 'seconds': 2},
             {'prompt': 'a', 'seconds': 0.5},
-            {'prompt': 'a', 'seconds': 2, 'steps': 101},
+            {'prompt': 'a', 'seconds': 2, 'steps': 0},
+            {'prompt': 'a', 'seconds': 2, 'steps': 11},
             {'prompt': 'a', 'seconds': 2, 'seed': -1},
             {'prompt': 'a', 'seconds': 2, 'constraints': []},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'heading': 0}]}},
@@ -161,7 +179,7 @@ class ServerTest(unittest.TestCase):
 
     def test_npz_has_the_four_keys_with_their_shapes(self):
         self.start(FakeBackend())
-        body = {'prompt': 'a person waves their right hand', 'seconds': 4, 'seed': 7, 'steps': 20,
+        body = {'prompt': 'a person waves their right hand', 'seconds': 4, 'seed': 7, 'steps': 6,
                 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 4, 'x': 0.5, 'z': 1}],
                                 'effectors': [{'joint': 'RightHand', 't': 2, 'pos': [0.2, 1.3, 0.4]}]}}
         status, headers, reply = self.call('/v1/generate', body)
@@ -173,7 +191,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(z['posed_joints'].shape, (1, 120, J, 3))
             self.assertEqual(z['global_rot_mats'].shape, (1, 120, J, 3, 3))
             self.assertEqual(z['foot_contacts'].shape, (1, 120, 4))
-        self.assertEqual(self.backend.requests, [{'prompt': 'a person waves their right hand', 'frames': 120, 'seed': 7, 'steps': 20,
+        self.assertEqual(self.backend.requests, [{'prompt': 'a person waves their right hand', 'frames': 120, 'seed': 7, 'steps': 6,
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
             'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}]}])
 
@@ -182,16 +200,16 @@ class ServerTest(unittest.TestCase):
         status, headers, _ = self.call('/v1/generate', {'prompt': '', 'seconds': 1})
         self.assertEqual(status, 200)
         request = self.backend.requests[0]
-        self.assertEqual((request['steps'], request['frames'], request['root'], request['effectors']), (50, 30, [], []))
+        self.assertEqual((request['steps'], request['frames'], request['root'], request['effectors']), (4, 30, [], []))
         self.assertEqual(headers['X-Seed'], str(request['seed']))
 
     def test_default_steps_applies_when_steps_is_missing(self):
-        self.start(FakeBackend(), default_steps=20)
+        self.start(FakeBackend(), default_steps=6)
         self.assertEqual(self.call('/v1/generate', {'prompt': 'a', 'seconds': 1})[0], 200)
-        self.assertEqual(self.call('/v1/generate', {'prompt': 'a', 'seconds': 1, 'steps': 50})[0], 200)
-        self.assertEqual([r['steps'] for r in self.backend.requests], [20, 50])
+        self.assertEqual(self.call('/v1/generate', {'prompt': 'a', 'seconds': 1, 'steps': 10})[0], 200)
+        self.assertEqual([r['steps'] for r in self.backend.requests], [6, 10])
         health = json.loads(self.call('/v1/health')[2])
-        self.assertEqual((health['device'], health['default_steps']), ('cpu', 20))
+        self.assertEqual((health['device'], health['default_steps']), ('cpu', 6))
 
     def test_one_runs_one_waits_the_rest_get_503(self):
         gate = threading.Event()

@@ -33,15 +33,16 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 
 ## Motion generation service
 
-`motion/` is the motion generation service. It keeps an NVIDIA Kimodo backend loaded and generates SOMA-30 motion from a text description. agentd's 模型生成 (Model-generated) motion source calls it.
+`motion/` is the motion generation service. It keeps an NVIDIA ARDY (`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`, default) or Kimodo backend loaded and generates SOMA-30 motion from a text description. agentd's 模型生成 (Model-generated) motion source calls it.
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>` |
+| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` |
+| `backend_ardy.py` | Loading and generation for ARDY with Qwen3-8B or an external HTTP text-encoder service (`MOTION_TEXT_ENCODER_URL`) |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
 | `geometry-prompts.json` | Geometry prompts encoded at startup (`--warm-prompts`) |
 | `bench.py`, `latency.py` | Acceptance benchmark and end-to-end latency measurement through agentd |
-| `lora/train.py` | LoRA fine-tuning; `server.py --lora` merges the result |
+| `lora/train.py` | Kimodo LoRA fine-tuning; `server.py --backend kimodo --lora` merges the result |
 
 Start the service:
 
@@ -50,7 +51,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
   --warm-prompts motion/geometry-prompts.json
 ```
 
-The backend needs the environment variables `CHECKPOINT_DIR`, `CHECKPOINTS_DIR`, `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
+The backend needs the environment variables `CHECKPOINTS_DIR` (or `CHECKPOINT_DIR`), `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` (or `MOTION_TEXT_ENCODER_URL` for ARDY) and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_ardy.py` and `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
 
 ## Video motion capture service (optional add-on)
 

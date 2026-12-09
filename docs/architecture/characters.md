@@ -33,15 +33,16 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 
 ## 动作生成服务
 
-`motion/` 提供 NVIDIA Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「模型生成」动作来源可接入兼容服务。[外接动作生成接口](motion-provider.md)
+`motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「模型生成」动作来源可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>` |
+| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` |
+| `backend_ardy.py` | ARDY 与 Qwen3-8B（或外部 HTTP 文本编码服务 `MOTION_TEXT_ENCODER_URL`）的加载和生成 |
 | `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
 | `geometry-prompts.json` | 启动时预编码的几何提示词（`--warm-prompts`） |
 | `bench.py`、`latency.py` | 验收基准和经 agentd 的端到端延迟测量 |
-| `lora/train.py` | LoRA 微调，结果由 `server.py --lora` 合入 |
+| `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
 起服务：
 
@@ -50,7 +51,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
   --warm-prompts motion/geometry-prompts.json
 ```
 
-后端需要环境变量 `CHECKPOINT_DIR`、`CHECKPOINTS_DIR`、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION` 和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
+后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION`（ARDY 也可用 `MOTION_TEXT_ENCODER_URL` 外接轻量文本编码服务）和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
 
 ## 视频动捕服务（可选扩展）
 

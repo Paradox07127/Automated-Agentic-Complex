@@ -207,8 +207,12 @@ def vocab_rows(qwen_dir):
 
 
 class KimodoBackend:
+    backend_name = 'kimodo'
     model_name = MODEL
     supports_keyframes = True
+    min_steps = 10
+    max_steps = 100
+    default_steps = 50
 
     @property
     def styles(self):
