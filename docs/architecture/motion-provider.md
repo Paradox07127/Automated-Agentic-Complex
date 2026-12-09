@@ -38,11 +38,11 @@
 | `foot_contacts` | `[1, frames, 4]`，大于 0.5 表示接触 |
 | `smooth_root_pos` | `[1, frames, 3]`，平滑的根轨迹，走路使用 X/Z |
 
-参考实现见 [motion/server.py](../../motion/server.py)。HTTP 客户端验证骨架顺序、关节集合和归档大小，重定向器进一步检查数组形状和数值。外部模型收到提示词和动作约束；窗沿定位、Windows/macOS 窗口 ID、可见范围、输入时机和最终接触约束均留在本机。自由攀窗的执行路径可以独立于外部服务运行。外部生成的窗顶坐姿循环必须在目标骨架上通过持续坐姿检查，双腿至少 80% 的帧满足坐姿阈值，否则由角色自己的坐姿接续。
+参考实现见 [motion/server.py](../../motion/server.py)；在 Apple Silicon 上可配合 [motion/text_encoder_mlx.py](../../motion/text_encoder_mlx.py) 以 MLX 4-bit Qwen3 独立提供文本编码，与 ARDY MPS 后端组合运行。HTTP 客户端验证骨架顺序、关节集合和归档大小，重定向器进一步检查数组形状和数值。外部模型收到提示词和动作约束；窗沿定位、Windows/macOS 窗口 ID、可见范围、输入时机和最终接触约束均留在本机。自由攀窗的执行路径可以独立于外部服务运行。外部生成的窗顶坐姿循环必须在目标骨架上通过持续坐姿检查，双腿至少 80% 的帧满足坐姿阈值，否则由角色自己的坐姿接续。
 
 ## 二次元角色的动作校准
 
-用角色自己的自然站姿建立姿势基准，在此基础上分开调整时序、躯干与末端。悬空的手臂可以强调动作幅度和节拍，扶边的手腕、承重脚和坐下时的骨盆则按目标角色和真实窗沿求解。先保留脚和手的接触区间，再调整肩颈停顿、上身轮廓、回望与收势，最后在当前帧重校验骨长与碰撞。以攀窗、撑起落座、轻推收势分别建立样本，覆盖左右边缘、短臂和长袖角色。
+用角色自己的自然站姿建立姿势基准，在此基础上分开调整时序、躯干与末端。重定向后的二次元风格后处理在保留承重脚锁定、扶边手腕与坐姿落座的前提下，对站姿/步行腿距、直立姿态头颈前倾以及非接触上肢曲线进行校正与轻度平滑（`characters/agentic_complex_build/style_retarget.py`）。悬空的手臂可以强调动作幅度和节拍，扶边的手腕、承重脚和坐下时的骨盆则按目标角色和真实窗沿求解。先保留脚和手的接触区间，再调整肩颈停顿、上身轮廓、回望与收势，最后在当前帧重校验骨长与碰撞。以攀窗、撑起落座、轻推收势分别建立样本，覆盖左右边缘、短臂和长袖角色。
 
 生成阶段可用 Kimodo 的稀疏根轨迹和末端关键帧起稿，生成后需在目标骨架上核验接触。论文中的接触重定向说明应在目标角色上重新求解，以保留手脚支撑并减少穿模。STyMo 的少样本风格迁移和 Disney 的 Cartoon Motion Model 可作为离线对照，比较节奏、夸张幅度和角色一致性。[Kimodo 技术报告和文档](https://research.nvidia.com/labs/sil/projects/kimodo/) · [Contact-Aware Retargeting](https://openaccess.thecvf.com/content/ICCV2021/html/Villegas_Contact-Aware_Retargeting_of_Skinned_Motion_ICCV_2021_paper.html) · [STyMo](https://arxiv.org/abs/2609.04500) · [Cartoon Motion Model](https://studios.disneyresearch.com/2026/11/16/cartoon-motion-model/)
 

@@ -39,6 +39,7 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 |---|---|
 | `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` |
 | `backend_ardy.py` | Loading and generation for ARDY with Qwen3-8B or an external HTTP text-encoder service (`MOTION_TEXT_ENCODER_URL`) |
+| `text_encoder_mlx.py` | Lightweight Apple Silicon MLX 4-bit Qwen3-8B + linear projection text encoder service (~4.1 GB RAM, paired with `MOTION_TEXT_ENCODER_URL`) |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
 | `geometry-prompts.json` | Geometry prompts encoded at startup (`--warm-prompts`) |
 | `bench.py`, `latency.py` | Acceptance benchmark and end-to-end latency measurement through agentd |

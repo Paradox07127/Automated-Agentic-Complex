@@ -39,6 +39,7 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` |
 | `backend_ardy.py` | ARDY 与 Qwen3-8B（或外部 HTTP 文本编码服务 `MOTION_TEXT_ENCODER_URL`）的加载和生成 |
+| `text_encoder_mlx.py` | Apple Silicon MLX 4-bit Qwen3-8B + 线性投影层轻量文本编码服务（约 4.1 GB 内存，配合 `MOTION_TEXT_ENCODER_URL` 使用） |
 | `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
 | `geometry-prompts.json` | 启动时预编码的几何提示词（`--warm-prompts`） |
 | `bench.py`、`latency.py` | 验收基准和经 agentd 的端到端延迟测量 |

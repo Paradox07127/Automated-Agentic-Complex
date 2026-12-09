@@ -138,15 +138,30 @@ class LiveRetarget:
         need(kind not in SEATED or self.seat_offset is not None, 'no_seat_anchors')
         xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
         Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=(kind == 'perform'))
-        style_ik = None
-        if kind in SEATED: Q = style_retarget.knee_swivel(self.rig, Q, T, style_retarget.SIT_KNEE); style_ik = 'seated-knees'
+        style_ik = []
+        if kind in SEATED:
+            Q = style_retarget.knee_swivel(self.rig, Q, T, style_retarget.SIT_KNEE)
+            style_ik.append('seated-knees')
         if kind == 'turn':
             Q = style_retarget.narrow_stance(self.rig, Q, T, contacts, self.convert.ankle_column, style_retarget.TURN_STANCE)
-            style_ik = 'turn-stance'
+            style_ik.append('turn-stance')
+        elif kind == 'walk':
+            Q = style_retarget.narrow_stance(self.rig, Q, T, contacts, self.convert.ankle_column, style_retarget.WALK_STANCE, max_shift=0.08)
+            style_ik.append('walk-stance')
+        elif kind in ('perform', 'lean'):
+            Q = style_retarget.narrow_stance(self.rig, Q, T, contacts, self.convert.ankle_column, style_retarget.STAND_STANCE, max_shift=0.06)
+            style_ik.append('stand-stance')
+        Q = style_retarget.upright_neck_guard(self.rig, Q, T)
+        style_ik.append('neck-guard')
+        lean_hand = geometry.get('hand') if kind == 'lean' and isinstance(geometry, dict) else None
+        Q = style_retarget.anime_upper_polish(self.rig, Q, exclude_side=lean_hand)
+        style_ik.append('upper-polish')
         lean_overshoot = None
         if kind == 'lean' and geometry is not None and {'hand', 'grip'} <= set(geometry):
-            Q, lean_overshoot = self.lean_grip(Q, T, geometry); style_ik = 'lean-grip'
+            Q, lean_overshoot = self.lean_grip(Q, T, geometry)
+            style_ik.append('lean-grip')
             need(lean_overshoot <= LEAN_REACH_M, 'lean_grip_out_of_reach')
+        style_ik = ','.join(style_ik) if style_ik else None
         hips = self.rig.hips; ret = self.convert.ret; F = len(xyz); stance = STANCES.get(kind, ('stand', 'stand'))
         tracks = None if kind == 'perform' else dict(
             schema=TRACKS, id=motion_id, kind=kind, rate_hz=FPS, loop=kind in ('window_loop', 'sit_loop'),

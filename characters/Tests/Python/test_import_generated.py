@@ -244,6 +244,52 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertAlmostEqual(float(joints[self.sk['foot_indices'],1].min()),0.0,places=6)
         ret.sk={**self.sk,'names':['Other']+self.sk['names'][1:]}
         self.assertIsNone(ret.stand_keyframe(0.0))
+    def testAnimeStylePostProcessingFixesNeckSlouchAndPreservesEndpointsAndExcludedArm(self):
+        from agentic_complex_build import style_retarget
+        from agentic_complex_build.mmd import rotation
+        rig = self.rig
+        ids = rig.humanoid
+        F = 9
+        Q = np.broadcast_to(rig.q0, (F, rig.N, 4)).copy()
+        T = np.broadcast_to(rig.t0, (F, rig.N, 3)).copy()
+        # Induce a 30-degree forward neck slouch in RH coordinates (about -lat axis).
+        world0 = rig.fk(Q, T)
+        lat, _, _ = style_retarget.hip_frame(rig, world0)
+        fwd = np.cross(np.array([0.0, 1.0, 0.0]), lat)
+        fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True)
+        neck_j, head_j = ids['neck'], ids['head']
+        parent_n = rig.parent[neck_j]
+        for f in range(F):
+            delta = rotation.as_matrix(rotation.from_rotvec(-lat[f] * math.radians(30.0)))
+            P = style_retarget.world_rotations(world0[f, parent_n]) if parent_n >= 0 else np.eye(3)
+            Q[f, neck_j] = rotation.from_matrix(P.T @ delta @ P @ rotation.as_matrix(Q[f, neck_j]))
+
+        def neck_pitch_deg(q_arr):
+            w = rig.fk(q_arr, T)
+            v = w[:, head_j, :3, 3] - w[:, neck_j, :3, 3]
+            return float(np.median(np.degrees(np.arctan2((v * fwd).sum(-1), v[:, 1]))))
+
+        before = neck_pitch_deg(Q)
+        Q_guarded = style_retarget.upright_neck_guard(rig, Q, T)
+        after = neck_pitch_deg(Q_guarded)
+        self.assertGreater(before, 25.0)
+        self.assertLess(after, before - 8.0)
+
+        # Add high-frequency jitter to both arms; polish excluding 'right' must keep right arm & endpoints exact.
+        Q_jit = Q_guarded.copy()
+        for side in ('left', 'right'):
+            j = ids[side + 'UpperArm']
+            for f in range(1, F - 1):
+                sign = 1.0 if f % 2 else -1.0
+                Q_jit[f, j] = rotation.compose(rotation.from_rotvec(np.array([0.0, 0.0, 0.15 * sign])), Q_jit[f, j])
+        Q_pol = style_retarget.anime_upper_polish(rig, Q_jit, exclude_side='right')
+        np.testing.assert_allclose(Q_pol[0], Q_jit[0], atol=1e-6)
+        np.testing.assert_allclose(Q_pol[-1], Q_jit[-1], atol=1e-6)
+        np.testing.assert_allclose(Q_pol[:, ids['rightUpperArm']], Q_jit[:, ids['rightUpperArm']], atol=1e-6)
+        # Left upper arm jitter must drop.
+        l_before = float(np.mean(np.linalg.norm(np.diff(Q_jit[:, ids['leftUpperArm']], axis=0), axis=-1)))
+        l_after = float(np.mean(np.linalg.norm(np.diff(Q_pol[:, ids['leftUpperArm']], axis=0), axis=-1)))
+        self.assertLess(l_after, l_before)
 
 
 if __name__=='__main__':unittest.main()

@@ -29,6 +29,13 @@ REFERENCE_STANCE = (1.0, 2.0)
 SIT_KNEE = 0.6
 # Turning ankle spread over hip width: the authored turn clips' medians are 1.41-1.45.
 TURN_STANCE = 1.45
+# Walking and standing ankle spread targets over hip width for stylized anime female proportions.
+WALK_STANCE = 1.40
+STAND_STANCE = 1.55
+# Upright neck forward-pitch guard (degrees): keeps walk/sit/stand from slouching forward while preserving intentional bows.
+NECK_PITCH_MAX_DEG = 14.0
+UPRIGHT_TORSO_MAX_DEG = 25.0
+NECK_GUARD_MAX_CORR_DEG = 24.0
 SWIVEL_MAX_DEG = 40.0
 # Thigh angle from straight down (degrees) over which knee_swivel's weight ramps from 0 to 1.
 SEATED_THIGH_DEG = (20.0, 50.0)
@@ -187,6 +194,110 @@ def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift=0.10):
             w = world[f]; fwd = w[to, :3, 3]-w[fo, :3, 3]; fwd[1] = 0
             rig.solve_limb(Q[f], T[f], (th, ca, fo), w[fo, :3, 3]+shift[f], endR=rig.rotations(w)[fo],
                            hint=(w[ca, :3, 3]-w[th, :3, 3])+.05*unit(fwd))
+    return Q
+
+
+def upright_neck_guard(rig, Q, T, max_neck_deg=NECK_PITCH_MAX_DEG, blend=0.70):
+    """Reduce excessive forward neck slouch during upright/seated motions while leaving intentional bows intact.
+    Rotates the neck (and softly the head) back about the hip lateral axis whenever upper-back pitch stays under
+    UPRIGHT_TORSO_MAX_DEG and neck forward pitch exceeds max_neck_deg. Returns an edited copy of Q."""
+    ids = rig.humanoid
+    if not ({'neck', 'head'} <= set(ids)) or not (('upperChest' in ids) or ('chest' in ids)):
+        return Q
+    chest_j = ids['upperChest'] if 'upperChest' in ids else ids['chest']
+    neck_j, head_j = ids['neck'], ids['head']
+    Q = Q.copy()
+    world = rig.fk(Q, T)
+    lat, _, _ = hip_frame(rig, world)
+    fwd = np.cross(np.array([0.0, 1.0, 0.0]), lat)
+    fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True).clip(min=1e-8)
+
+    v_up = world[:, neck_j, :3, 3] - world[:, chest_j, :3, 3]
+    v_nk = world[:, head_j, :3, 3] - world[:, neck_j, :3, 3]
+    upper_pitch = np.degrees(np.arctan2((v_up * fwd).sum(-1), v_up[:, 1]))
+    neck_pitch = np.degrees(np.arctan2((v_nk * fwd).sum(-1), v_nk[:, 1]))
+
+    # Smoothly fade out correction as torso bends forward (so bows/crouches keep their natural head tilt).
+    upright_w = 1.0 - smoothstep((upper_pitch - 12.0) / max(UPRIGHT_TORSO_MAX_DEG - 12.0, 1e-6))
+    excess = np.maximum(neck_pitch - max_neck_deg, 0.0)
+    corr_deg = np.minimum(excess * blend * upright_w, NECK_GUARD_MAX_CORR_DEG)
+    if float(corr_deg.max()) < 0.25:
+        return Q
+
+    # Temporally smooth the correction curve (3-frame moving average) to avoid sudden neck snaps.
+    if len(corr_deg) >= 3:
+        pad = np.pad(corr_deg, 1, mode='edge')
+        corr_deg = 0.25 * pad[:-2] + 0.5 * pad[1:-1] + 0.25 * pad[2:]
+
+    parent_n = rig.parent[neck_j]
+    for f in np.flatnonzero(corr_deg >= 0.1):
+        # In RH with lat = L->R and fwd = up x lat, rotating +up about +lat tilts it toward -fwd (upright/back).
+        delta = rotation.as_matrix(rotation.from_rotvec(lat[f] * np.radians(corr_deg[f])))
+        P = world_rotations(world[f, parent_n]) if parent_n >= 0 else np.eye(3)
+        R_new = P.T @ delta @ P @ rotation.as_matrix(Q[f, neck_j])
+        Q[f, neck_j] = rotation.from_matrix(R_new)
+    return Q
+
+
+def _slerp(q0, q1, t):
+    """Shortest-arc slerp between xyzw quaternions q0 and q1 at scalar t in [0, 1]."""
+    dot = float(np.dot(q0, q1))
+    if dot < 0.0:
+        q1 = -q1
+        dot = -dot
+    if dot > 0.9995:
+        out = q0 + t * (q1 - q0)
+        return out / max(float(np.linalg.norm(out)), 1e-12)
+    theta = np.arccos(np.clip(dot, -1.0, 1.0))
+    s = np.sin(theta)
+    return (np.sin((1.0 - t) * theta) * q0 + np.sin(t * theta) * q1) / s
+
+
+def anime_upper_polish(rig, Q, *, exclude_side=None, smooth_alpha=0.22, accent=0.14):
+    """Stylized pose-to-pose temporal polish on free upper-body joints (arms, hands, neck, head):
+    suppresses high-frequency mocap micro-jitter during holds and subtly sharpens transitions toward key poses,
+    leaving start/end frames, planted legs, and any excluded lean-grip arm untouched. Returns an edited copy of Q."""
+    F = len(Q)
+    if F < 5:
+        return Q
+    ids = rig.humanoid
+    names = ['neck', 'head']
+    for side in ('L', 'R'):
+        if exclude_side and side.lower() == exclude_side[0].lower():
+            continue
+        names += [bone(side, part) for part in ('UpperArm', 'LowerArm', 'Hand')]
+    joints = [ids[n] for n in names if n in ids]
+    if not joints:
+        return Q
+    Q = Q.copy()
+    for j in joints:
+        seq = Q[:, j].copy()
+        # Ensure hemisphere continuity across frames before temporal filtering.
+        for f in range(1, F):
+            if float(np.dot(seq[f - 1], seq[f])) < 0.0:
+                seq[f] = -seq[f]
+        # Per-frame angular speed (rad/frame) to adaptively smooth holds without dulling fast gesture peaks.
+        dots = np.clip(np.abs(np.sum(seq[:-1] * seq[1:], axis=-1)), 0.0, 1.0)
+        ang = 2.0 * np.arccos(dots)  # [F-1]
+        speed = np.empty(F, float)
+        speed[0], speed[-1] = ang[0], ang[-1]
+        speed[1:-1] = 0.5 * (ang[:-1] + ang[1:])
+        peak_speed = max(float(np.percentile(speed, 90)), 1e-4)
+
+        out = seq.copy()
+        for f in range(1, F - 1):
+            # Velocity-adaptive smoothing: full smooth_alpha during holds, fading down at fast peaks.
+            rel = min(speed[f] / peak_speed, 1.0)
+            w = smooth_alpha * (1.0 - 0.7 * rel)
+            mid = _slerp(seq[f - 1], seq[f + 1], 0.5)
+            smoothed = _slerp(seq[f], mid, w)
+            # Subtle pose-to-pose ease accentuation on transitions: pull slightly toward the lower-speed neighbor.
+            if accent > 0.0 and 0.15 < rel < 0.85:
+                bias = (speed[f - 1] - speed[f + 1]) / (speed[f - 1] + speed[f + 1] + 1e-6)
+                target = seq[f + 1] if bias > 0 else seq[f - 1]
+                smoothed = _slerp(smoothed, target, accent * abs(bias) * (1.0 - abs(2.0 * rel - 1.0)))
+            out[f] = smoothed
+        Q[:, j] = out
     return Q
 
 

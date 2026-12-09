@@ -265,6 +265,43 @@ class ServerTest(unittest.TestCase):
         req = self.backend.requests[0]
         self.assertEqual((req['style'], len(req['keyframes']), req['keyframes'][0]['frame']), ('anime', 1, 15))
 
+    def test_mlx_text_encoder_http_contract(self):
+        import text_encoder_mlx
+
+        class FakeEncoder:
+            model_dir = 'Qwen3-8B-4bit'
+            _cache = {'a': [0.0] * 4}
+            warm_prompts = 1
+            load_s = 1.25
+
+            def encode(self, text):
+                return [float(len(text))] * 4, 18.5
+
+            def memory_mb(self):
+                return {'active_mb': 4100.0, 'peak_mb': 4350.0}
+
+        httpd = text_encoder_mlx.serve(FakeEncoder(), '127.0.0.1', 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        base = f'http://127.0.0.1:{httpd.server_address[1]}'
+
+        with urllib.request.urlopen(base + '/health', timeout=5) as r:
+            health = json.loads(r.read())
+        self.assertEqual((health['ok'], health['active_mb']), (True, 4100.0))
+
+        req = urllib.request.Request(base + '/encode', data=json.dumps({'text': 'wave'}).encode(),
+                                     headers={'Content-Type': 'application/json'}, method='POST')
+        with urllib.request.urlopen(req, timeout=5) as r:
+            reply = json.loads(r.read())
+        self.assertEqual(reply, {'embedding': [4.0, 4.0, 4.0, 4.0], 'encode_ms': 18.5})
+
+        bad = urllib.request.Request(base + '/encode', data=b'{}',
+                                     headers={'Content-Type': 'application/json'}, method='POST')
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad, timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+
 
 if __name__ == '__main__':
     unittest.main()
