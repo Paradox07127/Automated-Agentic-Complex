@@ -81,6 +81,11 @@ class LiveRetarget:
     def skeleton(self, doc):
         self.sk = check_skeleton(doc); self.convert = SomaToRig(self.rig, doc, self.stand, self.reference)
         self.skeleton_sha256 = sha256_bytes(canonical_json(doc))
+        # The character's stand pose on the rig (Q, T), each (1, N, 4/3); None without a matching stand reference.
+        key = self.stand_keyframe(0.0); self.stand_pose = None
+        if key is not None:
+            joints = np.asarray(key['joints'], float)
+            self.stand_pose = self.convert.ret.frames(joints[None], np.asarray(key['rotations'], float)[None], joints[0])[:2]
 
     def to_kimodo(self, value):
         """A rig root point (Unity, metres) as a Kimodo point list (metres), or a yaw (degrees, positive toward +x) as
@@ -153,9 +158,9 @@ class LiveRetarget:
             style_ik.append('stand-stance')
         Q = style_retarget.upright_neck_guard(self.rig, Q, T)
         style_ik.append('neck-guard')
-        lean_hand = geometry.get('hand') if kind == 'lean' and isinstance(geometry, dict) else None
-        Q = style_retarget.anime_upper_polish(self.rig, Q, exclude_side=lean_hand)
-        style_ik.append('upper-polish')
+        if kind == 'perform' and self.stand_pose is not None:
+            Q = style_retarget.anime_shape(self.rig, Q, T, self.stand_pose, FPS, self.convert.twist)
+            style_ik.append('anime-shape')
         lean_overshoot = None
         if kind == 'lean' and geometry is not None and {'hand', 'grip'} <= set(geometry):
             Q, lean_overshoot = self.lean_grip(Q, T, geometry)

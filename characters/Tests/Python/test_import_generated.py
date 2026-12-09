@@ -14,6 +14,7 @@ from agentic_complex_build.import_generated import SomaToRig
 from agentic_complex_build.live_motion import LiveRetarget, window_seated_fraction
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
+from agentic_complex_build.mmd.rig_math import bone
 from agentic_complex_build.motion_import import bvh
 from agentic_complex_build.motion_import.bake import HumanoidToRig,resample_fingers
 from agentic_complex_build.motion_import.take import resample
@@ -273,7 +274,7 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertAlmostEqual(float(joints[self.sk['foot_indices'],1].min()),0.0,places=6)
         ret.sk={**self.sk,'names':['Other']+self.sk['names'][1:]}
         self.assertIsNone(ret.stand_keyframe(0.0))
-    def testAnimeStylePostProcessingFixesNeckSlouchAndPreservesEndpointsAndExcludedArm(self):
+    def testUprightNeckGuardFixesNeckSlouch(self):
         from agentic_complex_build import style_retarget
         from agentic_complex_build.mmd import rotation
         rig = self.rig
@@ -304,21 +305,80 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertGreater(before, 25.0)
         self.assertLess(after, before - 8.0)
 
-        # Add high-frequency jitter to both arms; polish excluding 'right' must keep right arm & endpoints exact.
-        Q_jit = Q_guarded.copy()
-        for side in ('left', 'right'):
-            j = ids[side + 'UpperArm']
-            for f in range(1, F - 1):
-                sign = 1.0 if f % 2 else -1.0
-                Q_jit[f, j] = rotation.compose(rotation.from_rotvec(np.array([0.0, 0.0, 0.15 * sign])), Q_jit[f, j])
-        Q_pol = style_retarget.anime_upper_polish(rig, Q_jit, exclude_side='right')
-        np.testing.assert_allclose(Q_pol[0], Q_jit[0], atol=1e-6)
-        np.testing.assert_allclose(Q_pol[-1], Q_jit[-1], atol=1e-6)
-        np.testing.assert_allclose(Q_pol[:, ids['rightUpperArm']], Q_jit[:, ids['rightUpperArm']], atol=1e-6)
-        # Left upper arm jitter must drop.
-        l_before = float(np.mean(np.linalg.norm(np.diff(Q_jit[:, ids['leftUpperArm']], axis=0), axis=-1)))
-        l_after = float(np.mean(np.linalg.norm(np.diff(Q_pol[:, ids['leftUpperArm']], axis=0), axis=-1)))
-        self.assertLess(l_after, l_before)
+    def shaping(self,frames=30):
+        """style_retarget, frames of the rig at rest (Q, T), and the anime_shape geometry with the rest pose as the stand pose.
+        The thighs sit on the hips' lateral axis, as on the game rigs, so a pitched hips keeps the legs within reach."""
+        from agentic_complex_build import style_retarget
+        doc=twisted_rig()
+        for node in doc['nodes']:
+            if node['path'] in ('Bip001_L_Thigh','Bip001_R_Thigh'):node['position'][1:]=[0,0]
+        self.rig=rig=NativeRig(doc,humanoid_map(doc));Q=np.repeat(rig.q0[None],frames,0);T=np.repeat(rig.t0[None],frames,0)
+        return style_retarget,Q,T,style_retarget._Shape(rig,(rig.q0[None],rig.t0[None]))
+    def turned(self,S,shape,Q,T,name,rotvecs):
+        """Q with node name's world rotation turned by the world rotation vectors rotvecs (F, 3)."""
+        j=self.rig.humanoid[name];p=self.rig.parent[j];Q=Q.copy()
+        P=shape.world(Q,T)[1][:,p] if p>=0 else np.broadcast_to(np.eye(3),(len(Q),3,3))
+        Q[:,j]=S._turn(P,rotvecs,Q[:,j]);return Q
+    def bowed(self,S,shape,Q,T,name,degrees):
+        """Q with node name pitched forward by degrees*sin over the clip, the peak at the middle frame."""
+        lat=shape.axes(shape.world(Q,T)[0])[0];angle=np.radians(degrees)*np.sin(np.linspace(0,np.pi,len(Q)))
+        return self.turned(S,shape,Q,T,name,-lat*angle[:,None])
+    def testTorsoLimitScalesADeepBowUnderFortyTwoDegreesAndKeepsAShallowOne(self):
+        S,Q,T,shape=self.shaping();ids=self.rig.humanoid
+        pitch=lambda q:shape.pitch(shape.world(q,T)[0])-shape.stand_pitch
+        feet=lambda q:shape.world(q,T)[0][:,[ids['leftFoot'],ids['rightFoot']],:3,3]
+        deep=self.bowed(S,shape,self.bowed(S,shape,Q,T,'hips',50),T,'spine',45)
+        self.assertGreater(pitch(deep).max(),85)
+        out=S._torso_limit(shape,deep,T,30)
+        self.assertLessEqual(pitch(out).max(),42);self.assertGreater(pitch(out).max(),30)
+        self.assertLessEqual(abs(int(np.argmax(pitch(out)))-int(np.argmax(pitch(deep)))),1)
+        # The hips' share of the reduction re-solves the legs onto the same ankles.
+        self.assertLess(np.abs(feet(out)-feet(deep)).max(),1e-3)
+        shallow=self.bowed(S,shape,Q,T,'spine',20)
+        self.assertLess(pitch(shallow).max(),25)
+        np.testing.assert_array_equal(S._torso_limit(shape,shallow,T,30),shallow)
+    def arm_angles(self,shape,Q,T,side):
+        """(elevation from hanging, elbow flexion) in degrees per frame of side's arm."""
+        W=shape.world(Q,T)[0];_,ua,la,ha,_=shape.arms[side];s,e,h=(W[:,j,:3,3]for j in (ua,la,ha))
+        a=(e-s)/np.linalg.norm(e-s,axis=-1,keepdims=True);b=(h-e)/np.linalg.norm(h-e,axis=-1,keepdims=True)
+        return np.degrees(np.arccos(np.clip(-a[:,1],-1,1))),np.degrees(np.arccos(np.clip((a*b).sum(-1),-1,1)))
+    def aimed(self,S,shape,Q,T,side,direction):
+        """Q with side's upper arm swung so it points along direction (world, every frame)."""
+        W=shape.world(Q,T)[0];_,ua,la,_,_=shape.arms[side];now=W[:,la,:3,3]-W[:,ua,:3,3]
+        now/=np.linalg.norm(now,axis=-1,keepdims=True);want=np.broadcast_to(np.asarray(direction,float)/np.linalg.norm(direction),now.shape)
+        axis=np.cross(now,want);angle=np.arctan2(np.linalg.norm(axis,axis=-1),(now*want).sum(-1))
+        return self.turned(S,shape,Q,T,bone(side,'UpperArm'),axis/np.maximum(np.linalg.norm(axis,axis=-1,keepdims=True),1e-12)*angle[:,None])
+    def testElbowRuleBendsAStraightRaisedArmAndLeavesAHangingArm(self):
+        S,Q,T,shape=self.shaping()
+        fwd=shape.axes(shape.world(Q,T)[0])[1][0]
+        Q=self.aimed(S,shape,self.aimed(S,shape,Q,T,'L',fwd),T,'R',[0,-1,0])
+        elev,flex=self.arm_angles(shape,Q,T,'L');self.assertGreater(elev.min(),85);self.assertLess(flex.max(),5)
+        self.assertLess(self.arm_angles(shape,Q,T,'R')[0].max(),1)
+        out=S._raised_elbows(shape,Q.copy(),T,30)
+        self.assertGreater(self.arm_angles(shape,out,T,'L')[1].min(),35)
+        right=[self.rig.humanoid[bone('R',n)]for n in ('Shoulder','UpperArm','LowerArm','Hand')]
+        np.testing.assert_array_equal(out[:,right],Q[:,right])
+    def testEndsEaseToTheStandPoseAndAHeldLowEndStays(self):
+        S,Q,T,shape=self.shaping();ids=self.rig.humanoid;rng=np.random.default_rng(5)
+        for n in ('spine','chest','neck','leftUpperArm','leftLowerArm','rightUpperArm','rightHand'):
+            Q=self.turned(S,shape,Q,T,n,np.broadcast_to(rng.normal(0,.4,3),(len(Q),3)))
+        out=S._ends_at_rest(shape,Q,T,30)
+        angles=lambda a,b:rotation_angles(a,b)
+        for f in (0,-1):self.assertLess(angles(out[f,shape.upper],shape.stand_q[shape.upper]).max(),.01)
+        np.testing.assert_array_equal(out[10:20],Q[10:20])
+        # Thighs raised level over the last frames: a seated end keeps its pose, the start still eases.
+        lat=shape.axes(shape.world(Q,T)[0])[0];lift=np.zeros(len(Q));lift[-8:]=np.pi/2
+        for n in ('leftUpperLeg','rightUpperLeg'):Q=self.turned(S,shape,Q,T,n,lat*lift[:,None])
+        out=S._ends_at_rest(shape,Q,T,30)
+        np.testing.assert_array_equal(out[-1],Q[-1]);self.assertLess(angles(out[0,shape.upper],shape.stand_q[shape.upper]).max(),.01)
+    def testArmSpeedLimitCapsAStepChange(self):
+        S,Q,T,shape=self.shaping(40);j=self.rig.humanoid['leftUpperArm']
+        Q[20:,j]=rotation.compose(rotation.from_rotvec([0,0,math.radians(60)]),Q[20:,j])
+        out=S._arm_speed_limit(shape,Q,30)
+        self.assertGreater(steps(Q[:,j]).max()*30,1700)
+        self.assertLessEqual(steps(out[:,j]).max()*30,S.ARM_SPEED_CAP_DEG_S*1.01)
+        np.testing.assert_array_equal(out[[0,-1]],Q[[0,-1]])
+        others=[k for k in range(self.rig.N)if k!=j];np.testing.assert_array_equal(out[:,others],Q[:,others])
 
 
 if __name__=='__main__':unittest.main()
