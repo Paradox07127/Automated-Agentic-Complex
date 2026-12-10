@@ -103,11 +103,3 @@
   color: var(--ef-text-2);
   font: 600 15px var(--ef-font-num);
 }
-
-.empty {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 80px 0;
-  color: var(--ef-text-2);
-}

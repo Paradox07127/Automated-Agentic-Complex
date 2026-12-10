@@ -5239,8 +5239,6 @@ export interface Resources {
       "importFirst": "请先导入角色包，或点击「稍后导入」",
       "setUpLater": "稍后配置",
       "blockerOr": "{{why}}，或点击「稍后配置」",
-      "openMain": "打开主窗口",
-      "startChat": "开始对话",
       "region": "首次设置 │ {{step}}",
       "steps": "首次设置的步骤",
       "backend": "后台服务",
@@ -5289,15 +5287,12 @@ export interface Resources {
       "voice": {
         "label": "声音",
         "title": "语音配置",
-        "lead": "语音输出由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需授予麦克风等系统权限；均可稍后再配置。"
+        "lead": "角色语音与按住说话均可在此配置，也可稍后再配。"
       },
       "done": {
         "label": "完成",
         "title": "完成"
       }
-    },
-    "card": {
-      "optional": "可跳过"
     },
     "kernel": {
       "pi": "Pi（内置）",
@@ -5407,7 +5402,6 @@ export interface Resources {
       "unreadable": "未能读取权限状态",
       "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
       "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
-      "deniedDesc": "未授予：{{features}}暂不可用，其余功能正常",
       "usedFor": "用于{{features}}",
       "ask": "授权",
       "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
@@ -5445,7 +5439,8 @@ export interface Resources {
       "rightClick": "右键点击角色",
       "wheel": "快捷轮盘",
       "openChat": "打开对话",
-      "quickInput": "快速输入"
+      "quickInput": "快速输入",
+      "goConfigure": "前往配置"
     },
     "op": {
       "busy": "上一步操作仍在处理，请稍候重试",
@@ -6604,12 +6599,13 @@ export interface Resources {
       "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
       "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
       "readOnly": "AI 设置暂时只读",
-      "instant": "改动立即生效 │ 每次改动后几秒内可在提示里撤销",
       "agentdDown": "后台服务没有运行",
       "restartNow": "立即重启后台",
       "applying": "正在应用",
+      "resetPage": "恢复本页默认（{{n}}）",
+      "saving": "正在保存更改",
       "regionDrafts": "未应用的改动",
-      "regionInstant": "改动怎么生效"
+      "regionPage": "本页设置"
     },
     "bandRow": {
       "missingPerm": "{{perm}}没开，去系统权限",
@@ -7225,9 +7221,6 @@ export interface Resources {
       }
     },
     "about": {
-      "copyVersion": "复制版本信息",
-      "versionCopied": "版本信息已复制",
-      "copyFailed": "复制失败",
       "update": {
         "desc": "启动后和每 6 小时查一次新版本，有新版本只提示，你同意才下载",
         "check": "立即检查",
@@ -7332,10 +7325,9 @@ export interface Resources {
       "placeholderPaste": "粘贴 API Key"
     },
     "character": {
-      "scaleUnsupported": "调整缩放未能完成：当前版本暂不支持此功能",
-      "scaleNoReply": "调整缩放未能完成：角色渲染进程无响应",
-      "size": "大小",
-      "scale": "缩放",
+      "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
+      "scaleNoReply": "调整角色大小未能完成：角色渲染进程无响应",
+      "size": "角色大小",
       "readFailed": "未能读取设置：{{error}}",
       "none": "当前无可用设置项",
       "restarting": "正在重启角色进程…",
@@ -7346,11 +7338,7 @@ export interface Resources {
       "lightFailed": "未能保存「主光方向」",
       "desktopOperator": "桌面角色",
       "offline": "角色进程未运行，修改将在重启角色进程后生效",
-      "restartProcess": "重启角色进程",
-      "summary": "<k>已修改</k><n>{{changed}}</n><k>/ {{total}} 项</k>",
-      "allDefault": "当前均为默认值",
-      "saving": "正在保存更改",
-      "resetPage": "恢复本页默认"
+      "restartProcess": "重启角色进程"
     },
     "components": {
       "running": {
@@ -7656,12 +7644,10 @@ export interface Resources {
       },
       "current": "当前内核",
       "notApplied": "未应用 │ 点击底部「应用」后切换",
-      "readySignedIn": "已就绪 │ 已登录",
       "notReady": "未就绪：{{reason}}",
       "autoSelected": "自动选择",
-      "sharedByAll": "所有角色共用",
       "supportsOf": "{{name}} 支持的能力",
-      "supports": "支持能力：",
+      "supports": "支持能力",
       "noFeatures": "保存并刷新后将显示该内核支持的能力",
       "busy": "当前正在执行任务；切换内核或更改配置将中断本次运行"
     },
@@ -7801,13 +7787,15 @@ export interface Resources {
       },
       "turnOn": "开启",
       "needFirst": "需先开启「{{label}}」",
-      "webDesc": "关闭时将同步删除已收集的网页摘要及衍生记忆",
+      "webDesc": "读取前台浏览器网页的正文并生成摘要",
+      "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
       "typingDesc": "关闭时仅统计发送时间与字数",
       "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
       "shotUsed": "今日已发送 {{used}} / {{limit}} 张，超出每日上限后仅发送文字",
       "shotDesc": "超出每日上限后仅发送文字",
       "sessionsFold": "读取本机会话日志的工具输入输出、Claude Code、Codex",
-      "sessionsDesc": "读取本机会话日志以跟踪任务进度，见 每日简报 › 进行中；关闭时将清除已保存的会话内容",
+      "sessionsDesc": "读取本机会话日志以跟踪任务进度，见 每日简报 › 进行中",
+      "sessionsInfo": "关闭时将清除已保存的会话内容",
       "briefFold": "每日简报、每周简报、简报时间",
       "briefDaily": "每天 {{time}} 后写前一天的，在「每日简报」页读",
       "briefWeekly": "每周 {{time}} 后写上一周的",
@@ -7920,6 +7908,10 @@ export interface Resources {
       "importFolder": "从文件夹导入",
       "voice": "语音合成",
       "interfaceLabel": "语音合成接口",
+      "table": {
+        "interface": "接口",
+        "desc": "说明"
+      },
       "runMode": "运行方式",
       "runModeOf": "{{name}} 运行方式",
       "engineInfo": "第一次需要时会先问你，再下载约 2.6 GB 的底模。",

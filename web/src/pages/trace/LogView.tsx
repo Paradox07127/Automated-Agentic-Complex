@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { useTranslation } from 'react-i18next';
 import type { LogLevel, LogSourceId } from '../../bridge/logs';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
+import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
@@ -212,12 +212,18 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         </div>
         {dirs && (
           <div className={ra.where}>
-            <button type="button" title={dirs.support} onClick={() => onCopy(dirs.support, tr('logs.view.copiedDir'))}>
-              <span>{tr('logs.view.dir')}</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
-            </button>
-            <button type="button" title={dirs.web} onClick={() => onCopy(dirs.web, tr('logs.view.copiedUiPath'))}>
-              <span>{tr('logs.view.uiDir')}</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
-            </button>
+            <div className={ra.path} title={dirs.support}>
+              <span>
+                <span className={ra.lbl}>{tr('logs.view.dir')}</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
+              </span>
+              <IconBtn icon="copy" size="sm" label={`${tr('common:actions.copy')} ${tr('logs.view.dir')}`} onClick={() => onCopy(dirs.support, tr('logs.view.copiedDir'))} />
+            </div>
+            <div className={ra.path} title={dirs.web}>
+              <span>
+                <span className={ra.lbl}>{tr('logs.view.uiDir')}</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
+              </span>
+              <IconBtn icon="copy" size="sm" label={`${tr('common:actions.copy')} ${tr('logs.view.uiDir')}`} onClick={() => onCopy(dirs.web, tr('logs.view.copiedUiPath'))} />
+            </div>
           </div>
         )}
       </aside>

@@ -43,9 +43,11 @@ async function drawn(group: CharTab) {
     if (!el?.querySelector('[data-stub="SRow"]')) throw new Error('rows not drawn');
     return el as HTMLElement;
   });
-  return [...list.querySelectorAll('section')]
-    .filter((s) => s.getAttribute('aria-label') !== '大小')
-    .map((s) => [s.getAttribute('aria-label'), [...s.querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.replace(/^set-/, ''))]);
+  // 角色大小 heads 画质与性能 but is no @character row.
+  return [...list.querySelectorAll('section')].map((s) => [
+    s.getAttribute('aria-label'),
+    [...s.querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.replace(/^set-/, '')).filter((id) => id !== 'look-scale'),
+  ]);
 }
 
 beforeEach(() => {

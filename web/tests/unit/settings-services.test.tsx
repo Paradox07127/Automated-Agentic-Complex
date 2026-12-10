@@ -108,7 +108,7 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByRole
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const apply = () => click(screen.getByRole('button', { name: '应用' }));
 const toast = () => screen.queryByTestId('toast')?.textContent ?? null;
-const providerLamp = (value: string) => document.querySelector(`[data-row="voiceProvider.${value}"] [data-stub="StatusLamp"]`)?.textContent ?? null;
+const providerLamp = (value: string) => document.querySelector(`tr[data-row-id="${value}"] [data-stub="StatusLamp"]`)?.textContent ?? null;
 const VOICE = '语音合成';
 const SYNC = '口型同步接口';
 /** The voice card's 运行方式 of the interface picked. */
@@ -147,13 +147,13 @@ describe('settings › 服务 cards', () => {
     expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} SSH 主机`, `${SYNC} 启动脚本`, '动作服务 地址', '动作服务 命令', '动作服务 工作目录', `${LLM} 地址`]);
   });
 
-  it('light the picked voice interface by whether it answers, and another service that is off as 未启用', () => {
+  it('light the picked voice interface by whether it answers, and no lamp on another service that is off', () => {
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts: { ...OFF, mode: 'url', url: 'http://10.0.0.5:9880' } }, NONE);
     expect(lamp(VOICE)).toBeNull();
     expect(providerLamp('sync')).toBe('就绪');
     expect(providerLamp('gsv')).toBeNull();
-    expect(lamp('动作服务')).toBe('未启用');
+    expect(lamp('动作服务')).toBeNull();
     cleanup();
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.unreachable } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts: { ...OFF, mode: 'url', url: 'http://10.0.0.5:9880' } }, NONE);
@@ -286,13 +286,13 @@ describe('settings › 服务 cards', () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     draw(ALL_OFF, NONE);
-    const choice = within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' });
+    const choice = within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
     expect(within(choice).getAllByRole('radio').map((r) => [r.getAttribute('aria-label'), r.getAttribute('aria-checked')])).toEqual([
       ['GPT-SoVITS 接口', 'true'], ['OpenAI 兼容接口', 'false'], [SYNC, 'false'],
     ]);
-    expect(within(choice).getByRole('group', { name: 'GPT-SoVITS 接口' }).textContent).toContain('原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它');
-    expect(within(choice).getByRole('group', { name: 'OpenAI 兼容接口' }).textContent).toContain('/v1/audio/speech，用服务自带的音色');
-    expect(within(choice).getByRole('group', { name: SYNC }).textContent).toContain('本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡');
+    expect(within(choice).getByRole('row', { name: new RegExp('GPT-SoVITS 接口') }).textContent).toContain('原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它');
+    expect(within(choice).getByRole('row', { name: new RegExp('OpenAI 兼容接口') }).textContent).toContain('/v1/audio/speech，用服务自带的音色');
+    expect(within(choice).getByRole('row', { name: new RegExp(SYNC) }).textContent).toContain('本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡');
     expect(within(head(VOICE)).queryAllByRole('radiogroup')).toHaveLength(0);
     expect(within(voiceSeg('GPT-SoVITS 接口')).getAllByRole('radio').map((r) => r.textContent)).toEqual(['应用内置', '地址', 'SSH', '本机命令']);
     expect(pickedVoice('GPT-SoVITS 接口')).toBe('应用内置');
@@ -365,7 +365,7 @@ describe('settings › 服务 cards', () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
     fireEvent.change(within(card(VOICE)).getByLabelText('令牌', { selector: 'input' }), { target: { value: 'gsv-token' } });
-    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
     expect((within(card(VOICE)).getByLabelText('API Key', { selector: 'input' }) as HTMLInputElement).value).toBe('');
   });
 
@@ -374,7 +374,7 @@ describe('settings › 服务 cards', () => {
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
     expect(providerLamp('gsv')).toBe('就绪');
-    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
     expect(providerLamp('openai')).toBe('重启后台后生效');
     const test = within(card(VOICE)).getByRole('group', { name: '测试连接' });
     expect(within(test).queryByRole('button', { name: '测试' })).toBeNull();
@@ -408,7 +408,7 @@ describe('settings › 服务 cards', () => {
     expect(within(row).getAllByRole('radio').map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['快速 turbo', 'true'], ['细腻 dev', 'false']]);
     await click(within(row).getByRole('radio', { name: '细腻 dev' }));
     expect(save).toHaveBeenLastCalledWith({ gsvVariant: 'v5dev' });
-    await click(within(within(card(VOICE)).getByRole('radiogroup', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
     expect(within(card(VOICE)).queryByRole('group', { name: '合成档位' })).toBeNull();
   });
 

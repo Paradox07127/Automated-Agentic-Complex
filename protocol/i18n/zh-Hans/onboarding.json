@@ -7,8 +7,6 @@
     "importFirst": "请先导入角色包，或点击「稍后导入」",
     "setUpLater": "稍后配置",
     "blockerOr": "{{why}}，或点击「稍后配置」",
-    "openMain": "打开主窗口",
-    "startChat": "开始对话",
     "region": "首次设置 │ {{step}}",
     "steps": "首次设置的步骤",
     "backend": "后台服务",
@@ -57,15 +55,12 @@
     "voice": {
       "label": "声音",
       "title": "语音配置",
-      "lead": "语音输出由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需授予麦克风等系统权限；均可稍后再配置。"
+      "lead": "角色语音与按住说话均可在此配置，也可稍后再配。"
     },
     "done": {
       "label": "完成",
       "title": "完成"
     }
-  },
-  "card": {
-    "optional": "可跳过"
   },
   "kernel": {
     "pi": "Pi（内置）",
@@ -175,7 +170,6 @@
     "unreadable": "未能读取权限状态",
     "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
     "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
-    "deniedDesc": "未授予：{{features}}暂不可用，其余功能正常",
     "usedFor": "用于{{features}}",
     "ask": "授权",
     "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
@@ -213,7 +207,8 @@
     "rightClick": "右键点击角色",
     "wheel": "快捷轮盘",
     "openChat": "打开对话",
-    "quickInput": "快速输入"
+    "quickInput": "快速输入",
+    "goConfigure": "前往配置"
   },
   "op": {
     "busy": "上一步操作仍在处理，请稍候重试",

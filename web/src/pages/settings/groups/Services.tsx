@@ -9,7 +9,7 @@ import type { VisualStateKey } from '../../../domain/states';
 import { usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, RadioDot, RadioDotGroup } from '../../../ui';
+import { Btn, Field, IconBtn, RadioDot, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { GameSeg, StatusLamp } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
@@ -222,10 +222,10 @@ function Service({ id, use, record, runtime, ...run }: ServiceProps) {
   const owner = OWNER.get(id);
   const pluginOff = owner !== undefined && !plugins[owner];
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
+  // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
-  if (record.mode === 'off') lamp = <StatusLamp size="sm" state="stopped" label={t('common:status.disabled')} />;
-  else if (pluginOff) lamp = <StatusLamp size="sm" state="stopped" label={t('services.pluginOff')} />;
-  else if (!managed) {
+  if (record.mode !== 'off' && pluginOff) lamp = <StatusLamp size="sm" state="stopped" label={t('services.pluginOff')} />;
+  else if (record.mode !== 'off' && !managed) {
     const reachable = rt?.reachable ?? null;
     lamp = reachable === null ? <StatusLamp size="sm" state="waiting" label={t('services.checking')} />
       : <StatusLamp size="sm" state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
@@ -338,25 +338,36 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       ctl={id ? runState.controls : null}
     >
       <div className={styles.body}>
-        <RadioDotGroup label={t('services.interfaceLabel')} id="set-voiceProvider" data-row="voiceProvider" data-nav-target="set-voiceProvider" className={[styles.providers, hl === 'voiceProvider' && rows.hl].filter(Boolean).join(' ')}>
-          {VOICE_INTERFACES.map((i, n) => {
-            const on = picked === i.value;
-            return (
-              <SetRow
-                key={i.value}
-                id={`voiceProvider.${i.value}`}
-                title={i.label}
-                desc={t(`services.interface.${i.value}`)}
-                control={
-                  <>
-                    {on && <StatusLamp size="sm" state={tone} label={text} />}
-                    <RadioDot label={i.label} checked={on} tabStop={picked ? on : n === 0} disabled={ro} onSelect={() => pick(i.value)} />
-                  </>
-                }
-              />
-            );
-          })}
-        </RadioDotGroup>
+        {/* The same pick as 内核's table: the whole row picks, the dot on the left. */}
+        <div id="set-voiceProvider" data-row="voiceProvider" data-nav-target="set-voiceProvider" className={hl === 'voiceProvider' ? rows.hl : undefined}>
+          <Table
+            label={t('services.interfaceLabel')}
+            selected={picked}
+            onSelect={(v) => !ro && v !== picked && pick(v as VoiceInterface)}
+            head={
+              <TableHead>
+                <TableCell head />
+                <TableCell head>{t('services.table.interface')}</TableCell>
+                <TableCell head>{t('services.table.desc')}</TableCell>
+                <TableCell head>{t('shared.table.status')}</TableCell>
+              </TableHead>
+            }
+          >
+            {VOICE_INTERFACES.map((i) => {
+              const on = picked === i.value;
+              return (
+                <TableRow key={i.value} id={i.value}>
+                  <TableCell>
+                    <RadioDot size="sm" checked={on} label={i.label} disabled={ro} />
+                  </TableCell>
+                  <TableCell>{i.label}</TableCell>
+                  <TableCell>{t(`services.interface.${i.value}`)}</TableCell>
+                  <TableCell>{on && <StatusLamp size="sm" state={tone} label={text} />}</TableCell>
+                </TableRow>
+              );
+            })}
+          </Table>
+        </div>
         {picked && (
           <SetRow
             id="voiceMode"

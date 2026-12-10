@@ -102,7 +102,7 @@ describe('角色 · 未接入', () => {
     const s = await bridge.app.runtime();
     vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
     await settings('&group=render');
-    await screen.findByText('已修改');
+    await screen.findByRole('region', { name: '画质与性能' });
     const note = await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
     const block = power(note);
     expect(block?.dataset.mode).toBe('block');

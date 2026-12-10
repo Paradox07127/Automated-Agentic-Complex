@@ -10,7 +10,6 @@ import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
 import { Btn } from '../../../ui';
 import { GameSeg, StatusLamp } from '../../../ui/game';
-import { Dis } from '../kit';
 import { optionsOf } from '../native';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -133,7 +132,7 @@ export function SpeakGroup() {
         <SpeakWhenRow
           ps={ps}
           disabled={ro}
-          asked={<SetRow id="proactive" title={labelOf('proactive')} indent control={<Dis>{t('speak.askedOnly')}</Dis>} />}
+          asked={<SetRow id="proactive" title={labelOf('proactive')} indent disabled disabledReason={t('speak.askedOnly')} control={c.select('proactive', undefined, ['active'], true)} />}
         >
           <SetRow
             id="proactive"

@@ -1,5 +1,5 @@
 // The settings page's 行为 or 画面 group: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
-import { useContext } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
@@ -29,6 +29,8 @@ export interface SettingRowsProps {
   offline: boolean;
   /** Reports 调整镜头's refusal. */
   toast: Toast;
+  /** Drawn first in the tab's first section: 画面's 角色大小. */
+  lead?: ReactNode;
 }
 
 const visible = (n: Native, id: string) =>
@@ -73,7 +75,7 @@ function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): Orbit
 /** What a row saves for an axis value: the option whose value it is, or the number. */
 const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
 
-export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast, lead }: SettingRowsProps) {
   // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
@@ -89,22 +91,25 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
+    const restarts = r.restart === 'avatar';
+    const waits = restarts && pending.has(id);
+    const tip = [rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
     return (
       <div key={id} title={changed ? rowDesc(id) : undefined}>
         <SRow
           id={id}
           title={r.label}
-          tip={rowTip(id)}
+          tip={tip || undefined}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
           data-changed={changed || undefined}
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={
-            (DEV_ONLY_ROWS.has(id) || r.restart === 'avatar') && (
+            (DEV_ONLY_ROWS.has(id) || waits) && (
               <span className={styles.marks}>
                 {DEV_ONLY_ROWS.has(id) && <DevMark />}
-                {r.restart === 'avatar' && <EffectTag target="character" pending={pending.has(id)} />}
+                {waits && <EffectTag target="character" pending />}
               </span>
             )
           }
@@ -162,8 +167,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   const adjustCamera = () =>
     getBridge().app.action('adjust_camera').catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { severity: 'danger' }));
 
-  const section = (key: string, title: string, ids: string[]) => {
-    if (ids.length === 0) return null;
+  const section = (key: string, title: string, ids: string[], first?: ReactNode) => {
+    if (ids.length === 0 && !first) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
     return (
       <SetSection
@@ -177,6 +182,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           )
         }
       >
+        {first}
         {ids.map((id) => (both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : row(id)))}
       </SetSection>
     );
@@ -184,7 +190,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
 
   return (
     <>
-      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id))))}
+      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined))}
       {section('other', otherTitle(), others(n, tab))}
     </>
   );

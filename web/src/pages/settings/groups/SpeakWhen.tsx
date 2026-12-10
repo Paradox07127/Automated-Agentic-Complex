@@ -19,7 +19,7 @@ const SPEAK_WHEN: Array<{ value: When; speakUp: boolean; companion: boolean }> =
 export const SILENT_LEVEL = 'quiet';
 
 /**
- * One question over 主动发言, 主动提示 and a 主动程度 that keeps speech on; a mix that is neither choice shows none chosen.
+ * One question over 主动发言, 主动提示 and a 主动程度 that keeps speech on.
  * `children` are the rows under 主动, rendered while it is chosen; `asked` stands in for them under 只在我问时.
  */
 export function SpeakWhenRow({ ps, disabled, children, asked }: { ps: ProactiveState; disabled: boolean; children?: ReactNode; asked?: ReactNode }) {
@@ -30,7 +30,8 @@ export function SpeakWhenRow({ ps, disabled, children, asked }: { ps: ProactiveS
   const silent = model.value('proactive') === SILENT_LEVEL;
   const raw = model.value('speakUp') === true;
   const cur = { speakUp: raw && !silent, companion: ps.on };
-  const chosen = SPEAK_WHEN.find((w) => w.speakUp === cur.speakUp && w.companion === cur.companion);
+  // A mix that is neither choice shows the one agentd's companion mode matches; a level that keeps her silent never reads as 主动.
+  const chosen = SPEAK_WHEN.find((w) => w.speakUp === cur.speakUp && w.companion === cur.companion) ?? SPEAK_WHEN.find((w) => w.companion === (cur.companion === true && !silent));
   // Once agentd has answered (or cannot), a link to 免打扰时段 while it is not shown lands on this row.
   const childrenGone = chosen?.value !== 'active' && (ps.on !== null || agentdOff);
   useEffect(() => {

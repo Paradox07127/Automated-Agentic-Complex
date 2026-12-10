@@ -155,10 +155,11 @@ describe('SettingRows', () => {
     await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 2, false));
   });
 
-  it('tags a row that brings her back with ⟳ 角色, and writes a failed save on its row', async () => {
+  it('tags a row that brings her back with ⟳ 角色 only while its save waits, says it in the ⓘ, and writes a failed save on its row', async () => {
     const n = await demoNative(null);
     draw(n, 'behavior', { pending: new Set(['beh.face']), failed: { 'beh.sit': '没有保存「坐在窗口顶上」：原生设置服务没有响应' } });
-    expect(within(document.getElementById('set-beh.physics')!).getByText('角色')).toBeTruthy();
+    expect(document.getElementById('set-beh.physics')!.querySelector('[data-stub="EffectTag"]')).toBeNull();
+    expect(document.getElementById('set-beh.physics')!.textContent).toContain('修改后须重启角色生效');
     expect(within(document.getElementById('set-beh.face')!).getByText('│ 重启后生效')).toBeTruthy();
     expect(within(document.getElementById('set-beh.sit')!).getByText('没有保存「坐在窗口顶上」：原生设置服务没有响应')).toBeTruthy();
   });

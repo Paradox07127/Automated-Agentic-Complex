@@ -55,7 +55,8 @@ describe('首次设置 · 01 角色', () => {
     expect(within(roster).getByRole('button', { name: /导入/ })).toBeTruthy();
     const desk = screen.getByRole('group', { name: '已选择 示例乙' });
     expect(desk.textContent).toContain('包含角色声线');
-    expect(within(guide()).getByText('可跳过')).toBeTruthy();
+    // Skipping is the top bar's 跳过引导 and the bottom bar's later key; the card carries no 可跳过 of its own.
+    expect(within(guide()).queryByText('可跳过')).toBeNull();
   });
 
   it('a cell switches her through the bridge', async () => {
@@ -134,12 +135,13 @@ describe('首次设置 · 角色库为空', () => {
     window.agenticComplex = { ...fake, character: { ...fake.character, list: async () => [] } };
   }
 
-  it('says there is no character yet, marks the step 可跳过 beside 稍后导入 and keeps 下一步 closed', async () => {
+  it('says there is no character yet as the shared empty state, offers 稍后导入 and keeps 下一步 closed', async () => {
     installEmpty();
     mount();
-    await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
+    const empty = await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
+    expect(empty.closest('[data-stub="Empty"]')).not.toBeNull();
     expect(within(guide()).queryByText('必做')).toBeNull();
-    expect(within(guide()).getByText('可跳过')).toBeTruthy();
+    expect(within(guide()).queryByText('可跳过')).toBeNull();
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
     fireEvent.click(bar().getByRole('button', { name: '稍后导入' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));

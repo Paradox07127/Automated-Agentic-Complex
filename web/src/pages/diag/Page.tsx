@@ -6,6 +6,7 @@ import { useGo, useParam } from '../overview/nav';
 import { TraceView } from '../trace/Page';
 import { BehaviorView } from './BehaviorView';
 import { NowView, tabLabel, TABS, type Tab } from './NowView';
+import styles from './Diag.module.css';
 
 const asTab = (v: string | null): Tab | null => TABS.find((t) => t.id === v)?.id ?? null;
 
@@ -16,7 +17,9 @@ export function DiagPage() {
   const tab: Tab = asTab(useParam('tab')) ?? (item === 'usage' ? 'flow' : item === 'state' ? 'state' : 'overview');
   const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), [go]);
   const tabs = (marks: Partial<Record<Tab, string>> = {}) => (
-    <Tabs label={t('tabs.label')} keys={false} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
+    <div className={styles.tabsRail}>
+      <Tabs label={t('tabs.label')} keys={false} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
+    </div>
   );
 
   // 1–9 jump to a tab.

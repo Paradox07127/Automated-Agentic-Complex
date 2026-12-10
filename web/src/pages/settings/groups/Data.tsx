@@ -11,7 +11,6 @@ import { defaultsOf } from '../native';
 import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-import styles from '../groups.module.css';
 
 /** Confirm texts keep the exact deletion scope. */
 export function dataConfirm(id: 'delrecent' | 'delact', span?: string): Omit<ConfirmSpec, 'onConfirm'> {
@@ -125,7 +124,7 @@ export function DataGroup() {
         />
       </SetSection>
 
-      <SetSection title={t('data.cleanup')} right={<span className={styles.bad}>{t('data.noUndo')}</span>}>
+      <SetSection title={t('data.cleanup')}>
         <SetRow
           id="delrecent"
           title={labelOf('delrecent')}

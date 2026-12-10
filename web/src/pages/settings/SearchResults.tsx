@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Icon } from '../../ui';
+import { Empty } from '../../ui';
 import { GROUP_LABEL, type RegEntry } from './registry';
 import { SetSection } from './SetSection';
 import styles from './SearchResults.module.css';
@@ -51,12 +51,7 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
 export function SearchResults({ q, results, onPick }: SearchResultsProps) {
   const { t } = useTranslation('settings');
   if (results.length === 0) {
-    return (
-      <div className={styles.empty} role="status">
-        <Icon name="search" size={32} />
-        <span>{t('search.empty', { q: q.trim() })}</span>
-      </div>
-    );
+    return <Empty icon="search" title={t('search.empty', { q: q.trim() })} />;
   }
   const here = results.filter((r) => !r.group.startsWith('@'));
   const away = results.filter((r) => r.group.startsWith('@'));

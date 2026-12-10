@@ -29,7 +29,7 @@ import { outfitImportWarning } from '../../src/features/character/labels';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { MotionTable, type MotionTableProps } from '../../src/pages/character/MotionTable';
 import { useVoiceBinding } from '../../src/pages/character/NameBlock';
-import { CharGroup, SizeSection } from '../../src/pages/settings/groups/Character';
+import { CharGroup, SizeRow } from '../../src/pages/settings/groups/Character';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { setDevMode } from '../../src/shell/devMode';
 import { useOutfitImport, type OutfitImport } from '../../src/pages/character/useOutfitImport';
@@ -845,8 +845,8 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
     it('keeps the newer size when an older size request fails, and rolls back only the newest one', async () => {
       const asks: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
       vi.spyOn(bridge.avatar, 'setScale').mockImplementation(() => new Promise<void>((resolve, reject) => asks.push({ resolve, reject })));
-      render(<SizeSection toast={noop} offline={false} />);
-      const range = screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
+      render(<SizeRow toast={noop} offline={false} />);
+      const range = screen.getByRole('slider', { name: '角色大小' }) as HTMLInputElement;
       await waitFor(() => expect(range.value).toBe('100'));
       fireEvent.change(range, { target: { value: '120' } });
       fireEvent.change(range, { target: { value: '140' } });
@@ -899,7 +899,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
   });
 
   describe('设置 · 画面 · 大小 sits on 画面 only', () => {
-    it('draws 大小 first on 画面 with an avatar host, and not on 行为', async () => {
+    it('draws 角色大小 atop 画质与性能 on 画面 with an avatar host, and not on 行为', async () => {
       const ui = render(
         <QueryClientProvider client={client()}>
           <CharGroup tab="render" />
@@ -907,13 +907,14 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       );
       await screen.findByRole('switch', { name: '景深效果' });
       const sections = [...document.querySelectorAll('section[aria-label]')].map((s) => s.getAttribute('aria-label'));
-      expect(sections[0]).toBe('大小');
+      expect(sections[0]).toBe('画质与性能');
+      expect(document.querySelector('section[aria-label="画质与性能"] [data-stub="SRow"]')!.id).toBe('set-look-scale');
       ui.rerender(
         <QueryClientProvider client={client()}>
           <CharGroup tab="behavior" />
         </QueryClientProvider>,
       );
-      await waitFor(() => expect(screen.queryByRole('slider', { name: '大小' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('slider', { name: '角色大小' })).toBeNull());
     });
   });
 
@@ -927,7 +928,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
         </QueryClientProvider>,
       );
       await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
-      expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('slider', { name: '角色大小' }) as HTMLInputElement).disabled).toBe(true);
     });
   });
 

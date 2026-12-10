@@ -59,9 +59,6 @@
     }
   },
   "about": {
-    "copyVersion": "バージョン情報をコピー",
-    "versionCopied": "バージョン情報をコピーしました",
-    "copyFailed": "コピーできませんでした",
     "update": {
       "desc": "起動時と 6 時間ごとに新しいバージョンを確認します。お知らせだけで、同意したときにダウンロードします",
       "check": "今すぐ確認",
@@ -166,10 +163,9 @@
     "placeholderPaste": "API Key を貼り付け"
   },
   "character": {
-    "scaleUnsupported": "サイズを変更できませんでした：このバージョンでは未対応です",
-    "scaleNoReply": "サイズを変更できませんでした：オペレーターの描画プロセスが応答しません",
-    "size": "サイズ",
-    "scale": "拡大率",
+    "scaleUnsupported": "オペレーターのサイズを変更できませんでした：このバージョンでは未対応です",
+    "scaleNoReply": "オペレーターのサイズを変更できませんでした：オペレーターの描画プロセスが応答しません",
+    "size": "オペレーターのサイズ",
     "readFailed": "設定を読み込めませんでした：{{error}}",
     "none": "現在使用できる設定はありません",
     "restarting": "オペレータープロセスを再起動中…",
@@ -180,11 +176,7 @@
     "lightFailed": "「メインライトの向き」を保存できませんでした",
     "desktopOperator": "デスクトップのオペレーター",
     "offline": "オペレータープロセスが停止中です。変更は再起動後に反映されます",
-    "restartProcess": "オペレータープロセスを再起動",
-    "summary": "<k>変更済み</k><n>{{changed}}</n><k>/ {{total}} 件</k>",
-    "allDefault": "すべてデフォルト値です",
-    "saving": "変更を保存中",
-    "resetPage": "このページをリセット"
+    "restartProcess": "オペレータープロセスを再起動"
   },
   "components": {
     "running": {
@@ -490,12 +482,10 @@
     },
     "current": "現在の AIエンジン",
     "notApplied": "未適用 │ 下部の「適用」をクリックすると切り替わります",
-    "readySignedIn": "準備完了 │ ログイン済み",
     "notReady": "準備未完了：{{reason}}",
     "autoSelected": "自動選択",
-    "sharedByAll": "すべてのオペレーターで共有",
     "supportsOf": "{{name}} が対応する機能",
-    "supports": "対応機能：",
+    "supports": "対応機能",
     "noFeatures": "保存して更新すると、このエンジンが対応する機能を表示します",
     "busy": "タスクを実行中です。エンジンの切り替えや設定の変更で中断されます"
   },
@@ -635,13 +625,15 @@
     },
     "turnOn": "ONにする",
     "needFirst": "先に「{{label}}」をONにしてください",
-    "webDesc": "OFFにすると、収集済みの Web ページ要約と派生した記憶も削除されます",
+    "webDesc": "前面のブラウザページの本文を読み取って要約します",
+    "webInfo": "OFFにすると、収集済みの Web ページ要約と派生した記憶も削除されます",
     "typingDesc": "OFFのときは送信時刻と文字数だけを数えます",
     "actionsDesc": "作業アクティビティを 10 分単位で記録します",
     "shotUsed": "本日の送信：{{used}} / {{limit}} 枚。1日の上限を超えるとテキストのみ送信します",
     "shotDesc": "1日の上限を超えるとテキストのみ送信します",
     "sessionsFold": "ローカルのセッションログのツール入出力、Claude Code、Codex",
-    "sessionsDesc": "ローカルのセッションログを読んでタスクの進捗を追います（日報 › 進行中 を参照）。OFFにすると保存済みのセッション内容を消去します",
+    "sessionsDesc": "ローカルのセッションログを読んでタスクの進捗を追います（日報 › 進行中 を参照）",
+    "sessionsInfo": "OFFにすると保存済みのセッション内容を消去します",
     "briefFold": "日報、週報、レポートの時刻",
     "briefDaily": "毎日 {{time}} 以降に前日分を作成します。「日報」ページで読めます",
     "briefWeekly": "毎週 {{time}} 以降に前週分を作成します",
@@ -754,6 +746,10 @@
     "importFolder": "フォルダからインポート",
     "voice": "音声合成",
     "interfaceLabel": "音声合成 API",
+    "table": {
+      "interface": "インターフェース",
+      "desc": "説明"
+    },
     "runMode": "実行方法",
     "runModeOf": "{{name}} の実行方法",
     "engineInfo": "初めて必要になったとき、確認してから約 2.6 GB のベースモデルをダウンロードします。",

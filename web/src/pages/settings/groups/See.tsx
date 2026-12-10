@@ -90,7 +90,7 @@ export function SeeGroup() {
           indent
           control={model.value('wintext') === false ? <Dis link={{ label: t('see.turnOn'), onClick: () => goRow('wintext') }}>{t('see.needFirst', { label: labelOf('wintext') })}</Dis> : c.seg('grain')}
         />
-        <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} indent control={c.toggle('web')} />
+        <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} info={t('see.webInfo')} indent control={c.toggle('web')} />
         <SetRow id="typing" title={labelOf('typing')} desc={t('see.typingDesc')} indent control={c.toggle('typing')} />
         <SetRow id="actions" title={labelOf('actions')} desc={t('see.actionsDesc')} indent control={c.toggle('actions')} />
         {keysRow}
@@ -108,7 +108,7 @@ export function SeeGroup() {
       </Band>
 
       <Band plugin="coding_sessions" fold={t('see.sessionsFold')}>
-        <SetRow id="agent_sessions" title={labelOf('agent_sessions')} desc={t('see.sessionsDesc')} indent control={c.toggle('agent_sessions')} />
+        <SetRow id="agent_sessions" title={labelOf('agent_sessions')} desc={t('see.sessionsDesc')} info={t('see.sessionsInfo')} indent control={c.toggle('agent_sessions')} />
         <HookRows />
       </Band>
 

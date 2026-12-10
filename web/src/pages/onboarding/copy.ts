@@ -23,15 +23,13 @@ export interface StepCopy {
   /** The step's key in the onboarding table: its cell's name, title and lead. */
   id: 'char' | 'chat' | 'voice' | 'done';
   icon: IconName;
-  /** Micro English of the card and the frame. */
-  en: string;
 }
 
 export const STEPS: Record<OnboardingStep, StepCopy> = {
-  1: { id: 'char', icon: 'user', en: 'Character' },
-  2: { id: 'chat', icon: 'g-chat', en: 'Chat' },
-  3: { id: 'voice', icon: 'voice', en: 'Voice' },
-  4: { id: 'done', icon: 'check', en: 'Ready' },
+  1: { id: 'char', icon: 'user' },
+  2: { id: 'chat', icon: 'g-chat' },
+  3: { id: 'voice', icon: 'voice' },
+  4: { id: 'done', icon: 'check' },
 };
 
 export const STEP_IDS: OnboardingStep[] = [1, 2, 3, 4];

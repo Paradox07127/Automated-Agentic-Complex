@@ -325,12 +325,13 @@
     "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
     "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
     "readOnly": "AI 设置暂时只读",
-    "instant": "改动立即生效 │ 每次改动后几秒内可在提示里撤销",
     "agentdDown": "后台服务没有运行",
     "restartNow": "立即重启后台",
     "applying": "正在应用",
+    "resetPage": "恢复本页默认（{{n}}）",
+    "saving": "正在保存更改",
     "regionDrafts": "未应用的改动",
-    "regionInstant": "改动怎么生效"
+    "regionPage": "本页设置"
   },
   "bandRow": {
     "missingPerm": "{{perm}}没开，去系统权限",

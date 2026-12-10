@@ -325,12 +325,13 @@
     "pending_other": "<num>{{count}}</num> 件はバックグラウンドサービスの再起動完了後に反映：",
     "drafts_other": "未適用 <num>{{count}}</num> 件 │ まとめて反映するには「適用」をクリック",
     "readOnly": "AI 設定は一時的に読み取り専用です",
-    "instant": "変更はすぐに反映 │ 変更後数秒は通知から元に戻せます",
     "agentdDown": "バックグラウンドサービスが動いていません",
     "restartNow": "今すぐ再起動",
     "applying": "適用中",
+    "resetPage": "このページをリセット（{{n}}）",
+    "saving": "変更を保存中",
     "regionDrafts": "未適用の変更",
-    "regionInstant": "変更の反映方法"
+    "regionPage": "このページの設定"
   },
   "bandRow": {
     "missingPerm": "{{perm}}がOFFです。システム権限へ",

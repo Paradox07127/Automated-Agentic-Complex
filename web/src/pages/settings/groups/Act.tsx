@@ -29,7 +29,7 @@ const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonito
 /** 能力: whether she may ask you, the capabilities she can take on (each a band), and the system permissions they need. */
 export function ActGroup() {
   const { t } = useTranslation('settingsGroups');
-  const { model, item, hl, goRow } = useSettings();
+  const { model, item, hl } = useSettings();
   const c = useControls();
   return (
     <>
@@ -51,32 +51,8 @@ export function ActGroup() {
           <ScopeList />
         </Band>
         <Band plugin="external_access" />
-        <Band plugin="motion_generation" fold={t('act.motionService')}>
-          <SetRow
-            id="motionJump"
-            title={t('act.motionService')}
-            desc={t('act.motionServiceDesc')}
-            indent
-            control={
-              <Btn go onClick={() => goRow('svc_motion', 'services')}>
-                {t('shared.goConfigure')}
-              </Btn>
-            }
-          />
-        </Band>
-        <Band plugin="motion_capture" fold={t('act.mocapService')}>
-          <SetRow
-            id="mocapJump"
-            title={t('act.mocapService')}
-            desc={t('act.mocapServiceDesc')}
-            indent
-            control={
-              <Btn go onClick={() => goRow('svc_mocap', 'services')}>
-                {t('shared.goConfigure')}
-              </Btn>
-            }
-          />
-        </Band>
+        <Band plugin="motion_generation" fold={t('act.motionService')} />
+        <Band plugin="motion_capture" fold={t('act.mocapService')} />
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

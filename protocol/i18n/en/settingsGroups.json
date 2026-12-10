@@ -60,9 +60,6 @@
     }
   },
   "about": {
-    "copyVersion": "Copy Version Info",
-    "versionCopied": "Version info copied",
-    "copyFailed": "Couldn’t copy",
     "update": {
       "desc": "Looks for a new version at start and every 6 hours; it only tells you, and downloads when you agree",
       "check": "Check now",
@@ -167,10 +164,9 @@
     "placeholderPaste": "Paste the API Key"
   },
   "character": {
-    "scaleUnsupported": "Couldn’t change the size: this version doesn’t support it yet",
-    "scaleNoReply": "Couldn’t change the size: the Operator’s renderer isn’t responding",
-    "size": "Size",
-    "scale": "Scale",
+    "scaleUnsupported": "Couldn’t change the Operator’s size: this version doesn’t support it yet",
+    "scaleNoReply": "Couldn’t change the Operator’s size: the Operator’s renderer isn’t responding",
+    "size": "Operator Size",
     "readFailed": "Couldn’t read the settings: {{error}}",
     "none": "No settings available right now",
     "restarting": "Restarting the Operator process…",
@@ -181,11 +177,7 @@
     "lightFailed": "Couldn’t save “Key Light Direction”",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator process isn’t running; changes take effect after it restarts",
-    "restartProcess": "Restart Operator Process",
-    "summary": "<k>Changed</k><n>{{changed}}</n><k>of {{total}}</k>",
-    "allDefault": "Everything is at its default",
-    "saving": "Saving changes",
-    "resetPage": "Reset This Page"
+    "restartProcess": "Restart Operator Process"
   },
   "components": {
     "running": {
@@ -494,12 +486,10 @@
     },
     "current": "Current AI Engine",
     "notApplied": "Not applied │ Switches after you click Apply at the bottom",
-    "readySignedIn": "Ready │ Signed in",
     "notReady": "Not ready: {{reason}}",
     "autoSelected": "Auto-selected",
-    "sharedByAll": "Shared by all Operators",
     "supportsOf": "What {{name}} supports",
-    "supports": "Supports:",
+    "supports": "Supports",
     "noFeatures": "Save and refresh to see what this engine supports",
     "busy": "A task is running; switching engines or changing settings will interrupt it"
   },
@@ -639,13 +629,15 @@
     },
     "turnOn": "Turn On",
     "needFirst": "Turn on “{{label}}” first",
-    "webDesc": "Turning this off also deletes the collected web page summaries and memories made from them",
+    "webDesc": "Reads the text of the web page in front and summarizes it",
+    "webInfo": "Turning this off also deletes the collected web page summaries and memories made from them",
     "typingDesc": "When off, counts only send times and characters",
     "actionsDesc": "Records your work activity in 10-minute slices",
     "shotUsed": "Sent today: {{used}} / {{limit}}; past the daily limit only text is sent",
     "shotDesc": "Past the daily limit only text is sent",
     "sessionsFold": "Tool input and output from local session logs, Claude Code, Codex",
-    "sessionsDesc": "Reads local session logs to follow task progress (see Daily Report › In Progress); turning this off clears the saved session content",
+    "sessionsDesc": "Reads local session logs to follow task progress (see Daily Report › In Progress)",
+    "sessionsInfo": "Turning this off clears the saved session content",
     "briefFold": "Daily report, weekly report, report time",
     "briefDaily": "Written after {{time}} each day for the day before; read it on the Daily Report page",
     "briefWeekly": "Written after {{time}} each week for the week before",
@@ -758,6 +750,10 @@
     "importFolder": "Import from Folder",
     "voice": "Voice Synthesis",
     "interfaceLabel": "Voice synthesis API",
+    "table": {
+      "interface": "Interface",
+      "desc": "Description"
+    },
     "runMode": "Run Mode",
     "runModeOf": "{{name}} run mode",
     "engineInfo": "The first time it’s needed, you’re asked before about 2.6 GB of base model downloads.",

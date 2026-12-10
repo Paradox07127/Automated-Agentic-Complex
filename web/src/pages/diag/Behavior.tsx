@@ -4,7 +4,7 @@ import { BracketMeter } from '../../charts';
 import { useWidth } from '../../charts/useWidth';
 import { formatClock, type CharacterState, type StatePoint } from '../../domain';
 import { navigate } from '../../shell/nav';
-import { Btn, SecHead, Skel } from '../../ui';
+import { Btn, Empty, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, ReadoutPlate, StatusLamp, type ReadoutCell } from '../../ui/game';
 import type { Beat } from '../character/api';
 import { doing, stateWord } from '../../features/character/labels';
@@ -145,7 +145,7 @@ export function Behavior(p: BehaviorProps) {
           <GameFrame title={t('behavior.causes')} micro={`LAST ${causes.length}`} label={t('behavior.causes')}>
             <div className={styles.causes}>
               {causes.length === 0 ? (
-                <p className={styles.empty}>{t('behavior.noCauses')}</p>
+                <Empty size="compact" title={t('behavior.noCauses')} />
               ) : (
                 <ol>
                   {causes.map((c) => (

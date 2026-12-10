@@ -126,9 +126,10 @@ describe('会不会主动找你', () => {
     expect(checked(await start(true, true, true))).toEqual(['自动触发']);
   });
 
-  it('a mix that is neither choice leaves nothing chosen', async () => {
-    const seg = await start(false, true, false);
-    expect(checked(seg)).toEqual([]);
+  it('a mix that is neither choice lights the one agentd\'s companion mode matches', async () => {
+    expect(checked(await start(false, true, false))).toEqual(['仅响应对话']);
+    cleanup();
+    expect(checked(await start(false, false, true))).toEqual(['自动触发']);
   });
 
   it('a failed 主动提示 write is reported by name; the config.json writes stay', async () => {
@@ -138,8 +139,8 @@ describe('会不会主动找你', () => {
     expect(save).toHaveBeenCalledWith({ speakUp: true });
     expect(save).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('toast').textContent).toContain('主动提示');
-    // 主动发言 stays written while 主动提示 is still off: a mix that reads as neither.
-    expect(checked(seg)).toEqual([]);
+    // 主动发言 stays written while 主动提示 is still off: a mix that reads as 只在我问时, as agentd's companion mode is.
+    expect(checked(seg)).toEqual(['仅响应对话']);
   });
 
   it('is read-only while agentd is down', async () => {
@@ -155,11 +156,15 @@ describe('会不会主动找你', () => {
 });
 
 const dependent = () => ['proactive', 'quiet_hours'].filter((id) => document.querySelector(`[data-row="${id}"]`));
-/** 多主动 with its control swapped for the dependency plate. */
-const locked = () => document.querySelector('[data-row="proactive"] [role="note"]')?.textContent ?? null;
+/** Why 多主动 is held: its row's disabled reason while the row and its real Select are greyed. */
+const locked = () => {
+  const row = document.querySelector('[data-row="proactive"]');
+  const select = row?.querySelector<HTMLButtonElement>('[data-stub="Select"] button[aria-haspopup]');
+  return row?.getAttribute('aria-disabled') === 'true' && select?.disabled ? row.getAttribute('title') : null;
+};
 
 describe('主动 and the rows under it', () => {
-  it('shows 多主动 and 免打扰时段 while 主动 is chosen; under 只在我问时 多主动 is a plate saying why', async () => {
+  it('shows 多主动 and 免打扰时段 while 主动 is chosen; under 只在我问时 多主动 is its Select greyed, saying why', async () => {
     const seg = await start(false, true, true);
     expect(dependent()).toEqual(['proactive', 'quiet_hours']);
     expect(locked()).toBeNull();
@@ -171,7 +176,7 @@ describe('主动 and the rows under it', () => {
     expect(locked()).toBeNull();
   });
 
-  it('locks them while nothing is chosen', async () => {
+  it('locks them while a mix reads as 只在我问时', async () => {
     await start(false, true, false);
     expect(dependent()).toEqual(['proactive']);
     expect(locked()).toBe('仅在用户主动发起对话时响应');
@@ -226,7 +231,7 @@ describe('主动 and the rows under it', () => {
   it('a level that keeps her from speaking does not read as 主动; choosing 主动 sets it back to 均衡', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(false, true, true, false, 'quiet');
-    expect(checked(seg)).toEqual([]);
+    expect(checked(seg)).toEqual(['仅响应对话']);
     expect(locked()).toBe('仅在用户主动发起对话时响应');
     await click(within(seg).getByRole('radio', { name: '自动触发' }));
     expect(save).toHaveBeenCalledWith({ proactive: 'balanced' });

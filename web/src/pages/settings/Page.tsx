@@ -17,7 +17,7 @@ import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
-import { runtimeView, SettingsCtx, type Reloadable, type SettingsCtxValue } from './ctx';
+import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
 import { ActGroup } from './groups/Act';
@@ -130,6 +130,7 @@ function SettingsBody() {
   const [q, setQ] = useState(urlQ);
   const shownRow = useRowShown();
   const [hl, setHl] = useState<string | null>(item);
+  const [pageReset, setPageReset] = useState<PageReset | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const agentdOff = data.connection.data === 'offline';
@@ -231,6 +232,8 @@ function SettingsBody() {
     attention,
     goRow,
     goPage,
+    pageReset,
+    setPageReset,
   };
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()

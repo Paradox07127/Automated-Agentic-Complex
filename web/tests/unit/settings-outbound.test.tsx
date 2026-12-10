@@ -220,15 +220,13 @@ describe(' section heads', () => {
 });
 
 describe(' bottom apply bar', () => {
-  it('says how changes take effect without drafts', () => {
+  it('draws no bar without drafts, a pending restart or the backend gone', () => {
     render(
       <Harness>
         <ApplyBar />
       </Harness>,
     );
-    const bar = screen.getByRole('region', { name: '改动怎么生效' });
-    expect(bar.textContent).toBe('改动立即生效 │ 每次改动后几秒内可在提示里撤销');
-    expect(within(bar).queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('region')).toBeNull();
   });
 
   it('counts drafts and reverts them', async () => {

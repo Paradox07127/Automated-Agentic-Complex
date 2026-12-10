@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { type RuntimeInfo } from '../../../domain';
 import { codeText } from '../../../domain/errorText';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
-import { Btn, Pill } from '../../../ui';
+import { Btn, Fold, Pill } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { useSettings } from '../ctx';
-import { RUNSRC, RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../fields';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../fields';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';
@@ -40,7 +40,8 @@ type Feature = { implemented?: boolean; enabled?: boolean };
 export const usable = (r: RuntimeInfo) => r.available !== false;
 export const readyOf = (r: RuntimeInfo) => kernelBreak(r) < 0;
 
-/** The current kernel's card: name, version and source, ready or why not with its fix, 重新检测, and what she can do through it. */
+/** The current kernel's card: name, ready or why not with its fix, 重新检测, and what she can do through it folded; version, source
+ *  and sign-in are the kernel table's. */
 export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: (r: RuntimeInfo) => RuntimeInfo | null; onSwitch: (id: string) => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, runtime, runtimeChecking, goRow } = useSettings();
@@ -53,46 +54,44 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
   const code = !ready && saved ? runtime!.error : null;
   const reason: RuntimeError | null = ready ? null : code ? (RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN) : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
   const chain = !readyOf(cur) && (!code || DISCOVERY_CODES.has(code));
-  const source = cur.id === 'pi' && usable(cur) && !cur.path ? t('shared.builtIn') : RUNSRC.find((o) => o.value === cur.runtime_source)?.label;
   const computerUse = model.value('plugins.computer_use') === true;
+  const shown = FEATURE.filter((key) => features[key]?.implemented);
   return (
     <Slab id="kcur" variant="plate" label={t('kernelCard.current')}>
       <div className={styles.kcard}>
-        <span className={styles.big}>
-          {cur.name}
-          <small>{[cur.version ?? '—', source].filter(Boolean).join(' │ ')}</small>
-        </span>
+        <span className={styles.big}>{cur.name}</span>
         <span className={styles.meta}>
           {'kernel' in model.draft ? (
             <StatusLamp size="sm" state="waiting" label={t('kernelCard.notApplied')} />
           ) : reason == null ? (
-            <StatusLamp size="sm" state="ok" label={cur.authenticated ? t('kernelCard.readySignedIn') : t('kernel.status.ready')} />
+            <StatusLamp size="sm" state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
             <span title={(code && !RUNTIME_ERROR[code] && codeText(code)) || undefined}>
               <StatusLamp size="sm" state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
             </span>
           )}
           {reason?.fix && <Btn variant="link" onClick={() => goRow(reason.fix!.row)}>{reason.fix.action}</Btn>}
-          {runtime!.wire.auto_selected && <Pill>{t('kernelCard.autoSelected')}</Pill>}
-          <span>{t('kernelCard.sharedByAll')}</span>
         </span>
         <Btn loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void k.recheck(cur.name, cur.id)}>
           {t('shared.recheck')}
         </Btn>
-        <div className={styles.can} role="list" aria-label={t('kernelCard.supportsOf', { name: cur.name })}>
-          <span className={styles.canLbl}>{t('kernelCard.supports')}</span>
-          {FEATURE.filter((key) => features[key]?.implemented).map((key) => (
-            <span key={key} role="listitem">
-              <Pill dashed={features[key]?.enabled === false}>{t(`kernelCard.feature.${key}`)}</Pill>
-            </span>
-          ))}
-          {Object.keys(features).length === 0 && <span className={styles.t3}>{t('kernelCard.noFeatures')}</span>}
-          <span role="listitem">
-            <Pill size="lg" dashed={!computerUse}>
-              {labelOf('plugins.computer_use')}
-              {!computerUse && <Btn variant="link" onClick={() => goRow('plugins.computer_use', 'perm')}>{t('common:actions.turnOnInSettings')}</Btn>}
-            </Pill>
-          </span>
+        <div className={styles.wide}>
+          <Fold id="kernel.supports" label={t('kernelCard.supports')} count={shown.length + 1}>
+            <div className={styles.can} role="list" aria-label={t('kernelCard.supportsOf', { name: cur.name })}>
+              {shown.map((key) => (
+                <span key={key} role="listitem">
+                  <Pill dashed={features[key]?.enabled === false}>{t(`kernelCard.feature.${key}`)}</Pill>
+                </span>
+              ))}
+              {Object.keys(features).length === 0 && <span className={styles.t3}>{t('kernelCard.noFeatures')}</span>}
+              <span role="listitem">
+                <Pill size="lg" dashed={!computerUse}>
+                  {labelOf('plugins.computer_use')}
+                  {!computerUse && <Btn variant="link" onClick={() => goRow('plugins.computer_use', 'perm')}>{t('common:actions.turnOnInSettings')}</Btn>}
+                </Pill>
+              </span>
+            </div>
+          </Fold>
         </div>
         {chain && (
           <div className={styles.wide}>

@@ -188,12 +188,6 @@
   white-space: nowrap;
 }
 
-.empty {
-  margin: 0;
-  padding: 20px 20px;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
 
 /* The reset card's list: what goes and what stays. */
 .list {

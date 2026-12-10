@@ -46,7 +46,7 @@ export interface BandProps {
   children?: ReactNode;
 }
 
-/** A capability's parent switch band (TitleNode): name, ⓘ, the one-line description, the permissions it needs (✕ when not granted) and the switch; its rows below while on, one folded line while off. */
+/** A capability's parent switch band (TitleNode): name, ⓘ, the one-line description, ✕ per permission it needs and lacks, and the switch; its rows below while on, one folded line while off. */
 export function Band({ plugin, fold, open, children }: BandProps) {
   const { perms, hl, goRow, native, model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
@@ -57,7 +57,8 @@ export function Band({ plugin, fold, open, children }: BandProps) {
   const running = usePlugins()[plugin];
   const saved = model.vals[id] === true;
   const on = open ?? (saved || running);
-  const need = perms.filter((p) => b.perms?.includes(p.kind));
+  // Only a missing permission shows; the ⓘ names the ones it needs.
+  const need = perms.filter((p) => b.perms?.includes(p.kind) && p.state !== 'granted' && p.state !== 'loading' && p.state !== 'unread');
   return (
     <>
       <div
@@ -86,17 +87,11 @@ export function Band({ plugin, fold, open, children }: BandProps) {
           <div className={band.bw}>{b.desc}</div>
         </div>
         <div className={band.bctl}>
-          {need.map((p) =>
-            p.state === 'granted' || p.state === 'loading' || p.state === 'unread' ? (
-              <span key={p.kind} className={band.need}>
-                {p.label}
-              </span>
-            ) : (
-              <button key={p.kind} type="button" className={band.need} data-miss="" title={t('bandRow.missingPerm', { perm: p.label })} onClick={() => goRow(p.kind, 'perm')}>
-                ✕ {p.label}
-              </button>
-            ),
-          )}
+          {need.map((p) => (
+            <button key={p.kind} type="button" className={band.need} data-miss="" title={t('bandRow.missingPerm', { perm: p.label })} onClick={() => goRow(p.kind, 'perm')}>
+              ✕ {p.label}
+            </button>
+          ))}
           {c.toggle(id, labelOf(id), !native, t('bandRow.unread'))}
         </div>
       </div>

@@ -1,9 +1,9 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import { toast, type PushToast } from '../../../shell/toast';
-import { Btn, ErrBar, Skel, Slider, SRow } from '../../../ui';
+import { ErrBar, Skel, Slider, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { Toast } from '../../../features/character/feedback';
 import { LIGHT_PAD, type CharTab } from '../../character/sections';
@@ -11,15 +11,14 @@ import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
 import { readFail, saveSettings, useCharSettings } from '../../character/settings';
 import { useLook } from '../../character/useLook';
 import { SettingsCtx } from '../ctx';
-import { SetSection } from '../SetSection';
 import styles from './Character.module.css';
 
 const QUALITY = 'rnd.quality';
 const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.sharpen'];
 
-/** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. Held while she
- *  is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
-export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean }) {
+/** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails.
+ *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
+export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const look = useLook();
   const asked = useRef(0);
@@ -36,14 +35,12 @@ export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean
       });
   };
   return (
-    <SetSection title={t('character.size')}>
-      <SRow
-        id="look-scale"
-        title={t('character.scale')}
-        data-size-row=""
-        control={<Slider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
-      />
-    </SetSection>
+    <SRow
+      id="look-scale"
+      title={t('character.size')}
+      data-size-row=""
+      control={<Slider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
+    />
   );
 }
 
@@ -57,12 +54,14 @@ export function RenderGroup() {
   return <CharGroup tab="render" />;
 }
 
-/** One group: how many rows are changed and 恢复本页默认, then its sections; each row saves at once through settings.save, which the
- *  desktop character takes live, and a changed row's ↺ puts its default back. */
+/** One group: its sections, and 恢复本页默认（N）in the page's bottom bar while a row is changed; each row saves at once through
+ *  settings.save, which the desktop character takes live, and a changed row's ↺ puts its default back. */
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { q, merge } = useCharSettings();
-  const item = useContext(SettingsCtx)?.item ?? null;
+  const page = useContext(SettingsCtx);
+  const item = page?.item ?? null;
+  const setPageReset = page?.setPageReset;
   const avatar = getBridge().capabilities.avatar;
   const host = useHostCharacter(avatar);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
@@ -108,6 +107,15 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return () => void getBridge().avatar.keepClearOfMain(false).catch(() => {});
   }, [avatar]);
 
+  const reset = useRef(() => {});
+  const changedN = n ? tabRows(n, tab).filter((id) => isChanged(n, id)).length : 0;
+  const busy = saving > 0;
+  useEffect(() => {
+    if (!setPageReset) return;
+    setPageReset(changedN ? { n: changedN, busy, run: () => reset.current() } : null);
+    return () => setPageReset(null);
+  }, [setPageReset, changedN, busy]);
+
   if (q.isError) return <ErrBar message={t('character.readFailed', { error: readFail(q.error) })} onRetry={() => void q.refetch()} />;
   if (!n) return <Skel rows={8} />;
   const ids = tabRows(n, tab);
@@ -152,7 +160,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return save({ [id]: v }, t('character.saveFailed', { label }), quiet, say);
   };
   const changed = ids.filter((id) => isChanged(n, id));
-  const reset = () => save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed'));
+  reset.current = () => void save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed'));
 
   return (
     <>
@@ -161,26 +169,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
           {null}
         </PowerState>
       )}
-      <div className={styles.sum}>
-        <Trans
-          t={t}
-          i18nKey="character.summary"
-          values={{ changed: changed.length, total: ids.length }}
-          components={{ k: <span className={styles.k} />, n: <b className={styles.n} /> }}
-        />
-        <span className={styles.sp} />
-        <Btn
-          size="sm"
-          icon="refresh"
-          disabled={changed.length === 0 || saving > 0}
-          disabledReason={changed.length === 0 ? t('character.allDefault') : t('character.saving')}
-          onClick={reset}
-        >
-          {t('character.resetPage')}
-        </Btn>
-      </div>
-      {tab === 'render' && avatar && <SizeSection toast={toast} offline={offline} />}
       <SettingRows
+        lead={tab === 'render' && avatar ? <SizeRow toast={toast} offline={offline} /> : undefined}
         n={n}
         tab={tab}
         set={set}

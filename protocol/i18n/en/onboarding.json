@@ -7,8 +7,6 @@
     "importFirst": "Import an Operator Pack first, or click “Import Later”",
     "setUpLater": "Set Up Later",
     "blockerOr": "{{why}}, or click “Set Up Later”",
-    "openMain": "Open Main Window",
-    "startChat": "Start Chatting",
     "region": "First-Time Setup │ {{step}}",
     "steps": "First-time setup steps",
     "backend": "Background service",
@@ -57,15 +55,12 @@
     "voice": {
       "label": "Voice",
       "title": "Voice Setup",
-      "lead": "Replies are read aloud by the provider chosen in Settings › Services › Voice Synthesis, shared by all Operators. Hold to Talk needs system permissions such as the microphone. You can set these up later."
+      "lead": "Set up the Operator’s voice and Hold to Talk here, or later."
     },
     "done": {
       "label": "Done",
       "title": "Done"
     }
-  },
-  "card": {
-    "optional": "Optional"
   },
   "kernel": {
     "pi": "Pi (Built-in)",
@@ -175,7 +170,6 @@
     "unreadable": "Couldn’t read the permission status",
     "noPrompt": "{{perm}}: the system can’t show the permission prompt here. Turn it on in {{settings}}",
     "notGranted": "{{perm}}: not allowed. You can turn it on in {{settings}}",
-    "deniedDesc": "Not allowed: {{features}} won’t work for now; everything else works",
     "usedFor": "Used for {{features}}",
     "ask": "Allow",
     "noJump": "Can’t open it directly on this platform; open the system privacy settings yourself",
@@ -213,7 +207,8 @@
     "rightClick": "Right-click the Operator",
     "wheel": "Quick Wheel",
     "openChat": "Open chat",
-    "quickInput": "Quick Input"
+    "quickInput": "Quick Input",
+    "goConfigure": "Set Up"
   },
   "op": {
     "busy": "The last step is still being processed; please try again shortly",

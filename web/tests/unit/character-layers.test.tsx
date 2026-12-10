@@ -8,7 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { SizeSection } from '../../src/pages/settings/groups/Character';
+import { SizeRow } from '../../src/pages/settings/groups/Character';
 import { WithQuery } from './withQuery';
 
 const lookChanged = vi.hoisted(() => vi.fn());
@@ -181,18 +181,18 @@ describe('角色页 · 服装分层', () => {
 });
 
 describe('设置 · 画面 · 大小', () => {
-  const slider = () => screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
+  const slider = () => screen.getByRole('slider', { name: '角色大小' }) as HTMLInputElement;
 
   it('sets her size from the slider or a typed number, and reads it out once beside the slider', async () => {
     const set = vi.spyOn(bridge.avatar, 'setScale');
-    render(<SizeSection toast={vi.fn()} offline={false} />);
+    render(<SizeRow toast={vi.fn()} offline={false} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '125' } });
     expect(set).toHaveBeenLastCalledWith(1.25);
     const row = document.querySelector('[data-size-row]')!;
     expect(row.querySelector('output')).toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: '大小：125%，点击输入' }));
-    const typed = screen.getByRole('spinbutton', { name: '大小（50–200）' });
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: '角色大小：125%，点击输入' }));
+    const typed = screen.getByRole('spinbutton', { name: '角色大小（50–200）' });
     fireEvent.change(typed, { target: { value: '150' } });
     fireEvent.blur(typed);
     expect(set).toHaveBeenLastCalledWith(1.5);
@@ -202,11 +202,11 @@ describe('设置 · 画面 · 大小', () => {
   it('goes back to the old size and says why when the shell refuses it', async () => {
     vi.spyOn(bridge.avatar, 'setScale').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();
-    render(<SizeSection toast={toast} offline={false} />);
+    render(<SizeRow toast={toast} offline={false} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '150' } });
     expect(slider().value).toBe('150');
     await waitFor(() => expect(slider().value).toBe('100'));
-    expect(toast).toHaveBeenCalledWith('调整缩放未能完成：角色渲染进程无响应', { severity: 'danger' });
+    expect(toast).toHaveBeenCalledWith('调整角色大小未能完成：角色渲染进程无响应', { severity: 'danger' });
   });
 });

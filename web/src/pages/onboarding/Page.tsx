@@ -6,7 +6,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { ActionBar, MicroLabel, StatusLamp, YellowKey } from '../../ui/game';
+import { ActionBar, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
@@ -136,7 +136,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   else
     body = (
       <section className={styles.step}>
-        <GuideCard n={step} en={C.en} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} tag="skip" />
+        <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} her={o.current} />}
       </section>
     );
@@ -157,19 +157,13 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       {next(t('page.blockerOr', { why: blockerText(g.blocker) }))}
     </>;
   if (live && step === 3) right = next('');
-  if (live && step === 4) {
-    const talk = g.talks && (g.configured || g.test.state === 'ok');
+  // 完成 is the one way out: it closes the guide onto the main window.
+  if (live && step === 4)
     right = (
-      <>
-        <Btn go disabled={o.busy !== null} onClick={() => complete('home')}>
-          {t('page.openMain')}
-        </Btn>
-        <Primary>
-          <YellowKey label={talk ? t('page.startChat') : t('common:actions.finish')} micro={talk ? 'Talk' : 'Done'} icon={talk ? 'g-chat' : 'check'} busy={o.busy === 'complete'} onClick={() => complete(talk ? 'talk' : undefined)} />
-        </Primary>
-      </>
+      <Primary>
+        <YellowKey label={t('common:actions.finish')} micro="Done" icon="check" busy={o.busy === 'complete'} onClick={() => complete('home')} />
+      </Primary>
     );
-  }
   const error = o.opError ?? s?.completionError ?? null;
   const lamp = backendIndicator(g.backendStatus);
 
@@ -181,7 +175,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
           <header className={styles.cmd} data-theme="dark">
             <span className={styles.brand}>
               <b>{t('common:nav.firstTimeSetup')}</b>
-              <MicroLabel>Setup / Agentic Complex</MicroLabel>
             </span>
             <nav className={styles.plate} aria-label={t('page.steps')}>
               {marks && (
@@ -212,7 +205,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
           </div>
           <ActionBar
             label={t('page.actions')}
-            micro="Setup"
             left={
               <>
                 {live && step > 1 && (

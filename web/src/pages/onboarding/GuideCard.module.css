@@ -1,4 +1,4 @@
-/* Step card: hollow large number, micro English, the 28 px title, the game title line, one lead line and the 可跳过 Pill. */
+/* Step card: hollow large number, the 28 px title, the game title line and one lead line. */
 .card {
   position: relative;
   display: grid;
@@ -15,25 +15,6 @@
   letter-spacing: -0.02em;
   -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ef-text-1) 16%, transparent);
   user-select: none;
-}
-
-.mi {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ef-text-2);
-}
-
-.mi > :first-child {
-  opacity: 0.8;
-}
-
-.rec {
-  padding: 0 3px;
-  background: var(--ef-text-2);
-  color: var(--ef-band);
-  font: 700 9px / 11px var(--ef-font-num);
-  letter-spacing: 0.1em;
 }
 
 .h1 {
@@ -86,21 +67,15 @@
   line-height: 22px;
 }
 
-.tag {
-  display: inline-flex;
-  margin-top: 4px;
-}
-
-/* The smallest window: one line of title, tag and the lead cut short; number, micro English and rule hidden. */
+/* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and rule hidden. */
 @container setp (max-width: 1040px) {
   .card {
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 12px;
   }
 
   .ghost,
-  .mi,
   .rule {
     display: none;
   }
@@ -110,20 +85,11 @@
     line-height: 28px;
   }
 
-  .tag {
-    grid-row: 1;
-    grid-column: 2;
-    margin: 0;
-  }
-
   .lead {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
     max-width: none;
-    overflow: hidden;
     font-size: 12px;
     line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }

@@ -333,12 +333,13 @@
     "drafts_one": "<num>{{count}}</num> change not applied │ Click “Apply” to save them together",
     "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
     "readOnly": "AI settings are read-only for now",
-    "instant": "Changes apply right away │ Undo from the notice within a few seconds",
     "agentdDown": "The background service isn’t running",
     "restartNow": "Restart Background Now",
     "applying": "Applying",
+    "resetPage": "Reset This Page ({{n}})",
+    "saving": "Saving changes",
     "regionDrafts": "Changes not applied",
-    "regionInstant": "How changes take effect"
+    "regionPage": "This page’s settings"
   },
   "bandRow": {
     "missingPerm": "{{perm}} is off; go to System Permissions",

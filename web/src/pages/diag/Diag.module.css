@@ -114,6 +114,25 @@
   padding-left: 6px;
 }
 
+/* The tabs in a narrow window: they scroll and rest on a whole tab; the right edge fades while more lie past it. */
+.tabsRail {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.tabsRail [role='tab'] {
+  scroll-snap-align: start;
+}
+
+@media (max-width: 1100px) {
+  .tabsRail {
+    mask-image: linear-gradient(90deg, var(--ef-text-1) calc(100% - 32px), transparent);
+  }
+}
+
 .dialogText {
   margin: 0;
   color: var(--ef-text-2);

@@ -208,11 +208,13 @@ describe('settings › the plug-in bands', () => {
       expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label')), group).toEqual(names);
       cleanup();
     }
-    // The permissions a band needs sit on it as chips; ✕ marks one not granted.
+    // A band shows only the permissions it needs and lacks, each a ✕ chip; granted ones are left to its ⓘ.
+    const perms = getBridge().permissions;
+    vi.spyOn(perms, 'status').mockResolvedValue({ ...(await perms.status()), accessibility: 'denied' });
     await mount('&group=privacy');
     await screen.findAllByRole('switch');
-    expect(within(band('screen_awareness')).getByText('辅助功能')).toBeTruthy();
-    expect(within(band('screen_awareness')).getByText('屏幕录制')).toBeTruthy();
+    expect(await within(band('screen_awareness')).findByRole('button', { name: '✕ 辅助功能' })).toBeTruthy();
+    expect(within(band('screen_awareness')).queryByRole('button', { name: /屏幕录制/ })).toBeNull();
     expect(within(band('daily_brief')).queryByText(/辅助功能|屏幕录制/)).toBeNull();
   });
 

@@ -58,7 +58,8 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
         desc={t('voice.muteDesc')}
         control={
           <>
-            {verdict && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
+            {/* A fault shows once, on 语音合成's row. */}
+            {verdict && verdict[0] !== 'broken' && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
             <GameSeg variant="setting"
               label={labelOf('mute')}
               value={typeof mute === 'boolean' ? String(mute) : ''}
@@ -181,9 +182,7 @@ function YourVoice() {
               id={p.kind}
               title={p.label}
               indent
-              desc={p.state === 'denied' ? t('perm.deniedDesc', { features: p.features.join(t('listSep')) }) : t('perm.usedFor', { features: p.features.join(t('listSep')) })}
-              descTone={p.state === 'denied' ? 'bad' : undefined}
-              info={PERM_TIP[p.kind]}
+              info={[t('perm.usedFor', { features: p.features.join(t('listSep')) }), PERM_TIP[p.kind]].filter(Boolean).join(' │ ')}
               control={
                 <>
                   <StatusLamp size="sm" state={tone} label={text} />

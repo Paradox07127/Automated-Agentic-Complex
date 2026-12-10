@@ -2,6 +2,7 @@
 // a refused slider value, a reset during a save, the restart marker and the light pad's out-of-order answers.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
@@ -9,7 +10,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/character/sections';
 import { gameControl } from '../../src/pages/character/settings';
 import type { SchemaRow } from '../../src/pages/settings/native';
+import { SettingsCtx, type PageReset, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
+import { Btn } from '../../src/ui';
 import { setDevMode } from '../../src/shell/devMode';
 import { toast as shellToast } from '../../src/shell/toast';
 
@@ -33,20 +36,38 @@ const client = () => createQueryClient();
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+/** The settings page's bottom bar as far as the group hands it 恢复本页默认（N）. */
+function Bar({ tab }: { tab: CharTab }) {
+  const [reset, setPageReset] = useState<PageReset | null>(null);
+  return (
+    <SettingsCtx.Provider value={{ setPageReset } as unknown as SettingsCtxValue}>
+      <CharGroup tab={tab} />
+      {reset && (
+        <Btn size="sm" disabled={reset.busy} onClick={reset.run}>
+          {`恢复本页默认（${reset.n}）`}
+        </Btn>
+      )}
+    </SettingsCtx.Provider>
+  );
+}
+
 function view(tab: CharTab) {
   render(
     <QueryClientProvider client={client()}>
-      <CharGroup tab={tab} />
+      <Bar tab={tab} />
     </QueryClientProvider>,
   );
 }
 
+const resetBtn = () => screen.queryByRole('button', { name: /^恢复本页默认/ }) as HTMLButtonElement | null;
+
 describe('CharGroup', () => {
-  it('draws 大小, then the render sections, 画质与性能 first and 场景 last', async () => {
+  it('draws the render sections, 画质与性能 first with 角色大小 atop it and 场景 last', async () => {
     setDevMode(true);
     view('render');
-    await screen.findByRole('button', { name: '恢复本页默认' });
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['大小', '画质与性能', '主光与轮廓', '阴影与景深', '镜头', '天气', '场景']);
+    await screen.findByRole('switch', { name: '景深效果' });
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '镜头', '天气', '场景']);
+    expect(screen.getAllByRole('region')[0]!.querySelector('[data-stub="SRow"]')!.id).toBe('set-look-scale');
     expect(screen.queryByText('舞蹈播放')).toBeNull();
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
@@ -66,20 +87,21 @@ describe('CharGroup', () => {
     }
   });
 
-  it('counts the changed rows of the group and puts the group back with 恢复本页默认', async () => {
+  it('hands the bar 恢复本页默认 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
     try {
       view('render');
-      await screen.findByRole('button', { name: '恢复本页默认' });
+      await screen.findByRole('switch', { name: '景深效果' });
+      expect(resetBtn()).toBeNull();
       fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 19 项'));
-      fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
+      await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复本页默认（2）'));
+      fireEvent.click(resetBtn()!);
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 19 项'));
+      await waitFor(() => expect(resetBtn()).toBeNull());
     } finally {
       save.mockRestore();
     }
@@ -101,9 +123,12 @@ describe('CharGroup', () => {
     }
   });
 
-  it('draws the behavior rows', async () => {
+  it('draws the behavior rows; a restart row says so in its ⓘ, without the ⟳角色 tag until a save waits', async () => {
     view('behavior');
     expect((await screen.findAllByText('允许坐在窗口顶部')).length).toBeGreaterThan(0);
+    const physics = document.getElementById('set-beh.physics')!;
+    expect(physics.querySelector('[data-stub="EffectTag"]')).toBeNull();
+    expect(physics.textContent).toContain('修改后须重启角色生效');
   });
 
   it('draws the quality rows on 画面 even outside developer mode, without DEV', async () => {
@@ -189,7 +214,7 @@ describe('CharGroup', () => {
     setDevMode(false);
     view('render');
     fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
-    const reset = () => screen.getByRole('button', { name: '恢复本页默认' }) as HTMLButtonElement;
+    const reset = () => resetBtn()!;
     await waitFor(() => expect(reset().getAttribute('aria-disabled')).toBeNull());
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
     const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));
@@ -213,16 +238,17 @@ describe('CharGroup', () => {
     try {
       view('behavior');
       fireEvent.click(await screen.findByRole('switch', { name: '头发与衣物物理模拟' }));
-      const tag = () => document.getElementById('set-beh.physics')!.querySelector('[data-stub="EffectTag"]')!;
-      await waitFor(() => expect(tag().getAttribute('data-pending')).toBe('true'));
+      // The ⟳角色 tag shows only while the row waits; that it needs a restart is in the row's ⓘ.
+      const tag = () => document.getElementById('set-beh.physics')!.querySelector('[data-stub="EffectTag"]');
+      await waitFor(() => expect(tag()?.getAttribute('data-pending')).toBe('true'));
       const s = await getBridge().app.runtime();
       const avatar = (state: RuntimeSnapshot['processes']['avatar']['state']) => push({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state } } });
       await act(async () => avatar('running'));
-      expect(tag().getAttribute('data-pending')).toBe('true');
+      expect(tag()?.getAttribute('data-pending')).toBe('true');
       await act(async () => avatar('starting'));
-      expect(tag().getAttribute('data-pending')).toBe('true');
+      expect(tag()?.getAttribute('data-pending')).toBe('true');
       await act(async () => avatar('running'));
-      expect(tag().getAttribute('data-pending')).toBeNull();
+      expect(tag()).toBeNull();
     } finally {
       on.mockRestore();
     }

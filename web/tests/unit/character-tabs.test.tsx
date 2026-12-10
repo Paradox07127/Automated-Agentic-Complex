@@ -132,7 +132,7 @@ describe('角色页 · 页签', () => {
     expect(tab('服装').getAttribute('aria-selected')).toBe('true');
     expect(within(panel()).getByRole('region', { name: '角色外观' })).toBeTruthy();
     expect(within(panel()).getByRole('group', { name: '外观' })).toBeTruthy();
-    expect(within(panel()).queryByRole('slider', { name: '大小' })).toBeNull();
+    expect(within(panel()).queryByRole('slider', { name: '角色大小' })).toBeNull();
     expect(screen.queryByRole('grid', { name: '全部动作' })).toBeNull();
 
     await click(tab('显示'));

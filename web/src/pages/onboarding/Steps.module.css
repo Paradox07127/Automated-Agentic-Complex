@@ -121,17 +121,6 @@
   overflow-wrap: anywhere;
 }
 
-.empty {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding: 18px 0 8px;
-}
-
-.why {
-  color: var(--ef-text-2);
-  font-size: 14px;
-}
 
 /* 完成: a 400 wide desk stage, then the title, the result board and the ways to call her. */
 .done {
@@ -206,10 +195,6 @@
   gap: 12px;
   align-content: center;
   min-width: 0;
-}
-
-.mi {
-  color: var(--ef-text-2);
 }
 
 .lead {

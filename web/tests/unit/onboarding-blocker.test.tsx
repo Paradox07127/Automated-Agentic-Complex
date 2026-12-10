@@ -104,13 +104,13 @@ describe('onboarding jumps', () => {
 });
 
 describe('onboarding voice without a service', () => {
-  it('says why replies are not read out, beside 语音合成 and 语音输出', async () => {
+  it('says why replies are not read out once, beside 语音合成, not again on 语音输出', async () => {
     install({ voiceNone: true });
     mount();
     await toStep(3);
     const tts = await waitFor(() => document.querySelector('[data-row="tts"]') as HTMLElement);
     await waitFor(() => expect(tts.textContent).toContain('不支持：口型同步接口未填写地址'));
-    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('不支持：口型同步接口未填写地址');
+    expect(document.querySelector('[data-row="mute"]')?.textContent).not.toContain('不支持：口型同步接口未填写地址');
     expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
   });
 });

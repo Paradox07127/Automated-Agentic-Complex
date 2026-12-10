@@ -800,7 +800,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       expect(save).toHaveBeenCalled();
     });
 
-    it('AboutGroup keeps 重启后台服务 visible when running; ActGroup links to svc_motion; MotionTokenRow guards on motion_generation', async () => {
+    it('AboutGroup keeps 重启后台服务 visible when running; ActGroup has no jump to svc_motion; MotionTokenRow guards on motion_generation', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const realRequest = bridge.agentd.request.bind(bridge.agentd);
       let compatible = false;
@@ -837,8 +837,8 @@ describe('groups follow live state and the agentd-off lock', () => {
       expect(await screen.findByRole('button', { name: '重启后台服务' })).toBeTruthy();
       expect(req.mock.calls.filter(([, p]) => p === '/motion/settings')).toEqual([]);
       act(() => pluginsOn('motion_generation'));
-      fireEvent.click(await screen.findByRole('button', { name: '前往配置' }));
-      expect(goRow).toHaveBeenCalledWith('svc_motion', 'services');
+      // 动作服务 is configured on 服务 alone: the band has no jump row.
+      expect(screen.queryByRole('button', { name: '前往配置' })).toBeNull();
       const testConnection = screen.getByRole('button', { name: '测试连接' });
       await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(testConnection);

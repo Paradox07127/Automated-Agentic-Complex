@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe('onboarding page', () => {
-  it('walks the four steps without auto-testing models; 聊几句 completes to talk', async () => {
+  it('walks the four steps without auto-testing models; 完成 is the one way out and completes to home', async () => {
     install();
     mount();
     await roster();
@@ -136,18 +136,11 @@ describe('onboarding page', () => {
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
     expect(guide().textContent).toContain('示例乙 已就绪');
     expect(guide().textContent).toContain('已配置');
-    press('开始对话');
-    await waitFor(() => expect(calls).toContain('complete {"destination":"talk"}'));
-    expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
-  });
-
-  it('打开主窗口 completes to home', async () => {
-    install();
-    mount();
-    await roster();
-    await toStep(4);
-    press('打开主窗口');
+    expect(bar().queryByRole('button', { name: '打开主窗口' })).toBeNull();
+    expect(bar().queryByRole('button', { name: '开始对话' })).toBeNull();
+    press('完成');
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
+    expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
   it('without a configured account 下一步 waits; manual 测试 handles failure; 稍后配置 passes the step as skipped', async () => {
@@ -421,7 +414,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(4);
-    press('开始对话');
+    press('完成');
     await waitFor(() => expect(bar().getByRole('alert').textContent).toBe('配置没有存上'));
     expect(step()).toBe('4');
   });

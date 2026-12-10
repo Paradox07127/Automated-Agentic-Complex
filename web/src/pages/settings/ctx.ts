@@ -18,6 +18,13 @@ export const runtimeView = (w: WireRuntimePublic): RuntimeView => ({ ...fromRunt
 /** `purged`: an exclusion deleted recorded data, so every page's reads of it are dropped. */
 export type Reloadable = 'runtime' | 'models' | 'diag' | 'blacklist' | 'scopes' | 'purged';
 
+/** A group's 恢复本页默认: how many rows it puts back, whether a save is still out, and the call. */
+export interface PageReset {
+  n: number;
+  busy: boolean;
+  run: () => void;
+}
+
 /** Everything a settings group needs besides its own rows. */
 export interface SettingsCtxValue {
   model: SettingsModel;
@@ -52,6 +59,9 @@ export interface SettingsCtxValue {
   goRow: (id: string, group?: GroupId) => void;
   /** Leave settings for another page. */
   goPage: Go;
+  /** The open group's 恢复本页默认, shown in the bottom bar; absent outside the page. */
+  pageReset?: PageReset | null;
+  setPageReset?: (r: PageReset | null) => void;
 }
 
 export const SettingsCtx = createContext<SettingsCtxValue | null>(null);

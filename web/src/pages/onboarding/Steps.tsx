@@ -7,7 +7,7 @@ import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, CharacterArt, ErrBar, Field, Select } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Field, Select } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
@@ -23,7 +23,7 @@ import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
-import { backendIndicator, STEPS, doneCopy, pad2 } from './copy';
+import { backendIndicator, doneCopy } from './copy';
 import { KernelRow } from './KernelRow';
 import { blockerText, type GuideSettings } from './useGuideSettings';
 import { backendReachable } from './useGuideBackend';
@@ -31,11 +31,11 @@ import type { Desk, Onboarding } from './useOnboarding';
 import card from './GuideCard.module.css';
 import styles from './Steps.module.css';
 
-/** The media frame of a step: its number and English at the top left. */
+/** The media frame of a step; the step's number is the tabs' and the card's. */
 export function Frame({ n, children }: { n: OnboardingStep; children: ReactNode }) {
   return (
-    <div className={styles.frame} data-g="frame">
-      <GameFrame variant="media" micro={`${pad2(n)} / ${STEPS[n].en}`}>
+    <div className={styles.frame} data-g="frame" data-step={n}>
+      <GameFrame variant="media">
         <div className={styles.media} data-g="media">
           {children}
         </div>
@@ -84,10 +84,7 @@ export function StepChar({ o }: { o: Onboarding }) {
     <Frame n={1}>
       <SetSection title={t('char.roster')}>
         {list.length === 0 ? (
-          <div className={styles.empty}>
-            <span className={styles.why}>{t('char.none')}</span>
-            <Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>
-          </div>
+          <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
         ) : (
           <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')}>
             {list.map((r) => (
@@ -311,7 +308,7 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
         : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" state="idle" label={t('done.textOnly')} />
         : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
         : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
-      null,
+      g.talks && voicePlugin && her?.voice && model.value('mute') !== true && voiceTone === 'broken' && <Btn variant="link" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
     ],
     [
       t('done.ptt'),
@@ -333,13 +330,9 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
         <span className={styles.line} />
         <span className={styles.here}>
           {her ? <StatusLamp size="sm" state={DESK[o.desk]} label={t(`desk.${o.desk}`)} /> : <StatusLamp size="sm" state="idle" label={t('done.noneOnDesk')} />}
-          <MicroLabel>Desk / Live</MicroLabel>
         </span>
       </div>
       <div className={styles.side} data-g="text">
-        <span className={styles.mi}>
-          <MicroLabel>Setup Complete 04 / 04</MicroLabel>
-        </span>
         <h1 className={card.h1} data-g="title">
           {copy.title}
         </h1>
@@ -348,7 +341,7 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
           <b />
         </span>
         <p className={styles.lead}>{copy.lead}</p>
-        <Slab id="result" variant="plate" title={t('done.results')} right={<MicroLabel>Result</MicroLabel>}>
+        <Slab id="result" variant="plate" title={t('done.results')}>
           <div className={styles.kv}>
             {lines.map(([k, v, l]) => (
               <div key={k} className={styles.kvRow}>

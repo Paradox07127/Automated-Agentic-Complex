@@ -370,7 +370,8 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     expect(within(grid).getByRole('row', { name: /Pi/ }).textContent).toContain('随应用内置');
     expect(screen.queryByText('内核原生会话恢复')).toBeNull();
     expect(document.querySelector('[data-row="maxCost"]')).toBeNull();
-    // What the kernel can do sits on its card as chips, one per capability agentd reports as wired.
+    // What the kernel can do sits folded on its card as chips, one per capability agentd reports as wired.
+    await click(screen.getByRole('button', { name: /^支持能力/ }));
     expect(within(screen.getByRole('list', { name: 'Codex 支持的能力' })).getByText('内核原生执行工具')).toBeTruthy();
   });
 

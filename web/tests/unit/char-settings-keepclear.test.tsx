@@ -20,7 +20,7 @@ async function view(avatar: boolean) {
       <CharGroup tab="render" />
     </QueryClientProvider>,
   );
-  await screen.findByRole('button', { name: '恢复本页默认' });
+  await screen.findByRole('region', { name: '画质与性能' });
   // The fake bridge holds the last value it was sent; false until the page asks.
   return { on: () => keep.mock.lastCall?.[0] ?? false, unmount: r.unmount, keep };
 }

@@ -39,12 +39,6 @@ export function AboutGroup() {
       () => model.notify({ message: done }),
       () => model.notify({ message: unsupported, severity: 'warning' }),
     );
-  const version = info ? `Agentic Complex ${info.version} │ ${info.buildGit} │ ${info.os}` : '';
-  const copyVersion = () =>
-    void bridge.clipboard.writeText(version).then(
-      () => model.notify({ message: t('about.versionCopied') }),
-      () => model.notify({ message: t('about.copyFailed'), severity: 'warning' }),
-    );
 
   return (
     <>
@@ -57,9 +51,6 @@ export function AboutGroup() {
           <span className={styles.meta}>
             <span>{info?.os ?? '—'}</span>
           </span>
-          <Btn disabled={!info} onClick={copyVersion}>
-            {t('about.copyVersion')}
-          </Btn>
         </div>
       </Slab>
       <SetRow
@@ -108,7 +99,6 @@ export function AboutGroup() {
           desc={t('about.fonts.desc')}
           control={
             <Btn
-              go
               onClick={() =>
                 model.ask({
                   title: t('about.fonts.title'),
