@@ -20,6 +20,12 @@ import test_motion_performer as base  # noqa: E402
 PACKAGE = ("pkg", "1.0.0")  # base.fixture_package of state/pkg
 
 
+def full_row(motion_id, created, kept=False):
+    """An index.json row with every field."""
+    return {"id": motion_id, "prompt": "waves", "key": "waves", "source": "chat", "length_s": 2.0, "checks": [],
+            "created": created, "played": None, "plays": 0, "kept": kept}
+
+
 def seed(store, prompt, count=1, source="chat", package=PACKAGE):
     """count rows of prompt put in store; their ids, oldest first."""
     ids = []
@@ -90,7 +96,7 @@ class StoreTest(unittest.TestCase):
         self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
 
     def test_the_first_read_in_a_process_trims_what_an_older_agentd_left(self):
-        self.write_index([{"id": f"gm-{i:016x}", "created": float(i), "kept": i == 0} for i in range(LIBRARY_LOOSE + 3)])
+        self.write_index([full_row(f"gm-{i:016x}", float(i), i == 0) for i in range(LIBRARY_LOOSE + 3)])
         rows = TriedStore(self.root).rows(PACKAGE)
         self.assertEqual([row["id"] for row in rows], ["gm-0000000000000000"]
                          + [f"gm-{i:016x}" for i in range(3, LIBRARY_LOOSE + 3)])
@@ -104,26 +110,25 @@ class StoreTest(unittest.TestCase):
         self.assertFalse((self.root / "pkg" / "0.9.0" / old[1]).exists())
 
     def test_keeping_past_the_kept_limit_is_refused(self):
-        self.write_index([{"id": f"gm-{i:016x}", "prompt": "waves", "key": "waves", "source": "chat", "length_s": 2.0,
-                           "created": float(i), "played": None, "plays": 0, "kept": True} for i in range(LIBRARY_KEPT)]
-                         + [{"id": "gm-ffffffffffffffff", "created": 1.0}])
+        self.write_index([full_row(f"gm-{i:016x}", float(i), True) for i in range(LIBRARY_KEPT)]
+                         + [full_row("gm-ffffffffffffffff", 1.0)])
         self.assertEqual(self.store.keep(PACKAGE, "gm-ffffffffffffffff", True), (None, "library_full"))
         row, problem = self.store.keep(PACKAGE, "gm-0000000000000000", False)
         self.assertEqual((row["kept"], problem), (False, None))
         self.assertEqual(self.store.keep(PACKAGE, "gm-ffffffffffffffff", True)[0]["kept"], True)
         self.assertEqual(self.store.keep(PACKAGE, "gm-1111111111111111", True), (None, "unknown_motion"))
 
-    def test_an_old_row_without_the_new_fields_reads_with_defaults_and_its_clips_length(self):
+    def test_an_index_with_a_row_short_of_a_field_reads_as_empty(self):
         clip = self.root / "pkg" / "1.0.0" / "gm-00000000000000aa"
         clip.mkdir(parents=True)
         (clip / "meta.json").write_text(json.dumps({"length": 2.5}), encoding="utf-8")
         (clip / "keys.bin").write_bytes(b"EFKEY001")
-        self.write_index([{"id": "gm-00000000000000aa", "created": 12.0}])
-        self.assertEqual(self.store.rows(PACKAGE), [
-            {"id": "gm-00000000000000aa", "created": 12.0, "prompt": "", "key": "", "source": "try", "length_s": 2.5,
-             "checks": None, "played": None, "plays": 0, "kept": False}])
-        self.assertIsNone(self.store.choose(PACKAGE, ""))
-        self.assertIsNotNone(self.store.get(PACKAGE, "gm-00000000000000aa"))
+        short = full_row("gm-00000000000000aa", 12.0)
+        del short["checks"]
+        self.write_index([full_row("gm-00000000000000bb", 11.0), short])
+        self.assertEqual(self.store.rows(PACKAGE), [])
+        self.assertIsNone(self.store.choose(PACKAGE, "waves"))
+        self.assertIsNone(self.store.get(PACKAGE, "gm-00000000000000aa"))
 
     def test_choose_takes_the_variant_played_longest_ago(self):
         ids = seed(self.store, "a person waves", 3)
@@ -270,6 +275,25 @@ class ReuseTest(base.MotionCase):
         performer.tried.played(PACKAGE, bow)
         performer.tried.keep(PACKAGE, nod, True)
         self.assertEqual(performer.library_prompts(), ["nods", "bows", "waves"])
+
+    def test_library_prompts_leave_out_a_motion_that_fails_the_checks(self):
+        performer = self.performer()
+        seed(performer.tried, "waves")
+        performer.tried.put(PACKAGE, "gm-00000000000000aa", b"{}", b"EFKEY001", prompt="walks away", source="try",
+                            length_s=2.5, checks=["travel"])
+        self.assertEqual(performer.library_prompts(), ["waves"])
+
+    def test_an_index_with_a_row_missing_a_field_plays_nothing(self):
+        performer = self.performer()
+        folder = performer.tried.root / "pkg" / "1.0.0"
+        (folder / "gm-00000000000000aa").mkdir(parents=True)
+        (folder / "gm-00000000000000aa" / "keys.bin").write_bytes(b"EFKEY001")
+        (folder / "index.json").write_text(json.dumps([  # no length_s or checks, and no meta.json
+            {"id": "gm-00000000000000aa", "prompt": "A person waves.", "key": "waves", "source": "try",
+             "created": 12.0, "played": None, "plays": 0, "kept": True}]), encoding="utf-8")
+        self.assertEqual(self.request("POST", "/motions/library/gm-00000000000000aa/play"),
+                         (404, {"error": "unknown_motion"}))
+        self.assertEqual(self.behaviors(), [])
 
 
 class LibraryRouteTest(base.MotionCase):

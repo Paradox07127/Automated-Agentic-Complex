@@ -278,6 +278,14 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertAlmostEqual(float(joints[self.sk['foot_indices'],1].min()),0.0,places=6)
         ret.sk={**self.sk,'names':['Other']+self.sk['names'][1:]}
         self.assertIsNone(ret.stand_keyframe(0.0))
+    def testAClipNamesTheModelTheServiceReported(self):
+        ret=LiveRetarget.__new__(LiveRetarget)
+        ret.rig_doc,ret.rig,ret.rig_package,ret.sk=self.doc,self.rig,'pkg@1.0.0',self.sk
+        ret.convert=SomaToRig(self.rig,self.sk);ret.secondary={'bones':{},'fingers':{'default':{}}};ret.secondary_sha256=ret.skeleton_sha256='0'*64
+        ret.stand_pose=ret.seat_offset=None
+        xyz,rot,contacts=self.still(16);rot[:,self.si['LeftForeArm']]=[rotvec_matrix([0,0,.05*f])for f in range(16)]
+        meta,_,_=ret.clip(self.npz('wave',xyz,rot,contacts).read_bytes(),'gm-0000000000000001',model='ARDY-test')
+        self.assertEqual(meta['curve_provenance']['model'],'ARDY-test')
     def testUprightNeckGuardFixesNeckSlouch(self):
         from agentic_complex_build import style_retarget
         from agentic_complex_build.mmd import rotation

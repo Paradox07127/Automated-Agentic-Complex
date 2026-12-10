@@ -8,7 +8,6 @@ from collections import OrderedDict
 from functools import cached_property
 import collections
 import importlib
-import inspect
 import json
 import logging
 import math
@@ -272,13 +271,11 @@ class Performer:
         under."""
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
-        retarget = self._retarget_for(package, url, token)
-        kwargs = self._stand_constraints(url, retarget, seconds)
-        if _takes(self.client.generate, "seed"):
-            kwargs["seed"] = secrets.randbelow(2**31 - 1)
-        npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET, **kwargs)
+        retarget, model = self._retarget_for(package, url, token)
+        npz = self.client.generate(url, token, prompt, seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET,
+                                   **self._stand_constraints(url, retarget, seconds))
         motion_id = "gm-" + secrets.token_hex(8)
-        meta, keys, _ = retarget.clip(npz, motion_id)
+        meta, keys, _ = retarget.clip(npz, motion_id, model=model)
         length = meta.get("length")
         if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
                 or _failed_checks(meta["curve_provenance"]["quality"], prompt):
@@ -337,9 +334,7 @@ class Performer:
 
     def _stand_constraints(self, url, retarget, seconds):
         """generate's constraints keyword: standing keyframes at both ends when the service takes keyframes, else {}."""
-        caps = self.client.capabilities(url) if hasattr(self.client, "capabilities") else {}
-        if caps.get("keyframes") is not True or not hasattr(retarget, "stand_keyframe") \
-                or not _takes(self.client.generate, "constraints"):
+        if self.client.capabilities(url).get("keyframes") is not True:
             return {}
         kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds))) if kf is not None]
         return {"constraints": {"keyframes": kfs}} if kfs else {}
@@ -368,12 +363,13 @@ class Performer:
         return list(self._recent)
 
     def library_prompts(self):
-        """The prompts of her library a generated turn names: kept first, then the most played, one per key."""
+        """The prompts a generated turn names: of her library's rows that pass the checks, kept first, then the most
+        played, one per key."""
         found = self._library()
         rows = [] if found is None else self.tried.rows(found[1])
         seen, prompts = set(), []
         for row in sorted(rows, key=lambda row: (not row["kept"], -row["plays"])):
-            if row["prompt"] and row["key"] not in seen:
+            if row["prompt"] and row["checks"] == [] and row["key"] not in seen:
                 seen.add(row["key"])
                 prompts.append(row["prompt"])
         return prompts[:REMINDED]
@@ -504,13 +500,14 @@ class Performer:
             raise ServiceError("ensure_failed")
 
     def _retarget_for(self, package, url, token):
+        """(package's LiveRetarget fed url's skeleton, the model url's health names or None)."""
         key = (package.key, url)
         with self._fit_lock:
             if key not in self._retargets:
                 retarget = self._retarget(package, self.cache_dir)
                 retarget.skeleton(self.client.skeleton(url, token))
                 # Only the current package's: each switch or overlay change is a new key.
-                self._retargets = {key: retarget}
+                self._retargets = {key: (retarget, self.client.health(url, token).get("model"))}
             return self._retargets[key]
 
     def prewarm(self, driver):
@@ -558,13 +555,13 @@ class Performer:
             self._ensure(self._generate_timeout(began, TRY_BUDGET))
             health = self.client.health(url, token)
             stage = "retarget"
-            retarget = self._retarget_for(self.package(), url, token)
+            retarget, model = self._retarget_for(self.package(), url, token)
             stage = "generate"
             called = self.clock()
             npz = self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
                                        timeout=self._generate_timeout(began, TRY_BUDGET))
             stage = "retarget"
-            meta, _, _ = retarget.clip(npz, "gm-" + secrets.token_hex(8))
+            meta, _, _ = retarget.clip(npz, "gm-" + secrets.token_hex(8), model=model)
             length = meta.get("length")
             if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
                 raise ServiceError("retarget_failed")
@@ -598,13 +595,13 @@ class Performer:
             self._ensure(service_ensure.TIMEOUT)
             stage = "retarget"
             package = self.package()
-            retarget = self._retarget_for(package, url, token)
+            retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
             npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET,
                                        **self._stand_constraints(url, retarget, seconds))
             stage = "retarget"
             motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, _ = retarget.clip(npz, motion_id)
+            meta, keys, _ = retarget.clip(npz, motion_id, model=model)
             length = meta.get("length")
             if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
                 raise ServiceError("retarget_failed")
@@ -628,11 +625,10 @@ class Performer:
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.perform_budget))
             package = self.package()
-            retarget = self._retarget_for(package, url, token)
+            retarget, model = self._retarget_for(package, url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
             kwargs = self._stand_constraints(url, retarget, seconds)
-            accepts_seed = _takes(self.client.generate, "seed")
             attempt = 0
             while True:
                 stage = "generate"
@@ -646,7 +642,7 @@ class Performer:
                 self._in_time(began, self.perform_budget)
                 stage = "retarget"
                 motion_id = "gm-" + secrets.token_hex(8)
-                meta, keys, _ = retarget.clip(npz, motion_id)
+                meta, keys, _ = retarget.clip(npz, motion_id, model=model)
                 retargeted = self.clock()
                 self._in_time(began, self.perform_budget)
                 length = meta.get("length")
@@ -656,7 +652,7 @@ class Performer:
                 checks = _failed_checks(quality, prompt)
                 if not checks:
                     break
-                if attempt == 0 and accepts_seed and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
+                if attempt == 0 and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
                     attempt += 1
                     continue
                 attrs = {"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
@@ -712,7 +708,7 @@ class Performer:
                 raise ServiceError("no_service")
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.request_budget))
-            retarget = self._retarget_for(self.package(), url, token)
+            retarget, model = self._retarget_for(self.package(), url, token)
             prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_kimodo)
             stage = "generate"
             called = self.clock()
@@ -737,7 +733,7 @@ class Performer:
                 raise ServiceError("off_heading")
             stage = "retarget"
             motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, tracks = retarget.clip(npz, motion_id, body["kind"], geometry=body["geometry"])
+            meta, keys, tracks = retarget.clip(npz, motion_id, body["kind"], geometry=body["geometry"], model=model)
             retargeted = self.clock()
             self._in_time(began, self.request_budget)
             length = meta.get("length")
@@ -768,9 +764,7 @@ VARIANTS = 3  # rows of one key a reuse tops up to in the background
 REMINDED = 12  # library prompts a generated turn's tail names
 RECENT = 3  # last markers a turn's tail names so the next reply picks another motion
 _KEY_LEADS = ("a person ", "she ", "her ")
-# what a row reads as when an older index.json lacks the field; length_s and checks None are read from its meta.json
-ROW_DEFAULTS = {"prompt": "", "key": "", "source": "try", "length_s": None, "checks": None, "played": None, "plays": 0,
-                "kept": False}
+ROW_KEYS = {"id", "prompt", "key", "source", "length_s", "checks", "created", "played", "plays", "kept"}
 LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept")  # a row as the library routes show it
 
 
@@ -803,21 +797,11 @@ class TriedStore:
 
     def _index(self, folder):
         try:
-            index = fsutil.read_json(folder / "index.json")
+            rows = fsutil.read_json(folder / "index.json")
         except (OSError, ValueError):
             return []
-        rows = [{**ROW_DEFAULTS, **row} for row in index]
-        for row in rows:
-            if row["length_s"] is None or row["checks"] is None:
-                try:
-                    meta = json.loads((folder / row["id"] / "meta.json").read_bytes())
-                except (OSError, ValueError):
-                    continue
-                if row["length_s"] is None:
-                    row["length_s"] = meta.get("length")
-                quality = meta.get("curve_provenance", {}).get("quality")
-                if row["checks"] is None and quality is not None:
-                    row["checks"] = _failed_checks(quality, row["prompt"])
+        if any(not ROW_KEYS <= row.keys() for row in rows):  # an index with a row short of a field is unreadable too
+            return []
         if folder not in self._read:
             self._read.add(folder)
             if dropped := self._excess(rows):
@@ -985,12 +969,6 @@ SEAT_AT = 2.5  # s: sit_enter has the hips on the seat by then
 def _number(value):
     # an int never goes through float: one past its range would raise
     return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
-
-
-def _takes(function, name):
-    """Whether function takes the keyword name."""
-    params = inspect.signature(function).parameters
-    return name in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
 def _failed_checks(quality, prompt):

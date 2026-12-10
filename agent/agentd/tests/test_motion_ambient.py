@@ -269,13 +269,12 @@ class FidgetTest(unittest.TestCase):
     def test_a_kept_motion_that_fails_the_checks_is_not_played(self):
         folder = self.performer.tried.root / "pkg" / "1.0.0"
         (folder / "gm-00000000000000aa").mkdir(parents=True)
-        quality = {**base.FakeRetarget.quality, "removed_travel_m": 0.8}
-        (folder / "gm-00000000000000aa" / "meta.json").write_text(
-            json.dumps({"length": 2.5, "curve_provenance": {"quality": quality}}), encoding="utf-8")
+        (folder / "gm-00000000000000aa" / "meta.json").write_text(json.dumps({"length": 2.5}), encoding="utf-8")
         (folder / "gm-00000000000000aa" / "keys.bin").write_bytes(b"EFKEY001")
-        (folder / "index.json").write_text(json.dumps([  # as a try row an older agentd kept, without its checks
+        (folder / "index.json").write_text(json.dumps([
             {"id": "gm-00000000000000aa", "prompt": "A person waves.", "key": "waves", "source": "try",
-             "created": 12.0, "kept": True}]), encoding="utf-8")
+             "length_s": 2.5, "checks": ["travel"], "created": 12.0, "played": None, "plays": 0, "kept": True}]),
+            encoding="utf-8")
         self.assertEqual(self.poll(), "fidget")
         self.assertEqual(self.performs(), [])
 

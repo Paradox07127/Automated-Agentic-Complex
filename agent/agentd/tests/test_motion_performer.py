@@ -63,7 +63,10 @@ class FakeClient:
         if self.error is not None:
             raise self.error
 
-    def generate(self, url, token, prompt, seconds, timeout=None):
+    def capabilities(self, url):
+        return {}
+
+    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
         self.calls.append((url, token, prompt, seconds))
         self.timeout = timeout
         if self.gate is not None:
@@ -72,6 +75,9 @@ class FakeClient:
             raise self.error
         self.clock.t += self.delay
         return b"NPZ " + prompt.encode()
+
+    def health(self, url, token):
+        return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "ARDY-test"}
 
     def skeleton(self, url, token):
         return {"joints": ["Hips", "Spine"]}
@@ -102,13 +108,16 @@ class FakeRetarget:
     def skeleton(self, doc):
         self.doc = doc
 
-    def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
+    def stand_keyframe(self, t_sec):
+        return None
+
+    def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
         self.geometry = geometry
         keys = b"EFKEY001" + npz_bytes
         tracks = None if kind == "perform" else {"schema": "endfield-generated-tracks/v1", "id": motion_id,
                                                  "kind": kind, "rate_hz": 30, "loop": False}
         return ({"schema": "metal-actor-clip-v1", "name": motion_id, "length": 3.0, "frame_rate": 30, "loop": False,
-                 "curves": [], "curve_provenance": {"quality": dict(self.quality)},
+                 "curves": [], "curve_provenance": {"model": model, "quality": dict(self.quality)},
                  "keys": {"file": f"{motion_id}.keys"}}, keys, tracks)
 
 
@@ -188,6 +197,13 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.fetch("/motions/gm-0000000000000000/keys")[::2], (404, b'{"error": "unknown_motion"}'))
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta", token="hook-token")[0], 401)
         self.assertEqual(self.texts[0], {"prompt": "waves her right hand happily"})
+
+    def test_a_motion_names_the_model_the_services_health_reports(self):
+        self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        [behavior] = self.behaviors()
+        meta = json.loads(self.fetch(f"/motions/{behavior['motion']['id']}/meta")[2])
+        self.assertEqual(meta["curve_provenance"]["model"], "ARDY-test")
 
     def test_a_failure_and_a_replaced_motion_carry_their_prompt(self):
         gate = threading.Event()
@@ -308,14 +324,14 @@ class PerformerTest(MotionCase):
     def test_a_motion_that_travels_publishes_nothing_and_logs_quality(self):
         self.assertEqual(self.quality_case(removed_travel_m=0.8),
                          [("motion.fallback", "trace-1", {"reason": "quality", "checks": ["travel"],
-                                                          "removed_travel_m": 0.8, "toe_min_cm": 1.3, "total_ms": 400})])
+                                                          "removed_travel_m": 0.8, "toe_min_cm": 1.3, "total_ms": 800})])
         self.assertEqual(self.behaviors(), [])
         self.assertEqual(len(self.server.motion.store._motions), 0)
 
     def test_a_motion_whose_toes_sink_below_the_ground_publishes_nothing(self):
         self.assertEqual(self.quality_case(toe_min_cm=-7.0),
                          [("motion.fallback", "trace-1", {"reason": "quality", "checks": ["floor"],
-                                                          "removed_travel_m": 0.02, "toe_min_cm": -7.0, "total_ms": 400})])
+                                                          "removed_travel_m": 0.02, "toe_min_cm": -7.0, "total_ms": 800})])
         self.assertEqual(self.behaviors(), [])
 
     def test_both_checks_are_listed_and_a_clean_motion_publishes(self):
@@ -796,7 +812,7 @@ class QualityAndConstraintTest(MotionCase):
             def capabilities(self, url):
                 return {"keyframes": True, "max_seconds": 10.0, "fps": 30}
 
-            def generate(self, url, token, prompt, seconds, timeout=None, seed=None, constraints=None):
+            def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
                 self.kwargs.append({"seed": seed, "constraints": constraints})
                 return super().generate(url, token, prompt, seconds, timeout=timeout)
 
@@ -807,9 +823,9 @@ class QualityAndConstraintTest(MotionCase):
                 self.stand_t.append(t_sec)
                 return {"t": t_sec, "joints": [[0.0, 0.9, 0.0]] * 30, "rotations": [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]] * 30}
 
-            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
+            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
                 self.quality = dict(FakeRetarget.quality, **qualities.pop(0))
-                return super().clip(npz_bytes, motion_id, kind=kind, geometry=geometry)
+                return super().clip(npz_bytes, motion_id, kind=kind, geometry=geometry, model=model)
 
         self.client = CapableClient(self.clock)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,

@@ -11,7 +11,7 @@ from character import pack_rows
 from character_library import read_json, write_json
 from resource_store import digest
 from .common import canonical_json, need, sha256_bytes
-from .import_generated import KIND, DEFAULT_MODEL, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
+from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
 from .mmd import rotation
@@ -136,10 +136,11 @@ class LiveRetarget:
             joints[:, 1] -= float(joints[foot_idx, 1].min())
         return {'t': float(t_sec), 'joints': joints.tolist(), 'rotations': rots.tolist()}
 
-    def clip(self, npz_bytes, motion_id, kind='perform', geometry=None):
+    def clip(self, npz_bytes, motion_id, kind='perform', geometry=None, *, model):
         """(meta, keys, tracks) of slot 0 of the npz, named motion_id; tracks is the endfield-generated-tracks/v1
         document, None for perform. geometry is the host's request geometry in rig root coordinates; a sit_loop or
-        sit_exit with a seat, asked with the seat as origin, has its frame-0 hips moved onto the seat."""
+        sit_exit with a seat, asked with the seat as origin, has its frame-0 hips moved onto the seat. model: the
+        model the service's health names, None when it names none."""
         need(kind in KINDS, 'unknown_motion_kind')
         need(kind not in SEATED or self.seat_offset is not None, 'no_seat_anchors')
         xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
@@ -223,7 +224,7 @@ class LiveRetarget:
             # Approximation: the seat centre keeps the authored seat loop's offset from the pelvis instead of a skinned measure.
             pelvis = t[:, hips]
             tracks.update(seat_centre=(pelvis+self.seat_offset).tolist(), pelvis=pelvis[:, 1].tolist())
-        provenance = dict(kind=KIND, npz_sha256=sha256_bytes(npz_bytes), slot=0, model=DEFAULT_MODEL, foot_lock=True,
+        provenance = dict(kind=KIND, npz_sha256=sha256_bytes(npz_bytes), slot=0, model=model, foot_lock=True,
                           skeleton_sha256=self.skeleton_sha256, rig_package=self.rig_package,
                           coordinate_boundary='Kimodo SOMA Y-up RH -> calibrated RH -> Unity mirrorX',
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,

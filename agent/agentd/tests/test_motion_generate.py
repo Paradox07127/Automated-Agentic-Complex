@@ -38,7 +38,7 @@ from motion.performer import request_trace  # noqa: E402
 from traces.trace_format import UUID  # noqa: E402
 
 class GeometryClient(base.FakeClient):
-    def generate(self, url, token, prompt, seconds, constraints=None, timeout=None):
+    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
         self.constraints = constraints
         return super().generate(url, token, prompt, seconds, timeout=timeout)
 
@@ -227,7 +227,8 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual({e["joint"] for e in constraints["effectors"]}, {"LeftHand"})
 
     def test_every_prompt_is_in_the_services_warm_prompts(self):
-        """run-mac.sh encodes these at start; a prompt missing from the file is encoded on its first request."""
+        """The service started with --warm-prompts on this file encodes these at start; a prompt missing from it is
+        encoded on its first request."""
         warm = json.loads((Path(__file__).resolve().parents[3] / "motion/geometry-prompts.json").read_text(encoding="utf-8"))
         cases = {"turn": [{"yaw": y} for y in (30, -30, 120, -120)],
                  "walk": [{"to": [x, z], "end_yaw": 0} for x in (1.0, -1.0, 3.0, -3.0) for z in (0.0, 1.0)],
@@ -361,7 +362,7 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
         self.assertTrue(wait_for(lambda: self.motions()))
         self.assertTrue(self.motions()[0]["ok"])
-        [retarget] = self.server.motion._retargets.values()
+        [(retarget, _)] = self.server.motion._retargets.values()
         self.assertEqual(retarget.geometry, body["geometry"])
 
     def test_a_sit_is_published_without_a_heading_check(self):
@@ -369,7 +370,7 @@ class GenerateRouteTest(base.MotionCase):
         body = request("sit_exit", {"seat": [-0.043, 0.637, -0.465]}, behavior_id="b-sit-1")
         self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
         self.assertTrue(wait_for(lambda: self.motions() and self.traced))
-        [retarget] = self.server.motion._retargets.values()
+        [(retarget, _)] = self.server.motion._retargets.values()
         self.assertEqual(retarget.headed, [])
         self.assertEqual(self.traced[0][0], "motion.published")
         self.assertNotIn("retried", self.traced[0][2])
@@ -401,7 +402,7 @@ class GenerateRouteTest(base.MotionCase):
         self.assertTrue(event["ok"])
         self.assertEqual(len(self.client.calls), 2)
         self.assertEqual(self.client.calls[0], self.client.calls[1])
-        [retarget] = self.server.motion._retargets.values()
+        [(retarget, _)] = self.server.motion._retargets.values()
         self.assertEqual(retarget.headed[1][-3:], b" #2")
         status, _, keys = self.fetch(f"/motions/{event['motion']['id']}/keys")
         self.assertEqual((status, keys), (200, b"EFKEY001" + retarget.headed[1]))
@@ -516,7 +517,7 @@ class TestClient(base.FakeClient):
             raise self.health_error
         return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "Kimodo", "device": "cuda"}
 
-    def generate(self, url, token, prompt, seconds, seed=None, timeout=None):
+    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
         self.seed = seed
         return super().generate(url, token, prompt, seconds, timeout=timeout)
 
@@ -539,9 +540,10 @@ class MotionTestRouteTest(base.MotionCase):
         self.performer()
         self.assertEqual(self.request("POST", "/motion/test", {}),
                          (200, {"ok": True, "total_ms": 400, "model": "Kimodo", "device": "cuda"}))
-        health, (url, token, _, seconds) = self.client.calls
-        self.assertEqual((health, url, token), (("health", base.SERVICE_URL, "service-secret"), base.SERVICE_URL,
-                                                "service-secret"))
+        health, retarget_health, (url, token, _, seconds) = self.client.calls  # the retarget's for its model
+        self.assertEqual((health, retarget_health, url, token),
+                         (("health", base.SERVICE_URL, "service-secret"), ("health", base.SERVICE_URL, "service-secret"),
+                          base.SERVICE_URL, "service-secret"))
         self.assertLessEqual(seconds, 2)
         self.assertEqual(self.client.seed, motion_performer.TEST_SEED)
         self.assertLessEqual(self.client.timeout, motion_performer.TRY_BUDGET)
@@ -550,8 +552,8 @@ class MotionTestRouteTest(base.MotionCase):
     def test_the_pages_unsaved_token_is_used_and_not_saved(self):
         self.performer()
         self.assertTrue(self.request("POST", "/motion/test", {"token": "draft"})[1]["ok"])
-        health, generate = self.client.calls
-        self.assertEqual((health[2], generate[1]), ("draft", "draft"))
+        health, retarget_health, generate = self.client.calls
+        self.assertEqual((health[2], retarget_health[2], generate[1]), ("draft", "draft", "draft"))
         self.assertEqual(self.settings.token(), "service-secret")
 
     def test_a_failure_answers_its_reason_code(self):

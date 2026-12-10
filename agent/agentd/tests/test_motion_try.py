@@ -56,7 +56,7 @@ class TryRouteTest(base.MotionCase):
         self.performer()
 
         class Broken(base.FakeRetarget):
-            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
+            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
                 raise ValueError("no hips")
         self.server.motion._retarget = Broken
         self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (502, {"error": "retarget_failed"}))
@@ -65,8 +65,8 @@ class TryRouteTest(base.MotionCase):
         self.performer()
         for length in (None, 12.0):
             class Unplayable(base.FakeRetarget):
-                def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
-                    meta, keys, tracks = super().clip(npz_bytes, motion_id, kind, geometry)
+                def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
+                    meta, keys, tracks = super().clip(npz_bytes, motion_id, kind, geometry, model=model)
                     if length is None:
                         del meta["length"]
                     else:
