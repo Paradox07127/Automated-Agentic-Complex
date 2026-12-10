@@ -313,7 +313,6 @@
     "list": "Operator packs",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
-    "reinstall": "Reinstall",
     "replace": "Replace Installed Version",
     "new": "New Operator",
     "version": "Installed {{from}} → {{to}}",

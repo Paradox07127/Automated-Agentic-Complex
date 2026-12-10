@@ -457,7 +457,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   );
 
   const refs = prof?.references ?? [];
-  const ref = cur.reference_id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
+  // The tuning is per character, so a reference saved under another voice is not one of these, and speech does not use it.
+  const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const voiceId = binding.data?.voiceId;
   const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
   const row = (id: string, title: string, control: ReactNode, children?: ReactNode) => (
@@ -670,7 +671,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       </div>
       <div className={styles.foot}>
         {provider === 'openai_speech' ? (
-          <Btn disabled={diffs(openai, OPENAI_EMPTY) === 0} disabledReason={t('voice.allDefault')} onClick={() => setOpenaiDraft(OPENAI_EMPTY)}>
+          <Btn
+            disabled={diffs(openai, OPENAI_EMPTY) === 0 && cur.loudness_db === null}
+            disabledReason={t('voice.allDefault')}
+            onClick={() => {
+              setOpenaiDraft(OPENAI_EMPTY);
+              set({ loudness_db: null });
+            }}
+          >
             {t('common:actions.resetToDefault')}
           </Btn>
         ) : (

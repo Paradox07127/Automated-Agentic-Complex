@@ -930,7 +930,6 @@ export interface Resources {
       "list": "角色包",
       "noteJoin": "；",
       "repair": "修复已装的包",
-      "reinstall": "重新安装",
       "replace": "覆盖已装版本",
       "new": "新角色",
       "version": "已装 {{from}} → {{to}}",

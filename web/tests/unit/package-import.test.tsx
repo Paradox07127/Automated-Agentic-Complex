@@ -8,7 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharKeys, HeadStrip } from '../../src/pages/character/HeadStrip';
 import { Manage, type ManageProps } from '../../src/pages/character/Manage';
-import { PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
+import { installItems, PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Stage } from '../../src/pages/character/Stage';
 import { setNavRouter } from '../../src/shell/nav';
@@ -56,7 +56,9 @@ describe('PackageDialog', () => {
     expect(row(2).textContent).toContain('比已装版本旧');
     expect(replace(3)?.getAttribute('aria-checked')).toBe('false');
     expect(row(3).textContent).toContain('版本相同、内容不同');
-    expect(replace(4)?.getAttribute('aria-checked')).toBe('false');
+    // The same package again is skipped by the install, so it has no switch.
+    expect(replace(4)).toBeNull();
+    expect(row(4).textContent).toContain('已装 1.0.0 → 1.0.0');
     expect(replace(5)).toBeNull();
     expect(row(5).textContent).toContain('notes.acchar');
     expect(row(5).textContent).toContain('缺少 character.json');
@@ -66,10 +68,10 @@ describe('PackageDialog', () => {
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较新' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }]);
-    // The same package again installs over itself, which writes a damaged install's files back.
-    fireEvent.click(screen.getByRole('switch', { name: '重新安装：已装' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
-    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }, { index: 4, replace: true }]);
+  });
+
+  it('never asks to install the same package again', () => {
+    expect(installItems([CANDIDATES[4]!], { 4: true })).toEqual([]);
   });
 
   it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', () => {

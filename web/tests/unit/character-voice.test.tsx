@@ -381,6 +381,30 @@ describe('声线 tab on each voice interface', () => {
     expect(window.location.hash).toContain('#/settings?group=services&item=svc_tts');
   });
 
+  it('built in: a reference saved under another interface reads as the one speech uses, and 播放参考音频 plays that', async () => {
+    const references = [{ id: 'clip-a', text: '甲甲甲', duration_s: 1 }, { id: 'clip-b', text: '乙乙乙', duration_s: 2 }];
+    const elsewhere: MockRoute = {
+      method: 'GET',
+      path: '/characters/:character_id/voice',
+      handler: () => ({
+        status: 200,
+        body: { tuning: { ...UNSET_TUNING, reference_id: 'ref-2' }, language: 'zh', service: { profiles: [{ ...PROFILE, default_reference_id: 'clip-b', references }], reason: null }, gsv_api: null, openai_speech: null },
+      }),
+    };
+    window.location.hash = '#/character?pane=voice&tab=cfg';
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [elsewhere], undefined, 'gsv_cpp');
+    await screen.findByRole('group', { name: '接口' });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '参考音频' })));
+    expect(within(screen.getByRole('listbox', { name: '参考音频' })).getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    await act(async () => void fireEvent.keyDown(screen.getByRole('listbox', { name: '参考音频' }), { key: 'Escape' }));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '播放参考音频' })));
+    const asked = vi.mocked(window.agenticComplex!.agentd.request).mock.calls.map(([, p]) => String(p)).filter((p) => p.startsWith('/voice/reference'));
+    expect(asked.map((p) => new URLSearchParams(p.split('?')[1]).get('id'))).toEqual(['clip-b']);
+  });
+
   it('GPT-SoVITS 接口: her weights, reference and its language as text, saved with the tuning', async () => {
     const iface = await openCfg('gsv_api', 'voice-api');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
@@ -436,6 +460,26 @@ describe('声线 tab on each voice interface', () => {
     await act(async () => void fireEvent.change(box('音色'), { target: { value: 'alloy' } }));
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: UNSET_TUNING, openai_speech: { model: 'tts-1', voice: 'alloy' } }]));
+  });
+
+  it('OpenAI 兼容接口: 恢复默认 also resets 响度补偿', async () => {
+    const louder: MockRoute = {
+      method: 'GET',
+      path: '/characters/:character_id/voice',
+      handler: () => ({ status: 200, body: { tuning: { ...UNSET_TUNING, loudness_db: 6 }, language: 'zh', service: { profiles: [], reason: null }, gsv_api: null, openai_speech: null, openai_voices: [] } }),
+    };
+    window.location.hash = '#/character?pane=voice&tab=cfg';
+    onTestFinished(() => {
+      window.location.hash = '';
+    });
+    await open({}, [louder], undefined, 'openai_speech');
+    await screen.findByRole('group', { name: '接口' });
+    const reset = screen.getByRole('button', { name: '恢复默认' });
+    expect(reset.getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => void fireEvent.click(reset));
+    expect((screen.getByRole('slider', { name: '响度补偿' }) as HTMLInputElement).getAttribute('aria-valuetext')).toBe('0.0dB');
+    await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: UNSET_TUNING, openai_speech: null }]));
   });
 
   it('OpenAI 兼容接口: 模型 is required once anything is filled in, and 应用 waits for it', async () => {

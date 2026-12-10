@@ -28,8 +28,8 @@ const importsNote = ({ outfits, motions }: { outfits: number; motions: number })
   return parts.length > 0 ? i18next.t('character:packages.kept.text', { parts: parts.join(i18next.t('character:packages.kept.join')) }) : null;
 };
 
-/** Whether a package has the 覆盖 switch: one whose id is installed; the same package again rewrites a damaged install. */
-const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new';
+/** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
+const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
 /** 覆盖 at first: on for a newer package only. */
 export const initialReplace = (candidates: PackageCandidate[]): Record<number, boolean> =>
@@ -38,7 +38,7 @@ export const initialReplace = (candidates: PackageCandidate[]): Record<number, b
 /** The install request: each new package, and each installed one where 覆盖 is on. */
 export const installItems = (candidates: PackageCandidate[], replace: Record<number, boolean>): Item[] =>
   candidates.flatMap((c): Item[] => ('error' in c ? [] : c.relation === 'new' ? [{ index: c.index, replace: false }]
-    : replace[c.index] ? [{ index: c.index, replace: true }] : []));
+    : replaceable(c) && replace[c.index] ? [{ index: c.index, replace: true }] : []));
 
 export interface PackageDialogProps {
   candidates: PackageCandidate[];
@@ -74,7 +74,7 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
           const name = 'error' in c ? c.file : c.name;
           const kept = replaceable(c) && replace[c.index] === true && !('error' in c) ? importsNote(c.installedImports) : null;
           const why = 'error' in c ? null : [note(c.relation), kept].filter(Boolean).join(t('packages.noteJoin'));
-          const action = 'error' in c ? '' : c.relation === 'damaged' ? t('packages.repair') : c.relation === 'same' ? t('packages.reinstall') : t('packages.replace');
+          const action = 'error' in c ? '' : c.relation === 'damaged' ? t('packages.repair') : t('packages.replace');
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>
               <span className={styles.name}>
