@@ -140,7 +140,7 @@ export class ActivityRecorder {
   private async attachFront(): Promise<void> {
     if (this.ports.intakePaused()) {
       // The first unpaused tick attaches.
-      this.intakeOff = true;
+      this.pauseIntake();
       return;
     }
     const generation = ++this.generation;
@@ -244,16 +244,19 @@ export class ActivityRecorder {
     }
   }
 
+  private pauseIntake(): void {
+    if (this.intakeOff) return;
+    this.intakeOff = true;
+    this.generation += 1;
+    this.detach();
+    // What it gathered before the pause would be posted after it.
+    this.coalescer = new ActivityCoalescer();
+    void this.unwatch();
+  }
+
   private tick(): void {
     if (this.ports.intakePaused()) {
-      if (!this.intakeOff) {
-        this.intakeOff = true;
-        this.generation += 1;
-        this.detach();
-        // What it gathered before the pause would be posted after it.
-        this.coalescer = new ActivityCoalescer();
-        void this.unwatch();
-      }
+      this.pauseIntake();
       return;
     }
     if (this.intakeOff) {

@@ -243,6 +243,21 @@ test('edits gathered before the pause, or notified before a tick sees it, are dr
   assert.deepEqual(t.kinds(), ['app', 'focus', 'app']);
 });
 
+test('a front app change the pause meets before a tick still drops the watch and the edits gathered before it', async () => {
+  const t = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
+  await t.start();
+  t.notify('focus');
+  t.notify('value', element({ value_length: 11, value: 'before pause' }));
+  t.intakePaused = true;
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  await settle(20);
+  await t.run(10);
+  assert.deepEqual(t.watches().at(-1), UNWATCH);
+  t.intakePaused = false;
+  await t.run(10);
+  assert.deepEqual(t.kinds(), ['app']);
+});
+
 test('a front app change watches the new app; other apps notifications are ignored', async () => {
   const t = setup();
   await t.start();
