@@ -17,6 +17,8 @@ export interface Interaction {
     preview?: { source?: string | null; title?: string | null } | null;
     /** The policy's verdict on an exact-call approval; absent on rows written before agentd sent it. */
     dangerous?: boolean | null; danger_rule?: string | null;
+    /** The verdict each option of an exact-call approval answers, in option order. */
+    approval_answers?: string[] | null;
   } | null;
 }
 
@@ -89,6 +91,7 @@ export function questionCard(q: Interaction, now: number): Json {
   if (approval) {
     item.dangerous = q.data?.dangerous ?? false;
     if (q.data?.danger_rule != null) item.danger_rule = q.data.danger_rule;
+    if (q.data?.approval_answers != null) item.approval_answers = q.data.approval_answers;
   }
   return { id: q.request_id, kind: 'question', item };
 }

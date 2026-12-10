@@ -11,6 +11,7 @@ afterEach(cleanup);
 const question = (offered = true, dangerous = false) => fromInteraction({
   ...WIRE_INTERACTION_APPROVAL,
   data: { ...WIRE_INTERACTION_APPROVAL.data!, dangerous,
+    questions: [{ id: 'decision', question: '允许？', options: offered ? [{ label: '允许' }, { label: '本对话都允许' }, { label: '拒绝' }] : [{ label: '允许' }, { label: '拒绝' }] }],
     approval_answers: offered ? ['allow', 'allow_session', 'deny'] : ['allow', 'deny'] },
 }, NOW);
 const view = (offered = true, dangerous = false) => approvalView({

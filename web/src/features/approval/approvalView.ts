@@ -1,10 +1,9 @@
 // One view of a stack approval, whether the broker (`/approvals`) or a role exact-call approval (`/agent/interactions` kind approval) asked.
-import { AGENT_NAME, type Approval, type ApprovalDispatch, type ApprovalOutcome, type Question, type StackCard } from '../../domain';
+import { AGENT_NAME, type Approval, type ApprovalDispatch, type ApprovalOutcome, type Question, type QuestionItem, type StackCard } from '../../domain';
 import i18next, { tKey } from '../../i18n';
 import { CANCEL_RECEIPT, type CardAction } from '../../surfaces/stack/actions';
 import { labelTable } from '../labelTable';
-// agentd's Chinese option labels (interactions.py APPROVAL_OPTIONS, accepted in any reply language) and the shell's receipts:
-// words exchanged with other processes, not text this page shows in its own language.
+// The shell's receipts: words exchanged with another process, not text this page shows in its own language.
 import PROTOCOL from './protocolWords.json';
 
 export type ApprovalVerdict = 'allow' | 'allow_session' | 'deny' | 'cancel';
@@ -177,15 +176,17 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
     };
   }
   const { item } = card;
-  // The current native stack projection preserves option labels but drops new data fields.
-  const offered = item.approval_answers?.includes('allow_session') ?? item.questions.some((q) => q.options.some((o) => o.label === PROTOCOL.answers.allow_session));
-  const allowSession = offered && !item.dangerous && !item.danger_rule;
-  const answer = (verdict: keyof typeof PROTOCOL.answers): CardAction => ({
+  // The verdict each option answers, in option order; agentd reads a row without it as allow / deny.
+  const verdicts = item.approval_answers ?? ['allow', 'deny'];
+  const allowSession = verdicts.includes('allow_session') && !item.dangerous && !item.danger_rule;
+  // The option labels are in agentd's reply language, which may differ from this page's.
+  const label = (q: QuestionItem, verdict: Exclude<ApprovalVerdict, 'cancel'>) => q.options[verdicts.indexOf(verdict)]?.label ?? '';
+  const answer = (verdict: Exclude<ApprovalVerdict, 'cancel'>): CardAction => ({
     type: 'answer',
     id: card.id,
     expected_version: item.revision,
-    answers: Object.fromEntries(item.questions.map((q) => [q.id, [PROTOCOL.answers[verdict]]])),
-    text: PROTOCOL.answers[verdict],
+    answers: Object.fromEntries(item.questions.map((q) => [q.id, [label(q, verdict)]])),
+    text: item.questions[0] ? label(item.questions[0], verdict) : '',
   });
   const cancel: CardAction = { type: 'cancel-question', id: card.id, expected_version: item.revision };
   const harness = harnessPreview(item.preview_text);

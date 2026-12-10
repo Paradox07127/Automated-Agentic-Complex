@@ -12,9 +12,8 @@ it('sends 本对话都允许 through stack.decide under the offered option label
   const item = fromInteraction({ ...WIRE_INTERACTION_APPROVAL, data: {
     ...WIRE_INTERACTION_APPROVAL.data!, questions: [{ id: 'decision', question: '允许？', options: [
       { label: '允许' }, { label: '本对话都允许' }, { label: '拒绝' },
-    ] }],
+    ] }], approval_answers: ['allow', 'allow_session', 'deny'],
   } }, NOW);
-  // StackSource preserves options but drops approval_answers.
   const card: StackCard = { id: item.id, kind: 'question', at: NOW, item };
   if (!isApprovalCard(card)) throw new Error('not an approval');
   const view = approvalView(card);

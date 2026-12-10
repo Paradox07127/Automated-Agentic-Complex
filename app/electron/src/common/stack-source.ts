@@ -149,9 +149,17 @@ export function approvalQuestion(a: Approval, verdict: unknown, mode: unknown): 
 /** What is asked before `answers` to `q` go out: anything but a refusal of a dangerous exact-call approval; null when it
  *  needs no gesture. */
 export function answerQuestion(q: Interaction, answers: Record<string, unknown>): string | null {
-  const refuses = (a: unknown) => Array.isArray(a) && a.length === 1 && (a[0] === '拒绝' || a[0] === 'deny');
-  if (q.kind !== 'approval' || q.data?.dangerous !== true || Object.values(answers).every(refuses)) return null;
+  const refuses = ([id, a]: [string, unknown]) => verdictOf(q, id, a) === 'deny' || (Array.isArray(a) && a.length === 1 && a[0] === 'deny');
+  if (q.kind !== 'approval' || q.data?.dangerous !== true || Object.entries(answers).every(refuses)) return null;
   return i18n.t('appCommon:stack.approveDangerous', { summary: q.data.preview_text ?? questionsOf(q)[0]?.question ?? '' });
+}
+
+/** The verdict a single-label answer to question `id` of an exact-call approval gives: its option's place in
+ *  approval_answers, which agentd reads as allow / deny on a row that lacks it. */
+function verdictOf(q: Interaction, id: string, answer: unknown): string | null {
+  if (!Array.isArray(answer) || answer.length !== 1) return null;
+  const at = (questionsOf(q).find((x) => x.id === id)?.options ?? []).findIndex((o) => o.label === answer[0]);
+  return at < 0 ? null : (q.data?.approval_answers ?? ['allow', 'deny'])[at] ?? null;
 }
 
 /** A path segment, `:`, `/`, `?`, `%`, `=` and `+` escaped; null for a value no route can name. `:` matters for ids that
@@ -1064,8 +1072,6 @@ export class StackSource implements EventSource {
   }
 }
 
-/** agentd's option on an exact-call approval that allows the same tool for the rest of the conversation. */
-const SESSION_ALLOW = '本对话都允许';
 const GESTURE_MS = 1_500;
 
 /** `stack.decide` and `collapse`. Each request is built from the record of the card
@@ -1188,12 +1194,12 @@ export class StackDecisions {
       if (!labels.some((label) => only(answers[x.id]!, label))) throw invalid(`one of ${labels.join(' / ')}`);
     }
     if (expected !== q.revision) throw new BridgeFailure('stale', 'interaction_version_changed');
-    const refused = Object.values(answers).some((a) => only(a, '拒绝'));
+    const refused = Object.entries(answers).some(([key, a]) => verdictOf(q, key, a) === 'deny');
     const question = answerQuestion(q, answers);
     // answerQuestion asks only for a dangerous allow.
     if (question !== null) await this.gesture(question, true);
     const reply = await this.post(id, `/agent/interactions/${seg(q.request_id)}/answer`, { expected_version: expected, answers });
-    const session = Object.values(answers).some((a) => only(a, SESSION_ALLOW));
+    const session = Object.entries(answers).some(([key, a]) => verdictOf(q, key, a) === 'allow_session');
     const receipt = !approval ? '已回答' : refused ? '已拒绝' : session ? '已允许（本对话）' : '已批准';
     this.source.settle(id, approval ? (refused ? 'denied' : 'approved') : null, receipt);
     this.source.requestRefresh();

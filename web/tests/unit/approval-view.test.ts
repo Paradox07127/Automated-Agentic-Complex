@@ -164,6 +164,20 @@ describe('approvalView', () => {
     ]);
   });
 
+  it('a role card answers with its own option labels and offers allow-for-conversation when agentd does', () => {
+    const options = [{ label: 'Allow' }, { label: 'Allow for this conversation' }, { label: 'Deny' }];
+    const w = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, dangerous: false, danger_rule: null,
+      questions: [{ id: 'decision', question: 'Allow this operation this time?', options }],
+      approval_answers: ['allow', 'allow_session', 'deny'] as Array<'allow' | 'allow_session' | 'deny'> } };
+    const id = w.request_id;
+    const r = roleView(role(w));
+    expect(r.allowSession).toBe(true);
+    expect(r.action('allow')).toEqual({ type: 'answer', id, expected_version: 1, answers: { decision: ['Allow'] }, text: 'Allow' });
+    expect(r.action('allow_session')).toEqual({ type: 'answer', id, expected_version: 1,
+      answers: { decision: ['Allow for this conversation'] }, text: 'Allow for this conversation' });
+    expect(r.action('deny')).toEqual({ type: 'answer', id, expected_version: 1, answers: { decision: ['Deny'] }, text: 'Deny' });
+  });
+
   it('a role card falls back to its receipt for the outcome; its own outcome wins', () => {
     const of = (receipt: string | undefined) => roleView(role(WIRE_INTERACTION_APPROVAL, { receipt })).outcome;
     expect(of('已允许')).toEqual({ kind: 'approved', at: NOW });

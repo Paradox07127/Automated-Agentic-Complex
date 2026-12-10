@@ -101,11 +101,12 @@ async function until(condition: () => boolean, what = 'condition'): Promise<void
 const pause = (n: number) => new Promise((r) => setTimeout(r, n));
 
 function interaction(id = 'q1', o: { kind?: string; state?: string; revision?: number; expires?: number; questions?: Json[];
-  preview?: string; danger?: [boolean, string | null] } = {}): Json {
+  preview?: string; danger?: [boolean, string | null]; answers?: string[] } = {}): Json {
   const data: Json = { questions: o.questions ?? [{ id: 'fmt', question: '用哪种格式？', options: [{ label: '表格', description: '按项目' }, { label: '列表' }] }],
     job_id: 'j1', character_id: 'voice_a' };
   if (o.preview !== undefined) data.preview_text = o.preview;
   if (o.danger) { data.dangerous = o.danger[0]; data.danger_rule = o.danger[1]; }
+  if (o.answers) data.approval_answers = o.answers;
   return { request_id: id, run_id: 'r1', kind: o.kind ?? 'question', state: o.state ?? 'pending', revision: o.revision ?? 2, generation: 1, data,
     answer: null, created_at: 999_900.0, expires_at: o.expires ?? 0, conversation_id: 'c1' };
 }
@@ -322,7 +323,8 @@ test('StackDecisionsTests.testARoleApprovalTakesOnlyAllowOrRefuse, and the resum
 test('a role approval takes the options it offers: 本对话都允许 goes to agentd and gets its own receipt', async () => {
   const offered = [{ ...roleQuestion[0]!, options: [{ label: '允许' }, { label: '本对话都允许' }, { label: '拒绝' }] }];
   const h = new Harness();
-  await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: offered, danger: [false, null] }),
+  await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: offered, danger: [false, null],
+    answers: ['allow', 'allow_session', 'deny'] }),
     interaction('q3', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, danger: [false, null] })] });
   h.transport.set('POST', '/agent/interactions/q2/answer', { state: 'answered', resume_required: false });
   const d = h.decisions();
@@ -331,6 +333,27 @@ test('a role approval takes the options it offers: 本对话都允许 goes to ag
   await d.decide('q2', { kind: 'answer', expected_version: 2, answers: { decision: ['本对话都允许'] } });
   assert.deepEqual(h.posts.map((p) => [p.path, p.json]), [['/agent/interactions/q2/answer', { expected_version: 2, answers: { decision: ['本对话都允许'] } }]]);
   assert.deepEqual(h.card('q2')!.outcome, { kind: 'approved', at: h.now, text: '已允许（本对话）' });
+});
+
+test('a role approval in English: the card carries its verdicts, Allow is accepted and Deny reads as refused', async () => {
+  const english = [{ id: 'decision', question: 'Allow this operation this time?',
+    options: [{ label: 'Allow' }, { label: 'Allow for this conversation' }, { label: 'Deny' }] }];
+  const answers = ['allow', 'allow_session', 'deny'];
+  const h = new Harness();
+  await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: english, answers, danger: [false, null] }),
+    interaction('q3', { kind: 'approval', expires: 1_000_030, questions: english, answers, danger: [true, 'rm_recursive'] }),
+    interaction('q4', { kind: 'approval', expires: 1_000_030, questions: english, answers, danger: [false, null] })] });
+  assert.deepEqual(h.item('q2')!.approval_answers, answers);
+  for (const q of ['q2', 'q3', 'q4']) h.transport.set('POST', `/agent/interactions/${q}/answer`, { state: 'answered', resume_required: false });
+  const asked: string[] = [];
+  const d = h.decisions({ asked });
+  await d.decide('q2', { kind: 'answer', expected_version: 2, answers: { decision: ['Allow'] } });
+  assert.deepEqual(h.card('q2')!.outcome, { kind: 'approved', at: h.now, text: '已批准' });
+  await d.decide('q3', { kind: 'answer', expected_version: 2, answers: { decision: ['Deny'] } });
+  assert.deepEqual(asked, [], 'refusing a dangerous call needs no gesture');
+  assert.deepEqual(h.card('q3')!.outcome, { kind: 'denied', at: h.now, text: '已拒绝' });
+  await d.decide('q4', { kind: 'answer', expected_version: 2, answers: { decision: ['Allow for this conversation'] } });
+  assert.deepEqual(h.card('q4')!.outcome, { kind: 'approved', at: h.now, text: '已允许（本对话）' });
 });
 
 test('StackDecisionsTests.testADangerousRoleAllowAlwaysAsksNatively', async () => {
