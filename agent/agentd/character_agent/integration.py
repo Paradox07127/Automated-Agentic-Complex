@@ -877,7 +877,8 @@ class CharacterAgentController:
         plan = next((item['summary'] for item in items if item['item_id'] == active['run_id'] + ':plan'), None)
         results = {item['parent_item_id']: item['summary'] for item in items if item['kind'] == 'tool_result'}
         steps = [{'tool': item['name'], 'summary': item['summary'],
-                  'state': 'failed' if results.get(item['item_id']) == 'Tool failed' or (item['summary'] or '').endswith('; failed')
+                  'state': 'failed' if 'Tool failed' in (results.get(item['item_id']), item['summary'])
+                  or (item['summary'] or '').endswith('; failed')
                   else 'done' if item['item_id'] in results or item['status'] == 'completed' else 'running'}
                  for item in items if item['kind'] == 'tool_call']
         if not steps:
@@ -2003,7 +2004,8 @@ class CharacterAgentController:
                     web_session=self._web_turn(self.settings.snapshot()['web_access'],
                                                native_web(route_config) if native else frozenset(), line_id,
                                                server.character, scope_id, current, egress, read_url=read_url)
-                        if main_session and trace.get("remember", True) else None,
+                        # A page handed over while the foreground is busy is read here, not by the foreground.
+                        if trace.get("remember", True) and (main_session or read_url) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=lambda: server._step(trace, "model.first_token", span),
                     on_tool=lambda *event: server._trace_tool(trace, *event),

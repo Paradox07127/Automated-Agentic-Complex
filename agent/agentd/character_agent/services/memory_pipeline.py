@@ -101,12 +101,19 @@ def asserted_user_quote(source, text, quote):
 
 # The words right before a title the user gives themself: 叫我小林, 我是小林, call me Lin.
 SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
+# Japanese puts the verb after the title: リンと呼んで, リンって呼んで.
+CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)')
+# 私はリンです: the title sits between these two.
+I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
+I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
 
 
 def names_self(quote, title):
     start = quote.find(title)
     while start >= 0:
-        if SELF_NAMED.search(quote[:start]): return True
+        before, after = quote[:start], quote[start + len(title):]
+        if SELF_NAMED.search(before) or CALL_ME_AFTER.match(after): return True
+        if I_AM_BEFORE.search(before) and I_AM_AFTER.match(after): return True
         start = quote.find(title, start + 1)
     return False
 

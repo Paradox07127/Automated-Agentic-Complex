@@ -2093,6 +2093,15 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('前台', system)
         self.assertNotIn('cannot see which step', system)
 
+    def test_a_side_session_may_fetch_the_page_the_user_hands_it_under_search_only(self):
+        self.c.configure({'web_access': 'search'})
+        definitions = []
+        self.c.session_factory_override = lambda offered: definitions.append(offered) or FakeSession(chat)
+        answer = self.c.prepare('side-turn', '读一下这个网页', threading.Event(), self.server.turn_generation, 'text',
+                                {'remember': True, 'reset': -1}, side=True, read_url='https://lake.example/a')
+        self.assertIsNone(answer.error)
+        self.assertIn('web_fetch', [d['name'] for d in definitions[-1]])
+
     def foreground_run(self, run_id='fg-run'):
         self.c.store.begin(run_id, self.server.history.conversations.active, self.server.character, 0)
         self.c._foreground_request = '跑一下单元测试'
@@ -2117,6 +2126,14 @@ class TurnContextTests(unittest.TestCase):
         brief = self.brief(runtime)
         self.assertEqual(brief['latest_step'], {'tool': 'shell', 'summary': 'pytest -q -x', 'state': 'running'})
         self.assertEqual(brief['steps_done'], 2)
+
+    def test_the_side_brief_counts_a_native_tool_that_failed_on_its_call_item_as_failed(self):
+        runtime = self.foreground_run()
+        self.c.store.item({'run_id': 'fg-run', 'item_id': 'call-1', 'seq': 1, 'kind': 'tool_call', 'name': 'execute',
+                           'text': '', 'status': 'completed', 'summary': 'Tool failed'})
+        brief = self.brief(runtime)
+        self.assertEqual(brief['latest_step'], {'tool': 'execute', 'summary': 'Tool failed', 'state': 'failed'})
+        self.assertEqual(brief['steps_done'], 0)
 
     def test_the_side_brief_reads_tool_events_when_the_harness_records_no_tool_items(self):
         runtime = self.foreground_run()

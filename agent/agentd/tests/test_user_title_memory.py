@@ -169,6 +169,18 @@ class LearnedNameTest(Fixture):
         self.assertEqual((fact["text"], fact["version"]), ("LIN", 2))
         self.assertEqual(self.server.user_title(), "LIN")
 
+    def test_japanese_self_naming_sets_the_name(self):
+        for ident, user in (("turn-one", "リンと呼んでください。"), ("turn-two", "リンって呼んで"),
+                            ("turn-three", "私はリンです。")):
+            result = self.said(user, "はい。", ident, "リン", user)
+            self.assertEqual(result["rejected"], [], user)
+            self.assertEqual([fact["text"] for fact in self.names()], ["リン"], user)
+
+    def test_a_japanese_sentence_about_someone_else_is_rejected(self):
+        result = self.said("リンさんと会った", "そうなんだ。", "turn-one", "リン", "リンさんと会った")
+        self.assertEqual([item["reason"] for item in result["rejected"]], ["name_not_from_user"])
+        self.assertEqual(self.names(), [])
+
     def test_a_name_for_one_character_is_rejected(self):
         result = self.said("以后叫我小林", "好的。", "turn-one", "小林", "以后叫我小林", scope="character")
         self.assertEqual([item["reason"] for item in result["rejected"]], ["name_not_shared"])
