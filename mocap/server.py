@@ -111,8 +111,8 @@ class BackendRouter:
             if gx.weights_ready or mode == 'gemx_fah':
                 self.backends['gemx_fah'] = gx
 
-        if not self.backends:
-            self.backends['mock'] = MockMocapBackend()
+        if not self.backends:  # no weights: health says so instead of serving made-up motion
+            self.backends['instant'] = inst
 
         if mode != 'auto' and mode in self.backends:
             self.default_backend = mode
@@ -133,7 +133,8 @@ class BackendRouter:
     def health(self):
         active = self.backends[self.default_backend]
         return {
-            'ok': True,
+            'ok': bool(active.weights_ready),
+            **({} if active.weights_ready else {'reason': 'weights_missing'}),
             'schema': SCHEMA,
             'backend': active.name,
             'available_backends': list(self.backends.keys()),

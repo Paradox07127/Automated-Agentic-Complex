@@ -129,5 +129,16 @@ class MocapServerTests(unittest.TestCase):
         self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
 
 
+class NoWeightsTests(unittest.TestCase):
+    def test_auto_without_weights_reports_them_missing_and_never_serves_mock_motion(self):
+        with tempfile.TemporaryDirectory() as empty:
+            router = BackendRouter(mode='auto', weights_dir=empty, aux_weights_dir=empty, instanthmr_dir=empty,
+                                   gemx_repo=empty, fah_repo=empty, device='cpu')
+        self.assertNotIn('mock', router.backends)
+        doc = router.health()
+        self.assertFalse(doc['ok'])
+        self.assertEqual(doc['reason'], 'weights_missing')
+
+
 if __name__ == '__main__':
     unittest.main()

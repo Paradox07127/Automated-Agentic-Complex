@@ -277,6 +277,7 @@ class MocapService:
             "weights_ready": bool(remote.get("weights_ready", False)),
             "face_ready": bool(remote.get("face_ready", False)),
             "busy": bool(remote.get("busy", False)),
+            **({"reason": remote["reason"]} if "reason" in remote else {}),
             **pub,
         }
 

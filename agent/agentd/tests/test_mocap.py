@@ -198,6 +198,18 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(json.loads(sraw), {"ok": True, "pose": {"active": False}})
 
 
+class MocapHealthTests(unittest.TestCase):
+    def test_a_service_without_weights_is_not_ready_and_says_why(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        client = SimpleNamespace(health=lambda url, token: {"ok": False, "reason": "weights_missing", "backend": "instant",
+                                                            "weights_ready": False})
+        service = MocapService(MocapSettings(Path(tmp.name), MemorySecrets()), lambda: None, Path(tmp.name),
+                               service_url="http://127.0.0.1:1", client=client)
+        health = service.health()
+        self.assertEqual((health["ok"], health["reason"]), (False, "weights_missing"))
+
+
 class CaptureCharacterTests(unittest.TestCase):
     def test_a_capture_is_retargeted_for_the_character_it_started_on(self):
         with tempfile.TemporaryDirectory() as directory:
