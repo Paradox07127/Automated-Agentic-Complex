@@ -108,7 +108,15 @@ export class ContextCapturer {
     if (!this.active) return;
     const previous = this.policy;
     this.refreshPolicy();
-    if (sample.input && sample.input.idles.key < 2) this.triggers.keyPressed();
+    if (sample.input && sample.input.idles.key < 2) {
+      this.triggers.keyPressed();
+      // The gap starts over, so a read armed for the longer gap moves to the new deadline.
+      if (this.cancelRead !== null) {
+        this.cancelRead();
+        this.cancelRead = null;
+        this.scheduleRead();
+      }
+    }
     const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole,
       sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence, this.ports.user().paused]);
     if (key !== this.sampleKey || previous !== this.policy) {

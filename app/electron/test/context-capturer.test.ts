@@ -567,6 +567,27 @@ test('automatic: a key press or another window starts the gap over at 5 s', asyn
   assert.equal(await readAfter(), 5, 'after another window');
 });
 
+test('automatic: a key press moves a read already waiting out the 60 s gap to the 5 s gap', async () => {
+  const s = await running();
+  for (let t = 1; t <= 95; t++) {
+    s.notify({ pid: 702, notification: 'value' });
+    await s.advance(1000);
+  }
+  const reads = s.reads();
+  s.notify({ pid: 702, notification: 'value' });
+  await s.advance(1000);
+  const typed = { idles: { key: 0.5, pointer: 9, scroll: 9, click: 9 }, keys10s: 3, keys60s: 3, clicks10s: 0, scrolls30s: 0, moves10s: 0,
+    switches60s: 0, nearClicks10s: null };
+  await s.beat(sample({ input: typed }));
+  let at: number | null = null;
+  for (let t = 1; t <= 60 && at === null; t++) {
+    s.notify({ pid: 702, notification: 'value' });
+    await s.advance(1000);
+    if (s.reads() > reads) at = t;
+  }
+  assert.equal(at, 4, '5 s after the last read');
+});
+
 test('automatic: no reads while agentd\'s answer says the user is away; the absence ending reads at once', async () => {
   const s = await running();
   s.state.user = { ...NO_ANSWER, presence: 'away', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } };

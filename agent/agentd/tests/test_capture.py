@@ -437,6 +437,18 @@ class CaptureTest(unittest.TestCase):
         m.tick()
         self.assertEqual(len([r for r in self.requests() if r['mode']=='image']), 1)
 
+    def test_ocr_failure_report_settles_the_request_and_frees_the_held_decision(self):
+        m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
+                           self.log, clock=lambda:self.now, vision=FakeVision())
+        m.text(text(CODE, 'a'*100))
+        ocr = self.requests()[-1]
+        self.assertEqual(m.failure(ocr['request_id'], 9, 'capture_failed'), (404, {'error': 'unknown_request'}))
+        self.assertEqual(m.failure(ocr['request_id'], 2, 'capture_failed'),
+                         (200, {'request_id': ocr['request_id'], 'status': 'failed'}))
+        self.assertEqual(m.result(ocr['request_id']), 'failed')
+        m.tick()
+        self.assertEqual(len([r for r in self.requests() if r['mode']=='image']), 1)
+
     def test_deleted_ocr_request_does_not_trigger_timeout_screenshot(self):
         m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
                            self.log, clock=lambda:self.now, vision=FakeVision())

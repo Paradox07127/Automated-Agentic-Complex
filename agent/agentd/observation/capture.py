@@ -458,8 +458,8 @@ class CaptureManager:
             return {'state':'pending','request_id':self._request(ident,mode,'observation_refresh')}
 
     def failure(self, request_id, window_id, error):
-        """POST /context/image with an error (a FAILURES key) instead of image bytes; a pending look_window text
-        request takes a TEXT_FAILURES key."""
+        """POST /context/image with an error (a FAILURES key) instead of image bytes, for an image or OCR request; a
+        pending look_window text request takes a TEXT_FAILURES key."""
         with self._lock:
             self._expire()
             record = self.observations.get(request_id)
@@ -468,6 +468,18 @@ class CaptureManager:
                 self._settle(request_id, TEXT_FAILURES[error], error)
                 self._log("failure", window_id, error, request_id)
                 return 200, {"request_id": request_id, "status": TEXT_FAILURES[error]}
+            if record is not None and record["mode"] == "ocr" and record["status"] == "pending" \
+                    and record["window_id"] == window_id:
+                if error not in FAILURES:
+                    return 400, {"error": "invalid_payload"}
+                self._settle(request_id, FAILURES[error], error)
+                state = self.windows.get(window_id, {})
+                held = state.get("ocr_decision")
+                if held is not None and state.get("ocr_request") == request_id:
+                    # The decision that waited for this OCR runs at the next tick.
+                    state["ocr_decision"] = (self.clock(), held[1])
+                self._log("failure", window_id, error, request_id)
+                return 200, {"request_id": request_id, "status": FAILURES[error]}
             opened = self.open.get(request_id)
             if opened is None or opened[0] != window_id:
                 return 404, {"error": "unknown_request"}
