@@ -191,6 +191,8 @@ export function Operator(p: OperatorProps) {
     }),
   );
   const [bare, setBare] = useState(false);
+  // A narrow scene draws the panel as a drawer over the stage (OperatorPart1.css): the lit rail cell opens and closes it.
+  const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
   const midRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -459,7 +461,7 @@ export function Operator(p: OperatorProps) {
   };
 
   return (
-    <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-theme="light">
+    <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
       {view.parts && s.mode === 'overview' && !manage && (
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
@@ -498,7 +500,17 @@ export function Operator(p: OperatorProps) {
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} sub={pane === 'import' || manage} unsaved={changes.length > 0} onGo={(item) => GO[item]()} onMmd={toMmd} />
+      <Rail
+        value={at}
+        sub={pane === 'import' || manage}
+        unsaved={changes.length > 0}
+        onGo={(item) => {
+          setDrawer(true);
+          GO[item]();
+        }}
+        onMmd={toMmd}
+        onCurrent={() => setDrawer((d) => !d)}
+      />
       {view.parts && s.commit}
     </div>
   );

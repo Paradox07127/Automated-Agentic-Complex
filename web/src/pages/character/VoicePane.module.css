@@ -154,6 +154,7 @@
   color: var(--ef-text-1);
 }
 
+/* The rows straight on the training room, each on its own plate. */
 .rows {
   display: flex;
   flex: 1;
@@ -161,9 +162,6 @@
   gap: var(--ef-sp-6);
   min-height: 0;
   overflow-y: auto;
-  padding: var(--ef-sp-8) var(--ef-sp-8) 0;
-  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
-  color: var(--ef-text-1);
 }
 
 .ref {

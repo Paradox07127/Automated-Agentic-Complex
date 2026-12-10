@@ -44,6 +44,28 @@ export function useActionTransport(toast: Toast) {
   return { progress: progress && seek ? { ...progress, tS: Math.min(seek.at, progress.durationS) } : progress, control };
 }
 
+export interface PlayKeyProps {
+  paused: boolean;
+  onToggle: () => void;
+  /** Nothing plays: greyed, and `title` says why. */
+  disabled?: boolean;
+  /** The hover tip; absent, the key's own name. */
+  title?: string;
+  /** light: the MMD timeline's larger white key. */
+  tone?: 'light';
+}
+
+/** 暂停 / 继续圆键：桌面播放器和 MMD 时间线共用这一个。 */
+export function PlayKey({ paused, onToggle, disabled, title, tone }: PlayKeyProps) {
+  const { t } = useTranslation(['features', 'common']);
+  const name = t(paused ? 'common:actions.continue' : 'common:actions.pause');
+  return (
+    <button type="button" className={styles.key} data-tone={tone} aria-label={name} title={title ?? name} disabled={disabled} onClick={onToggle}>
+      {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
+    </button>
+  );
+}
+
 export interface TransportProps {
   progress: ActionProgress;
   onControl: (op: TransportOp, at?: number) => void;
@@ -88,9 +110,7 @@ export function Transport({ progress, onControl }: TransportProps) {
   const text = `${clock(t)} / ${clock(total)}`;
   return (
     <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
-      <button type="button" className={styles.key} aria-label={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} title={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} onClick={toggle}>
-        {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
-      </button>
+      <PlayKey paused={paused} onToggle={toggle} />
       <span className={styles.time} aria-hidden="true">
         <b>{clock(t)}</b>
         <span className={styles.of}> / </span>

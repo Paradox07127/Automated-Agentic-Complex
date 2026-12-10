@@ -150,8 +150,6 @@
   },
   "keys": {
     "hideUi": "Hide Interface",
-    "showUi": "Show Interface",
-    "modelOnly": "Model Only",
     "manage": "Manage Operators",
     "manageShort": "Manage"
   },
@@ -330,8 +328,7 @@
     "all": "All Operators",
     "total": "{{size}} in total",
     "multi": "Select",
-    "picked_one": "{{count}} selected",
-    "picked_other": "{{count}} selected",
+    "picked": "Selected",
     "freed": "│ Frees {{size}}",
     "selectAll": "Select All",
     "leave": "Cancel Selection",
@@ -349,6 +346,7 @@
     "exportOf": "Export {{name}}",
     "export": "Export",
     "removeOf": "Uninstall {{name}}",
+    "remove": "Uninstall…",
     "back": "Back to Overview"
   },
   "mods": {
@@ -456,7 +454,6 @@
     "version": "Version",
     "size": "Size",
     "deskTitle": "The Operator shown on your desktop now",
-    "desk": "On Desktop Now",
     "profile": "Operator profile",
     "voice": "Voice binding",
     "status": "Status",

@@ -93,13 +93,13 @@ export function Inspector({ entry, detail, roster, editOff, onMedia, onRename, o
         )}
       </dl>
       <div className={styles.ops} role="group" aria-label={t('inspector.opsAria')}>
-        <Btn variant="secondary" icon="voice" label={t('inspector.changeAudio')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>
+        <Btn variant="secondary" label={t('inspector.changeAudio')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>
           {t('inspector.changeAudio')}
         </Btn>
-        <Btn variant="secondary" icon="g-rename" label={t('inspector.rename')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRename}>
+        <Btn variant="secondary" label={t('inspector.rename')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRename}>
           {t('inspector.rename')}
         </Btn>
-        <Btn variant="secondary" icon="del" label={t('common:actions.delete')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRemove}>
+        <Btn variant="secondary" label={t('common:actions.delete')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRemove}>
           {t('common:actions.delete')}
         </Btn>
       </div>

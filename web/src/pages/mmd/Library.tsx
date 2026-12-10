@@ -1,11 +1,10 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
-import { Empty, IconBtn, SecHead, Skel, Spinner } from '../../ui';
-import { DarkRow, StatusLamp, WhiteCapsule } from '../../ui/game';
+import { Empty, IconBtn, InfoTip, SecHead, Skel, Spinner } from '../../ui';
+import { DarkRow, GameSeg, StatusLamp, WhiteCapsule } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
-import chips from '../character/ModCard.module.css';
 import styles from './Library.module.css';
 
 export type MmdState = MmdEntry['characters'][number];
@@ -53,6 +52,8 @@ export interface LibraryProps {
   onKey?: (e: MmdEntry, key: string) => boolean;
   /** What opens under the selected row (its inspector). */
   open?: (e: MmdEntry) => ReactNode;
+  /** The heading's right end, after the filter: the page's 导入 MMD…. */
+  action?: ReactNode;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -89,31 +90,52 @@ export function LibraryError({ message, onRetry }: { message: string; onRetry: (
   );
 }
 
-/** 舞曲库：「所有角色共用」标题（右边 全部 / 可播放），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、条码、时长；选中的行下面展开它的检查器。 */
+/** 舞曲库：「所有角色共用」标题（右边 全部 / 可播放 和页面给的导入键），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、条码、时长；选中的行下面展开它的检查器。 */
 export function Library(p: LibraryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
+  const head = (filter?: ReactNode) => (
+    <SecHead
+      title={t('library.shared')}
+      right={
+        (filter || p.action) && (
+          <span className={styles.head}>
+            {filter}
+            {p.action}
+          </span>
+        )
+      }
+    />
+  );
   if (p.error !== false || d?.ok === false)
     return (
-      <LibraryError
-        message={t('library.readFailed', {
-          reason:
-            p.error === false && d?.ok === false
-              ? motionImportReason(d.reason, d.detail)
-              : t(p.error === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
-        })}
-        onRetry={p.onRetry}
-      />
+      <>
+        {head()}
+        <LibraryError
+          message={t('library.readFailed', {
+            reason:
+              p.error === false && d?.ok === false
+                ? motionImportReason(d.reason, d.detail)
+                : t(p.error === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+          })}
+          onRetry={p.onRetry}
+        />
+      </>
     );
-  if (!d) return <Skel rows={4} />;
+  if (!d)
+    return (
+      <>
+        {head()}
+        <Skel rows={4} />
+      </>
+    );
   if (d.entries.length === 0)
     return (
-      <Empty
-        icon="upload"
-        title={t('library.emptyTitle')}
-        desc={<Trans t={t} i18nKey="library.emptyDesc" components={{ b: <b /> }} />}
-      />
+      <>
+        {head()}
+        <Empty icon="upload" title={t('library.emptyTitle')} desc={<InfoTip>{t('library.emptyDesc')}</InfoTip>} />
+      </>
     );
 
   const { tabs } = counts(d.entries, p.current);
@@ -134,20 +156,17 @@ export function Library(p: LibraryProps) {
 
   return (
     <>
-      <SecHead
-        title={t('library.shared')}
-        right={
-          tabs && (
-            <span className={`${chips.jump} ${styles.tabs}`} role="group" aria-label={t('library.filter')}>
-              {FILTERS.map((x) => (
-                <button key={x} type="button" className={chips.chip} aria-current={x === f || undefined} onClick={() => p.onFilter?.(x)}>
-                  {t(x === 'all' ? 'library.all' : 'library.playable')}
-                </button>
-              ))}
-            </span>
-          )
-        }
-      />
+      {head(
+        tabs && (
+          <GameSeg
+            size="compact"
+            label={t('library.filter')}
+            value={f}
+            options={FILTERS.map((x) => ({ value: x, label: t(x === 'all' ? 'library.all' : 'library.playable') }))}
+            onChange={(v) => p.onFilter?.(v as MmdFilter)}
+          />
+        ),
+      )}
       <ul ref={list} className={styles.list} aria-label={t('library.dances')}>
         {rows.map((e, i) => {
           const s = stateOf(e, p.current);

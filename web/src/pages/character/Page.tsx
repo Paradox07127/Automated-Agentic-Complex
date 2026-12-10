@@ -8,7 +8,7 @@ import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
@@ -323,14 +323,22 @@ export function CharacterPage() {
   else if (empty)
     body = (
       <section className={styles.empty} aria-label={t('page.empty')} data-character-empty="">
-        <Btn size="sm" variant="secondary" onClick={importPackage} data-guide="char-import">
-          {t('page.importOperator')}
-        </Btn>
-        {!bridge.capabilities.filesOrFolderPicker && (
-          <Btn size="sm" variant="secondary" onClick={() => packages.start(true)}>
-            {t('page.importFolder')}
-          </Btn>
-        )}
+        <Empty
+          icon="user"
+          title={t('page.empty')}
+          action={
+            <>
+              <Btn size="sm" variant="secondary" onClick={importPackage} data-guide="char-import">
+                {t('page.importOperator')}
+              </Btn>
+              {!bridge.capabilities.filesOrFolderPicker && (
+                <Btn size="sm" variant="secondary" onClick={() => packages.start(true)}>
+                  {t('page.importFolder')}
+                </Btn>
+              )}
+            </>
+          }
+        />
       </section>
     );
   else if (mmd)

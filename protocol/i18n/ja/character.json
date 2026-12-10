@@ -146,8 +146,6 @@
   },
   "keys": {
     "hideUi": "UI を非表示",
-    "showUi": "UI を表示",
-    "modelOnly": "モデルのみ表示",
     "manage": "オペレーター管理",
     "manageShort": "管理"
   },
@@ -320,7 +318,7 @@
     "all": "すべてのオペレーター",
     "total": "合計 {{size}}",
     "multi": "複数選択",
-    "picked_other": "{{count}} 件選択中",
+    "picked": "選択中",
     "freed": "│ {{size}} 解放",
     "selectAll": "すべて選択",
     "leave": "選択をやめる",
@@ -338,6 +336,7 @@
     "exportOf": "{{name}} をエクスポート",
     "export": "エクスポート",
     "removeOf": "{{name}} をアンインストール",
+    "remove": "アンインストール…",
     "back": "一覧に戻る"
   },
   "mods": {
@@ -443,7 +442,6 @@
     "version": "バージョン",
     "size": "容量",
     "deskTitle": "現在デスクトップに表示中のオペレーター",
-    "desk": "デスクトップ表示中",
     "profile": "オペレーターのプロファイル",
     "voice": "ボイスの割り当て",
     "status": "現在の状態",

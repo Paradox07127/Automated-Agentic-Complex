@@ -111,16 +111,16 @@
   text-align: center;
 }
 
-/* In use (on the desktop): a green dot sitting on the circle's upper right edge, cut from the bar by a dark rim. */
+/* In use (on the desktop): the game's blue running lamp on the circle's upper right edge, its word left to the head's name. */
 .dot {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ef-success-green);
-  box-shadow: 0 0 0 2px var(--ef-canvas);
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+.dot [data-stub='StatusLamp'] > :last-child {
+  display: none;
 }
 
 /* Target of a switch in progress: a thin ring turning round the head. */

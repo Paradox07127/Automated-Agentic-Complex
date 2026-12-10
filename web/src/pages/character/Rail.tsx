@@ -22,10 +22,12 @@ export interface RailProps {
   onGo: (item: RailItem) => void;
   /** The MMD cell, which leaves this page; absent, it goes at once. */
   onMmd?: () => void;
+  /** The lit cell pressed again: opens or closes the panel where it is a drawer. */
+  onCurrent?: () => void;
 }
 
-/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边。 */
-export function Rail({ value, sub, unsaved, onGo, onMmd }: RailProps) {
+/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
+export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   return (
     <nav className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
@@ -39,11 +41,16 @@ export function Rail({ value, sub, unsaved, onGo, onMmd }: RailProps) {
           icon={x.icon}
           current={x.id === value}
           mark={x.id === 'motion' && unsaved === true}
-          onClick={() => (x.id !== value || sub) && onGo(x.id)}
+          onClick={() => (x.id !== value || sub ? onGo(x.id) : onCurrent?.())}
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
-      <RailCell label="MMD" icon="radio" current={value === 'mmd'} onClick={() => value !== 'mmd' && (onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' }))} />
+      <RailCell
+        label="MMD"
+        icon="radio"
+        current={value === 'mmd'}
+        onClick={() => (value !== 'mmd' ? (onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' })) : onCurrent?.())}
+      />
     </nav>
   );
 }

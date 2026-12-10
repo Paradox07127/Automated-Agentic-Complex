@@ -29,3 +29,31 @@
     bottom: 8px;
   }
 }
+
+/* A drawer over the stage (OperatorPart1.css): a frosted plate so its rows read over her; the lit rail cell slides it out. */
+@container op (max-width: 1040px) {
+  /* Over the stage's own parts too (the view cube is z-index 3). */
+  .panel {
+    z-index: 5;
+    padding: var(--ef-sp-8);
+    background: color-mix(in srgb, var(--ef-g-btn-hover) 72%, transparent);
+    box-shadow: var(--ef-shadow-popup);
+    backdrop-filter: blur(10px);
+    transition:
+      transform var(--ef-dur-base) var(--ef-ease-g-enter),
+      visibility 0s;
+  }
+
+  [data-drawer='closed'] > .panel {
+    transform: translateX(calc(100% + var(--rail) + var(--gap)));
+    visibility: hidden;
+    transition:
+      transform var(--ef-dur-base) var(--ef-ease-g-enter),
+      visibility 0s var(--ef-dur-base);
+  }
+}
+
+:global([data-reduce-motion]) .panel,
+:global(.still) .panel {
+  transition: none;
+}

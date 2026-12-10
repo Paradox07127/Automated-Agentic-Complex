@@ -173,7 +173,6 @@ export function PoolRows(p: PoolRowsProps) {
           <Btn
             variant="ghost"
             size="sm"
-            icon="plus"
             label={t('pool.addLabel', { key: pool.key })}
             aria-expanded={adding}
             disabled={addBlock != null}

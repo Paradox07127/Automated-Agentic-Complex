@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
-import { Btn, CharacterArt, Icon, IconBtn } from '../../ui';
+import { Btn, CharacterArt, Fraction, Icon, IconBtn, Pill } from '../../ui';
+import { DeskTag } from './DeskTag';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
 
@@ -44,7 +45,7 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }
 
-/** 角色管理：全部角色一行一个，头像、名字、当前 / 在桌面、大小、导出和卸载；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
+/** 角色管理：全部角色一行一个，头像、名字、当前 / 在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
   const [multi, setMulti] = useState(false);
@@ -99,8 +100,9 @@ export function Manage(p: ManageProps) {
       )}
       {multi ? (
         <div className={styles.bar} role="toolbar" aria-label={t('manage.multi')} data-theme="dark">
-          <span className={styles.count} role="status">
-            <b>{t('manage.picked', { count: chosen.length })}</b>
+          <span className={styles.sum} role="status">
+            <b>{t('manage.picked')}</b>
+            <Fraction value={chosen.length} total={p.roster.length} label={t('manage.picked')} />
             {freed !== null && <span>{t('manage.freed', { size: sizeText(freed) })}</span>}
           </span>
           <Btn variant="secondary" size="sm" onClick={() => setPicked(new Set(p.roster.map((c) => c.id)))}>
@@ -167,9 +169,9 @@ export function Manage(p: ManageProps) {
           );
           const tags = (
             <span className={styles.tags}>
-              {on && <span data-tag="current">{t('manage.tag.current')}</span>}
-              {c.active && <span data-tag="desk">{t('manage.tag.desk')}</span>}
-              {c.damaged && <span data-tag="bad">{t('manage.tag.damaged')}</span>}
+              {on && <Pill tone="attention">{t('manage.tag.current')}</Pill>}
+              {c.active && <DeskTag />}
+              {c.damaged && <Pill tone="danger">{t('manage.tag.damaged')}</Pill>}
             </span>
           );
           const size = <span className={styles.size}>{c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>;
@@ -204,18 +206,25 @@ export function Manage(p: ManageProps) {
               <span className={styles.in}>
                 {tags}
                 {size}
-                {c.damaged
-                  ? p.onImport && (
-                      <Btn variant="primary" size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
-                        {t('manage.reimport')}
-                      </Btn>
-                    )
-                  : p.onExport && (
-                      <Btn variant="secondary" size="sm" icon="upload" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
+                {c.damaged && p.onImport && (
+                  <Btn variant="primary" size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+                    {t('manage.reimport')}
+                  </Btn>
+                )}
+                {((!c.damaged && p.onExport) || p.onRemove) && (
+                  <span className={styles.acts}>
+                    {!c.damaged && p.onExport && (
+                      <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
                         {t('manage.export')}
                       </Btn>
                     )}
-                {p.onRemove && <IconBtn icon="del" label={t('manage.removeOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove?.([c])} />}
+                    {p.onRemove && (
+                      <Btn size="sm" label={t('manage.removeOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRemove?.([c])}>
+                        {t('manage.remove')}
+                      </Btn>
+                    )}
+                  </span>
+                )}
               </span>
             </li>
           );

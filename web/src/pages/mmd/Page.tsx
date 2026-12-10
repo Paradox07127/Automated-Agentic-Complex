@@ -116,6 +116,8 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
     setTab(linkedTab === 'mocap' ? 'mocap' : 'library');
   }
   const lib = tab === 'library';
+  // A narrow scene draws the panel as a drawer over the stage: the lit MMD rail cell opens and closes it.
+  const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
   useSceneReport(opRef, lib, shell?.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
@@ -244,7 +246,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   const failedSwitch = shell?.sw.phase === 'failed' ? shell.sw : null;
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={lib || undefined} data-theme="light">
+    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={lib || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       {!shell && <TrainingRoom />}
       {shell && (
         <PageHeaderSlot
@@ -286,19 +288,13 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
             {lib && (
               <>
                 <section className={styles.lib} aria-label={t('page.libraryAria')}>
-                  <div className={styles.find}>
-                    {entries.length > 0 && (
-                      <span className={styles.search}>
-                        <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />
-                      </span>
-                    )}
-                    <span className={styles.importKey}>{importKey}</span>
-                  </div>
+                  {entries.length > 0 && <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
                   {status && <Status line={status} />}
                   {noCharacter ? (
                     <p className={styles.why}>{noCharacter}</p>
                   ) : (
                     <Library
+                      action={importKey}
                       data={ch ? list.data : undefined}
                       error={list.isError && (codeOf(list.error) ?? null)}
                       onRetry={() => void list.refetch()}
@@ -336,7 +332,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
             <div className={styles.deck} data-theme="dark" role="group" aria-label={t('page.deckAria')}>
               {picked && baked ? (
                 onDesk ? (
-                  <Btn variant="secondary" icon="stop" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
+                  <Btn variant="secondary" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
                     {t('page.stopDesk')}
                   </Btn>
                 ) : (
@@ -347,7 +343,8 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
               ) : (
                 picked && <span className={styles.note}>{t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' })}</span>
               )}
-              {track && (
+              {/* Where a dance plays means nothing before there is one. */}
+              {track && entries.length > 0 && (
                 <>
                   <span className={styles.cap}>{t('page.playOn')}</span>
                   <GameSeg label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
@@ -357,7 +354,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
           )}
         </>
       )}
-      <Rail value="mmd" onGo={(item) => GO[item]()} />
+      <Rail value="mmd" onGo={(item) => GO[item]()} onCurrent={() => setDrawer((d) => !d)} />
       {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={library} />}
       {mmdImport.pending && <ImportDialog token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} />}
       {media && (
@@ -459,9 +456,9 @@ function Stage(p: StageProps) {
         <span className={styles.tag} role="status">
           {p.why ?? failed}
           {failed && (
-            <button type="button" className={styles.retry} onClick={preview.retry}>
+            <Btn variant="link" onClick={preview.retry}>
               {t('page.retryPreview')}
-            </button>
+            </Btn>
           )}
         </span>
       )}

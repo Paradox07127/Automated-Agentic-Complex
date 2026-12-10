@@ -464,8 +464,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const voiceId = binding.data?.voiceId;
   const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
+  // Each row on the window's theme, straight on the training room as 动作's rows are; no theme set reads as the dark default.
+  const rowTheme = theme ?? 'dark';
   const row = (id: string, title: string, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} className={rowStyles.row} control={control}>
+    <SRow id={id} title={title} className={rowStyles.row} data-theme={rowTheme} control={control}>
       {children}
     </SRow>
   );
@@ -483,6 +485,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       title={t('voice.loudness')}
       tip={t('voice.loudnessTip')}
       className={rowStyles.row}
+      data-theme={rowTheme}
       control={
         <Slider
           label={t('voice.loudness')}
@@ -501,11 +504,17 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       }
     />
   );
+  // 恢复默认 sets the whole tuning back; it can be pressed once something differs from the default.
+  const resetTuning = (
+    <Btn size="sm" disabled={KEYS.every((k) => cur[k] === null)} disabledReason={t('voice.allDefault')} onClick={() => setDraft(UNSET)}>
+      {t('common:actions.resetToDefault')}
+    </Btn>
+  );
   // 响度补偿 sits above 高级参数, not in it.
   const params = (defaults: Partial<Record<Param, number | null>>) => (
     <>
       {loudness}
-      <Fold variant="head" label={t('voice.advanced')}>
+      <Fold variant="head" label={t('voice.advanced')} right={resetTuning}>
         {PARAMS.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
@@ -517,6 +526,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               title={label}
               indent
               className={rowStyles.row}
+              data-theme={rowTheme}
               control={
                 fallback == null ? (
                   // Remounted when it turns set or unset, so its 自定义 does not outlive 撤销 or 恢复默认.
@@ -569,22 +579,22 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
 
   const cfg = (
     <div className={styles.cfg} data-voice-cfg="" data-provider={provider}>
-      <div className={styles.rows} data-theme={theme ?? 'dark'}>
+      <div className={styles.rows}>
         <SRow
           id="voice_interface"
           title={t('voice.interface')}
           className={rowStyles.row}
+          data-theme={rowTheme}
           control={
             <span className={styles.ref}>
               <span className={styles.pack}>{name}</span>
+              <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
               <Btn go onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_tts' })}>
                 {t('voice.toServices')}
               </Btn>
             </span>
           }
-        >
-          <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
-        </SRow>
+        />
         {provider === 'gsv_cpp' && (
           <>
             {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
@@ -672,8 +682,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           </>
         )}
       </div>
-      <div className={styles.foot}>
-        {provider === 'openai_speech' ? (
+      {/* The OpenAI 兼容接口 has no 高级参数 head: its 恢复默认 stays under its rows. */}
+      {provider === 'openai_speech' && (
+        <div className={styles.foot}>
           <Btn
             disabled={diffs(openai, OPENAI_EMPTY) === 0 && cur.loudness_db === null}
             disabledReason={t('voice.allDefault')}
@@ -684,12 +695,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           >
             {t('common:actions.resetToDefault')}
           </Btn>
-        ) : (
-          <Btn disabled={KEYS.every((k) => cur[k] === null)} disabledReason={t('voice.allDefault')} onClick={() => setDraft(UNSET)}>
-            {t('common:actions.resetToDefault')}
-          </Btn>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { CharacterArt, Icon } from '../../ui';
+import { StatusLamp } from '../../ui/game';
 import styles from './HeadBar.module.css';
 
 export interface HeadBarHead {
@@ -177,7 +178,11 @@ export function HeadBar(p: HeadBarProps) {
               <CharacterArt src={h.head} kind="head" w={44} h={44} fallback={<Icon name="user" size={20} />} />
             </span>
             {h.target && <span className={styles.spin} aria-hidden="true" />}
-            {h.using && <span className={styles.dot} data-dot="using" aria-hidden="true" />}
+            {h.using && (
+              <span className={styles.dot} data-dot="using" aria-hidden="true">
+                <StatusLamp state="running" />
+              </span>
+            )}
             {h.bad && (
               <span className={styles.bad} aria-hidden="true">
                 !

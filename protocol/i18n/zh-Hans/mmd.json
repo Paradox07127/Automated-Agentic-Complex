@@ -39,7 +39,7 @@
     "playable": "可播放",
     "readFailed": "读取 MMD 舞蹈库失败：{{reason}}",
     "emptyTitle": "MMD 舞蹈库尚无内容",
-    "emptyDesc": "点击 <b>导入 MMD…</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
+    "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
     "shared": "所有角色共用",
     "filter": "筛选",
     "dances": "MMD 舞蹈",

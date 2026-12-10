@@ -66,7 +66,7 @@ describe('character · 角色与动作', () => {
     cleanup();
     await mount('&demo=ok&pane=manage');
     const list = await screen.findByRole('region', { name: '角色管理' });
-    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['示例乙SI当前在桌面411 MB导出', '示例甲VOICE_A276 MB导出', '示例丙CEDAR QIANYU146 MB导出']);
+    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['示例乙SI当前在桌面411 MB导出卸载…', '示例甲VOICE_A276 MB导出卸载…', '示例丙CEDAR QIANYU146 MB导出卸载…']);
     expect(within(list).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
     expect(within(list).getByTitle('示例乙 │ 当前').tagName).toBe('BUTTON');
     expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();

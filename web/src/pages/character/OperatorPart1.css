@@ -6,6 +6,8 @@
   --gap: 12px;
   --info-w: min(292px, calc(28cqw - var(--strip) - 27px));
   --panel-w: 0px;
+  /* What the panel takes from the stage's width; 0 where it is a drawer over the stage. */
+  --panel-room: var(--panel-w);
 
   position: relative;
   height: 100%;
@@ -17,6 +19,14 @@
 /* The detail panel: about 46 % of the content. */
 .op[data-panel='wide'] {
   --panel-w: clamp(440px, 46cqw, 900px);
+}
+
+/* Up to 1040 px the panel would leave the stage under about 480 px (Stage.module.css: 1040 − 52 rail − 12 gap − 46 % panel
+   − 20 edges ≈ 478), so the stage takes the whole width and the panel lies over it as a drawer (Panel.module.css). */
+@container op (max-width: 1040px) {
+  .op > * {
+    --panel-room: 0px;
+  }
 }
 
 /* The stage layer: no box of its own to click, and no scroll box (it would cut the shell's live preview). */

@@ -237,7 +237,7 @@ export function LookPane(p: LookPaneProps) {
           <SecHead
             title={t('look.layers')}
             right={
-              <Btn size="sm" icon="eye" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
+              <Btn size="sm" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
                 {t('look.showAll')}
               </Btn>
             }

@@ -82,7 +82,12 @@ interface LineProps {
 const Line = memo(function Line({ a, dev, selected, checked, changed, count, format, lockReason, compact, onPick, onToggle }: LineProps) {
   const { t } = useTranslation('character');
   const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
-  const sw = <Switch size="compact" label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />;
+  // A motion she cannot go without has no switch, only the switch's room: why is the row's tip.
+  const sw = a.requiredReason ? (
+    <span className={styles.fixed} aria-hidden="true" />
+  ) : (
+    <Switch size="compact" label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />
+  );
   return (
     <div
       className={styles.r}
@@ -93,7 +98,7 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
       data-motion={a.id}
       data-miss={a.missing || undefined}
       data-off={(!checked && !a.missing) || undefined}
-      title={dev && mark === 'auto' ? t('motionTable.noPlay') : undefined}
+      title={a.requiredReason || (dev && mark === 'auto' ? t('motionTable.noPlay') : undefined)}
     >
       <div role="gridcell">
         <DarkRow
@@ -243,17 +248,17 @@ export function MotionTable(p: MotionTableProps) {
   };
 
   const importKey = p.onImport && (
-    <span className={styles.imp}>
-      <Btn variant="primary" icon="upload" onClick={p.onImport}>
-        {t('importPane.start')}
-      </Btn>
-    </span>
+    <Btn variant="primary" icon="upload" onClick={p.onImport}>
+      {t('importPane.start')}
+    </Btn>
   );
 
-  if (!p.dev)
+  if (!p.dev) {
+    // 导入动作… at the right end of the first section's head; without one, on its own line.
+    const first = p.groups.find((g) => g.rows.some((x) => !x.a.missing))?.key;
     return (
       <div className={styles.mt} data-motions="">
-        {importKey && <div className={styles.bar}>{importKey}</div>}
+        {importKey && first == null && <div className={styles.bar}>{importKey}</div>}
         <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
           {p.groups.map((g) => {
             const present = g.rows.filter((x) => !x.a.missing);
@@ -261,7 +266,7 @@ export function MotionTable(p: MotionTableProps) {
               present.length > 0 && (
                 <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
                   <div className={styles.gh}>
-                    <SecHead title={g.name} />
+                    <SecHead title={g.name} {...(g.key === first && importKey ? { right: importKey } : {})} />
                   </div>
                   {present.map(row)}
                 </div>
@@ -271,6 +276,7 @@ export function MotionTable(p: MotionTableProps) {
         </div>
       </div>
     );
+  }
 
   return (
     <div className={styles.mt} data-count={p.hours ? '' : undefined} data-motions="">
@@ -305,7 +311,7 @@ export function MotionTable(p: MotionTableProps) {
             setOnlyImp(v.includes('imp'));
           }}
         />
-        {importKey}
+        {importKey && <span className={styles.imp}>{importKey}</span>}
       </div>
       <span className={styles.jump} role="group" aria-label={t('motionTable.jump')} data-hscroll="">
         {p.groups.map((g) => (

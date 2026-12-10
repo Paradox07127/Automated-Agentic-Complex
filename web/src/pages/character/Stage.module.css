@@ -57,7 +57,7 @@
 
 /* Detail pages: the left part, next to the panel, above the status slot and the action bar. */
 .frame[data-mode='detail'] .stage {
-  right: calc(var(--rail) + var(--gap) + var(--panel-w) + 12px);
+  right: calc(var(--rail) + var(--gap) + var(--panel-room) + 12px);
   bottom: calc(var(--deck-h) + var(--slot-h));
   left: calc(var(--strip) + 8px);
 }
@@ -144,7 +144,7 @@
 /* Detail pages: one line under the stage, left over the action bar's key: a dark tag cut on its right, a diamond (orange for a reason it cannot play), the words. */
 .slot {
   position: absolute;
-  right: calc(var(--rail) + var(--gap) + var(--panel-w) + 12px);
+  right: calc(var(--rail) + var(--gap) + var(--panel-room) + 12px);
   bottom: var(--deck-h);
   left: calc(var(--strip) + 8px);
   z-index: 1;

@@ -35,7 +35,8 @@ it('shows only the import button and reads the roster again after an import', as
   );
   const region = await screen.findByRole('region', { name: '当前无可用角色' });
   const button = within(region).getByRole('button', { name: '导入角色' });
-  expect(region.textContent).toBe('导入角色');
+  expect(region.textContent).toBe('当前无可用角色导入角色');
+  expect(within(region).getAllByRole('button')).toHaveLength(1);
   expect(screen.queryByText(/读取角色目录失败/)).toBeNull();
   const reads = list.mock.calls.length;
   await act(async () => void fireEvent.click(button));

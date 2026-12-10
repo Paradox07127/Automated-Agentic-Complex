@@ -33,37 +33,6 @@
 }
 
 /* 暂停 / 继续: a white round key. */
-.pp {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: #f4f3f0;
-  color: #1d1d1d;
-  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 12%);
-  cursor: pointer;
-}
-
-.pp:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.pp:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
-.pause {
-  width: 10px;
-  height: 12px;
-  background: linear-gradient(90deg, currentcolor 0 3.5px, transparent 3.5px 6.5px, currentcolor 6.5px);
-}
-
 .clock {
   display: flex;
   flex: none;
@@ -237,11 +206,6 @@
 
   .ctl {
     gap: 8px;
-    height: 28px;
-  }
-
-  .pp {
-    width: 28px;
     height: 28px;
   }
 

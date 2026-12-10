@@ -14,11 +14,8 @@
   align-items: center;
 }
 
-/* No model connected: only the way to connect one, alone in the panel. */
+/* No model connected: only the way to connect one, where the description would start. */
 .connect {
   display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  min-height: 0;
+  align-items: flex-start;
 }

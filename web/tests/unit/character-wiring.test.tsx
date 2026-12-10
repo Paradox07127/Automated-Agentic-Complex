@@ -150,7 +150,9 @@ describe('motions (avatar.actions shape)', () => {
     expect(grid.textContent).toContain('说话');
     expect(grid.textContent).toContain('移动与姿态');
     expect(grid.textContent).not.toContain('talk');
-    expect(toggle('开口说话').getAttribute('aria-disabled')).toBe('true');
+    // A required motion has no switch; why it stays on is the row's tip.
+    expect(screen.queryByRole('switch', { name: '开口说话' })).toBeNull();
+    expect(grid.querySelector('[data-motion="talk"]')?.getAttribute('title')).toBe('说话时必须有口型动作');
     expect(container.textContent).toContain('必需');
     // The compact table keeps no trigger column; the missing reason shows on the stage and the full table on 调参.
     expect(grid.querySelector('[data-motion="think"]')?.hasAttribute('data-miss')).toBe(true);

@@ -255,13 +255,13 @@ describe('MMD library', () => {
     const list = vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
     await waitFor(() => expect(item('mmd_c')).not.toBeNull());
-    const chips = screen.getByRole('group', { name: '筛选' });
-    const chip = (name: RegExp) => within(chips).getByRole('button', { name });
-    expect(within(chips).getAllByRole('button').map((t) => t.textContent)).toEqual(['全部', '可播放']);
-    expect(chip(/全部/).getAttribute('aria-current')).toBe('true');
+    const chips = screen.getByRole('radiogroup', { name: '筛选' });
+    const chip = (name: RegExp) => within(chips).getByRole('radio', { name });
+    expect(within(chips).getAllByRole('radio').map((t) => t.textContent)).toEqual(['全部', '可播放']);
+    expect(chip(/全部/).getAttribute('aria-checked')).toBe('true');
     await click(chip(/可播放/));
-    expect(chip(/可播放/).getAttribute('aria-current')).toBe('true');
-    expect(chip(/全部/).getAttribute('aria-current')).toBeNull();
+    expect(chip(/可播放/).getAttribute('aria-checked')).toBe('true');
+    expect(chip(/全部/).getAttribute('aria-checked')).toBe('false');
     expect([item('mmd_a'), item('mmd_b'), item('mmd_c')].map((e) => e != null)).toEqual([true, false, false]);
     await click(chip(/全部/));
     fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '乙' } });
@@ -271,7 +271,7 @@ describe('MMD library', () => {
     list.mockResolvedValue({ ok: true, entries: [entry('mmd_a', '舞蹈甲', 'baked')] });
     await mount();
     await waitFor(() => expect(item('mmd_a')).not.toBeNull());
-    expect(screen.queryByRole('group', { name: '筛选' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: '筛选' })).toBeNull();
   });
 
   it('says how the selected dance stands on each character, with the reason of a failure', async () => {
@@ -567,7 +567,7 @@ describe('MMD page · whose it is', () => {
     vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
     await mount();
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).queryByText('当前无可用角色', { selector: 'p' })).not.toBeNull());
-    expect(importKey().getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('button', { name: /^导入(中…| MMD…)$/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'MMD 列表' })).toBeNull();
   });
 });
@@ -582,7 +582,7 @@ describe('MMD page · minor review findings', () => {
     install({ capabilities: { avatar: false } });
     const list = vi.spyOn(bridge.mmd, 'list');
     await mount();
-    expect(importKey().getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('button', { name: /^导入(中…| MMD…)$/ })).toBeNull();
     expect(within(screen.getByRole('region', { name: 'MMD 舞蹈库' })).getByText('未接入角色渲染进程', { selector: 'p' })).toBeTruthy();
     expect(list).not.toHaveBeenCalled();
   });

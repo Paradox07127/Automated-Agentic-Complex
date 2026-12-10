@@ -5,7 +5,7 @@ import type { CharacterEntry, ImportState } from '../../bridge';
 import { HeadBar } from '../../features/character/HeadBar';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
-import { Btn, CharacterArt, Icon } from '../../ui';
+import { Btn, CharacterArt, Icon, IconBtn } from '../../ui';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
 
@@ -88,16 +88,7 @@ export function CharKeys(p: CharKeysProps) {
   }, [open]);
   return (
     <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare={p.bare || undefined}>
-      <button
-        type="button"
-        className={styles.bareKey}
-        aria-label={t('keys.hideUi')}
-        aria-pressed={p.bare}
-        title={p.bare ? t('keys.showUi') : t('keys.modelOnly')}
-        onClick={() => (setOpen(false), p.onBare(!p.bare))}
-      >
-        <Icon name="eye" size={16} />
-      </button>
+      <IconBtn icon="eye" label={t('keys.hideUi')} pressed={p.bare} onClick={() => (setOpen(false), p.onBare(!p.bare))} />
       <button
         ref={gridKey}
         type="button"

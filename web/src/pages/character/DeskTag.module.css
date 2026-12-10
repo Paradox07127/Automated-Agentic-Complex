@@ -1,0 +1,11 @@
+/* 在桌面: the Pill filled with the mission blue. */
+.desk {
+  display: inline-flex;
+  flex: none;
+}
+
+.desk > [data-stub='Pill'][data-tone] {
+  --pill-bg: var(--ef-mission-accent);
+  --pill-fg: var(--ef-on-mission-accent);
+  --pill-line: var(--ef-mission-accent);
+}

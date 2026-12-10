@@ -280,7 +280,7 @@ describe('the heads row and 角色管理', () => {
     render(<Manage {...props} onImport={onImport} onExport={noop} onRemove={noop} />);
     expect(screen.getByText('共占用 1.0 GB')).toBeTruthy();
     expect(manage().getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      '示例乙SI当前在桌面411 MB导出', '示例甲JIA276 MB导出', '示例丁DING388 MB导出', '示例己JI角色包损坏—重新导入',
+      '示例乙SI当前在桌面411 MB导出卸载…', '示例甲JIA276 MB导出卸载…', '示例丁DING388 MB导出卸载…', '示例己JI角色包损坏—重新导入卸载…',
     ]);
     expect(manage().queryByRole('button', { name: '导出 示例己' })).toBeNull();
     fireEvent.click(manage().getByRole('button', { name: '重新导入 示例己' }));
@@ -293,12 +293,12 @@ describe('the heads row and 角色管理', () => {
     render(<Manage {...props} onRemove={onRemove} />);
     fireEvent.click(manage().getByRole('button', { name: '多选' }));
     const bar = () => within(screen.getByRole('toolbar', { name: '多选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选 0 个');
+    expect(bar().getByRole('status').textContent).toBe('已选0/4');
     expect(bar().getByRole('button', { name: '卸载所选' }).getAttribute('aria-disabled')).toBe('true');
     for (const name of ['示例甲', '示例丁', '示例己']) fireEvent.click(manage().getByRole('checkbox', { name }));
-    expect(bar().getByRole('status').textContent).toBe('已选 3 个│ 释放 664 MB');
+    expect(bar().getByRole('status').textContent).toBe('已选3/4│ 释放 664 MB');
     fireEvent.click(bar().getByRole('button', { name: '全选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选 4 个│ 释放 1.0 GB');
+    expect(bar().getByRole('status').textContent).toBe('已选4/4│ 释放 1.0 GB');
     fireEvent.click(manage().getByRole('checkbox', { name: '示例乙' }));
     fireEvent.click(bar().getByRole('button', { name: '卸载所选' }));
     expect(onRemove.mock.calls[0]![0].map((c: { id: string }) => c.id)).toEqual(['jia', 'ding', 'ji']);
@@ -306,7 +306,7 @@ describe('the heads row and 角色管理', () => {
     expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
     expect(manage().queryByRole('checkbox')).toBeNull();
     fireEvent.click(manage().getByRole('button', { name: '多选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选 0 个');
+    expect(bar().getByRole('status').textContent).toBe('已选0/4');
     fireEvent.click(bar().getByRole('button', { name: '取消选择' }));
     expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
   });

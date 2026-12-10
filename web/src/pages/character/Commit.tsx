@@ -96,7 +96,7 @@ export function Commit(p: CommitProps) {
           ))}
         </span>
       </span>
-      <Btn icon="refresh" disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onUndo}>
+      <Btn disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onUndo}>
         {t('common:actions.undo')}
       </Btn>
       <Btn variant="primary" loading={p.saving} disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onSave}>
@@ -113,11 +113,11 @@ export function Commit(p: CommitProps) {
         left={
           <span className={styles.left}>
             {p.looping ? (
-              <Btn icon="stop" onClick={p.onStop}>
+              <Btn onClick={p.onStop}>
                 {t('common:actions.stop')}
               </Btn>
             ) : (
-              <Btn variant="secondary" icon="play" disabled={off} {...(p.blocked ? { disabledReason: p.blocked } : {})} onClick={p.onPlay}>
+              <Btn variant="secondary" disabled={off} {...(p.blocked ? { disabledReason: p.blocked } : {})} onClick={p.onPlay}>
                 {p.hidden ? t('commit.showAndPreview') : t('commit.preview')}
               </Btn>
             )}

@@ -1,7 +1,9 @@
-/* 舞蹈库: the section heading with its filter, then one dark row per dance; the selected one opens its inspector under it. */
-.tabs {
+/* 舞蹈库: the section heading with its filter and 导入 MMD…, then one dark row per dance; the selected one opens its inspector under it. */
+.head {
   display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
 }
 
 .list {

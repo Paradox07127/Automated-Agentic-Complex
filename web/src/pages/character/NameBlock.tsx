@@ -2,7 +2,8 @@ import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
-import { Btn, ErrorNotice, SecHead } from '../../ui';
+import { Btn, ErrorNotice, Pill, SecHead } from '../../ui';
+import { DeskTag } from './DeskTag';
 import { sizeText } from './Manage';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
@@ -50,15 +51,6 @@ const chips = (name: string, fields: ProfileField[]) =>
     return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];
   });
 
-/** The desktop monitor on the 在桌面 marks. */
-export function DeskGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true" focusable="false">
-      <path d="M3 4h18v12H3zM8 21h8M12 16v5" />
-    </svg>
-  );
-}
-
 export interface NameBlockProps {
   name: string;
   en?: string | undefined;
@@ -76,7 +68,7 @@ const ems = (text: string) => [...text].reduce((w, c) => w + 0.02 + (/[⺀-鿿�
 /** A Latin name longer than this many characters goes on its own line under 在桌面. */
 const EN_INLINE = 12;
 
-/** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」蓝标和拉丁名；下面是档案条、语音绑定、「在做」标签板、外观 / 版本 / 占用和默认收起的人事档案。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
+/** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」签和拉丁名；下面是档案条、语音绑定、「在做」标签板、外观 / 版本 / 占用和默认收起的人事档案。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
@@ -95,12 +87,7 @@ export function NameBlock(p: NameBlockProps) {
           <b className={styles.name}>{p.name}</b>
           {(p.active || p.en) && (
             <span className={styles.row} data-wrap={(p.en && p.en.length > EN_INLINE) || undefined}>
-              {p.active && (
-                <span className={styles.desk} title={t('name.deskTitle')}>
-                  <DeskGlyph />
-                  {t('name.desk')}
-                </span>
-              )}
+              {p.active && <DeskTag />}
               {p.active && p.en && <i className={styles.rule} aria-hidden="true" />}
               {p.en && <span className={styles.en}>{p.en}</span>}
             </span>
@@ -110,9 +97,11 @@ export function NameBlock(p: NameBlockProps) {
       {items.length > 0 && (
         <ul className={styles.chips} aria-label={t('name.profile')}>
           {items.map((c) => (
-            <li key={c.label} className={styles.chip}>
-              <span className={styles.k}>{t(`profile.${PROFILE_KEYS[c.label]}`)}</span>
-              {c.value}
+            <li key={c.label}>
+              <Pill>
+                <span className={styles.k}>{t(`profile.${PROFILE_KEYS[c.label]}`)}</span>
+                {c.value}
+              </Pill>
             </li>
           ))}
         </ul>
@@ -214,7 +203,7 @@ export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | n
     <div className={rows.state} role="status">
       <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} {...(backoff != null && !hidden ? { sub: t('name.retryIn', { seconds: backoff }) } : {})} />
       <div className={rows.acts}>
-        <Btn variant="primary" size="sm" icon={hidden ? 'eye' : 'refresh'} onClick={onRestart}>
+        <Btn variant="primary" size="sm" onClick={onRestart}>
           {t(hidden ? 'name.show' : 'name.restart')}
         </Btn>
       </div>
@@ -251,10 +240,10 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
         )}
       </StateRow>
       <div className={rows.acts}>
-        <Btn variant="primary" size="sm" icon="refresh" onClick={onRetry}>
+        <Btn variant="primary" size="sm" onClick={onRetry}>
           {t('common:actions.retry')}
         </Btn>
-        <Btn size="sm" icon="close" onClick={onDismiss}>
+        <Btn size="sm" onClick={onDismiss}>
           {t('common:actions.close')}
         </Btn>
       </div>

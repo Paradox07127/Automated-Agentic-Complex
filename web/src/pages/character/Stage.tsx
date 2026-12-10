@@ -244,7 +244,7 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
             <Btn size="sm" variant="ghost" onClick={onDismiss}>
               {t('common:actions.close')}
             </Btn>
-            <Btn size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
+            <Btn size="sm" variant="secondary" onClick={onRetry}>
               {t('common:actions.retry')}
             </Btn>
           </div>

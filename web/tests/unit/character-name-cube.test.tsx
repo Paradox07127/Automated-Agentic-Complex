@@ -50,9 +50,9 @@ describe('the name block', () => {
     const plate = document.querySelector('[data-nameplate] [data-g="nameplate"]') as HTMLElement;
     expect(plate.children).toHaveLength(1);
     expect(plate.querySelector('img')).toBeNull();
-    // The 在桌面 monitor is the plate's only drawing.
-    expect(plate.querySelectorAll('svg')).toHaveLength(1);
-    expect(plate.textContent).toBe('示例乙当前在桌面SI');
+    // 在桌面 is a word tag, no drawing.
+    expect(plate.querySelectorAll('svg')).toHaveLength(0);
+    expect(plate.textContent).toBe('示例乙在桌面SI');
   });
 });
 

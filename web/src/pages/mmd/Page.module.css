@@ -16,7 +16,7 @@
 .left {
   position: absolute;
   top: 16px;
-  right: calc(var(--rail) + var(--gap) * 2 + var(--panel-w));
+  right: calc(var(--rail) + var(--gap) * 2 + var(--panel-room));
   bottom: 16px;
   left: var(--edge);
   z-index: 1;
@@ -119,16 +119,6 @@
   top: 52px;
 }
 
-.retry {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ef-accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 /* The timeline under the stage (Timeline.module.css fills this box). */
 .tlAt {
   position: relative;
@@ -147,25 +137,6 @@
 
 .lib[hidden] {
   display: none;
-}
-
-/* The search, then 导入 MMD… at the right. */
-.find {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.search {
-  flex: 1;
-  min-width: 0;
-}
-
-.importKey {
-  display: flex;
-  flex: none;
-  margin-left: auto;
 }
 
 .why {

@@ -146,8 +146,6 @@
   },
   "keys": {
     "hideUi": "隐藏界面",
-    "showUi": "显示界面",
-    "modelOnly": "只看模型",
     "manage": "角色管理",
     "manageShort": "管理"
   },
@@ -320,7 +318,7 @@
     "all": "全部角色",
     "total": "共占用 {{size}}",
     "multi": "多选",
-    "picked_other": "已选 {{count}} 个",
+    "picked": "已选",
     "freed": "│ 释放 {{size}}",
     "selectAll": "全选",
     "leave": "取消选择",
@@ -338,6 +336,7 @@
     "exportOf": "导出 {{name}}",
     "export": "导出",
     "removeOf": "卸载 {{name}}",
+    "remove": "卸载…",
     "back": "返回总览"
   },
   "mods": {
@@ -443,7 +442,6 @@
     "version": "版本",
     "size": "占用",
     "deskTitle": "当前在桌面展示的角色",
-    "desk": "当前在桌面",
     "profile": "角色档案",
     "voice": "语音绑定",
     "status": "当前状态",

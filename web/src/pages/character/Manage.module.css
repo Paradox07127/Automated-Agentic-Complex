@@ -81,15 +81,17 @@
   font-size: var(--ef-fs-body);
 }
 
-.count {
+/* 已选 n/total, then what goes. */
+.sum {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--ef-sp-6);
   min-width: 0;
 }
 
-.count span {
+.sum > span:last-child:not([data-stub]) {
   color: var(--ef-text-2);
 }
 
@@ -235,27 +237,14 @@
   gap: var(--ef-sp-6);
 }
 
-.tags span {
-  padding: var(--ef-sp-2) var(--ef-sp-6);
-  border-radius: var(--ef-r-card);
-  font-size: var(--ef-fs-caption);
-  font-weight: var(--ef-fw-semibold);
-  white-space: nowrap;
+/* 导出 and 卸载… at the row's end: shown under the pointer or the keyboard, and while greyed (as 外观's 删除…). */
+.acts {
+  display: inline-flex;
+  gap: var(--ef-sp-6);
 }
 
-.tags [data-tag='current'] {
-  background: var(--ef-accent);
-  color: var(--ef-g-state-ink);
-}
-
-.tags [data-tag='desk'] {
-  background: var(--ef-g-prts-count);
-  color: var(--ef-hud-ink);
-}
-
-.tags [data-tag='bad'] {
-  background: color-mix(in srgb, var(--ef-danger-strong) 40%, var(--ef-hud-solid));
-  color: var(--ef-danger);
+.row:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
+  opacity: 0;
 }
 
 .size {

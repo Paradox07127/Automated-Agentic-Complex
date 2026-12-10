@@ -77,6 +77,24 @@ describe('角色页 · MMD', () => {
   });
 });
 
+describe('角色页 · 窄窗抽屉', () => {
+  it('the lit rail cell closes and opens the panel drawer; another cell opens it on its own page', async () => {
+    const router = await mount('&pane=motion');
+    const op = () => document.querySelector('[data-view="operator"]')!;
+    const cell = (name: RegExp) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
+    expect(op().hasAttribute('data-drawer')).toBe(false);
+    await click(cell(/动作/));
+    expect(op().getAttribute('data-drawer')).toBe('closed');
+    expect(pane(router)).toBe('motion');
+    await click(cell(/动作/));
+    expect(op().hasAttribute('data-drawer')).toBe(false);
+    await click(cell(/动作/));
+    await click(cell(/外观/));
+    expect(pane(router)).toBe('look');
+    expect(op().hasAttribute('data-drawer')).toBe(false);
+  });
+});
+
 describe('角色页 · 页签', () => {
   it('?pane=motion opens 动作表: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
     await mount();

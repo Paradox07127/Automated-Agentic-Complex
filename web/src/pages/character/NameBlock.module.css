@@ -1,7 +1,5 @@
 /* 总览's name block (game CharInfoBasicNode) on the light room, and the dark state rows under it. */
 .block {
-  /* The game's FormationMark blue: the 在桌面 marks. */
-  --nb-desk: rgb(61 136 205);
   /* The dark band's height. */
   --nb-band: 96px;
   --nb-name: 56px;
@@ -83,18 +81,6 @@
   flex-basis: 100%;
   line-height: 1.25;
   letter-spacing: 0.12em;
-}
-
-.desk {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: var(--nb-row);
-  padding: 0 10px 0 6px;
-  background: var(--nb-desk);
-  color: #fff;
-  font: 500 13px / 1 var(--ef-font-sans);
 }
 
 .rule {
@@ -199,7 +185,7 @@
   background: rgb(0 0 0 / 20%);
 }
 
-/* Profile items from the package: grey label, dark value, wrapping rather than cutting a value. */
+/* Profile items from the package: a Pill each, grey label then the value. */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -207,19 +193,6 @@
   margin: var(--ef-sp-12) 0 0;
   padding: 0;
   list-style: none;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--ef-sp-6);
-  min-width: 0;
-  padding: var(--ef-sp-4) var(--ef-sp-8);
-  border-radius: var(--ef-r-3);
-  background: color-mix(in srgb, var(--ef-surface-1) 30%, transparent);
-  color: var(--ef-text-1);
-  font: 500 var(--ef-fs-body) / 1.2 var(--ef-font-sans);
-  overflow-wrap: anywhere;
 }
 
 .k {
@@ -332,16 +305,6 @@
     margin-top: 4px;
   }
 
-  .desk {
-    padding: 0 7px 0 4px;
-    font-size: 12px;
-  }
-
-  .desk svg {
-    width: 13px;
-    height: 13px;
-  }
-
   .rule {
     height: 16px;
     margin: 0 8px;
@@ -371,11 +334,6 @@
   .facts,
   .records {
     margin-top: var(--ef-sp-8);
-  }
-
-  .chip {
-    padding: var(--ef-sp-2) var(--ef-sp-6);
-    font-size: var(--ef-fs-caption);
   }
 
   .k {

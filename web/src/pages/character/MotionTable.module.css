@@ -209,6 +209,12 @@
   width: 56px;
 }
 
+/* A required motion's empty switch cell: the compact switch's width, so the columns stay put. */
+.fixed {
+  flex: none;
+  width: 120px;
+}
+
 .tag {
   display: inline-flex;
   align-items: center;

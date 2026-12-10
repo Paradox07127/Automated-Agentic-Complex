@@ -773,8 +773,6 @@ export interface Resources {
     },
     "keys": {
       "hideUi": "隐藏界面",
-      "showUi": "显示界面",
-      "modelOnly": "只看模型",
       "manage": "角色管理",
       "manageShort": "管理"
     },
@@ -947,7 +945,7 @@ export interface Resources {
       "all": "全部角色",
       "total": "共占用 {{size}}",
       "multi": "多选",
-      "picked_other": "已选 {{count}} 个",
+      "picked": "已选",
       "freed": "│ 释放 {{size}}",
       "selectAll": "全选",
       "leave": "取消选择",
@@ -965,6 +963,7 @@ export interface Resources {
       "exportOf": "导出 {{name}}",
       "export": "导出",
       "removeOf": "卸载 {{name}}",
+      "remove": "卸载…",
       "back": "返回总览"
     },
     "mods": {
@@ -1070,7 +1069,6 @@ export interface Resources {
       "version": "版本",
       "size": "占用",
       "deskTitle": "当前在桌面展示的角色",
-      "desk": "当前在桌面",
       "profile": "角色档案",
       "voice": "语音绑定",
       "status": "当前状态",
@@ -4551,7 +4549,7 @@ export interface Resources {
       "playable": "可播放",
       "readFailed": "读取 MMD 舞蹈库失败：{{reason}}",
       "emptyTitle": "MMD 舞蹈库尚无内容",
-      "emptyDesc": "点击 <b>导入 MMD…</b> 选择 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
+      "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
       "shared": "所有角色共用",
       "filter": "筛选",
       "dances": "MMD 舞蹈",

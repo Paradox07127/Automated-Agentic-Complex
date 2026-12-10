@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
-import { Icon } from '../../ui';
 import { GameSeg } from '../../ui/game';
-import type { TransportOp } from '../../features/character/Transport';
+import { PlayKey, type TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
 
 /** ← / → on the timeline. */
@@ -102,9 +101,7 @@ export function Timeline(p: TimelineProps) {
   return (
     <section className={styles.tl} aria-label={tr('timeline.aria')} data-source={desk ? 'desktop' : 'preview'}>
       <div className={styles.ctl}>
-        <button type="button" className={styles.pp} aria-label={tr(paused ? 'common:actions.continue' : 'common:actions.pause')} title={now ? tr(paused ? 'common:actions.continue' : 'common:actions.pause') : tr('timeline.notPlaying')} disabled={!now} onClick={toggle}>
-          {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
-        </button>
+        <PlayKey tone="light" paused={paused} disabled={!now} {...(now ? {} : { title: tr('timeline.notPlaying') })} onToggle={toggle} />
         <span className={styles.clock} aria-label={tr('timeline.clock')}>
           <b>{clock(t)}</b>
           <span className={styles.of}>/ {clock(total)}</span>
