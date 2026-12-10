@@ -69,7 +69,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
-  { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main'], response: 'capabilities.json' },
+  { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
@@ -1108,6 +1108,7 @@ export interface CapabilitiesResponse {
     share_typed_text: { state: string; reason: string | null };
     share_agent_sessions: { state: string; reason: string | null };
   };
+  voice_slow: boolean | null;
   at: string;
 }
 

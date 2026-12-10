@@ -227,7 +227,7 @@ REGISTRY = (
     Route("GET", "/tasks", UI, "read", ("main",),
           owner=SERVER, action="_tasks_get", summary="Dispatched tasks, most recently updated first",
           response="tasks.json"),
-    Route("GET", "/capabilities", UI, "read", ("main",),
+    Route("GET", "/capabilities", UI, "read", ("main", "onboarding"),
           owner=SERVER, action="_capabilities", summary="Capability snapshot from existing state",
           response="capabilities.json"),
     Route("GET", "/day/segments", UI, "read", ("main",),

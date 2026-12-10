@@ -46,7 +46,7 @@
   {"method": "GET", "path": "/mocap/health", "class": "read", "surfaces": ["main"], "plugin": "motion_capture"},
   {"method": "GET", "path": "^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$", "class": "host_only", "surfaces": [], "plugin": "motion_capture"},
   {"method": "GET", "path": "/tasks", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},
-  {"method": "GET", "path": "/capabilities", "class": "read", "surfaces": ["main"]},
+  {"method": "GET", "path": "/capabilities", "class": "read", "surfaces": ["main", "onboarding"]},
   {"method": "GET", "path": "/day/segments", "class": "read", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "GET", "path": "/episodes", "class": "read", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "GET", "path": "/commitments", "class": "read", "surfaces": ["main"]},
