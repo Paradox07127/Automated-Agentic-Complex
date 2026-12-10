@@ -13,7 +13,9 @@ test('今天 has the 待处理 card; approving it moves the card on', async ({ p
   await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
   const card = need(page).locator(`[data-item="${A1}"]`);
   await expect(card).toContainText('rm -rf build/');
+  // A1 is dangerous: 批准 turns into 确认批准, and the second click decides.
   await card.getByRole('button', { name: /^批准/ }).click();
+  await card.getByRole('button', { name: /^确认批准/ }).click();
   await expect(card).toHaveCount(0);
   await expect(need(page).locator('[data-item]')).toHaveCount(1);
   expect(errors).toEqual([]);

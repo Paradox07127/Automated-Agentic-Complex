@@ -175,11 +175,13 @@
   color: var(--ef-text-1);
 }
 
-/* Today's value and the comparison on one line. */
+/* Today's value and the comparison on one line; the comparison wraps under it when the column is too narrow. */
 .vals {
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: 0 var(--ef-sp-12);
   padding: 8px 14px;
   border-left: 1px solid var(--dt-well-line);
   background: var(--dt-well);

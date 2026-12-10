@@ -8,9 +8,9 @@ test('the memory dialog closes with the header X at the minimum window size; the
   await expect(form).toBeVisible();
   await page.locator('[data-tasks-bar]').getByRole('button', { name: /^取消/ }).click();
   await expect(form).toHaveCount(0);
-  for (const [path, trigger] of [['/memory?plugins=all&still=1&view=activity', '查看 核对渲染测试结果']] as const) {
+  for (const [path, trigger] of [['/memory?plugins=all&still=1&view=activity', '核对渲染测试结果']] as const) {
     await page.goto(`main.html#${path}`);
-    const opener = page.getByRole('button', { name: trigger, exact: true });
+    const opener = page.locator('[data-activity]').filter({ hasText: trigger }).getByRole('button').first();
     await opener.click();
     const panel = page.getByRole('dialog');
     await panel.getByRole('button', { name: '关闭', exact: true }).first().click();

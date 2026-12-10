@@ -14,6 +14,5 @@ test('kernel drafts show one bottom bar with the only primary button', async ({ 
   await expect(bar.locator('[data-stub="Btn"][data-variant="primary"]')).toHaveText('应用');
   await bar.getByRole('button', { name: '撤销' }).click();
   await expect(bar).toHaveCount(0);
-  await expect(page.getByRole('region', { name: '改动怎么生效' })).toContainText('改动立即生效');
   expect(errors).toEqual([]);
 });

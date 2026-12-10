@@ -45,17 +45,14 @@ test('loading: the header and an empty stage show before the catalog', async ({ 
   await expect(page.locator('[data-stage][aria-busy="true"]')).toBeVisible();
 });
 
-test('900×600: the portrait stays beside the action list', async ({ page }) => {
+test('900×600: the detail panel is a drawer over the stage, inside the window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto('main.html#/character?still=1&pane=motion');
-  const preview = page.locator('[data-preview-stage]');
-  await expect(preview).toBeVisible();
-  const stage = (await preview.boundingBox())!;
+  await expect(page.locator('[data-preview-stage]')).toBeVisible();
   const grid = page.getByRole('grid', { name: '全部动作' });
   await expect(grid).toBeVisible();
   const table = (await grid.boundingBox())!;
-  expect(table.x).toBeGreaterThan(stage.x + stage.width);
-  expect(table.width).toBeGreaterThan(stage.width);
+  expect(table.x + table.width).toBeLessThanOrEqual(900 + 1);
   expect(await overflowX(page, 'character')).toBe(false);
 });
 
@@ -78,16 +75,14 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// The 服装 and 显示 tabs head their rows; 设置 › 画面's 大小 heading heads one row that holds the slider and its readout on one line.
-test('900: 服装, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line', async ({ page }) => {
+// The 服装 and 显示 tabs head their rows; 设置 › 画面's 角色大小 row holds the slider and its readout on one line.
+test('900: 服装 and 显示 head their rows, and the 角色大小 row keeps slider and readout on one line', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto('main.html#/settings?still=1&group=render');
-  const size = page.getByRole('region', { name: '大小' });
-  const title = (await size.getByRole('heading', { name: '大小', exact: true }).boundingBox())!;
-  const row = (await size.locator('[data-size-row]').boundingBox())!;
-  const slider = (await size.getByRole('slider', { name: '大小' }).boundingBox())!;
-  const out = (await size.locator('[data-size-row]').getByRole('button', { name: /^大小：/ }).boundingBox())!;
-  expect(row.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  const size = page.locator('[data-size-row]');
+  const row = (await size.boundingBox())!;
+  const slider = (await size.getByRole('slider', { name: '角色大小' }).boundingBox())!;
+  const out = (await size.getByRole('button', { name: /^角色大小：/ }).boundingBox())!;
   for (const box of [slider, out]) {
     expect(box.y).toBeGreaterThanOrEqual(row.y - 1);
     expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + 1);

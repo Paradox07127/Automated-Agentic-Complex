@@ -225,7 +225,7 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
         </>
       ) : (
         <div className={styles.opts} role="group" aria-label={t('votes.actions')}>
-          <Btn variant="primary" onClick={() => onDecide('keep')}>
+          <Btn variant="secondary" onClick={() => onDecide('keep')}>
             {t('votes.keep')}
           </Btn>
           <Btn variant="secondary" onClick={() => onDraft(f.text)}>

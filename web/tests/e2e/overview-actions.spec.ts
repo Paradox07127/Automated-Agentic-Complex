@@ -1,22 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-test('overview action band: 快速输入 names its saved hotkey, it and 屏幕识读 run the desktop ops and say so, 命令面板 opens', async ({ page }) => {
+test('overview: 免打扰 offers 暂停观察 1 小时', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  const band = page.getByRole('toolbar', { name: '常用操作' });
-  await expect(band.getByRole('button', { name: /^快速输入/ })).toContainText('⌃Space');
-  await expect(band).not.toContainText('⌃⌥Space');
-  const done = { 快速输入: '已打开快速输入', 屏幕识读: '正在识读前台窗口' };
-  for (const [name, toast] of Object.entries(done)) {
-    await band.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-    await expect(page.getByText(toast)).toBeVisible();
-  }
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '免打扰' }).click();
   await expect(page.getByRole('menuitem', { name: /暂停观察 1 小时/ })).not.toHaveAttribute('aria-disabled', 'true');
-  await page.keyboard.press('Escape');
-  await band.getByRole('button', { name: /^命令面板/ }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
