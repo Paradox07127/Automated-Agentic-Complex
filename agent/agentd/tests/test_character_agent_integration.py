@@ -625,13 +625,13 @@ class IntegrationTests(IntegrationFixture):
             yield {'type': 'result', 'success': False, 'error': 'api_error', 'failure': {'code': next(codes), 'private': 'secret'}}
         self.script = failing
         try:
-            for reason in ('auth_expired', None):
+            for error, reason in (('auth_expired', 'auth_expired'), ('api_error', None)):
                 job = self.controller.submit_job('核对', '核对资料', '核对资料')
                 deadline = time.monotonic() + 3
                 while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('queued', 'running'): time.sleep(.01)
                 row = self.controller.jobs.store.get(job['job_id'])
                 self.assertEqual(row['state'], 'failed')
-                self.assertEqual((row['result']['error'], row['result']['reason']), ('api_error', reason))
+                self.assertEqual((row['result']['error'], row['result']['reason']), (error, reason))
         finally: self.controller.jobs.close()
 
     def settled(self, job):

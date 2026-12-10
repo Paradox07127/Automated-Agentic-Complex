@@ -67,12 +67,12 @@ describe('a failed chat turn says why and what to do next', () => {
     const auth = await send(thread, '第一句', 1);
     fail(emit, 1, 'auth_expired', { code: 'auth_expired', retryable: false, public_message: '登录已过期，请重新登录。' });
     const quota = await send(thread, '第二句', 2);
-    fail(emit, 2, 'quota_exhausted', { code: 'quota_exhausted', retryable: false, public_message: '可用额度已用完，请检查账户额度。' });
+    fail(emit, 2, 'quota_exhausted', { code: 'quota_exhausted', retryable: false, public_message: '模型账号余额不足或额度已用完，请充值或换个账号。' });
     const net = await send(thread, '第三句', 3);
     fail(emit, 3, 'network', { code: 'network', retryable: true, public_message: '连接服务失败，请稍后重试。' });
 
     expect(await within(auth).findByText(/登录已过期，请重新登录/)).toBeTruthy();
-    expect(within(quota).getByText(/可用额度已用完，请检查账户额度/)).toBeTruthy();
+    expect(within(quota).getByText(/模型账号余额不足或额度已用完，请充值或换个账号/)).toBeTruthy();
     expect(within(net).getByText(/连接服务失败，请稍后重试/)).toBeTruthy();
     for (const row of [auth, quota, net]) expect(within(row).queryByText(/未返回回复/)).toBeNull();
 
