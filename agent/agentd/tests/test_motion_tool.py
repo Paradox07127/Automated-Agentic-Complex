@@ -153,6 +153,59 @@ class MotionToolTests(unittest.TestCase):
         return library, lambda command, *args, character="fixture": self.success(tool_command(
             "motion_tool.py", command, "--library", library.root, "--character", character, *args))
 
+    def gltf(self, name):
+        """test_bvh_import's CMU skeleton, its hips moving half a metre in a second: a .glb holds its buffer, a .gltf has it
+        in a .bin beside it."""
+        import struct
+        from test_bvh_import import cmu_joints
+        joints = cmu_joints()
+        nodes = [dict(name=joint, translation=[c * .1 for c in offset],
+                      children=[k for k, (_, parent, _) in enumerate(joints) if parent == joint]) for joint, _, offset in joints]
+        hips = nodes[0]["translation"]
+        blob = struct.pack("<2f", 0, 1) + struct.pack("<6f", *hips, hips[0], hips[1], hips[2] + .5)
+        doc = dict(asset=dict(version="2.0"), nodes=nodes,
+                   bufferViews=[dict(buffer=0, byteOffset=0, byteLength=8), dict(buffer=0, byteOffset=8, byteLength=24)],
+                   accessors=[dict(bufferView=0, componentType=5126, count=2, type="SCALAR", min=[0], max=[1]),
+                              dict(bufferView=1, componentType=5126, count=2, type="VEC3")],
+                   animations=[dict(name="walk", samplers=[dict(input=0, output=1)],
+                                    channels=[dict(sampler=0, target=dict(node=0, path="translation"))])])
+        path = self.root / name
+        if path.suffix == ".gltf":
+            path.with_suffix(".bin").write_bytes(blob)
+            path.write_text(json.dumps(dict(doc, buffers=[dict(uri=path.with_suffix(".bin").name, byteLength=len(blob))])), encoding="utf-8")
+        else:
+            text = json.dumps(dict(doc, buffers=[dict(byteLength=len(blob))])).encode(); text += b" " * (-len(text) % 4)
+            path.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text
+                             + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+        return path
+
+    @needs_numpy
+    def test_a_glb_and_a_gltf_beside_its_buffer_import_and_each_is_kept_as_one_glb(self):
+        library, motion = self.installed()
+        for source in (self.gltf("walk.glb"), self.gltf("run.gltf")):
+            with self.subTest(source=source.name):
+                self.assertEqual(motion("import", "--source", source)["format"], "gltf")
+        kept = library.imports_dir("fixture") / "motion"
+        self.assertEqual(sorted(path.name for path in kept.iterdir()), ["imports.json", "run.glb", "walk.glb"])
+
+    @needs_numpy
+    def test_a_bvh_with_the_name_of_a_vmd_keeps_the_vmds_music_through_its_import_and_removal(self):
+        import motion_tool
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        pack = lambda: motion_tool.pack_folder(library.package("fixture"))[1]
+        music = lambda: {track["action"]: track["audio"]["file"] for track in
+                         json.loads((pack() / "animation/motion-media.json").read_text(encoding="utf-8"))["tracks"]}
+        wav = lambda action: (pack() / music()[action]).read_bytes()
+        dance = motion("import", "--source", self.vmd(name="walk.vmd"), "--bgm", self.wav("a.wav"))["action"]["id"]
+        before = wav(dance)
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        walk = motion("import", "--source", self.root / "walk.bvh", "--bgm", self.wav("b.wav"))["action"]["id"]
+        self.assertNotEqual(music()[dance], music()[walk])
+        self.assertEqual(wav(dance), before)
+        motion("remove", "--action", walk)
+        self.assertEqual(wav(dance), before)
+
     @needs_numpy
     def test_a_removed_vmd_leaves_the_overlay_as_it_was_before_the_import(self):
         library, motion = self.installed()

@@ -137,7 +137,8 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
                       coordinate_boundary=take.format+' RH -> calibrated RH -> Unity mirrorX')
     clip = dict(name=name, action=action, title=title, trigger='导入 '+TRIGGER_NAMES[take.format]+' · 手动播放', q=q, t=t,
                 provenance=provenance,
-                bgm=dict(source=bgm, start=0 if bgm_start is None else bgm_start, file=identity+'.wav') if bgm else None)
+                # Named after the action: a VMD of the same name has music <identity>.wav.
+                bgm=dict(source=bgm, start=0 if bgm_start is None else bgm_start, file=action+'.wav') if bgm else None)
     source = {'name': take.source_name, 'take': take.take, 'takes': take.takes,
               'frame_rate': source_rate, 'frames': take.source_frames, 'zip': None,
               'expressions': [e.name for e in take.expressions]}
@@ -149,7 +150,7 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
             source=source,
             tracks={'body': {'retarget': 'humanoid-bone-direction', 'unmapped': list(take.unmapped),
                              'fingers': 'retargeted' if fingers else 'rest', 'foot_lock': foot_lock},
-                    'face': None, 'camera': None, 'audio': audio_track(music_info, identity)},
+                    'face': None, 'camera': None, 'audio': audio_track(music_info, action)},
             warnings=[w for w in dict.fromkeys(take.warnings) if not (fingers and w == 'fingers_rest')])
     progress('write', 0)
     document = install_clips(package, stage, [clip], take.format+'-'+identity, report)
