@@ -261,7 +261,9 @@ def build_config(app, support, port, catalog):
         plugins=dict(harness_bridge=True, screen_awareness=False, computer_use=False), sense_input_counts=False,
         share_page_text=False, share_window_text=False, share_typed_text=False, share_screenshots=False,
         proactive_speech=False, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
-        system_notifications=False)
+        system_notifications=False,
+        # routes() knows an error page by its zh-Hans text.
+        ui_language='zh-Hans')
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))
@@ -279,6 +281,7 @@ class Run:
                            started_at=None, steps=[], turns=[], routes=[], console=[], renderer=dict(), usage=None,
                            ok=False, error=None)
         self.t0 = None
+        self.config = None
         self.proc = None
         self.page = None
         self.step_name = 'setup'
@@ -487,12 +490,14 @@ class Run:
             if self.turn_done(events, playback): break
             time.sleep(0.5)
         turn.update(self.turn_marks(events))
-        needed = ('first_token_s', 'first_audio_s', 'playback_s') if playback else ('first_token_s', 'first_audio_s')
-        turn['ok'] = all(turn.get(k) is not None for k in needed) and turn.get('settled') == 'completed'
+        needed = ('first_token_s', 'first_audio_s', 'playback_s', 'playback_end_s') if playback else ('first_token_s', 'first_audio_s')
+        ended = not playback or turn.get('playback_end') == dict(kind='playback.ended', status='ok')
+        turn['ok'] = all(turn.get(k) is not None for k in needed) and turn.get('settled') == 'completed' and ended
         if not turn['ok']:
             missing = [k for k in needed if turn.get(k) is None]
-            turn['error'] = 'settled=%s, missing %s%s' % (turn.get('settled'), ', '.join(missing) or '-',
-                                                          '' if turn.get('failures') is None else ', failures ' + json.dumps(turn['failures'], ensure_ascii=False))
+            turn['error'] = 'settled=%s, missing %s%s%s' % (turn.get('settled'), ', '.join(missing) or '-',
+                                                            '' if ended else ', playback end ' + json.dumps(turn.get('playback_end')),
+                                                            '' if turn.get('failures') is None else ', failures ' + json.dumps(turn['failures'], ensure_ascii=False))
         self.result['turns'].append(turn)
         self.step('say.' + label, turn['ok'], turn.get('error'), first_token_s=turn.get('first_token_s'),
                   first_audio_s=turn.get('first_audio_s'), playback_s=turn.get('playback_s'))
@@ -554,7 +559,8 @@ class Run:
             reply = (line.get('_text') and json.loads(line['_text']).get('text')) or line['attrs'].get('text')
             if isinstance(reply, dict): reply = None
         return dict(trace_id=received['trace_id'], model_started_s=rel(started), first_token_s=rel(token), model_finished_s=rel(finished),
-                    first_audio_s=rel(audio), playback_s=rel(played), playback_end_s=rel(ended), settled_s=rel(settled),
+                    first_audio_s=rel(audio), playback_s=rel(played), playback_end_s=rel(ended),
+                    playback_end=ended and dict(kind=ended['kind'], status=ended.get('status')), settled_s=rel(settled),
                     settled=settled['attrs'].get('state') if settled else None, reply=reply,
                     model=finished['attrs'].get('model') if finished else None, failures=failures or None, events=len(events))
 
@@ -639,6 +645,7 @@ class Run:
                     row['shots']['%dx%d' % (width, height)] = str(path)
                     row['hash'] = hash_now
                     if '当前页面发生错误' in body or '页面不存在' in body: row['error_page'] = True
+                    if hash_now != '#' + route: row.setdefault('errors', []).append('landed on %s at %dx%d' % (hash_now, width, height))
                 except Failure as e:
                     row.setdefault('errors', []).append(str(e))
                 row['console'] += self.result['console'][seen:]
@@ -669,9 +676,9 @@ class Run:
             code = None
         left = self.leftover()
         by_quit_after = any('QUIT_AFTER' in line for line in self.log_lines())
-        ok = code is not None and not left and not by_quit_after
+        ok = code == 0 and not left and not by_quit_after
         self.step('quit', ok, None if ok else '; '.join(filter(None, [
-            error, None if code is not None else 'app still running 60 s after quit',
+            error, 'app still running 60 s after quit' if code is None else None if code == 0 else 'exit code %d' % code,
             'quit by --quit-after' if by_quit_after else None,
             ('%d process(es) left: ' % len(left)) + ' | '.join(left) if left else None])),
             exit_code=code, duration_s=round(time.time() - began, 3))
@@ -735,7 +742,7 @@ class Run:
         for name in ('server.out', 'sidecar.out'):
             source = self.support / 'agentd/gsv_cpp/logs' / name
             if source.is_file(): shutil.copy2(source, logs / ('gsv_' + name))
-        shutil.copy2(self.config, logs / 'config.json')
+        if self.config is not None: shutil.copy2(self.config, logs / 'config.json')
 
     def run(self):
         try:
