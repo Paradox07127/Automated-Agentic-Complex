@@ -320,6 +320,9 @@ const EMOTION = '_emotion_';
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 const PROMPT_MAX = 300;
+/** `motion.tryGenerate`'s seconds without a byte: agentd answers once the clip is made, after the service's cold start (up to
+ *  200 s), the generate (up to 30 s) and the retarget. */
+const TRY_IDLE_S = 300;
 /** `mocap.captureVideo`'s seconds without a byte: agentd answers once the clip is made, after the service's cold start (up to
  *  200 s) and the analysis (up to 120 s). */
 const CAPTURE_IDLE_S = 360;
@@ -1067,7 +1070,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!ctx.agentd) return { ok: false, reason: 'offline' };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        reply = await ctx.agentd.json('POST', '/motions/try', { prompt });
+        // Its one-line JSON reply read through `ndjson`, the request that takes its own idle timeout.
+        let made: Record<string, unknown> | null = null;
+        reply = await ctx.agentd.ndjson('/motions/try', { prompt }, (line) => { made = line; }, TRY_IDLE_S);
+        if (reply.status === 200) reply = { status: 200, body: made };
       } catch (e) {
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
       }

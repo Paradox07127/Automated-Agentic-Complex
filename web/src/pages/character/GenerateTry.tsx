@@ -32,11 +32,18 @@ type Run =
   | { phase: 'done'; id: string; seconds: number; prompt: string }
   | { phase: 'failed'; reason: string };
 
+// agentd's reasons (motion/performer.py try_motion, motion/provider.py) by what the user can do; any other reads as generate_failed.
+const SETUP = ['no_service', 'ensure_failed', 'unreachable', 'http_401', 'http_403', 'http_404', 'unsupported_motion_format',
+  'invalid_motion_capabilities', 'invalid_motion_skeleton'];
+const BUSY = ['timeout', 'provider_not_ready', 'busy', 'http_429', 'http_503'];
+
 /** What the user reads for `motion.tryGenerate`'s reason. */
 export function tryReason(reason: string): string {
-  if (reason === 'invalid' || reason === 'offline' || reason === 'generate_failed' || reason === 'retarget_failed')
-    return i18next.t(`character:generate.reason.${reason}`);
-  return i18next.t('character:generate.reason.other', { reason });
+  const key = reason === 'invalid' || reason === 'offline' || reason === 'retarget_failed' ? reason
+    : SETUP.includes(reason) ? 'setup'
+    : BUSY.includes(reason) ? 'busy'
+    : 'generate_failed';
+  return i18next.t(`character:generate.reason.${key}`);
 }
 
 export function GenerateTry(p: GenerateTryProps) {

@@ -200,9 +200,10 @@
     "reason": {
       "invalid": "The motion model didn’t accept this description; try wording it differently",
       "offline": "The background service isn’t connected",
-      "generate_failed": "The motion model didn’t produce a motion",
-      "retarget_failed": "The generated motion doesn’t fit this Operator",
-      "other": "Generation failed: {{reason}}"
+      "setup": "The motion service isn’t set up or can’t be reached; check it in Settings › Services › Motion Service",
+      "busy": "The motion service is starting up or busy; try again in a moment",
+      "generate_failed": "The motion service ran into a problem; try another description or try again later",
+      "retarget_failed": "The generated motion doesn’t fit this Operator"
     },
     "play": "Playing the generated motion",
     "turnOn": "Turn On",

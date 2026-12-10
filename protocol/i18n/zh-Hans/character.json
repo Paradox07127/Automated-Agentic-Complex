@@ -196,9 +196,10 @@
     "reason": {
       "invalid": "动作模型不接受这段描述，换个说法再试",
       "offline": "后台没有连上",
-      "generate_failed": "动作模型没有生成出来",
-      "retarget_failed": "生成的动作套不到这个角色身上",
-      "other": "生成失败：{{reason}}"
+      "setup": "动作服务没有设置好或连不上，去「设置 › 服务 › 动作服务」检查",
+      "busy": "动作服务正在启动或正忙，稍后再试",
+      "generate_failed": "动作服务出错了，换个描述或稍后再试",
+      "retarget_failed": "生成的动作套不到这个角色身上"
     },
     "play": "播放生成的动作",
     "turnOn": "去开启",

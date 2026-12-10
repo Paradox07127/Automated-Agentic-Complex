@@ -259,6 +259,17 @@ test('motion.tryGenerate sends the prompt to POST /motions/try and maps 409 to n
   assert.equal(asked.length, sent, 'a prompt over 300 characters is not sent');
 });
 
+test('motion.tryGenerate waits past the usual idle timeout: agentd may start the motion service first', async () => {
+  const ctx = context(null, 0.2);
+  answers.set('POST /motions/try', { status: 502, body: { error: 'retarget_failed' }, delayMs: 500 });
+  try {
+    assert.deepEqual(await call(ctx, 'motion.tryGenerate', ['挥挥手']), { ok: true, value: { ok: false, reason: 'retarget_failed' } });
+    await assert.rejects(ctx.agentd!.request('POST', '/motions/try', {}), /timed out after 0.2 s/, 'other calls keep the usual one');
+  } finally {
+    answers.delete('POST /motions/try');
+  }
+});
+
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
