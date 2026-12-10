@@ -14,6 +14,7 @@ import uuid
 from brain import language
 from brain.persona import addressed, called, localized
 from character.binding import bound, effective
+from character_agent.harness.transport import FAILURE_MESSAGES, HarnessError
 from character_agent.services.settings import RuntimeSettings
 from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, UsageMeter
@@ -75,7 +76,7 @@ def thought_persona(card):
 def failure_code(event, fallback):
     """Keep the adapter's safe error category; never expose provider error text."""
     code = (event.get('failure') or {}).get('code')
-    return code if code in ('auth_expired','quota_exhausted','rate_limited','network','timeout','refusal','tool_failed') else fallback
+    return code if code in FAILURE_MESSAGES and code != 'unknown' else fallback
 
 
 def structured(text):
@@ -392,6 +393,8 @@ class SemanticService:
             return {'run_id':ident,'value':result,'backend':config['backend'],'model':sdk_result.get('model') or c._model(config),'journal':journal}
         except Exception as exc:
             flush_text()
+            if isinstance(exc, HarnessError):
+                exc = ValueError(failure_code({'failure': exc.failure}, exc.code))
             code = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}', str(exc)) else type(exc).__name__
             error_code = code
             if code == 'semantic_cancelled': state = 'cancelled'

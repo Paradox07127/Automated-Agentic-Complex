@@ -78,9 +78,9 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 ### 对话与模型
 
-- 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是 `timeout`、`auth_expired`、`rate_limited`、`network`、`quota_exhausted`、`cli_exit_<n>`、`unknown` 等。
+- 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是模型服务报错的类别（`quota_exhausted` 余额或额度不足、`rate_limited` 限流、`provider_overloaded` 服务过载、`provider_error` 服务内部出错、`auth_expired`、`access_denied`、`context_too_long`、`model_unavailable`、`request_rejected`、`refusal`），或 `timeout`、`network`、`cli_exit_<n>`、`unknown` 等。各家服务把同一类错误放在不同的 HTTP 状态码下（例如余额不足：DeepSeek 是 402，OpenAI、Kimi、智谱是 429），所以按报错原文分类，原文认不出时才看状态码。
 - 先到 **设置 › 内核** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 内核在「模型」区有「测试连接」。
-- `network`：检查网络和 **设置 › 服务 › 代理**。`rate_limited`、`quota_exhausted`：等一会儿或检查模型账号的额度；app 自己的每日上限在 **设置 › 内核 › 用量上限**。
+- `network`：检查网络和 **设置 › 服务 › 代理**。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › 内核 › 用量上限**。
 - 后台服务没有响应（界面显示「后台服务已断开」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。开发者模式下 **设置 › 关于 › 后台服务** 有「重启后台服务」。
 - 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
 
@@ -187,9 +187,15 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
 | `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | 打开代理设置、重新测试模型连接 |
 | `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「内核」页重新检测 | 打开内核设置、打开日志目录 |
-| `quota_exhausted` | agentd | 模型账号的可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | 打开内核设置 |
+| `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | 打开内核设置 |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
+| `provider_overloaded` | agentd | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「内核」页换个模型 | — |
+| `provider_error` | agentd | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | 重新测试模型连接 |
+| `access_denied` | agentd | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「内核」页换个模型或账号 | 打开内核设置 |
+| `context_too_long` | agentd | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「内核」页换个能读更长内容的模型 | — |
+| `model_unavailable` | agentd | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「内核」页重新选一个模型 | 打开内核设置 |
+| `request_rejected` | agentd | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「内核」页换个模型 | 打开内核设置 |
 | `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「内核」页登录账号或配置模型后再试 | 打开内核设置、重新测试模型连接 |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | 打开内核设置 |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |

@@ -78,9 +78,9 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ### Conversation and models
 
-- A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code such as `timeout`, `auth_expired`, `rate_limited`, `network`, `quota_exhausted`, `cli_exit_<n>` or `unknown`.
+- A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code: the class of the model service's error (`quota_exhausted` balance or quota used up, `rate_limited`, `provider_overloaded`, `provider_error` internal error, `auth_expired`, `access_denied`, `context_too_long`, `model_unavailable`, `request_rejected`, `refusal`), or `timeout`, `network`, `cli_exit_<n>`, `unknown` and others. Services put the same class under different HTTP statuses (an empty balance is 402 at DeepSeek and 429 at OpenAI, Kimi and Zhipu), so the error text decides the class and the status only when the text is not recognized.
 - Open **Settings › 内核** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi kernel, its 模型 section has 测试连接 (test connection).
-- `network`: check the network and **Settings › 服务 › 代理**. `rate_limited`, `quota_exhausted`: wait, or check the model account's quota; the app's own daily caps are in **Settings › 内核 › 用量上限**.
+- `network`: check the network and **Settings › 服务 › 代理**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › 内核 › 用量上限**.
 - The backend does not answer (the interface says the backend is disconnected): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. In developer mode, **Settings › 关于 › 后台服务** has 重启后台服务 (restart backend).
 - To see what the character was given and which tools it called in a turn, read `trace_events` as above.
 
@@ -187,9 +187,15 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
 | `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | `open_proxy`, `retest_model` |
 | `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「内核」页重新检测 | `open_kernel`, `reveal_logs` |
-| `quota_exhausted` | agentd | 模型账号的可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | `open_kernel` |
+| `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | `open_kernel` |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
+| `provider_overloaded` | agentd | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「内核」页换个模型 | — |
+| `provider_error` | agentd | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | `retest_model` |
+| `access_denied` | agentd | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「内核」页换个模型或账号 | `open_kernel` |
+| `context_too_long` | agentd | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「内核」页换个能读更长内容的模型 | — |
+| `model_unavailable` | agentd | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「内核」页重新选一个模型 | `open_kernel` |
+| `request_rejected` | agentd | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「内核」页换个模型 | `open_kernel` |
 | `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「内核」页登录账号或配置模型后再试 | `open_kernel`, `retest_model` |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | `open_kernel` |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |

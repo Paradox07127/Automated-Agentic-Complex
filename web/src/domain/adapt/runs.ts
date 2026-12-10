@@ -45,7 +45,9 @@ export function runFailure(w: WireRun | undefined): { reason: string; fix?: stri
   const message = failure?.public_message;
   const known = runError(code);
   if (known) return known;
-  if (code === 'api_error' && !codeText(typeof failure?.code === 'string' ? failure.code : null)) return { reason: codeText(code)! };
+  const classified = codeText(typeof failure?.code === 'string' ? failure.code : null);
+  if (classified) return { reason: classified };
+  if (code === 'api_error') return { reason: codeText(code)! };
   return { reason: typeof message === 'string' ? message : code || i18next.t('domain:run.failed') };
 }
 

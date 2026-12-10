@@ -795,7 +795,7 @@ class PersonalAgentRuntime:
             state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"
             dependencies = knowledge.dependencies() if knowledge else dependencies
             from character_agent.harness.transport import classify_failure
-            failure = (sdk_result or {}).get('failure') or classify_failure(code)
+            failure = (sdk_result or {}).get('failure') or getattr(error, 'failure', None) or classify_failure(code)
             memory_state = state
             if task_id is not None and self.tasks is not None:
                 task = self.tasks.get(task_id)
@@ -813,6 +813,11 @@ class PersonalAgentRuntime:
                     self.event_sink({'run_id': run_id, 'seq': seq, 'phase': state,
                                      'task_id': task_id, 'error': code, **failure})
             self._session_key = None
+            from infra.errors_generated import ERRORS
+            # The reply's code is what the line, the desktop bar and the error log show: the run's class, unless the
+            # class is unknown or the run's own code already has words for the user.
+            if state == "failed" and failure["code"] != "unknown" and code not in ERRORS:
+                code = failure["code"]
             reply = AgentReply(model=self.model, error=code, task_id=task_id,
                                usage=(sdk_result or {}).get("usage") or {}, cost_usd=(sdk_result or {}).get("cost_usd"),
                                model_usage=(sdk_result or {}).get("model_usage") or {})

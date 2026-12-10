@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
+from character_agent.harness.transport import HarnessError
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.workspace import WorkspaceService
@@ -303,10 +304,31 @@ class RuntimeTests(unittest.TestCase):
         def script(session, prompt, options):
             yield {'type': 'result', 'success': False, 'error': 'failed', 'failure': failure}
         self.script = script
-        self.assertEqual(self.run_agent().error, 'failed')
+        # The reply carries the class, which the line, the desktop bar and the error log show.
+        self.assertEqual(self.run_agent().error, 'auth_expired')
         [event] = [e for e in self.events if e['phase'] == 'failed']
         self.assertEqual({k: event.get(k) for k in failure}, failure)
         self.assertEqual(event['error'], 'failed')
+
+    def test_a_reply_keeps_its_own_code_when_the_class_says_less(self):
+        cases = (('failed', 'unknown', 'failed'), ('run_timeout', 'timeout', 'run_timeout'),
+                 ('acp_prompt_failed', 'quota_exhausted', 'quota_exhausted'))
+        for index, (error, code, expected) in enumerate(cases):
+            with self.subTest(error=error, code=code):
+                def script(session, prompt, options, error=error, code=code):
+                    yield {'type': 'result', 'success': False, 'error': error,
+                           'failure': {'code': code, 'retryable': False, 'public_message': '...'}}
+                self.script = script
+                self.assertEqual(self.run_agent('keep-' + str(index)).error, expected)
+
+    def test_a_session_error_with_a_class_fails_the_reply_with_it(self):
+        def script(session, prompt, options):
+            raise HarnessError('acp_prompt_failed', failure={'code': 'quota_exhausted', 'retryable': False, 'public_message': '...'})
+            yield
+        self.script = script
+        self.assertEqual(self.run_agent().error, 'quota_exhausted')
+        [event] = [e for e in self.events if e['phase'] == 'failed']
+        self.assertEqual((event['error'], event['code']), ('acp_prompt_failed', 'quota_exhausted'))
 
     def test_chat_has_no_task_and_does_not_call_dispatcher(self):
         with patch('sessions.dispatch.Dispatcher.propose', side_effect=AssertionError('external dispatch')), \

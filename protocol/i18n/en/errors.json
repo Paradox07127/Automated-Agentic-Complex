@@ -308,7 +308,7 @@
     "next": "Send again; if it keeps happening, check again in Settings › AI Engine"
   },
   "quota_exhausted": {
-    "reason": "The model account has used up its quota",
+    "reason": "The model account is out of balance or has used up its quota",
     "next": "Top up or switch accounts with the model service, then check again in Settings › AI Engine"
   },
   "refusal": {
@@ -318,6 +318,30 @@
   "tool_failed": {
     "reason": "A tool the Operator used this time didn’t succeed",
     "next": "Check the related files or action, then try again"
+  },
+  "provider_overloaded": {
+    "reason": "The model service is too busy to take requests right now",
+    "next": "Try again in a while; if it keeps happening, switch models in Settings › AI Engine"
+  },
+  "provider_error": {
+    "reason": "The model service ran into an error and didn’t finish this request",
+    "next": "Try again; if it keeps happening, wait until the model service recovers"
+  },
+  "access_denied": {
+    "reason": "This model account can’t use this model, or your region isn’t supported",
+    "next": "Switch to another model or account in Settings › AI Engine"
+  },
+  "context_too_long": {
+    "reason": "This request is too long for the model to read",
+    "next": "Start a new conversation, or switch to a model that reads longer content in Settings › AI Engine"
+  },
+  "model_unavailable": {
+    "reason": "The model service can’t find the selected model; it may have been retired or renamed",
+    "next": "Pick a model again in Settings › AI Engine"
+  },
+  "request_rejected": {
+    "reason": "The model service didn’t accept the content or settings of this request",
+    "next": "Try again; if it keeps happening, switch models in Settings › AI Engine"
   },
   "no_llm": {
     "reason": "No chat model is available yet",

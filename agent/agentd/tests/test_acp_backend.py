@@ -244,6 +244,13 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertIsNone(session.pid)
         self.assertEqual(classify_failure("acp_auth_required", ["Auth required"])["code"], "auth_expired")
 
+    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
+    def test_a_prompt_the_provider_refuses_carries_its_class(self):
+        self.agent("balance")
+        with self.assertRaises(HarnessError) as raised:
+            self.run_turn(self.session())
+        self.assertEqual((raised.exception.code, raised.exception.failure["code"]), ("acp_prompt_failed", "quota_exhausted"))
+
     def test_missing_agent(self):
         with self.assertRaisesRegex(ValueError, "acp_agent_missing"):
             self.session()
@@ -282,6 +289,12 @@ class AcpSemanticTest(AcpHarnessCase):
         self.sessions = []
         factory = self.c._session_factory
         self.c._session_factory = lambda *args, **kwargs: self.sessions.append(factory(*args, **kwargs)) or self.sessions[-1]
+
+    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
+    def test_a_semantic_run_the_provider_refuses_fails_with_its_class(self):
+        self.agent("balance")
+        with self.assertRaisesRegex(ValueError, "^quota_exhausted$"):
+            self.c.semantic.run("review", "返回JSON", {})
 
     @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_semantic_run_parses_the_agents_json_and_records_its_agent(self):

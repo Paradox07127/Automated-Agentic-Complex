@@ -2504,7 +2504,7 @@ export interface Resources {
       "catalogSyncWarning": "角色库变更已可见，磁盘同步尚未确认",
       "code": {
         "auth_expired": "登录已过期，请重新登录",
-        "quota_exhausted": "可用额度已用完，请检查账户额度",
+        "quota_exhausted": "模型账号余额不足或额度已用完，请充值或换个账号",
         "rate_limited": "请求过于频繁，请稍后重试",
         "network": "连接服务失败，请稍后重试",
         "timeout": "请求超时，请重试",
@@ -3151,7 +3151,7 @@ export interface Resources {
       "next": "再发一次；反复出现时在设置的「内核」页重新检测"
     },
     "quota_exhausted": {
-      "reason": "模型账号的可用额度已经用完",
+      "reason": "模型账号余额不足或可用额度已经用完",
       "next": "去模型服务那边充值或换个账号，再到设置的「内核」页重新检测"
     },
     "refusal": {
@@ -3161,6 +3161,30 @@ export interface Resources {
     "tool_failed": {
       "reason": "角色这次用到的工具没有做成",
       "next": "检查相关的文件或操作后重试"
+    },
+    "provider_overloaded": {
+      "reason": "模型服务现在太忙，暂时接不了请求",
+      "next": "过一会儿再试；一直这样可以在设置的「内核」页换个模型"
+    },
+    "provider_error": {
+      "reason": "模型服务那边出了错，这次请求没有完成",
+      "next": "再试一次；反复出现时等模型服务恢复后再用"
+    },
+    "access_denied": {
+      "reason": "当前模型账号没有权限用这个模型，或所在地区不受支持",
+      "next": "在设置的「内核」页换个模型或账号"
+    },
+    "context_too_long": {
+      "reason": "这次发给模型的内容太长，超过了模型能读的上限",
+      "next": "开一个新对话再试，或在设置的「内核」页换个能读更长内容的模型"
+    },
+    "model_unavailable": {
+      "reason": "模型服务找不到当前选的模型，它可能已经下线或改了名字",
+      "next": "在设置的「内核」页重新选一个模型"
+    },
+    "request_rejected": {
+      "reason": "模型服务不接受这次请求的内容或参数",
+      "next": "再试一次；反复出现时在设置的「内核」页换个模型"
     },
     "no_llm": {
       "reason": "还没有可用的对话模型",

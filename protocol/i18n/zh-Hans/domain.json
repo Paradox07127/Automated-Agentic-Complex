@@ -20,7 +20,7 @@
     "catalogSyncWarning": "角色库变更已可见，磁盘同步尚未确认",
     "code": {
       "auth_expired": "登录已过期，请重新登录",
-      "quota_exhausted": "可用额度已用完，请检查账户额度",
+      "quota_exhausted": "模型账号余额不足或额度已用完，请充值或换个账号",
       "rate_limited": "请求过于频繁，请稍后重试",
       "network": "连接服务失败，请稍后重试",
       "timeout": "请求超时，请重试",

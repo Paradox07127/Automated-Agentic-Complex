@@ -37,7 +37,12 @@ describe('kernel failure text', () => {
     const recheck = '执行内核调用失败，请在「设置 › 内核」重新检测';
     expect(runFailure(run({ error: 'api_error', failure: { code: 'unknown', public_message: '本次请求失败，请稍后再试。' } }))?.reason).toBe(recheck);
     expect(runFailure(run({ error: 'api_error' }))?.reason).toBe(recheck);
-    expect(runFailure(run({ error: 'api_error', failure: { code: 'auth_expired', public_message: '登录已过期，请重新登录。' } }))?.reason).toBe('登录已过期，请重新登录。');
+    expect(runFailure(run({ error: 'api_error', failure: { code: 'auth_expired', public_message: '登录已过期，请重新登录。' } }))?.reason).toBe('登录已过期，请重新登录');
+  });
+
+  it('a failed run says what its provider error was, in the display language', () => {
+    expect(runFailure(run({ error: 'failed', failure: { code: 'quota_exhausted', public_message: '…' } }))?.reason).toBe('模型账号余额不足或额度已用完，请充值或换个账号');
+    expect(runFailure(run({ error: 'failed', failure: { code: 'provider_overloaded', public_message: '…' } }))?.reason).toBe('模型服务现在太忙，暂时接不了请求，过一会儿再试；一直这样可以在设置的「内核」页换个模型');
   });
 });
 

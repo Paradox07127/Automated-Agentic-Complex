@@ -127,44 +127,83 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
     return env
 
 
+# Lowercase fragments of each class's error text, in the order they are tried: a service may put several classes under one
+# HTTP status (OpenAI, Kimi and Zhipu send balance, rate limit and overload all as 429), so the text decides first and the
+# status only when no fragment matches.
+FAILURE_TEXT = (
+    ('quota_exhausted', ('insufficient balance', 'insufficient_balance', 'balance is insufficient', 'insufficient credits',
+                         'insufficient_quota', 'exceeded_current_quota', 'credit_balance', 'credit balance', 'billing',
+                         'payment required', 'quota_exhausted', 'quota exceeded', 'spend limit', 'spend_limit',
+                         'usage limit', 'budget', 'arrearage', '欠费', '余额不足', '使用上限', '套餐已到期')),
+    ('auth_expired', ('auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired',
+                      'token has expired', 'invalid api key', 'invalid_api_key', 'invalidapikey', 'incorrect api key',
+                      'login required', 'login expired', '已过期')),
+    ('refusal', ('refusal', 'content_filter', 'datainspectionfailed', 'inappropriate content', 'moderation', 'guardrail',
+                 '敏感内容')),
+    ('context_too_long', ('prompt is too long', 'context_length_exceeded', 'context length', 'context window',
+                          'maximum context', 'token length too long', 'request_too_large', 'request too large',
+                          'range of input length', '超长')),
+    ('model_unavailable', ('model_not_found', 'model not found', 'modelnotfound', 'model does not exist',
+                           'selected model', '模型不存在')),
+    ('access_denied', ('permission_error', 'permission_denied', 'permission denied', 'unsupported country',
+                       'unsupported_country', 'oauth_org_not_allowed', 'account_on_hold', '无权访问')),
+    ('provider_overloaded', ('overloaded', 'service_unavailable', 'service unavailable', 'server_unavailable',
+                             'temporarily unavailable', '访问量过大')),
+    ('timeout', ('timeout', 'timed out', 'timedout')),
+    ('rate_limited', ('rate_limit', 'rate limit', 'ratelimit', 'too many requests', 'throttling', 'slow_down',
+                      'resource_exhausted', '速率限制')),
+    ('provider_error', ('internal server error', 'internal_server_error', 'internalerror', 'server_error',
+                        'server error', 'model is down', 'bad gateway')),
+    ('network', ('network', 'connection', 'disconnected', 'econn', 'dns')),
+    ('tool_failed', ('tool_failed', 'tool failed', 'tool_error', 'tool error')),
+    ('request_rejected', ('invalid_request', 'invalid request', 'invalid_argument', 'invalid parameter',
+                          'invalidparameter', 'invalid format', '参数有误')),
+)
+# Codex app-server codexErrorInfo variants; the connection variants with an HTTP status go by that status.
+CODEX_INFO = {
+    'usageLimitExceeded': 'quota_exhausted', 'sessionBudgetExceeded': 'quota_exhausted',
+    'apiKeySpendLimitExceeded': 'quota_exhausted', 'projectSpendLimitExceeded': 'quota_exhausted',
+    'organizationSpendLimitExceeded': 'quota_exhausted', 'unauthorized': 'auth_expired',
+    'cyberPolicy': 'refusal', 'bioPolicy': 'refusal', 'misalignmentPolicyViolation': 'refusal',
+    'contextWindowExceeded': 'context_too_long', 'modelNotFound': 'model_unavailable',
+    'serverOverloaded': 'provider_overloaded', 'flexUnavailable': 'provider_overloaded',
+    'policyCapacityUnavailable': 'provider_overloaded', 'rateLimitExceeded': 'rate_limited',
+    'internalServerError': 'provider_error', 'badRequest': 'request_rejected',
+    'httpConnectionFailed': 'network', 'responseStreamConnectionFailed': 'network',
+    'responseStreamDisconnected': 'network', 'responseTooManyFailedAttempts': 'network',
+    'sandboxError': 'tool_failed', 'tooManyDenials': 'tool_failed'}
+FAILURE_STATUS = {401: 'auth_expired', 402: 'quota_exhausted', 403: 'access_denied', 404: 'model_unavailable',
+                  408: 'timeout', 413: 'context_too_long', 400: 'request_rejected', 422: 'request_rejected',
+                  429: 'rate_limited', 503: 'provider_overloaded', 529: 'provider_overloaded', 504: 'timeout'}
+FAILURE_MESSAGES = {
+    'auth_expired': '登录已过期，请重新登录。', 'quota_exhausted': '模型账号余额不足或额度已用完，请充值或换个账号。',
+    'access_denied': '当前账号没有权限用这个模型，或所在地区不受支持。', 'rate_limited': '请求过于频繁，请稍后重试。',
+    'provider_overloaded': '模型服务现在太忙，请稍后再试。', 'provider_error': '模型服务出错，这次请求没有完成，请重试。',
+    'context_too_long': '内容太长，超出了模型能读的上限，请开个新对话再试。', 'model_unavailable': '找不到当前选的模型，请重新选择模型。',
+    'request_rejected': '模型服务不接受这次请求，请重试或换个模型。', 'network': '连接服务失败，请稍后重试。',
+    'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
+    'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
+RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
+
+
 def classify_failure(reason=None, errors=None, status=None, codex_info=None):
     info = codex_info
     if isinstance(info, dict):
         info, details = next(iter(info.items()), (None, {}))
         status = details.get('httpStatusCode') if isinstance(details, dict) else status
     text = ' '.join(str(value) for value in [reason, *(errors or [])] if value).lower()
-    if info in ('usageLimitExceeded', 'sessionBudgetExceeded') or any(value in text for value in (
-            'insufficient_quota', 'quota_exhausted', 'quota exceeded', 'credit balance', 'billing', 'usage limit', 'budget')):
-        code = 'quota_exhausted'
-    elif info == 'unauthorized' or status in (401, 403) or any(value in text for value in (
-            'auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired', 'token has expired', 'invalid api key', 'login required')):
-        code = 'auth_expired'
-    elif info in ('cyberPolicy', 'misalignmentPolicyViolation') or 'refusal' in text:
-        code = 'refusal'
-    elif status in (408, 504) or any(value in text for value in ('timeout', 'timed out', 'timedout')):
-        code = 'timeout'
-    elif info in ('rateLimitExceeded', 'serverOverloaded', 'flexUnavailable') or status in (429, 529) or any(
-            value in text for value in ('rate_limit', 'rate limit', 'ratelimit', 'overloaded')):
-        code = 'rate_limited'
-    elif info in ('httpConnectionFailed', 'responseStreamConnectionFailed', 'responseStreamDisconnected',
-                  'responseTooManyFailedAttempts', 'internalServerError') or status is not None and status >= 500 or any(
-            value in text for value in ('network', 'connection', 'disconnected', 'econn', 'dns')):
-        code = 'network'
-    elif info in ('sandboxError', 'tooManyDenials') or any(value in text for value in (
-            'tool_failed', 'tool failed', 'tool_error', 'tool error')):
-        code = 'tool_failed'
-    else:
-        code = 'unknown'
-    messages = {'auth_expired': '登录已过期，请重新登录。', 'quota_exhausted': '可用额度已用完，请检查账户额度。',
-                'rate_limited': '请求过于频繁，请稍后重试。', 'network': '连接服务失败，请稍后重试。',
-                'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
-                'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
-    return {'code': code, 'retryable': code in ('rate_limited', 'network', 'timeout'), 'public_message': messages[code]}
+    code = CODEX_INFO.get(info) if isinstance(info, str) else None
+    if code == 'network' and status is not None:
+        code = None
+    code = code or next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
+        FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
+    return {'code': code, 'retryable': code in RETRYABLE, 'public_message': FAILURE_MESSAGES[code]}
 
 
 class HarnessError(RuntimeError):
-    def __init__(self, code, message=None):
-        self.code = code
+    def __init__(self, code, message=None, failure=None):
+        """failure: the runner's classify_failure result for the error, None when it sent none."""
+        self.code, self.failure = code, failure
         super().__init__(message or code)
 
 
@@ -610,7 +649,7 @@ class ManagedClaudeSession:
                 if event["type"] == "eof":
                     raise HarnessError("runner_disconnected")
                 if event["type"] == "error":
-                    raise HarnessError(event.get("code", "sdk_error"), event.get("message"))
+                    raise HarnessError(event.get("code", "sdk_error"), event.get("message"), event.get("failure"))
                 if event["type"] == "result":
                     self.session_id = event.get("session_id", self.session_id)
                     if active["cancelled"] or cancelled_now(cancelled):

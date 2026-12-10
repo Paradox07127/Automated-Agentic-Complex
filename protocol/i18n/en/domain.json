@@ -20,7 +20,7 @@
     "catalogSyncWarning": "The Operator library change is visible, but the disk sync isn’t confirmed yet",
     "code": {
       "auth_expired": "Your sign-in has expired; please sign in again",
-      "quota_exhausted": "Your quota is used up; check your account quota",
+      "quota_exhausted": "The model account is out of balance or quota; top up or switch accounts",
       "rate_limited": "Too many requests; try again later",
       "network": "Couldn’t connect to the service; try again later",
       "timeout": "The request timed out; try again",

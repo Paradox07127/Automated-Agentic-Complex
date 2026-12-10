@@ -35,7 +35,8 @@ SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
 CODES = ("http_4xx", "http_5xx", "internal_error", "speech_failed", "tts_token_missing", "permission_denied",
          "blacklist_pattern_invalid", "blacklist_unreadable",
          "timeout", "auth_expired", "rate_limited", "network", "cli_exit_",
-         "quota_exhausted", "refusal", "tool_failed", "select_model", "run_timeout", "run_busy", "runner_disconnected",
+         "quota_exhausted", "refusal", "tool_failed", "provider_overloaded", "provider_error", "access_denied",
+         "context_too_long", "model_unavailable", "request_rejected", "select_model", "run_timeout", "run_busy", "runner_disconnected",
          "runner_not_running", "sdk_startup_timeout", "sdk_unavailable", "pi_runtime_unavailable", "tool_unavailable",
          "unknown_tool", "frame_too_large")
 

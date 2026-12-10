@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for test_acp_runner.py; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, cancel, exit, fs, permissions, web, edit, own_tool, json, thought, auth, echo).
-json answers one JSON object, after calling observation_image when the bridge lists it; auth rejects the prompt
-with ACP's auth_required error. FAKE_ACP_OWN_KIND is the kind own_tool's request carries (none by default).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, cancel, exit, fs, permissions, web, edit, own_tool, json, thought, auth,
+balance, echo). json answers one JSON object, after calling observation_image when the bridge lists it; auth rejects the
+prompt with ACP's auth_required error; balance fails it with the error DeepSeek Harness sends for an empty balance. FAKE_ACP_OWN_KIND is the kind own_tool's request carries (none by default).
 FAKE_ACP_OPTIONS=no_reject_once leaves reject_once out of the permission options.
 FAKE_ACP_SYSTEM_PROMPT is append (default), override or none.
 FAKE_ACP_SESSION is model (default: a model config option), levels (model, mode and
@@ -219,6 +219,10 @@ def turn(request_id, params):
         return
     elif SCRIPT == "auth":
         send({"id": request_id, "error": {"code": -32000, "message": "Authentication required"}})
+        return
+    elif SCRIPT == "balance":
+        send({"id": request_id, "error": {"code": -32603, "message":
+              "Internal error: turn failed: Insufficient Balance (request_id: 2ea707e2-dd94-4230-97e5-096582cb6f0d)"}})
         return
     else:
         chunk("echo")
