@@ -526,8 +526,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                         "stage": self.server.spatial.stage_level(),
                         **({} if reactions is None else {"reactions": reactions})}
 
-        # The avatar host asks for /speech once per /events connection: a voice that comes up later ends this one.
-        until = (lambda: self.server.speech is not None) if self.server.speech is None else None
+        # The avatar host asks for /speech once per /events connection: a voice that changes later ends this one.
+        relay = self.server.speech
+        until = lambda: self.server.speech is not relay
         self._sse(intents, lambda seq, timeout: registry.wait_for_intent(seq, timeout, until), snapshot=current, until=until)
 
     # POST actions; all but the two below get the body _post read

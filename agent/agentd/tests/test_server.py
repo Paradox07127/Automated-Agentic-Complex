@@ -3447,6 +3447,21 @@ class SpeechStreamTest(FeedServerCase):
             pass
         conn.close()
 
+    def test_a_voice_that_goes_and_comes_back_ends_an_events_stream_opened_with_a_voice(self):
+        from voice.speech import SpeechRelay
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        conn.request("GET", "/events", headers={"Authorization": f"Bearer {UI}"})
+        response = conn.getresponse()
+        self.assertEqual(response.fp.readline(), b"event: snapshot\n")
+        self.server.speech = None  # switched to a character with no voice
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        with self.server.registry.cv:  # as _follow_voice does once she has a voice again
+            self.server.registry.cv.notify_all()
+        while response.fp.readline():  # ends before the read times out, as the 10 s heartbeat would keep it open
+            pass
+        conn.close()
+
     def test_speech_cancel_endpoint(self):
         class Relay:
             seq, epoch = 0, "1"

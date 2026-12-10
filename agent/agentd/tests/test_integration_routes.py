@@ -24,6 +24,7 @@ from personal.memory import Memory  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 import support  # noqa: E402
 from test_route_registry import concretise, pattern_of  # noqa: E402
+from test_server import FakeRelay  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
 OURS = ("integration_token",)
@@ -101,6 +102,7 @@ class IntegrationRoutesTest(unittest.TestCase):
     # notify
 
     def test_notify_hands_the_text_to_her_as_material(self):
+        self.server.speech = FakeRelay()
         with mock.patch.object(self.server, "claim_line", return_value=True) as claim:
             status, body = self.call("POST", "/integration/notify", {"text": "构建完成，3 个测试失败", "source": "claude-code"})
         self.assertEqual((status, body), (200, {"delivered": "voice"}))
@@ -114,6 +116,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.announced(), [])
 
     def test_notify_shows_a_card_when_she_cannot_speak(self):
+        self.server.speech = FakeRelay()
         with mock.patch.object(self.server, "claim_line", return_value=False):
             self.assertEqual(self.call("POST", "/integration/notify", {"text": "构建完成"}),
                              (200, {"delivered": "card", "reason": "busy"}))
@@ -126,6 +129,16 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual([(c["kind"], c["level"], c["speak"]) for c in cards],
                          [("integration_notice", "P2", False)] * 2)
         self.assertEqual([c["headline"] for c in cards], ["[external] 构建完成", "[codex] 部署好了"])
+
+    def test_notify_is_a_card_when_she_cannot_voice_it(self):
+        with mock.patch.object(self.server, "claim_line") as claim:
+            self.assertEqual(self.call("POST", "/integration/notify", {"text": "部署好了", "source": "codex"}),
+                             (200, {"delivered": "card", "reason": "no_voice"}))
+            self.server.speech, self.server.muted = FakeRelay(), True
+            self.assertEqual(self.call("POST", "/integration/notify", {"text": "构建完成"}),
+                             (200, {"delivered": "card", "reason": "muted"}))
+        claim.assert_not_called()
+        self.assertEqual([c["headline"] for c in self.announced()], ["[codex] 部署好了", "[external] 构建完成"])
 
     def test_notify_checks_its_body(self):
         for body in ({}, {"text": ""}, {"text": "  "}, {"text": 1}, {"text": "x" * 2001}, {"text": "ok", "source": "a b"},
@@ -149,6 +162,7 @@ class IntegrationRoutesTest(unittest.TestCase):
                                      (409, {"error": "plugin_off", "plugin": "external_access"}))
 
     def test_say_delivers_the_text_word_for_word(self):
+        self.server.speech = FakeRelay()
         self.server.claim_line = mock.Mock(wraps=self.server.claim_line)
         status, body = self.call("POST", "/integration/say", {"text": "构建完成，三个测试失败。", "source": "claude-code"})
         self.assertEqual((status, body), (200, {"delivered": "spoken"}))
@@ -167,6 +181,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.announced(), [])
 
     def test_say_does_not_cut_a_line_in_progress(self):
+        self.server.speech = FakeRelay()
         live = mock.Mock()
         self.server._live_lines.add(live)
         self.addCleanup(self.server._live_lines.discard, live)
@@ -184,6 +199,17 @@ class IntegrationRoutesTest(unittest.TestCase):
         cards = self.announced()
         self.assertEqual([(c["kind"], c["level"], c["speak"]) for c in cards], [("integration_say", "P2", False)] * 2)
         self.assertEqual([c["headline"] for c in cards], ["[codex] 部署好了", "[external] 构建完成"])
+
+    def test_say_is_a_card_when_she_cannot_voice_it(self):
+        with mock.patch.object(self.server, "claim_line") as claim, mock.patch.object(self.server.gate, "commit") as commit:
+            self.assertEqual(self.call("POST", "/integration/say", {"text": "部署好了", "source": "codex"}),
+                             (200, {"delivered": "card", "reason": "no_voice"}))
+            self.server.speech, self.server.muted = FakeRelay(), True
+            self.assertEqual(self.call("POST", "/integration/say", {"text": "构建完成"}),
+                             (200, {"delivered": "card", "reason": "muted"}))
+        claim.assert_not_called()
+        commit.assert_not_called()
+        self.assertEqual([c["headline"] for c in self.announced()], ["[codex] 部署好了", "[external] 构建完成"])
 
     def test_say_checks_its_body(self):
         for body in ({}, {"text": ""}, {"text": "  "}, {"text": "x" * 201}, {"text": "ok", "source": "a b"},

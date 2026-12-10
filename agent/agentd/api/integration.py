@@ -68,12 +68,17 @@ def _text(value, limit):
 
 
 def _speakable(server, kind):
-    """(speak, reason): the gate's uncommitted P2 admit of kind, then quiet (DND) and her being hidden."""
+    """(speak, reason): the gate's uncommitted P2 admit of kind, then quiet (DND), her being hidden, muted or voiceless."""
     speak, reason = server.gate.admit(kind, "P2", commit=False)
     if speak and server.quiet_until is not None:
         speak, reason = False, "quiet"
     if speak and not server.avatar["visible"]:
         speak, reason = False, "hidden"
+    # A line she cannot voice would only show as text, so it goes to a card as the tools promise.
+    if speak and server.muted:
+        speak, reason = False, "muted"
+    if speak and (server.speech is None or not server.character_voice_enabled or not server.voice.voiced()):
+        speak, reason = False, "no_voice"
     return speak, reason
 
 
