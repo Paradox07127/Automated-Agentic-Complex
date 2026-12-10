@@ -23,7 +23,7 @@
     "task-understanding.json": ["reason", "hypotheses[].conversation_id", "hypotheses[].semantic_run_id"],
     "desktop-presence-idle.json": ["role.mood", "role.body.activity", "role.body.mood"],
     "model-settings.json": ["error", "chatgpt.active", "chatgpt.error"],
-    "capabilities.json": ["items.*.reason"],
+    "capabilities.json": ["items.*.reason", "voice_slow"],
     "conversations-turns.json": ["turns[].turn_id", "turns[].persona_revision", "turns[].ended_at", "turns[].raw_reply", "before"],
     "agent-jobs.json": ["jobs[].goal_id", "jobs[].previous_run_id", "jobs[].result", "jobs[].conversation_id",
                         "jobs[].source_turn_id"],

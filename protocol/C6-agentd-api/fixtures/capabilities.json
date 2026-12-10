@@ -24,5 +24,6 @@
     "share_typed_text": {"state": "unavailable", "reason": "off"},
     "share_agent_sessions": {"state": "unavailable", "reason": "off"}
   },
+  "voice_slow": false,
   "at": "2026-10-23T15:20:01.123+08:00"
 }

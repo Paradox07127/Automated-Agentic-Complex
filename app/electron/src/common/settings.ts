@@ -259,6 +259,15 @@ export function firstQuality(saved: Record<string, unknown>, tier: QualityTier):
   return ['render_quality', ...QUALITY_KEYS].some((k) => k in saved) ? {} : { render_quality: tier, ...QUALITY_TIERS[tier] };
 }
 
+/** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
+export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
+
+/** What a first launch writes for 语音 from agentd's `voice_slow`: off where her voice would be slow, else on; nothing once
+ *  config.json holds it or while `slow` is unknown. */
+export function firstVoice(saved: Record<string, unknown>, slow: unknown): Record<string, SettingValue> {
+  return voiceUnset(saved) && typeof slow === 'boolean' ? { 'plugins.voice': !slow } : {};
+}
+
 /** What 窗口背景 says on a system that draws no window glass (Windows before 11 22H2). */
 
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);

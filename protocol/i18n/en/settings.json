@@ -264,6 +264,11 @@
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
   },
+  "voiceSlow": {
+    "title": "Turn on Voice anyway?",
+    "note": "This computer has no suitable dedicated graphics card, so Voice will be slow: each line may take five or six seconds to start.",
+    "confirm": "Turn On Anyway"
+  },
   "model": {
     "noRuntime": "AI Engine settings haven’t been read yet",
     "noModels": "Model settings haven’t been read yet",

@@ -48,6 +48,59 @@ def choose_device(listing):
     return f"gpu:{-max(gpus)[2]}"
 
 
+def slow_device(listing):
+    """Whether gsv_server speaks slowly on the device choose_device picks from listing: anything but a discrete NVIDIA
+    GPU or Apple silicon, so the cpu, an integrated GPU and AMD's or Intel's discrete ones."""
+    device = choose_device(listing)
+    for line in listing.splitlines():
+        match = _DEVICE_LINE.match(line)
+        if match and device == f"gpu:{match.group(1)}":
+            return not ((match.group(2) == "GPU" and "NVIDIA" in line) or re.search(r"\bApple\b", line))
+    return True
+
+
+class VoiceSpeed:
+    """Whether the local engine would speak slowly on this machine (slow_device), from one gsv_server --list-devices run
+    at the first ask that may list, kept for agentd's life."""
+    LIST_S = 30.0
+
+    def __init__(self, server_bin, state_dir):
+        self.server_bin = Path(server_bin).absolute()
+        self.root = Path(state_dir).absolute() / "gsv_cpp"
+        self._lock = threading.Lock()
+        self._listed = False
+        self._slow = None
+
+    def slow(self, list_now=False):
+        """True or False once listed; None before, or when gsv_server cannot be run. list_now: list if not yet."""
+        if list_now:
+            with self._lock:
+                if not self._listed:
+                    self._slow = self._judge()
+                    self._listed = True
+        return self._slow
+
+    def _argv(self, *args):
+        return [plain_path(self.server_bin), *args]
+
+    def _environment(self):
+        return child_environment(self.root / "tmp")
+
+    def _judge(self):
+        for directory in (self.root, self.root / "work", self.root / "tmp"):
+            make_private_dir(directory)
+        try:
+            done = subprocess.run(self._argv("--list-devices"), stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=self.LIST_S, env=self._environment(), cwd=self.root / "work",
+                                  **new_group_options())
+        except subprocess.TimeoutExpired:
+            return True  # gsv_server then runs on the cpu too
+        except OSError as error:
+            logging.getLogger(__name__).warning("gsv_server --list-devices: %s", type(error).__name__)
+            return None
+        return slow_device(done.stdout.decode("utf-8", "replace"))
+
+
 class _Ended(Exception):
     """The run is over: final says whether to fail instead of restarting."""
 

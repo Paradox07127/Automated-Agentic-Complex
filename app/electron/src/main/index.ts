@@ -11,7 +11,7 @@ import { cpus, homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
-import { type ChildState } from '../common/agentd.ts';
+import { type ChildState, firstVoiceLaunch } from '../common/agentd.ts';
 import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
@@ -462,6 +462,8 @@ function restartServices(what: string, only?: ServiceId): void {
   }
   for (const [id, service] of services) if (only === undefined || id === only) void service.restart(fresh);
 }
+/** This app run asked agentd for the first launch's 语音. */
+let voiceAsked = false;
 const supervisor = config && new AgentdSupervisor({
   config, reload: () => recompose(loadConfig(configPath)), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
@@ -492,6 +494,16 @@ const supervisor = config && new AgentdSupervisor({
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
       if (hotkeysInitialized) syncHotkeys();
+      // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd.
+      if (!voiceAsked && agentdClient) {
+        voiceAsked = true;
+        void firstVoiceLaunch({ agentd: agentdClient, read: () => readObject(configPath), save: (values) => saveSettings(configPath, values) }).then((on) => {
+          if (on === null) return;
+          log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
+          settingsChanges.changed(['plugins.voice']);
+          if (on !== supervisor!.plugins.voice) void supervisor!.restart();
+        }, (e) => log(`first launch voice not set: ${e instanceof Error ? e.message : String(e)}`));
+      }
     }
     desktop?.agentd(state.kind === 'running');
     // No 按住说话 while the character switches.

@@ -3,6 +3,7 @@ import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
+import type { WireCapabilities } from '../diag/wire';
 import i18next from '../../i18n';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
@@ -69,6 +70,7 @@ export function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], c
 }
 
 const VOICE_PROVIDER = 'voiceProvider';
+const VOICE_PLUGIN = 'plugins.voice';
 
 const NO_READ: Record<Target, string> = {
   get runtime() {
@@ -255,6 +257,17 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
           (p) => p.total,
           () => null,
         ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(id, onConfirm, count) : c)));
+        return;
+      }
+      // 语音 turned on where agentd says her voice would be slow (it lists the GPUs at the first such ask): it says so first.
+      if (id === VOICE_PLUGIN && v === true) {
+        void bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
+          (r) => r.status === 200 && r.body?.voice_slow === true,
+          () => false,
+        ).then((slow) => {
+          if (!slow) return void write(id, v, old);
+          setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: () => write(id, v, old) });
+        });
         return;
       }
       void write(id, v, old);

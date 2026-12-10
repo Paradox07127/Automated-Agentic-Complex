@@ -242,7 +242,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     said: (line) => playOnce(replyScript(line), still, (e) => listeners.forEach((l) => l(e))),
   });
   // agentd runs the plug-ins of this fake's config.json, as `settings.read` reports them.
-  const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }) } }) };
+  // `voice=slow` in the page address: a machine her voice would be slow on.
+  const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }),
+    voice_slow: hashQuery().get('voice') === 'slow' } }) };
   const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes(() => character), ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,

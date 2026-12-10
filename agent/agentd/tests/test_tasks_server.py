@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -288,6 +289,13 @@ class TaskServerTest(unittest.TestCase):
         self.assertEqual(body["items"]["mouth"], {"state": "unavailable", "reason": "no_llm"})
         self.assertEqual(body["items"]["voice"], {"state": "unavailable", "reason": "not_configured"})
         self.assertIsInstance(body["at"], str)
+
+    def test_capabilities_lists_the_devices_for_voice_slow_only_when_asked(self):
+        asks = []
+        self.server.voice_speed = types.SimpleNamespace(slow=lambda list_now=False: asks.append(list_now) or list_now or None)
+        self.assertIsNone(self.request("GET", "/capabilities")[1]["voice_slow"])
+        self.assertIs(self.request("GET", "/capabilities?voice_speed=1")[1]["voice_slow"], True)
+        self.assertEqual(asks, [False, True])
 
 
 class CharacterTaskContinueTest(unittest.TestCase):

@@ -6557,6 +6557,11 @@ export interface Resources {
       "warning": "删除后不能恢复",
       "confirm": "关闭并删除"
     },
+    "voiceSlow": {
+      "title": "仍要打开语音？",
+      "note": "这台电脑没有合适的独立显卡，语音会很慢：每说一句话，可能要等五六秒才出声。",
+      "confirm": "仍然打开"
+    },
     "model": {
       "noRuntime": "还没读到角色内核设置",
       "noModels": "还没读到模型设置",

@@ -410,7 +410,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._json(200, {"commitments": self.server.commitments.list(states)})
 
     def _capabilities(self):
-        return self._json(200, capabilities.collect(self.server))
+        """?voice_speed=1 lists gsv_server's devices for voice_slow if no ask did yet, which can take seconds."""
+        query = parse_qs(urlparse(self.path).query)
+        return self._json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
 
     def _day_get(self):
         """GET /day/segments, /episodes and /summary/runs of ?date=, today by default."""

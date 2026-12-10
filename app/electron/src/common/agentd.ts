@@ -4,9 +4,11 @@ import type { UiLanguage } from './language.ts';
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
+import type { AgentdApi } from './c6.ts';
 import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
 import { i18n } from './i18n.ts';
 import { PLUGIN_IDS } from './plugins.ts';
+import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
 
 /** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
 export type ChildState =
@@ -282,6 +284,20 @@ export function agentdEnv(config: Config, base: Record<string, string | undefine
   const direct = [...kept.map((h) => h.trim()), 'localhost', '127.0.0.1', '::1', ...services].filter((h) => h !== '');
   const env = Object.fromEntries(Object.entries(base).filter(([k]) => !PROXY_VARS.includes(k.toUpperCase())));
   return { ...env, ...caps, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
+}
+
+/** A first launch's 语音 by the machine: while config.json never held it, asks agentd whether her voice would be slow here
+ *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once) and saves `firstVoice`'s value, read against config.json
+ *  as it is after the answer. What it saved, or null: nothing to ask, no answer or still unknown. */
+export async function firstVoiceLaunch(o: { agentd: AgentdApi; read: () => Record<string, unknown>;
+  save: (values: Record<string, SettingValue>) => void }): Promise<boolean | null> {
+  if (!voiceUnset(o.read())) return null;
+  const reply = await o.agentd.json('GET', '/capabilities?voice_speed=1');
+  const values = reply.status === 200 ? firstVoice(o.read(), reply.body?.voice_slow) : {};
+  const on = values['plugins.voice'];
+  if (typeof on !== 'boolean') return null;
+  o.save(values);
+  return on;
 }
 
 /** The failure text the menu shows when the executable cannot be spawned; `code` is the errno name. */

@@ -16,7 +16,8 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
 from voice.providers import gsv_cpp_proc  # noqa: E402
-from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED, GsvCppProcesses, choose_device  # noqa: E402
+from voice.providers.gsv_cpp_proc import (FAILED, READY, STOPPED, GsvCppProcesses, VoiceSpeed, choose_device,  # noqa: E402
+                                          slow_device)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FAKE_SERVER = FIXTURES / "fake_gsv_server.py"
@@ -90,6 +91,76 @@ class ChooseDeviceTest(unittest.TestCase):
         for listing, device in cases:
             with self.subTest(listing=listing):
                 self.assertEqual(choose_device(listing), device)
+
+
+AMD_IGPU = "  #0  iGPU  Vulkan0     AMD Radeon(TM) Graphics  (7.6/7.8 GiB free)\n  --   CPU   CPU         AMD Ryzen 7\n"
+
+
+class SlowDeviceTest(unittest.TestCase):
+    def test_table(self):
+        cases = [
+            (DGPU_AND_IGPU, False),
+            ("  #0  GPU   MTL0        Apple M5 Max  (28.1/28.1 GiB free)\n  --   CPU   BLAS        Accelerate\n", False),
+            ("  #0  iGPU  MTL0        Apple M2  (10.7/10.7 GiB free)\n", False),
+            (AMD_IGPU, True),
+            ("  #0  iGPU  Vulkan0     Intel(R) UHD Graphics 770  (3.9/3.9 GiB free)\n", True),
+            ("  #0  GPU   Vulkan0     AMD Radeon RX 7900 XTX  (23.5/24.0 GiB free)\n", True),
+            ("  #0  GPU   Vulkan0     Intel(R) Arc(TM) A770 Graphics  (15.5/16.0 GiB free)\n", True),
+            # The NVIDIA card is the smaller one: the larger AMD card is the one gsv_server runs on.
+            ("  #0  GPU   Vulkan0     NVIDIA GeForce GTX 1650  (3.5/4.0 GiB free)\n"
+             "  #1  GPU   Vulkan1     AMD Radeon RX 6800  (15.5/16.0 GiB free)\n", True),
+            ("ggml devices (1):\n  --   CPU   CPU         Intel(R) Core(TM) i7\n", True),
+            ("", True),
+        ]
+        for listing, slow in cases:
+            with self.subTest(listing=listing):
+                self.assertEqual(slow_device(listing), slow)
+
+
+class FakeSpeed(VoiceSpeed):
+    def __init__(self, *args, env, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.env = env
+
+    def _argv(self, *args):
+        return [sys.executable, "-I", str(FAKE_SERVER), "server", *args]
+
+    def _environment(self):
+        return {**super()._environment(), **self.env}
+
+
+class VoiceSpeedTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.record = self.dir / "record.jsonl"
+
+    def listings(self):
+        if not self.record.exists():
+            return 0
+        return [json.loads(line)["who"] for line in self.record.read_text(encoding="utf-8").splitlines()].count(
+            "list-devices")
+
+    def make(self, devices):
+        return FakeSpeed(FAKE_SERVER, self.dir / "state",
+                         env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": devices})
+
+    def test_lists_once_at_the_first_ask_that_may_list(self):
+        speed = self.make(AMD_IGPU)
+        self.assertIsNone(speed.slow())
+        self.assertEqual(self.listings(), 0)
+        self.assertIs(speed.slow(list_now=True), True)
+        self.assertIs(speed.slow(list_now=True), True)
+        self.assertIs(speed.slow(), True)
+        self.assertEqual(self.listings(), 1)
+
+    def test_a_discrete_nvidia_gpu_is_not_slow(self):
+        self.assertIs(self.make(DGPU_AND_IGPU).slow(list_now=True), False)
+
+    def test_an_unstartable_server_leaves_it_unknown(self):
+        speed = self.make(AMD_IGPU)
+        speed._argv = lambda *args: [str(self.dir / "missing-gsv_server"), *args]
+        self.assertIsNone(speed.slow(list_now=True))
 
 
 class GsvCppProcessesTest(unittest.TestCase):

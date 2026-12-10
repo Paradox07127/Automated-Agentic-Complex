@@ -59,6 +59,7 @@ from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
+from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
 from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider
@@ -643,6 +644,9 @@ def main(secret_store=None):
     server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
                                                      or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
                               for service in SERVICES.values()}
+    # Read by GET /capabilities even with the plug-in off, so a slow machine can say so before voice is turned on.
+    server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
+        if args.gsv_server and args.voice_provider == "gsv_cpp" else None
     if not voice_on:
         server.voice = NoVoice("plugin_off")
     else:

@@ -1,4 +1,5 @@
-"""Capability snapshot: what agentd's existing state says each feature can do, without probing anything."""
+"""Capability snapshot: what agentd's existing state says each feature can do, probing nothing but the one device listing
+an ask with list_devices runs (VoiceSpeed)."""
 from infra import plugins
 from infra.localtime import wall
 
@@ -51,8 +52,10 @@ def voice(server):
     return _item("ready")
 
 
-def collect(server):
-    """GET /capabilities body: {"items": {name: {"state", "reason"}}, "at"}; reads only server's existing state."""
+def collect(server, list_devices=False):
+    """GET /capabilities body: {"items": {name: {"state", "reason"}}, "plugins", "voice_slow", "at"}; voice_slow is
+    whether the local voice engine would be slow here, None while unknown or without one. Reads only server's existing
+    state; list_devices lets voice_slow list the devices once if no ask did yet."""
     unknown = _item("unknown", "not_running")
     models = getattr(server, "models", None)
     mouth = getattr(server, "mouth", MISSING)
@@ -70,5 +73,7 @@ def collect(server):
     if consent is not None:
         for kind, on in consent.snapshot()[0].items():
             items["share_" + kind] = _item("configured") if on else _item("unavailable", "off")
+    speed = getattr(server, "voice_speed", None)
+    voice_slow = None if speed is None else speed.slow(list_now=list_devices)
     at = wall()
-    return {"items": items, "plugins": plugins.resolved.copy(), "at": at}
+    return {"items": items, "plugins": plugins.resolved.copy(), "voice_slow": voice_slow, "at": at}

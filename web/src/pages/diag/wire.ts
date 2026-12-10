@@ -42,5 +42,7 @@ export interface WireCapabilities {
   /** The plug-ins agentd started with. */
   plugins: Record<string, boolean>;
   items: Record<string, { state: string; reason?: string | null }>;
+  /** Her local voice would be slow on this machine (no NVIDIA or Apple GPU to run on); null while unknown or without it. */
+  voice_slow: boolean | null;
   at: string;
 }

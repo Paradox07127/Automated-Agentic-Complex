@@ -146,6 +146,42 @@ describe('settings › 隐私', () => {
   });
 });
 
+describe('settings › 交流 › 语音', () => {
+  /** A bridge whose agentd answers `voice_slow` with `slow`, and 语音 saved off. */
+  function machine(slow: boolean | null) {
+    const bridge = createFakeBridge({ surface: 'main', still: true,
+      routes: [{ method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { voice_slow: slow } }) }] });
+    window.agenticComplex = bridge;
+    native = { ...native, saved: { ...native.saved, 'plugins.voice': false } };
+    render(
+      <Harness>
+        <SpeakGroup />
+      </Harness>,
+    );
+    return { request: vi.spyOn(bridge.agentd, 'request'), save: vi.spyOn(bridge.settings, 'save') };
+  }
+
+  it('on a slow machine says voice will be slow and turns it on only once confirmed', async () => {
+    const { request, save } = machine(true);
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '语音' })));
+    const dialog = await screen.findByRole('dialog', { name: '仍要打开语音？' });
+    expect(request).toHaveBeenCalledWith('GET', '/capabilities?voice_speed=1');
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '仍然打开' })));
+    expect(save).toHaveBeenCalledWith({ 'plugins.voice': true });
+  });
+
+  it('turns it on at once where voice is not slow or agentd cannot tell', async () => {
+    for (const slow of [false, null]) {
+      const { save } = machine(slow);
+      await act(async () => fireEvent.click(screen.getByRole('switch', { name: '语音' })));
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe('settings › 通用 › 通知方式', () => {
   it('routes 提醒 like 完成: 出声 / 只出卡 / 不提示, saved under n_remind', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');

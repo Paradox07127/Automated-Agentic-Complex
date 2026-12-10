@@ -112,6 +112,7 @@ export const CAPABILITIES: WireCapabilities = {
     share_typed_text: { state: 'unavailable', reason: 'off' },
     share_agent_sessions: { state: 'configured', reason: null },
   },
+  voice_slow: false,
   at: isoAt(14, 32),
 };
 

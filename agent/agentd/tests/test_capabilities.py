@@ -108,6 +108,17 @@ class CollectTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(item(collect(server(**fields)), "voice"), expected)
 
+    def test_voice_slow_lists_the_devices_only_when_asked_to(self):
+        asks = []
+
+        def slow(list_now=False):
+            asks.append(list_now)
+            return True if list_now else None
+        self.assertIsNone(collect(server())["voice_slow"])
+        self.assertIsNone(collect(server(voice_speed=NS(slow=slow)))["voice_slow"])
+        self.assertIs(collect(server(voice_speed=NS(slow=slow)), list_devices=True)["voice_slow"], True)
+        self.assertEqual(asks, [False, True])
+
     def test_shares(self):
         snapshot = collect(server())
         self.assertEqual(item(snapshot, "share_window_text"), ("configured", None))
