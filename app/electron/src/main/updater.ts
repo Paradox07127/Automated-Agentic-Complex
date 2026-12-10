@@ -39,6 +39,8 @@ export async function githubManager(repo: string, prerelease: boolean): Promise<
 export interface UpdaterOptions {
   /** A packaged app with an update repository; otherwise nothing is checked and no manager is made. */
   enabled: boolean;
+  /** 自动检查更新, read at each scheduled check; off leaves only 检查更新. */
+  auto(): boolean;
   /** Made at the first check; a failure (a missing native module) fails that check and the later ones. */
   manager(): Promise<UpdateManagerPort>;
   /** A native message box; the index of the button pressed. */
@@ -67,7 +69,10 @@ export class Updater {
 
   start(): void {
     if (!this.o.enabled) return;
-    this.timers.push(setTimeout(() => void this.check(false), FIRST_CHECK_MS), setInterval(() => void this.check(false), CHECK_EVERY_MS));
+    const scheduled = () => {
+      if (this.o.auto()) void this.check(false);
+    };
+    this.timers.push(setTimeout(scheduled, FIRST_CHECK_MS), setInterval(scheduled, CHECK_EVERY_MS));
   }
 
   stop(): void {

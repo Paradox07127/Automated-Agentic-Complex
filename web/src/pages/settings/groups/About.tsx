@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppActionName, type AppInfo, type ProcessState } from '../../../bridge';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
+import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, Switch } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
@@ -11,10 +12,11 @@ import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
-/** 关于: the version plate and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
+/** 关于: the version plate, update checks and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
 export function AboutGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, goPage } = useSettings();
+  const c = useControls();
   const devMode = useDevMode();
   const shown = useRowShown();
   const bridge = getBridge();
@@ -60,6 +62,19 @@ export function AboutGroup() {
           </Btn>
         </div>
       </Slab>
+      <SetRow
+        id="update"
+        title={labelOf('update')}
+        desc={t('about.update.desc')}
+        control={
+          <>
+            {c.toggle('update')}
+            <Btn onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
+              {t('about.update.check')}
+            </Btn>
+          </>
+        }
+      />
 
       <SetSection title={t('about.troubleshooting')}>
         <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />

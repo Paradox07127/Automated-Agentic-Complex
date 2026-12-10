@@ -1,6 +1,7 @@
 {
   "items": {
     "launch_at_login": "Open at Login",
+    "auto_update_check": "Check for Updates Automatically",
     "stay_mode": "Movement Mode",
     "framing": "Framing",
     "sit_on_windows": "Allow Sitting on Window Tops",

@@ -63,6 +63,11 @@
     "copyVersion": "Copy Version Info",
     "versionCopied": "Version info copied",
     "copyFailed": "Couldn’t copy",
+    "update": {
+      "desc": "Looks for a new version at start and every 6 hours; it only tells you, and downloads when you agree",
+      "check": "Check now",
+      "unsupported": "Only the installed app can check for updates"
+    },
     "troubleshooting": "Troubleshooting",
     "copyDiag": {
       "desc": "Leaves out chat text and memories",

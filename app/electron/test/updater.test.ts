@@ -11,7 +11,7 @@ const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
 /** An updater whose dialogs answer from `answers` (by message) and whose calls land in `calls`. */
 function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: () => Promise<UpdateManagerPort>;
-  checked?: Promise<void>; download?: () => Promise<void> } = {}) {
+  checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean } = {}) {
   const calls: string[] = [];
   const manager: UpdateManagerPort = {
     checkForUpdatesAsync: async () => {
@@ -27,6 +27,7 @@ function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Re
   };
   const updater = new Updater({
     enabled: o.enabled ?? true,
+    auto: o.auto ?? (() => true),
     manager: o.manager ?? (async () => {
       calls.push('manager');
       return manager;
@@ -122,6 +123,28 @@ test('a packaged run checks shortly after start and every 6 hours until stopped'
     assert.equal(await checks(1), 1);
     assert.equal(await checks(CHECK_EVERY_MS - FIRST_CHECK_MS), 2);
     h.updater.stop();
+    assert.equal(await checks(CHECK_EVERY_MS), 2);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('with 自动检查更新 off the timers check nothing, 立即检查 still does, and turning it back on checks at the next tick', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    let auto = false;
+    const h = harness({ found: null, auto: () => auto });
+    h.updater.start();
+    const checks = async (ms: number) => {
+      mock.timers.tick(ms);
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      return h.calls.filter((c) => c === 'check').length;
+    };
+    assert.equal(await checks(FIRST_CHECK_MS), 0);
+    assert.equal(await checks(CHECK_EVERY_MS - FIRST_CHECK_MS), 0);
+    await h.updater.check(true);
+    assert.equal(h.calls.filter((c) => c === 'check').length, 1);
+    auto = true;
     assert.equal(await checks(CHECK_EVERY_MS), 2);
   } finally {
     mock.timers.reset();

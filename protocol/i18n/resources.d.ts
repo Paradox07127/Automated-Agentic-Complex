@@ -6963,6 +6963,7 @@ export interface Resources {
       "delall": "清空 删除",
       "ver": "开发版 正式版 系统 macOS 复制版本信息",
       "login": "登录项 启动应用 开机 自启",
+      "update": "更新 新版本 升级 检查更新",
       "desktopShortcut": "图标 启动",
       "copydiag": "诊断",
       "logdir": "日志",
@@ -7216,6 +7217,11 @@ export interface Resources {
       "copyVersion": "复制版本信息",
       "versionCopied": "版本信息已复制",
       "copyFailed": "复制失败",
+      "update": {
+        "desc": "启动后和每 6 小时查一次新版本，有新版本只提示，你同意才下载",
+        "check": "立即检查",
+        "unsupported": "只有安装的 app 能检查更新"
+      },
       "troubleshooting": "排障",
       "copyDiag": {
         "desc": "不含对话正文与记忆内容",
@@ -8018,6 +8024,7 @@ export interface Resources {
   "settingsItems": {
     "items": {
       "launch_at_login": "登录后自动启动",
+      "auto_update_check": "自动检查更新",
       "stay_mode": "活动模式",
       "framing": "展示方式",
       "sit_on_windows": "允许坐在窗口顶部",

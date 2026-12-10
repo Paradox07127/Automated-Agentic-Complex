@@ -701,6 +701,7 @@
     "delall": "clear delete",
     "ver": "dev build release system macOS copy version info",
     "login": "login item open app startup launch at login",
+    "update": "update new version upgrade check for updates",
     "desktopShortcut": "icon launch",
     "copydiag": "diagnostics",
     "logdir": "log",

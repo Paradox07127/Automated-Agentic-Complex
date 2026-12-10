@@ -229,6 +229,23 @@ describe('settings › 启动与关于', () => {
     expect(within(row).queryByRole('button', { name: '去系统设置' })).toBeNull();
   });
 
+  it('gives 自动检查更新 its switch and 立即检查 under the version plate, and warns when the app cannot check', async () => {
+    const action = vi.spyOn(window.agenticComplex!.app, 'action');
+    const { container } = render(
+      <Harness>
+        <AboutGroup />
+      </Harness>,
+    );
+    const row = container.querySelector('[data-row="update"]') as HTMLElement;
+    expect(within(row).getByRole('switch', { name: '自动检查更新' }).getAttribute('aria-checked')).toBe('true');
+    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '立即检查' })));
+    expect(action).toHaveBeenCalledWith('check_updates');
+    expect(screen.queryByTestId('toast')).toBeNull();
+    action.mockRejectedValueOnce(new Error('not_implemented'));
+    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '立即检查' })));
+    expect(screen.getByTestId('toast').textContent).toBe('只有安装的 app 能检查更新');
+  });
+
   it('asks before 重新运行首次设置 opens the setup window', async () => {
     const action = vi.spyOn(window.agenticComplex!.app, 'action');
     const { container } = render(

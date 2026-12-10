@@ -14,7 +14,7 @@ import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
-  'test_approval_card', 'test_announcement', 'quit']);
+  'test_approval_card', 'test_announcement', 'quit', 'check_updates']);
 
 const readText = (path: string) => {
   try {
@@ -145,6 +145,10 @@ export function appOps(ctx: OpsContext): Ops {
         case 'quit':
           if (!ctx.quit) throw new BridgeFailure('not_implemented', name);
           ctx.quit();
+          return null;
+        case 'check_updates':
+          if (!ctx.checkUpdates) throw new BridgeFailure('not_implemented', name);
+          ctx.checkUpdates();
           return null;
         case 'adjust_camera':
           if (!ctx.adjustCamera) throw new BridgeFailure('not_implemented', name);

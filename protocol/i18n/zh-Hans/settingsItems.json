@@ -1,6 +1,7 @@
 {
   "items": {
     "launch_at_login": "登录后自动启动",
+    "auto_update_check": "自动检查更新",
     "stay_mode": "活动模式",
     "framing": "展示方式",
     "sit_on_windows": "允许坐在窗口顶部",

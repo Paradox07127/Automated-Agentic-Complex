@@ -101,7 +101,8 @@ export type AppActionName =
   | 'copy_diagnostics'
   | 'test_approval_card'
   | 'test_announcement'
-  | 'quit';
+  | 'quit'
+  | 'check_updates';
 
 export type SupervisorTarget = 'agentd' | 'avatar';
 

@@ -606,6 +606,20 @@ test('app.action adjust_camera opens the camera overlay through its port', async
   }
 });
 
+test('app.action check_updates runs 检查更新 through its port; it fails where this run checks for no updates', async () => {
+  const dir = tempDir();
+  try {
+    let checks = 0;
+    const ops = registry(context(dir, { surface: 'main', checkUpdates: () => { checks += 1; } }));
+    assert.deepEqual(await call(ops, 'app.action', ['check_updates'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(checks, 1);
+    assert.deepEqual(await call(registry(context(dir, { surface: 'main' })), 'app.action', ['check_updates'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'check_updates' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('app.action open_onboarding opens the guide through its port', async () => {
   const dir = tempDir();
   try {

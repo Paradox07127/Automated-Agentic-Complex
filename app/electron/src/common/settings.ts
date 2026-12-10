@@ -72,6 +72,7 @@ export function optionLabel(key: string, value: string): string {
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
   toggle('launch_at_login', true),
+  toggle('auto_update_check', true),
   choice('stay_mode', ['stay', 'roam'], 'roam'),
   choice('framing', ['full', 'bust'], 'full'),
   toggle('sit_on_windows', true),
@@ -182,6 +183,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['shot', 'privacy', 'share_screenshots'], ['keys', 'privacy', 'sense_input_counts'],
   ['mask', 'privacy', 'redact_sensitive'],
   ['login', 'about', 'launch_at_login'],
+  ['update', 'about', 'auto_update_check'],
   ['proxy', 'services', 'proxy_url'], ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
   ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'], ['uiLang', 'general', 'ui_language'],

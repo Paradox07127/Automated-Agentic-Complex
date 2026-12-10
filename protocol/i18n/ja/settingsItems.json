@@ -1,6 +1,7 @@
 {
   "items": {
     "launch_at_login": "ログイン時に起動",
+    "auto_update_check": "アップデートを自動で確認",
     "stay_mode": "行動モード",
     "framing": "表示方式",
     "sit_on_windows": "ウィンドウの上に座る",

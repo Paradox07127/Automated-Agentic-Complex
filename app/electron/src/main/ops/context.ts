@@ -174,6 +174,8 @@ export interface OpsContext {
   quit?: (() => void) | null;
   /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera; null or absent leaves `adjust_camera` unimplemented. */
   adjustCamera?: (() => boolean) | null;
+  /** 检查更新 (`app.action('check_updates')`); absent where this run checks for no updates. */
+  checkUpdates?: () => void;
   /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */
   endOnboarding?: ((destination: 'home' | 'talk' | null) => void) | null;
   /** Opens the main window at a hash route without `#` and brings it front; null or absent without one.

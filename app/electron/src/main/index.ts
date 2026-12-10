@@ -1202,6 +1202,7 @@ function opsContext(surface: Surface): OpsContext {
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
     adjustCamera: camera ? () => camera.camera.begin() : null,
+    checkUpdates,
     endOnboarding: (destination) => guide.end(destination),
     openQuickInput: config && (() => { desktop?.openQuickInput(); }),
     greet: config && hostLink && agentdClient !== null ? guideGreeting(hostLink, agentdClient, config.supportDir) : null,
@@ -1390,6 +1391,7 @@ const menus = shellMenus({
 const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string';
 const updater = new Updater({
   enabled: updatesOn,
+  auto: () => readObject(configPath).auto_update_check !== false,
   manager: () => githubManager(AAC_UPDATE_REPO!, followsPrereleases(dirname(process.execPath))),
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
