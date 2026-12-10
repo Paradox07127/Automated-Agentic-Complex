@@ -149,8 +149,8 @@ describe('home tiles', () => {
 describe('home disc', () => {
   it('counts 待处理 and 在做, lands them on 每日简报 and puts the first waiting item on the disc', async () => {
     await mountRead();
-    const pending = screen.getByRole('button', { name: /^待处理 \d+$/ });
-    const n = Number(pending.getAttribute('aria-label')!.split(' ')[1]);
+    const pending = screen.getByRole('button', { name: '待处理' });
+    const n = Number(screen.getByRole('tab', { name: /^待处理/ }).textContent!.match(/\d+$/)![0]);
     expect(n).toBeGreaterThan(0);
     fireEvent.click(pending);
     expect(window.location.hash).toMatch(/^#\/overview\?.*focus=pending/);
@@ -348,18 +348,18 @@ describe('home disc', () => {
       path.startsWith('/agent/runs') ? new Promise<never>(() => {}) : await real(method, path, body),
     );
     await mountRead();
-    screen.getByRole('button', { name: /^待处理 \d+$/ });
+    screen.getByRole('button', { name: '待处理' });
     expect(screen.queryByRole('button', { name: /^今日任务/ })).toBeNull();
   });
 
-  it('shows dashes while reading and zeros on an empty day', async () => {
+  it('shows no plaque while reading and zeros on an empty day', async () => {
     mount('&state=loading');
-    expect(await screen.findAllByRole('button', { name: /^待处理 —$/ })).toHaveLength(1);
+    expect(await screen.findAllByRole('button', { name: '待处理' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^今日任务/ })).toBeNull();
     expect(screen.getByText('读取中')).toBeTruthy();
     cleanup();
     await mountRead('&state=empty');
-    expect(screen.getAllByRole('button', { name: '待处理 0' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '待处理' })).toHaveLength(1);
     expect(await screen.findByRole('button', { name: '今日任务 完成 0 / 0' })).toBeTruthy();
     expect(screen.queryAllByRole('group', { name: /^(审批|提问|复核)：/ })).toEqual([]);
     expect(screen.getByText('当前无待处理事项')).toBeTruthy();
@@ -586,26 +586,26 @@ describe('home with the plug-ins at their defaults', () => {
     mount();
     expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(noTime, OWNED.screen_awareness));
     expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(false);
-    expect(screen.getByRole('button', { name: /^待处理 / })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '待处理' })).toBeTruthy();
     expect(names(screen.getByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
   });
 
-  it('writes 待处理 with its count and 提醒 under their icons', async () => {
+  it('writes 待处理 and 提醒 under their icons', async () => {
     pluginsOn('daily_brief', 'personal_agent');
     await mountRead('&state=empty');
-    for (const b of [screen.getByRole('button', { name: '待处理 0' }), screen.getByRole('button', { name: '提醒' })]) {
+    for (const b of [screen.getByRole('button', { name: '待处理' }), screen.getByRole('button', { name: '提醒' })]) {
       expect(b.textContent).toBe(b.getAttribute('aria-label'));
     }
   });
 
-  it('the report counts no 在做 while neither 智能体会话 nor 派发任务与定时任务 is on', async () => {
+  it('the report counts no 在做: the disc tab does', async () => {
     pluginsOn('daily_brief');
     await mountRead('&state=empty');
     expect(screen.getByRole('button', { name: /^今日任务/ }).textContent).not.toContain('进行中');
     cleanup();
     pluginsOn('daily_brief', 'coding_sessions');
     await mountRead('&state=empty');
-    expect(screen.getByRole('button', { name: /^今日任务/ }).textContent).toContain('进行中 0');
+    expect(screen.getByRole('button', { name: /^今日任务/ }).textContent).not.toContain('进行中');
   });
 
   it('with 派发任务与定时任务 on and 每日简报 off the disc lands on /tasks, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
@@ -627,7 +627,7 @@ describe('home with the plug-ins at their defaults', () => {
   it('shows pending approvals and running items when 派发任务与定时任务 is on and 每日简报 is off, linking to /tasks', async () => {
     pluginsOn('personal_agent');
     await mountRead();
-    const wait = screen.getByRole('button', { name: /^待处理 / });
+    const wait = screen.getByRole('button', { name: '待处理' });
     expect(wait.getAttribute('aria-label')).not.toBe('待处理 已关闭');
     expect(screen.queryByRole('button', { name: /^今日任务/ })).toBeNull();
     fireEvent.click(wait);
@@ -667,7 +667,7 @@ describe('home clock', () => {
     mount('', false);
     // Unstill, the fake bridge answers some reads after a second.
     await act(() => vi.advanceTimersByTimeAsync(2000));
-    screen.getAllByRole('button', { name: /^待处理 \d/ });
+    screen.getAllByRole('button', { name: '待处理' });
     const clock = screen.getByRole('group', { name: '时钟' });
     const shown = () => within(clock).getByText(/^\d\d:\d\d:\d\d$/).textContent;
     const start = shown();

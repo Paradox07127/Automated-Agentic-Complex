@@ -409,8 +409,6 @@
     "sessions_other": "今天 {{count}} 个智能体会话",
     "sessionsDone_other": "今天 {{count}} 个智能体会话，已完成 {{done}} 个",
     "noSessions": "今天还没有智能体会话",
-    "nextReminder": "下一条提醒 {{time}} {{title}}",
-    "sep": "；",
     "line": "{{text}}。",
     "projectSession": "{{name}} 会话",
     "agentSession": "智能体会话"

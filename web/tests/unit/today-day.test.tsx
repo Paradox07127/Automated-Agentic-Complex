@@ -178,7 +178,7 @@ describe('今天: 今日一句 without the coding-sessions plug-in', () => {
     setPlugins({ 'plugins.coding_sessions': false });
     mount();
     const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报下一条提醒 /), { timeout: 3000 });
+    await waitFor(() => expect(line.textContent).toBe('今日摘要当日尚无日报'), { timeout: 3000 });
     expect(line.textContent).not.toMatch(/智能体会话/);
   });
 });

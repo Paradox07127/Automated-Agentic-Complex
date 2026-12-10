@@ -409,8 +409,6 @@
     "sessions_other": "今日のエージェントセッションは {{count}} 件",
     "sessionsDone_other": "今日のエージェントセッションは {{count}} 件、うち {{done}} 件完了",
     "noSessions": "今日はまだエージェントセッションがありません",
-    "nextReminder": "次のリマインダーは {{time}} {{title}}",
-    "sep": "。",
     "line": "{{text}}。",
     "projectSession": "{{name}} のセッション",
     "agentSession": "エージェントセッション"

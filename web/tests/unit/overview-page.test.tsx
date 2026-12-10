@@ -227,6 +227,13 @@ describe(' 02 进行中', () => {
     expect(container.querySelectorAll('[data-run]').length).toBe(3);
   });
 
+  it('a role task with no tool or step names only its kind, not the status its right side shows', () => {
+    const task = runRows(snap, brief.convs ?? []).rows.find((x) => x.k === 'task')!;
+    render(<RunningSection q={READY} rows={[task]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
+    expect(screen.getByText('角色任务')).toBeTruthy();
+    expect(screen.queryByText(/│ 执行中/)).toBeNull();
+  });
+
   it('without coding sessions a ghost row says so; 派发任务 stays in the action band only', () => {
     const go = vi.fn();
     const { container } = render(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={noop} />);

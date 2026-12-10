@@ -4025,7 +4025,6 @@ export interface Resources {
       "mood": "心情{{mood}}",
       "openChat": "打开对话",
       "reminders": "提醒",
-      "pendingCount": "待处理 {{n}}",
       "quit": {
         "confirm": "退出",
         "body": "退出后后台服务与桌面角色将一并停止"
@@ -4038,8 +4037,7 @@ export interface Resources {
       "itemLabel": "{{kind}}：{{title}}",
       "report": {
         "label": "今日任务 完成 {{done}} / {{total}}",
-        "title": "今日任务",
-        "running": "进行中 {{count}}"
+        "title": "今日任务"
       },
       "calmRun": "当前无进行中的任务或对话",
       "moreRunLabel_other": "另有 {{count}} 项进行中",
@@ -5859,8 +5857,6 @@ export interface Resources {
       "sessions_other": "今天 {{count}} 个智能体会话",
       "sessionsDone_other": "今天 {{count}} 个智能体会话，已完成 {{done}} 个",
       "noSessions": "今天还没有智能体会话",
-      "nextReminder": "下一条提醒 {{time}} {{title}}",
-      "sep": "；",
       "line": "{{text}}。",
       "projectSession": "{{name}} 会话",
       "agentSession": "智能体会话"

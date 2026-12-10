@@ -17,7 +17,6 @@
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
     "reminders": "Reminders",
-    "pendingCount": "Pending {{n}}",
     "quit": {
       "confirm": "Quit",
       "body": "Quitting also stops the Background Service and the desktop Operator"
@@ -30,8 +29,7 @@
     "itemLabel": "{{kind}}: {{title}}",
     "report": {
       "label": "Today’s tasks: {{done}} / {{total}} done",
-      "title": "Today’s Tasks",
-      "running": "In Progress {{count}}"
+      "title": "Today’s Tasks"
     },
     "calmRun": "No tasks or chats in progress",
     "moreRunLabel_one": "{{count}} more in progress",

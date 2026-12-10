@@ -16,7 +16,6 @@
     "mood": "心情{{mood}}",
     "openChat": "打开对话",
     "reminders": "提醒",
-    "pendingCount": "待处理 {{n}}",
     "quit": {
       "confirm": "退出",
       "body": "退出后后台服务与桌面角色将一并停止"
@@ -29,8 +28,7 @@
     "itemLabel": "{{kind}}：{{title}}",
     "report": {
       "label": "今日任务 完成 {{done}} / {{total}}",
-      "title": "今日任务",
-      "running": "进行中 {{count}}"
+      "title": "今日任务"
     },
     "calmRun": "当前无进行中的任务或对话",
     "moreRunLabel_other": "另有 {{count}} 项进行中",

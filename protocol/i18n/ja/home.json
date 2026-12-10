@@ -16,7 +16,6 @@
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
     "reminders": "リマインダー",
-    "pendingCount": "未対応 {{n}}",
     "quit": {
       "confirm": "終了",
       "body": "終了するとバックグラウンドサービスとデスクトップのオペレーターも停止します"
@@ -29,8 +28,7 @@
     "itemLabel": "{{kind}}：{{title}}",
     "report": {
       "label": "今日のタスク 完了 {{done}} / {{total}}",
-      "title": "今日のタスク",
-      "running": "進行中 {{count}}"
+      "title": "今日のタスク"
     },
     "calmRun": "進行中のタスクや会話はありません",
     "moreRunLabel_other": "ほかに {{count}} 件が進行中",

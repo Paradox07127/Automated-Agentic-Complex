@@ -37,6 +37,25 @@ describe('approval source line', () => {
     expect(line.textContent).toBe('Claude Code │ app');
     expect(line.title).toContain(S_5E10);
   });
+
+  it('a card with a command box takes its tool as the title and leaves it off the meta line; a card without keeps both', () => {
+    const boxed = pick(APPROVALS, A1);
+    const plain = { ...pick(APPROVALS, A2), cmd: undefined };
+    expect(boxed.cmd).toBeTruthy();
+    for (const paper of [undefined, { top: true }]) {
+      const a = render(<ApprovalCard approval={boxed} paper={paper} />);
+      const title = a.container.querySelector('h3')!.textContent!;
+      expect(title).toContain(boxed.tool);
+      expect(title).not.toContain(boxed.cmd!.slice(0, 10));
+      expect([...a.container.querySelectorAll('p code')].map((c) => c.textContent)).not.toContain(boxed.tool);
+      expect(a.container.querySelector('article')!.getAttribute('aria-label')).toContain(boxed.title);
+      a.unmount();
+      const b = render(<ApprovalCard approval={plain} paper={paper} />);
+      expect(b.container.querySelector('h3')!.textContent).toContain(plain.title);
+      expect([...b.container.querySelectorAll('p code')].map((c) => c.textContent)).toContain(plain.tool);
+      b.unmount();
+    }
+  });
 });
 
 const dispatchCard = (over: Partial<NonNullable<Approval['dispatch']>> = {}): Approval => ({

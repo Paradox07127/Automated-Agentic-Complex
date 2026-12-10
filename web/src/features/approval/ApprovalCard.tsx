@@ -90,6 +90,8 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   const dispatch = approval.dispatch;
   const [mode, setMode] = useState(dispatch?.mode);
   const danger = approval.dangerous;
+  // The command box shows the command the title repeats: the tool name takes the title's place and leaves the meta line.
+  const boxed = !!approval.cmd && !(paper && compact);
   const expired = outcome == null && left != null && left <= 0;
   const shown: ApprovalOutcome | null = outcome ?? (expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null);
   const live = shown == null;
@@ -221,7 +223,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           ■{' '}
         </span>
       )}
-      {approval.title}
+      {boxed ? approval.tool || approval.title : approval.title}
       {danger && <span className={styles.vh}>{t('approval.dangerSuffix')}</span>}
     </>
   );
@@ -267,7 +269,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           </header>
           {!compact && (
             <p className={styles.pSrc}>
-              {approval.tool && (
+              {approval.tool && !boxed && (
                 <span className={styles.kv}>
                   <b aria-hidden="true">Tool</b>
                   <code>{approval.tool}</code>
@@ -338,7 +340,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           {position && <span className={`${styles.count} num`}>{position.index}/{position.total}</span>}
         </header>
         <p className={styles.src}>
-          <code>{approval.tool}</code>
+          {!boxed && <code>{approval.tool}</code>}
           <span className={styles.source} title={sourceTip}>{approval.source}</span>
         </p>
         {!minor && rule}

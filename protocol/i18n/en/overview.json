@@ -439,8 +439,6 @@
     "sessionsDone_one": "{{count}} agent session today, {{done}} finished",
     "sessionsDone_other": "{{count}} agent sessions today, {{done}} finished",
     "noSessions": "No agent sessions yet today",
-    "nextReminder": "Next reminder {{time}} {{title}}",
-    "sep": "; ",
     "line": "{{text}}.",
     "projectSession": "{{name}} session",
     "agentSession": "Agent Session"

@@ -129,8 +129,7 @@ export function HomePage() {
   );
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
-  // 在做 counts 智能体会话's sessions and 派发任务与定时任务's runs.
-  const counts = { pending: pendingOn && q.data ? pending.length : null, ...(runningOn && { running: reads.running.data ? run.rows.length : null }) };
+  const counts = { pending: pendingOn && q.data ? pending.length : null };
 
   useEffect(() => {
     let alive = true;
@@ -215,7 +214,7 @@ export function HomePage() {
   // Today's runs come from the running read (派发任务与定时任务's /agent/runs); without that plug-in there are none to wait for.
   const runsRead = !plugins.personal_agent || reads.running.data != null;
   const done = runs.filter((r) => r.ended_at != null && !FAILED.has(r.state)).length;
-  const report = todayOn && q.data && runsRead ? { done, total: runs.length, running: counts.running } : null;
+  const report = todayOn && q.data && runsRead ? { done, total: runs.length } : null;
   const runItems: RunItem[] | null =
     runningOn && reads.running.data
       ? run.rows.map((r): RunItem =>
@@ -255,7 +254,7 @@ export function HomePage() {
                   <TopIcon
                     box={TOP_ICONS[2]}
                     icon="warn"
-                    label={t('page.pendingCount', { n: counts.pending ?? '—' })}
+                    label={t('common:status.pending')}
                     named
                     dot={waiting ? (attended ? 'live' : 'still') : undefined}
                     g="topBtn4"

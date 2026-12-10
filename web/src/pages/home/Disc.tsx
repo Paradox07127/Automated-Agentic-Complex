@@ -91,11 +91,10 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   );
 }
 
-/** Today's work for the disc's report: runs finished and started today, and what runs now (absent while nothing counts it). */
+/** Today's work for the disc's report: runs finished and started today. */
 export interface Report {
   done: number;
   total: number;
-  running?: number | null;
 }
 
 const REPORT = { w: 272, h: 58 } as const;
@@ -103,7 +102,7 @@ const REPORT = { w: 272, h: 58 } as const;
 const REPORT_PTS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
 /** The report plaque at the disc's foot, as the game's 探索等级 plaque over its stamina bar: done / total and a bar. */
-function ReportPlate({ done, total, running, onClick }: Report & { onClick: () => void }) {
+function ReportPlate({ done, total, onClick }: Report & { onClick: () => void }) {
   const { t } = useTranslation(['home', 'common']);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
@@ -114,7 +113,6 @@ function ReportPlate({ done, total, running, onClick }: Report & { onClick: () =
         <span className={styles.repLabel}>{t('disc.report.title')}</span>
         <b className="num">{String(done).padStart(2, '0')}</b>
         <span className={`${styles.repOf} num`}>/ {String(total).padStart(2, '0')}</span>
-        {running != null && <span className={styles.repRun}>{t('disc.report.running', { count: running })}</span>}
       </span>
       <span className={styles.repBar} aria-hidden="true">
         <i style={{ width: `${pct}%` }} />

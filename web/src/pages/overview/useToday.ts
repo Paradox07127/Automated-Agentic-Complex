@@ -91,7 +91,7 @@ export function useToday(ov: Overview, demo: string | null, state: DemoState | n
 
   const days = rowsOf(l3, off);
   const l3Line = days ? dayLineFromL3(days, day) : days;
-  const text = ov.q.data ? summaryText(ov.data, now, plugins.coding_sessions) : null;
+  const text = ov.q.data ? summaryText(ov.data, plugins.coding_sessions) : null;
   const local: DayLine | null | undefined = !isToday ? null : !ov.q.data ? undefined : text == null ? null : { text, origin: 'local', at: null };
   return {
     day,

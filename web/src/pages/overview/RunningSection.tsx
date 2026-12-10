@@ -134,13 +134,14 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
     const steps = run?.plan && !p.lost ? run.plan.steps : [];
     const step = steps.find((s) => s.status === 'in_progress' || s.status === 'waiting');
     const label = stateText((run && RUN_LABEL[run.state]) ?? 'working');
+    const what = run?.tool ?? step?.text;
     return (
       <Line
         icon="bolt"
         frame="bg"
         wait={WAIT.has(run?.state ?? '')}
         title={t.title || tr('running.withdrawn')}
-        meta={tr('running.roleMeta', { what: run?.tool ?? step?.text ?? label })}
+        meta={what ? tr('running.roleMeta', { what }) : tr('ov.roleTask')}
         state={<Mark state={run?.state ?? 'running'} label={label} />}
         cap={steps.length ? <Trans t={tr} i18nKey="running.steps" values={{ done: steps.filter((s) => s.status === 'completed').length + (step ? 1 : 0), total: steps.length }} components={{ num: <span className="num" /> }} /> : <span className="num">{run ? elapsed(now - run.started_at) : <Missing why="na" />}</span>}
         label={tr('running.taskLabel', { title: t.title, state: label })}

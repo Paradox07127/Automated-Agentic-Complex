@@ -3,7 +3,7 @@ import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/ag
 import { ellipsize, secToMs, unhidden, type Session } from '../../domain';
 import i18next from '../../i18n';
 import { uuidOf } from '../tasks/board';
-import { codeCounts, nextReminder, reminderTime } from './briefModel';
+import { codeCounts } from './briefModel';
 import type { OverviewSnapshot } from './load';
 import type { DayConv, DayEpisode } from './loadBrief';
 import type { WireDaySegments } from './wire';
@@ -46,23 +46,18 @@ export function parseTodayParams(search: string): TodayParams {
 }
 
 /**
- * 今天 7 个智能体会话，已完成 1 个；下一条提醒 15:20 组会带周报。null when there is neither.
- * Counts 总览 shows elsewhere are left out: conversations (聊了什么), running (进行中) and waiting (待处理) sessions.
+ * 今天 7 个智能体会话，已完成 1 个。null while 智能体会话 is off.
+ * Counts 总览 shows elsewhere are left out: conversations (聊了什么), running (进行中) and waiting (待处理) sessions, and the next reminder (提醒).
  */
-export function summaryText(snap: OverviewSnapshot, now: number, codingOn: boolean): string | null {
+export function summaryText(snap: OverviewSnapshot, codingOn: boolean): string | null {
+  if (!codingOn) return null;
   const code = codeCounts(snap);
-  const next = nextReminder(snap.reminders, now);
-  const parts = [
-    !codingOn
-      ? ''
-      : code.total
-        ? code.done
-          ? i18next.t('overview:summary.sessionsDone', { count: code.total, done: code.done })
-          : i18next.t('overview:summary.sessions', { count: code.total })
-        : i18next.t('overview:summary.noSessions'),
-    next ? i18next.t('overview:summary.nextReminder', { time: reminderTime(next.due_at, now), title: next.title }) : '',
-  ].filter(Boolean);
-  return parts.length ? i18next.t('overview:summary.line', { text: parts.join(i18next.t('overview:summary.sep')) }) : null;
+  const text = code.total
+    ? code.done
+      ? i18next.t('overview:summary.sessionsDone', { count: code.total, done: code.done })
+      : i18next.t('overview:summary.sessions', { count: code.total })
+    : i18next.t('overview:summary.noSessions');
+  return i18next.t('overview:summary.line', { text });
 }
 
 export type WireSessionSummary = MemorySessionsResponse['sessions'][number];
