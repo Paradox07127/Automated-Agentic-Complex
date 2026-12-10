@@ -90,6 +90,13 @@ def main(argv=None):
         if not passed:
             print(f'LAND RED: {", ".join(red) or "see the log"}; log {log}; receipt {receipt}', file=sys.stderr)
             return 1
+        # The gate reads the working tree when its slot comes up, so a PASS can include edits that are not in sha.
+        dirty = git(worktree, 'status', '--porcelain', '--untracked-files=no').stdout
+        if dirty or rev(worktree, 'HEAD') != sha:
+            print(f'LAND REFUSED: {worktree} changed during the gate (uncommitted tracked edits or a new commit), so '
+                  f'its PASS may not match {sha[:12]}; nothing merged. Commit the edits and run land.py again:\n{dirty}',
+                  end='', file=sys.stderr)
+            return 4
         if git(worktree, 'merge-base', '--is-ancestor', 'main', sha).returncode:
             print(f'LAND main moved to {rev(worktree, "main")[:12]} during the gate; rebasing again', flush=True)
             continue

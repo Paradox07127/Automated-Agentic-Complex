@@ -109,6 +109,9 @@ def v1_package(path, frame_version=5, rows=None, records=False):
         manifest = json.loads(members[C+'programs/manifest.json'])
         manifest['programs'].append(dict(program, source_sha256='cd'*32, library=ref('artifacts/%s.metallib' % sha(undrawn), undrawn)))
         members[C+'programs/manifest.json'] = json.dumps(manifest).encode(); members[C+'programs/artifacts/%s.metallib' % sha(undrawn)] = undrawn
+        # A v1 character.json lists every entry, the undrawn program's artifact too.
+        members['character.json'] = json.dumps(dict(json.loads(members['character.json']), inventory=[
+            ref(C+'programs/artifacts/%s.metallib' % sha(data), data) for data in (library, undrawn)])).encode()
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
         for name, data in members.items(): z.writestr(name, data)
 
@@ -225,6 +228,7 @@ class LeftOutTest(unittest.TestCase):
             self.assertNotIn('files', json.loads(package.read('bundle.json')))
             self.assertEqual([p['program'] for p in json.loads(package.read('programs/manifest.json'))['programs']], ['Body.ForwardLit.vs'])
             self.assertEqual(package.names('programs/'), ['programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json'])
+            self.assertEqual(json.loads(package.read('character.json'))['inventory'], [dict(file='programs/Body.ForwardLit.vs.metallib')])
 
 
 class TreeTest(unittest.TestCase):

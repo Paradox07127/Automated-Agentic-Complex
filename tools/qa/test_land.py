@@ -14,8 +14,9 @@ sys.path.insert(0, str(QA))
 import main_moved  # noqa: E402
 
 # Red on the suites named in $LAND_STUB_CTL/red. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
-# main in the main checkout and counts it down. Writes the checkout's dev receipt as gate.py does, elsewhere while
-# $LAND_STUB_CTL/no-receipt exists.
+# main in the main checkout and counts it down. While $LAND_STUB_CTL/edit exists, each run edits a tracked file in the
+# checkout after reading HEAD, and commits it when the file says `commit`. Writes the checkout's dev receipt as gate.py
+# does, elsewhere while $LAND_STUB_CTL/no-receipt exists.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
 a = sys.argv[1:]
@@ -31,6 +32,10 @@ if moves:
     (ctl / 'move').write_text(str(moves - 1))
     main = Path(git(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')).parent
     git(main, 'commit', '-q', '--allow-empty', '-m', f'moved {moves}')
+if (ctl / 'edit').exists():
+    (checkout / 'shared.txt').write_text('edited during the gate\\n')
+    if (ctl / 'edit').read_text() == 'commit':
+        git(checkout, 'commit', '-q', '-am', 'edit during the gate')
 red = (ctl / 'red').read_text().split() if (ctl / 'red').exists() else []
 n = sum(1 for _ in open(ctl / 'calls.jsonl'))
 receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').exists() else 'dev')
@@ -149,6 +154,19 @@ class LandTest(unittest.TestCase):
                 self.assertIn('LAND REFUSED', result.stderr)
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def assert_edit_during_the_gate_is_refused(self, mode):
+        (self.ctl / 'edit').write_text(mode)
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn('changed during the gate', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_pass_with_tracked_edits_left_in_the_checkout_is_not_merged(self):
+        self.assert_edit_during_the_gate_is_refused('dirty')
+
+    def test_a_pass_after_which_the_checkout_committed_again_is_not_merged(self):
+        self.assert_edit_during_the_gate_is_refused('commit')
 
     def test_a_pass_without_a_dev_receipt_for_the_commit_is_not_merged(self):
         # gate_guard's Bash hook does not see land.py's merge, so land.py applies its receipt rule itself.

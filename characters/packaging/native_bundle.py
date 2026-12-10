@@ -354,7 +354,12 @@ def package_reached(root,manifest,indexed):
             # character.json's render.native_bundle: manifest stands for it.
             if (name:=str(relative(name)))=='bundle.json' or name in runtime:continue
             add(name,'reference')
-            if name.endswith('.json'):queue.append(load(root/name))
+            if name.endswith('.json'):
+                queue.append(doc:=load(root/name))
+                # The renderer reads each clip's own keys: another clip naming the same entry does not stand for them.
+                if isinstance(doc,dict) and str(doc.get('schema')).startswith('metal-actor-clip-'):
+                    required=[doc.get('keys')]+([doc['base'].get('keys'),doc['base'].get('bones')] if 'base' in doc else [])
+                    require(all(isinstance(r,dict) and isinstance(r.get('file'),str) for r in required),'actor clip names no keys or base keys/bones: '+name)
             elif name in frames:
                 for blob,_ in vulkan_blobs((root/name).read_bytes()):add(blob,'vulkan blob')
     reports={n for n in indexed if n.startswith('provenance/') and n.endswith('.json') and isinstance(d:=load(root/n),dict) and d.get('schema') in REPORTS}

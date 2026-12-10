@@ -294,7 +294,12 @@ class Conversion:
                     self.cut.append((doc, path)); self.report['dropped_refs'][target.split('/')[-2]] += 1; continue
                 if isinstance(row.get('sha256'), str) and row['sha256'] != self.content[target]: self.report['sha_mismatch'] += 1
                 self.links[(doc, path)] = target
-        orphans = artifacts - set(self.links.values()) - {None}
+        # character.json's inventory lists every entry: its rows naming a dropped artifact are dropped too.
+        inventory = {k for k in self.links if k[0] == 'character.json' and k[1][:1] == ('inventory',)}
+        orphans = artifacts - {t for k, t in self.links.items() if k not in inventory} - {None}
+        for k in sorted(inventory):
+            if self.links[k] in orphans:
+                del self.links[k]; self.cut.append(k); self.report['dropped_refs']['inventory (program no draw names)'] += 1
         self.dropped = sorted(set(self.dropped) | orphans); self.kept = [n for n in self.kept if n not in orphans]
         self.report['dropped_entries'] = len(self.dropped)
 

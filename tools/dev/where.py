@@ -19,7 +19,7 @@ def run(args, cwd, timeout=20):
 
 
 def git(repo, *args):
-    rc, out = run(["git", "-C", repo, *args], repo)
+    rc, out = run(["git", *args], repo)
     return out.strip() if rc == 0 else None
 
 
@@ -96,7 +96,7 @@ def landed_section(repo):
             r = json.loads(row)
         except ValueError:
             continue
-        lines.append(f"{(r.get('tip') or '')[:12]}  {r.get('session', '?')[:8]}  {r.get('at', '?')}")
+        lines.append(f"{(r.get('tip') or '')[:12]}  {(r.get('session') or '?')[:8]}  {r.get('at', '?')}")
     return lines or ["(无记录)"]
 
 

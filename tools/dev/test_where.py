@@ -53,6 +53,22 @@ class WhereTest(unittest.TestCase):
             self.assertIn("自有private 未提交1", line)
             self.assertNotIn("已合入无改动", line)
 
+    def test_a_landed_row_without_a_session(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(d + "/.local/gate-daemon")
+            with open(d + "/.local/gate-daemon/landed.jsonl", "w") as f:
+                f.write('{"tip": "0123456789abcdef", "session": null, "at": "t"}\n')
+            self.assertEqual(where.landed_section(d), ["0123456789ab  ?  t"])
+
+    def test_a_relative_repo(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "main"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            out = subprocess.run([sys.executable, "-I", os.path.abspath(where.__file__), "--repo", "repo"],
+                                 cwd=os.path.dirname(repo), capture_output=True, text=True, check=True).stdout
+            self.assertIn(f"main: {sha} base", out)
+
 
 if __name__ == "__main__":
     unittest.main()

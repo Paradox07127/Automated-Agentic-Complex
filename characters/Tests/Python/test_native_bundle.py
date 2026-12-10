@@ -78,6 +78,14 @@ class ExtractedPackageTest(unittest.TestCase):
         (self.root/'actor/clips/A.keys').unlink()
         with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/A.keys'):native_bundle.prune(self.root, self.bundle)
 
+    def test_a_clip_without_keys_is_named_though_another_clip_names_the_keys_entry(self):
+        (self.root/'interaction/unread.json').unlink()
+        archive = json.loads((self.root/'actor/manifest.json').read_text())
+        archive['clips'].append(dict(name='B', file='actor/clips/B.json'))
+        (self.root/'actor/manifest.json').write_text(json.dumps(archive))
+        (self.root/'actor/clips/B.json').write_text(json.dumps(dict(schema='metal-actor-clip-v1')))
+        with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/B.json'):native_bundle.verify(self.root)
+
 
 if __name__ == '__main__':
     unittest.main()
