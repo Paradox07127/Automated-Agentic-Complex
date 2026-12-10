@@ -271,6 +271,13 @@
   --ef-chart-done: #828281;
   --ef-chart-cursor: rgba(255,255,255,.70);
   --ef-chart-hatch: repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 1px,transparent 1px 4px);
+  --ef-chart-part-1: #338CED;
+  --ef-chart-part-2: #E76624;
+  --ef-chart-part-3: #00A888;
+  --ef-chart-part-4: #D28E05;
+  --ef-chart-part-5: #E24D8B;
+  --ef-chart-part-6: #0AAC23;
+  --ef-chart-part-7: #9887EF;
 }
 
 [data-theme="light"] {
@@ -543,6 +550,13 @@
   --ef-chart-done: #A3A29E;
   --ef-chart-cursor: rgba(0,0,0,.70);
   --ef-chart-hatch: repeating-linear-gradient(45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 4px);
+  --ef-chart-part-1: #257DE0;
+  --ef-chart-part-2: #F47230;
+  --ef-chart-part-3: #00B894;
+  --ef-chart-part-4: #F2A600;
+  --ef-chart-part-5: #EE7FAC;
+  --ef-chart-part-6: #008A17;
+  --ef-chart-part-7: #6A4CE2;
 }
 
 :root {

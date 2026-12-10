@@ -133,7 +133,7 @@ describe('settings › 服务 › 组件', () => {
     const used = [{ id: 'harness.pi', version: '1.4.0', bytes: 117377619, source: 'bundle' as const }];
     for (const index of [{ state: 'failed' as const, reason: 'unpublished', at: null, url_set: true }, { state: 'absent' as const, reason: null, at: null, url_set: false }]) {
       await draw([sequence([{ store: { installed: [] }, index, available: [], jobs: [] }])], used);
-      expect(within(section()).queryByText(/读取|未配置|无法/)).toBeNull();
+      expect(within(section()).queryAllByText(/读取|未配置|无法/).filter((e) => !e.closest('[aria-label="系统负载"]'))).toEqual([]);
       expect(within(section()).queryByRole('button', { name: '刷新' })).toBeNull();
       expect(row('Pi 运行时')).toBeTruthy();
       cleanup();

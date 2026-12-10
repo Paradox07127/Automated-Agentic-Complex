@@ -1,20 +1,20 @@
 /* 组件's load: a plate like a settings row; four bars (label, bar, value), then each part's own use. A part keeps one ink
-   wherever it shows; neighbours alternate light and dark, other apps are hatched, the free share is the bare track. */
+   wherever it shows, in the categorical order of PARTS; other apps are hatched, the free share is the bare track. */
 .panel {
-  --part-avatar: var(--ef-text-1);
-  --part-agentd: var(--ef-ink-s2);
-  --part-shell: var(--ef-ink-s1);
-  --part-voice: var(--ef-ink-s3);
-  --part-motion: var(--ef-text-2);
-  --part-mocap: var(--ef-line-strong);
-  --part-llm: var(--ef-text-3);
+  --part-avatar: var(--ef-chart-part-1);
+  --part-agentd: var(--ef-chart-part-2);
+  --part-shell: var(--ef-chart-part-3);
+  --part-voice: var(--ef-chart-part-4);
+  --part-motion: var(--ef-chart-part-5);
+  --part-mocap: var(--ef-chart-part-6);
+  --part-llm: var(--ef-chart-part-7);
   --part-all: var(--ef-ink-s2);
 
   display: grid;
   gap: var(--ef-sp-12);
   margin-bottom: var(--ef-sp-6);
-  padding: var(--ef-sp-12) 22px var(--ef-sp-12) 34px;
-  border-radius: 3px;
+  padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-12) var(--ef-sp-32);
+  border-radius: var(--ef-r-3);
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
 }

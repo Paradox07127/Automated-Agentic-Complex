@@ -9,9 +9,9 @@ import styles from './ComponentsLoad.module.css';
 const POLL_MS = 2000;
 
 /** supervisor.usage every 2 s while the page is shown, the reading before kept for the next; a hidden page reads nothing
- *  and starts afresh when shown again. */
-function useLoad(): { view: Load | null; failed: boolean } {
-  const [state, setState] = useState<{ view: Load | null; failed: boolean }>({ view: null, failed: false });
+ *  and starts afresh when shown again. null until a reading arrives and after a failed one. */
+function useLoad(): Load | null {
+  const [view, setView] = useState<Load | null>(null);
   useEffect(() => {
     let last: SystemUsage | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -20,10 +20,10 @@ function useLoad(): { view: Load | null; failed: boolean } {
       void getBridge().supervisor.usage().then(
         (now) => {
           if (!live) return;
-          setState({ view: load(last, now), failed: false });
+          setView(load(last, now));
           last = now;
         },
-        () => live && setState({ view: null, failed: true }),
+        () => live && setView(null),
       );
     const follow = () => {
       clearInterval(timer);
@@ -41,7 +41,7 @@ function useLoad(): { view: Load | null; failed: boolean } {
       document.removeEventListener('visibilitychange', follow);
     };
   }, []);
-  return state;
+  return view;
 }
 
 type Row = { key: 'cpu' | 'memory' | 'gpu' | 'gpuMemory'; label: string; bar: Bar | null; value: string };
@@ -50,28 +50,29 @@ type Row = { key: 'cpu' | 'memory' | 'gpu' | 'gpuMemory'; label: string; bar: Ba
  *  them, then each part's own use. */
 export function LoadPanel() {
   const { t } = useTranslation('settingsGroups');
-  const { view, failed } = useLoad();
-  const waiting = failed ? t('components.load.unavailable') : t('components.load.reading');
-  const absent = view === null ? waiting : t('components.load.unavailable');
+  const view = useLoad();
+  if (view === null) return null;
+  const waiting = t('components.load.reading');
+  const absent = t('components.load.unavailable');
   const name = (part: string) => t(`components.load.parts.${part as 'others'}`);
   const memoryValue = (bar: Bar | null) => (bar?.bytes ? `${bytesText(bar.bytes.used)} / ${bytesText(bar.bytes.total)}` : absent);
   const rows: Row[] = [
-    { key: 'cpu', label: t('components.load.cpu'), bar: view?.cpu ?? null, value: view?.cpu ? percentText(view.cpu.used) : waiting },
-    { key: 'memory', label: t('components.load.memory'), bar: view?.memory ?? null, value: memoryValue(view?.memory ?? null) },
-    { key: 'gpu', label: t('components.load.gpu'), bar: view?.gpu ?? null, value: view?.gpu ? percentText(view.gpu.used) : absent },
-    { key: 'gpuMemory', label: gpuMemoryText(), bar: view?.gpuMemory ?? null, value: memoryValue(view?.gpuMemory ?? null) },
+    { key: 'cpu', label: t('components.load.cpu'), bar: view.cpu, value: view.cpu ? percentText(view.cpu.used) : waiting },
+    { key: 'memory', label: t('components.load.memory'), bar: view.memory, value: memoryValue(view.memory) },
+    { key: 'gpu', label: t('components.load.gpu'), bar: view.gpu, value: view.gpu ? percentText(view.gpu.used) : absent },
+    { key: 'gpuMemory', label: gpuMemoryText(), bar: view.gpuMemory, value: memoryValue(view.gpuMemory) },
   ];
-  const uses = view?.uses ?? [];
+  const uses = view.uses;
   const gpuColumn = uses.some((u) => u.gpuPercent !== null);
   const vramColumn = uses.some((u) => u.gpuMemoryBytes !== null);
-  const others = view && {
+  const others = {
     cpu: view.cpu ? percentText(view.cpu.others) : '—',
     memory: bytesText(view.memory.others * view.memory.bytes!.total),
     gpu: view.gpu?.split ? percentText(view.gpu.others) : '—',
     vram: view.gpuMemory?.split ? bytesText(view.gpuMemory.others * view.gpuMemory.bytes!.total) : '—',
   };
   return (
-    <div className={styles.panel} role="group" aria-label={t('components.load.label')} aria-busy={view === null && !failed}>
+    <div className={styles.panel} role="group" aria-label={t('components.load.label')}>
       <div className={styles.bars}>
         {rows.map((r) => (
           <div key={r.key} className={styles.line}>
@@ -97,7 +98,7 @@ export function LoadPanel() {
           </div>
         ))}
       </div>
-      {uses.length > 0 && others && (
+      {uses.length > 0 && (
         <table className={styles.uses}>
           <thead>
             <tr>
