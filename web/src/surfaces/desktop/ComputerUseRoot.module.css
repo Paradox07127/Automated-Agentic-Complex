@@ -54,7 +54,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
   align-items: center;
 }
@@ -67,6 +67,11 @@
   justify-content: space-between;
   font: var(--ef-t-meta);
   white-space: nowrap;
+}
+
+/* Two columns of a four-character name plus a compact switch must fit the 308 px inside the panel. */
+.grid .choice [data-size='compact'] {
+  --w: 84px;
 }
 
 .foot {
