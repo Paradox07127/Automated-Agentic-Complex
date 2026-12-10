@@ -100,8 +100,15 @@ export class Updater {
   private async run(): Promise<void> {
     let found: UpdateInfo | null;
     let manager: UpdateManagerPort;
+    let channel: UpdateChannel;
+    // 更新渠道 changed since this check read it: what it found is the other channel's, so check the new one.
+    const moved = () => {
+      if (this.o.channel() === channel) return false;
+      this.o.log(`update check: channel changed to ${this.o.channel()}, checking again`);
+      return true;
+    };
     try {
-      const channel = this.o.channel();
+      channel = this.o.channel();
       if (this.manager?.channel !== channel) {
         const packed = this.o.packed!;
         const explicit = `${packed.replace(/-(stable|beta)$/, '')}-${channel}`;
@@ -116,6 +123,7 @@ export class Updater {
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), message(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
+    if (moved()) return this.run();
     if (found === null) {
       this.o.log('update check: up to date');
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), '', [i18n.t('appMain:updater.ok')]);
@@ -129,6 +137,7 @@ export class Updater {
       if (!this.manual) return;
     } else {
       if (await this.o.ask(i18n.t('appMain:updater.found', { version }), '', [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')]) !== 0 || this.stopped) return;
+      if (moved()) return this.run();
       try {
         await manager.downloadUpdateAsync(found);
       } catch (e) {
@@ -141,6 +150,7 @@ export class Updater {
     }
     if (this.stopped) return;
     if (await this.o.ask(i18n.t('appMain:updater.downloaded', { version }), '', [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')]) !== 0) return;
+    if (moved()) return this.run();
     try {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {

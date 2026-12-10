@@ -10,7 +10,7 @@ import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedChannel, type UpdateChannel, type
 const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
 /** An updater whose dialogs answer from `answers` (by message), whose calls land in `calls` and whose managers' arguments in `made`. */
-function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: () => Promise<UpdateManagerPort>;
+function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: (prerelease: boolean) => Promise<UpdateManagerPort>;
   checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean; packed?: string; channel?: () => UpdateChannel } = {}) {
   const calls: string[] = [];
   const made: [boolean, UpdateOptions][] = [];
@@ -207,6 +207,44 @@ test('更新渠道 picks the releases and channel at each check; only 稳定版 
     assert.deepEqual(h.made.map(([, o]) => o.AllowVersionDowngrade), packed === 'osx-arm64-stable' ? [false, false, false] : [true, false, true]);
     assert.equal(h.calls.filter((c) => c === 'check').length, 5);
   }
+});
+
+test('a 开发版 check in flight when 更新渠道 turns 稳定版 offers, downloads and applies nothing of 开发版 and checks 稳定版 again', async () => {
+  let channel: UpdateChannel = 'beta';
+  let release = () => {};
+  const checked = new Promise<void>((r) => { release = r; });
+  const calls: string[] = [];
+  const fake = (version: string): UpdateManagerPort => ({
+    checkForUpdatesAsync: async () => {
+      calls.push(`check ${version}`);
+      await checked;
+      return { TargetFullRelease: { Version: version } } as UpdateInfo;
+    },
+    downloadUpdateAsync: async (u) => { calls.push(`download ${u.TargetFullRelease.Version}`); },
+    waitExitThenApplyUpdate: (u) => { calls.push(`apply ${u.TargetFullRelease.Version}`); },
+  });
+  const manager = async (prerelease: boolean) => {
+    calls.push(`manager ${prerelease}`);
+    return fake(prerelease ? '0.4.0-beta.1' : '0.3.1');
+  };
+  // A 检查更新 joins the check in flight after the switch.
+  const joined = harness({ channel: () => channel, manager, answers: { '发现新版本 0.3.1': 0, '发现新版本 0.4.0-beta.1': 0, '新版本 0.4.0-beta.1 已下载': 0 } });
+  const all = [joined.updater.check(false)];
+  await new Promise((r) => setImmediate(r));
+  channel = 'stable';
+  all.push(joined.updater.check(true));
+  release();
+  await Promise.all(all);
+  assert.deepEqual([...calls, ...joined.calls.filter((c) => c.startsWith('ask'))], ['manager true', 'check 0.4.0-beta.1', 'manager false', 'check 0.3.1',
+    'download 0.3.1', 'ask 发现新版本 0.3.1 [下载/以后再说]', 'ask 新版本 0.3.1 已下载 [立即重启更新/下次打开时更新]']);
+
+  // The switch while 发现新版本 is open: 下载 fetches nothing of 开发版.
+  calls.length = 0;
+  channel = 'beta';
+  const open = harness({ channel: () => channel, manager, answers: { get '发现新版本 0.4.0-beta.1'() { channel = 'stable'; return 0; } } });
+  await open.updater.check(false);
+  assert.deepEqual(calls, ['manager true', 'check 0.4.0-beta.1', 'manager false', 'check 0.3.1']);
+  assert.equal(open.calls.at(-1), 'ask 发现新版本 0.3.1 [下载/以后再说]');
 });
 
 test('the packed channel is the <channel> of sq.version; a run without one has none', (t) => {
