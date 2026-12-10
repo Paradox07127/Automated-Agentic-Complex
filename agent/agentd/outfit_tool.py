@@ -172,10 +172,12 @@ def locked(library, package, build, progress=lambda stage, fraction: None):
         except BlockingIOError: fail("busy", "another outfit import is running in " + str(library.root))
         stage = stages / package.id
         shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
+        # key_text reads the live overlay, so it is taken before the build.
+        built_from = package.key_text
         try:
             build(outfit_module("package_copy").overlay_stage(package, stage))
             progress("publish", 0)
-            return library.publish_overlay(package.id, stage, built_from=package.key_text)
+            return library.publish_overlay(package.id, stage, built_from=built_from)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 

@@ -459,6 +459,19 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(tree(package.overlay), ["persona", "persona/card.json"])
         self.assertEqual(library.package("fixture").card(), card)
 
+    def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
+        import outfit_tool
+        library = Library(self.root / "library"); library.install(published(self.root / "base"))
+        def build(staged):
+            imported_overlay(staged, staged.overlay, "mod_a")
+            # A motion import publishes while the outfit is built.
+            stage = self.root / "motion"; (stage / "provenance").mkdir(parents=True)
+            write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
+            library.publish_overlay("fixture", stage, built_from=library.package("fixture").key_text)
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
+            outfit_tool.locked(library, library.package("fixture"), build)
+        self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
+
     def test_a_voice_model_file_outside_the_package_is_refused(self):
         for name in ("../../victim.gguf", "/abs/victim.gguf"):
             with self.subTest(name=name):

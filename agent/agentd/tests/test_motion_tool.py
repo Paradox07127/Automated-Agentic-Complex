@@ -180,6 +180,15 @@ class MotionToolTests(unittest.TestCase):
         self.assertNotEqual(motion("import", "--source", self.vmd(seconds=2))["action"]["id"], first)
 
     @needs_numpy
+    def test_two_dances_of_one_character_both_read_their_import_reports(self):
+        import motion_tool
+        library, motion = self.installed()
+        motion("import", "--source", self.vmd())
+        motion("import", "--source", self.vmd(seconds=2))
+        self.assertEqual(len(motion_tool.vmd_reports(library.package("fixture"))), 2)
+        self.assertEqual(len(motion("list")["motions"]), 2)
+
+    @needs_numpy
     def test_a_chain_proposal_of_the_installed_package_applies_without_an_overlay(self):
         import argparse
         from unittest import mock
@@ -197,6 +206,45 @@ class MotionToolTests(unittest.TestCase):
             self.assertTrue(motion_tool.chain(args(True))["ok"])
             self.assertTrue(motion_tool.chain(args(False))["ok"])
         self.assertTrue(package.overlay.exists())
+
+    @needs_numpy
+    def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
+        import contextlib
+        from unittest import mock
+        from character_library import write_json
+        import motion_tool
+        library, motion = self.installed(others=["second"])
+        first = motion("import", "--source", self.vmd())["action"]["id"]
+        pipeline, edit, chain_edit = (motion_tool.motion_import(suffix) for suffix in (".pipeline", ".edit", ".chain_edit"))
+        proposal = self.root / "proposal.json"
+        def racing(module, name, character, n):
+            """module.name, after which another tool publishes character's overlay with a file of its own at its top, where
+            the overlay directory's mtime, its key, changes."""
+            original = getattr(module, name)
+            def run(*args, **kwargs):
+                result = original(*args, **kwargs)
+                package = library.package(character)
+                stage = motion_tool.on_stage(package, self.root / ("race-%d" % n)).overlay
+                write_json(stage / ("race-%d.json" % n), {"appearance": "race"})
+                library.publish_overlay(character, stage, built_from=package.key_text)
+                return result
+            return mock.patch.object(module, name, run)
+        cases = [(edit, "edit_package", "fixture", ["rename", "--action", first, "--title", "renamed"]),
+                 (edit, "edit_package", "fixture", ["mmd-media", "--action", first, "--no-bgm"]),
+                 (chain_edit, "chain_package", "fixture", ["chain", "--proposal", proposal]),
+                 (pipeline, "import_file", "second", ["mmd-sync"]),
+                 (pipeline, "import_file", "fixture", ["import", "--source", self.vmd(seconds=2)])]
+        for n, (module, name, character, command) in enumerate(cases):
+            with self.subTest(command=command[0]):
+                proposal.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture",
+                    package_key=library.package("fixture").key_text, edits=[dict(op="blend", clip="idle", seconds=0.5)])), encoding="utf-8")
+                argv = ["motion_tool.py", command[0], "--library", library.root, "--character", character, *command[1:]]
+                errors = io.StringIO()
+                with racing(module, name, character, n), mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})), \
+                        mock.patch.object(sys, "argv", [str(arg) for arg in argv]), contextlib.redirect_stderr(errors):
+                    self.assertEqual(motion_tool.main(), 2)
+                self.assertIn("upgrade_base_changed", errors.getvalue())
+                self.assertTrue((library.package(character).root / ("race-%d.json" % n)).is_file())
 
     def test_windows_decodes_music_with_the_music_tool_and_an_aiff_as_a_wav(self):
         """prepare_music on Windows runs music-decode (Media Foundation), which reads no AIFF, as AAC_MUSIC_TOOL names it."""

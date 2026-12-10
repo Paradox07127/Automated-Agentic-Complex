@@ -121,7 +121,7 @@ def pack_folder(package):
     return runtime, (runtime / package.native_entry["presentation"]["file"]).parent
 
 
-def vmd_reports(package): return [read_json(p) for p in sorted((package.root / "provenance").glob("vmd-*.json"))]
+def vmd_reports(package): return [read_json(p) for p in sorted((package.root / "provenance").glob("vmd-*.json"), key=lambda p: p.name)]
 
 
 def precheck(package, source, fmt, take):
@@ -363,6 +363,8 @@ def mmd_sync(args):
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
         package = find(library, args.character)
+        # key_text reads the live overlay, so it is taken before anything is staged.
+        built_from = package.key_text
         stage = stages / package.id
         def terminated(signum, frame): raise SystemExit(143)
         previous = signal.signal(signal.SIGTERM, terminated)
@@ -431,7 +433,7 @@ def mmd_sync(args):
             # Each bake and edit wrote into a copy of the overlay of the one before.
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
-                published = library.publish_overlay(package.id, current.overlay, built_from=package.key_text)
+                published = library.publish_overlay(package.id, current.overlay, built_from=built_from)
                 for entry in failed: entry["failures"][package.id]["package_key"] = published.key_text
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
             bar.show("publish", 1)
@@ -456,6 +458,7 @@ def run(args):
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        built_from = package.key_text
         stage = stages / package.id
         unpacked = stages / (package.id + "-inputs")
         glb = stages / (package.id + "-glb")
@@ -534,7 +537,7 @@ def run(args):
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                               camera=kept(camera), zip=kept(args.source) if zipped else None, morphs_mapped=[], morphs_unmapped=[],
                               created_at=created, removed_at=None)
-            library.publish_overlay(package.id, stage, built_from=package.key_text)
+            library.publish_overlay(package.id, stage, built_from=built_from)
             kept_music = None
         finally:
             if kept_music is not None: kept_music.unlink(missing_ok=True)
@@ -588,6 +591,7 @@ def mmd_media(args):
         kept = keep(bgm, sources) if bgm else None
         if args.action in mmd_rows(package):
             stage = stages / package.id
+            built_from = package.key_text
             try:
                 progress("write", 0)
                 staged = on_stage(package, stage)
@@ -596,7 +600,7 @@ def mmd_media(args):
                     if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                     raise
                 progress("publish", 0)
-                library.publish_overlay(package.id, stage, built_from=package.key_text)
+                library.publish_overlay(package.id, stage, built_from=built_from)
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
         entry["bgm"] = dict(file=kept, name=bgm.name, offset_s=bgm_start) if bgm else None
@@ -637,13 +641,14 @@ def edit(args, remove):
                 return dict(ok=True, character=package.id, version=package.version, id=args.action,
                             **({} if remove else dict(title=args.title)))
         stage = stages / package.id
+        built_from = package.key_text
         try:
             staged = on_stage(package, stage)
             try: report = motion_import(".edit").edit_package(staged, stage, action=args.action, title=getattr(args, "title", None), remove=remove)
             except PackageError as error:
                 if str(error) in ("unknown_action", "not_imported", "bad_title", "linked_motion", "outside_package"): fail(str(error), error)
                 raise
-            library.publish_overlay(package.id, stage, built_from=package.key_text)
+            library.publish_overlay(package.id, stage, built_from=built_from)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
         if entry is not None:
@@ -677,16 +682,17 @@ def chain(args):
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
         stage = stages / package.id
+        built_from = package.key_text
         try:
             staged = on_stage(package, stage)
             # The proposal names the installed package's key; the staged copy has its own.
-            if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
+            if isinstance(proposal, dict) and proposal.get("package_key") == built_from:
                 proposal = dict(proposal, package_key=staged.key_text)
             try: chain_edit.chain_package(staged, stage, proposal)
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
-            library.publish_overlay(package.id, stage, built_from=package.key_text)
+            library.publish_overlay(package.id, stage, built_from=built_from)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
     return dict(ok=True, character=package.id, version=package.version)
@@ -703,7 +709,7 @@ def list_motions(args):
     package = find(library, args.character)
     reports = {}
     take = motion_import(".take")
-    for path in sorted((package.root / "provenance").glob("*.json")):
+    for path in sorted((package.root / "provenance").glob("*.json"), key=lambda p: p.name):
         report = read_json(path)
         if report.get("schema") == take.VMD_SCHEMA:
             reports[report["action"]] = dict(clip=report["clip"], format="vmd", has_bgm=report["bgm"] is not None, warnings=[])
