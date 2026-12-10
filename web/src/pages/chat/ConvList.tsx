@@ -119,9 +119,10 @@ function Row({ c, on, now, icon, editing, onOpen, onMenu, onKey, onDone }: {
 }
 
 /** Her contact line: head, name, her topics' message count and an orange count of the unread ones; folded, the head alone. */
-function Contact({ c, turns, folded }: { c: ChatCharacter; turns: number; folded: boolean }) {
+function Contact({ c, topics, open, folded }: { c: ChatCharacter; topics: Conversation[]; open: string | null; folded: boolean }) {
   const { t } = useTranslation('chat');
-  const unread = useUnread(c.id, turns);
+  const unread = useUnread(c.id, topics, open);
+  const turns = topics.reduce((n, x) => (x.archived ? n : n + x.turn_count), 0);
   const count = t('topics.messages', { count: turns });
   return (
     <div className={styles.contact} data-contact={c.id} title={folded ? t('topics.contactTitle', { name: c.name, messages: count }) : undefined}>
@@ -199,7 +200,7 @@ export function ConvList(p: ConvListProps) {
   );
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')} data-fold={folded || undefined}>
-      {p.contact && <Contact c={p.contact} turns={conversations.reduce((n, c) => n + c.turn_count, 0)} folded={folded} />}
+      {p.contact && <Contact c={p.contact} topics={all} open={selected} folded={folded} />}
       <div className={styles.head}>
         <IconBtn icon="g-fold" size="sm" label={folded ? t('topics.expand') : t('topics.collapse')} onClick={p.onFold} />
         {!folded && <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />}

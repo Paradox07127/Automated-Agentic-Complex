@@ -284,34 +284,53 @@ export function useCharacters() {
 
 const seenKey = (id: string) => `ef.chat.seenTurns.${id}`;
 
-/** Her turns that came since the user last left her chat: `turns` (her unarchived topics' turn counts) less the count kept in
- *  localStorage then. Calling it means she is the one open. The count holds while the user looks and is kept as they leave her
- *  (another character, another page, the window hidden); none is unread on her first visit. */
-export function useUnread(id: string, turns: number): number {
-  const latest = useRef(turns);
-  // Set after commit: leaving her keeps her count, not the next character's.
+/** The turn count kept for each of her topics, or null before her first visit (an older per-character number reads as null). */
+function readSeen(id: string): Record<string, number> | null {
+  const kept: unknown = JSON.parse(localStorage.getItem(seenKey(id)) ?? 'null');
+  return kept !== null && typeof kept === 'object' ? (kept as Record<string, number>) : null;
+}
+
+const keepSeen = (id: string, seen: Record<string, number>) => localStorage.setItem(seenKey(id), JSON.stringify(seen));
+
+/** Her turns that came since the user last left her chat: each unarchived topic's turns less the count kept for it then (a topic
+ *  with none kept counts all). `topics` includes the archived ones; empty, her list is not loaded and nothing is kept. The counts are
+ *  kept as the user leaves her (another character, another page, the window hidden); none is unread on her first visit, nor in
+ *  `open` while the window shows. */
+export function useUnread(id: string, topics: readonly Conversation[], open: string | null): number {
+  const latest = useRef(topics);
+  // Set after commit: leaving her keeps her counts, not the next character's.
   useEffect(() => {
-    latest.current = turns;
+    latest.current = topics;
   });
   const [visit, setVisit] = useState(0);
-  const seen = useMemo(() => {
-    const kept = localStorage.getItem(seenKey(id));
-    return kept === null ? null : Number(kept) || 0;
-    // A new visit reads the kept count again.
-  }, [id, visit]);
+  // A new visit reads the kept counts again.
+  const seen = useMemo(() => readSeen(id), [id, visit]);
+  const visible = document.visibilityState === 'visible';
+  const openTurns = topics.find((c) => c.id === open)?.turn_count;
   useEffect(() => {
-    const keep = () => localStorage.setItem(seenKey(id), String(latest.current));
+    if (open === null || openTurns === undefined || document.visibilityState !== 'visible') return;
+    const kept = readSeen(id);
+    if (kept?.[open] === openTurns) return;
+    keepSeen(id, { ...(kept ?? Object.fromEntries(latest.current.map((c) => [c.id, c.turn_count]))), [open]: openTurns });
+    setVisit((v) => v + 1);
+  }, [id, open, openTurns, visit]);
+  useEffect(() => {
+    const keep = () => {
+      if (latest.current.length > 0) keepSeen(id, Object.fromEntries(latest.current.map((c) => [c.id, c.turn_count])));
+    };
     const shown = () => {
       if (document.visibilityState === 'hidden') keep();
-      else setVisit((v) => v + 1);
+      setVisit((v) => v + 1);
     };
     document.addEventListener('visibilitychange', shown);
     return () => {
       document.removeEventListener('visibilitychange', shown);
-      keep();
+      // Hidden, the counts were kept at hide: turns since then stay unread.
+      if (document.visibilityState === 'visible') keep();
     };
   }, [id]);
-  return seen === null ? 0 : Math.max(0, turns - seen);
+  if (seen === null) return 0;
+  return topics.reduce((n, c) => (c.archived || (visible && c.id === open) ? n : n + Math.max(0, c.turn_count - (seen[c.id] ?? 0))), 0);
 }
 
 /** `/state` character: the one on the desktop, whom agentd answers as; the avatar's pushed state keeps it current. */

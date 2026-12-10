@@ -58,7 +58,7 @@ const conv = (id: string, turns: number, over: Partial<Conversation> = {}): Conv
 const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps => ({
   who: '示例乙',
   contact: { id: 'si', name: '示例乙' },
-  conversations: [conv('a', turns, { active: true }), conv('b', 2)],
+  conversations: [conv('a', 2, { active: true }), conv('b', turns)],
   archived: [conv('z', 40, { archived: true })],
   selected: 'a',
   busy: false,
@@ -79,7 +79,7 @@ describe('the contact line atop the topics', () => {
   const contact = () => document.querySelector<HTMLElement>('[data-contact="si"]');
   const unread = () => contact()?.querySelector('[data-unread]')?.getAttribute('data-unread') ?? null;
 
-  it('counts her unarchived turns; turns that came after the user left her show as unread and hold until they leave her again', () => {
+  it('counts her unarchived turns; turns that came after the user left her, outside the open topic, show as unread and hold until they leave her again', () => {
     const jia = props(1, { who: '示例甲', contact: { id: 'jia', name: '示例甲' }, conversations: [conv('j', 1, { character_id: 'jia' })] });
     const { rerender } = render(<ConvList {...props(3)} />);
     expect(contact()!.textContent).toContain('示例乙');
