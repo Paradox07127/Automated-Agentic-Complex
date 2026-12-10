@@ -79,6 +79,8 @@ function usePackImport(character: string, toast: Toast) {
   const qc = useQueryClient();
   const state = useImportState();
   const [asking, setAsking] = useState(false);
+  // A pack can bind another voice under the same version, so each import counts.
+  const [imported, setImported] = useState(0);
   const fail = (reason: string) => toast(i18next.t('character:voice.pack.failed', { reason: packFailure(reason) }), { severity: 'danger' });
   const run = () => {
     setAsking(true);
@@ -88,6 +90,7 @@ function usePackImport(character: string, toast: Toast) {
         (r) => {
           setAsking(false);
           if (r.ok) {
+            setImported((n) => n + 1);
             void qc.invalidateQueries({ queryKey: ['character', 'voice', character] });
             toast(i18next.t('character:voice.pack.done', { version: r.version }));
           } else if (r.reason !== 'cancelled') fail(r.reason);
@@ -99,7 +102,7 @@ function usePackImport(character: string, toast: Toast) {
       );
   };
   const progress: ImportState | null = state.running && state.kind === 'voice' ? state : null;
-  return { run, busy: asking || progress !== null, progress };
+  return { run, busy: asking || progress !== null, progress, imported };
 }
 
 type PackImport = ReturnType<typeof usePackImport>;
@@ -286,7 +289,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
-  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version)]);
+  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported]);
   const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
   // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);

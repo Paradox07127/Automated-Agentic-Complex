@@ -463,10 +463,10 @@
       "meeting": "In a meeting",
       "offstage": "User away or Operator hidden",
       "busy": "User busy",
-      "focus": "Focus mode on",
+      "focus": "Focus mode on, important notices only",
       "speaking": "User speaking",
-      "typing": "User typing",
-      "fullscreen": "Full-screen app in front",
+      "typing": "User typing, important notices only",
+      "fullscreen": "Full-screen app in front, important notices only",
       "quietHours": "In Do Not Disturb hours"
     },
     "cond": {

@@ -297,6 +297,23 @@ describe('声线包', () => {
     await waitFor(() => expect(sent('GET', '/characters/si/voice').length).toBeGreaterThan(reads));
   });
 
+  it('plays a line again with the imported pack, not the clip of the one before, though its version is the same', async () => {
+    const toast = vi.fn();
+    await open({ toast });
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
+    await act(async () => void fireEvent.click(tab('声线')));
+    await act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入声线包 20261130.1'));
+    await act(async () => void fireEvent.click(tab('语音记录')));
+    expect(within(line('早安')).queryByRole('img', { name: '已缓存' })).toBeNull();
+    // The first click stops the clip still playing.
+    await act(async () => void fireEvent.click(line('早安')));
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(2));
+  });
+
   it('shows the upload while it runs', async () => {
     await open({}, [], (b) => {
       vi.spyOn(b.character, 'importState').mockResolvedValue({ running: true, kind: 'voice', title: 'si-20261130.1', stage: 'upload', fraction: 0.5 });

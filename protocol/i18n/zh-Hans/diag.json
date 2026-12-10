@@ -433,10 +433,10 @@
       "meeting": "会议中",
       "offstage": "用户不在或角色已隐藏",
       "busy": "用户正忙",
-      "focus": "专注中",
+      "focus": "专注中，只说重要提醒",
       "speaking": "用户正在语音输入",
-      "typing": "用户正在打字",
-      "fullscreen": "前台全屏",
+      "typing": "用户正在打字，只说重要提醒",
+      "fullscreen": "前台全屏，只说重要提醒",
       "quietHours": "免打扰时段中"
     },
     "cond": {

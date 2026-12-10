@@ -258,8 +258,10 @@ describe('diag model', () => {
   it('a manual meeting, a focus session, typing, her stage and agentd\'s quiet verdict each hold lines', () => {
     const gate = { ...DIAG_STATE.gate, quiet_hours: [] as [number, number][] };
     expect(gateHolds(gate)).toEqual([]);
-    expect(gateHolds({ ...gate, focus: true })).toEqual(['专注中']);
-    expect(gateHolds({ ...gate, typing: true, stage: 'quiet' })).toEqual(['用户正忙', '用户正在打字']);
+    // agentd lets important (P1) lines through focus, typing and full screen.
+    expect(gateHolds({ ...gate, focus: true })).toEqual(['专注中，只说重要提醒']);
+    expect(gateHolds({ ...gate, typing: true, stage: 'quiet' })).toEqual(['用户正忙', '用户正在打字，只说重要提醒']);
+    expect(gateHolds({ ...gate, fullscreen: true })).toEqual(['前台全屏，只说重要提醒']);
     expect(gateHolds({ ...gate, stage: 'offstage' })).toEqual(['用户不在或角色已隐藏']);
     expect(gateHolds({ ...gate, quiet_now: true })).toEqual(['免打扰时段中']);
   });

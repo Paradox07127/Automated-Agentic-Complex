@@ -1,7 +1,7 @@
 // 交给她 (src/common/handover.ts, src/main/handover/*.ts): drops and a window handed to her.
 // A fake helper, a fake desktop layer, a fake import and a fake character library.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -173,6 +173,13 @@ test('opsMotionImport runs character.importMotion on the dropped files without a
   } finally {
     alone.done();
   }
+});
+
+test('the desktop drop imports through the main window\'s ops context, whose character.onImport the character page listens to', () => {
+  // index.ts needs Electron to load, so its drop wiring is read as text.
+  const source = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const port = /importMotion: \(files\) => opsMotionImport\((.+?)\)\(files\)/.exec(source);
+  assert.equal(port?.[1], 'mainCtx!');
 });
 
 test('windowHandover: no Option ignores; text sharing off or no window refuses with a line; else 快速输入 gets the window', () => {

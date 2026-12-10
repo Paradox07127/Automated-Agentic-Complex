@@ -335,7 +335,7 @@ const reports = config && agentdClient !== null ? rendererReports({
 /** What is dropped on her or handed over from the clipboard, on its way to the cards. */
 const drops = config && new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
-  importMotion: (files) => opsMotionImport(opsContext('main'))(files),
+  importMotion: (files) => opsMotionImport(mainCtx!)(files),
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
 });
 const hostLink = config && new HostLink({
