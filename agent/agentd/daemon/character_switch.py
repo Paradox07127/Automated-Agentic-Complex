@@ -147,6 +147,8 @@ class CharacterSwitchMixin:
             self.spatial.reload_motion(self.motion_chooser(cid))
             if fresh:
                 self.registry.feed_again()
+        if motion_service_available(self):
+            self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
     def _swap_held(self, cid, mouth, *, switch_id=None):
         """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""
@@ -204,6 +206,8 @@ class CharacterSwitchMixin:
             self.character_agent.character_switched()
         self.spatial.use_motion(chooser, reactions=reactions)
         self.registry.feed_again()
+        if motion_service_available(self):  # her first generated motion would otherwise fit her retarget in its budget
+            self.motion.prewarm(effective(self, cid)["motion"]["driver"])
         if done is not None:
             self.switch = None
         return done

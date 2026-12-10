@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from types import SimpleNamespace
+import types
 import unittest
 import unittest.mock
 
@@ -24,6 +25,7 @@ from sessions.events import normalize_claude  # noqa: E402
 from api.hooks import DENY_MESSAGE  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
+from character.binding import effective  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.feed import Feed  # noqa: E402
 from character.focus import Focus  # noqa: E402
@@ -2846,6 +2848,14 @@ class CharacterTest(FeedServerCase):
         events = self.lines_until_final(response)
         conn.close()
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
+
+    def test_switch_prepares_the_new_characters_generated_motion(self):
+        warmed = []
+        self.server.motion = types.SimpleNamespace(service_url="http://127.0.0.1:1", prewarm=warmed.append,
+                                                   settings=types.SimpleNamespace(backend="generated"))
+        with unittest.mock.patch.dict("infra.plugins.resolved", motion_generation=True):
+            self.assertEqual(self.request("POST", "/character", {"id": "birch"})[0], 200)
+        self.assertEqual(warmed, [effective(self.server, "birch")["motion"]["driver"]])
 
     def test_switch_ends_the_running_line_and_speech(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)

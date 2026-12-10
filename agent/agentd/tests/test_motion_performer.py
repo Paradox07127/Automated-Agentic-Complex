@@ -624,6 +624,7 @@ class MotionTurnTest(MotionCase):
         self.server.motion = type("Motion", (), {"settings": self.settings, "service_url": SERVICE_URL,
                                                  "start": lambda _, *args: self.starts.append(args),
                                                  "gesture": lambda _, *args: self.gestures.append(args),
+                                                 "prewarm": lambda _, driver: None,
                                                  # (driver, model calls made by then)
                                                  "warm": lambda _, driver: self.warms.append(
                                                      (driver, len(self.server.mouth.calls)))})()
