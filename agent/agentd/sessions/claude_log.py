@@ -89,7 +89,7 @@ class ClaudeLog:
             for block in results:
                 if not self._first(("result", block["tool_use_id"])):
                     continue
-                name, tool_input = self._tools.get(block["tool_use_id"], (None, None))
+                name, tool_input = self._tools.pop(block["tool_use_id"], (None, None))
                 body = block.get("content")
                 response = body if isinstance(body, str) else _texts(x for x in body if isinstance(x, dict)) \
                     if isinstance(body, list) else None

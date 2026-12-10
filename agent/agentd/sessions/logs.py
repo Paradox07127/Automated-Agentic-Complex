@@ -3,6 +3,7 @@ names /rename gave the sessions: Claude Code's custom-title records and Codex's 
 
 Only the hook-shaped payloads ClaudeLog and CodexLog build and those names (through title()) leave this module;
 offsets, per-file state and the names live in memory only and go with stop()."""
+from collections import OrderedDict
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from sessions.tail import TICK_S, Tailer
 log = logging.getLogger(__name__)
 
 ACTIVE_S = 300.0  # a file unchanged this long is stat'ed only by the directory scan again
+MAPPERS = 64  # transcripts whose mapper state is kept, the latest used; an older one read again starts afresh
 META_MAX = 1 << 20  # bytes of a rollout's first line read for its session_meta
 INDEX = "session_index.jsonl"  # Codex's thread names, in its home
 
@@ -69,7 +71,7 @@ class SessionLogs:
         self._clock, self._stat, self._spawn = clock, stat, spawn
         self._lock = threading.Lock()
         self._tailers = []
-        self._claude, self._codex = {}, {}  # path -> ClaudeLog / CodexLog
+        self._claude, self._codex = OrderedDict(), OrderedDict()  # path -> ClaudeLog / CodexLog, latest used last
         self._titles = {}  # (source, session id) -> the name /rename gave it, kept only while titles_allowed()
         self._titles_allowed = lambda: False
         self._hidden = set()  # (source, session id) of the sessions hide() was called for
@@ -125,7 +127,7 @@ class SessionLogs:
         with self._lock:
             for tailer in self._tailers:
                 tailer.stop()
-            self._tailers, self._claude, self._codex, self._titles, self._hidden = [], {}, {}, {}, set()
+            self._tailers, self._claude, self._codex, self._titles, self._hidden = [], OrderedDict(), OrderedDict(), {}, set()
             self._generation += 1
             self._stopped.set()
 
@@ -165,9 +167,9 @@ class SessionLogs:
         record = _parse(line)
         if record is None:
             return
-        mapper = self._claude.get(path)
+        mapper = _latest(self._claude, path)
         if mapper is None:
-            mapper = self._claude[path] = ClaudeLog(agent_id_of(path))
+            mapper = _keep(self._claude, path, ClaudeLog(agent_id_of(path)))
             if mapper.agent_id is None:  # a file first seen part way through: the names written before
                 for earlier in _names(path, b'"custom-title"', custom_title):
                     self._named("claude", *earlier)
@@ -180,10 +182,10 @@ class SessionLogs:
         record = _parse(line)
         if record is None:
             return
-        mapper = self._codex.get(path)
+        mapper = _latest(self._codex, path)
         first = mapper is None
         if first:
-            mapper = self._codex[path] = CodexLog()
+            mapper = _keep(self._codex, path, CodexLog())
             if record.get("type") != "session_meta":
                 # A file first seen part way through: its session_meta is its first line.
                 mapper.feed(_first_line(path))
@@ -207,6 +209,20 @@ class SessionLogs:
             self._titles[(source, session_id)] = name
         elif self._hides(source, name):
             self._hidden.add((source, session_id))
+
+
+def _latest(mappers, path):
+    mapper = mappers.get(path)
+    if mapper is not None:
+        mappers.move_to_end(path)
+    return mapper
+
+
+def _keep(mappers, path, mapper):
+    mappers[path] = mapper
+    if len(mappers) > MAPPERS:
+        mappers.popitem(last=False)
+    return mapper
 
 
 def _parse(line):

@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import sys
 import unittest
 
@@ -189,6 +190,25 @@ class ClaudeLogTest(unittest.TestCase):
             {"type": "tool_result", "tool_use_id": "t", "content": [image]}]}))
         self.assertEqual(prompt["prompt"], "look")
         self.assertEqual(post["tool_response"], "")
+
+
+class HeldMemory(unittest.TestCase):
+    """Following sessions for days keeps memory bounded: a finished tool call and an idle transcript hold nothing."""
+
+    def test_a_tool_result_releases_its_input(self):
+        log = ClaudeLog(None)
+        for line in transcript("2.1.0", True):
+            log.payloads(line)
+        self.assertEqual(dict(log._tools), {})
+
+    def test_mappers_are_kept_for_the_latest_files_only(self):
+        from sessions.logs import MAPPERS, SessionLogs
+        logs = SessionLogs(lambda *_: None)
+        line = json.dumps(transcript("2.1.0", True)[1])
+        for n in range(MAPPERS + 40):
+            logs._claude_line(f"/nonexistent/sub/agent-{n}.jsonl", line)
+        self.assertEqual(len(logs._claude), MAPPERS)
+        self.assertIn(f"/nonexistent/sub/agent-{MAPPERS + 39}.jsonl", logs._claude)
 
 
 if __name__ == "__main__":
