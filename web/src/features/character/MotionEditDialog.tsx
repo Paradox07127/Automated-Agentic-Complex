@@ -57,6 +57,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
   return (
     <Dialog
       open
+      danger
       title={t('character.motionEdit.remove')}
       onClose={close}
       footer={

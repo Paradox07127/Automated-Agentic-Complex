@@ -33,6 +33,7 @@ export const DialogDemos: Array<{ name: string; props: DialogProps }> = [
     name: 'confirm',
     props: {
       open: true,
+      danger: true,
       title: '停止「汇总 10 月开销表」？',
       children: <p>已写出的产物保留，停止后不能继续执行。</p>,
       footer: (

@@ -256,9 +256,8 @@ describe('CmdPalette', () => {
     );
     const list = screen.getByRole('listbox');
     const heads = [...list.querySelectorAll('[data-group]')].map((h) => h.textContent);
-    expect(heads[0]).toBe(`跳页${pageRoutes.filter((r) => r.nav !== false).length + 1}`);
-    expect(list.querySelector('[data-group] [data-stub="CountBadge"]')).not.toBeNull();
-    expect(heads.at(-1)).toMatch(/^动作\d+$/);
+    expect(heads[0]).toBe(`跳页[${pageRoutes.filter((r) => r.nav !== false).length + 1}]`);
+    expect(heads.at(-1)).toMatch(/^动作\[\d+\]$/);
     const overview = within(list).getByRole('option', { name: /每日简报/ });
     expect(overview.querySelector('kbd')?.textContent).toBe('⌘1');
   });

@@ -72,22 +72,13 @@ describe('the bubble approval card', () => {
     expect(q.get('sel')).toBe(approval.id);
   });
 
-  it('offers 本对话都允许 between 拒绝 and 批准 where the main window does, and decides allow_session with it', async () => {
+  it('keeps 详情 │ 拒绝 │ 批准 only, even where the main window offers 本对话都允许', async () => {
     const plain = demoCard('confirm') as Extract<Card, { kind: 'approval' }>;
     const scoped = { ...plain, item: { ...plain.item, scope_ok: true } } as Card;
-    const danger = demoCard('confirm-danger') as Extract<Card, { kind: 'approval' }>;
     const b = mountBubble();
-    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
     await b.cards([scoped]);
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    expect(within(card).getAllByRole('button').map((x) => x.textContent).slice(-3)).toEqual(['拒绝', '本对话都允许', '批准']);
-    fireEvent.click(within(card).getByRole('button', { name: '本对话都允许' }));
-    expect(decide).toHaveBeenCalledTimes(1);
-    expect(decide.mock.calls[0]![1]).toMatchObject({ verdict: 'allow_session' });
-    await b.cards([plain]);
-    expect(within(screen.getByRole('alertdialog', { name: /^待批准：/ })).queryByRole('button', { name: '本对话都允许' })).toBeNull();
-    await b.cards([{ ...danger, item: { ...danger.item, scope_ok: true } } as Card]);
-    expect(within(screen.getByRole('alertdialog', { name: /^待批准：/ })).queryByRole('button', { name: '本对话都允许' })).toBeNull();
+    expect(within(card).getAllByRole('button').map((x) => x.textContent).slice(-3)).toEqual(['详情', '拒绝', '批准']);
   });
 
   it('counts the time left down by itself between the host’s pushes', async () => {

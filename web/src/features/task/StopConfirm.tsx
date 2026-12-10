@@ -44,6 +44,7 @@ export function StopConfirm({ open, target, resume = 'none', onConfirm, onCancel
     <div data-stub="StopConfirm" hidden={!open}>
       <Dialog
         open={open}
+        danger
         title={title}
         onClose={onCancel}
         footer={

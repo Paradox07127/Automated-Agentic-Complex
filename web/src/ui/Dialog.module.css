@@ -122,6 +122,11 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
+.panel[data-danger] .tri,
+.panel[data-danger] .tri::after {
+  background: var(--ef-danger-vivid);
+}
+
 .panel:focus {
   outline: none;
 }

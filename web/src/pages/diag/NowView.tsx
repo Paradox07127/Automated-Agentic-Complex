@@ -381,6 +381,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
       {c && confirm && (
         <Dialog
           open
+          danger={c.danger}
           title={c.title}
           onClose={close}
           footer={

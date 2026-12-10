@@ -299,6 +299,7 @@ export function HomePage() {
       </div>
       <Dialog
         open={quitting}
+        danger
         title={t('common:actions.quitAgenticComplex')}
         onClose={() => setQuitting(false)}
         footer={

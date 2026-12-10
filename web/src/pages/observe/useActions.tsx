@@ -92,6 +92,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
   const confirmNode = confirm && (
     <Dialog
       open
+      danger={confirm.danger}
       title={confirm.title}
       onClose={() => setConfirm(null)}
       footer={

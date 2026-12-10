@@ -15,6 +15,7 @@ export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conve
   return (
     <Dialog
       open
+      danger
       title={t('dialogs.deleteTitle', { title: conv.title })}
       onClose={onClose}
       footer={

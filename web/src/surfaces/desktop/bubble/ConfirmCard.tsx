@@ -21,7 +21,7 @@ export interface ConfirmCardProps {
 
 /**
  * 要你批准 on the decision paper: the striped top edge, the tag with the time left, the title, where it came from, the
- * command, then 详情 │ 拒绝 │ (本对话都允许) │ 批准 as on every approval surface. It does not go by itself; the close key at
+ * command, then 详情 │ 拒绝 │ 批准 as on every approval surface. It does not go by itself; the close key at
  * the top right folds it into the status mark's 待批准 n.
  */
 export function ConfirmCard({ card, more, tail = null, act, onDetails, note = null }: ConfirmCardProps) {
@@ -29,7 +29,6 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
   const v = approvalView(card);
   const allow = v.action('allow');
   const deny = v.action('deny');
-  const session = v.allowSession ? v.action('allow_session') : null;
   const secondsLeft = useCountdown(v.secondsLeft);
   const approve = useApprove(v.dangerous, () => allow && act(v.dangerous ? ({ ...allow, confirmed: true } as CardAction) : allow));
   const shown = v.cmd ?? v.previewText;
@@ -72,11 +71,6 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
         {deny && (
           <Btn variant="secondary" size="sm" onClick={() => act(deny)}>
             {t('common:actions.deny')}
-          </Btn>
-        )}
-        {session && (
-          <Btn variant="secondary" size="sm" onClick={() => act(session)}>
-            {t('common:actions.allowForThisChat')}
           </Btn>
         )}
         {allow && (

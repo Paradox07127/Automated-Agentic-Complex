@@ -11,7 +11,7 @@ import { useHotkeyLabels } from '../domain/hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../pages/overview/errors';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../pages/settings/fields';
-import { CountBadge, Empty, Icon, Kbd, Spinner } from '../ui';
+import { Empty, Icon, Kbd, Spinner } from '../ui';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { navigate } from './nav';
@@ -168,7 +168,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
               {h.group !== hits[i - 1]?.group && (
                 <div className={styles.group} data-group={h.group}>
                   {h.group}
-                  <CountBadge count={hits.filter((x) => x.group === h.group).length} />
+                  <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>
                 </div>
               )}
               <button

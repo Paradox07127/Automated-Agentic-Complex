@@ -19,6 +19,8 @@ export interface DialogProps {
   onClose?: () => void;
   /** 点遮罩不关闭，只留 Esc 和关闭按钮 */
   keepOnScrim?: boolean;
+  /** 主操作是删除这类危险操作：顶上三色条换成红条 */
+  danger?: boolean;
 }
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
@@ -112,7 +114,7 @@ export function Dialog(props: DialogProps) {
   ) : null;
 }
 
-function DialogBody({ title, children, footer, onClose, keepOnScrim }: DialogProps) {
+function DialogBody({ title, children, footer, onClose, keepOnScrim, danger }: DialogProps) {
   const { t } = useTranslation();
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -129,7 +131,7 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim }: DialogPro
       }}
     >
       {/* The band is white in both themes, so its content reads light-theme tokens. */}
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" className={styles.panel} onKeyDown={trap}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={danger || undefined} className={styles.panel} onKeyDown={trap}>
         <span className={styles.band} data-part="band" aria-hidden="true">
           <span className={styles.tri} />
         </span>

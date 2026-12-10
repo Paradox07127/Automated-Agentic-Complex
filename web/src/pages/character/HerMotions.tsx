@@ -147,6 +147,7 @@ export function HerMotions(p: HerMotionsProps) {
       {removing !== null && (
         <Dialog
           open
+          danger
           title={t('herMotions.remove')}
           onClose={() => setRemoving(null)}
           footer={

@@ -56,6 +56,7 @@ export function LeaveGuard() {
   return (
     <Dialog
       open
+      danger={!canApply}
       title={t('leave.title', { count: drafts.length })}
       onClose={stay}
       footer={

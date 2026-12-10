@@ -35,6 +35,7 @@ export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void;
   const node = confirm && (
     <Dialog
       open
+      danger={confirm.danger}
       title={confirm.title}
       onClose={() => setConfirm(null)}
       footer={

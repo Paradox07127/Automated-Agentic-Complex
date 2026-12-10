@@ -374,6 +374,7 @@ export function TasksPage() {
       />
       <Dialog
         open={delSched != null}
+        danger
         title={t('page.deleteSchedule.title', { title: delSched?.title ?? '' })}
         onClose={() => setDel(null)}
         footer={

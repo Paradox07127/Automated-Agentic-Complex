@@ -103,6 +103,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
       {dialog === 'delete' && (
         <Dialog
           open
+          danger
           title={t('session.deleteTitle', { name })}
           onClose={() => setDialog(null)}
           footer={

@@ -302,6 +302,7 @@ export function LookPane(p: LookPaneProps) {
       {removeLook && (
         <Dialog
           open
+          danger
           title={t('look.removeTitle', { name: removeLook.name })}
           onClose={() => setRemoveLook(null)}
           footer={

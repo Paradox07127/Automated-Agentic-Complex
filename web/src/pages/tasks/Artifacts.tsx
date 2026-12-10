@@ -125,6 +125,7 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
       <ContextMenu label={menu?.a.name ?? ''} items={menu ? items(menu.a) : []} at={menu} onClose={() => setMenu(null)} />
       <Dialog
         open={revert != null}
+        danger
         title={t('artifacts.revert.title', { name: revert?.name ?? '', version: (revert?.version ?? 2) - 1 })}
         onClose={() => setRevert(null)}
         footer={
