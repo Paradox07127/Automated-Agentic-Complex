@@ -112,6 +112,9 @@ class Performer:
         self._cleared = 0  # clear_library calls: a motion begun before one puts no library row
         self._lock = threading.Lock()
         self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets; a fit takes ~10 s
+        self._sending = 0  # generate calls at the service other than a library variant's
+        self._background = False  # a library variant's generate call is at the service
+        self._service = threading.Condition(self._lock)  # notified when any of _busy, _requesting and the two above changes
 
     @cached_property
     def client(self):
@@ -272,8 +275,9 @@ class Performer:
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget, model = self._retarget_for(package, url, token)
-        npz = self.client.generate(url, token, prompt, seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET,
-                                   **self._stand_constraints(url, retarget, seconds))
+        constraints = self._stand_constraints(url, retarget, seconds)
+        npz = self._background_generate(lambda: self.client.generate(
+            url, token, prompt, seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET, **constraints))
         motion_id = "gm-" + secrets.token_hex(8)
         meta, keys, _ = retarget.clip(npz, motion_id, model=model)
         length = meta.get("length")
@@ -284,6 +288,34 @@ class Performer:
                              source=source, length_s=length, checks=[]):
             raise ServiceError("reset")
         return motion_id
+
+    def _background_generate(self, call):
+        """call() once no perform, host request or other generate is under way, waiting at most TRY_BUDGET (ServiceError
+        busy): the service runs one generate at a time and admits one more, so a variant sent first would delay them or
+        take the slot one of them needs."""
+        with self._service:
+            if not self._service.wait_for(lambda: not (self._busy or self._requesting or self._sending), TRY_BUDGET):
+                raise ServiceError("busy")
+            self._background = True
+        try:
+            return call()
+        finally:
+            with self._service:
+                self._background = False
+                self._service.notify_all()
+
+    def _foreground_generate(self, timeout, call):
+        """call(timeout()) once no library variant's generate is at the service, waiting at most timeout(): the service
+        would only run it after the variant anyway, and two such calls then never meet a variant's in its two slots."""
+        with self._service:
+            self._service.wait_for(lambda: not self._background, timeout())
+            self._sending += 1
+        try:
+            return call(timeout())
+        finally:
+            with self._service:
+                self._sending -= 1
+                self._service.notify_all()
 
     def _put_row(self, cleared, package, motion_id, meta_bytes, keys_bytes, **row):
         """tried.put of a motion begun when _cleared was cleared; False, putting nothing, once clear_library ran since."""
@@ -459,6 +491,7 @@ class Performer:
             with self._lock:
                 if not self._requests:
                     self._requesting = False
+                    self._service.notify_all()
                     return
                 job = self._requests.pop(next(iter(self._requests)))
             self._generate(*job)
@@ -476,6 +509,7 @@ class Performer:
                 job, self._pending = self._pending, None
                 if job is None:
                     self._busy = False
+                    self._service.notify_all()
                     return
             self._perform(*job)
 
@@ -558,8 +592,9 @@ class Performer:
             retarget, model = self._retarget_for(self.package(), url, token)
             stage = "generate"
             called = self.clock()
-            npz = self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
-                                       timeout=self._generate_timeout(began, TRY_BUDGET))
+            npz = self._foreground_generate(lambda: self._generate_timeout(began, TRY_BUDGET), lambda timeout:
+                                            self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
+                                                                 timeout=timeout))
             stage = "retarget"
             meta, _, _ = retarget.clip(npz, "gm-" + secrets.token_hex(8), model=model)
             length = meta.get("length")
@@ -597,8 +632,9 @@ class Performer:
             package = self.package()
             retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
-            npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET,
-                                       **self._stand_constraints(url, retarget, seconds))
+            constraints = self._stand_constraints(url, retarget, seconds)
+            npz = self._foreground_generate(lambda: TRY_BUDGET, lambda timeout: self.client.generate(
+                url, token, prompt, seconds, timeout=timeout, **constraints))
             stage = "retarget"
             motion_id = "gm-" + secrets.token_hex(8)
             meta, keys, _ = retarget.clip(npz, motion_id, model=model)
@@ -636,8 +672,9 @@ class Performer:
                 call_kwargs = dict(kwargs)
                 if attempt > 0:
                     call_kwargs["seed"] = secrets.randbelow(2**31 - 1)
-                npz = self.client.generate(url, token, prompt, seconds,
-                                           timeout=self._generate_timeout(began, self.perform_budget), **call_kwargs)
+                npz = self._foreground_generate(lambda: self._generate_timeout(began, self.perform_budget),
+                                                lambda timeout: self.client.generate(url, token, prompt, seconds,
+                                                                                     timeout=timeout, **call_kwargs))
                 generated = self.clock()
                 self._in_time(began, self.perform_budget)
                 stage = "retarget"
@@ -712,8 +749,9 @@ class Performer:
             prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_kimodo)
             stage = "generate"
             called = self.clock()
-            npz = self.client.generate(url, token, prompt, body["seconds"], constraints=constraints,
-                                       timeout=self._generate_timeout(began, self.request_budget))
+            npz = self._foreground_generate(lambda: self._generate_timeout(began, self.request_budget),
+                                            lambda timeout: self.client.generate(url, token, prompt, body["seconds"],
+                                                                                 constraints=constraints, timeout=timeout))
             generated = self.clock()
             self._in_time(began, self.request_budget)
             headed = body["kind"] in HEADED
@@ -722,8 +760,9 @@ class Performer:
             # Once, with the service's own seed, when the budget left fits another generate as slow as this one.
             if problems and self.request_budget - (self.clock() - began) - RETARGET_RESERVE >= 1.2 * (generated - called):
                 checked["retried"] = True
-                npz = self.client.generate(url, token, prompt, body["seconds"], constraints=constraints,
-                                           timeout=self._generate_timeout(began, self.request_budget))
+                npz = self._foreground_generate(lambda: self._generate_timeout(began, self.request_budget),
+                                                lambda timeout: self.client.generate(url, token, prompt, body["seconds"],
+                                                                                     constraints=constraints, timeout=timeout))
                 generated = self.clock()
                 self._in_time(began, self.request_budget)
                 problems = heading_problems(body["kind"], body["seconds"], constraints, retarget.heading(npz))

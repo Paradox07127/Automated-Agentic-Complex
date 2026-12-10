@@ -504,6 +504,86 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.fetch(f"/motions/{motion_id}/tracks", token="hook-token")[0], 401)
 
 
+class SharedService(GeometryClient):
+    """The motion service's admission: one generate runs, one more waits, a third is answered http_503. sent: the
+    prompts it admitted, in order; a prompt in held runs until its event is set."""
+
+    def __init__(self, clock, **kwargs):
+        super().__init__(clock, **kwargs)
+        self.sent, self.held, self.inflight = [], {}, 0
+        self.admit, self.run = threading.Lock(), threading.Lock()
+
+    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
+        with self.admit:
+            if self.inflight == 2:
+                raise motion_performer.ServiceError("http_503")
+            self.inflight += 1
+            self.sent.append(prompt)
+        try:
+            with self.run:
+                if prompt in self.held:
+                    self.held[prompt].wait(5)
+                return super().generate(url, token, prompt, seconds, constraints=constraints, timeout=timeout)
+        finally:
+            with self.admit:
+                self.inflight -= 1
+
+
+class SharedServiceTest(base.MotionCase):
+    """Her library variants share the motion service with her performs and the host's requests."""
+    VARIANT, PERFORM = "A person stretches both arms up.", "A person bows slightly."
+
+    def setUp(self):
+        super().setUp()
+        self.settings.update(base.SERVICE)
+        self.client = SharedService(self.clock)
+        self.performer = base.Performer(self.settings, self.server.registry.publish_event,
+                                         lambda: base.fixture_package(self.state / "pkg"), self.state / "cache",
+                                         offer=self.server.spatial.offer, trace=self.trace, client=self.client,
+                                         retarget=GeometryRetarget, clock=self.clock, service_url=base.SERVICE_URL)
+        self.server.motion = self.performer
+
+    def hold(self, prompt):
+        self.client.held[prompt] = event = threading.Event()
+        self.addCleanup(event.set)
+        return event
+
+    def variant(self, still=lambda: True):
+        done = []
+        self.assertTrue(self.performer.generate_variant(self.VARIANT, 3.0, "ambient", lambda *a: done.append(a), still))
+        return done
+
+    def test_a_perform_is_not_refused_busy_while_a_variant_and_a_request_are_at_the_service(self):
+        release = self.hold(self.VARIANT)
+        done = self.variant()
+        self.assertTrue(wait_for(lambda: self.client.sent))
+        self.assertEqual(self.request("POST", "/motions/generate", request())[0], 202)
+        threading.Event().wait(0.2)  # the host's request is admitted behind the variant, or waits for it
+        self.performer.start(self.PERFORM, 3.0, 4, "trace-1")
+        threading.Event().wait(0.2)
+        release.set()
+        self.assertTrue(wait_for(lambda: done and len(self.traced) == 2))
+        self.assertEqual(next(t for t in self.traced if t[1] == "trace-1")[:2], ("motion.published", "trace-1"),
+                         self.traced)
+        self.assertEqual([e["ok"] for e in self.server.registry.intents if e.get("event") == "motion"], [True])
+        self.assertIsNone(done[0][1])
+
+    def test_a_variant_not_yet_sent_waits_until_her_perform_is_done(self):
+        release, ensured = self.hold(self.PERFORM), threading.Event()
+        self.addCleanup(ensured.set)
+        done = self.variant(still=lambda: ensured.wait(5))
+        self.performer.start(self.PERFORM, 3.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.client.sent))
+        ensured.set()  # the variant's service is up while her perform runs
+        threading.Event().wait(0.2)
+        self.assertEqual(self.client.sent, [self.PERFORM])
+        release.set()
+        self.assertTrue(wait_for(lambda: done))
+        self.assertEqual(self.client.sent, [self.PERFORM, self.VARIANT])
+        self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
+        self.assertIsNone(done[0][1])
+
+
 class TestClient(base.FakeClient):
     """The motion service with a health document; health raises `health_error` when given."""
 

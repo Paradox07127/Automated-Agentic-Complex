@@ -276,6 +276,22 @@ class ServerTest(unittest.TestCase):
         status, _, reply = self.call('/v1/generate', {'prompt': 'slow', 'seconds': 1})
         self.assertEqual((status, json.loads(reply)), (504, {'error': 'timeout'}))
 
+    def test_a_job_that_timed_out_while_waiting_is_never_generated(self):
+        gate = threading.Event()
+        self.start(FakeBackend(gate), timeout=0.3)
+        self.addCleanup(gate.set)
+        first = threading.Thread(target=self.call, args=('/v1/generate', {'prompt': 'first', 'seconds': 1}))
+        first.start()
+        self.assertTrue(self.backend.started.acquire(timeout=5))
+        self.assertEqual(self.call('/v1/generate', {'prompt': 'second', 'seconds': 1})[0], 504)
+        gate.set()
+        first.join(10)
+        for _ in range(250):
+            if self.httpd.worker.inflight == 0:
+                break
+            time.sleep(0.02)
+        self.assertEqual((self.httpd.worker.inflight, [r['prompt'] for r in self.backend.requests]), (0, ['first']))
+
     def test_keyframes_and_style_capabilities_and_passthrough(self):
         class FullBackend(FakeBackend):
             supports_keyframes = True
