@@ -42,7 +42,14 @@ from test_sessions import fake_argv  # noqa: E402
 from test_turn import relay_for  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import serve_in_thread  # noqa: E402
+from support import serve_in_thread, wait_for  # noqa: E402
+from infra.secrets import MemorySecrets  # noqa: E402
+from mocap.service import MocapService  # noqa: E402
+from mocap.settings import MocapSettings  # noqa: E402
+from motion.performer import TRIED_DIR, Performer  # noqa: E402
+from motion.settings import MotionSettings  # noqa: E402
+import test_motion_performer as motion_base  # noqa: E402
+from test_motion_library import seed  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 CONFIRM = {"confirm": "delete all local data"}
@@ -476,6 +483,49 @@ class ResetTest(unittest.TestCase):
         for log in LOGS:
             self.assertEqual((copy / log).stat().st_size, 0, log)
 
+    def motion(self, **client):
+        """A performer of her motion library in state, its service a fake one: (the performer, its client)."""
+        client = motion_base.FakeClient(motion_base.Clock(), **client)
+        self.server.motion = Performer(MotionSettings(self.state, MemorySecrets()), self.server.registry.publish_event,
+                                       lambda: motion_base.fixture_package(self.state / "pkg"), self.state / "motion-cache",
+                                       offer=self.server.spatial.offer, client=client, retarget=motion_base.FakeRetarget,
+                                       service_url=motion_base.SERVICE_URL)
+        return self.server.motion, client
+
+    def test_reset_deletes_the_mocap_clips_and_her_motion_library(self):
+        self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
+                                         self.state / "mocap-cache")
+        clip = "mc-0000000000000000"
+        self.server.mocap.store.put(clip, b"{}", b"keys", b"face")
+        performer, _ = self.motion()
+        seed(performer.tried, "A person waves.")
+        performer._recent.append("A person waves.")
+        self.assertEqual(len(performer.library()), 1)
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertIsNone(self.server.mocap.store.get(clip))
+        self.assertFalse((self.server.mocap.store.root / clip).exists())
+        self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
+        self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
+
+    def test_a_motion_generating_at_reset_stores_no_library_row(self):
+        performer, client = self.motion(gate=threading.Event())
+        ended = []
+        runs = {"variant": lambda: performer.generate_variant("A person waves.", 3.0, "ambient",
+                                                              lambda *done: ended.append(done), lambda: True),
+                "try": lambda: threading.Thread(target=lambda: ended.append(performer.try_motion("A person waves.", 3.0)),
+                                                daemon=True).start()}
+        for name, run in runs.items():
+            with self.subTest(name):
+                client.gate.clear(); client.calls.clear(); ended.clear()
+                run()
+                self.assertTrue(wait_for(lambda: client.calls))
+                status, body = self.request("POST", "/reset", CONFIRM)
+                self.assertEqual(status, 200, body)
+                client.gate.set()
+                self.assertTrue(wait_for(lambda: ended))
+                self.assertEqual(performer.library(), [])
+
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()
         db=open_store(self.db)
@@ -902,6 +952,17 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
+
+    def test_the_mocap_clips_and_her_motion_library_go(self):
+        clip = self.state / "mocap-cache" / "clips" / "mc-0000000000000000"
+        row = self.state / TRIED_DIR / "pkg" / "1.0.0" / "gm-0000000000000000"
+        for folder in (clip, row):
+            folder.mkdir(parents=True)
+            (folder / "meta.json").write_bytes(b"{}")
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertFalse((self.state / "mocap-cache").exists())
+        self.assertFalse((self.state / TRIED_DIR).exists())
 
     def test_an_unclassified_table_deletes_nothing_and_exits_1(self):
         db = open_store(self.state / "agentd.sqlite")

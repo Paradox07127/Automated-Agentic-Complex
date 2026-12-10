@@ -254,7 +254,7 @@
     },
     "wipe": {
       "title": "Delete all local data?",
-      "memory": "Memories and chat history",
+      "memory": "Memories, chat history, captured and generated motions",
       "tasks": "Task history, activity and observation records",
       "logs": "Trace events and background logs",
       "note": "Settings and API Keys are kept.",

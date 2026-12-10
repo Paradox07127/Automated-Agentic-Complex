@@ -110,6 +110,7 @@ class Performer:
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
         self._requesting = False  # the geometry worker thread runs
         self._warmed = None  # clock() of the last warm
+        self._cleared = 0  # clear_library calls: a motion begun before one puts no library row
         self._lock = threading.Lock()
         self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets; a fit takes ~10 s
 
@@ -267,8 +268,9 @@ class Performer:
 
     def _library_variant(self, prompt, seconds, source):
         """One motion of prompt with a new seed, checked as a perform is and put in her library with source, never
-        played; its id. ServiceError quality for one that fails the checks."""
-        url, token = self.service_url, self.settings.token()
+        played; its id. ServiceError quality for one that fails the checks, reset for one a reset cleared the library
+        under."""
+        cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget = self._retarget_for(package, url, token)
         kwargs = self._stand_constraints(url, retarget, seconds)
@@ -281,9 +283,25 @@ class Performer:
         if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
                 or _failed_checks(meta["curve_provenance"]["quality"], prompt):
             raise ServiceError("quality")
-        self.tried.put((package.id, package.version), motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
-                       source=source, length_s=length, checks=[])
+        if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
+                             source=source, length_s=length, checks=[]):
+            raise ServiceError("reset")
         return motion_id
+
+    def _put_row(self, cleared, package, motion_id, meta_bytes, keys_bytes, **row):
+        """tried.put of a motion begun when _cleared was cleared; False, putting nothing, once clear_library ran since."""
+        with self._lock:
+            if self._cleared != cleared:
+                return False
+            self.tried.put((package.id, package.version), motion_id, meta_bytes, keys_bytes, **row)
+            return True
+
+    def clear_library(self):
+        """POST /reset: her library of every character gone; a motion generating now puts no row."""
+        with self._lock:
+            self._cleared += 1
+            self.tried.clear()
+            self._recent.clear()
 
     def generating(self):
         """Whether the worker thread or a library variant generates."""
@@ -571,7 +589,7 @@ class Performer:
         """POST /motions/try: the user's own words generated, retargeted for the current character and stored, also
         on disk for that package version, on the caller's thread; {id, package, length_s}.
         ServiceError with its reason, or generate_failed / retarget_failed."""
-        stage = "generate"
+        stage, cleared = "generate", self._cleared
         try:
             url = self.service_url
             if url is None:
@@ -597,12 +615,12 @@ class Performer:
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
         # kept even when it fails the checks: the user may play it by hand, chat and her ambient motions never do
-        self.tried.put((package.id, package.version), motion_id, meta_bytes, keys, prompt=prompt, source="try",
-                       length_s=length, checks=_failed_checks(meta["curve_provenance"]["quality"], prompt))
+        self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="try",
+                      length_s=length, checks=_failed_checks(meta["curve_provenance"]["quality"], prompt))
         return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
-        stage = "retarget"
+        stage, cleared = "retarget", self._cleared
         try:
             url = self.service_url
             if url is None:
@@ -670,8 +688,8 @@ class Performer:
             return
         if "prompt" in texts:
             try:
-                self.tried.put((package.id, package.version), motion_id, meta_bytes, keys, prompt=prompt, source="chat",
-                               length_s=length, checks=[])
+                self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="chat",
+                              length_s=length, checks=[])
             except OSError as error:  # it went out: only its reuse is lost, and the worker thread must go on
                 LOG.warning("motion library write failed: %r", error)
             with self._lock:
@@ -858,6 +876,14 @@ class TriedStore:
                     None, row["created"]
             except OSError:
                 return None
+
+    def clear(self):
+        """POST /reset: every character's rows and files gone."""
+        with self._lock:
+            if self.root.exists():
+                shutil.rmtree(self.root)
+            self._read.clear()
+            self._offered.clear()
 
     def rows(self, package):
         """The package version's rows, oldest first."""

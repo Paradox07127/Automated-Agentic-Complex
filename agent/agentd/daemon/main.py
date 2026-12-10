@@ -554,7 +554,8 @@ def main(secret_store=None):
     if generation:
         from motion.ambient import Ambient
         server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
-                                                  lambda: server.turn_generation)
+                                                  lambda: server.turn_generation,
+                                                  lambda: server.user_now.snapshot()["stage"])
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 service_url=args.mocap_url,

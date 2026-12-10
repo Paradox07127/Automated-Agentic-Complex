@@ -64,6 +64,13 @@ class MocapStore:
             while len(self._clips) > self.kept:
                 shutil.rmtree(self.root / self._clips.popitem(last=False)[0], ignore_errors=True)
 
+    def clear(self):
+        """POST /reset: every clip gone from memory and disk."""
+        with self._lock:
+            self._clips.clear()
+            shutil.rmtree(self.root)
+            self.root.mkdir(parents=True)
+
     def get(self, clip_id):
         with self._lock:
             created = self._clips.get(clip_id)

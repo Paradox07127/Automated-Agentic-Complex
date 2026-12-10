@@ -28,10 +28,10 @@ AMBIENT_PROMPTS = (
 
 
 class Ambient:
-    def __init__(self, performer, driver, generation, *, power=on_ac_power, clock=time.monotonic, rng=None):
+    def __init__(self, performer, driver, generation, stage, *, power=on_ac_power, clock=time.monotonic, rng=None):
         """performer: the Performer; driver() -> the current character's effective motion driver; generation() -> the
-        current turn_generation; power() -> on AC power, None when unknown."""
-        self.performer, self.driver, self.generation = performer, driver, generation
+        current turn_generation; stage() -> user_now's stage now; power() -> on AC power, None when unknown."""
+        self.performer, self.driver, self.generation, self.stage = performer, driver, generation, stage
         self.power, self.clock, self.rng = power, clock, rng or random.Random()
         self._tried = None  # clock time of the last generation attempt
         self._skipped = None  # the skip reason last traced, until a generation starts
@@ -75,8 +75,8 @@ class Ambient:
 
     def _kept(self):
         """Whether a generation tick started may go on once the service is up, which can take minutes."""
-        return plugins.on("motion_generation") and self._level != "offstage" and self._driver() == "generated" \
-            and self.performer.settings.ambient
+        return plugins.on("motion_generation") and self._level != "offstage" and self.stage() != "offstage" \
+            and self._driver() == "generated" and self.performer.settings.ambient
 
     def _skip(self, s, facts):
         """Why no generation starts now, but for the library: None when none holds."""

@@ -1,6 +1,7 @@
 """Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack
 from pathlib import Path
+import shutil
 import sqlite3
 import threading
 import time
@@ -8,6 +9,7 @@ import time
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
+from motion.performer import TRIED_DIR
 from personal import conversation_deletion
 
 
@@ -100,6 +102,9 @@ def reset_local_data(state_dir):
     for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set()):
         compact(path)
     logs = truncate_logs(state_dir, [])
+    for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR):  # captured clips, her motion library
+        if directory.exists():
+            shutil.rmtree(directory)
     rows = {table: count_rows(path, table) for table, path in files.items()}
     if lifecycle is not None:
         rows.update(lifecycle.counts())
@@ -270,6 +275,10 @@ class LifecycleMixin:
                 truncate_logs(self.state_dir, logs)
             if self.capture is not None:
                 self.capture.clear()
+            if getattr(self, "mocap", None) is not None:
+                self.mocap.store.clear()
+            if getattr(self, "motion", None) is not None:
+                self.motion.clear_library()
             if self.mouth is not None:
                 self.mouth.history.clear()
             self._line_entries.clear()
