@@ -140,5 +140,33 @@ class NoWeightsTests(unittest.TestCase):
         self.assertEqual(doc['reason'], 'weights_missing')
 
 
+class AutoBackendTests(unittest.TestCase):
+    def _router(self, cuda):
+        class Ready:
+            weights_ready = True
+            face_ready = False
+            device = 'x'
+
+            def __init__(self, **kwargs):
+                pass
+
+        class Instant(Ready):
+            name = 'instant'
+
+        class Gemx(Ready):
+            name = 'gemx_fah'
+        torch = mock.Mock()
+        torch.cuda.is_available.return_value = cuda
+        with mock.patch('mocap.server.InstantHmrBackend', Instant), mock.patch('mocap.server.GemxFahBackend', Gemx), \
+                mock.patch.dict(sys.modules, {'torch': torch}):
+            return BackendRouter(mode='auto')
+
+    def test_auto_serves_gemx_fah_only_where_cuda_runs_it(self):
+        self.assertEqual(self._router(cuda=True).default_backend, 'gemx_fah')
+        router = self._router(cuda=False)
+        self.assertEqual(router.default_backend, 'instant')
+        self.assertIn('gemx_fah', router.backends)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -74,6 +74,15 @@ def _parse_ext(v):
     return ext
 
 
+def _has_cuda():
+    # GEM-X's SOMA runtime (sparse CSR, Warp kernels) has no Metal path, and on CPU it is far slower than InstantHMR.
+    try:
+        import torch
+    except ImportError:
+        return False
+    return torch.cuda.is_available()
+
+
 class BackendRouter:
     """Routes analyze calls across configured real backends (instant, gemx_fah) and optional mock."""
 
@@ -116,7 +125,7 @@ class BackendRouter:
 
         if mode != 'auto' and mode in self.backends:
             self.default_backend = mode
-        elif 'gemx_fah' in self.backends and self.backends['gemx_fah'].weights_ready:
+        elif 'gemx_fah' in self.backends and self.backends['gemx_fah'].weights_ready and _has_cuda():
             self.default_backend = 'gemx_fah'
         elif 'instant' in self.backends and self.backends['instant'].weights_ready:
             self.default_backend = 'instant'

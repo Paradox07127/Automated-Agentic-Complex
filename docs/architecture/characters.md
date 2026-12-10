@@ -61,7 +61,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`，均校验 `Authorization: Bearer <token>` |
-| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/MPS/CPU）+ MediaPipe 面部表情与 3D 手部追踪 |
+| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）+ MediaPipe 面部表情与 3D 手部追踪 |
 | `backend_gemx_fah.py` | 高精度 GPU 后端接口适配 |
 | `face_mapper.py` | 混合表情与视线到角色原生 `original-face-controls.json` 映射 |
 
