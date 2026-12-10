@@ -422,6 +422,8 @@ class Proactive:
         """claimed: what claim() answered; a line it did not start waits, as busy, for her speech to end."""
         if not claimed:
             self.gate.refuse("comment" if kind == "result" else kind, LEVEL, "busy", key, subject, retry)
+            if self.busy():  # a turn that ends before the next beat still ends in speech_ends
+                self.gate.seen_speaking()
         return claimed
 
     def _break_reset(self):
@@ -532,6 +534,7 @@ class Proactive:
         current = self.clock() - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
         finished = None
         with self._lock:
+            resets = self._resets
             known, self._work_states = self._work_states, tasks
             for key, work in list(self._work_blocked.items()):
                 if tasks.get(key, "blocked") != "blocked" or now - work["seen"] > WORK_FRESH:
@@ -548,7 +551,7 @@ class Proactive:
                 if event["state"] == "result_observed" and known.get(key) in WAITED:
                     finished = event
         if finished is not None and self.judge is not None:
-            self.spawn(lambda: self._result(finished))
+            self.spawn(lambda: self._result(finished, resets))
 
     def _work_stuck(self, now):
         """{"task_key", "title", "summary", "since", ...} of the first task the interpreter reported blocked that
@@ -558,16 +561,16 @@ class Proactive:
                          if (work["runs"] >= WORK_RUNS or now - work["since"] >= WORK_BLOCKED_FOR)
                          and now - work["seen"] <= WORK_FRESH and ("work", key) not in self._stuck_asked), None)
 
-    def _result(self, event, since=None):
+    def _result(self, event, resets, since=None):
         """One comment on a result that ended a task the user waited for, when the comment judge and gate let it.
         Only the trigger, the hour and the activity label reach the judge; the event goes in the line's material.
-        since: the elapsed-clock time the result came; a refused comment is offered again on its gate event within
-        WORK_FRESH seconds of it."""
+        resets: self._resets when the event came; since: the elapsed-clock time it came. A refused comment is offered
+        again on its gate event within WORK_FRESH seconds of it, before a reset."""
         now = self.clock()
         since = self.monotonic() if since is None else since
-        if self.monotonic() - since > WORK_FRESH:
+        if self.monotonic() - since > WORK_FRESH or self._resets != resets:
             return
-        retry = lambda: self._result(event, since)  # noqa: E731
+        retry = lambda: self._result(event, resets, since)  # noqa: E731
         key = secrets.token_hex(6)
         scene = self._scene()
         subject = f"result:{event['task_key']}"
@@ -598,8 +601,8 @@ class Proactive:
 
         def recheck():
             now_scene = self._scene()
-            return (now_scene is None or now_scene["can_interrupt"] or self._unknown(now_scene)) \
-                and self.gate.check("comment") is None
+            return self._resets == resets and (now_scene is None or now_scene["can_interrupt"]
+                                               or self._unknown(now_scene)) and self.gate.check("comment") is None
 
         user = self.user()
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",

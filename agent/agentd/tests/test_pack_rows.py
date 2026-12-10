@@ -36,6 +36,18 @@ class PackRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'pack_file_escapes:interaction/\.\./\.\./outside.json'):
             pack_rows.resolve(self.character, 'interaction/../../outside.json')
 
+    def test_resolve_rejects_drive_names(self):
+        for name in ('C:/x.json', 'C:x.json', 'interaction//a.json', 'interaction/./a.json'):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'pack_file_escapes:'):
+                pack_rows.resolve(self.character, name)
+
+    @unittest.skipIf(sys.platform == 'win32', 'creating a symlink needs a privilege Windows does not give by default')
+    def test_resolve_rejects_a_link_out_of_a_directory_root(self):
+        (Path(self.tmp.name)/'outside.json').write_text('{}', encoding='utf-8')
+        (self.character/'animation/link.json').symlink_to(Path(self.tmp.name)/'outside.json')
+        with self.assertRaisesRegex(ValueError, 'pack_file_escapes:animation/link.json'):
+            pack_rows.resolve(self.character, 'animation/link.json')
+
     def test_single_reads_a_named_row(self):
         self.assertEqual(pack_rows.single(self.pack, 'animation', 'palette_contract'), 'animation/palette-contract.json')
         with self.assertRaisesRegex(ValueError, r'pack_row_missing:render.config'):pack_rows.single(self.pack, 'render', 'config')

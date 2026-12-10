@@ -1370,6 +1370,28 @@ class WorkResultTest(unittest.TestCase):
                 self.gate.typing = False
                 self.assertEqual(len(self.lines), int(not late))
 
+    def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
+        self.backend.on_ask = lambda: setattr(self.gate, "typing", True)
+        self.p.interpreted(analysis(self.now, tasks=[("render", "waiting")]))
+        self.p.interpreted(analysis(self.now, [work_event("render", "result_observed", "T", "secret summary")],
+                                    [("render", "result_observed")]))
+        self.backend.on_ask = None
+        self.p.reset()
+        self.gate.reset()
+        self.gate.typing = False
+        self.assertEqual((self.lines, self.materials), ([], []))
+
+    def test_a_result_refused_by_a_turn_between_two_beats_comes_back_when_it_ends(self):
+        ProactiveTest.run_for(self, 1, CODE)  # a beat sees her idle
+        self.busy, self.p.claim = True, lambda *args, **kwargs: False  # a short turn starts after it
+        self.p.interpreted(analysis(self.now, tasks=[("render", "waiting")]))
+        self.p.interpreted(analysis(self.now, [work_event("render", "result_observed")], [("render", "result_observed")]))
+        self.assertEqual(self.lines, [])
+        self.busy = False  # and ends before the next beat
+        self.p.claim = lambda line_id, text, recheck, reason, material=None: self.start(line_id, text) or True
+        ProactiveTest.run_for(self, 1, CODE)
+        self.assertEqual(len(self.lines), 1)
+
     def test_companion_off_asks_no_judge(self):
         self.gate.set_companion(False)
         self.p.interpreted(analysis(self.now, tasks=[("render", "waiting")]))

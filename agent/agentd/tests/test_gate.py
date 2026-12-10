@@ -69,6 +69,15 @@ class GateTest(unittest.TestCase):
             g.refresh(speaking=False)
         self.assertEqual(retried, [1])
 
+    def test_speech_a_source_saw_between_two_quiet_beats_wakes_its_busy_line_on_the_next(self):
+        g, retried = self.gate(), []
+        g.refresh(speaking=False)
+        g.refuse("comment", "P2", "busy", subject="r1", retry=lambda: retried.append(1))
+        g.seen_speaking()
+        g.refresh(speaking=False)
+        g.refresh(speaking=False)
+        self.assertEqual(retried, [1])
+
     def test_master_switch_is_off_by_default(self):
         self.assertEqual(Gate().admit("gate_fail", "P1", NOON), (False, "disabled"))
         self.assertEqual(self.gate().admit("gate_fail", "P1", NOON), (True, None))

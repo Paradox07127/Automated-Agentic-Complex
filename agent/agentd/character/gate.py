@@ -254,6 +254,10 @@ class Gate:
             if ended:
                 self.wake("speech_ends")
 
+    def seen_speaking(self):
+        """A source saw her mouth busy between two beats: the next refresh(speaking=False) is the end of that speech."""
+        self._speaking = True
+
     def user_turn(self):
         """The user spoke to her: what was said before may be said again."""
         with self._settings_lock:
