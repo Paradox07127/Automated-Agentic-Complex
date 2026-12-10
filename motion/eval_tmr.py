@@ -5,7 +5,7 @@ Per batch of (prompt, motion) pairs: t2m_sim, kimodo's text-motion similarity (c
 rescaled to [0, 1]; mean and median), and R@1 / R@3, the share of motions whose own prompt ranks within the top k when
 each motion retrieves among the batch's distinct prompts.
 TMR_DIR holds the weights (TMR-SOMA-RP-v1/) and kimodo's source (kimodo/), which has the TMR code. MODELS_DIR is
-run_mac.sh's: TMR's text side takes the 4096-d prompt feature from the same MLX Qwen3-8B 4-bit encoder and projection
+run_mac.sh's: TMR's text side takes the 4096-d prompt feature from the same MLX Qwen3-8B 8-bit encoder and projection
 the motion service uses, standing in for the LLM2Vec encoder TMR was trained with.
 usage: eval_tmr.py --tmr TMR_DIR MODELS_DIR --out DIR --motions TEXT_DIR
          (a bench.py text dir: meta.json + joints.npz)
@@ -103,7 +103,7 @@ class Tmr:
         """[P, 256] unit embeddings; the MLX encoder loads for the call and is closed after it."""
         from kimodo.sanitize import sanitize_text
         from text_encoder_mlx import MLXQwen3Encoder, embed_prompt
-        encoder = MLXQwen3Encoder(self.models_dir / 'Qwen3-8B-4bit', self.models_dir / 'kimodo-qwen3-projection/qwen3_8b_projection.safetensors')
+        encoder = MLXQwen3Encoder(self.models_dir / 'Qwen3-8B-8bit', self.models_dir / 'kimodo-qwen3-projection/qwen3_8b_projection.safetensors')
         try:
             # kimodo's TMR sanitizes a prompt before its text encoder
             feats = np.stack([embed_prompt(encoder, sanitize_text(p)) for p in prompts])
@@ -133,7 +133,7 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     from bench import SECONDS, START
     texts = list(dict.fromkeys(prompts))
     text_emb = tmr.texts(texts)
-    backend = ArdyBackend('mps', text_encoder='mlx', text_model=models_dir / 'Qwen3-8B-4bit', checkpoints_dir=str(models_dir),
+    backend = ArdyBackend('mps', text_encoder='mlx', text_model=models_dir / 'Qwen3-8B-8bit', checkpoints_dir=str(models_dir),
                           text_projection=models_dir / 'kimodo-qwen3-projection/qwen3_8b_projection.safetensors')
     root = [{'frame': round(k['t']*FPS), 'x': k['x'], 'z': k['z'], 'yaw': k['yaw']} for k in START]
     results = {}
