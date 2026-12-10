@@ -418,7 +418,7 @@ export function Operator(p: OperatorProps) {
           loop={false}
           onLoop={setLoop}
           canLoop={false}
-          looping={false}
+          looping={m.play?.loop === true}
           onStop={() => void m.stop()}
           progress={null}
           clock={null}

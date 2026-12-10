@@ -53,7 +53,11 @@ export function HerMotions(p: HerMotionsProps) {
 
   const show = (m: HerMotion) => {
     p.onSelect({ id: m.id, seconds: m.seconds });
-    void getBridge().avatar.preview.playGenerated(m.id).catch(failed(t('generate.play'), p.toast));
+    // agentd drops an old recent one as she makes new ones, and says nothing: a failed play reads the list again.
+    void getBridge().avatar.preview.playGenerated(m.id).catch((e: unknown) => {
+      failed(t('generate.play'), p.toast)(e);
+      again();
+    });
   };
   const fail = (key: 'keep' | 'unkeep' | 'remove', reason: string) => p.toast(t(`herMotions.failed.${key}`, { reason }), { severity: 'danger' });
   const keep = (m: HerMotion) =>

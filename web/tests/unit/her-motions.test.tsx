@@ -155,6 +155,16 @@ describe('角色的动作', () => {
     expect(calls).toEqual([]);
   });
 
+  it('reads again when a row press finds its motion gone, so the row agentd let go leaves the list', async () => {
+    vi.spyOn(bridge.avatar.preview, 'playGenerated').mockRejectedValue(new Error('gone'));
+    render(<Her />);
+    await list();
+    library = library.filter((r) => r.id !== 'gm-000000000000000b');
+    await click(within(item('gm-000000000000000b')).getByRole('button', { name: /x{200}/ }));
+    await waitFor(() => expect(ids('最近')).toEqual(['gm-000000000000000c']));
+    expect(toast).toHaveBeenCalled();
+  });
+
   it('keeps a motion, which then moves to 收藏', async () => {
     render(<Her />);
     await list();

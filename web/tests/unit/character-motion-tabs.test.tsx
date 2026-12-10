@@ -145,6 +145,21 @@ describe('生成 on the bar', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('角色没能做这个动作：角色正忙，稍后再试', { severity: 'danger' }));
   });
 
+  it('offers 停止 on 生成 while a loop from 动作表 still runs, which agentd would put before her motion', async () => {
+    setDevMode(true);
+    generate();
+    const stop = vi.spyOn(window.agenticComplex!.avatar, 'stopAction').mockResolvedValue();
+    render(<Op />);
+    await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
+    await act(async () => void fireEvent.click(within(screen.getByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' })));
+    await act(async () => void fireEvent.click(preview()!));
+    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+    await tab('生成');
+    await waves();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it('lets the pick go when the tab is left', async () => {
     generate();
     render(<Op />);
