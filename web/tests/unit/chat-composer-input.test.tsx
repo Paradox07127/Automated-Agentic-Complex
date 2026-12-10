@@ -59,6 +59,12 @@ describe('chat composer keys', () => {
     await waitFor(() => expect(box().value).toBe(''));
   });
 
+  it('while a task runs, the placeholder says the side session answers; no line of its own above the box', () => {
+    render(<Composer {...props({ sideHint: true })} />);
+    expect(box().placeholder).toBe('当前任务执行中，新消息将由只读旁路通道回复');
+    expect(screen.queryByText('当前任务执行中，新消息将由只读旁路通道回复')).toBeNull();
+  });
+
   it('Shift+Enter does not send', () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend })} />);

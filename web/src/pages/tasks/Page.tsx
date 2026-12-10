@@ -20,7 +20,7 @@ import { offText } from './create';
 import { draftFromSchedule, newDraft, problemOf, schedulePayload, sendNow, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { Logo, TypeIcon, Warn } from './Glyphs';
-import { Group, ListHead } from './List';
+import { Group, ListCount, ListHead } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
 import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
@@ -214,6 +214,9 @@ export function TasksPage() {
       </PowerState>
     ) : null;
 
+  const count = tab === 'sched' ? (sched.data ? scheds.length : null) : !view ? null : tab === 'run' ? ids.length : ended.length;
+  // The first group's head carries the count; 历史记录 keeps its own line, so the search box stays put while hits come and go.
+  const headInGroup = !loading && tab !== 'done' && groups.length > 0;
   const listBody = loading ? (
     <div className={styles.scroll}>
       <Skel rows={3} height={66} />
@@ -246,7 +249,7 @@ export function TasksPage() {
         </div>
       )}
       {groups.map((g, gi) => (
-        <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} />
+        <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} right={headInGroup && gi === 0 ? <ListCount count={count} /> : undefined} />
       ))}
       {tab === 'done' && q.trim() && ids.length === 0 && (
         <Empty
@@ -270,7 +273,6 @@ export function TasksPage() {
     </div>
   );
 
-  const count = tab === 'sched' ? (sched.data ? scheds.length : null) : !view ? null : tab === 'run' ? ids.length : ended.length;
   const detailBody = draft ? (
     <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes ?? null} conversations={opts.data?.conversations ?? null} canPick={canPick} onPickFolder={() => void pickFolder()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
@@ -290,7 +292,7 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      <p>{loading ? '' : errText ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')}</p>
+      {!loading && <Empty size="compact" title={errText ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
 
@@ -338,17 +340,19 @@ export function TasksPage() {
       ) : (
         <>
           <section className={styles.list} aria-label={t('page.list')}>
-            <ListHead
-              count={count}
-              extra={
-                tab === 'done' && (
-                  // Esc that clears the search stops here, so it does not also leave the editor or the note.
-                  <span className={styles.search} onKeyDown={(e) => e.key === 'Escape' && q && e.stopPropagation()}>
-                    <SearchField value={q} label={t('page.search.label')} placeholder={t('page.search.placeholder')} onChange={setQ} />
-                  </span>
-                )
-              }
-            />
+            {!headInGroup && (
+              <ListHead
+                count={count}
+                extra={
+                  tab === 'done' && (
+                    // Esc that clears the search stops here, so it does not also leave the editor or the note.
+                    <span className={styles.search} onKeyDown={(e) => e.key === 'Escape' && q && e.stopPropagation()}>
+                      <SearchField value={q} label={t('page.search.label')} placeholder={t('page.search.placeholder')} onChange={setQ} />
+                    </span>
+                  )
+                }
+              />
+            )}
             {listBody}
           </section>
           <div className={styles.vdiv} aria-hidden="true" />

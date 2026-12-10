@@ -42,7 +42,7 @@ describe('chat page', () => {
   it('keeps one transcript, the topic rows with their last line, and the memory tags (full demo)', async () => {
     const thread = await mount('&demo=full');
     const nav = screen.getByRole('navigation', { name: '话题' });
-    const metal = (await within(nav).findByText('Metal 帧率调优')).closest('button')!;
+    const metal = (await within(nav).findByText('Metal 帧率调优')).closest<HTMLElement>('[data-topic]')!;
     expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10月27日$/);
     const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
     const reply = tag.closest<HTMLElement>('[data-kind="ai"]')!;

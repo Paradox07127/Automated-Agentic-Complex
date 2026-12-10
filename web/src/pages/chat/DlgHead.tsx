@@ -62,10 +62,7 @@ export function DlgHead({ title }: { title: string }) {
             <rect x="311" y="5" width="2" height="48" />
           </g>
           <path d="M340 0h80v58h-80z" fill="var(--ef-plate-top)" />
-          <g stroke="var(--ef-text-2)" strokeWidth="1.5">
-            <path d="M352 6v8M348 10h8M352 44v8M348 48h8" />
-            <path d="M388 14h16M390 20h12M388 26h16M390 32h12M388 38h16" />
-          </g>
+          <path d="M352 6v8M348 10h8M352 44v8M348 48h8" stroke="var(--ef-text-2)" strokeWidth="1.5" />
           <rect x="232" y="55" width="36" height="3" fill="var(--ef-tri-a)" />
           <rect x="272" y="55" width="36" height="3" fill="var(--ef-accent)" />
           <rect x="312" y="55" width="28" height="3" fill="var(--ef-popup-band)" />

@@ -354,6 +354,18 @@
   }
 }
 
+/* A narrow list keeps its width for the title: no watermark, no end shape (the state lamp in the sub line says it). */
+@container tlist (max-width: 399px) {
+  .row {
+    grid-template-columns: auto 1px minmax(0, 1fr);
+  }
+
+  .who,
+  .rn {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row,
   .twill,

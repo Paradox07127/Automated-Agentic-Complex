@@ -204,13 +204,12 @@
     "space": 21
   },
   "src/pages/chat/ConvDialogs.module.css": {
-    "fontPx": 3,
-    "space": 8
+    "fontPx": 1,
+    "space": 3
   },
   "src/pages/chat/ConvList.module.css": {
-    "fontPx": 5,
-    "color": 2,
-    "space": 24,
+    "fontPx": 3,
+    "space": 18,
     "radius": 2
   },
   "src/pages/chat/DlgHead.module.css": {
@@ -231,13 +230,13 @@
     "radius": 14
   },
   "src/pages/chat/MessagesPart2.css": {
-    "fontPx": 11,
-    "space": 28,
+    "fontPx": 10,
+    "space": 23,
     "radius": 1
   },
   "src/pages/chat/QuestionCard.module.css": {
-    "fontPx": 3,
-    "space": 12
+    "fontPx": 2,
+    "space": 9
   },
   "src/pages/chat/RunItems.module.css": {
     "fontPx": 2,
@@ -564,7 +563,7 @@
     "radius": 2
   },
   "src/pages/tasks/Empty.module.css": {
-    "fontPx": 2,
+    "fontPx": 1,
     "space": 2
   },
   "src/pages/tasks/Group.module.css": {

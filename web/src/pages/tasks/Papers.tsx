@@ -7,7 +7,7 @@ import { DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
 import { CmdBlock } from '../../features/approval/CmdBlock';
 import { useCountdown } from '../../features/approval/useCountdown';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
-import { Btn, Kbd } from '../../ui';
+import { Btn, InfoTip, Kbd } from '../../ui';
 import styles from './Paper.module.css';
 
 /** A broker approval, or a role's exact-call approval (an interaction of kind approval). */
@@ -133,8 +133,9 @@ export function ReviewPaper({ review, kernelName, busy, decideFail, onAction, qu
         {review.artifacts.length > 0 ? (
           <Trans t={t} i18nKey="papers.review.bodyFiles" values={{ check, seen, total: review.artifacts.length }} components={{ b: <b className="num" /> }} />
         ) : (
-          t('papers.review.body', { check })
-        )}
+          check
+        )}{' '}
+        <InfoTip>{t('papers.review.help')}</InfoTip>
       </p>
       <div className={styles.btns}>
         <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} disabled={busy} disabledReason={t('papers.review.submitting')} onClick={() => onAction({ kind: 'accept', deliveryId: review.id })}>

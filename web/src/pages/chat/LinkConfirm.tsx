@@ -1,7 +1,7 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { Btn, Icon, OverlayPortal, reasonOf, useOverlayFocus } from '../../ui';
+import { Btn, Dialog, Icon, OverlayPortal, reasonOf, useOverlayFocus } from '../../ui';
 import styles from './Messages.module.css';
 
 /** The address when it is http or https; null for anything else (javascript:, file:, relative paths). */
@@ -15,21 +15,9 @@ export function webUrl(href: string): URL | null {
   }
 }
 
-/** The white paper card before an address leaves the app: the full address with its host marked, 取消 / 复制地址 / 打开. */
+/** The dialog before an address leaves the app: the full address with its host marked, 取消 / 复制地址 / 打开. */
 export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void }) {
-  return (
-    <OverlayPortal>
-      <ConfirmBody url={url} onClose={onClose} />
-    </OverlayPortal>
-  );
-}
-
-// Its own component: the focus effect must run after the portal has mounted the panel.
-function ConfirmBody({ url, onClose }: { url: URL; onClose: () => void }) {
   const { t } = useTranslation(['chat', 'common']);
-  const panel = useRef<HTMLDivElement>(null);
-  const trap = useOverlayFocus(panel, onClose);
-  const titleId = useId();
   const [why, setWhy] = useState<string | null>(null);
   const href = url.href;
   // The host follows the last `@` of the authority; a user name can contain the host's own text.
@@ -37,22 +25,25 @@ function ConfirmBody({ url, onClose }: { url: URL; onClose: () => void }) {
   const at = start + (href.slice(start).split(/[/?#]/, 1)[0] ?? '').lastIndexOf('@') + 1;
   const failed = (e: unknown) => setWhy(reasonOf(e));
   return (
-    <div className={styles.scrim} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" className={styles.swap} onKeyDown={trap}>
-        <h2 id={titleId} className={styles.swapTitle}>{t('link.title')}</h2>
-        <p className={styles.url} data-selectable="">
-          {href.slice(0, at)}
-          <b>{url.host}</b>
-          {href.slice(at + url.host.length)}
-        </p>
-        {why && <p role="alert" className={styles.swapWhy}>{why}</p>}
-        <div className={styles.swapRow}>
-          <Btn variant="secondary" size="sm" onClick={onClose}>{t('common:actions.cancel')}</Btn>
-          <Btn size="sm" onClick={() => void getBridge().clipboard.writeText(href).then(onClose, failed)}>{t('link.copy')}</Btn>
-          <Btn variant="primary" size="sm" onClick={() => void getBridge().open.url(href).then(onClose, failed)}>{t('common:actions.open')}</Btn>
-        </div>
-      </div>
-    </div>
+    <Dialog
+      open
+      title={t('link.title')}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn variant="secondary" onClick={onClose}>{t('common:actions.cancel')}</Btn>
+          <Btn onClick={() => void getBridge().clipboard.writeText(href).then(onClose, failed)}>{t('link.copy')}</Btn>
+          <Btn variant="primary" onClick={() => void getBridge().open.url(href).then(onClose, failed)}>{t('common:actions.open')}</Btn>
+        </>
+      }
+    >
+      <p className={styles.url} data-selectable="">
+        {href.slice(0, at)}
+        <b>{url.host}</b>
+        {href.slice(at + url.host.length)}
+      </p>
+      {why && <p role="alert" className={styles.swapWhy}>{why}</p>}
+    </Dialog>
   );
 }
 

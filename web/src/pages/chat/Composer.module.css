@@ -26,13 +26,6 @@
   color: var(--ef-text-2);
 }
 
-.busy {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ＋ | the input pill | 发送: the pill takes the width between two fixed ends. */
 .cbar {
   display: grid;

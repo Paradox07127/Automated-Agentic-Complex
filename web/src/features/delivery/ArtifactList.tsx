@@ -2,7 +2,7 @@ import type { KeyboardEvent, MouseEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
 import type { Artifact } from '../../domain';
-import { Icon, Menu, type MenuItem } from '../../ui';
+import { Fraction, Icon, Menu, type MenuItem } from '../../ui';
 import styles from './ArtifactList.module.css';
 import { ArtifactChecks } from './ArtifactChecks';
 
@@ -51,7 +51,7 @@ export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, o
   return (
     <div data-stub="ArtifactList" data-layout={layout} className={styles.root}>
       <p className={styles.count} data-unopened={opened < artifacts.length || undefined}>
-        <Trans t={t} i18nKey="delivery.list.opened" values={{ opened, total: artifacts.length }} components={{ num: <span className="num" /> }} />
+        <Trans t={t} i18nKey="delivery.list.opened" components={{ frac: <Fraction value={opened} total={artifacts.length} /> }} />
       </p>
       <table className={styles.table} aria-label={t('delivery.list.tableLabel')}>
         <colgroup>

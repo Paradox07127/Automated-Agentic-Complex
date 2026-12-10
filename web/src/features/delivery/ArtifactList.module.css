@@ -14,6 +14,12 @@
   color: var(--ef-attention-text);
 }
 
+/* The opened / total readout at the line's size. */
+.count > :global([data-stub='Fraction']) {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

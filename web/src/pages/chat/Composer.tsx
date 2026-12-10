@@ -51,7 +51,7 @@ export interface ComposerProps {
   history: boolean;
   /** agentd is busy and this topic is not her active one: agentd cannot make it active until she is done. */
   busy: boolean;
-  /** The foreground run works: a new line is answered by the read-only side session. */
+  /** The foreground run works: a new line is answered by the read-only side session; the box's placeholder says so. */
   sideHint?: boolean;
   /** The task column shows its decision, the screen's one yellow button: 发送 steps down to secondary. */
   quietSend?: boolean;
@@ -307,7 +307,6 @@ export function Composer(p: ComposerProps) {
       )}
       {p.notice && <p className={styles.notice}>{p.notice}</p>}
       {note && <p className={styles.notice}>{note}</p>}
-      {p.sideHint && <p className={`${styles.cap} ${styles.busy}`} title={t('composer.sideHint')}>{t('composer.sideHint')}</p>}
       {p.quote && (
         <div className={styles.quote}>
           <Icon name="g-quote" size={14} />
@@ -323,7 +322,7 @@ export function Composer(p: ComposerProps) {
           autoGrow
           maxRows={5}
           value={d.text}
-          placeholder={t('composer.placeholder', { name: p.roleName })}
+          placeholder={p.sideHint ? t('composer.sideHint') : t('composer.placeholder', { name: p.roleName })}
           onChange={(text) => edit({ text })}
           onKeyDown={onKey}
           onPaste={(e) => {

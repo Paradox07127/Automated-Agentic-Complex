@@ -1,4 +1,4 @@
-/* Topic column (prototype .clist / .topic): head with fold, search and new; two-line plates, the selected one a yellow block. */
+/* Topic column (prototype .clist): head with fold, search and new; the topics are task rows (ui/Row). */
 .root {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
@@ -78,11 +78,6 @@
   color: var(--ef-paper-text);
 }
 
-.row:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
-}
-
 /* Folded, the column is the width of one icon button. */
 .root[data-fold] {
   padding-inline: 6px;
@@ -106,36 +101,6 @@
 .topics {
   display: grid;
   gap: 5px;
-}
-
-.row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  min-height: clamp(52px, 6.6vh, 62px);
-  padding: 8px 12px 8px 10px;
-  overflow: hidden;
-  border: 0;
-  background: linear-gradient(180deg, var(--ef-fold), var(--ef-rowplate));
-  box-shadow:
-    inset 0 1px 0 var(--ef-plate-top),
-    0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 30%, transparent);
-  color: var(--ef-text-1);
-  font: 500 14px/20px var(--ef-font-sans);
-  text-align: left;
-  cursor: pointer;
-  transition: filter 0.083s var(--ef-ease-g-fade);
-}
-
-.row:hover {
-  filter: brightness(1.15);
-}
-
-.row > svg {
-  justify-self: center;
-  color: var(--ef-text-2);
 }
 
 .col {
@@ -165,16 +130,6 @@
   display: none;
 }
 
-.when {
-  display: flex;
-  align-items: center;
-  align-self: start;
-  padding-top: 2px;
-  color: var(--ef-text-2);
-  font: 12px var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
-}
-
 .pin {
   padding: 0 5px;
   border: 1px solid currentColor;
@@ -182,58 +137,11 @@
   line-height: 16px;
 }
 
-/* Selected: the yellow block with moving stripes and a dark edge at the left. */
-.row[aria-current='true'] {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-accent) 65%, var(--ef-popup-band)), var(--ef-accent) 30%, color-mix(in srgb, var(--ef-accent) 94%, var(--ef-on-accent)));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ef-popup-band) 70%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 25%, transparent);
-  color: var(--ef-on-accent);
-}
-
-.row[aria-current='true'] > svg,
-.row[aria-current='true'] .when {
-  color: var(--ef-on-accent);
-}
-
-.row[aria-current='true'] .pv {
-  color: color-mix(in srgb, var(--ef-on-accent) 70%, transparent);
-}
-
-.row[aria-current='true']::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 150px;
-  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-popup-text) 9%, transparent) 0 3px, transparent 3px 9px);
-  -webkit-mask: linear-gradient(90deg, #000 20%, transparent);
-  mask: linear-gradient(90deg, #000 20%, transparent);
-  animation: stripe 1.6s linear infinite;
-  pointer-events: none;
-}
-
-.row[aria-current='true']::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  background: var(--ef-on-accent);
-}
-
-@keyframes stripe {
-  to {
-    background-position: 22px 0;
-  }
-}
-
-.row[data-archived] {
-  min-height: 42px;
+/* Archived topics stay dimmer, also among search hits. */
+.topics > [data-archived] {
   opacity: 0.7;
 }
 
-.add,
 .archRow {
   display: flex;
   padding: 4px 0;
@@ -252,18 +160,4 @@
   padding: 8px;
   color: var(--ef-text-2);
   font-size: 13px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row,
-  .row[aria-current='true']::before {
-    transition: none;
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) .row,
-:global([data-reduce-motion]) .row[aria-current='true']::before {
-  transition: none;
-  animation: none;
 }

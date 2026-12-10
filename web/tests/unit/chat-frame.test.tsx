@@ -65,7 +65,7 @@ async function mount(search = '') {
 const tabs = () => screen.getByRole('tablist', { name: '角色' });
 const tab = (name: string) => within(tabs()).getByRole('tab', { name: new RegExp(`^${name}`) });
 const topics = () => screen.getByRole('navigation', { name: '话题' });
-const row = (title: string) => within(topics()).getByText(title).closest('button')!;
+const row = (title: string) => within(topics()).getByText(title).closest<HTMLElement>('[data-topic]')!;
 const rightClick = (el: Element) => fireEvent.contextMenu(el, { clientX: 40, clientY: 60 });
 const menuItem = (name: string | RegExp) => within(screen.getByRole('menu')).getByRole('menuitem', { name });
 const send = (thread: HTMLElement, text: string) => {
@@ -104,9 +104,9 @@ describe('chat v2: character tabs', () => {
   it('a row shows its title, last line and time; the selected one is current, pinned rows first', async () => {
     bridge();
     await mount();
-    const rows = [...topics().querySelectorAll<HTMLElement>('button[data-topic]')];
+    const rows = [...topics().querySelectorAll<HTMLElement>('[data-topic]')];
     expect(rows[0]!.textContent).toMatch(/^周报整理/);
-    expect(rows[0]!.getAttribute('aria-current')).toBe('true');
+    expect(rows[0]!.getAttribute('aria-pressed')).toBe('true');
     expect(row('HostLink 断线排查').textContent).toMatch(/日志里 11:38 心跳连续 3 次超时/);
     expect(row('HostLink 断线排查').textContent).toMatch(/11:40/);
     expect(within(topics()).getByRole('button', { name: '已归档 3' })).toBeTruthy();

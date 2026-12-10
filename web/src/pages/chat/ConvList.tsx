@@ -1,8 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
-import { Btn, ContextMenu, Field, Icon, IconBtn, SearchField, type IconName, type MenuItem } from '../../ui';
+import { Btn, ContextMenu, Field, IconBtn, Row, SearchField, type MenuItem } from '../../ui';
 import { Face } from './CharTabs';
 import { CellsIn } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
@@ -84,37 +84,24 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic: icon, title over her last line, time (or 置顶). */
-function Row({ c, on, now, icon, editing, onOpen, onMenu, onKey, onDone }: {
-  c: Conversation; on: boolean; now: number; icon: IconName; editing: boolean;
-  onOpen: () => void; onMenu: (at: { x: number; y: number }) => void; onKey: (e: KeyboardEvent) => void; onDone: (title: string | null, opened: Conversation) => void;
+/** One topic: title over her last line, time (or 置顶); the list takes its right click and keys. */
+function TopicRow({ c, on, now, editing, onOpen, onDone }: {
+  c: Conversation; on: boolean; now: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
   const { t } = useTranslation('chat');
-  const body = (
-    <>
-      <Icon name={icon} size={20} />
-      <span className={styles.col}>
-        {editing ? <TitleBox c={c} onDone={onDone} /> : <span className={styles.title} title={c.title}>{c.title}</span>}
-        <span className={styles.pv} title={c.preview}>{c.preview}</span>
-      </span>
-      <span className={styles.when}>{c.pinned ? <span className={styles.pin}>{t('topics.pinned')}</span> : whenOf(c.updated_at, now)}</span>
-    </>
-  );
-  const common = { className: styles.row, 'data-g': 'cell', 'data-topic': c.id, 'data-archived': c.archived || undefined, 'aria-current': on ? ('true' as const) : undefined };
-  if (editing) return <div {...common}>{body}</div>;
   return (
-    <button
-      type="button"
-      {...common}
-      onClick={onOpen}
-      onKeyDown={onKey}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onMenu({ x: e.clientX, y: e.clientY });
-      }}
-    >
-      {body}
-    </button>
+    <Row
+      title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
+      sub={c.preview}
+      right={c.pinned ? <span className={styles.pin}>{t('topics.pinned')}</span> : whenOf(c.updated_at, now)}
+      height={c.archived ? 'compact' : 'task'}
+      selected={on}
+      tip={c.title}
+      {...(editing ? {} : { onClick: onOpen })}
+      data-g="cell"
+      data-topic={c.id}
+      data-archived={c.archived || undefined}
+    />
   );
 }
 
@@ -146,7 +133,7 @@ function Contact({ c, topics, open, folded }: { c: ChatCharacter; topics: Conver
   );
 }
 
-/** Her topics: her contact line, head (fold, search, new), pinned first, 新话题, then 已归档 N; right click manages a row. */
+/** Her topics: her contact line, head (fold, search, new), pinned first, then 已归档 N; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { t } = useTranslation('chat');
   const busyNew = t('topics.busyNew');
@@ -171,26 +158,15 @@ export function ConvList(p: ConvListProps) {
   if (editing && q !== '' && !hit(editing)) setQ('');
   const newLabel = busy ? busyNew : t('topics.new');
   const row = (c: Conversation) => (
-    <Row
+    <TopicRow
       key={c.id}
       c={c}
       on={c.id === selected}
       now={now}
-      icon={c.archived ? 'g-archive' : 'g-topic'}
       editing={p.renaming === c.id}
       onOpen={() => {
         setCtx(null);
         p.onSelect(c);
-      }}
-      onMenu={(at) => setCtx({ id: c.id, at })}
-      onKey={(e) => {
-        if (e.key === 'F2' && !c.archived) {
-          e.preventDefault();
-          p.onRenaming(c.id);
-        } else if ((e.key === 'Delete' || e.key === 'Backspace') && !busy) {
-          e.preventDefault();
-          p.onDelete(c);
-        }
       }}
       onDone={(title, opened) => {
         p.onRenaming(null);
@@ -198,6 +174,29 @@ export function ConvList(p: ConvListProps) {
       }}
     />
   );
+  /** The topic of the row an event came from; with `own`, only an event on the row itself (not in its title box). */
+  const topicOf = (e: MouseEvent | KeyboardEvent, own: boolean) => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-topic]') : null;
+    if (!el || (own && el !== e.target)) return undefined;
+    return all.find((c) => c.id === el.dataset.topic);
+  };
+  const onMenu = (e: MouseEvent) => {
+    const c = topicOf(e, false);
+    if (!c) return;
+    e.preventDefault();
+    setCtx({ id: c.id, at: { x: e.clientX, y: e.clientY } });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const c = topicOf(e, true);
+    if (!c) return;
+    if (e.key === 'F2' && !c.archived) {
+      e.preventDefault();
+      p.onRenaming(c.id);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && !busy) {
+      e.preventDefault();
+      p.onDelete(c);
+    }
+  };
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')} data-fold={folded || undefined}>
       {p.contact && <Contact c={p.contact} topics={all} open={selected} folded={folded} />}
@@ -209,15 +208,8 @@ export function ConvList(p: ConvListProps) {
       {!folded && (
         <div className={styles.scroll}>
           {live.length > 0 || arch.length > 0 || needle === '' ? (
-            <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })}>
+            <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>
               {live.map(row)}
-              {needle === '' && (
-                <span className={styles.add}>
-                  <Btn variant="secondary" size="sm" icon="g-new" label={newLabel} disabled={busy} disabledReason={busyNew} onClick={p.onNew}>
-                    {t('topics.new')}
-                  </Btn>
-                </span>
-              )}
               {arch.length > 0 && needle !== '' && arch.map(row)}
               {arch.length > 0 && needle === '' && (
                 <>

@@ -71,7 +71,7 @@ describe('a link into the chat', () => {
     bridge();
     await mount(`&conv=${HANDOVER}`, '不急。看完告诉我一声就行。');
     expect(tab('示例甲').getAttribute('aria-selected')).toBe('true');
-    expect(within(topics()).getByText('协议核心的交接').closest('button')!.getAttribute('aria-current')).toBe('true');
+    expect(within(topics()).getByText('协议核心的交接').closest('[data-topic]')!.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('?turn= marks that reply and rests the stream on it, not at the bottom', async () => {
@@ -196,7 +196,7 @@ describe('the cards cover the whole window', () => {
     const { thread } = await mount();
     fireEvent.click(tab('示例甲'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
-    rightClick((await within(topics()).findByText('早班的提醒')).closest('button')!);
+    rightClick((await within(topics()).findByText('早班的提醒')).closest<HTMLElement>('[data-topic]')!);
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /删除/ }));
     const del = await screen.findByRole('dialog', { name: /删除/ });
     expect(root.contains(del)).toBe(true);

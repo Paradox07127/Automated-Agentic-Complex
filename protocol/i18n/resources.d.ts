@@ -3445,7 +3445,7 @@ export interface Resources {
       "list": {
         "reveal": "在 Finder 中显示",
         "copyPath": "复制路径",
-        "opened": "产物 <num>{{opened}}</num>/<num>{{total}}</num> 打开过",
+        "opened": "产物 <frac/> 打开过",
         "tableLabel": "产物，回车打开",
         "colName": "名称",
         "colSeen": "看过",
@@ -9172,8 +9172,8 @@ export interface Resources {
       "review": {
         "title": "复核 v{{version}}",
         "titleWith": "复核 v{{version}}：{{name}}",
-        "body": "{{check}}。接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
-        "bodyFiles": "{{check}} │ 产物 <b>{{seen}} / {{total}}</b> 已看。接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
+        "bodyFiles": "{{check}} │ 产物 <b>{{seen}} / {{total}}</b> 已看",
+        "help": "接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
         "submitting": "正在提交",
         "accept": "接受 v{{version}}",
         "collapse": "收起",
@@ -9194,8 +9194,7 @@ export interface Resources {
       "tip": {
         "repeat": "保存后可在「定时」列表查看",
         "now": "派发后可在「进行中」列表查看",
-        "ended": "再次派发：使用相同标题新建同类任务",
-        "sched": "删除会连同它的运行记录一起删"
+        "ended": "再次派发：使用相同标题新建同类任务"
       },
       "saveSchedule": "保存定时",
       "dispatchNow": "立即派发",

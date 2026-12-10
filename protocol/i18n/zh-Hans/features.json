@@ -197,7 +197,7 @@
     "list": {
       "reveal": "在 Finder 中显示",
       "copyPath": "复制路径",
-      "opened": "产物 <num>{{opened}}</num>/<num>{{total}}</num> 打开过",
+      "opened": "产物 <frac/> 打开过",
       "tableLabel": "产物，回车打开",
       "colName": "名称",
       "colSeen": "看过",

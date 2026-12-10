@@ -87,7 +87,7 @@ async function mount(search = '') {
 }
 
 const topics = () => screen.getByRole('navigation', { name: '话题' });
-const rowOf = (title: string) => within(topics()).getByText(title).closest('button')!;
+const rowOf = (title: string) => within(topics()).getByText(title).closest<HTMLElement>('[data-topic]')!;
 /** Right-clicks the topic row and takes `name` from its menu. */
 const menu = (title: string, name: RegExp | string) => {
   fireEvent.contextMenu(rowOf(title), { clientX: 40, clientY: 60 });

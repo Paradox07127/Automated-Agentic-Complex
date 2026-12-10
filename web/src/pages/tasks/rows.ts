@@ -27,8 +27,6 @@ export interface ListRow {
 export interface RowGroup {
   key: string;
   title: string;
-  /** 要你处理 / 她提议的: the game's ImportanceNode head. */
-  vital?: boolean;
   note?: string;
   rows: ListRow[];
 }
@@ -69,7 +67,7 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
     (c.status === 'wait' ? wait : run).push(row);
   }
   return [
-    ...(wait.length ? [{ key: 'wait', title: i18next.t('common:status.pending'), vital: true, rows: wait }] : []),
+    ...(wait.length ? [{ key: 'wait', title: i18next.t('common:status.pending'), rows: wait }] : []),
     ...(run.length ? [{ key: 'run', title: i18next.t('common:status.running'), note: i18next.t('tasks:rows.runNote'), rows: run }] : []),
   ];
 }
@@ -141,7 +139,7 @@ export function schedGroups(list: readonly Schedule[], now: number): RowGroup[] 
     ...(proposal(s) ? { tag: { tone: 'y' as const, text: i18next.t('common:status.pending'), icon: 'chat' as const } } : {}),
   });
   const groups: RowGroup[] = [
-    { key: 'proposal', title: i18next.t('tasks:rows.sched.proposal'), vital: true, rows: list.filter(proposal).map(row) },
+    { key: 'proposal', title: i18next.t('tasks:rows.sched.proposal'), rows: list.filter(proposal).map(row) },
     { key: 'on', title: i18next.t('tasks:rows.sched.on'), rows: list.filter((s) => s.enabled).map(row) },
     { key: 'off', title: i18next.t('common:status.paused'), rows: list.filter((s) => !s.enabled && !proposal(s)).map(row) },
   ];

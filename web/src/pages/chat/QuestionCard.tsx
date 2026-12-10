@@ -34,7 +34,7 @@ export interface QuestionCardProps {
   first?: boolean;
 }
 
-/** Question or approval request from the role, inline in the stream beside her head: a plate with one dark option bar each (yellow diamond at the left); a question also takes free text (QuestionBox). 发送 below keeps the one yellow button. */
+/** Question or approval request from the role, inline in the stream beside her head: a plate with one OptionRow per answer, as on the task paper; a question also takes free text (QuestionBox). 发送 below keeps the one yellow button. */
 export function QuestionCard({ at, question, request = question, roleName, now, answered, cancelled, onAnswer, onCancel, headUrl, first }: QuestionCardProps) {
   const { t } = useTranslation(['chat', 'common']);
   const [v, setV] = useState<{ selected: string | null; text: string }>({ selected: null, text: '' });

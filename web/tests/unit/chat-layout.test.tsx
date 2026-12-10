@@ -263,7 +263,7 @@ describe('chat: kernel not ready', () => {
 describe('chat: conversation menu says no dev notes', () => {
   it('offers 重命名, which opens the title box in the row', async () => {
     await mountDefault();
-    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('周报整理').closest('button')!, { clientX: 40, clientY: 60 });
+    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('周报整理').closest('[data-topic]')!, { clientX: 40, clientY: 60 });
     const item = screen.getByRole('menuitem', { name: /重命名/ });
     expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect(item.textContent).not.toContain('后台暂不提供');
@@ -275,7 +275,7 @@ describe('chat: conversation menu says no dev notes', () => {
     render(<ToastHost />);
     await mountDefault();
     fireEvent.click(screen.getByRole('button', { name: /已归档 3/ }));
-    fireEvent.click(screen.getByText('九月旅行计划').closest('button')!);
+    fireEvent.click(screen.getByText('九月旅行计划').closest('[data-topic]')!);
     const thread = screen.getByRole('region', { name: '消息' });
     expect(await within(thread).findByText('已归档对话')).toBeTruthy();
     expect(within(thread).getByRole('button', { name: '恢复对话' })).toBeTruthy();
@@ -288,7 +288,7 @@ describe('chat: deleting a conversation', () => {
     bridgeWith([idle]);
     const thread = await mountChat(`&demo=history&conv=${C2}`);
     await within(thread).findByText(/超时阈值是 1.5 s/);
-    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查').closest('button')!, { clientX: 40, clientY: 60 });
+    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查').closest('[data-topic]')!, { clientX: 40, clientY: 60 });
     fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }));
     const dlg = screen.getByRole('dialog', { name: '确认删除「HostLink 断线排查」？' });
     expect(dlg.textContent).not.toContain('//');

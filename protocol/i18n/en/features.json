@@ -197,7 +197,7 @@
     "list": {
       "reveal": "Show in Finder",
       "copyPath": "Copy Path",
-      "opened": "Outputs <num>{{opened}}</num>/<num>{{total}}</num> opened",
+      "opened": "Outputs <frac/> opened",
       "tableLabel": "Outputs; press Return to open",
       "colName": "Name",
       "colSeen": "Seen",

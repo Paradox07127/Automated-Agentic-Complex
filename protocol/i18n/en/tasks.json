@@ -357,8 +357,8 @@
     "review": {
       "title": "Review v{{version}}",
       "titleWith": "Review v{{version}}: {{name}}",
-      "body": "{{check}}. Accept to complete the task, or reject with what to change for a new version.",
-      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen. Accept to complete the task, or reject with what to change for a new version.",
+      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen",
+      "help": "Accept to complete the task, or reject with what to change for a new version.",
       "submitting": "Submitting",
       "accept": "Accept v{{version}}",
       "collapse": "Hide",
@@ -379,8 +379,7 @@
     "tip": {
       "repeat": "Once saved, find it under Scheduled",
       "now": "Once assigned, find it under In Progress",
-      "ended": "Assign Again: a new task of the same kind with the same title",
-      "sched": "Deleting also removes its run records"
+      "ended": "Assign Again: a new task of the same kind with the same title"
     },
     "saveSchedule": "Save Schedule",
     "dispatchNow": "Assign Now",

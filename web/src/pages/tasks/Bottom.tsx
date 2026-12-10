@@ -1,5 +1,5 @@
-// The bottom bar: 派发任务 / 新建定时任务 over the list, one line saying what the right-hand button does, then the actions
-// for the selection (or 取消 / 派出去 · 保存 while editing).
+// The bottom bar: 派发任务 / 新建定时任务 over the list, a line saying what the right-hand button does (none for a schedule:
+// its delete dialog says what goes with it), then the actions for the selection (or 取消 / 派出去 · 保存 while editing).
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -18,7 +18,7 @@ const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rej
 
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Btn variant="ghost" icon="plus" kbd={keyText('⌘N')} onClick={onClick}>
+    <Btn variant="ghost" kbd={keyText('⌘N')} onClick={onClick}>
       {label}
     </Btn>
   );
@@ -72,7 +72,8 @@ export function BottomBar(p: BottomBarProps) {
     const act = desk.actions.onTask(task);
     const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
     const session = desk.view.sessions.find((s) => s.task_id === task.id) ?? null;
-    const chat = task.conversation_id ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
+    // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
+    const chat = task.conversation_id && task.source === 'code' ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     const term =
       task.source === 'code' && session ? (
         <Btn variant="ghost" icon="ext" disabled={!!desk.nativeOff.jump} disabledReason={desk.nativeOff.jump} onClick={() => act({ kind: 'jump_terminal', sessionId: session.id })}>
@@ -127,13 +128,16 @@ export function BottomBar(p: BottomBarProps) {
       );
     }
   } else if (schedule) {
-    tip = t('bottom.tip.sched');
+    // Her unhandled proposal carries its own 编辑后再启用.
+    const proposal = schedule.created_from === 'agent_proposal' && schedule.accepted_at == null;
     right = (
       <>
         <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
-        <Btn variant="ghost" icon="tune" onClick={p.onEdit}>
-          {t('common:actions.edit')}
-        </Btn>
+        {!proposal && (
+          <Btn variant="ghost" onClick={p.onEdit}>
+            {t('common:actions.edit')}
+          </Btn>
+        )}
         <Btn variant="ghost" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
           {t('bottom.runNow')}
         </Btn>

@@ -47,11 +47,11 @@ export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, tota
   const action = status ? (
     <span className={styles.head}>
       {onStopSpeech && (
-        <Btn size="sm" variant="ghost" icon="stop" onClick={onStopSpeech}>
+        <Btn size="sm" variant="ghost" onClick={onStopSpeech}>
           {t('bar.stopSpeech')}
         </Btn>
       )}
-      <Btn size="sm" variant="ghost" icon="stop" disabled={!canStop} disabledReason={t('bar.noRun')} onClick={onStop}>
+      <Btn size="sm" variant="ghost" disabled={!canStop} disabledReason={t('bar.noRun')} onClick={onStop}>
         {t('common:actions.stop')}
       </Btn>
     </span>

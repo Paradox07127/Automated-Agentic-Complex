@@ -50,6 +50,13 @@
   color: var(--ef-g-prts-blue);
 }
 
+/* Below 1100 px the topic's name takes the strip. */
+@media (max-width: 1099px) {
+  .band {
+    display: none;
+  }
+}
+
 .band svg {
   display: block;
   width: 100%;

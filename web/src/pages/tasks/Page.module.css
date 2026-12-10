@@ -46,12 +46,19 @@
   pointer-events: none;
 }
 
+/* tlist: the rows drop their decoration when the column is narrow (List.module.css). */
 .list {
+  container: tlist / inline-size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   animation: inL var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+/* Without its own count line (the first group carries it) the list still fills the second row. */
+.list > :last-child {
+  grid-row: 2;
 }
 
 /* DecoNode: 2px line @0.2 broken by a dotted middle block */
@@ -115,7 +122,7 @@
   background: repeating-linear-gradient(-60deg, var(--ef-line) 0 1px, transparent 1px 5px);
 }
 
-.lhead b {
+.total {
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;

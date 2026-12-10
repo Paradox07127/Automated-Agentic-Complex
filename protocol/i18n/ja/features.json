@@ -197,7 +197,7 @@
     "list": {
       "reveal": "Finder で表示",
       "copyPath": "パスをコピー",
-      "opened": "成果物 <num>{{opened}}</num>/<num>{{total}}</num> 件を開きました",
+      "opened": "成果物 <frac/> 件を開きました",
       "tableLabel": "成果物（Return で開く）",
       "colName": "名前",
       "colSeen": "確認済み",

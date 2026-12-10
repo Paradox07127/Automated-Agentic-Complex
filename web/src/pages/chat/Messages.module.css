@@ -28,13 +28,6 @@
   }
 }
 
-@keyframes swap-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.97);
-  }
-}
-
 @keyframes end-flicker {
   0% {
     opacity: 0;
@@ -56,8 +49,7 @@
 /* Reduced motion: entrances become a plain fade; no flicker and no lifting dots. */
 @media (prefers-reduced-motion: reduce) {
   .msg[data-new],
-  .msg[data-new][data-kind='me'],
-  .swap {
+  .msg[data-new][data-kind='me'] {
     animation-name: cell-fade;
   }
 
@@ -70,7 +62,7 @@
   }
 }
 
-:global([data-reduce-motion]) :is(.msg[data-new], .swap) {
+:global([data-reduce-motion]) .msg[data-new] {
   animation-name: cell-fade;
 }
 
