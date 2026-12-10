@@ -351,6 +351,28 @@ test('services.save writes the record whole, keeps the other keys and services, 
   }
 });
 
+test('a stored voice record over http to a public host is read back as it is, other services save, and saving it again says why not', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'services-'));
+  try {
+    const insecure = { mode: 'url', url: 'http://api.example.com/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ services: { tts_openai: insecure } }));
+    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }),
+      start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }), restart: async () => ({ ok: true, line: null }),
+      saved: () => {} } });
+    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, new PageSession(() => {}));
+    const read = await call('services.read');
+    assert.ok(read.ok, JSON.stringify(read));
+    assert.deepEqual((read.value as Record<string, unknown>).tts_openai, insecure);
+    assert.deepEqual(await call('services.save', 'motion', { mode: 'url', url: 'http://gpu:48830' }), { ok: true, value: { ok: true } });
+    assert.deepEqual(await call('services.save', 'tts_openai', insecure), { ok: true, value: { ok: false, error: 'invalid_record', field: 'url',
+      message: '服务 tts_openai 的地址要用 https://（本机或局域网可用 http）' } });
+    assert.deepEqual(await call('services.save', 'tts_openai', { ...insecure, url: 'https://api.example.com/v1' }),
+      { ok: true, value: { ok: true, ttsTokenCleared: true } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('录屏时隐藏角色 is on by default on macOS and Windows, where saving a change restarts the renderer', async () => {
   assert.equal(current({}, null, 'mac').values.hide_on_screen_capture, true);
   assert.equal(current({}, null, 'windows').values.hide_on_screen_capture, true);

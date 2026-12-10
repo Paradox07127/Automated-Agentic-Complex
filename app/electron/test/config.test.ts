@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
+import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter, storedServiceRecord } from '../src/common/config.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
@@ -385,6 +385,15 @@ test('a voice service, which carries her text and a key, is refused over http to
     }
   }
   assert.equal(serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'http://gpu:48830' }).url, 'http://gpu:48830');
+});
+
+test('a stored record over http to a public host reads back for the editor, and launch still refuses it with its text as a warning', () => {
+  for (const id of ['tts_openai', 'llm'] as const) {
+    const record = { ...SERVICE_DEFAULTS[id], mode: 'url', url: 'http://api.example.com/v1' } as const;
+    assert.deepEqual(storedServiceRecord(id, record), record, id);
+    const c = parse({ ...ASTER, services: { [id]: record } });
+    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `服务 ${id} 的地址要用 https://（本机或局域网可用 http），用默认值`], id);
+  }
 });
 
 test('a service address agentd would refuse is refused: not http or https, with user information, a query or a fragment, or blank around it', () => {

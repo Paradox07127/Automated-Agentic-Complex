@@ -4,7 +4,8 @@ import { existsSync, renameSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord } from '../../common/config.ts';
+import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord, storedServiceRecord }
+  from '../../common/config.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { readObject, writeObject } from './settings.ts';
@@ -15,10 +16,10 @@ const endpoint = (r: ServiceRecord) => JSON.stringify([origin(r.url), r.mode ===
 
 export function servicesOps(ctx: OpsContext): Ops {
   const path = ctx.config.path;
-  /** config.json's `services`, each id it leaves out at its default. */
+  /** config.json's `services`, each id it leaves out at its default; one over public http is kept for the user to change. */
   const stored = (raw: Record<string, unknown>): Record<ServiceId, ServiceRecord> => {
     const all = asObject(raw.services) ?? {};
-    return Object.fromEntries(SERVICE_IDS.map((id) => [id, Object.hasOwn(all, id) ? serviceRecord(id, all[id]) : SERVICE_DEFAULTS[id]])) as
+    return Object.fromEntries(SERVICE_IDS.map((id) => [id, Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id]])) as
       Record<ServiceId, ServiceRecord>;
   };
   const supervised = (id: unknown, act: (id: ServiceId) => Promise<unknown>) => {

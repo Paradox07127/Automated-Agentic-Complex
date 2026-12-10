@@ -89,9 +89,19 @@ export class ServiceRecordError extends Error {
   }
 }
 
-/** `v` as a record of service `id`; an absent field is its default, a field of the wrong type too, with a line in `warnings`.
- *  Throws `ServiceRecordError`. */
+/** `storedServiceRecord`, and a model or voice address over http only to this machine or the local network: the rule for a
+ *  record saved or launched. Throws `ServiceRecordError`. */
 export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
+  const r = storedServiceRecord(id, v, warnings);
+  // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
+  if (r.mode !== 'off' && (id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && URL.parse(r.url)?.protocol === 'http:'
+    && !localNetworkURL(r.url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
+  return r;
+}
+
+/** `v` as a record of service `id`, without the https rule, so the editor shows a stored one that breaks it; an absent field is
+ *  its default, a field of the wrong type too, with a line in `warnings`. Throws `ServiceRecordError`. */
+export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
   if (!isObject(v)) throw new ServiceRecordError('', i18n.t('appCommon:config.service.notObject', { id }));
   const field = <T>(key: keyof ServiceRecord, ok: (x: unknown) => x is T): T => {
     if (!Object.hasOwn(v, key)) return SERVICE_DEFAULTS[id][key] as T;
@@ -112,8 +122,6 @@ export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []
     || url.hash !== '' || r.url !== r.url.trim()) {
     throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
   }
-  // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
-  if ((id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
   if (r.mode === 'url') return r;
   if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
   if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
