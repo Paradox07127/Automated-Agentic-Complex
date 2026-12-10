@@ -2,13 +2,16 @@ import { useTranslation } from 'react-i18next';
 import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
-import type { DropAct, DropKind } from './drop';
+import { selectionSay } from '../cmd/input/selection';
+import { MAX_SAY, type DropAct, type DropKind } from './drop';
 import paper from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
 
 export interface DropCardProps {
   kind: DropKind;
   items: DropItem[];
+  /** Her side left items out or clipped a text; only the clipped text is shown. */
+  truncated: boolean;
   /** The choices after 问角色…, the primary last. */
   acts: DropAct[];
   tail?: 'left' | 'right' | 'bottom' | null;
@@ -64,10 +67,12 @@ function Item({ item, kind }: { item: DropItem; kind: DropKind }) {
  * 拖给角色: what a drop on her offers, on the approval card's paper and tape: what was dropped (each name whole, a link as its
  * host over its path, the full path or address on hover), 问角色… and the choices for that kind, ✕ to put it away.
  */
-export function DropCard({ kind, items, acts, tail = null, busy, note, onAct, onClose }: DropCardProps) {
+export function DropCard({ kind, items, truncated, acts, tail = null, busy, note, onAct, onClose }: DropCardProps) {
   const { t } = useTranslation(['surfaces', 'common']);
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);
   const text = items[0]?.kind === 'text' ? items[0].text : null;
+  // The overflow line speaks of a cut text; a drop that left files out says nothing of it.
+  const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_SAY));
   return (
     <div className={paper.paper} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
       <p className={`${paper.tag} ${styles.tag}`}>
@@ -87,6 +92,7 @@ export function DropCard({ kind, items, acts, tail = null, busy, note, onAct, on
           </ul>
         )}
       </div>
+      {cut && <p className={styles.cut}>{t('quickInput.overflow')}</p>}
       {note && <p className={paper.err} role="alert">{note}</p>}
       <div className={styles.row}>
         <span className={styles.ask}>

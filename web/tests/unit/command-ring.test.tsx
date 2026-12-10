@@ -129,6 +129,15 @@ describe('the action table', () => {
     for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在 MMD 页加入舞蹈' });
   });
 
+  it('a dance her renderer cannot play is neither in 舞蹈 nor counted for 播放歌单, and the rest keep their place in the saved list', () => {
+    const lost: AvatarAction = { ...dance('mmd_lost', '缺失舞'), missing: true, playable: false };
+    const actions = [lost, ...DANCES.slice(0, 3)];
+    expect(actionItems(STATE, ['mmd_lost'], actions)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在 MMD 页加入舞蹈' });
+    const level = danceItems(STATE, ['mmd_lost', 'mmd_jile'], actions);
+    expect(level.map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', null, null, null, null, null, '打开 MMD 页']);
+    expect(level[0]).toMatchObject({ id: 'dance', start: 1 });
+  });
+
   it('舞蹈\'s level: her setlist\'s dances in its order, then her other dances in list order, 7 at most, and 打开 MMD 页 at 08', () => {
     const setlist = ['mmd_lamb', 'mmd_gone', 'mmd_jile', 'mmd_lamb'];
     const level = danceItems({ ...STATE, playing: 'mmd_love' }, setlist, DANCES);

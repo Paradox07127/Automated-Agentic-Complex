@@ -87,11 +87,14 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[], 
   ];
 }
 
-/** Her setlist's dances as her MMD page lists them: the `mmd_` ids she has, each keeping its place in the saved list. */
+/** A dance her renderer can play: the shell's `playsAlone` skips the others (app/electron ops/avatar.ts). */
+const playable = (a: AvatarAction) => a.playable !== false;
+
+/** Her setlist's dances as her MMD page lists them: the `mmd_` ids she has and can play, each keeping its place in the saved list. */
 function setlistDances(setlist: readonly string[], actions: readonly AvatarAction[]): { a: AvatarAction; start: number }[] {
   return setlist.flatMap((id, start) => {
     const a = id.startsWith('mmd_') ? actions.find((x) => x.id === id) : undefined;
-    return a ? [{ a, start }] : [];
+    return a && playable(a) ? [{ a, start }] : [];
   });
 }
 
@@ -99,7 +102,7 @@ function setlistDances(setlist: readonly string[], actions: readonly AvatarActio
  *  the one playing marked and a shorter list leaving holes; 打开 MMD 页 at 08. */
 export function danceItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[]): (CmdItem | null)[] {
   const listed = setlistDances(setlist, actions).filter((d, i, all) => all.findIndex((x) => x.a.id === d.a.id) === i);
-  const rest = actions.filter((a) => a.id.startsWith('mmd_') && !listed.some((d) => d.a.id === a.id)).map((a) => ({ a, start: undefined }));
+  const rest = actions.filter((a) => a.id.startsWith('mmd_') && playable(a) && !listed.some((d) => d.a.id === a.id)).map((a) => ({ a, start: undefined }));
   const dances = [...listed, ...rest].slice(0, DANCES);
   return [
     ...Array.from({ length: DANCES }, (_, i): CmdItem | null => {

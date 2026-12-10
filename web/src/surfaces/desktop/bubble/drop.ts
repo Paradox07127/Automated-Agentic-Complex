@@ -17,7 +17,7 @@ export interface DropScope {
 }
 
 /** /say takes at most 2000 characters (agentd api/speech.py MAX_SAY). */
-const MAX_SAY = 2000;
+export const MAX_SAY = 2000;
 
 /**
  * The card a drop gets, its choices in the row's order after 问角色… (the primary last); null for a drop with no card (several

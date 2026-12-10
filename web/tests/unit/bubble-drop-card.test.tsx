@@ -91,11 +91,12 @@ function mount({ agent = true, web = 'search', scoped = scope(1, 0) as unknown }
   });
   render(<BubbleRoot />);
   setRunningPlugins(agent ? ['light_ai', 'personal_agent'] : ['light_ai']);
-  const drop = async (...items: DropItem[]) => {
-    await flush(async () => cards?.({ now: SAMPLED * 1000, cards: [{ id: 'drop-1', kind: 'notice', variant: 'drop', at: SAMPLED * 1000, title: '拖给角色', truncated: false, items }], history: [] }));
+  const push = async (...drops: Array<{ id: string; at: number; items: DropItem[]; truncated?: boolean }>) => {
+    await flush(async () => cards?.({ now: SAMPLED * 1000, cards: drops.map(({ id, at, items, truncated = false }) => ({ id, kind: 'notice', variant: 'drop', at, title: '拖给角色', truncated, items })), history: [] }));
     await flush(async () => {});
   };
-  return { bridge, request, say, collapse, action, drop };
+  const drop = (...items: DropItem[]) => push({ id: 'drop-1', at: SAMPLED * 1000, items });
+  return { bridge, request, say, collapse, action, drop, push };
 }
 
 const card = () => screen.getByRole('dialog', { name: '拖给角色' });
@@ -164,6 +165,17 @@ describe('the drop card', () => {
     expect(b.say).toHaveBeenCalledWith(selectionSay('explain', TEXT.kind === 'text' ? TEXT.text : ''));
   });
 
+  it('text that 翻译 or 解释 would cut to /say\'s length says so, as does a text her side already clipped', async () => {
+    const OVER = '附带内容超出长度限制，发送时将仅截取前段';
+    const b = mount();
+    await b.drop({ kind: 'text', text: '路'.repeat(2500) });
+    within(card()).getByText(OVER);
+    await b.push({ id: 'drop-2', at: SAMPLED * 1000, items: [TEXT], truncated: true });
+    within(card()).getByText(OVER);
+    await b.push({ id: 'drop-3', at: SAMPLED * 1000, items: [TEXT] });
+    expect(within(card()).queryByText(OVER)).toBeNull();
+  });
+
   it('with the personal agent off only 问角色… shows, and it opens 快速输入 with the dropped path and no scope', async () => {
     const b = mount({ agent: false });
     await b.drop(REPORT);
@@ -191,6 +203,23 @@ describe('the drop card', () => {
     expect(b.say).not.toHaveBeenCalled();
     expect(b.action).not.toHaveBeenCalled();
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
+  });
+
+  it('a drop a newer one displaced is offered again once the newer one is put away', async () => {
+    const b = mount();
+    const older = { id: 'drop-a', at: SAMPLED * 1000, items: [REPORT] };
+    const newer = { id: 'drop-b', at: SAMPLED * 1000 + 1000, items: [LINK] };
+    await b.push(older);
+    within(card()).getByText('季度报告.pdf');
+    await b.push(older, newer);
+    within(card()).getByText('www.example-news.com');
+    await press('关闭');
+    expect(b.collapse).toHaveBeenCalledWith('drop-b');
+    await b.push(older, newer);
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
+    await b.push(older);
+    within(card()).getByText('季度报告.pdf');
+    expect(b.collapse).not.toHaveBeenCalledWith('drop-a');
   });
 
   it('a send that did not go out keeps the card and says why', async () => {

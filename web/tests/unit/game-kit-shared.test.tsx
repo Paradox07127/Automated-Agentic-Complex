@@ -114,11 +114,11 @@ describe('GameWheel pointer', () => {
 describe('GameWheel forwarded press', () => {
   type Press = NonNullable<Parameters<typeof GameWheel>[0]['press']>;
   /** The wheel, re-rendered with each press the shell forwards. */
-  function pressed() {
+  function pressed(items: readonly (GameWheelItem | null)[] = ITEMS) {
     const onRun = vi.fn();
     const onClose = vi.fn();
-    const view = render(<GameWheel items={ITEMS} center={CENTER} onRun={onRun} onClose={onClose} />);
-    const send = (press: Press) => act(() => void view.rerender(<GameWheel items={ITEMS} center={CENTER} onRun={onRun} onClose={onClose} press={press} />));
+    const view = render(<GameWheel items={items} center={CENTER} onRun={onRun} onClose={onClose} />);
+    const send = (press: Press) => act(() => void view.rerender(<GameWheel items={items} center={CENTER} onRun={onRun} onClose={onClose} press={press} />));
     return { onRun, onClose, send };
   }
 
@@ -153,6 +153,14 @@ describe('GameWheel forwarded press', () => {
     back.send({ phase: 'up', x: 3, y: 2, ms: 180 });
     expect(back.onClose).toHaveBeenCalledTimes(1);
     expect(back.onRun).not.toHaveBeenCalled();
+  });
+
+  it('a release over an empty slot after holding closes without running', () => {
+    const { onRun, onClose, send } = pressed(ITEMS.map((i, n) => (n === 3 ? null : i)));
+    send({ phase: 'move', x: 70, y: 70 });
+    send({ phase: 'up', x: 70, y: 70, ms: 400 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onRun).not.toHaveBeenCalled();
   });
 
   it('a release runs once: the window\'s own pointer up after it does nothing more', () => {

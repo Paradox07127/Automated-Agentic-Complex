@@ -188,7 +188,7 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
     clearTimeout(l.resting);
     l.released = true;
     l.held = false;
-    if (s === l.opener) return;
+    if (s !== null && s === l.opener) return;
     const then = wheelRelease(s, press.ms, l.left);
     if (then === 'run') runRef.current(s as number);
     else if (then === 'close') l.onClose();

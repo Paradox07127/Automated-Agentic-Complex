@@ -62,6 +62,14 @@
   quotes: none;
 }
 
+/* What goes out is cut to /say's length; it stays under the scrolling part. */
+.cut {
+  flex: none;
+  margin: var(--ef-sp-8) 0 0;
+  color: var(--ef-paper-text-2);
+  font: var(--ef-fs-caption) / 18px var(--ef-font-sans);
+}
+
 /* 问角色… on the left, the choices on the right with room between them; a choice that does not fit goes to a row of its own. */
 .row {
   display: flex;

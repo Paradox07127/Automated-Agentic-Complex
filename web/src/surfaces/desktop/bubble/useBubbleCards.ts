@@ -77,8 +77,8 @@ export interface DropOffer {
 /**
  * What the bubble takes from `stack.onCards`: the approvals waiting on the user (oldest first; `folded` the ones ✕ put
  * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
- * 屏幕识读 receipt, and each new drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) once and
- * leaves native's stack once one is taken or ✕ puts it away. `agent`: the personal agent runs.
+ * 屏幕识读 receipt, and the newest drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) until
+ * one is taken or ✕ puts it away, and then leaves native's stack. `agent`: the personal agent runs.
  */
 export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
@@ -99,8 +99,8 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
 
   const drop = newest(cards.filter(isDrop));
   useEffect(() => {
-    if (!drop || asked.current.has(drop.id)) return;
-    asked.current.add(drop.id);
+    // A drop a newer one displaced is offered again once that one leaves; `asked` holds the ones collapsed.
+    if (!drop || latestDrop.current === drop.id || asked.current.has(drop.id)) return;
     latestDrop.current = drop.id;
     setDropError(null);
     setOffer(null);
@@ -108,7 +108,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
       .then(({ scope, choices }) => {
         if (latestDrop.current !== drop.id) return;
         if (choices) return setOffer({ card: drop, scope, ...choices, busy: null, note: null });
-        return askAbout(drop, scope).then(() => void getBridge().stack.collapse(drop.id).catch(() => {}));
+        return askAbout(drop, scope).then(() => putDrop(drop.id));
       })
       .catch((e: unknown) => {
         if (latestDrop.current === drop.id) setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
@@ -117,6 +117,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
 
   /** The card goes from here and from native's stack. */
   const putDrop = (id: string) => {
+    asked.current.add(id);
     setOffer((o) => (o?.card.id === id ? null : o));
     void getBridge().stack.collapse(id).catch(() => {});
   };
