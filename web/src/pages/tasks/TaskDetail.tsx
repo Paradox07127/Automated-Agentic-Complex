@@ -95,7 +95,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
     ...questions.map((q) => <QuestionPaper key={q.id} question={q} now={desk.now} onAnswer={(ans) => void actions.answer(q, ans)} onCancel={() => void actions.cancelQuestion(q)} />),
   ];
   const first = asks[0] ?? questions[0];
-  const decision = first ? { title: first.title, note: asks.length ? t('detail.decision.approval') : t('detail.decision.question'), papers } : null;
+  const decision = first ? { title: first.title, note: t('detail.stepPaused'), papers } : null;
 
   const chip: { k: keyof typeof CHIP; text: string } = eff === 'waiting'
     ? { k: 'wait', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }

@@ -75,7 +75,6 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
       <div className={styles.scroll}>
         {proposal && (
           <div className={paper.paper} data-depth="" data-theme="light">
-            <h4>{t('schedule.proposal.title', { trigger: triggerText(tr), title: s.title })}</h4>
             <p>{scope ? t('schedule.proposal.bodyScope', { scope: scope.label }) : t('schedule.proposal.body')}</p>
             <div className={paper.btns}>
               <Btn size="sm" variant="primary" onClick={() => onToggle(true)}>

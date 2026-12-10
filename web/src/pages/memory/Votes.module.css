@@ -65,7 +65,7 @@
   }
 }
 
-/* sns_vote_decorate: the game blue stays on the glyph; the title is paper ink, as the blue reads under 4.5:1 on paper. */
+/* sns_vote_decorate: the game blue stays on the glyph only, as it reads under 4.5:1 on paper. */
 .vt {
   display: flex;
   gap: 10px;
@@ -76,16 +76,6 @@
 
 .vt svg {
   color: var(--ef-g-prts-blue);
-}
-
-.vt b {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ef-paper-text);
-}
-
-.sp {
-  flex: 1;
 }
 
 .vote h3 {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resetVoice, retryVoiceBase } from '../../../bridge/agentd';
-import { voiceLamp, voiceSource, voiceState, voiceVerdict, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
+import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
 import { useCountdown } from '../../../features/approval/useCountdown';
 import { failure } from '../api';
 import { Band } from '../Band';
@@ -60,7 +60,6 @@ export function SpeakGroup() {
           (e) => model.notify({ message: t('speak.redownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
         )
       : reconnect();
-  const verdict = voice && mute === false && !diag.muted ? voiceVerdict(voice, source?.provider ?? null, retryLeft) : null;
   const lamp = voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
@@ -76,7 +75,6 @@ export function SpeakGroup() {
             indent
             control={
               <>
-                {verdict && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
                 {diag.muted && <StatusLamp size="sm" state="waiting" label={t('speak.muted')} />}
                 <GameSeg variant="setting"
                   label={labelOf('mute')}

@@ -163,7 +163,7 @@
   "rows": {
     "queuedSub": "現在のフォアグラウンドタスクの終了後に開始",
     "queued": "順番待ち",
-    "reviewTag": "v{{version}} レビュー待ち",
+    "reviewTag": "v{{version}}",
     "step": "ステップ {{n}} / {{total}}",
     "runNote": "オペレータータスクと依頼したエージェントセッション",
     "roleTask": "オペレータータスク",
@@ -314,7 +314,6 @@
     "openJob": "その回のタスクを確認",
     "neverRun": "まだ実行されていません",
     "proposal": {
-      "title": "オペレーターの提案：{{trigger}} {{title}}",
       "body": "ONにすると予定どおり自動で実行されます。",
       "bodyScope": "ONにすると予定どおり自動で実行され、「{{scope}}」を読み取ります。",
       "enable": "ONにする",
@@ -398,10 +397,7 @@
       "task": "このタスクでは常に許可"
     },
     "mouseOnly": "危険な操作はマウスで「承認」をクリックした場合のみ承認されます。Return キーでは承認されません",
-    "decision": {
-      "approval": "承認待ち │ 現在のステップは一時停止中",
-      "question": "回答待ち │ 現在のステップは一時停止中"
-    },
+    "stepPaused": "現在のステップは一時停止中",
     "agent": "エージェント",
     "whereCode": "{{agent}} │ エージェントセッション",
     "fromConv": "会話から",

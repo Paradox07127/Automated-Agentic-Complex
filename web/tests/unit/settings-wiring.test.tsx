@@ -591,21 +591,28 @@ describe('语音状态', () => {
   });
 });
 
-describe('语音输出状态灯', () => {
+describe('语音状态灯', () => {
   const withTts = (tts: WireDiagConnections['tts'], saved?: Native['saved']): Loaded => {
     const native = saved ? { ...d.native, saved: { ...d.native.saved, ...saved } } : d.native;
     return { ...d, native, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts } } };
   };
   const off = (reason: string): WireDiagConnections['tts'] => ({ ...WIRE_TTS.off, reason });
-  const lamps = () => [...document.querySelectorAll('[data-row="mute"] [data-stub="StatusLamp"]')].map((l) => [l.getAttribute('data-tone'), l.textContent]);
+  const lamps = (row: string) => [...document.querySelectorAll(`[data-row="${row}"] [data-stub="StatusLamp"]`)].map((l) => [l.getAttribute('data-tone'), l.textContent]);
   const tone = (k: VisualStateKey) => stateVisual(k).tone;
 
   it.each([
-    ['a ready service', WIRE_TTS.ready, 'ok', '会出声 │ 口型同步接口'],
-    ['a cold service', WIRE_TTS.cold, 'ok', '会出声 │ 口型同步接口'],
-    ['a ready engine', WIRE_TTS_LOCAL.ready, 'ok', '会出声 │ GPT-SoVITS 接口 │ 应用内置'],
-    ['a ready GPT-SoVITS 接口', { ...WIRE_TTS.ready, provider: 'gsv-api' }, 'ok', '会出声 │ GPT-SoVITS 接口'],
-    ['a ready OpenAI 兼容接口', { ...WIRE_TTS.ready, provider: 'openai-speech' }, 'ok', '会出声 │ OpenAI 兼容接口'],
+    ['a ready service', WIRE_TTS.ready, '口型同步接口'],
+    ['a cold service', WIRE_TTS.cold, '口型同步接口'],
+    ['a ready engine', WIRE_TTS_LOCAL.ready, 'GPT-SoVITS 接口 │ 应用内置'],
+    ['a ready GPT-SoVITS 接口', { ...WIRE_TTS.ready, provider: 'gsv-api' }, 'GPT-SoVITS 接口'],
+    ['a ready OpenAI 兼容接口', { ...WIRE_TTS.ready, provider: 'openai-speech' }, 'OpenAI 兼容接口'],
+  ] as const)('names the provider of %s on 语音合成 with a lamp that is ok', (_what, tts, name) => {
+    render(<Harness d={withTts(tts)}><SpeakGroup /></Harness>);
+    expect(document.querySelector('[data-row="tts"]')?.textContent).toContain(name);
+    expect(lamps('tts').map(([t]) => t)).toEqual([tone('ok')]);
+  });
+
+  it.each([
     ['a probe', WIRE_TTS.probing, 'waiting', '检测中'],
     ['the base model not downloaded', WIRE_TTS_LOCAL.base_absent, 'waiting', '底模未下载'],
     ['the base model downloading', WIRE_TTS_LOCAL.base_downloading, 'waiting', '底模下载中'],
@@ -615,22 +622,17 @@ describe('语音输出状态灯', () => {
     ['a GPT-SoVITS 接口 with no voice for her', off('unsupported:no_api_voice'), 'broken', '不支持：还没指定 GPT-SoVITS 接口下的声线'],
     ['an engine not installed', off('not_configured:gsv_cpp'), 'broken', '不支持：GPT-SoVITS 引擎未安装'],
     ['an unreachable service', WIRE_TTS.unreachable, 'broken', '无法连接：连接断开'],
-  ] as const)('says %s beside 语音输出', (_what, tts, state, text) => {
+  ] as const)('says %s once, on 语音合成', (_what, tts, state, text) => {
     render(<Harness d={withTts(tts)}><SpeakGroup /></Harness>);
-    expect(document.querySelector('[data-row="mute"]')?.textContent).toContain('语音输出');
-    expect(lamps()).toEqual([[tone(state), text]]);
-  });
-
-  it('puts no lamp beside 仅文字', () => {
-    render(<Harness d={withTts(WIRE_TTS.ready, { mute: true })}><SpeakGroup /></Harness>);
-    expect(lamps()).toEqual([]);
+    expect(lamps('tts')).toEqual([[tone(state), text]]);
+    expect(lamps('mute')).toEqual([]);
   });
 
   it('promises no sound while the voice is muted at run time, with 开启 saved', () => {
     const muted = withTts(WIRE_TTS.ready, { mute: false });
     const diag = { ...muted.diag!, mouth_voice: { mouth: 'idle' as const, voice: null, muted: true, avatar_visible: true, character_voice: true, speech_failed: null } };
     render(<Harness d={{ ...muted, diag }}><SpeakGroup /></Harness>);
-    expect(lamps()).toEqual([[tone('waiting'), '当前已静音']]);
+    expect(lamps('mute')).toEqual([[tone('waiting'), '当前已静音']]);
   });
 });
 

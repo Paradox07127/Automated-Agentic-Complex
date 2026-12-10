@@ -354,7 +354,6 @@
       "no": "Not true / Ignored"
     },
     "cardLabel": "Pending memory: {{text}}",
-    "ask": "Is this memory correct?",
     "picked": "[Chosen]  {{result}}",
     "editLabel": "Edited content",
     "saveKeep": "Save & Remember",

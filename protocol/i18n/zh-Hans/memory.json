@@ -342,7 +342,6 @@
       "no": "不属实 / 忽略"
     },
     "cardLabel": "待处理记忆：{{text}}",
-    "ask": "请确认以下记忆是否准确",
     "picked": "[已选]  {{result}}",
     "editLabel": "修改内容",
     "saveKeep": "保存并记住",

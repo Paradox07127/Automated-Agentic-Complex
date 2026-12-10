@@ -347,7 +347,7 @@
     "space": 16
   },
   "src/pages/memory/Votes.module.css": {
-    "fontPx": 6,
+    "fontPx": 5,
     "space": 20,
     "radius": 3
   },

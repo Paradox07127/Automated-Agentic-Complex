@@ -167,7 +167,7 @@
   "rows": {
     "queuedSub": "Starts when the current foreground task ends",
     "queued": "Queued",
-    "reviewTag": "v{{version}} Awaiting Review",
+    "reviewTag": "v{{version}}",
     "step": "Step {{n}} / {{total}}",
     "runNote": "Operator tasks and assigned agent sessions",
     "roleTask": "Operator Task",
@@ -319,7 +319,6 @@
     "openJob": "View That Run",
     "neverRun": "Hasn’t run yet",
     "proposal": {
-      "title": "Operator suggests: {{trigger}} {{title}}",
       "body": "Once turned on, it runs on schedule.",
       "bodyScope": "Once turned on, it runs on schedule and reads “{{scope}}”.",
       "enable": "Turn On",
@@ -403,10 +402,7 @@
       "task": "Allow for This Task"
     },
     "mouseOnly": "Risky actions can only be approved by clicking “Approve”; Return won’t approve them",
-    "decision": {
-      "approval": "Awaiting Approval │ This step is paused",
-      "question": "Awaiting Answer │ This step is paused"
-    },
+    "stepPaused": "This step is paused",
     "agent": "Agent",
     "whereCode": "{{agent}} │ Agent Session",
     "fromConv": "From chat",

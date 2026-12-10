@@ -4423,7 +4423,6 @@ export interface Resources {
         "no": "不属实 / 忽略"
       },
       "cardLabel": "待处理记忆：{{text}}",
-      "ask": "请确认以下记忆是否准确",
       "picked": "[已选]  {{result}}",
       "editLabel": "修改内容",
       "saveKeep": "保存并记住",
@@ -8955,7 +8954,7 @@ export interface Resources {
     "rows": {
       "queuedSub": "等待当前前台任务结束后开始",
       "queued": "排队中",
-      "reviewTag": "v{{version}} 待复核",
+      "reviewTag": "v{{version}}",
       "step": "第 {{n}} / {{total}} 步",
       "runNote": "角色任务与派发智能体会话",
       "roleTask": "角色任务",
@@ -9106,7 +9105,6 @@ export interface Resources {
       "openJob": "查看该次任务",
       "neverRun": "尚未运行",
       "proposal": {
-        "title": "角色建议：{{trigger}} {{title}}",
         "body": "启用后将按计划自动执行。",
         "bodyScope": "启用后将按计划自动执行，并读取「{{scope}}」。",
         "enable": "启用",
@@ -9190,10 +9188,7 @@ export interface Resources {
         "task": "当前任务均允许"
       },
       "mouseOnly": "危险操作仅支持鼠标点击「批准」；回车键不会触发批准",
-      "decision": {
-        "approval": "待批准 │ 当前步骤已暂停",
-        "question": "待回答 │ 当前步骤已暂停"
-      },
+      "stepPaused": "当前步骤已暂停",
       "agent": "智能体",
       "whereCode": "{{agent}} │ 智能体会话",
       "fromConv": "来自对话",

@@ -4,7 +4,7 @@ import type { Fact } from '../../domain';
 import { toast } from '../../shell/toast';
 import { Btn, Fold, InfoTip, pageKeysOff, SecHead, TextArea } from '../../ui';
 import { useEvidence, type Evidence } from './data';
-import { catLabel, SRC, stamp } from './model';
+import { catLabel, SRC } from './model';
 import { Glyph, Lnk } from './parts';
 import styles from './Votes.module.css';
 
@@ -185,12 +185,9 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
     <section className={styles.vote} data-theme="light" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={t('votes.cardLabel', { text: f.text })}>
       <div className={styles.vt}>
         <Glyph name="vote" />
-        <b>{t('votes.ask')}</b>
         <span>
           {catLabel(f)} │ {SRC[f.source].full}
         </span>
-        <span className={styles.sp} />
-        <span className="num">{stamp(f.recorded_at, now)}</span>
       </div>
       <h3>{f.text}</h3>
       <Source ev={ev} onJump={onJump} />

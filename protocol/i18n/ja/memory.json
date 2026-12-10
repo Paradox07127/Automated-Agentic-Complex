@@ -342,7 +342,6 @@
       "no": "事実と異なる / 無視"
     },
     "cardLabel": "未対応の記憶：{{text}}",
-    "ask": "この記憶は正しいですか？",
     "picked": "[選択済み]  {{result}}",
     "editLabel": "修正内容",
     "saveKeep": "保存して記憶",
