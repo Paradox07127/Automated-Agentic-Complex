@@ -1299,7 +1299,7 @@ export class HostLink {
 
   /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her
    *  floor's front line; false without any, or an avatar that lists `placement`. */
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }): boolean {
+  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {
     const c = this.conn;
     if ((p.x === undefined) !== (p.y === undefined) || (p.x === undefined && p.scale === undefined && p.ground === undefined)) return false;
     if (c?.hello == null || !c.capabilities.includes('placement')) return false;
@@ -1307,7 +1307,7 @@ export class HostLink {
     if (p.x !== undefined) Object.assign(m, { x: p.x, y: p.y });
     if (p.scale !== undefined) m.scale = p.scale;
     if (p.ground !== undefined) m.ground = p.ground;
-    return this.command(c, m);
+    return this.command(c, m, onResult);
   }
 
   /** Waits while the avatar restarts, at most LINK_TIMING.relink seconds. */

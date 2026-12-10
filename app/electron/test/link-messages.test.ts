@@ -295,17 +295,20 @@ test('outbound: every valid example of the eleven messages goes out as written',
 
 test('requests with replies: ack results and their timeout, capture and set_motion_overrides, and a dropped link', { skip: UNIX_LINK }, async () => {
   await withLink({ offers: OFFERS, onPoseState: () => {}, timeScale: 0.25 }, async (link) => {
-    const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
+    const a = await attach(link, { pid: 99, capabilities: [...ALL_AVATAR, 'placement'] });
     const results: unknown[] = [];
     assert.ok(link.sendSetRender({ outline: 'subtle' }, (r) => results.push(['render', r])));
     assert.ok(link.sendSetPose('pose_sit_chair', true, (r) => results.push(['pose', r])));
+    assert.ok(link.sendSetPlacement({ ground: 64 }, (r) => results.push(['placement', r])));
     assert.ok(link.playChain('pc-1', 'aster', 'start_clip', 2, (r) => results.push(['chain', r])));
     assert.ok(await until(1, () => a.last('play_chain') !== undefined));
     a.send({ type: 'ack', req: a.last('set_render')!.req, ok: true });
     a.send({ type: 'ack', req: a.last('set_pose')!.req, ok: false, error: 'busy' });
+    a.send({ type: 'ack', req: a.last('set_placement')!.req, ok: false, error: 'busy' });
     // The play_chain ACK times out after 2 s.
-    assert.ok(await until(1, () => results.length === 3));
-    assert.deepEqual(results, [['render', { ok: true }], ['pose', { ok: false, reason: 'busy' }], ['chain', { ok: false, reason: 'timeout' }]]);
+    assert.ok(await until(1, () => results.length === 4));
+    assert.deepEqual(results, [['render', { ok: true }], ['pose', { ok: false, reason: 'busy' }], ['placement', { ok: false, reason: 'busy' }],
+      ['chain', { ok: false, reason: 'timeout' }]]);
 
     const shot = link.capture();
     assert.ok(await until(1, () => a.last('capture') !== undefined));

@@ -172,9 +172,8 @@ export class AvatarPlacer {
 
   private applyResize(scale: number, preview: Rect): void {
     if (this.viewport === 'fullscreen') {
-      // The fullscreen anchor is the bottom centre.
-      const c3 = this.o.space.pointToC3({ x: preview.x + preview.w / 2, y: preview.y });
-      this.o.link.sendSetPlacement({ x: c3.x, y: c3.y, scale });
+      // The preview keeps her foot where resize mode began, which a 地面高度 edit has since moved; scale alone keeps her anchor.
+      this.o.link.sendSetPlacement({ scale });
       return;
     }
     // The window viewport takes scale alone and keeps the window's bottom centre, so the window first moves

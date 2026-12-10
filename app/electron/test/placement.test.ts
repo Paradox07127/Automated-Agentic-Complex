@@ -409,7 +409,7 @@ test('调整大小 starts on her window frame or her fullscreen anchor at the re
   }
 });
 
-test('HostLinkTests.testResizeCommitKeepsThePreviewFrame and testResizePreviewUpdatesActualPlacement: the window moves its bottom centre onto the preview\'s and takes the scale, remembered on 完成; fullscreen sends the anchor', () => {
+test('HostLinkTests.testResizeCommitKeepsThePreviewFrame and testResizePreviewUpdatesActualPlacement: the window moves its bottom centre onto the preview\'s and takes the scale, remembered on 完成; fullscreen sends the scale alone', () => {
   const preview = { x: 100, y: 50, w: 675, h: 975 };
   const s = placer();
   try {
@@ -425,10 +425,28 @@ test('HostLinkTests.testResizeCommitKeepsThePreviewFrame and testResizePreviewUp
 
     s.windowFrame({ x: 0, y: 0, w: 1920, h: 1080 }, 'fullscreen');
     s.p.resizePreview(0.5, { x: 400, y: 100, w: 270, h: 390 });
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 535, y: 100, scale: 0.5 }]);
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', scale: 0.5 }]);
     s.p.resizeCommit(1.25, preview, 0);
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 437.5, y: 50, scale: 1.25 }]);
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', scale: 1.25 }]);
     assert.deepEqual(new PlacementFiles(s.dir).positions, { aster: { 1: { x: 100, y: 50 } } }, 'fullscreen remembers no window');
+  } finally {
+    s.done();
+  }
+});
+
+test('调整大小 in fullscreen: after a 地面高度 edit, 完成 sends no anchor, so she stays where the new line put her', () => {
+  const s = placer();
+  try {
+    s.link.hello();
+    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 }, 'fullscreen');
+    s.link.message({ type: 'placement', x: 700, y: 170, scale: 1, display_id: 1, reason: 'start' });
+    s.link.take();
+    const start = s.p.resizeStart()!;
+    s.p.resizeGround(0);
+    s.link.message({ type: 'placement', x: 700, y: 70, scale: 1, display_id: 1, reason: 'set_placement' });
+    s.p.resizeCommit(start.scale, start.frame, 0);
+    assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'),
+      [{ v: 1, type: 'set_placement', ground: 0 }, { v: 1, type: 'set_placement', scale: 1 }]);
   } finally {
     s.done();
   }
