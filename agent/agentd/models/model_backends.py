@@ -12,6 +12,7 @@ from models.model_auth import ChatGPTAuth, ModelError, RESOURCE, read_json
 import re
 
 from character_agent.harness.pi_config import THINKING_LEVELS
+from character_agent.harness.transport import classify_failure
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
 from infra.secrets import setting_secret
@@ -48,8 +49,9 @@ def check_response(response):
         pass
     if code in LIMITS:
         raise ModelError(code)
-    raise ModelError({401: "credentials_rejected", 403: "model_access_denied", 429: "usage_limit"}.get(
-        response.status_code, "provider_http_" + str(response.status_code)))
+    found = classify_failure(response.text, status=response.status_code)["code"]
+    raise ModelError({"auth_expired": "credentials_rejected", "access_denied": "model_access_denied",
+                      "unknown": "provider_http_" + str(response.status_code)}.get(found, found))
 
 
 class ModelSettings:

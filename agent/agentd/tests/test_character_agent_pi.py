@@ -169,6 +169,15 @@ class PiTransportFailureTests(unittest.TestCase):
         self.assertEqual((event['error'], event['failure']['code'], event['failure']['retryable']),
                          ('model_error', 'rate_limited', True))
 
+    def test_the_status_counts_where_each_provider_writes_it(self):
+        # Bodies with no words the classes know: only the status says what went wrong.
+        for text, code in (('503: upstream says no', 'provider_overloaded'),
+                           ('OpenAI API error (402): {"detail":"see dashboard"}', 'quota_exhausted'),
+                           ('529 {"type":"error","error":{"type":"x"}}', 'provider_overloaded'),
+                           ('1305 reached', 'unknown')):
+            with self.subTest(text=text):
+                self.assertEqual(self.queued(stop_reason='error', error_message=text)['failure']['code'], code)
+
 
 class FixtureModel:
     def __init__(self, steps=None, status=200, error_message='fixture failure'):

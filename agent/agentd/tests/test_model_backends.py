@@ -623,6 +623,50 @@ class ModelEndpointsTest(unittest.TestCase):
         self.assertEqual([(r["provider"], r["cost_usd"], r["cost_source"]) for r in recorded],
                          [("deepseek", 0.0000072, "sdk_estimate")])
 
+    def test_a_refused_model_list_names_the_cause_the_provider_gave(self):
+        from models.model_backends import check_response
+        from models.model_auth import ModelError
+        cases = [(402, {"error": {"message": "Insufficient Balance"}}, "quota_exhausted"),
+                 (429, {"error": {"code": "insufficient_quota", "message": "You exceeded your current quota"}}, "quota_exhausted"),
+                 (429, {"error": {"message": "Rate limit reached for requests"}}, "rate_limited"),
+                 (503, {"error": {"message": "Service Unavailable"}}, "provider_overloaded"),
+                 (401, {"error": {"message": "Incorrect API key provided"}}, "credentials_rejected"),
+                 (403, {"error": {"message": "Forbidden"}}, "model_access_denied"),
+                 (418, {}, "provider_http_418")]
+        for status, body, code in cases:
+            with self.subTest(status=status, code=code):
+                with self.assertRaises(ModelError) as raised:
+                    check_response(httpx.Response(status, json=body))
+                self.assertEqual(str(raised.exception), code)
+
+    def test_a_pi_test_the_provider_refuses_reports_its_class(self):
+        from character_agent.harness.transport import HarnessError
+        main = {"backend": "pi", "provider": "", "model": "", "auth_source": "api_key", "routes": {}}
+
+        class Session:
+            def stream(self, prompt, **options):
+                yield {"type": "ready", "model": "deepseek-flash"}
+                raise HarnessError("pi_runner_error", "402 Insufficient Balance",
+                                   {"code": "quota_exhausted", "retryable": False, "public_message": "-"})
+            def close(self): pass
+        with tempfile.TemporaryDirectory() as directory:
+            server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
+            server.models = ModelSettings(directory, MemorySecrets())
+            server.character_agent = NS(
+                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
+                _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
+                _session_factory=lambda definitions, config, native_tools: Session(),
+                cancel=lambda reason: None, close=lambda: None)
+            serve_in_thread(server)
+            try:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
+                connection.request("POST", "/model/test", body="{}", headers={"Authorization": "Bearer ui"})
+                response = connection.getresponse(); status, data = response.status, json.loads(response.read())
+                connection.close()
+            finally:
+                server.shutdown(); server.server_close(); server.models.auth.cancel()
+        self.assertEqual((status, data), (400, {"error": "quota_exhausted"}))
+
 
 if __name__ == "__main__":
     unittest.main()

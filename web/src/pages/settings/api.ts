@@ -153,7 +153,7 @@ export const revokeScope = (id: string) => post<{ revoked: boolean }>(`/agent/sc
 /** The codes with their own reason in `settings:api.reason`. */
 const REASON = [
   'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
-  'invalid_pattern', 'invalid_payload', 'credentials_rejected', 'model_access_denied', 'usage_limit', 'provider_unreachable',
+  'invalid_pattern', 'invalid_payload', 'credentials_rejected', 'model_access_denied', 'provider_unreachable',
   'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed', 'invalid_scope',
   'scope_expired', 'no_attention', 'acp_install_unsupported', 'acp_installer_missing', 'runtime_unavailable', 'auth_required',
   'models_unavailable',

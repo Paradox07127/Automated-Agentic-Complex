@@ -1095,8 +1095,8 @@ class ObservationService:
             return {'state':'completed','analysis_id':ident,'run_id':run['run_id'],'value':body}
         except Exception as exc:
             self.error=str(exc) if isinstance(exc,ValueError) else type(exc).__name__
-            self.phase='resource_limited' if self.error=='usage_cap' else 'auth_failed' if self.error=='auth_expired' else 'failed'
-            self.next_retry=self.clock()+(300 if self.error in ('auth_expired','usage_cap') else 15)
+            self.phase='resource_limited' if self.error in ('usage_cap','quota_exhausted') else 'auth_failed' if self.error=='auth_expired' else 'failed'
+            self.next_retry=self.clock()+(300 if self.error in ('auth_expired','usage_cap','quota_exhausted') else 15)
             raise
         finally:
             getattr(self,'_owner',self)._processing_character=None

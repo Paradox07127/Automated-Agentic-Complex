@@ -350,7 +350,6 @@ export const RUNTIME_ERROR: Readonly<Record<string, RuntimeError>> = {
   native_login_required: err('native_login_required'),
   missing_api_key: err('missing_api_key', API_KEY),
   credentials_rejected: err('credentials_rejected'),
-  usage_limit: err('usage_limit'),
   subscription_sharing_usage_limit_exceeded: err('subscription_sharing_usage_limit_exceeded'),
   subscription_sharing_usage_unavailable: err('subscription_sharing_usage_unavailable'),
   sign_in_required: err('sign_in_required'),

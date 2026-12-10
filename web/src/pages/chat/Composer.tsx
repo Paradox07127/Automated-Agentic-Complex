@@ -97,7 +97,7 @@ const EMPTY: Draft = { text: '', files: [], look: false, noMem: false };
 const drafts = new Map<string, Draft>();
 
 const NO_MODEL = new Set(['no_llm', 'missing_api_key', 'native_login_required', 'local_runtime_missing', 'credentials_rejected',
-  'usage_limit', 'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable', 'pi_connection_missing']);
+  'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable', 'pi_connection_missing']);
 
 /** The image types among the picker's scope_file types (app/electron SCOPE_FILE_TYPES). */
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;

@@ -149,6 +149,15 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.o.run_once()
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],0)
 
+    def test_an_account_out_of_balance_waits_as_long_as_a_signed_out_one(self):
+        self.ready();self.reply=self.finding(self.source());now=time.time();self.o.clock=lambda:now
+        for code in ('quota_exhausted','auth_expired','rate_limited'):
+            def refuse(): raise ValueError(code)
+            self.during=refuse
+            with self.subTest(code=code):
+                with self.assertRaises(ValueError): self.o.run_once()
+                self.assertEqual(self.o.next_retry-now,15 if code=='rate_limited' else 300)
+
     def test_hidden_a_coding_session_frame_still_reaches_the_worklog(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         self.addCleanup(setattr,self.server,'attention',None)

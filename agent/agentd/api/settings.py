@@ -101,7 +101,7 @@ class SettingsMixin:
                 elif event.get("type") == "error":
                     raise ValueError(failure_code(event, event.get("code", "pi_runner_error")))
         except HarnessError as failure:
-            raise ValueError(failure.code) from None
+            raise ValueError(failure_code({"failure": failure.failure}, failure.code)) from None
         finally:
             session.close()
         model = result.get("model") or agent._model(config)

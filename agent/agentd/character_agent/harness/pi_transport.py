@@ -110,8 +110,8 @@ class ManagedPiSession(ManagedClaudeSession):
                 # The run reached the user's own limit, not the provider's quota.
                 event.update(error=event["subtype"], failure={"code": PI_LIMITS[event["subtype"]], "retryable": False})
             elif event.get("subtype") != "cancelled":
-                # pi-ai writes an HTTP failure as "<status>: <body>".
-                status = re.match(r"(\d{3}):", text)
+                # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
+                status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
                 event.update(error=event.get("subtype"), failure=classify_failure(
                     event.get("subtype"), errors=[text], status=int(status.group(1)) if status else None))
         super()._queue(event, generation, proc)
