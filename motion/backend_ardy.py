@@ -5,7 +5,8 @@ Text: by default uses Qwen3-8B mean-pooled last hidden state through the communi
 space as Kimodo, needing MOTION_QWEN and MOTION_QWEN_PROJECTION), or calls an external JSON text-encoder service
 when MOTION_TEXT_ENCODER_URL is set (POST {"text": prompt} -> {"embedding": [4096 floats]}, e.g. an MLX 4-bit
 encoder on Apple Silicon). text_encoder='mlx' runs that MLX 4-bit encoder in this process instead: loaded on the
-first prompt missing from the embed_cache file and released after text_idle_s idle seconds. Model checkpoints are read
+first prompt missing from the embed_cache file and released after text_idle_s idle seconds; text_encoder='llama' does
+the same with a Qwen3-8B GGUF (text_model) in a process of the llama_server executable. Model checkpoints are read
 from CHECKPOINTS_DIR or CHECKPOINT_DIR (ARDY_MODEL overrides the default checkpoint name); set HF_HUB_OFFLINE=1 for
 offline runs.
 """
@@ -128,7 +129,7 @@ class ArdyBackend:
 
     def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
                  model_name=None, checkpoints_dir=None, text_encoder_url=None, text_encoder=None, text_model=None,
-                 text_projection=None, text_idle_s=IDLE_S, embed_cache=None):
+                 text_projection=None, text_idle_s=IDLE_S, embed_cache=None, llama_server=None):
         if lora is not None:
             raise ValueError('ARDY backend does not support --lora')
         self.device = self.dev = device
@@ -155,6 +156,13 @@ class ArdyBackend:
             from text_encoder_mlx import EmbedCache, LazyTextEncoder, MLXQwen3Encoder
             self.cache = EmbedCache(embed_cache)
             self.text = LazyTextEncoder(lambda: MLXQwen3Encoder(text_model, text_projection), text_idle_s, self.cache)
+            self.text.start_reaper()
+        elif self.text_kind == 'llama':
+            import text_encoder_llama
+            from text_encoder_mlx import EmbedCache, LazyTextEncoder
+            self.cache = EmbedCache(embed_cache)
+            self.text = LazyTextEncoder(lambda: text_encoder_llama.start(llama_server, text_model, text_projection),
+                                        text_idle_s, self.cache)
             self.text.start_reaper()
         elif self.text_kind == 'torch':
             qwen, projection = qwen_paths()

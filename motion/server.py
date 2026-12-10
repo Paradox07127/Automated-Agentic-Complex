@@ -7,8 +7,9 @@ Generations run one at a time on one worker thread; one more may wait, further r
 usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off] [--mmap-vocab on|off]
                  [--warm-prompts PATH (JSON list of prompts)] [--text-encoder-url URL (ardy only)]
-                 [--text-encoder torch|http|mlx --text-model DIR --text-projection FILE --text-idle-s S
-                  --embed-cache PATH (ardy only; mlx loads on demand and closes after S idle seconds, 0 never)]
+                 [--text-encoder torch|http|mlx|llama --text-model DIR|GGUF --text-projection FILE --text-idle-s S
+                  --embed-cache PATH (ardy only; mlx and llama load on demand and close after S idle seconds, 0 never)]
+                 [--llama-server PATH (llama-server executable for --text-encoder llama)]
                  [--lora PATH (kimodo only: lora.pt from lora/train.py)]
 """
 import argparse
@@ -350,11 +351,12 @@ def main():
     p.add_argument('--mmap-vocab', choices=('on', 'off'), default='off')
     p.add_argument('--warm-prompts')
     p.add_argument('--text-encoder-url')
-    p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx'))
+    p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx', 'llama'))
     p.add_argument('--text-model')
     p.add_argument('--text-projection')
     p.add_argument('--text-idle-s', type=float, default=IDLE_S)
     p.add_argument('--embed-cache')
+    p.add_argument('--llama-server')
     p.add_argument('--lora')
     args = p.parse_args()
     min_s, max_s, fallback_steps = BACKEND_STEPS[args.backend]
@@ -364,8 +366,10 @@ def main():
     text_encoder = args.text_encoder or ('http' if args.text_encoder_url else 'torch')
     if text_encoder == 'http' and not args.text_encoder_url:
         p.error('--text-encoder http needs --text-encoder-url')
-    if text_encoder == 'mlx' and not (args.text_model and args.text_projection):
-        p.error('--text-encoder mlx needs --text-model and --text-projection')
+    if text_encoder in ('mlx', 'llama') and not (args.text_model and args.text_projection):
+        p.error(f'--text-encoder {text_encoder} needs --text-model and --text-projection')
+    if text_encoder == 'llama' and not args.llama_server:
+        p.error('--text-encoder llama needs --llama-server')
     if args.text_idle_s < 0:
         p.error('--text-idle-s must be 0 (never release) or more')
     token = Path(args.token_file).read_text().strip()
@@ -377,7 +381,8 @@ def main():
         backend = ArdyBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
                               mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm, lora=args.lora,
                               text_encoder_url=args.text_encoder_url, text_encoder=text_encoder, text_model=args.text_model,
-                              text_projection=args.text_projection, text_idle_s=args.text_idle_s, embed_cache=args.embed_cache)
+                              text_projection=args.text_projection, text_idle_s=args.text_idle_s, embed_cache=args.embed_cache,
+                              llama_server=args.llama_server)
     else:
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
