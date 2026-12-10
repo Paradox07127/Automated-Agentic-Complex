@@ -1268,12 +1268,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
             bone_count = len(next(m for m in palette['meshes'] if m['mesh'] == shown[cid])['bones'])
             union = own_geometry and joined(union, own_geometry, bone_count); parts.append(part)
         if union is None:
-            plan.warn('segment_unmappable:'+components[cid].section); del plan.moved[cid]
-            # The defaults' segments are drawn at every value again.
-            for key, when in list(plan.controlled.items()):
-                if key[0] == cid:
-                    when.pop(sid, None)
-                    if not when:del plan.controlled[key]
+            plan.warn('segment_unmappable:'+components[cid].section); plan.unmove(cid)
             continue
         results[cid] = union
         moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]

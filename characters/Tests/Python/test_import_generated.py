@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -11,7 +12,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import keys_v2,secondary_fit,stance
 from agentic_complex_build.import_generated import SomaToRig
-from agentic_complex_build.live_motion import LiveRetarget, window_seated_fraction
+from agentic_complex_build.live_motion import LiveRetarget, cache_stem, window_seated_fraction
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.rig_math import bone
@@ -80,6 +81,9 @@ class GeneratedImportTests(unittest.TestCase):
             [[0, 1, 0], [0, 1, 0.5], [1, 1, 0], [1, 1, 0.5]],
         ], dtype=float)
         self.assertAlmostEqual(window_seated_fraction(hips_knees), 1 / 3)
+    def testCacheStemNamesTheInstalledPackageFile(self):
+        first,second=(SimpleNamespace(key_text='jsspsi@1.2.141#0',path=Path('/library/packages/jsspsi')/name) for name in ('1.2.141.acchar','1.2.141-2.acchar'))
+        self.assertNotEqual(cache_stem(first),cache_stem(second))
 
     def testCompactRuntimeClipSamplesTheEmbeddedCurveTable(self):
         curve = dict(node=0, attribute='position', component=0, offset=8, count=1, stride=28,

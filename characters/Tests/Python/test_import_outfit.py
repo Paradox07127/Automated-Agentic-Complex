@@ -86,18 +86,26 @@ class ModSettingsTests(unittest.TestCase):
         switches = switches or mod_settings.Switches(mod)
         return switches.plan({}, efmi_mod.components(mod, {}), {0: 'mesh'}, lambda values: efmi_mod.components(mod, values))
 
+    # $outfit 0 draws 30 indices of IB0, 1 six of IB1, 2 fifteen of IB0.
+    MOVED = ('[Constants]\nglobal persist $outfit = 0\n\n[KeyOutfit]\nkey = [\ntype = cycle\n$outfit = 0,1,2\n'+COMPONENT+
+             '\n[CommandList_Draw0]\nif $outfit == 1\n    ib = ResourceIB1\n    drawindexed = 6, 0, 0\nelse\n    ib = ResourceIB0\n'
+             '    if $outfit == 0\n        drawindexed = 30, 0, 0\n    else\n        drawindexed = 15, 0, 0\n    endif\nendif\n'
+             '\n[ResourceIB0]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib0.buf\n\n[ResourceIB1]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib1.buf\n')
+
     def test_a_value_drawing_another_index_buffer_is_its_own_geometry_and_hides_the_defaults(self):
-        ini = ('[Constants]\nglobal persist $outfit = 0\n\n[KeyOutfit]\nkey = [\ntype = cycle\n$outfit = 0,1,2\n'+COMPONENT+
-               '\n[CommandList_Draw0]\nif $outfit == 1\n    ib = ResourceIB1\n    drawindexed = 6, 0, 0\nelse\n    ib = ResourceIB0\n'
-               '    if $outfit == 0\n        drawindexed = 30, 0, 0\n    else\n        drawindexed = 15, 0, 0\n    endif\nendif\n'
-               '\n[ResourceIB0]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib0.buf\n\n[ResourceIB1]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib1.buf\n')
-        plan = self.plan(self.mod(ini, {'ib0.buf': bytes(120), 'ib1.buf': bytes(24)}))
+        plan = self.plan(self.mod(self.MOVED, {'ib0.buf': bytes(120), 'ib1.buf': bytes(24)}))
         [(cid, (sid, found))] = plan.moved.items()
         self.assertEqual((cid, sid, sorted(found)), (0, 'outfit', [1]))
         self.assertEqual(([(s.first, s.count) for s in found[1].segments], found[1].ib['file']), ([(0, 6)], 'ib1.buf'))
         self.assertEqual(plan.controlled, {(0, (0, 30)): {'outfit': [0]}})
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
+
+    def test_a_moved_value_left_out_draws_the_defaults_and_no_other_value_does(self):
+        plan = self.plan(self.mod(self.MOVED, {'ib0.buf': bytes(120), 'ib1.buf': bytes(24)}))
+        plan.unmove(0)
+        self.assertEqual((plan.moved, plan.controlled), ({}, {(0, (0, 30)): {'outfit': [0, 1]}}))
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
 
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+
@@ -108,6 +116,14 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.used(), ['a', 'b'])
         # Drawn where exactly one of them is on: no condition of each switch's values apart.
         self.assertEqual(plan.warnings, ['condition_unsupported:TextureOverride_Component0'])
+
+    def test_a_default_draw_two_switches_decide_unlike_a_box_is_drawn_at_the_values_each_draws_it_alone(self):
+        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $match = 0\n'+key('A', '$a')+key('B', '$b')+
+               '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$match = ($a == $b)\n'+COMPONENT+
+               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $match\n    drawindexed = 3, 3, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual(plan.controlled, {(0, (3, 3)): {'a': [0], 'b': [0]}})
+        self.assertEqual((plan.used(), plan.warnings), (['a', 'b'], ['condition_unsupported:TextureOverride_Component0']))
 
     def test_a_draw_under_a_test_of_two_switches_is_drawn_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\n'+key('A', '$a')+'\n[KeyB]\nkey = B\ntype = cycle\n$b = 0,1,2\n'+COMPONENT+

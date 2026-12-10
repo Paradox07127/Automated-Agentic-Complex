@@ -936,7 +936,8 @@ def load_mod(root):
     own_vars, variables = {}, {}
     for name, found in declared.items():
         for ini, full in found.items():
-            variables[full] = own_vars.setdefault(ini, {})[name] = full if len(found) > 1 else name
+            # A namespace that is a file name can hold a dash or a space, which TOKEN does not read in a variable.
+            variables[full] = own_vars.setdefault(ini, {})[name] = re.sub(r'[^\w.\\$]', '_', full) if len(found) > 1 else name
     for ini, _, own in parsed:
         def resolve(match):
             word = match.group(0)

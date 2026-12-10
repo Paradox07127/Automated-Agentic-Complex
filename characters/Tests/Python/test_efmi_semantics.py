@@ -347,6 +347,13 @@ endif
         self.assertEqual({k: v for k, v in mod.defaults.items() if k.startswith(('$\\mod.ini\\', '$\\part\\'))},
                          {'$\\mod.ini\\count': 1.0, '$\\part\\count': 2.0, '$\\mod.ini\\object_detected': 1.0, '$\\part\\object_detected': 1.0})
 
+    def test_a_variable_two_inis_declare_is_read_in_an_ini_whose_name_has_a_dash_or_a_space(self):
+        body = '[Constants]\nglobal $show = 0\n'+component('if $show == 1\n    drawindexed = 3, 0, 0\nelse\n    drawindexed = 6, 3, 0\nendif')
+        for i, name in enumerate(('part-a.ini', 'part a.ini')):
+            with self.subTest(name=name):
+                mod = self.mod('[Constants]\nglobal $show = 0\n', name=f'mod{i}', extra=[(name, body)])
+                self.assertEqual(self.spans(mod.components), [(3, 6)])
+
     # 6. Comments.
 
     def test_only_a_line_starting_with_a_semicolon_is_a_comment(self):

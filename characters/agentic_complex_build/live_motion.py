@@ -37,8 +37,9 @@ def window_seated_fraction(joints):
 
 
 def cache_stem(package):
-    """The name of package's cache files: its key_text with the overlay revision after a +."""
-    return package.key_text.replace('#', '+')
+    """The name of package's cache files: its key_text with the overlay revision after a +, then the installed file's stem,
+    which tells a replaced build of the same version apart."""
+    return package.key_text.replace('#', '+')+'+'+package.path.stem
 
 
 def seat_offset(package):

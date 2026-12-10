@@ -118,6 +118,16 @@ class Plan:
         self.this = {k: [x for x in found if x[0] != sid] for k, found in self.this.items()}
         self.partial = {k: [x for x in found if x[0] != sid] for k, found in self.partial.items()}
 
+    def unmove(self, cid):
+        """Leave out the other buffer's geometry of component `cid` (moved): its switch's values draw the defaults' segments."""
+        sid, found = self.moved.pop(cid)
+        size = next(len(s.states) for s in self.settings if s.id == sid)
+        for key, when in list(self.controlled.items()):
+            if key[0] != cid or sid not in when:continue
+            when[sid] = sorted(set(when[sid]) | set(found))
+            if len(when[sid]) == size:del when[sid]
+            if not when:del self.controlled[key]
+
     def warn(self, code):
         if code not in self.warnings:self.warnings.append(code)
 
@@ -534,13 +544,17 @@ class Switches:
             # draw it left out; the segment is drawn under the values each of them draws it at, a box of their values.
             hit = {g: d for g in groups if (d := seen.get(k, {}).get(g, set()) | ({(0,)*len(g)} if k in start else set()))
                    and len(d) < math.prod(size[i] for i in g)}
-            when = {}
+            when, inexact = {}, False
             for g, d in hit.items():
                 axes = [sorted({p[n] for p in d}) for n in range(len(g))]
-                if len(d) != math.prod(map(len, axes)):when = None; break
+                if len(d) != math.prod(map(len, axes)):
+                    if k not in start:when = None; break
+                    # A segment the defaults draw is drawn at the values of each switch that draw it with the others at 0.
+                    inexact = True; axes = [sorted({p[n] for p in d if not any(p[:n]+p[n+1:])}) for n in range(len(g))]
                 when.update({i: a for i, a in zip(g, axes) if len(a) < size[i]})
             if when is None or (k not in start and len(hit) != 1):plan.warn('condition_unsupported:'+sections[k[0]])
             elif k in start:
+                if inexact:plan.warn('condition_unsupported:'+sections[k[0]])
                 if when:plan.controlled[k] = when
             else:plan.extras[k] = (when, found[k])
         owner = {var: s.id for s in plan.settings for state in s.states for var in state}
