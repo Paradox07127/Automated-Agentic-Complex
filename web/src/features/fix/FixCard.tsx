@@ -57,17 +57,22 @@ export interface FixActionsProps {
   code: string;
   /** 所在处已有同样作用的按钮时不再放的修法 */
   omit?: readonly FailureActionId[];
+  /** nav 修法跳转前调用，比如关掉盖在页面上的抽屉 */
+  onNav?: () => void;
 }
 
 /** 修法按钮行：码表里这个码的 actions，nav 跳转，op 执行时转圈、完成后 toast。 */
-export function FixActions({ code, omit = [] }: FixActionsProps) {
+export function FixActions({ code, omit = [], onNav }: FixActionsProps) {
   const { t } = useTranslation('features');
   const [busy, setBusy] = useState<FailureActionId | null>(null);
   const ids = (failureEntry(code)?.actions ?? UNKNOWN).filter((id) => !omit.includes(id));
   if (ids.length === 0) return null;
   const run = (id: FailureActionId) => {
     const a = ACTIONS[id];
-    if (a.kind === 'nav') return navigate(a.target as NavTarget);
+    if (a.kind === 'nav') {
+      onNav?.();
+      return navigate(a.target as NavTarget);
+    }
     setBusy(id);
     void OPS[a.target]!().then(({ message, ...opts }) => {
       setBusy(null);
@@ -90,10 +95,12 @@ export interface FixCardProps {
   code: string;
   /** 排障用的原文，折叠显示 */
   detail?: string;
+  /** nav 修法跳转前调用 */
+  onNav?: () => void;
 }
 
 /** 修复卡：原因、下一步和修法按钮；码表里没有的码说通用的话，码和原文折叠在「详情」里。 */
-export function FixCard({ code, detail }: FixCardProps) {
+export function FixCard({ code, detail, onNav }: FixCardProps) {
   const { t } = useTranslation('common');
   const w = failureWords({ code, detail });
   const raw = [w.code, detail].filter(Boolean).join('\n');
@@ -101,7 +108,7 @@ export function FixCard({ code, detail }: FixCardProps) {
     <div className={styles.card} data-stub="FixCard" data-code={code}>
       <p className={styles.reason}>{w.reason}</p>
       {w.next && <p className={styles.next}>{w.next}</p>}
-      <FixActions code={code} />
+      <FixActions code={code} onNav={onNav} />
       {raw && (
         <Fold label={t('actions.details')}>
           <pre className={styles.raw} data-selectable="">

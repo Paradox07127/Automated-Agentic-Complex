@@ -323,7 +323,7 @@ export function CharacterPage() {
   else if (empty)
     body = (
       <section className={styles.empty} aria-label={t('page.empty')} data-character-empty="">
-        <Btn size="sm" variant="secondary" onClick={importPackage}>
+        <Btn size="sm" variant="secondary" onClick={importPackage} data-guide="char-import">
           {t('page.importOperator')}
         </Btn>
         {!bridge.capabilities.filesOrFolderPicker && (

@@ -121,10 +121,10 @@ export function CameraRoot() {
             ))}
           </div>
         </div>
-        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" onCommit={(yaw) => set({ yaw })} />}>
+        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} />}>
           <Slider label={yawLabel} min={-180} max={180} step={0.5} value={value.yaw} defaultValue={0} unit="°" onChange={(yaw) => set({ yaw })} />
         </DeskRow>
-        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" onCommit={(pitch) => set({ pitch })} />}>
+        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" digits={1} onCommit={(pitch) => set({ pitch })} />}>
           <Slider label={pitchLabel} min={-pitchMax} max={pitchMax} step={0.5} value={value.pitch} defaultValue={0} unit="°" onChange={(pitch) => set({ pitch })} />
         </DeskRow>
         {bust ? (

@@ -7,7 +7,7 @@ ACTIONS = {'copy_diagnostics': {'label': '复制诊断信息', 'kind': 'op', 'ta
  'restart_backend': {'label': '重启后台服务', 'kind': 'op', 'target': 'supervisor.restart agentd'},
  'retest_voice': {'label': '重新测试语音服务', 'kind': 'op', 'target': 'POST /voice/test'},
  'retest_model': {'label': '重新测试模型连接', 'kind': 'op', 'target': 'POST /model/test'},
- 'open_import': {'label': '导入角色包', 'kind': 'nav', 'target': {'page': 'character', 'pane': 'import'}},
+ 'open_import': {'label': '导入角色包', 'kind': 'nav', 'target': {'page': 'character', 'pane': 'manage'}},
  'open_kernel': {'label': '打开内核设置',
                  'kind': 'nav',
                  'target': {'page': 'settings', 'group': 'kernel', 'item': 'kcur'}},

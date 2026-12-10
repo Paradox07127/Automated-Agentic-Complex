@@ -128,6 +128,15 @@ describe('HelpPanel', () => {
     expect(screen.getByRole('button', { name: /打开内核设置/ })).toBeTruthy();
   });
 
+  it('closes and jumps to a fix card’s nav target under 排障', async () => {
+    vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [E('auth_expired', 10)] });
+    show();
+    tab('排障');
+    fireEvent.click(await screen.findByRole('button', { name: /打开内核设置/ }));
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'kcur' })}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says so under 排障 when there are no errors', async () => {
     vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [] });
     show();

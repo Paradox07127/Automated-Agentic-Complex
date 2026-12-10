@@ -139,12 +139,13 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       if (plate && e.deltaX === 0 && plate.scrollWidth > plate.clientWidth) plate.scrollLeft += e.deltaY;
     };
     plate?.addEventListener('wheel', onWheel, { passive: true });
-    plate?.addEventListener('scroll', ends, { passive: true });
+    // Capture: a row portalled in may scroll itself, and scroll events do not bubble.
+    plate?.addEventListener('scroll', ends, { capture: true, passive: true });
     return () => {
       mo.disconnect();
       ro?.disconnect();
       plate?.removeEventListener('wheel', onWheel);
-      plate?.removeEventListener('scroll', ends);
+      plate?.removeEventListener('scroll', ends, { capture: true });
     };
   }, []);
   const page = (dir: 1 | -1) => {

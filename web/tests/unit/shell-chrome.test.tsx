@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -161,6 +161,33 @@ describe('CommandBar', () => {
 
     const on = await mountCommandBar('settings');
     expect(on.nav.querySelector('button[aria-label="设置"]')).toBeNull();
+  });
+
+  it('drops data-clip from a cut tab once a row that scrolls itself inside the tabs slot brings it into view', async () => {
+    let shift = 0;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const box = (left: number, width: number) => ({ left, right: left + width, top: 0, bottom: 30, width, height: 30, x: left, y: 0 }) as DOMRect;
+      if (this.dataset.slot === 'tabs') return box(0, 100);
+      return this.dataset.x === undefined ? box(0, 0) : box(Number(this.dataset.x) - shift, 40);
+    });
+    await mountCommandBar('chat', () => (
+      <PageHeaderSlot
+        tabs={
+          <div data-testid="row">
+            {[0, 40, 80].map((x) => (
+              <button key={x} type="button" role="tab" aria-selected={x === 0} data-x={x}>
+                {x}
+              </button>
+            ))}
+          </div>
+        }
+      />
+    ));
+    const last = screen.getByRole('tab', { name: '80' });
+    await waitFor(() => expect(last.hasAttribute('data-clip')).toBe(true));
+    shift = 40;
+    fireEvent.scroll(screen.getByTestId('row'));
+    expect(last.hasAttribute('data-clip')).toBe(false);
   });
 
   it('shows the sub when no tab is selected', async () => {

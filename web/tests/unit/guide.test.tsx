@@ -7,7 +7,7 @@ import { getBridge } from '../../src/bridge';
 import { anchorOf, canOpen, fillKeys } from '../../src/guide/engine';
 import { GuideLayer, REPLAY_GUIDE, startTour } from '../../src/guide/GuideLayer';
 import { ARM_MS, GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
-import type { GuideTour } from '../../src/guide/tours';
+import { TOURS, type GuideTour } from '../../src/guide/tours';
 
 /** A `[data-guide]` element the page laid out at a box on screen. */
 function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }): HTMLElement {
@@ -121,6 +121,16 @@ describe('strong tour', () => {
     fireEvent.click(document.querySelector('[data-guide="here"]')!);
     await waitFor(() => expect(onEnd).toHaveBeenCalledWith('missing'), { timeout: WAIT_MS + 1500 });
     expect(screen.queryByText('三')).toBeNull();
+  });
+
+  it('teach-import opens at the import button on an empty library, where the operator list and its 管理 are not shown', () => {
+    const teach = TOURS.find((t) => t.id === 'teach-import')!;
+    expect(canOpen(teach)).toBe(false);
+    anchor('char-import');
+    expect(canOpen(teach)).toBe(true);
+    render(<GuideRun tour={teach} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    expect(card()?.getAttribute('data-guide-card')).toBe('teach-import');
+    expect(screen.getByRole('button', { name: '下一步' })).toBeTruthy();
   });
 
   it('waits for a target that shows only after the click that moved on', async () => {

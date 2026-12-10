@@ -53,7 +53,7 @@ describe('the camera overlay page', () => {
     expect([area.style.left, area.style.top, area.style.width, area.style.height]).toEqual(['76px', '351px', '248px', '448px']);
     expect(screen.getByRole('group', { name: '视角方块' })).toBeTruthy();
     expect(presets()).toEqual(['全身', '近景', '复位']);
-    expect([box('水平角').value, box('俯仰').value, box('远近').value]).toEqual(['12', '-4', '160']);
+    expect([box('水平角').value, box('俯仰').value, box('远近').value]).toEqual(['12.0', '-4.0', '160']);
     expect(screen.queryByRole('button', { name: '拍照' })).toBeNull();
     for (const name of ['取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
     const closeup = () => (screen.getByRole('button', { name: '近景' }) as HTMLButtonElement).disabled;
@@ -110,6 +110,17 @@ describe('the camera overlay page', () => {
     fireEvent.change(screen.getByRole('slider', { name: '俯仰' }), { target: { value: '15' } });
     expect(calls.set.mock.calls).toEqual([[{ yaw: 180 }], [{ pitch: -20 }], [{ zoom: 1 }], [{ pitch: 15 }]]);
     expect(calls.act).not.toHaveBeenCalled();
+  });
+
+  it('水平角 and 俯仰 boxes read and take the half degrees their sliders step by', () => {
+    const { calls, show } = mount();
+    show({ ...STATE, value: { yaw: 0.5, pitch: -1.5, zoom: 1.6 } });
+    expect([box('水平角').value, box('俯仰').value]).toEqual(['0.5', '-1.5']);
+    type(box('水平角'), '10.5');
+    fireEvent.keyDown(box('水平角'), { key: 'Enter' });
+    type(box('俯仰'), '2.5');
+    fireEvent.blur(box('俯仰'));
+    expect(calls.set.mock.calls).toEqual([[{ yaw: 10.5 }], [{ pitch: 2.5 }]]);
   });
 
   it('a face pressed on the cube sets the camera to it, the short way round and inside −180–180; the top looks down on her', () => {

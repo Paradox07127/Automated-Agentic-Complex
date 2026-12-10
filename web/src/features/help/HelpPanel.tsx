@@ -141,7 +141,7 @@ function ManualTab({ open }: { open: (id: string) => void }) {
   );
 }
 
-function TroubleTab({ open }: { open: (id: string) => void }) {
+function TroubleTab({ open, close }: { open: (id: string) => void; close: () => void }) {
   const { t } = useTranslation('features');
   const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
   const recent = q.data ? recentErrors(q.data.records) : [];
@@ -153,7 +153,7 @@ function TroubleTab({ open }: { open: (id: string) => void }) {
         {q.isError && <Empty size="compact" title={t('help.errorsUnread')} />}
         <div className={styles.fixes}>
           {recent.map((r) => (
-            <FixCard key={r.code} code={r.code} detail={[r.message, r.detail].filter(Boolean).join('\n')} />
+            <FixCard key={r.code} code={r.code} detail={[r.message, r.detail].filter(Boolean).join('\n')} onNav={close} />
           ))}
         </div>
       </section>
@@ -217,7 +217,7 @@ export function HelpPanel({ page }: { page: string | undefined }) {
         </div>
         {tab === 'page' && <PageTab page={page} open={show} replay={replay} browse={() => setTab('manual')} />}
         {tab === 'manual' && (entry ? <EntryView key={entry.id} entry={entry} open={show} back={() => setEntryId(null)} go={go} teach={teach} /> : <ManualTab open={show} />)}
-        {tab === 'trouble' && <TroubleTab open={show} />}
+        {tab === 'trouble' && <TroubleTab open={show} close={() => setOpen(false)} />}
       </div>
     </Sheet>
   );

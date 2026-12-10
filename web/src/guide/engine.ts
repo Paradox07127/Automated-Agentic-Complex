@@ -40,12 +40,12 @@ export const stepShown = (step: GuideStep): boolean => step.target == null || an
 
 /**
  * The step to show at or after `from`, or -1 when the tour is over. A weak tour passes over a step whose target is missing;
- * a strong one ends there.
+ * a strong one passes over it only to a later step whose target is shown (an empty library has the import button alone).
  */
 export function nextStep(tour: GuideTour, from: number): number {
   for (let i = from; i < tour.steps.length; i += 1) {
-    if (stepShown(tour.steps[i]!)) return i;
-    if (tour.kind === 'strong') return -1;
+    const step = tour.steps[i]!;
+    if (stepShown(step) && (tour.kind === 'weak' || i === from || step.target != null)) return i;
   }
   return -1;
 }
