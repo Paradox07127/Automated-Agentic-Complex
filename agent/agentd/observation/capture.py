@@ -268,11 +268,12 @@ class CaptureManager:
                 # AX text hash -> when it asked for an OCR; kept across documents, as the gap is the window's
                 asked = state["ocr_asked"] = {h: t for h, t in state.get("ocr_asked", {}).items() if now - t < OCR_REPEAT}
                 if state["ax_chars"] < AX_MIN and state["ocr_for"] != digest and not visual and not first_empty \
-                        and digest not in asked and now - max(asked.values(), default=now - OCR_GAP) >= OCR_GAP:
-                    state["ocr_for"], asked[digest] = digest, now
-                    request_id = self._request(window_id, "ocr", "low_ax_text")
-                    self.observations[request_id].update(_period=period, _ax_hash=digest)
-                    state["ocr_request"] = request_id
+                        and digest not in asked:
+                    if now - max(asked.values(), default=now - OCR_GAP) >= OCR_GAP:
+                        self._ask_ocr(window_id, state, digest, now)
+                    else:
+                        # The shell does not post unchanged text again: tick() asks once the gap ends.
+                        state["ocr_retry"] = (max(asked.values()) + OCR_GAP, digest, period, self.policy_epoch)
             else:
                 state["ocr_chars"] = len(content.strip())
                 state["ocr_decision"] = None
@@ -316,6 +317,12 @@ class CaptureManager:
         else:
             self._enqueue_text_decision(decide)
         return {"accepted": True}
+
+    def _ask_ocr(self, window_id, state, digest, now):
+        state["ocr_for"], state["ocr_asked"][digest] = digest, now
+        request_id = self._request(window_id, "ocr", "low_ax_text")
+        self.observations[request_id].update(_period=state["period"], _ax_hash=digest)
+        state["ocr_request"] = request_id
 
     def _enqueue_text_decision(self, decide):
         # A burst of changed text retains one running and one latest pending decision,
@@ -482,7 +489,7 @@ class CaptureManager:
                 self._focus_decision = None
                 pending[1]()
             now = self.clock()
-            for state in self.windows.values():
+            for window_id, state in self.windows.items():
                 if "text_ts" in state and now - state["text_ts"] > WINDOW_TEXT_FRESH:
                     for key in ("text", "text_ts", "text_epoch"):
                         state.pop(key, None)
@@ -490,6 +497,15 @@ class CaptureManager:
                 if pending is not None and pending[0] <= now:
                     state["ocr_decision"] = None
                     pending[1]()
+                retry = state.get("ocr_retry")
+                if retry is not None and retry[0] <= now:
+                    state["ocr_retry"] = None
+                    _, digest, period, epoch = retry
+                    focus = self.focus()
+                    if not self._blocked(window_id) and epoch == self.policy_epoch and state["period"] == period \
+                            and state["ax_hash"] == digest and state["ocr_for"] != digest and focus is not None \
+                            and focus.get("window_id") == window_id:
+                        self._ask_ocr(window_id, state, digest, now)
 
     def secure_input(self, on):
         """From each /context/attention heartbeat; True holds until a heartbeat says False."""

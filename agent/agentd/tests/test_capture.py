@@ -540,6 +540,42 @@ class CaptureTest(unittest.TestCase):
         m.text(text(CODE, "a" * 70))
         self.assertEqual(len(self.requests()), 4)
 
+    def test_sparse_page_held_back_by_the_gap_asks_for_ocr_when_the_gap_ends_if_still_current(self):
+        page2 = {**CODE, "title": "client.py"}
+        for change in (None, "text", "page", "focus", "blocked", "epoch"):
+            with self.subTest(change=change):
+                self.feed, self.now, self.focus = Feed(), T0, dict(CODE)
+                m = self.manager()
+                m.text(text(CODE, "a" * 70))
+                [first] = self.requests()
+                m.text(text(CODE, LONG, source="ocr", request_id=first["request_id"]))
+                self.now += 10
+                m.text(text(page2, "b" * 38))
+                m.tick()
+                self.assertEqual(len(self.requests()), 1, "the gap holds the second page back")
+                if change == "text":
+                    m.text(text(page2, LONG))
+                elif change == "page":
+                    m.text(text({**CODE, "title": "other.py"}, LONG))
+                elif change == "focus":
+                    self.focus = {**CODE, "window_id": 3}
+                elif change == "blocked":
+                    m.text(text(page2, "b" * 38, incognito=True))
+                elif change == "epoch":
+                    m.clear()
+                self.now = T0 + OCR_GAP - 0.5
+                m.tick()
+                self.assertEqual(len(self.requests()), 1, "not before the gap ends")
+                self.now = T0 + OCR_GAP + 1
+                m.tick()
+                m.tick()
+                later = [(r["window_id"], r["mode"], r["reason"]) for r in self.requests()[1:]]
+                self.assertEqual(later, [(2, "ocr", "low_ax_text")] if change is None else [])
+                if change is None:
+                    ocr = self.requests()[-1]
+                    self.assertEqual(m.text(text(page2, LONG, source="ocr", request_id=ocr["request_id"])),
+                                     {"accepted": True})
+
     def test_unchanged_text_is_not_judged_again(self):
         m = self.manager()
         m.text(text(CODE, LONG))
