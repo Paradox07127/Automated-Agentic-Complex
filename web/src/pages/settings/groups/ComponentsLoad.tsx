@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { Fold } from '../../../ui/Fold';
 import { gpuMemoryText } from '../../../bridge/platformText';
 import type { SystemUsage } from '../../../bridge/protocol';
 import { type Bar, bytesText, type Load, load, percentText } from './load';
@@ -47,7 +48,7 @@ function useLoad(): Load | null {
 type Row = { key: 'cpu' | 'memory' | 'gpu' | 'gpuMemory'; label: string; bar: Bar | null; value: string };
 
 /** 组件's head: the machine's CPU, memory, GPU and GPU memory in use, each bar the app's parts first and other apps after
- *  them, then each part's own use. */
+ *  them; a fold under the bars, the parts' colours its summary, holds each part's own use. */
 export function LoadPanel() {
   const { t } = useTranslation('settingsGroups');
   const view = useLoad();
@@ -75,8 +76,11 @@ export function LoadPanel() {
     <div className={styles.panel} role="group" aria-label={t('components.load.label')}>
       <div className={styles.bars}>
         {rows.map((r) => (
-          <div key={r.key} className={styles.line}>
-            <span className={styles.label}>{r.label}</span>
+          <div key={r.key} className={styles.cell}>
+            <span className={styles.head}>
+              <span className={styles.label}>{r.label}</span>
+              <span className={styles.value} data-absent={r.bar === null || undefined}>{r.value}</span>
+            </span>
             <span
               className={styles.bar}
               role="meter"
@@ -94,40 +98,48 @@ export function LoadPanel() {
                   title={r.bar.split ? `${name('others')} ${percentText(r.bar.others)}` : undefined} />
               )}
             </span>
-            <span className={styles.value} data-absent={r.bar === null || undefined}>{r.value}</span>
           </div>
         ))}
       </div>
       {uses.length > 0 && (
-        <table className={styles.uses}>
-          <thead>
-            <tr>
-              <th scope="col"><span className={styles.hidden}>{t('components.load.label')}</span></th>
-              <th scope="col">{t('components.load.cpu')}</th>
-              <th scope="col">{t('components.load.memory')}</th>
-              {gpuColumn && <th scope="col">{t('components.load.gpu')}</th>}
-              {vramColumn && <th scope="col">{gpuMemoryText()}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {uses.map((u) => (
-              <tr key={u.part}>
-                <th scope="row"><i className={styles.swatch} data-part={u.part} aria-hidden="true" />{name(u.part)}</th>
-                <td>{u.cpuPercent === null ? '—' : percentText(u.cpuPercent / 100)}</td>
-                <td>{bytesText(u.memoryBytes)}</td>
-                {gpuColumn && <td>{u.gpuPercent === null ? '—' : percentText(u.gpuPercent / 100)}</td>}
-                {vramColumn && <td>{u.gpuMemoryBytes === null ? '—' : bytesText(u.gpuMemoryBytes)}</td>}
+        <Fold
+          id="components-load"
+          label={t('components.load.label')}
+          rule={false}
+          summary={[...uses.map((u) => u.part), 'others'].map((part) => (
+            <span key={part} className={styles.key}><i className={styles.swatch} data-part={part} aria-hidden="true" />{name(part)}</span>
+          ))}
+        >
+          <table className={styles.uses}>
+            <thead>
+              <tr>
+                <th scope="col"><span className={styles.hidden}>{t('components.load.label')}</span></th>
+                <th scope="col">{t('components.load.cpu')}</th>
+                <th scope="col">{t('components.load.memory')}</th>
+                {gpuColumn && <th scope="col">{t('components.load.gpu')}</th>}
+                {vramColumn && <th scope="col">{gpuMemoryText()}</th>}
               </tr>
-            ))}
-            <tr>
-              <th scope="row"><i className={styles.swatch} data-part="others" aria-hidden="true" />{name('others')}</th>
-              <td>{others.cpu}</td>
-              <td>{others.memory}</td>
-              {gpuColumn && <td>{others.gpu}</td>}
-              {vramColumn && <td>{others.vram}</td>}
-            </tr>
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {uses.map((u) => (
+                <tr key={u.part}>
+                  <th scope="row"><i className={styles.swatch} data-part={u.part} aria-hidden="true" />{name(u.part)}</th>
+                  <td>{u.cpuPercent === null ? '—' : percentText(u.cpuPercent / 100)}</td>
+                  <td>{bytesText(u.memoryBytes)}</td>
+                  {gpuColumn && <td>{u.gpuPercent === null ? '—' : percentText(u.gpuPercent / 100)}</td>}
+                  {vramColumn && <td>{u.gpuMemoryBytes === null ? '—' : bytesText(u.gpuMemoryBytes)}</td>}
+                </tr>
+              ))}
+              <tr>
+                <th scope="row"><i className={styles.swatch} data-part="others" aria-hidden="true" />{name('others')}</th>
+                <td>{others.cpu}</td>
+                <td>{others.memory}</td>
+                {gpuColumn && <td>{others.gpu}</td>}
+                {vramColumn && <td>{others.vram}</td>}
+              </tr>
+            </tbody>
+          </table>
+        </Fold>
       )}
     </div>
   );

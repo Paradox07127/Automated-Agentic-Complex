@@ -1,4 +1,4 @@
-/* 组件's load: a plate like a settings row; four bars (label, bar, value), then each part's own use. A part keeps one ink
+/* 组件's load: a plate like a settings row; four bars two to a line, a fold that holds each part's own use. A part keeps one ink
    wherever it shows, in the categorical order of PARTS; other apps are hatched, the free share is the bare track. */
 .panel {
   --part-avatar: var(--ef-chart-part-1);
@@ -11,9 +11,9 @@
   --part-all: var(--ef-ink-s2);
 
   display: grid;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8);
   margin-bottom: var(--ef-sp-6);
-  padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-12) var(--ef-sp-32);
+  padding: var(--ef-sp-8) var(--ef-sp-20) var(--ef-sp-8) var(--ef-sp-32);
   border-radius: var(--ef-r-3);
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
@@ -21,24 +21,34 @@
 
 .bars {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: var(--ef-sp-8) var(--ef-sp-16);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ef-sp-8) var(--ef-sp-32);
 }
 
-.line {
-  display: contents;
+.cell {
+  display: grid;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ef-sp-8);
+  min-width: 0;
 }
 
 .label {
+  overflow: hidden;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .bar {
   display: flex;
-  height: 8px;
+  height: var(--ef-sp-6);
   overflow: hidden;
   background: var(--ef-chart-cell-empty);
 }
@@ -60,15 +70,19 @@
 [data-part='others'] { background: var(--ef-hatch), var(--ef-chart-cell-empty); }
 
 .value {
-  min-width: 15ch;
+  flex: none;
   color: var(--ef-text-1);
   font: var(--ef-t-mono);
-  text-align: right;
   white-space: nowrap;
 }
 
 .value[data-absent] {
   color: var(--ef-text-3);
+}
+
+.key {
+  margin-right: var(--ef-sp-16);
+  white-space: nowrap;
 }
 
 .uses {
