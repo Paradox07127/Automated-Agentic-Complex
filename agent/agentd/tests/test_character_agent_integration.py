@@ -2144,6 +2144,14 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(brief['latest_step'], {'tool': 'artifact_write', 'summary': None, 'state': 'running'})
         self.assertEqual(brief['steps_done'], 1)
 
+    def test_the_side_brief_counts_a_tool_event_that_failed_as_failed(self):
+        runtime = self.foreground_run()
+        self.c.store.event('fg-run', 'tool_started', {'tool': 'document_read', 'tool_call_id': 'a'})
+        self.c.store.event('fg-run', 'tool_finished', {'tool': 'document_read', 'tool_call_id': 'a', 'ok': False})
+        brief = self.brief(runtime)
+        self.assertEqual(brief['latest_step'], {'tool': 'document_read', 'summary': None, 'state': 'failed'})
+        self.assertEqual(brief['steps_done'], 0)
+
     def test_a_catchphrase_from_her_recent_replies_is_named_in_the_turn_tail_only(self):
         phrase = self.server.characters.load_card(self.server.character)['catchphrases'][0]['phrase']
         earlier = [[{'role': 'user', 'content': '帮我看看'}, {'role': 'assistant', 'content': phrase + '，我看看。'}]]

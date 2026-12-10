@@ -672,7 +672,10 @@ class PersonalAgentRuntime:
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
                 elif kind in ("tool_started", "tool_finished"):
                     # Names and opaque IDs only: neither arguments nor tool bodies enter the trace.
-                    self._emit(run_id, kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"))
+                    value = event.get("result")
+                    self._emit(run_id, kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
+                               **({"ok": not (isinstance(value, dict) and bool(value.get("error") or value.get("isError")))}
+                                  if kind == "tool_finished" else {}))
                 elif kind == "result":
                     sdk_result = event
                     self._steers_dropped(active, event.get("steers_dropped") or [])

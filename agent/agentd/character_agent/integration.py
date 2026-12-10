@@ -888,7 +888,7 @@ class CharacterAgentController:
                 if event['kind'] == 'tool_started':
                     started[event['tool_call_id']] = {'tool': event['tool'], 'summary': None, 'state': 'running'}
                 elif event['tool_call_id'] in started:
-                    started[event['tool_call_id']]['state'] = 'done'
+                    started[event['tool_call_id']]['state'] = 'failed' if event['failed'] else 'done'
             steps = list(started.values())
         return '\nWork under way for the user (state at query time): ' + json.dumps({
             'run_id': active['run_id'], 'request': self._foreground_request,

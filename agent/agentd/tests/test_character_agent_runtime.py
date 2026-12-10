@@ -874,6 +874,17 @@ class RuntimeTests(unittest.TestCase):
             self.assertNotIn(secret, encoded)
         self.assertIn('artifact_verify', encoded)
 
+    def test_a_tool_finished_event_keeps_whether_the_tool_failed(self):
+        def script(session, prompt, options):
+            for ident, result in (('a', {'error': 'not_found'}), ('b', {'isError': True}), ('c', {'items': []})):
+                yield {'type': 'tool_started', 'name': 'document_read', 'tool_call_id': ident}
+                yield {'type': 'tool_finished', 'name': 'document_read', 'tool_call_id': ident, 'result': result}
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        self.assertIsNone(self.run_agent().error)
+        finished = [e for e in self.runtime.store.tool_events('run-1') if e['kind'] == 'tool_finished']
+        self.assertEqual([(e['tool_call_id'], e['failed']) for e in finished], [('a', True), ('b', True), ('c', False)])
+
     def test_run_records_setup_segments_effort_and_reasoning_tokens(self):
         def codex(session, prompt, options):
             yield {'type': 'ready', 'model': 'gpt-test', 'effort': 'low', 'tool_names': []}
