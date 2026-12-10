@@ -13,7 +13,7 @@ import { watch } from '../ops/events.ts';
 import type { AvatarPlacer } from './controller.ts';
 
 /** Where resize mode starts and where its values go. */
-export type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit'>;
+export type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
 
 export interface ResizeOverlayOptions extends OverlayOptions {
   /** `stack.html#/resize`. */
@@ -37,11 +37,18 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     if (!start) return false;
     const win = this.window();
     this.visible = start.visible;
-    this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, start.ground, start.visible.h, {
+    // The line is in points, as the page and the renderer take it.
+    this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, start.ground, start.visible.h / this.scale(), {
       onScaleChange: (scale, frame) => this.o.target.resizePreview(scale, frame),
       onGroundChange: (ground) => this.o.target.resizeGround(ground),
       onCommit: (scale, frame, ground) => this.o.target.resizeCommit(scale, frame, ground),
       onFinish: () => this.end(),
+    });
+    this.o.target.followResize((foot) => {
+      const m = this.mode;
+      if (!m) return;
+      m.frame = { ...m.frame, x: foot.x - m.frame.w / 2, y: foot.y };
+      this.push();
     });
     this.push();
     this.show(win, start.visible);
@@ -63,7 +70,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
       },
       'resize.setGround': ([ground]) => {
         if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept in 0 to half the page');
-        editing().setGround((ground as number) * this.scale());
+        editing().setGround(ground as number);
         this.push();
         return null;
       },
@@ -92,12 +99,13 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     if (!m || !v) return;
     const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
     this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
-      ground: m.ground / k });
+      ground: m.ground });
   }
 
   /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */
   protected end(): void {
     this.mode = null;
+    this.o.target.followResize(null);
     this.release();
   }
 }

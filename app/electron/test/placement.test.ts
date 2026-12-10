@@ -452,6 +452,27 @@ test('调整大小 in fullscreen: after a 地面高度 edit, 完成 sends no anc
   }
 });
 
+test('调整大小 follows her fullscreen anchor from each placement report, in the placement space, until it lets go', () => {
+  const s = placer();
+  try {
+    const feet: { x: number; y: number }[] = [];
+    s.p.followResize((foot) => feet.push({ x: foot.x, y: foot.y }));
+    s.link.hello();
+    s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
+    s.link.message({ type: 'placement', x: 570, y: 200, scale: 1, display_id: 1, reason: 'set_placement' });
+    assert.deepEqual(feet, [], 'the window viewport has no floor; her frame is the window');
+    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 }, 'fullscreen');
+    s.p.resizeGround(100);
+    s.link.message({ type: 'placement', x: 700, y: 170, scale: 1, display_id: 1, reason: 'set_placement' });
+    assert.deepEqual(feet, [{ x: 700, y: 170 }]);
+    s.p.followResize(null);
+    s.link.message({ type: 'placement', x: 700, y: 70, scale: 1, display_id: 1, reason: 'set_placement' });
+    assert.equal(feet.length, 1);
+  } finally {
+    s.done();
+  }
+});
+
 test('地面高度: live as set_placement {ground}, saved per character on 完成, sent on every connect and switch, again after busy or unsupported', () => {
   const s = placer();
   try {

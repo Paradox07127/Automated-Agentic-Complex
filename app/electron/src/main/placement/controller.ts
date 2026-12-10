@@ -84,8 +84,9 @@ export class AvatarPlacer {
   /** The size slider's last value, or the reported scale. */
   private scaleSetting: number | null = null;
   private keepClearOfMainOn = false;
-  /** Her standing line the renderer should hold, in placement points; null while none is saved or set. */
+  /** Her standing line the renderer should hold, in points (DIP); null while none is saved or set. */
   private ground: number | null = null;
+  private resizeFoot: ((foot: { x: number; y: number }) => void) | null = null;
   /** When the refused `ground` goes again, and how many times it went in a row. */
   private groundRetryAt: number | null = null;
   private groundTries = 0;
@@ -146,6 +147,11 @@ export class AvatarPlacer {
   /** She follows the resize frame, its rollback on Esc too. */
   resizePreview(scale: number, preview: Rect): void {
     this.applyResize(scale, preview);
+  }
+
+  /** While 调整大小 is open: her fullscreen anchor (placement space) from each `placement` report, as a 地面高度 edit moves it. */
+  followResize(listener: ((foot: { x: number; y: number }) => void) | null): void {
+    this.resizeFoot = listener;
   }
 
   /** 完成: she ends where the preview was; a window remembers it. Her standing line is remembered per character. */
@@ -291,6 +297,7 @@ export class AvatarPlacer {
         this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;
         if (character !== null) this.files.recordReported(this.placement, this.viewport, character, this.key(this.placement.displayId));
+        if (this.viewport === 'fullscreen') this.resizeFoot?.(anchor);
         break;
       }
       case 'character_changed': {

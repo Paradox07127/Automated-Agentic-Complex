@@ -147,6 +147,7 @@ function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2
   let cursor = { x: 0, y: 0 };
   const listeners = new Set<(at: { x: number; y: number }) => void>();
   let made = 0;
+  let follow: ((foot: { x: number; y: number }) => void) | null = null;
   const overlay = new ResizeOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/resize',
     makeWindow: () => {
@@ -166,6 +167,7 @@ function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2
       resizePreview: (s, f) => placed.push(`preview ${s} ${rect(f)}`),
       resizeGround: (g) => placed.push(`ground ${g}`),
       resizeCommit: (s, f, g) => placed.push(`commit ${s} ${rect(f)} ${g}`),
+      followResize: (l) => { follow = l; },
     },
   });
   const pushed: unknown[] = [];
@@ -173,7 +175,7 @@ function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
   const press = (at: { x: number; y: number }) => { for (const l of [...listeners]) l(at); };
   return { overlay, calls, emit, placed, call, pushed, press, listeners, made: () => made,
-    setCursor: (p: { x: number; y: number }) => { cursor = p; } };
+    setCursor: (p: { x: number; y: number }) => { cursor = p; }, follow: () => follow };
 }
 
 test('begin covers her screen\'s visible frame without taking the front app; the page sets her size and line and 完成 commits', () => {
@@ -282,19 +284,43 @@ for (const event of ['render-process-gone', 'unresponsive']) {
   });
 }
 
-test('on a HiDPI display (200% Windows placement units), resize pushes CSS px and takes the line back in placement px', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 40 }, {
-    toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
-  });
+test('a 地面高度 edit moves the brackets to the foot of her next placement report; 完成 commits that frame', () => {
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 100 });
   try {
-    assert.equal(o.overlay.begin(), true);
+    o.overlay.begin();
     o.call('resize.onState', 1);
-    assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 20 });
-    // 30 CSS px on a 200% display is 60 placement px.
-    o.call('resize.setGround', 30);
-    assert.equal(o.placed.at(-1), 'ground 60');
-    assert.equal((o.pushed.at(-1) as { ground: number }).ground, 30);
+    o.call('resize.setGround', 164);
+    // The renderer stands her on the new floor at her depth: her foot rises 64 and the clamp moves her 60 right.
+    o.follow()?.({ x: 820, y: 364 });
+    assert.deepEqual(o.pushed.at(-1), { frame: { x: 760, y: 311, width: 120, height: 200 }, scale: 1, ground: 164 });
+    o.call('resize.set', 1.5);
+    assert.deepEqual(o.placed.at(-1), 'preview 1.5 730,364 180x300', 'the 大小 row keeps the new foot');
+    o.call('resize.act', 'done');
+    assert.deepEqual(o.placed.at(-1), 'commit 1.5 730,364 180x300 164');
+    assert.equal(o.follow(), null, 'a closed overlay follows nothing');
   } finally {
     o.overlay.stop();
   }
 });
+
+for (const k of [2, 1.5]) {
+  test(`on a ${k * 100}% display (Windows placement units are pixels), the line goes to the renderer in points, as the page shows it`, () => {
+    const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 40 }, {
+      toDip: (r) => ({ x: r.x / k, y: (900 * k - (r.y + r.h)) / k, width: r.w / k, height: r.h / k }),
+    });
+    try {
+      assert.equal(o.overlay.begin(), true);
+      o.call('resize.onState', 1);
+      if (k === 2) assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 40 });
+      assert.equal((o.pushed.at(-1) as { ground: number }).ground, 40);
+      o.call('resize.setGround', 30);
+      assert.equal(o.placed.at(-1), 'ground 30');
+      assert.equal((o.pushed.at(-1) as { ground: number }).ground, 30);
+      // Half the visible frame's height in points at most.
+      o.call('resize.setGround', 5000);
+      near(Number(o.placed.at(-1)!.split(' ')[1]), 875 / k / 2);
+    } finally {
+      o.overlay.stop();
+    }
+  });
+}
