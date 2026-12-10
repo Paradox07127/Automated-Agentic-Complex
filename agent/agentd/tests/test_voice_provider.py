@@ -492,9 +492,33 @@ class LocalEngineTest(unittest.TestCase):
                 voice.probe().join(5)
                 self.assertEqual((voice.state().state, voice.state().reason), (expected, f"probe:{why}"))
 
+    def starting(self):
+        """A voice whose processes start, and those processes; health follows their state."""
+        procs = StartingProcesses()
+        engine = GsvCppEngine(None, procs, None, "v5turbo")
+        engine.health = lambda: (True, None) if procs.state == "ready" else (False, f"engine_{procs.state}")
+        return EngineVoice(Namespace(engine=engine), clock=Clock(), processes=procs), procs
+
     def test_a_probe_while_its_processes_start_is_probing(self):
-        voice = self.voice((False, "engine_starting"))
+        voice, _ = self.starting()
         voice.probe().join(5)
+        self.assertEqual(voice.state().state, "probing")
+
+    def test_a_probe_that_found_them_starting_settles_when_they_stop_starting(self):
+        for ended, expected in (("ready", ("ready", None)), ("failed", ("unreachable", "probe:engine_failed")),
+                                ("stopped", ("cold", "probe:engine_stopped"))):
+            with self.subTest(ended=ended):
+                voice, procs = self.starting()
+                voice.probe().join(5)
+                procs.set(ended)
+                support.until(self, lambda: (voice.state().state, voice.state().reason) == expected,
+                              message=f"still {voice.state().state}")
+
+    def test_a_closed_voice_does_not_settle(self):
+        voice, procs = self.starting()
+        voice.probe().join(5)
+        voice.close()
+        support.until(self, lambda: not procs.waiting)
         self.assertEqual(voice.state().state, "probing")
 
     def test_a_probe_leaves_a_base_reason_alone(self):
@@ -556,6 +580,32 @@ class Processes:
 
     def stop(self):
         self.stops += 1
+
+
+class StartingProcesses:
+    """A GsvCppProcesses double that is starting until the test sets its state; stop() sets it stopped."""
+
+    def __init__(self):
+        self.state, self.waiting, self._cond = "starting", 0, threading.Condition()
+
+    def status(self):
+        return Namespace(state=self.state)
+
+    def wait_for(self, predicate, timeout):
+        with self._cond:
+            self.waiting += 1
+            try:
+                return self.status() if self._cond.wait_for(lambda: predicate(self.status()), timeout) else None
+            finally:
+                self.waiting -= 1
+
+    def set(self, state):
+        with self._cond:
+            self.state = state
+            self._cond.notify_all()
+
+    def stop(self):
+        self.set("stopped")
 
 
 def model_repository(catalog):

@@ -14,7 +14,7 @@ from voice.base_model import BaseModel, load_manifest, root_for
 from voice.providers import gsv_api, openai_speech
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
-from voice.providers.gsv_cpp_proc import FAILED, STARTING, STOPPED, GsvCppProcesses
+from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
 from voice.speech import SpeechRelay
@@ -322,7 +322,7 @@ class EngineVoice(VoiceProvider):
 
     def probe(self):
         """The engine's health in a background thread, which it returns: ready when healthy, probing while a local
-        engine's processes start; otherwise cold when the ensurer, or a local engine that has not failed, can start the
+        engine's processes start, settled as they end starting; otherwise cold when the ensurer, or a local engine that has not failed, can start the
         TTS, unreachable else. Leaves the ensurer's
         negative cache and a base_* reason alone."""
         self._apply(lambda s, now: _probed(s, "probe_started", now))
@@ -330,13 +330,24 @@ class EngineVoice(VoiceProvider):
         thread.start()
         return thread
 
-    def _probe(self):
+    def _probe(self, settling=False):
         ok, why = self.speech.engine.health()
         startable = self.ensurer is not None or self.processes is not None and why != f"engine_{FAILED}"
         starting = self.processes is not None and why == f"engine_{STARTING}"
         event = ("probe_ready" if ok else "probe_started" if starting else "probe_cold" if startable
                  else "probe_unreachable")
-        self._apply(lambda s, now: _probed(s, event, now, reason=why))
+        # A settling probe yields to whatever moved the state on meanwhile (a line, mute, idle stop, reset).
+        self._apply(lambda s, now: s if settling and s.state != "probing" else _probed(s, event, now, reason=why))
+        if starting:
+            threading.Thread(target=self._settle, name="gsv-cpp-probe-settle", daemon=True).start()
+
+    def _settle(self):
+        """Probes again once the starting processes are ready, failed or stopped; nothing after close()."""
+        self.processes.wait_for(lambda status: status.state in (READY, FAILED, STOPPED), None)
+        with self._warm_lock:
+            if self._closed:
+                return
+        self._probe(settling=True)
 
     def _on_ensure(self, event, why, retry_after):
         self._apply(lambda s, now: step(s, event, now, reason=why, retry_after=retry_after))
