@@ -7,7 +7,7 @@
   --dt-plate-t2: color-mix(in srgb, var(--ef-paper) 62%, var(--ef-plate));
   --dt-well: var(--ef-surface-3);
   --dt-well-line: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
-  --dt-cols: minmax(200px, 300px) minmax(0, 1fr) 150px;
+  --dt-cols: minmax(200px, 300px) minmax(0, 1fr) 210px;
   display: grid;
   gap: var(--ef-sp-12);
   min-width: 0;
@@ -38,7 +38,7 @@
   position: relative;
   display: grid;
   grid-template-columns: var(--dt-cols);
-  min-height: 66px;
+  min-height: 44px;
 }
 
 /* A row that opens what it counts: the row is its button, the star stays above it; hover and press lighten the row. */
@@ -96,26 +96,29 @@
   color: var(--ef-on-accent);
 }
 
+/* The name and, in its ⓘ, what it counts; the ⓘ stays above the row's button. */
 .t {
-  display: grid;
+  display: flex;
+  gap: var(--ef-sp-4);
+  align-items: center;
   min-width: 0;
 }
 
-.name,
-.t small {
+.name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.name {
-  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.5 var(--ef-font-sans);
+.info {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  color: var(--dt-plate-t2);
 }
 
-.t small {
-  font-size: var(--ef-fs-caption);
-  line-height: 16px;
-  color: var(--dt-plate-t2);
+.name {
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.5 var(--ef-font-sans);
 }
 
 /* Divider bar at the plate's right end; yellow while starred. */
@@ -172,10 +175,11 @@
   color: var(--ef-text-1);
 }
 
+/* Today's value and the comparison on one line. */
 .vals {
-  display: grid;
-  align-content: center;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
   padding: 8px 14px;
   border-left: 1px solid var(--dt-well-line);
   background: var(--dt-well);

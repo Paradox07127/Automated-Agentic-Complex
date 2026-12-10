@@ -112,7 +112,7 @@ describe('今天', () => {
     const need = screen.getByRole('region', { name: '待处理' });
     const run = screen.getByRole('region', { name: '进行中' });
     expect(need.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('toolbar', { name: '常用操作' })).toBeTruthy();
+    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
   });
 
   it('免打扰 offers 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会', async () => {

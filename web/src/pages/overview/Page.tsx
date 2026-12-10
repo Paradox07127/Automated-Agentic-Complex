@@ -1,4 +1,4 @@
-// 每日简报：页头是日期翻页和四个页签（总览 / 角色 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口，常用操作在外壳底部操作条。
+// 每日简报：页头是日期翻页和四个页签（总览 / 角色 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口。
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -16,7 +16,6 @@ import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
-import { ActionBand } from './ActionBand';
 import { readBriefDay } from './briefDay';
 import { runRows } from './briefModel';
 import { usePins, type BriefTab, type BriefTabProps } from './briefTabs';
@@ -285,7 +284,6 @@ export function OverviewPage() {
             <QuietDialog open={quietCustom} onClose={() => setQuietCustom(false)} onStart={(m) => a.onPause('quiet', m)} />
           </>
         }
-        bottom={<ActionBand />}
       />
       <div className={styles.ov}>
         <PageIssues offline={offline} at={snap.now}>

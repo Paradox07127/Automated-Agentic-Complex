@@ -29,6 +29,8 @@ const VIEW = LIST.bottom - LIST.top;
 const IN = [LIST.top + LIST.fade, LIST.bottom - LIST.fade] as const;
 /** CONTROLLER_SCROLL_FINE_TUNE_VALUE: a key scrolled into view brings this much of a row more with it. */
 const PEEK = 0.05 * ROW.pitch;
+/** 「另有 N 项」 under the bottom line while keys wait below the window. */
+const MORE: Box = { left: LIST_LINES[1].left, top: LIST_LINES[1].top + LIST_LINES[1].height, width: LIST_LINES[1].width, height: 16 };
 
 /** The pointer's band over the list: the column's width along its arc, the window's height; wheel and drag scroll there. */
 function hitArea(): { box: Box; clip: string } {
@@ -69,8 +71,9 @@ function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down
 }
 
 /**
- * The watch's right column: two keys a row in a window that scrolls up and down without a bar, five rows and a strip
- * of the sixth in view. Each row moves along the column's arc as it scrolls; keys fade out at the window's ends.
+ * The watch's right column: two keys a row in a window that scrolls up and down without a bar, five rows in view; a key
+ * whose middle is out of the window is not drawn, and the count of those below shows under the bottom line. Each row
+ * moves along the column's arc as it scrolls; keys fade out at the window's ends.
  * Tab or the arrow keys bring a key out of view in. `scale` is the stage's on screen.
  */
 export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: number; style: CSSProperties }) {
@@ -84,6 +87,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
   });
   const dotAbove = placed.some((p) => p.key.dot && p.out && p.y < IN[0]);
   const dotBelow = placed.some((p) => p.key.dot && p.out && p.y > IN[1]);
+  const below = placed.filter((p) => p.out && p.y > IN[1]).length;
 
   const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
   const onFocus = (e: FocusEvent) => {
@@ -146,6 +150,11 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       ))}
       <Line box={LIST_LINES[0]} dot={dotAbove} which="up" />
       <Line box={LIST_LINES[1]} dot={dotBelow} which="down" />
+      {below > 0 && (
+        <span className={styles.more} style={at(MORE)}>
+          {t('right.more', { count: below })}
+        </span>
+      )}
     </div>
   );
 }

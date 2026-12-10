@@ -3329,10 +3329,8 @@ export interface Resources {
       "hoverNoPause": "悬停不暂停倒计时",
       "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
       "bar": {
-        "withReasonLabel": "{{action}}并附一句理由",
-        "addReason": "附理由",
         "reasonLabel": "{{action}}理由",
-        "reasonPlaceholder": "一句理由，回车发出，esc 收起"
+        "reasonPlaceholder": "可附一句拒绝理由，回车即拒绝，esc 收起"
       },
       "receipt": {
         "approved": "已批准",
@@ -4048,7 +4046,6 @@ export interface Resources {
       "currentApp": "当前应用：{{app}}",
       "mood": "心情{{mood}}",
       "openChat": "打开对话",
-      "reminders": "提醒",
       "quit": {
         "confirm": "退出",
         "body": "退出后后台服务与桌面角色将一并停止"
@@ -4060,15 +4057,13 @@ export interface Resources {
       "goAnswer": "前往回答",
       "itemLabel": "{{kind}}：{{title}}",
       "report": {
-        "label": "今日任务 完成 {{done}} / {{total}}",
-        "title": "今日任务"
+        "label": "今日运行 成功 {{done}} / {{total}}",
+        "title": "今日运行"
       },
       "calmRun": "当前无进行中的任务或对话",
-      "moreRunLabel_other": "另有 {{count}} 项进行中",
       "moreRun_other": "另有 {{count}} 项",
       "tablist": "圆盘",
-      "moreWaitLabel_other": "另有 {{count}} 件待处理",
-      "moreWait_other": "另有 {{count}} 件",
+      "moreWait_other": "另有 {{count}} 项",
       "calm": "当前无待处理事项"
     },
     "cards": {
@@ -4100,7 +4095,8 @@ export interface Resources {
       "time": "时间",
       "perm": "能力",
       "privacy": "感知",
-      "pipeline": "管线"
+      "pipeline": "管线",
+      "more_other": "另有 {{count}} 项"
     }
   };
   "memory": {
@@ -5526,10 +5522,6 @@ export interface Resources {
       "cost": "前往诊断用量页",
       "code": "前往任务"
     },
-    "actionBand": {
-      "label": "常用操作",
-      "quickInput": "快速输入"
-    },
     "items": {
       "done": {
         "name": "已完成任务",
@@ -5723,7 +5715,6 @@ export interface Resources {
       "lineUnit_other": "句",
       "timesUnit_other": "次",
       "linesBig": "发言 │ 主动 {{self}}",
-      "motionTop": "动作 │ 高频：{{label}}",
       "linesToday": "今日发言",
       "linesDay": "当日发言",
       "allInChat": "在对话中查看全部",
@@ -5878,7 +5869,7 @@ export interface Resources {
     },
     "summary": {
       "sessions_other": "今天 {{count}} 个智能体会话",
-      "sessionsDone_other": "今天 {{count}} 个智能体会话，已完成 {{done}} 个",
+      "sessionsDone_other": "今天 {{count}} 个智能体会话，{{done}} 个已结束",
       "noSessions": "今天还没有智能体会话",
       "line": "{{text}}。",
       "projectSession": "{{name}} 会话",
@@ -5918,7 +5909,6 @@ export interface Resources {
         "conv": "对话记录"
       },
       "now": "现在",
-      "entryAria": "{{span}} {{source}} {{title}}，查看详情",
       "goal": "目标",
       "did": "执行内容",
       "noRecord": "无记录",

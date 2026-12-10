@@ -1,36 +1,9 @@
-/* 今天: the day's timeline rows and their detail sheets.
-   The rows borrow the objective bands of the task detail. */
-.entry {
+/* 今天: the day's timeline rows (ui/Row, time │ source │ title on one line) and their detail sheets. */
+.line {
   display: flex;
   gap: var(--ef-sp-8);
   align-items: center;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ef-text-1);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-
-.entry:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-/* Full-width rows sit flush with the page column, which would clip an outer ring. */
-.entry:focus-visible {
-  outline-offset: -2px;
-}
-
-.entry:hover .go {
-  color: var(--ef-text-1);
-}
-
-.go {
-  flex: none;
-  color: var(--ef-text-3);
 }
 
 .tag {
@@ -51,21 +24,6 @@
 
 :global([data-theme='light']) .list {
   --tl-label: var(--ef-text-2);
-}
-
-/* Objective band: #000@0.3 (step-bg), body 14 c. */
-.entry {
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
-  background: var(--ef-step-bg);
-  font-size: 14px;
-  scroll-margin: var(--ef-sp-16);
-  transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.entry:hover {
-  background: var(--ef-rowplate-hover);
 }
 
 .time {

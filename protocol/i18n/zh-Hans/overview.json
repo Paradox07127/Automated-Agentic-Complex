@@ -55,10 +55,6 @@
     "cost": "前往诊断用量页",
     "code": "前往任务"
   },
-  "actionBand": {
-    "label": "常用操作",
-    "quickInput": "快速输入"
-  },
   "items": {
     "done": {
       "name": "已完成任务",
@@ -252,7 +248,6 @@
     "lineUnit_other": "句",
     "timesUnit_other": "次",
     "linesBig": "发言 │ 主动 {{self}}",
-    "motionTop": "动作 │ 高频：{{label}}",
     "linesToday": "今日发言",
     "linesDay": "当日发言",
     "allInChat": "在对话中查看全部",
@@ -407,7 +402,7 @@
   },
   "summary": {
     "sessions_other": "今天 {{count}} 个智能体会话",
-    "sessionsDone_other": "今天 {{count}} 个智能体会话，已完成 {{done}} 个",
+    "sessionsDone_other": "今天 {{count}} 个智能体会话，{{done}} 个已结束",
     "noSessions": "今天还没有智能体会话",
     "line": "{{text}}。",
     "projectSession": "{{name}} 会话",
@@ -447,7 +442,6 @@
       "conv": "对话记录"
     },
     "now": "现在",
-    "entryAria": "{{span}} {{source}} {{title}}，查看详情",
     "goal": "目标",
     "did": "执行内容",
     "noRecord": "无记录",

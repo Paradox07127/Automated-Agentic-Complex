@@ -15,13 +15,6 @@ const COMPLETE = pick(gameClips.missionCompleteIn, ['halo', 'bandBg', 'light2'])
 /** Category colour of a mission cell: waiting on you yellow, running blue, background green. */
 export type MissionTone = 'yellow' | 'blue' | 'green';
 
-/** missionInfoIn on a detail block outside the panel (the shell's action band). */
-export function useInfoIn<T extends Element>(): RefObject<T | null> {
-  const ref = useRef<T>(null);
-  useGameClip(gameClips.missionInfoIn, ref, { autoplay: true });
-  return ref;
-}
-
 /** missionCellIn: the cell fades in when it mounts. */
 export function useCellIn<T extends Element>(): RefObject<T | null> {
   const ref = useRef<T>(null);

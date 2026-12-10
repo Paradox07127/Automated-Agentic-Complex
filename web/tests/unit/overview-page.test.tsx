@@ -182,7 +182,7 @@ describe(' 01 待处理', () => {
     expect(screen.queryByRole('button', { name: '取消请求' })).toBeNull();
   });
 
-  it('a character approval shows its call and danger rule, and a dangerous 批准 is not taken by Enter', () => {
+  it('a character approval shows its call and danger rule, and a dangerous 批准 is not taken by Enter and wants a second click', () => {
     const q = fromInteraction(WIRE_INTERACTION_APPROVAL_DANGER, NOW) as Question;
     const onAnswer = vi.fn(async () => {});
     const { container } = render(<PendingSection q={READY} items={[q]} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={noop} onAnswer={onAnswer} onReply={noop} onJumpSession={noop} />);
@@ -194,6 +194,8 @@ describe(' 01 待处理', () => {
     const approve = screen.getByRole('button', { name: /^批准/ });
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.click(approve);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^确认批准/ }));
     expect(onAnswer).toHaveBeenCalledWith(q, '允许');
   });
 

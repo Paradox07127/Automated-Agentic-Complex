@@ -43,10 +43,24 @@
   pointer-events: none;
 }
 
+/* 今日摘要: the title and the day's line on one row. */
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-16);
+  align-items: center;
+}
+
+.sum > [data-stub='SecHead'] {
+  flex: none;
+}
+
 .line {
+  flex: 1 1 240px;
+  min-width: 0;
   margin: 0;
   color: var(--ef-text-1);
-  font: var(--ef-fw-medium) 17px / 28px var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / var(--ef-lh-title-2) var(--ef-font-sans);
   text-wrap: pretty;
 }
 

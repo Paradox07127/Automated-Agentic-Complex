@@ -81,10 +81,8 @@
     "hoverNoPause": "悬停不暂停倒计时",
     "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
     "bar": {
-      "withReasonLabel": "{{action}}并附一句理由",
-      "addReason": "附理由",
       "reasonLabel": "{{action}}理由",
-      "reasonPlaceholder": "一句理由，回车发出，esc 收起"
+      "reasonPlaceholder": "可附一句拒绝理由，回车即拒绝，esc 收起"
     },
     "receipt": {
       "approved": "已批准",

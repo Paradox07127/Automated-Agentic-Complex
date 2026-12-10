@@ -48,7 +48,7 @@ const ROW_STATE: Record<PendingItem['kind'], VisualStateKey> = { approval: 'awai
 
 const rowState = (item: PendingItem): VisualStateKey => (item.kind === 'question' && item.interaction_kind === 'approval' ? 'awaiting_approval' : ROW_STATE[item.kind]);
 
-/** 01 待处理：「紧要」组头下，排在第一的那项是一张白纸卡，其余是可展开行，行尾黄块写状态；点开一行，它的卡放在行下。 */
+/** 待处理：「紧要」组头下，排在第一的那项是一张白纸卡，其余是可展开行，行尾黄块写状态；点开一行，它的卡放在行下。 */
 export function PendingSection(p: PendingSectionProps) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { items, at } = p;
@@ -74,9 +74,7 @@ export function PendingSection(p: PendingSectionProps) {
           <RowCell key={item.id} id={item.id}>
             <ExpandRow label={t('pending.rowAria', { title: item.title, kind: KIND_LABEL[item.kind] })} end={<StatusTag state={rowState(item)} />} body={<Card key={requestKey(item)} p={liveProps} item={item} />}>
               <span className={styles.rowT}>{item.title}</span>
-              <span className={styles.rowS}>
-                {KIND_LABEL[item.kind]} │ {item.source}
-              </span>
+              <span className={styles.rowS}>{item.source}</span>
             </ExpandRow>
           </RowCell>
         ))}
@@ -85,7 +83,7 @@ export function PendingSection(p: PendingSectionProps) {
   }
   return (
     <div className={styles.need} data-nav-target="pending" data-g="listBody">
-      <Fold id="pending" variant="head" label={t('common:status.pending')} head={{ no: '01' }} count={loaded ? open.length : undefined} defaultOpen autoOpen={p.q.status === 'error' || open.length > 0}>
+      <Fold id="pending" variant="head" label={t('common:status.pending')} count={loaded ? open.length : undefined} defaultOpen autoOpen={p.q.status === 'error' || open.length > 0}>
         {/* About the focus card's height, so the rows below do not jump when it lands. */}
         <Region q={p.q} what={t('common:status.pending')} reserve={{ height: 220 }} skel="cards" isEmpty={() => false}>
           {() => body}
@@ -159,7 +157,6 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
         onDecide={(d, mode, reason) => send(p.onApprove(item, d, mode, reason))}
         onOpenSession={() => openSession(p, item)}
         onOpenTimeline={dev && item.trace_id ? () => go({ page: 'diag', tab: 'turns', turn: item.trace_id }) : undefined}
-        details="fold"
       />
     );
   }

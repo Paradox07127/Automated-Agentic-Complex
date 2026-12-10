@@ -55,29 +55,6 @@
   display: inline-flex;
 }
 
-.reason {
-  flex-basis: 100%;
-  min-width: 0;
-  min-height: 32px;
-  padding: var(--ef-sp-6) var(--ef-sp-8);
-  border: 1px solid var(--ef-line-strong);
-  border-radius: var(--ef-r-2);
-  background: transparent;
-  color: inherit;
-  font-size: var(--ef-fs-body);
-  line-height: var(--ef-lh-body);
-}
-
-.reason::placeholder {
-  color: inherit;
-  opacity: 0.55;
-}
-
-.reason:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}
-
 .hint {
   flex-basis: 100%;
   margin: 0;

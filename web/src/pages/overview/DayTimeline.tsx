@@ -6,7 +6,7 @@ import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { useGo } from '../../shell/nav';
-import { Btn, Fold, Icon, Region, Sheet, type IconName, type RegionSource } from '../../ui';
+import { Btn, Fold, Icon, Region, Row, Sheet, type IconName, type RegionSource, type RowProps } from '../../ui';
 import { memoriesOf, pageNow, parseEp } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
@@ -17,6 +17,9 @@ import { TIMELINE_CAP, type TimelineEntry, type TodaySource, type WireSessionSum
 import s from './DayTimeline.module.css';
 
 const ICON: Record<TodaySource, IconName> = { claude: 'tool', codex: 'tool', role: 'user', own: 'bolt', app: 'grid', web: 'hub', chat: 'send' };
+
+/** The row's category bar: role work as a mission, a coding session as one, the rest without. */
+const CATEGORY: Record<TodaySource, RowProps['category']> = { claude: 'neutral', codex: 'neutral', role: 'mission', own: 'mission', app: 'none', web: 'none', chat: 'none' };
 
 export const SOURCE: Record<TodaySource, { icon: IconName; label: string }> = labelTable(['claude', 'codex', 'role', 'own', 'app', 'web', 'chat'] as const, (id) => ({
   icon: ICON[id],
@@ -43,20 +46,25 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
   const span = `${formatClock(e.t0)}–${e.t1 >= now ? t('timeline.now') : formatClock(e.t1)}`;
   return (
     <li>
-      <button type="button" className={s.entry} data-entry={e.id} data-source={e.source} aria-label={t('timeline.entryAria', { span, source: src.label, title: e.title })} onClick={onOpen}>
-        <span className={s.time}>{span}</span>
-        <span className={s.src} aria-hidden="true">
-          <Icon name={src.icon} size={14} />
-          {src.label}
-        </span>
-        <span className={s.title} title={e.title}>
-          {e.title}
-        </span>
-        {devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
-        <span className={s.go} aria-hidden="true">
-          <Icon name="chev" size={14} />
-        </span>
-      </button>
+      <Row
+        height="compact"
+        category={CATEGORY[e.source]}
+        title={
+          <span className={s.line}>
+            <span className={s.time}>{span}</span>
+            <span className={s.src}>
+              <Icon name={src.icon} size={14} />
+              {src.label}
+            </span>
+            <span className={s.title}>{e.title}</span>
+          </span>
+        }
+        right={devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
+        tip={e.title}
+        data-entry={e.id}
+        data-source={e.source}
+        onClick={onOpen}
+      />
     </li>
   );
 }

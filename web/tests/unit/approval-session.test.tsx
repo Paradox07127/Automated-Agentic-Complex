@@ -20,10 +20,10 @@ const view = (offered = true, dangerous = false) => approvalView({
 } as Extract<StackCard, { kind: 'question' }> & { item: { interaction_kind: 'approval' } });
 
 describe('conversation tool allowance', () => {
-  it.each(['main', 'paper'] as const)('%s button sends allow_session only when offered and safe', (surface) => {
+  it('paper button sends allow_session only when offered and safe', () => {
     for (const [offered, dangerous] of [[true, false], [false, false], [true, true]]) {
       const decide = vi.fn();
-      render(<ApprovalCard view={view(offered, dangerous)} onDecide={decide} paper={surface !== 'main' ? { top: true } : undefined} />);
+      render(<ApprovalCard view={view(offered, dangerous)} onDecide={decide} paper={{ top: true }} />);
       const button = screen.queryByRole('button', { name: '本对话都允许' });
       expect(Boolean(button)).toBe(offered && !dangerous);
       if (button) {
@@ -31,6 +31,22 @@ describe('conversation tool allowance', () => {
         expect(decide).toHaveBeenCalledWith('allow_session', undefined);
         expect(view().action('allow_session')).toMatchObject({ type: 'answer', answers: { decision: ['本对话都允许'] } });
       } else expect(view(offered, dangerous).action('allow_session')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('main card keeps 详情 │ 拒绝 │ 批准: its scope box, ticked before 批准, sends allow_session only when offered and safe', () => {
+    for (const [offered, dangerous] of [[true, false], [false, false], [true, true]]) {
+      const decide = vi.fn();
+      render(<ApprovalCard view={view(offered, dangerous)} onDecide={decide} />);
+      expect(screen.queryByRole('button', { name: '本对话都允许' })).toBeNull();
+      const box = screen.queryByRole('checkbox');
+      expect(Boolean(box)).toBe(offered && !dangerous);
+      if (box) {
+        fireEvent.click(box);
+        fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
+        expect(decide).toHaveBeenCalledWith('allow_session', undefined);
+      }
       cleanup();
     }
   });

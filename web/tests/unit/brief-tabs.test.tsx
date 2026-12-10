@@ -107,7 +107,7 @@ describe('brief time tab', () => {
     const t0 = new Date(`${day.date}T10:00:00`).getTime();
     const entry: TimelineEntry = { id: 'ep:41', t0, t1: t0 + 600_000, title: '整理发布清单', source: 'app', taskId: null, open: { ep: '41' }, origin: 'episode' };
     routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000 }} />);
-    fireEvent.click((await screen.findByText('整理发布清单')).closest('button')!);
+    fireEvent.click((await screen.findByText('整理发布清单')).closest('[role="button"]')!);
     await waitFor(() => expect(spy.mock.calls.map(([, p]) => p)).toContain(`/episodes?date=${day.date}`));
   });
 

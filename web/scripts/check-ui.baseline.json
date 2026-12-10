@@ -298,11 +298,7 @@
   },
   "src/pages/home/Disc.module.css": {
     "fontPx": 1,
-    "space": 5,
-    "radius": 2
-  },
-  "src/pages/home/Disc.tsx": {
-    "btn": 6
+    "space": 3
   },
   "src/pages/home/Home.module.css": {
     "color": 6,
@@ -437,28 +433,25 @@
     "color": 1
   },
   "src/pages/overview/DayTimeline.module.css": {
-    "fontPx": 7,
-    "space": 8
-  },
-  "src/pages/overview/DayTimeline.tsx": {
-    "btn": 1
+    "fontPx": 6,
+    "space": 6
   },
   "src/pages/overview/DetailTab.module.css": {
-    "space": 23
+    "space": 22
   },
   "src/pages/overview/DetailTab.tsx": {
     "btn": 1
   },
   "src/pages/overview/HerTab.module.css": {
     "fontPx": 3,
-    "space": 44
+    "space": 41
   },
   "src/pages/overview/MissionFx.module.css": {
     "color": 2,
     "space": 5
   },
   "src/pages/overview/OverviewTab.module.css": {
-    "fontPx": 8,
+    "fontPx": 7,
     "space": 14
   },
   "src/pages/overview/OverviewTab.tsx": {
@@ -720,10 +713,7 @@
   },
   "src/surfaces/desktop/bubble/ConfirmCard.module.css": {
     "fontPx": 7,
-    "space": 13
-  },
-  "src/surfaces/desktop/bubble/ConfirmCard.tsx": {
-    "btn": 1
+    "space": 8
   },
   "src/surfaces/desktop/bubble/HeadBubble.module.css": {
     "fontPx": 3,

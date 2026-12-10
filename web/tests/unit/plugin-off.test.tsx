@@ -87,7 +87,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(within(run).getByRole('button', { name: /^定时任务/ })).toBeTruthy();
   });
 
-  it('shows 进行中 as 已关闭 without 定时任务 or their reads with 派发任务与定时任务 off too, and the action band has 屏幕识读 off', async () => {
+  it('shows 进行中 as 已关闭 without 定时任务 or their reads with 派发任务与定时任务 off too, and no action band', async () => {
     pluginsOn('daily_brief');
     const paths = asAgentd();
     mount(OverviewPage);
@@ -97,9 +97,7 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(screen.getByRole('status', { name: '进行中' }).textContent).toContain('已关闭');
     expect(screen.queryByRole('button', { name: /^定时任务/ })).toBeNull();
     expect(paths).not.toContain('/schedules');
-    const band = screen.getByRole('toolbar', { name: '常用操作' });
-    expect(within(band).getAllByRole('button').map((b) => b.textContent?.replace(/[⌃⌥⌘].*$/, ''))).toEqual(['快速输入', '屏幕识读', '命令面板']);
-    expect(within(band).getByRole('button', { name: /^屏幕识读/ }).getAttribute('title')).toBe('已关闭：请在设置中开启「屏幕识读」');
+    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
     expect(document.body.textContent).not.toContain('已在其他位置更新');
   });
 
@@ -130,12 +128,13 @@ describe('每日简报 with 智能体会话 off', () => {
     for (const p of ['/tasks', '/agent/goals']) expect(paths).not.toContain(p);
   });
 
-  it('offers 屏幕识读 in the action band once 屏幕识读 is on; 派发任务 is on the tasks page, not here', async () => {
+  it('offers no action band with 屏幕识读 on either; 派发任务 is on the tasks page, not here', async () => {
     pluginsOn('daily_brief', 'personal_agent', 'screen_reading');
     asAgentd();
     mount(OverviewPage);
-    const band = await screen.findByRole('toolbar', { name: '常用操作' });
-    expect(within(band).getAllByRole('button').map((b) => b.textContent?.replace(/[⌃⌥⌘].*$/, ''))).toEqual(['快速输入', '屏幕识读', '命令面板']);
+    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
+    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^派发任务/ })).toBeNull();
   });
 
   it('shows no error in 进行中 while agentd still has 智能体会话 and 派发任务与定时任务 off after they were switched on', async () => {

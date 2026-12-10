@@ -15,7 +15,6 @@
     "currentApp": "当前应用：{{app}}",
     "mood": "心情{{mood}}",
     "openChat": "打开对话",
-    "reminders": "提醒",
     "quit": {
       "confirm": "退出",
       "body": "退出后后台服务与桌面角色将一并停止"
@@ -27,15 +26,13 @@
     "goAnswer": "前往回答",
     "itemLabel": "{{kind}}：{{title}}",
     "report": {
-      "label": "今日任务 完成 {{done}} / {{total}}",
-      "title": "今日任务"
+      "label": "今日运行 成功 {{done}} / {{total}}",
+      "title": "今日运行"
     },
     "calmRun": "当前无进行中的任务或对话",
-    "moreRunLabel_other": "另有 {{count}} 项进行中",
     "moreRun_other": "另有 {{count}} 项",
     "tablist": "圆盘",
-    "moreWaitLabel_other": "另有 {{count}} 件待处理",
-    "moreWait_other": "另有 {{count}} 件",
+    "moreWait_other": "另有 {{count}} 项",
     "calm": "当前无待处理事项"
   },
   "cards": {
@@ -67,6 +64,7 @@
     "time": "时间",
     "perm": "能力",
     "privacy": "感知",
-    "pipeline": "管线"
+    "pipeline": "管线",
+    "more_other": "另有 {{count}} 项"
   }
 }

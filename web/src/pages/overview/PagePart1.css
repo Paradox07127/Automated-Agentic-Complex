@@ -177,18 +177,6 @@
   color: var(--ef-text-2);
 }
 
-/* Common actions in the shell's dark bottom bar, at its right end. */
-.act {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  margin-left: auto;
-}
-
-.act > * {
-  flex: none;
-}
-
 /* Pause readouts (PauseReadout). */
 .pauses {
   display: flex;

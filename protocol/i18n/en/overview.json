@@ -56,10 +56,6 @@
     "cost": "Go to usage in Diagnostics",
     "code": "Go to Tasks"
   },
-  "actionBand": {
-    "label": "Common Actions",
-    "quickInput": "Quick Input"
-  },
   "items": {
     "done": {
       "name": "Completed Tasks",
@@ -269,7 +265,6 @@
     "timesUnit_one": "time",
     "timesUnit_other": "times",
     "linesBig": "Lines │ Proactive {{self}}",
-    "motionTop": "Motions │ Most: {{label}}",
     "linesToday": "Lines Today",
     "linesDay": "Lines This Day",
     "allInChat": "View All in Chat",
@@ -436,8 +431,8 @@
   "summary": {
     "sessions_one": "{{count}} agent session today",
     "sessions_other": "{{count}} agent sessions today",
-    "sessionsDone_one": "{{count}} agent session today, {{done}} finished",
-    "sessionsDone_other": "{{count}} agent sessions today, {{done}} finished",
+    "sessionsDone_one": "{{count}} agent session today, {{done}} ended",
+    "sessionsDone_other": "{{count}} agent sessions today, {{done}} ended",
     "noSessions": "No agent sessions yet today",
     "line": "{{text}}.",
     "projectSession": "{{name}} session",
@@ -477,7 +472,6 @@
       "conv": "Chat Record"
     },
     "now": "now",
-    "entryAria": "{{span}} {{source}} {{title}}, view details",
     "goal": "Goal",
     "did": "What Was Done",
     "noRecord": "No records",

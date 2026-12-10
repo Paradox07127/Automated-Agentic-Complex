@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CountdownLine, CountdownRing } from '../../charts';
-import { AGENT_NAME, type Approval, type ApprovalOutcome } from '../../domain';
+import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome } from '../../domain';
 import i18next from '../../i18n';
 import type { CardAction } from '../../surfaces/stack/actions';
-import { Btn, Menu, type MenuItem } from '../../ui';
+import { Btn, Fraction, Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
 import { labelTable } from '../labelTable';
 import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
@@ -25,7 +24,7 @@ export function ruleLine(rule: string): string {
   return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
 }
 
-/** 审批卡：主窗口和桌面共用；直角面板，按钮在卡内的 DecisionBar；危险时批准只能鼠标点。 */
+/** 审批卡：主窗口和桌面共用；直角面板，按钮在卡内的 DecisionBar，依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
 export interface ApprovalCardProps {
   /** 审批数据；没有时从 view 读（桌面栈的角色审批） */
   approval?: Approval;
@@ -55,10 +54,6 @@ export interface ApprovalCardProps {
   paper?: { top: boolean };
   /** 白纸卡的紧凑版（浮窗栈收起时的顶卡）：只有倒计时、标题和拒绝 / 批准 */
   compact?: boolean;
-  /** 危险批准点两次：第一次变「确认批准」，CONFIRM_MS 内再点才决定；白纸卡默认开 */
-  confirmDanger?: boolean;
-  /** 主窗口卡的规则、目录和链接：inline 摊开（默认）；fold 收进带计数的「详情」折叠 */
-  details?: 'inline' | 'fold';
   /** 决定已发出、还没回复：批准、拒绝和本对话都允许都不再响应 */
   busy?: boolean;
 }
@@ -78,15 +73,44 @@ export function ConfirmLeft() {
   return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, Math.ceil((end - now) / 1000)) })}</span>;
 }
 
-export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, confirmDanger = paper != null, details = 'inline', busy = false }: ApprovalCardProps) {
+/** 批准 on every approval surface: a dangerous one first turns into 确认批准（n 秒）, and only a second press within CONFIRM_MS decides. */
+export function useApprove(dangerous: boolean, decide: () => void) {
+  const { t } = useTranslation(['features', 'common']);
+  const [confirming, setConfirming] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const press = () => {
+    if (!dangerous) return decide();
+    clearTimeout(timer.current);
+    if (!confirming) {
+      setConfirming(true);
+      timer.current = setTimeout(() => setConfirming(false), CONFIRM_MS);
+      return;
+    }
+    setConfirming(false);
+    decide();
+  };
+  return { press, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
+}
+
+/** 「剩余 41 秒」 on every approval surface: text only, orange for its last 10 s. */
+export function TimeLeft({ secondsLeft }: { secondsLeft: number | null }) {
+  return (
+    <span role="timer" className={styles.left} data-urgent={isUrgent(secondsLeft) || undefined}>
+      {formatRemaining(secondsLeft)}
+    </span>
+  );
+}
+
+export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
   const approval: Fields = given ?? fieldsOf(view!);
   const left = useCountdown(approval.seconds_left, outcome == null);
   const [scope, setScope] = useState(false);
   const [hint, setHint] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const detailsId = useId();
   const dispatch = approval.dispatch;
   const [mode, setMode] = useState(dispatch?.mode);
   const danger = approval.dangerous;
@@ -100,23 +124,15 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   const decide = (session: boolean) => {
     if (!busy) onDecide?.(!danger && approval.scope_ok && session ? 'allow_session' : 'allow', dispatch ? mode : undefined);
   };
-  const decideAllow = () => decide(scope);
-  const twice = danger && confirmDanger;
+  const approve = useApprove(danger, () => decide(scope));
   const allow = () => {
-    if (busy) return;
-    if (!twice) return decideAllow();
-    clearTimeout(confirmTimer.current);
-    if (!confirming) {
-      setConfirming(true);
-      confirmTimer.current = setTimeout(() => setConfirming(false), CONFIRM_MS);
-      return;
-    }
-    setConfirming(false);
-    decideAllow();
+    if (!busy) approve.press();
   };
-  const approveLabel = twice && confirming ? t('approval.confirmApprove') : t('common:actions.approve');
+  const said = reason.trim();
   const deny = () => {
-    if (!busy) onDecide?.('deny');
+    if (busy) return;
+    if (said) onDecide?.('deny', undefined, said);
+    else onDecide?.('deny');
   };
   const grants = !danger && approval.scope_ok ? scopeLine(approval.session_scope) : null;
   const covers = live && grants && <p className={styles.meta}>{grants}</p>;
@@ -233,7 +249,33 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     </p>
   );
 
-  const minor = details === 'fold' && (rule || links) ? <Fold id={`approval-details-${approval.id}`} label={t('common:actions.details')} count={(rule ? 1 : 0) + (links ? (approval.cwd ? 3 : 2) : 0)}>{rule}{links}</Fold> : null;
+  // Only a broker tool card's deny carries a reason; a role approval's answer has no field for one.
+  const onReasonKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Enter') deny();
+    else setOpen(false);
+  };
+  const reasonField = live && given && !dispatch && (
+    <input
+      className={styles.reason}
+      type="text"
+      aria-label={t('approval.bar.reasonLabel', { action: t('common:actions.deny') })}
+      placeholder={t('approval.bar.reasonPlaceholder')}
+      maxLength={500}
+      value={reason}
+      onChange={(e) => setReason(e.target.value)}
+      onKeyDown={onReasonKey}
+    />
+  );
+  // 详情 opens what the card does not show at once: the directory and links, and the reason a deny may carry.
+  const details = (links || reasonField) && (
+    <div id={detailsId} className={styles.details}>
+      {links}
+      {reasonField}
+    </div>
+  );
 
   // Enter or Space on a dangerous 批准 shows the same hint as Enter on the card.
   const onPaperKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -260,7 +302,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
             <span className={styles.pLeft} aria-hidden="true">
               <span className={styles.pArt} data-art-slot="paper-tape" aria-hidden="true" />
             </span>
-            {live && <CountdownRing secondsLeft={left} windowS={approval.window_s} onPaper />}
+            {live && <TimeLeft secondsLeft={left} />}
             {position && (
               <span className={`${styles.pCount} num`}>
                 {position.index}/{position.total}
@@ -311,13 +353,12 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
               )}
               <span data-approve="" className={styles.approve}>
                 <Btn variant={danger ? 'danger' : paper.top ? 'primary' : 'secondary'} size="lg" tail="check" mouseOnly={danger} loading={busy} onClick={allow}>
-                  {approveLabel}
-                  {twice && confirming && <ConfirmLeft />}
+                  {approve.name}
+                  {approve.tail}
                 </Btn>
               </span>
             </div>
           )}
-          {live && <CountdownLine secondsLeft={left} windowS={approval.window_s} />}
         </article>
       </div>
     );
@@ -337,16 +378,16 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
       >
         <header className={styles.head}>
           <h3 className={styles.title}>{title}</h3>
-          {position && <span className={`${styles.count} num`}>{position.index}/{position.total}</span>}
+          {position && <Fraction value={position.index} total={position.total} />}
         </header>
         <p className={styles.src}>
           {!boxed && <code>{approval.tool}</code>}
           <span className={styles.source} title={sourceTip}>{approval.source}</span>
         </p>
-        {!minor && rule}
+        {rule}
         {body}
         {preview}
-        {minor ?? links}
+        {open && details}
         {scopeBox}
         {covers}
         {receipt}
@@ -355,16 +396,15 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
             inset
             kind="approval"
             dangerous={danger}
-            meta={<CountdownRing size="mini" secondsLeft={left} windowS={approval.window_s} />}
-            primary={{ label: approveLabel, kbd: '⏎', loading: busy, onClick: allow }}
-            // Only a broker tool card's deny carries a reason; a role approval's answer has no field for one.
-            secondary={[{ label: t('common:actions.deny'), kbd: 'esc', disabled: busy, onClick: deny, withReason: given && !dispatch ? (r) => onDecide?.('deny', undefined, r) : undefined }, ...(!danger && approval.scope_ok ? [{ label: t('common:actions.allowForThisChat'), disabled: busy, onClick: () => decide(true) }] : [])]}
+            meta={<TimeLeft secondsLeft={left} />}
+            primary={{ label: approve.name, tail: approve.tail, kbd: '⏎', loading: busy, onClick: allow }}
+            // 本对话都允许 is the scope box above, ticked before 批准.
+            secondary={[...(details ? [{ label: t('common:actions.details'), expanded: open, controls: detailsId, onClick: () => setOpen(!open) }] : []), { label: t('common:actions.deny'), kbd: 'esc', disabled: busy, onClick: deny }]}
             more={more}
             onEscape={deny}
             hint={hint}
           />
         )}
-        {live && <CountdownLine secondsLeft={left} windowS={approval.window_s} />}
       </article>
     </div>
   );

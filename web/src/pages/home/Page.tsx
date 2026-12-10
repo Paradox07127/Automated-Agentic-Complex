@@ -1,5 +1,5 @@
 // 主页：手表菜单（watchpanel_pc）。中间是地图位置上要你批准的事和今日进度，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
-// 左上是设置、提醒和待处理，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
+// 左上是设置，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -90,7 +90,7 @@ export function HomePage() {
     const r = routeOf(id);
     return r && r.nav !== false ? r : undefined;
   };
-  // 待处理, 提醒, the disc's items and the bottom card.
+  // The disc's items and the bottom card.
   const today = routeOf('overview');
   const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN);
   const hud = useRef<HTMLDivElement>(null);
@@ -129,7 +129,6 @@ export function HomePage() {
   );
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
-  const counts = { pending: pendingOn && q.data ? pending.length : null };
 
   useEffect(() => {
     let alive = true;
@@ -209,7 +208,6 @@ export function HomePage() {
   const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: getBridge().capabilities.avatar });
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
-  const waiting = (counts.pending ?? 0) > 0;
   const runs = snap.day.runs;
   // Today's runs come from the running read (派发任务与定时任务's /agent/runs); without that plug-in there are none to wait for.
   const runsRead = !plugins.personal_agent || reads.running.data != null;
@@ -247,22 +245,6 @@ export function HomePage() {
             <Logo />
             <div className={styles.layer} style={z(57)}>
             {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings)} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
-            {today && (
-              <>
-                {!hideOff && <TopIcon box={TOP_ICONS[1]} icon="bell" label={t('page.reminders')} named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />}
-                {pendingOn && (
-                  <TopIcon
-                    box={TOP_ICONS[2]}
-                    icon="warn"
-                    label={t('common:status.pending')}
-                    named
-                    dot={waiting ? (attended ? 'live' : 'still') : undefined}
-                    g="topBtn4"
-                    onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
-                  />
-                )}
-              </>
-            )}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc

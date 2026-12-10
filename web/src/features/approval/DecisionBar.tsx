@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { VisualStateKey } from '../../domain';
 import { Btn, Menu, StatusTag, type MenuItem } from '../../ui';
@@ -8,6 +8,8 @@ import styles from './DecisionBar.module.css';
 export interface DecisionAction {
   /** 按钮文字 */
   label: string;
+  /** 文字后、不进读屏名称的部分（确认批准的剩余秒数） */
+  tail?: ReactNode;
   /** 键帽，例如 esc、⏎ */
   kbd?: string;
   /** 禁用 */
@@ -18,11 +20,12 @@ export interface DecisionAction {
   loading?: boolean;
   /** 点击 */
   onClick?: () => void;
-  /** 附一句理由再执行：按钮旁多一个「附理由」，展开输入框，回车带理由执行，Esc 收起 */
-  withReason?: (reason: string) => void;
+  /** 开合键（详情）：当前是否展开，和它开合的区域 id */
+  expanded?: boolean;
+  controls?: string;
 }
 
-/** 「等你决定」条：一个对象一条，审批、提问、复核共用；主按钮在最右；危险审批的批准只能用鼠标点。 */
+/** 「等你决定」条：一个对象一条，审批、提问、复核共用；主按钮在最右；危险审批的批准只能用鼠标点。审批的顺序是「详情 │ 拒绝 │ 批准」。 */
 export interface DecisionBarProps {
   /** 等什么：决定状态标记的颜色、形状和文字 */
   kind: 'approval' | 'question' | 'review';
@@ -56,8 +59,6 @@ const onApprove = (e: KeyboardEvent<HTMLElement>) => !!(e.target as HTMLElement)
 export function DecisionBar({ kind, title, meta, dangerous, primary, secondary = [], more, onEscape, hint, inset, secondaryEmphasis }: DecisionBarProps) {
   const { t } = useTranslation('features');
   const [blocked, setBlocked] = useState(false);
-  // Which secondary action's reason field is open, by index: the actions are new objects on every render.
-  const [reason, setReason] = useState<{ i: number; text: string } | null>(null);
 
   // Esc decides from anywhere in the bar; a dangerous approve swallows Enter/Space so only a click approves.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -73,16 +74,6 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
   };
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
     if (dangerous && isActivation(e) && onApprove(e)) e.preventDefault();
-  };
-  // The field keeps Enter and Esc to itself, so neither reaches the bar's or the card's deny and approve keys.
-  const onReasonKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape') || !reason) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setReason(null);
-    const action = secondary[reason.i];
-    const text = reason.text.trim();
-    if (e.key === 'Enter') (text ? action?.withReason?.(text) : action?.onClick?.());
   };
 
   return (
@@ -100,16 +91,9 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
         {more && more.length > 0 && <Menu label={t('shared.moreActions')} icon="more" items={more} align="right" />}
         {secondary.slice(0, 2).map((a, i) => (
           // Index key: a toggling label must not remount the button and drop focus.
-          <Fragment key={i}>
-            <Btn variant="secondary" kbd={a.kbd} disabled={a.disabled} disabledReason={a.disabledReason} loading={a.loading} onClick={a.onClick}>
-              {a.label}
-            </Btn>
-            {a.withReason && (
-              <Btn variant="link" label={t('approval.bar.withReasonLabel', { action: a.label })} aria-expanded={reason?.i === i} disabled={a.disabled} disabledReason={a.disabledReason} onClick={() => setReason(reason?.i === i ? null : { i, text: '' })}>
-                {t('approval.bar.addReason')}
-              </Btn>
-            )}
-          </Fragment>
+          <Btn key={i} variant="secondary" kbd={a.kbd} disabled={a.disabled} disabledReason={a.disabledReason} loading={a.loading} aria-expanded={a.expanded} aria-controls={a.expanded ? a.controls : undefined} onClick={a.onClick}>
+            {a.label}
+          </Btn>
         ))}
         <span data-approve="" className={styles.approve}>
           <Btn
@@ -122,22 +106,10 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
             onClick={primary.onClick}
           >
             {primary.label}
+            {primary.tail}
           </Btn>
         </span>
       </div>
-      {reason && (
-        <input
-          className={styles.reason}
-          type="text"
-          aria-label={t('approval.bar.reasonLabel', { action: secondary[reason.i]?.label ?? '' })}
-          placeholder={t('approval.bar.reasonPlaceholder')}
-          maxLength={500}
-          autoFocus
-          value={reason.text}
-          onChange={(e) => setReason({ i: reason.i, text: e.target.value })}
-          onKeyDown={onReasonKey}
-        />
-      )}
       {dangerous && (hint || blocked) && (
         <p className={styles.hint} role="alert">
           {t('approval.mouseOnly', { action: primary.label })}

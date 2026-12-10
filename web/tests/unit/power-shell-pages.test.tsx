@@ -125,7 +125,7 @@ describe('每日简报 off', () => {
   it('leaves the page alone while it is on', async () => {
     pluginsOn('daily_brief');
     mount(OverviewGate);
-    expect(await screen.findByRole('toolbar', { name: '常用操作' })).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[data-page="overview"]')).not.toBeNull());
     expect(document.querySelector('[inert]')).toBeNull();
   });
 });
@@ -141,13 +141,12 @@ describe('每日简报 blocks', () => {
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
   });
 
-  it('keeps 屏幕识读 in the action band, disabled with 已关闭', async () => {
+  it('has no action band: 快速输入, 屏幕识读 and 命令面板 are global keys, not the day\'s', async () => {
     pluginsOn('daily_brief');
     mount(OverviewPage);
-    const band = await screen.findByRole('toolbar', { name: '常用操作' });
-    const look = within(band).getByRole('button', { name: /^屏幕识读/ });
-    expect(look.getAttribute('aria-disabled') === 'true' || look.hasAttribute('disabled')).toBe(true);
-    expect(band.textContent + (look.getAttribute('title') ?? '') + (look.getAttribute('aria-description') ?? '')).toContain('已关闭');
+    await screen.findByRole('status', { name: '进行中' }, { timeout: 3000 });
+    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^屏幕识读/ })).toBeNull();
   });
 
   it('says 后台 未接入 with 重启后台 when agentd is lost, in place of the old bar', async () => {

@@ -21,11 +21,11 @@ describe('deny with a reason', () => {
     expect(onDecide).toHaveBeenCalledWith('deny');
   });
 
-  it('the reason button opens a field whose Enter denies with that reason', () => {
+  it('详情 opens a reason field whose Enter denies with that reason', () => {
     const onDecide = vi.fn();
     render(<ApprovalCard approval={tool} onDecide={onDecide} />);
     expect(screen.queryByRole('textbox', { name: '拒绝理由' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '拒绝并附一句理由' }));
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
     const field = screen.getByRole('textbox', { name: '拒绝理由' });
     fireEvent.change(field, { target: { value: '  换到 build 目录再跑 ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
@@ -36,7 +36,7 @@ describe('deny with a reason', () => {
   it('Esc in the field folds it away without deciding; Enter while composing does not send', () => {
     const onDecide = vi.fn();
     render(<ApprovalCard approval={{ ...tool, dangerous: true }} onDecide={onDecide} />);
-    fireEvent.click(screen.getByRole('button', { name: '拒绝并附一句理由' }));
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
     const field = screen.getByRole('textbox', { name: '拒绝理由' });
     fireEvent.change(field, { target: { value: '不要' } });
     fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
@@ -48,10 +48,11 @@ describe('deny with a reason', () => {
 
   it('dispatch, paper and compact cards offer no reason', () => {
     const { unmount } = render(<ApprovalCard approval={dispatch} onDecide={() => {}} />);
-    expect(screen.queryByRole('button', { name: '拒绝并附一句理由' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(screen.queryByRole('textbox', { name: '拒绝理由' })).toBeNull();
     unmount();
     render(<ApprovalCard approval={tool} paper={{ top: true }} onDecide={() => {}} />);
-    expect(screen.queryByRole('button', { name: '拒绝并附一句理由' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: '拒绝理由' })).toBeNull();
   });
 
   it('the body carries the reason only with a deny that has one', () => {

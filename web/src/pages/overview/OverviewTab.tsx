@@ -189,11 +189,13 @@ export function OverviewTab(p: OverviewTabProps) {
   const foldPast = p.reminders.length > 3 && past.length > 0;
   return (
     <div className={s.ov} data-tab="ov">
-      <Panel title={t(isToday ? 'ov.summaryToday' : 'ov.summaryDay')} right={p.line?.origin === 'local' ? t(isToday ? 'ov.localToday' : 'ov.localDay') : undefined}>
+      {/* The day's line on its title's row; that it is counted here, not written by her, is in the ⓘ. */}
+      <section className={`${s.pn} ${s.sum}`} aria-label={t(isToday ? 'ov.summaryToday' : 'ov.summaryDay')}>
+        <SecHead title={t(isToday ? 'ov.summaryToday' : 'ov.summaryDay')} info={p.line?.origin === 'local' ? t(isToday ? 'ov.localToday' : 'ov.localDay') : undefined} rule={false} />
         <p className={s.line} data-selectable="">
           {p.line === undefined ? '—' : (p.line?.text ?? t('ov.noLine'))}
         </p>
-      </Panel>
+      </section>
       <ul className={s.band} aria-label={t('ov.readouts')}>
         {ids.map((id) => {
           const meta = ITEMS[id];

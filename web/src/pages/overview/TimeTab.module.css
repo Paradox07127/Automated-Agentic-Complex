@@ -1,4 +1,4 @@
-/* 时间页签：两条胶囊（照游戏统计页电力图下的两行）、应用占比条和列表。 */
+/* 时间页签：两行读数（照游戏统计页电力图下的两行，配额用 LoadBar 的 port 款）、应用占比条和列表。 */
 .pills {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -22,34 +22,6 @@
   width: 18px;
   height: 18px;
   fill: currentColor;
-}
-
-/* The capsule: an ink ring, a yellow fill with an ink knob at its end. */
-.bar {
-  position: relative;
-  height: 10px;
-  overflow: hidden;
-  border-radius: var(--ef-r-pill);
-  background: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
-  box-shadow: 0 0 0 1.5px var(--ef-text-1);
-}
-
-.bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: var(--ef-r-pill);
-  background: var(--ef-accent);
-}
-
-.bar i::after {
-  content: '';
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ef-text-1);
 }
 
 .n {

@@ -57,6 +57,17 @@ describe('home right list', () => {
     expect(keys.slice(10).every((b) => slot(b).hasAttribute('data-out'))).toBe(true);
   });
 
+  it('draws no cut-off key at the foot and says how many wait below, until scrolled to the end', async () => {
+    const list = await mount();
+    // At the top every key out of the window is below it.
+    const below = list.querySelectorAll('[data-stub="WatchKey"][data-out]').length;
+    expect(below).toBeGreaterThan(0);
+    expect(within(list).getByText(`另有 ${below} 项`)).toBeTruthy();
+    const first = within(list).getAllByRole('button')[0]!;
+    fireEvent.wheel(first, { deltaY: 100_000 });
+    expect(within(list).queryByText(/^另有 \d+ 项$/)).toBeNull();
+  });
+
   it('scrolls 22.5 px a wheel notch and stops at either end', async () => {
     const list = await mount();
     const first = within(list).getAllByRole('button')[0]!;

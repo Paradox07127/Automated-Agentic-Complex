@@ -5,6 +5,7 @@ import { HourArea } from '../../charts';
 import { useDiagState } from '../../data/diag';
 import { formatClock } from '../../domain';
 import { useDemo } from '../../shell/demo';
+import { LoadBar } from '../../ui/game';
 import { hoursMinutes, ITEMS } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { DayTimeline, EpisodeSheet } from './DayTimeline';
@@ -40,16 +41,13 @@ const plain = (min: number) => {
 // Ink ramp of the app shares, darkest first; the fifth step is the hatch.
 const INK = ['var(--ef-text-1)', 'var(--ef-ink-s1)', 'var(--ef-ink-s2)', 'var(--ef-ink-s3)', 'var(--ef-hatch)', 'var(--ef-rule)'];
 
-/** Capsule meter of the game's power page: `ratio` 0–1 fills it, `children` is the readout. */
-function Pill({ icon, label, ratio, children }: { icon: ReactNode; label: string; ratio: number; children: ReactNode }) {
-  const pct = Math.round(Math.min(1, ratio) * 100);
+/** A readout row of the game's power page: icon, name, a quota line (LoadBar's port款, full at `ratio` 1) when it has one, the figure. */
+function Meter({ icon, label, ratio, children }: { icon: ReactNode; label: string; ratio?: number; children: ReactNode }) {
   return (
-    <div className={st.pill} role="meter" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className={st.pill}>
       {icon}
       <span>{label}</span>
-      <span className={st.bar} aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </span>
+      {ratio == null ? <span /> : <LoadBar variant="port" fraction={ratio} label={label} />}
       <span className={st.n}>{children}</span>
     </div>
   );
@@ -123,20 +121,21 @@ export function TimeTab({ day, dayTimeline }: BriefTabProps) {
       <DayLine date={day.date} partial={day.partial} dayTimeline={dayTimeline} />
       <div className={st.pills}>
         {items.shot.enabled ? (
-          <Pill icon={glyph('M2 2h7v3H5v4H2zM15 2h7v7h-3V5h-4zM2 15h3v4h4v3H2zM19 15h3v7h-7v-3h4zM9 9h6v6H9z')} label={t('time.shotQuota')} ratio={limit ? items.shot.today / limit : 0}>
+          <Meter icon={glyph('M2 2h7v3H5v4H2zM15 2h7v7h-3V5h-4zM2 15h3v4h4v3H2zM19 15h3v7h-7v-3h4zM9 9h6v6H9z')} label={t('time.shotQuota')} ratio={limit ? items.shot.today / limit : 0}>
             {items.shot.today}
             <small>{` ${limit == null ? t('time.shots', { count: items.shot.today }) : t('time.shotsOf', { limit, count: limit })}`}</small>
-          </Pill>
+          </Meter>
         ) : (
-          <Pill icon={glyph('M2 5h20v14H2zM5 8v8h14V8zM7 10h10v4H7z')} label={ITEMS.mask.name} ratio={items.mask.today / Math.max(1, items.mask.today, items.mask.avg7 ?? 0)}>
+          <Meter icon={glyph('M2 5h20v14H2zM5 8v8h14V8zM7 10h10v4H7z')} label={ITEMS.mask.name} ratio={items.mask.today / Math.max(1, items.mask.today, items.mask.avg7 ?? 0)}>
             {items.mask.today}
             <small>{` ${t('time.maskSub', { count: items.mask.today, avg: items.mask.avg7 ?? '—' })}`}</small>
-          </Pill>
+          </Meter>
         )}
-        <Pill icon={glyph('M3 3h18v13H10l-5 4v-4H3z')} label={t('time.replied')} ratio={said.said.self ? said.said.replied / said.said.self : 0}>
+        {/* Replies are no quota: all answered is not full, so no line. */}
+        <Meter icon={glyph('M3 3h18v13H10l-5 4v-4H3z')} label={t('time.replied')}>
           {said.said.replied}
           <small>{` ${t('time.repliedOf', { count: said.said.self })}`}</small>
-        </Pill>
+        </Meter>
       </div>
       <div className={focus.sites.length ? st.two : undefined}>
         <Panel tag={t('time.apps')}>

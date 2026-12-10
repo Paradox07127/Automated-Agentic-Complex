@@ -5,7 +5,7 @@ import { appNow } from '../../bridge/clock';
 import { HourArea } from '../../charts';
 import { formatClock } from '../../domain';
 import i18next, { tKey } from '../../i18n';
-import { Btn } from '../../ui';
+import { Btn, SecHead } from '../../ui';
 import { hoursMinutes, ITEMS, type BriefCount, type BriefDay } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
@@ -19,25 +19,28 @@ export function dayClock(day: BriefDay): { hour: (t: number) => number; now: num
   return { hour, now: day.partial ? hour(appNow() / 1000) : undefined };
 }
 
-/** Dark data plate: a black tag, a rule running into a short twill, an optional action at the right. */
+/** Dark data plate under the briefing's section head (SecHead: yellow bar, title, [n]); `sub` and `act` at the head's right. */
 export function Panel({ tag, count, sub, act, className, children }: { tag: string; count?: number; sub?: ReactNode; act?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <section className={`${st.pn} ${className ?? ''}`} data-theme="dark" aria-label={tag}>
-      <div className={st.ph}>
-        <span className={st.tag}>
-          {tag}
-          {count != null && <span className={st.cnt}>[{count}]</span>}
-        </span>
-        <span className={st.rule} aria-hidden="true" />
-        {sub && <span className={st.sub}>{sub}</span>}
-        {act}
-      </div>
+      <SecHead
+        title={tag}
+        count={count}
+        right={
+          (sub || act) && (
+            <>
+              {sub && <span className={st.sub}>{sub}</span>}
+              {act}
+            </>
+          )
+        }
+      />
       {children}
     </section>
   );
 }
 
-/** One big figure of the side column: yellow for the lead figure, ink for the rest. */
+/** One big figure of the side column: yellow for the lead figure (today's or the current one), ink for the rest. */
 export function Big({ v, k, lead }: { v: ReactNode; k: string; lead?: boolean }) {
   return (
     <div className={`${st.big} ${lead ? st.lead : ''}`}>
@@ -50,15 +53,15 @@ export function Big({ v, k, lead }: { v: ReactNode; k: string; lead?: boolean })
   );
 }
 
-/** Ranked bars with the whole label, so reasons like「卡住时问要不要帮忙」are not cut. */
-export function Bars({ rows, label, yellow }: { rows: Array<{ key: string; label: string; value: number; readout: string }>; label: string; yellow?: boolean }) {
+/** Ranked bars with the whole label, so reasons like「卡住时问要不要帮忙」are not cut; one ink for every ranking. */
+export function Bars({ rows, label }: { rows: Array<{ key: string; label: string; value: number; readout: string }>; label: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ol className={st.bars} role="img" aria-label={i18next.t('overview:her.barsAria', { label, rows: rows.map((r) => `${r.label} ${r.readout}`).join(i18next.t('overview:listComma')) })}>
       {rows.map((r) => (
         <li key={r.key}>
           <span title={r.label}>{r.label}</span>
-          <i className={yellow ? st.y : undefined} style={{ width: `${(r.value / max) * 100}%` }} />
+          <i style={{ width: `${(r.value / max) * 100}%` }} />
           <b>{r.readout}</b>
         </li>
       ))}
@@ -82,7 +85,6 @@ export function HerTab({ day }: BriefTabProps) {
   const isToday = day.partial;
   const { hour, now } = dayClock(day);
   const hours = items.line.hours ?? [];
-  const why = her.why.reduce((n, c) => n + c.count, 0);
   const tools = her.tools;
   const run = hoursMinutes(tools.run_minutes);
   const actBtn = (text: string, onClick: () => void) => (
@@ -148,7 +150,7 @@ export function HerTab({ day }: BriefTabProps) {
                 <small>{t('her.timesUnit', { count: items.motion.today })}</small>
               </>
             }
-            k={her.motions[0] ? t('her.motionTop', { label: her.motions[0].label }) : t('common:nav.motions')}
+            k={t('common:nav.motions')}
           />
         </div>
       </section>
@@ -183,14 +185,15 @@ export function HerTab({ day }: BriefTabProps) {
               ))}
             </ul>
           </Panel>
-          <Panel tag={t('her.why')} sub={t('her.whySub', { total: why, replied: her.said.replied })}>
+          {/* The total is 主动发言's, the lines she said; the reasons rank those same lines. */}
+          <Panel tag={t('her.why')} sub={t('her.whySub', { total: her.said.self, replied: her.said.replied })}>
             <Bars label={t('her.why')} rows={counted(her.why.map((c) => ({ ...c, label: i18next.exists(`overview:her.trigger.${c.key}`) ? tKey(`overview:her.trigger.${c.key}`) : c.label })))} />
           </Panel>
         </div>
       </div>
       <div className={st.gridC}>
         <Panel tag={t('her.topMotions')}>
-          <Bars label={t('her.topMotions')} rows={counted(her.motions)} yellow />
+          <Bars label={t('her.topMotions')} rows={counted(her.motions)} />
         </Panel>
         <Panel tag={ITEMS.mem.name} act={actBtn(t('links.mem'), () => go({ page: 'memory', view: 'about' }))}>
           <Big

@@ -81,10 +81,8 @@
     "hoverNoPause": "Hovering does not pause the countdown",
     "mouseOnly": "Dangerous actions need a mouse click on “{{action}}”",
     "bar": {
-      "withReasonLabel": "{{action}} with a reason",
-      "addReason": "Add Reason",
       "reasonLabel": "Reason to {{action}}",
-      "reasonPlaceholder": "One-line reason; Return sends, Esc closes"
+      "reasonPlaceholder": "Optional reason for denying; Enter denies, Esc closes"
     },
     "receipt": {
       "approved": "Approved",

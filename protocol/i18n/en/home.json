@@ -16,7 +16,6 @@
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
-    "reminders": "Reminders",
     "quit": {
       "confirm": "Quit",
       "body": "Quitting also stops the Background Service and the desktop Operator"
@@ -28,17 +27,13 @@
     "goAnswer": "Go to Answer",
     "itemLabel": "{{kind}}: {{title}}",
     "report": {
-      "label": "Today’s tasks: {{done}} / {{total}} done",
-      "title": "Today’s Tasks"
+      "label": "Today’s runs: {{done}} / {{total}} succeeded",
+      "title": "Today’s Runs"
     },
     "calmRun": "No tasks or chats in progress",
-    "moreRunLabel_one": "{{count}} more in progress",
-    "moreRunLabel_other": "{{count}} more in progress",
     "moreRun_one": "{{count}} more",
     "moreRun_other": "{{count}} more",
     "tablist": "Disc",
-    "moreWaitLabel_one": "{{count}} more pending",
-    "moreWaitLabel_other": "{{count}} more pending",
     "moreWait_one": "{{count}} more",
     "moreWait_other": "{{count}} more",
     "calm": "Nothing pending"
@@ -72,6 +67,8 @@
     "time": "Time",
     "perm": "Abilities",
     "privacy": "Awareness",
-    "pipeline": "Pipeline"
+    "pipeline": "Pipeline",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more"
   }
 }

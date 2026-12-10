@@ -1,24 +1,22 @@
-/* The chat page's white paper card (.swap) at the bubble's width: paper, the shared warning tape along the top, hard shadow.
-   The root sets data-theme="light", so the tokens inside read as on white in both themes. */
-.paper {
-  composes: tape from '../../../ui/Tape.module.css';
+/* The decision paper (ui/Paper, its tape red for a dangerous call) at the bubble's width, with a hard shadow. The root sets
+   data-theme="light", so the tokens inside read as on white in both themes. */
+.card {
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 300px;
   max-height: var(--card-max, none);
-  padding: 16px 16px 12px;
-  background: var(--ef-paper);
   box-shadow: var(--ef-shadow-card);
-  color: var(--ef-paper-text);
   font: var(--ef-fw-regular) 13px / 20px var(--ef-font-sans);
   animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
 }
 
-/* Red tape for a dangerous approval. */
-.paper[data-danger] {
-  --tape-hi: var(--ef-danger-vivid);
+/* No taller than the panel's card: the title, origin and command scroll, the tag and the decision row stay. */
+.card > [data-stub='Paper'] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 @keyframes cc-in {
@@ -41,6 +39,7 @@
   gap: var(--ef-sp-6);
   align-items: center;
   margin: 0;
+  padding-right: var(--ef-sp-24);
   color: var(--ef-warn-text);
   font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
 }
@@ -51,30 +50,15 @@
   font: var(--ef-fw-medium) 13px / 18px var(--ef-font-num);
 }
 
-.fold {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ef-paper-text-2);
-  cursor: pointer;
+/* The close key inside the top right corner, as on the other overlays. */
+.close {
+  position: absolute;
+  top: var(--ef-sp-8);
+  right: var(--ef-sp-8);
+  z-index: 1;
 }
 
-.time + .fold {
-  margin-left: 4px;
-}
-
-.fold:hover {
-  color: var(--ef-paper-text);
-}
-
-/* No taller than the panel's card: the title, origin and command scroll, the tag and the decision row stay. */
 .tag,
-.left,
 .err,
 .row {
   flex: none;
@@ -111,21 +95,6 @@
   -webkit-box-orient: vertical;
 }
 
-.left {
-  position: relative;
-  height: 2px;
-  margin-top: 8px;
-  overflow: hidden;
-  background: var(--ef-chart-cell-empty);
-}
-
-.left i {
-  position: absolute;
-  inset: 0;
-  background: var(--ef-power-low);
-  transform-origin: left;
-}
-
 /* The card is always on white (data-theme="light"). */
 .err {
   margin: 8px 0 0;
@@ -152,28 +121,28 @@
   width: 12px;
   height: 10px;
   overflow: visible;
-  fill: var(--ef-paper);
+  fill: var(--ef-raised);
 }
 
-.paper[data-tail='right'] .tail {
+.card[data-tail='right'] .tail {
   right: 14px;
   transform: scaleX(-1);
 }
 
-.paper[data-tail='left'] .tail {
+.card[data-tail='left'] .tail {
   left: 14px;
 }
 
-.paper[data-tail='bottom'] .tail {
+.card[data-tail='bottom'] .tail {
   left: calc(50% - 6px);
 }
 
-:global(.still) .paper {
+:global(.still) .card {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .paper {
+  .card {
     animation: none;
   }
 }

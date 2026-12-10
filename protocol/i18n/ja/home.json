@@ -15,7 +15,6 @@
     "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
-    "reminders": "リマインダー",
     "quit": {
       "confirm": "終了",
       "body": "終了するとバックグラウンドサービスとデスクトップのオペレーターも停止します"
@@ -27,14 +26,12 @@
     "goAnswer": "回答へ",
     "itemLabel": "{{kind}}：{{title}}",
     "report": {
-      "label": "今日のタスク 完了 {{done}} / {{total}}",
-      "title": "今日のタスク"
+      "label": "今日の実行 成功 {{done}} / {{total}}",
+      "title": "今日の実行"
     },
     "calmRun": "進行中のタスクや会話はありません",
-    "moreRunLabel_other": "ほかに {{count}} 件が進行中",
     "moreRun_other": "ほかに {{count}} 件",
     "tablist": "ディスク",
-    "moreWaitLabel_other": "ほかに {{count}} 件が未対応",
     "moreWait_other": "ほかに {{count}} 件",
     "calm": "未対応の項目はありません"
   },
@@ -67,6 +64,7 @@
     "time": "時間",
     "perm": "能力",
     "privacy": "感知",
-    "pipeline": "パイプライン"
+    "pipeline": "パイプライン",
+    "more_other": "ほかに {{count}} 件"
   }
 }

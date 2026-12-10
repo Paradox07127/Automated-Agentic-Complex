@@ -1,9 +1,9 @@
-// 明细：开着的项一行一个（星标、名牌、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个下拉。
+// 明细：开着的项一行一个（星标、名牌和它数什么的 ⓘ、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个下拉。
 // 有去处的一行整行可点，和总览读数去同一处。
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
-import { Btn, IconBtn, Select } from '../../ui';
+import { Btn, IconBtn, InfoTip, Select } from '../../ui';
 import { ITEM_ORDER, ITEMS, SWITCH_LABEL, unitOf, type BriefItem, type BriefItemId, type BriefSwitch } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
@@ -129,7 +129,9 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
                   <span className={styles.name} title={meta.name}>
                     {meta.name}
                   </span>
-                  <small title={meta.src}>{meta.src}</small>
+                  <span className={styles.info}>
+                    <InfoTip>{meta.src}</InfoTip>
+                  </span>
                 </span>
                 <span className={styles.bar} aria-hidden="true" />
               </div>

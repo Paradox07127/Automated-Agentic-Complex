@@ -66,6 +66,7 @@ describe(' DecisionBar on questions and reviews', () => {
 describe(' chains and links', () => {
   it('approval links read 会话 ↗ without brackets', () => {
     const { container } = render(<ApprovalCard approval={pick(APPROVALS, A2)} onOpenSession={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(screen.getByRole('button', { name: '会话 ↗' })).toBeTruthy();
     expect(container.textContent).not.toMatch(/\[(会话|时间线) ↗\]/);
   });

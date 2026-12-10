@@ -28,7 +28,7 @@ export interface RunningSectionProps {
   schedules?: number | undefined;
 }
 
-/** At most this many rows; the rest fold into 「另有 N 个」. */
+/** At most this many rows; the rest fold into 「另有 N 项」. */
 const SHOWN = 3;
 
 type StateWord = 'runningTool' | 'inProgress' | 'thinking' | 'compacting' | 'subagent' | 'awaitingApproval' | 'awaitingInput' | 'idle' | 'working';
@@ -190,8 +190,8 @@ function Cell({ run, children }: { run?: string; children: ReactNode }) {
 const titleOf = (r: RunRow) => (r.k === 'conv' ? r.conv.title : r.k === 'task' ? r.task.title || i18next.t('overview:running.withdrawn') : r.session.title);
 
 /**
- * 02 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 个」折叠段。
- * 收起的行里等你的不自动打开：它们要你做的事在 01 待处理。
+ * 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 项」折叠段。
+ * 收起的行里等你的不自动打开：它们要你做的事在待处理。
  */
 export function RunningSection(p: RunningSectionProps) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
@@ -211,7 +211,6 @@ export function RunningSection(p: RunningSectionProps) {
         id="running"
         variant="head"
         label={t('common:status.inProgress')}
-        head={{ no: '02' }}
         count={loaded ? rows.length : undefined}
         defaultOpen
         autoOpen={p.q.status === 'error'}

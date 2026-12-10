@@ -1,4 +1,4 @@
-/* 简报的数据板（她、时间两页共用）：深炭底、黑底小牌接细线和斜纹、四角细角标；大图板左图右读数栏，照游戏统计页的电力图。 */
+/* 简报的数据板（她、时间两页共用）：深炭底、SecHead 标题、四角细角标；大图板左图右读数栏，照游戏统计页的电力图。 */
 .view {
   display: grid;
   gap: 14px;
@@ -30,40 +30,6 @@
     linear-gradient(var(--ef-text-3), var(--ef-text-3)) 100% 100% / 1px 6px no-repeat;
   opacity: 0.7;
   pointer-events: none;
-}
-
-.ph {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 26px;
-  min-width: 0;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  background: var(--ef-band);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-body) / 24px var(--ef-font-sans);
-  white-space: nowrap;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-}
-
-.cnt {
-  color: var(--ef-text-2);
-  font-family: var(--ef-font-num);
-  font-weight: var(--ef-fw-medium);
-}
-
-.rule {
-  flex: 1;
-  min-width: 24px;
-  height: 7px;
-  border-top: 1px solid var(--ef-rule);
-  background: repeating-linear-gradient(-60deg, var(--ef-rule) 0 1px, transparent 1px 6px) right top / 56px 6px no-repeat;
 }
 
 .sub {
@@ -289,10 +255,6 @@
   display: block;
   height: 8px;
   background: var(--ef-text-1);
-}
-
-.bars i.y {
-  background: var(--ef-accent);
 }
 
 .bars b {

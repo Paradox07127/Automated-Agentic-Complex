@@ -10,7 +10,7 @@ import type { StackCard } from '../../src/surfaces/stack/model';
 import { declinedToast, useStackActions } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 
-// A dangerous approve on the desktop paper card takes two clicks within CONFIRM_MS, and only that
+// A dangerous approve takes two clicks within CONFIRM_MS on every approval card, and on the desktop only that
 // second click sends `stack.decide` with `{ confirmed: true }`.
 
 stubMatchMedia();
@@ -46,7 +46,7 @@ describe('ApprovalCard: 确认批准', () => {
     expect(approveButton().textContent).toContain('确认批准');
   });
 
-  it('decides a safe approval on one click, and the main window card keeps one click unless asked', () => {
+  it('decides a safe approval on one click, and the main window card confirms a dangerous one the same way', () => {
     const onDecide = vi.fn();
     render(<ApprovalCard approval={pick(APPROVALS, A3)} surface="desk" paper={{ top: true }} onDecide={onDecide} />);
     fireEvent.click(approveButton());
@@ -54,6 +54,9 @@ describe('ApprovalCard: 确认批准', () => {
     cleanup();
     const main = vi.fn();
     render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={main} />);
+    fireEvent.click(approveButton());
+    expect(main).not.toHaveBeenCalled();
+    expect(approveButton().textContent).toContain('确认批准');
     fireEvent.click(approveButton());
     expect(main).toHaveBeenCalledTimes(1);
   });

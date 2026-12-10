@@ -81,10 +81,8 @@
     "hoverNoPause": "ホバーしてもカウントダウンは止まりません",
     "mouseOnly": "危険な操作はマウスで「{{action}}」をクリックしてください",
     "bar": {
-      "withReasonLabel": "理由を添えて{{action}}",
-      "addReason": "理由を添える",
       "reasonLabel": "{{action}}の理由",
-      "reasonPlaceholder": "理由をひと言（Return で送信、esc で閉じる）"
+      "reasonPlaceholder": "却下の理由（任意）。Enter で却下、Esc で閉じる"
     },
     "receipt": {
       "approved": "承認済み",

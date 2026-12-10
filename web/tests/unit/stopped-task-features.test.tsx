@@ -63,6 +63,7 @@ describe('ApprovalCard: why the session link is off', () => {
 
   it('shows the reason it is given', () => {
     render(<ApprovalCard approval={pick(APPROVALS, A2)} sessionReason="当前客户端环境暂不支持跳转至终端" />);
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(link().getAttribute('aria-disabled')).toBe('true');
     expect(link().getAttribute('title')).toBe('当前客户端环境暂不支持跳转至终端');
   });

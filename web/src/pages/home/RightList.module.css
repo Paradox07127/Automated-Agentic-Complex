@@ -14,6 +14,21 @@
   word-break: auto-phrase;
 }
 
+/* A key whose middle has left the window: no cut-off plate at either end. */
+.list [data-stub='WatchKey'][data-out] {
+  visibility: hidden;
+}
+
+/* 另有 N 项 under the bottom line. */
+.more {
+  position: absolute;
+  color: var(--ef-g-watch-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Takes the wheel and the drag between the keys. */
 .hit {
   position: absolute;
