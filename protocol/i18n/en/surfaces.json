@@ -59,9 +59,7 @@
     "label": "Awaiting approval: {{title}}",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
-    "timeLeft": "{{seconds}}s left",
-    "fold": "Fold",
-    "confirmApprove": "Confirm Approval"
+    "fold": "Fold"
   },
   "chip": {
     "ritual": {

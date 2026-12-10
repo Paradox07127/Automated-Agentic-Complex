@@ -58,9 +58,7 @@
   "confirm": {
     "label": "承認待ち：{{title}}",
     "more_other": "ほか {{count}} 件",
-    "timeLeft": "残り {{seconds}} 秒",
-    "fold": "折りたたむ",
-    "confirmApprove": "承認を確定"
+    "fold": "折りたたむ"
   },
   "chip": {
     "ritual": {

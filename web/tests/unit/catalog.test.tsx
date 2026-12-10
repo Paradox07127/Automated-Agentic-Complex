@@ -18,7 +18,7 @@ describe('component catalog', () => {
         for (const d of e.demos) {
           const { container, unmount } = render(<e.component {...d.props} />);
           const marked = container.querySelector(`[data-stub="${e.name}"]`);
-          // CountdownLine and CountBadge render nothing for some inputs; every listed demo must show something.
+          // CountBadge renders nothing for some inputs; every listed demo must show something.
           expect(marked, `${e.name}/${d.name}`).not.toBeNull();
           unmount();
         }

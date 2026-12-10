@@ -22,8 +22,8 @@ const ref = (el: Element, attr: string) => {
 /** Accessible title of a drawing: the element its aria-labelledby names, else its aria-label. */
 const titleOf = (el: Element) => ref(el, 'aria-labelledby') || (el.getAttribute('aria-label') ?? '');
 
-// ChartState wraps a chart; CountdownRing is a role=timer readout and CountdownLine its aria-hidden decoration (checked below).
-const NOT_DRAWINGS = new Set(['ChartState', 'CountdownRing', 'CountdownLine']);
+// ChartState wraps a chart; CountdownRing is a role=timer readout.
+const NOT_DRAWINGS = new Set(['ChartState', 'CountdownRing']);
 /** Charts that carry a separate description besides the title. */
 const DESCRIBED = new Set(['NodeChain']);
 

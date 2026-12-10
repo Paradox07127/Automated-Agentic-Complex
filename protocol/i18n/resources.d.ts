@@ -8469,9 +8469,7 @@ export interface Resources {
     "confirm": {
       "label": "待批准：{{title}}",
       "more_other": "另有 {{count}} 项",
-      "timeLeft": "剩余 {{seconds}} 秒",
-      "fold": "折起",
-      "confirmApprove": "确认批准"
+      "fold": "折起"
     },
     "chip": {
       "ritual": {

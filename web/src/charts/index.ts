@@ -2,7 +2,6 @@
 export * from './BracketMeter';
 export { ChartBox, useChart, type ChartCommonProps, type TableSpec } from './ChartBox';
 export * from './ChartState';
-export * from './CountdownLine';
 export * from './CountdownRing';
 export * from './HourArea';
 export * from './LineChart';
