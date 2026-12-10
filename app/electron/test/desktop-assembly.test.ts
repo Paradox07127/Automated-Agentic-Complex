@@ -448,6 +448,18 @@ test('dockChanged hears each opening and closing of the hover buttons, which doc
   h.done();
 });
 
+test('a bubble page that remounts while 快速输入 is open hears the open command again after the startup window', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const h = setup(['--no-attention']);
+  h.desktop.start();
+  h.desktop.openQuickInput();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
+  h.desktop.closeQuickInput();
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+  h.done();
+});
+
 test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds her while it is open', () => {
   const seen: boolean[] = [];
   const h = setup(['--no-attention'], { dockChanged: () => seen.push(h.desktop.holdsWalks) });

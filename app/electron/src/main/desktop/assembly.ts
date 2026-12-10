@@ -142,7 +142,7 @@ export class DesktopAssembly {
       const cancel = this.command.subscribe(afterSeq, onEvent);
       if (Date.now() < this.bubbleStartupUntil) {
         for (const command of this.bubbleStartup) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
-      }
+      } else if (this.follow.quickInputOpen) onEvent({ event: 'command', id: null, data: '{"kind":"open","mode":"input"}' });
       return cancel;
     },
   };
