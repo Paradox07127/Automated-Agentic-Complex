@@ -77,6 +77,26 @@ class PublishGithubTests(unittest.TestCase):
                                                          '--repo', 'example/test-releases', '--clobber'])
             self.assertEqual(kwargs['env']['GH_TOKEN'], 'secret-token')
 
+    def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-beta')
+            (win / 'releases.win-x64-stable.json').write_text('{"Assets": [{"Version": "%s"}]}' % VERSION)
+            uploaded = {}
+
+            def run(command, **kwargs):
+                if command[:3] == ['gh', 'release', 'upload']:
+                    uploaded[Path(command[4]).name] = (Path(command[4]).read_text(), command, kwargs)
+                return subprocess.CompletedProcess(command, 0)
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
+            # A 开发版 updater reads releases.<arch>-beta.json across every release, prereleases too.
+            text, command, kwargs = uploaded['releases.win-x64-beta.json']
+            self.assertEqual(text, (win / 'releases.win-x64-stable.json').read_text())
+            self.assertEqual(command[:4] + command[5:], ['gh', 'release', 'upload', 'v' + VERSION,
+                                                         '--repo', 'example/test-releases', '--clobber'])
+            self.assertEqual(kwargs['env']['GH_TOKEN'], 'secret-token')
+            self.assertNotIn('releases.osx-arm64-beta.json', uploaded)
+
     def test_without_a_token_or_with_a_directory_lacking_one_feed_nothing_is_uploaded(self):
         with tempfile.TemporaryDirectory() as tmp:
             win = self.releases(tmp, 'win-x64-stable'); empty = Path(tmp) / 'empty'; empty.mkdir()

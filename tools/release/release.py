@@ -312,7 +312,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
     p.add_argument('--skip-notarization',action='store_true',help='Sign but do not notarize: for an app run on this Mac only')
-    p.add_argument('--channel',choices=['stable','beta'],default='stable',help='The update channel: a beta build updates from beta releases only')
+    p.add_argument('--channel',choices=['stable','beta'],default='stable',help='The update channel: a beta build updates from beta and regular releases')
     p.add_argument('--profile',type=Path,help='Release config; default: the local profile when present, else app/packaging/release.json')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
     p.add_argument('--port',type=int)

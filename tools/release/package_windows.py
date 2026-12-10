@@ -309,7 +309,7 @@ if __name__ == '__main__':
     parser.add_argument('--id')
     parser.add_argument('--product-name')
     parser.add_argument('--app-version')
-    parser.add_argument('--channel', choices=['stable', 'beta'], default='stable', help='The update channel: a beta build updates from beta releases only')
+    parser.add_argument('--channel', choices=['stable', 'beta'], default='stable', help='The update channel: a beta build updates from beta and regular releases')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     print(json.dumps(stage(**{key.replace('-', '_'): value for key, value in vars(args).items()}), ensure_ascii=False), flush=True)

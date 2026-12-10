@@ -693,7 +693,7 @@ def main(argv=None):
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
     packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
-    packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta releases only')
+    packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta and regular releases')
     sub.add_parser('release').add_argument('--profile', type=Path)
     args = parser.parse_args(argv)
     daemon = Daemon(main_root())

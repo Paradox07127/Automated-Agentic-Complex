@@ -3,7 +3,8 @@
 
 Takes the releases directories vpk pack wrote (release.py's <output>/releases on macOS, package_windows.py's on Windows) and
 uploads each under the tag v<version>; --merge lets the second platform join the release the first one made. A stable channel's
-release is a regular release, a beta channel's a prerelease, which only a beta build's updater reads. vpk reads the token from
+release is a regular release, a beta channel's a prerelease, which only a beta build's updater reads; a regular release also
+carries its feed as the beta channel's, so a beta build is offered it too. vpk reads the token from
 VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed; --dmg adds the macOS DMG to
 the same release with gh, which takes the same token as GH_TOKEN, and so does components-index.json, the component catalog
 a packaged app fetches from the latest release.
@@ -56,6 +57,13 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         # No release step packs components yet, so the catalog lists none.
         component_index.index([], f'{repo}/releases/download/v{version}/', out)
         for command in commands: run(command, env=os.environ | env, check=True)
+        for path in releases:
+            name = channel(path)
+            if name.endswith('-stable'):
+                beta = Path(out) / f"releases.{name.removesuffix('-stable')}-beta.json"
+                beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
+                commands.append(asset_command(repo, version, beta))
+                run(commands[-1], env=gh, check=True)
         commands.append(asset_command(repo, version, Path(out) / component_index.INDEX))
         run(commands[-1], env=gh, check=True)
     if dmg is not None:
