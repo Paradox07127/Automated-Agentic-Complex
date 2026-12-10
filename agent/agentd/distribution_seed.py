@@ -40,9 +40,14 @@ def reapply(target, base, previous, work):
     outfit_index = read_json(outfits) if outfits.exists() else None
     motion_index = read_json(motions) if motions.exists() else None
     take = motion_tool.motion_import(".take") if motion_index is not None else None
-    appearances = outfit_tool.imported(previous)
+    # An import base already holds (a file sealed with previous's overlay) stays as it is: importing it again is refused.
+    held = set(outfit_tool.imported(base))
+    appearances = [a for a in outfit_tool.imported(previous) if a not in held]
     takes = [e for e in (motion_index or {}).get("imports", [])
              if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
+    if takes:
+        held = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]}
+        takes = [e for e in takes if e["action"] not in held]
     if not appearances and not takes: return []
     built_from = base.key_text
     overlay, applied, failures = None, [], []
