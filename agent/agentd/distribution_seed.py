@@ -141,9 +141,10 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
                 target.install(staged); staged.unlink()
             else: target.install(package.path)
             progress(done, len(selected))
-        for cid in previous:
-            if existing.imports_dir(cid).is_dir():
-                shutil.copytree(existing.imports_dir(cid), target.imports_dir(cid), symlinks=True, copy_function=clone_or_copy)
+        # Every character's, a removed one's too: removal keeps its import records and sources.
+        for role in sorted((existing.root / 'user').iterdir()) if (existing.root / 'user').is_dir() else ():
+            if existing.imports_dir(role.name).is_dir():
+                shutil.copytree(existing.imports_dir(role.name), target.imports_dir(role.name), symlinks=True, copy_function=clone_or_copy)
         if (existing.root / 'mmd-library').is_dir():
             shutil.copytree(existing.root / 'mmd-library', stage / 'mmd-library', symlinks=True, copy_function=clone_or_copy)
         work = stage / '.reapply'; failed = {}

@@ -591,6 +591,10 @@ class Library:
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
+        # snapshot leaves out a row it cannot read; that row's package and overlay are not to be deleted.
+        if len(read_json(self.root / self.catalog_name)["characters"]) != len(current["characters"]):
+            report("library prune skipped: the catalog holds a row it cannot read")
+            return "skipped"
         named = {entry["package"].casefold() for entry in current["characters"]}
         if current.get("unpacked", True):
             named |= {f"packages/{entry['id']}/{self.unpacked_dir(entry['package']).name}".casefold() for entry in current["characters"]}
@@ -910,6 +914,8 @@ class Library:
         key_text of the package stage was built from; a change published since then refuses this one. Returns the package with
         its new overlay."""
         stage = Path(stage)
+        # Within install the old package stays until its import records are written; install prunes after them.
+        nested = self._held
         with self._locked():
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
@@ -931,16 +937,21 @@ class Library:
                         if not any(path.iterdir()): path.rmdir()
                     elif _same_entry(path, shipped / path.relative_to(copied).as_posix()): path.unlink()
                 Package(current.path, copied, current.unpacked)
+                aside = None
                 if overlay.exists():
                     aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
                     os.rename(overlay, aside / "overlay")
-                if any(copied.iterdir()): os.rename(copied, overlay)
+                try:
+                    if any(copied.iterdir()): os.rename(copied, overlay)
+                except OSError:
+                    if aside is not None: os.rename(aside / "overlay", overlay)
+                    raise
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
             old, retained = self._survivors(before, target)
             # Each publication counts the catalog's revision up: readers that watch it see the overlay change.
             self.publish(old + [current], before=before, retained=retained)
-            self._prune_locked(lambda line: None)
+            if not nested: self._prune_locked(lambda line: None)
             return self.load_entry(target)
 
     def publish(self, packages, default=None, *, before=None, retained=None):

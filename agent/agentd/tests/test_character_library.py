@@ -183,6 +183,25 @@ class CharacterLibraryTests(unittest.TestCase):
             library.publish_overlay("fixture", imported_overlay(base, self.root / "late", "mod_b"), built_from=built_from)
         self.assertEqual((library.package("fixture").root / "ui/head.png").read_bytes(), b"new head")
 
+    def test_an_overlay_that_cannot_be_renamed_into_place_leaves_the_one_before(self):
+        import os
+        library = Library(self.root / "character-libraries" / "main")
+        library.install(published(self.root / "base"))
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        late = imported_overlay(library.package("fixture"), self.root / "late", "mod_b")
+        rename, calls = os.rename, []
+        def refused(source, target):
+            # The second rename moves the new overlay into place; Windows refuses it while a scanner holds a new file.
+            calls.append(source)
+            if len(calls) == 2: raise PermissionError(13, "Access is denied")
+            return rename(source, target)
+        with mock.patch("character_library.os.rename", refused), self.assertRaises(PermissionError):
+            library.publish_overlay("fixture", late)
+        appearances = lambda: [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]]
+        self.assertIn("mod_a", appearances())
+        self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
+        self.assertIn("mod_a", appearances())
+
     def test_each_publication_counts_the_revision_up_overlay_changes_too(self):
         library = Library(self.root / "library")
         self.assertEqual(library.snapshot()["revision"], 0)
@@ -245,6 +264,18 @@ class CharacterLibraryTests(unittest.TestCase):
                           "user/fixture/imports/motion/imports.json", "user/gone/imports/outfit/imports.json"])
         self.assertEqual(sorted(p.name for p in (root / "packages").iterdir()), ["fixture"])
         self.assertEqual(sorted(p.name for p in (root / "user/gone").iterdir()), ["imports"])
+
+    def test_prune_deletes_nothing_while_the_catalog_holds_a_row_it_cannot_read(self):
+        library = Library(self.root / "character-libraries" / "main")
+        library.install(published(self.root / "base"))
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        catalog = read_json(library.root / "current.json"); catalog["characters"][0]["version"] = "1.0"
+        write_json(library.root / "current.json", catalog)
+        seen = []
+        self.assertEqual(Library.prune(library.root / "current.json", seen.append), "skipped")
+        self.assertEqual(len(seen), 1)
+        self.assertTrue((library.root / "packages/fixture/1.0.0.acchar").is_file())
+        self.assertTrue((library.root / "user/fixture/1.0.0/presentation.json").is_file())
 
     def test_prune_waits_for_an_import_that_holds_the_library(self):
         library = Library(self.root / "character-libraries" / "main")
@@ -363,6 +394,20 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
+    def test_a_replace_whose_import_records_cannot_be_written_keeps_the_package_that_holds_them(self):
+        import distribution_seed
+        import outfit_tool
+        def graft(package, donor, overlay, appearances):
+            for appearance in appearances: imported_overlay(package, overlay, appearance)
+        library = self.installed_with_an_outfit()
+        with mock.patch.object(outfit_tool, "graft", graft), \
+                mock.patch.object(distribution_seed, "write_json", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError):
+            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
+        package = library.package("fixture")
+        self.assertEqual(package.version, "1.0.0")
+        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
+
     def test_a_repair_of_a_damaged_package_names_the_imports_it_cannot_carry_over(self):
         library = self.installed_with_an_outfit()
         (library.root / library.snapshot()["characters"][0]["package"]).write_bytes(b"damaged")
@@ -469,6 +514,19 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual({name: (package.root / name).read_bytes() for name in package.voice_files},
                          {"voice/zh/ar.gguf": b"ar", "voice/zh/reference-1.wav": b"ref"})
         self.assertTrue((self.root / "merged/packages/fixture/1.0.1.unpacked/voice/zh/ar.gguf").is_file())
+
+    def test_a_seed_merge_carries_the_imports_a_removed_character_keeps(self):
+        from distribution_seed import merge_seed
+        from resource_store import digest
+        existing = Library(self.root / "existing"); existing.install(published(self.root / "base"))
+        fixture(self.root / "other", "other"); existing.install(pack(self.root / "other"))
+        records = existing.imports_dir("other") / "outfit"
+        write_json(records / "imports.json", {"imports": []}); (records / "source.zip").write_bytes(b"source")
+        existing.remove("other")
+        seed = Library(self.root / "seed"); seed.install(published(self.root / "newer", "1.0.1", "fixture-v2"))
+        catalog = existing.root / "current.json"
+        merge_seed(seed.root / "current.json", "2", catalog, digest(catalog), self.root / "merged")
+        self.assertEqual((Library(self.root / "merged").imports_dir("other") / "outfit/source.zip").read_bytes(), b"source")
 
     def test_the_tool_installs_and_lists_a_package_file(self):
         library = self.root / "library"
