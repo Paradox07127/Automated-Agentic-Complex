@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Publish the Velopack releases of one version to a GitHub repository with `vpk upload github`.
+"""Publish the Velopack releases of one version to a GitHub repository with `vpk upload github`, as a draft until the last step.
 
 Takes the releases directories vpk pack wrote (release.py's <output>/releases on macOS, package_windows.py's on Windows) and
-uploads each under the tag v<version>; --merge lets the second platform join the release the first one made. A stable channel's
-release is a regular release, a beta channel's a prerelease, which only a beta build's updater reads; a regular release also
-carries its feed as the beta channel's, so a beta build is offered it too. vpk reads the token from
-VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed; --dmg adds the macOS DMG to
-the same release with gh, which takes the same token as GH_TOKEN, and so does components-index.json, the component catalog
-a packaged app fetches from the latest release.
+uploads each under the tag v<version> into a draft release; --merge lets the second platform join the draft the first one made.
+A release goes public in three runs:
+  1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
+  2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
+  3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
+--publish runs `gh release edit --draft=false` after any uploads of its own run; without it the release stays a draft, which
+updaters do not see. A stable channel's release is a regular release, a beta channel's a prerelease, which only a beta build's
+updater reads; a regular release also carries its feed as the beta channel's, so a beta build is offered it too. vpk reads the
+token from VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed, the delta package
+among them; --dmg adds the macOS DMG to the same release with gh, which takes the same token as GH_TOKEN, and so does
+components-index.json, the component catalog a packaged app fetches from the latest release.
 """
 import argparse
 import os
@@ -32,8 +37,9 @@ def channel(releases):
 
 def upload_command(vpk, repo, version, releases):
     name = channel(releases)
+    # --pre marks the draft a prerelease only when this upload creates it.
     return [str(vpk), 'upload', 'github', '--repoUrl', repo, '--outputDir', str(releases), '--channel', name,
-            '--publish', *(['--pre'] if name.endswith('-beta') else []), '--merge', '--releaseName', version, '--tag', 'v' + version,
+            *(['--pre'] if name.endswith('-beta') else []), '--merge', '--releaseName', version, '--tag', 'v' + version,
             # No check for a newer vpk and no live console widgets in a log.
             '--skip-updates', '--legacyConsole']
 
@@ -42,9 +48,33 @@ def asset_command(repo, version, asset):
     return ['gh', 'release', 'upload', 'v' + version, str(asset), '--repo', repo.removeprefix('https://github.com/'), '--clobber']
 
 
-def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None):
-    """Upload each releases directory in turn, then the component index and the DMG; vpk defaults to the one
-    release.prepare_vpk installs on macOS."""
+def publish_command(repo, version, releases, notes=None, title=None):
+    """gh's edit that makes the draft v<version> public; with releases, a beta channel among them makes it a prerelease."""
+    return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false',
+            *(['--title', title] if title else []), *(['--notes-file', str(notes)] if notes else []),
+            *([f"--prerelease={str(any(channel(path).endswith('-beta') for path in releases)).lower()}"] if releases else [])]
+
+
+def download_command(name, releases, repo=DEFAULT_REPO):
+    """vpk's arguments that fetch the newest full package of channel name from repo's releases into releases, where vpk pack
+    finds it and builds the delta from it to the version it packs."""
+    return ['download', 'github', '--repoUrl', repo, '--channel', name, '--outputDir', str(releases),
+            *(['--pre'] if name.endswith('-beta') else []), '--skip-updates', '--legacyConsole']
+
+
+def download_previous(vpk, name, releases, env=None):
+    """Run vpk (its command as a list) download before vpk pack; a failure, as on a first release or offline, prints why
+    and vpk pack makes the full package only."""
+    # Without the token: GitHub then lists published releases only, not drafts.
+    environment = {key: value for key, value in (os.environ | (env or {})).items() if key != 'VPK_TOKEN'}
+    try: subprocess.run([*vpk, *download_command(name, releases)], env=environment, check=True, timeout=1800)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f'vpk download of the previous {name} release failed, packing without a delta: {e}', file=sys.stderr)
+
+
+def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False):
+    """Upload each releases directory in turn into the draft v<version>, then the component index and the DMG; with publish,
+    make the draft public with its title and notes. vpk defaults to the one release.prepare_vpk installs on macOS."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     env = {}
     if vpk is None:
@@ -69,17 +99,24 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if dmg is not None:
         commands.append(asset_command(repo, version, dmg))
         run(commands[-1], env=gh, check=True)
+    if publish:
+        commands.append(publish_command(repo, version, releases, notes, title))
+        run(commands[-1], env=gh, check=True)
     return commands
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', required=True, help='The version vpk packed, as in release-receipt.json or the receipt package_windows.py prints')
-    parser.add_argument('--releases', type=Path, action='append', required=True,
-                        help="A releases directory vpk pack wrote; repeat for each platform's")
-    parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same release after the macOS feed")
+    parser.add_argument('--releases', type=Path, action='append', default=[],
+                        help="A releases directory vpk pack wrote, uploaded into the draft; repeat for each platform's")
+    parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same draft after the macOS feed")
+    parser.add_argument('--notes', type=Path, help='A Markdown file whose text becomes the release notes when --publish makes the release public')
+    parser.add_argument('--title', help='The release title --publish sets')
+    parser.add_argument('--publish', action='store_true',
+                        help='Make the draft public once both platforms, the DMG and the notes are in it; without it the release stays a draft')
     parser.add_argument('--repo', default=DEFAULT_REPO, help='The GitHub repository; a test repository for a trial publish')
     parser.add_argument('--vpk', type=Path, help="vpk at app/packaging/velopack.lock.json's version; default: release.py's on macOS")
     args = parser.parse_args()
-    try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg)
+    try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg, notes=args.notes, title=args.title, publish=args.publish)
     except (ValueError, OSError, subprocess.CalledProcessError) as e: print('publish: ' + str(e), file=sys.stderr); raise SystemExit(2)

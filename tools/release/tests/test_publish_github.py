@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -21,7 +22,7 @@ class PublishGithubTests(unittest.TestCase):
             (path / name).write_text('{}')
         return path
 
-    def test_each_platform_uploads_under_one_tag_published_merged_and_not_a_prerelease(self):
+    def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
             win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-stable')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
@@ -29,23 +30,78 @@ class PublishGithubTests(unittest.TestCase):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
             self.assertEqual([c.args[0] for c in run.call_args_list[:2]], [
                 ['/tools/vpk', 'upload', 'github', '--repoUrl', 'https://github.com/example/test-releases', '--outputDir', str(directory),
-                 '--channel', channel, '--publish', '--merge', '--releaseName', VERSION, '--tag', 'v' + VERSION,
+                 '--channel', channel, '--merge', '--releaseName', VERSION, '--tag', 'v' + VERSION,
                  '--skip-updates', '--legacyConsole']
                 for directory, channel in ((win, 'win-x64-stable'), (mac, 'osx-arm64-stable'))])
             for call in run.call_args_list:
                 self.assertNotIn('--pre', call.args[0])
+                # Without --publish the release stays a draft: neither vpk nor gh publishes it.
+                self.assertNotIn('--publish', call.args[0])
+                self.assertNotEqual(call.args[0][:3], ['gh', 'release', 'edit'])
                 # vpk takes the token from its environment; it is in no argument.
                 self.assertFalse([part for part in call.args[0] if 'secret-token' in part])
                 self.assertEqual((call.kwargs['env']['VPK_TOKEN'], call.kwargs['check']), ('secret-token', True))
 
-    def test_a_beta_channel_is_published_as_a_prerelease(self):
+    def test_a_beta_channel_is_drafted_as_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
             win, mac = self.releases(tmp, 'win-x64-beta'), self.releases(tmp, 'osx-arm64-beta')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
             for call in run.call_args_list[:2]:
-                self.assertEqual(call.args[0][call.args[0].index('--publish'):call.args[0].index('--merge')], ['--publish', '--pre'])
+                self.assertEqual(call.args[0][call.args[0].index('--channel') + 2:call.args[0].index('--merge')], ['--pre'])
+
+    def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text('notes')
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
+                                       dmg=Path(tmp) / 'Agentic Complex.dmg', notes=notes, title='Agentic Complex 0.3', publish=True)
+            last = run.call_args_list[-1]
+            self.assertEqual(last.args[0], ['gh', 'release', 'edit', 'v' + VERSION, '--repo', 'example/test-releases', '--draft=false',
+                                            '--title', 'Agentic Complex 0.3', '--notes-file', str(notes), '--prerelease=false'])
+            self.assertEqual((last.kwargs['env']['GH_TOKEN'], last.kwargs['check']), ('secret-token', True))
+            self.assertEqual([c.args[0][:3] for c in run.call_args_list].count(['gh', 'release', 'edit']), 1)
+            beta = self.releases(tmp, 'osx-arm64-beta')
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
+                                       publish=True)
+            self.assertEqual(run.call_args_list[-1].args[0][-2:], ['--draft=false', '--prerelease=true'])
+
+    def test_a_publish_without_releases_uploads_no_feed_and_keeps_the_draft_s_prerelease_flag(self):
+        run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+        with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+            publish_github.publish(VERSION, [], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
+                                   title='Agentic Complex 0.3', publish=True)
+        self.assertFalse([c for c in run.call_args_list if c.args[0][:2] == ['/tools/vpk', 'upload']])
+        self.assertEqual(run.call_args_list[-1].args[0], ['gh', 'release', 'edit', 'v' + VERSION, '--repo', 'example/test-releases',
+                                                          '--draft=false', '--title', 'Agentic Complex 0.3'])
+
+    def test_the_previous_full_package_is_downloaded_from_the_same_repository_and_channel(self):
+        releases = Path('/out/releases')
+        self.assertEqual(publish_github.download_command('osx-arm64-stable', releases), [
+            'download', 'github', '--repoUrl', publish_github.DEFAULT_REPO, '--channel', 'osx-arm64-stable', '--outputDir', str(releases),
+            '--skip-updates', '--legacyConsole'])
+        # A beta release is a prerelease, which vpk download skips without --pre.
+        beta = publish_github.download_command('win-x64-beta', releases)
+        self.assertEqual(beta[beta.index('--outputDir') + 2:], ['--pre', '--skip-updates', '--legacyConsole'])
+
+    def test_downloading_the_previous_package_runs_without_the_token_and_a_failure_only_prints_why(self):
+        run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+        with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}), mock.patch.object(subprocess, 'run', run):
+            publish_github.download_previous(['/tools/vpk'], 'osx-arm64-stable', Path('/out/releases'), {'DOTNET_ROOT': '/sdk'})
+        call = run.call_args
+        self.assertEqual(call.args[0], ['/tools/vpk', *publish_github.download_command('osx-arm64-stable', Path('/out/releases'))])
+        # With a token GitHub lists drafts too, and a draft is no version a user has.
+        self.assertNotIn('VPK_TOKEN', call.kwargs['env'])
+        self.assertEqual((call.kwargs['env']['DOTNET_ROOT'], call.kwargs['check']), ('/sdk', True))
+        for error in (subprocess.CalledProcessError(1, ['vpk']), FileNotFoundError('vpk'), subprocess.TimeoutExpired(['vpk'], 1800)):
+            stderr = io.StringIO()
+            with mock.patch.object(subprocess, 'run', side_effect=error), mock.patch('sys.stderr', stderr):
+                publish_github.download_previous(['/tools/vpk'], 'win-x64-stable', Path('/out/releases'))
+            self.assertEqual(len(stderr.getvalue().splitlines()), 1, stderr.getvalue())
+            self.assertIn('without a delta', stderr.getvalue())
 
     def test_the_dmg_joins_the_same_release_after_the_feeds_with_the_same_token(self):
         with tempfile.TemporaryDirectory() as tmp:

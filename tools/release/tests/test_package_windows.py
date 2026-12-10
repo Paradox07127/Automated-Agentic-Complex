@@ -1,5 +1,6 @@
 """package_windows.py stages the Windows portable directory from tiny build outputs under a path with a space."""
 from contextlib import nullcontext
+import io
 import json
 import os
 import shutil
@@ -401,12 +402,17 @@ class PackageWindowsTests(unittest.TestCase):
                    PACK_ID + '-win-Portable.zip': b'portable zip', 'releases.win.json': b'{}'}
 
         def vpk(argv, **kwargs):
+            if argv[1] != 'pack': return
             releases.mkdir()
             for name, data in written.items(): (releases / name).write_bytes(data)
         with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
                 patch.object(package_windows.subprocess, 'run', side_effect=vpk) as run:
             found = package_windows.vpk_pack(Path('C:/vpk/vpk.exe'), Path('C:/out/Agentic Complex'), releases, '0.2.0-20261121.1',
                                              'Agentic Complex', Path('C:/out/AppIcon.ico'), 'stable')
+        # Before the pack: the previous full package, from which vpk pack builds the delta.
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ['download', 'pack'])
+        self.assertEqual(run.call_args_list[0].args[0],
+                         [str(Path('C:/vpk/vpk.exe')), *package_windows.publish_github.download_command('win-x64-stable', releases)])
         argv = run.call_args.args[0]
         options = dict(zip(argv[2:-2:2], argv[3:-2:2]))
         self.assertEqual(argv[:2] + argv[-2:], [str(Path('C:/vpk/vpk.exe')), 'pack', '--skip-updates', '--legacyConsole'])
@@ -423,6 +429,17 @@ class PackageWindowsTests(unittest.TestCase):
             package_windows.vpk_pack(Path('vpk.exe'), Path('pack'), releases, '0.2.0-1', 'Agentic Complex', None, 'beta')
         self.assertNotIn('--icon', run.call_args.args[0])
         self.assertEqual(run.call_args.args[0][run.call_args.args[0].index('--channel') + 1], 'win-x64-beta')
+        self.assertEqual(run.call_args_list[0].args[0][5:7], ['--channel', 'win-x64-beta'])
+
+    def test_a_failed_download_of_the_previous_package_still_packs_the_full_one(self):
+        def vpk(argv, **kwargs):
+            if argv[1] == 'download': raise subprocess.CalledProcessError(1, argv)
+            (self.root / 'releases').mkdir()
+        with patch.object(package_windows.windows_setup, 'tool_with_setup', side_effect=lambda tool, _: nullcontext((str(tool),))), \
+                patch.object(package_windows.subprocess, 'run', side_effect=vpk) as run, patch('sys.stderr', new_callable=io.StringIO) as stderr:
+            package_windows.vpk_pack(Path('vpk.exe'), Path('pack'), self.root / 'releases', '0.2.0-1', 'Agentic Complex', None, 'stable')
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ['download', 'pack'])
+        self.assertEqual(len(stderr.getvalue().splitlines()), 1)
 
     def test_the_release_version_is_the_app_version_with_the_build_as_prerelease_rising_with_the_build(self):
         self.assertEqual(package_windows.release_version('0.2.0', '20261121.1'), '0.2.0-20261121.1')

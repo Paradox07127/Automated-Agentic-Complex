@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / 'app/packaging/windows'))
 from character_library import Library, write_json
 from resource_store import digest
 import build_components
+import publish_github
 import windows_exe
 import windows_setup
 
@@ -173,7 +174,8 @@ def release_version(app_version, build_version):
 
 def vpk_pack(vpk, package, releases, version, title, icon, channel):
     """vpk pack of the staged directory into releases on the update channel win-x64-<channel> (Setup.exe, the full .nupkg, a delta .nupkg when releases holds an
-    earlier one, the portable zip and the feed files), unsigned; return each file's name, bytes and sha256."""
+    earlier one, which vpk download fetches first from the previous release, the portable zip and the feed files), unsigned; return each
+    file's name, bytes and sha256."""
     argv = ['pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
             # Without --runtime vpk marks the package x86.
             '--packTitle', title, '--runtime', 'win-x64', '--channel', 'win-x64-' + channel, '--outputDir', str(releases),
@@ -182,6 +184,7 @@ def vpk_pack(vpk, package, releases, version, title, icon, channel):
             # No check for a newer vpk and no live console widgets in a build log.
             '--skip-updates', '--legacyConsole']
     with windows_setup.tool_with_setup(vpk, ROOT / '.local/build/windows-setup') as tool:
+        publish_github.download_previous(tool, 'win-x64-' + channel, releases)
         subprocess.run([*tool, *argv], check=True, timeout=1800)
     return [dict(file=path.name, bytes=path.stat().st_size, sha256=digest(path)) for path in sorted(Path(releases).iterdir())
             if path.is_file()]

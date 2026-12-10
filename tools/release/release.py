@@ -160,9 +160,12 @@ def prepare_vpk(cache,root=ROOT):
 
 
 def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=ROOT):
-    """vpk pack of the signed app into releases on the update channel osx-arm64-<channel>: the full .nupkg, the Portable.zip and the feed
-    files, no .pkg; returns the Portable.zip. vpk adds UpdateMac and sq.version to its copy of the app, so with a Developer ID
-    identity it signs that copy (sign_bundle.sh signed everything inside) and, with notary, notarizes and staples it."""
+    """vpk pack of the signed app into releases on the update channel osx-arm64-<channel>: the full .nupkg, a delta .nupkg from the
+    previous release's full one downloaded first, the Portable.zip and the feed files, no .pkg; returns the Portable.zip. vpk adds
+    UpdateMac and sq.version to its copy of the app, so with a Developer ID identity it signs that copy (sign_bundle.sh signed
+    everything inside) and, with notary, notarizes and staples it."""
+    import publish_github
+    publish_github.download_previous([str(vpk)],'osx-arm64-'+channel,releases,env)
     with tempfile.TemporaryDirectory(prefix='endfield-vpk-') as temporary:
         # vpk takes entitlements only from a file named *.entitlements.
         entitlements=Path(temporary)/'main.entitlements'

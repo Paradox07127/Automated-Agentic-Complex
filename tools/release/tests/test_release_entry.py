@@ -19,6 +19,7 @@ import harness_runtime
 import local_paths
 import notarize
 import package_windows
+import publish_github
 import release
 from release import release_guard,source_state,sources_moved
 from source_fingerprint import shipping_path
@@ -493,6 +494,9 @@ class CanonicalReleaseTests(unittest.TestCase):
             argvs=[argv for argv,_ in commands]
             sign=self.step(argvs,lambda argv:argv==['bash',str(root/'tools/platform/sign_bundle.sh'),str(app)])
             prepare=self.step(argvs,lambda argv:argv==['prepare_vpk',str(root/'.local/cache/velopack'),str(root)])
+            # The previous full package lands where vpk pack looks for the one it builds the delta from.
+            download=self.step(argvs,lambda argv:argv==['/cache/vpk/vpk',*publish_github.download_command('osx-arm64-stable',output/'releases')])
+            self.assertEqual(commands[download][1]['env']['DOTNET_ROOT'],'/cache/dotnet')
             pack=self.step(argvs,lambda argv:argv[:2]==['/cache/vpk/vpk','pack'])
             portable=output/'releases/AgenticComplex-osx-arm64-stable-Portable.zip'
             unzip=self.step(argvs,lambda argv:argv[:4]==['ditto','-x','-k',str(portable)])
@@ -501,7 +505,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             notarized=self.step(argvs,lambda argv:argv[0]=='notarize')
             inventory=self.step(argvs,lambda argv:any('inventory_app.py' in part for part in argv))
             smoke=self.step(argvs,lambda argv:any('artifact_smoke.py' in part for part in argv))
-            self.assertEqual([sign,prepare,pack,unzip,image,signed,notarized,inventory,smoke],sorted([sign,prepare,pack,unzip,image,signed,notarized,inventory,smoke]))
+            self.assertEqual([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke],sorted([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke]))
             argv,kwargs=commands[pack]
             options={argv[i]:argv[i+1] for i in range(2,len(argv)-1) if argv[i].startswith('--') and not argv[i+1].startswith('--')}
             self.assertEqual({k:options[k] for k in ('--packId','--packVersion','--packDir','--mainExe','--packTitle','--runtime','--outputDir')},
@@ -529,6 +533,19 @@ class CanonicalReleaseTests(unittest.TestCase):
             pack=next(argv for argv,_ in commands if argv[1:2]==['pack'])
             self.assertEqual(pack[pack.index('--channel')+1],'osx-arm64-beta')
             self.assertEqual(receipt['velopack']['channel'],'osx-arm64-beta')
+            download=next(argv for argv,_ in commands if argv[1:2]==['download'])
+            self.assertEqual(download[download.index('--channel')+1],'osx-arm64-beta')
+    def test_a_failed_download_of_the_previous_package_still_packs_the_full_one(self):
+        def offline(argv):
+            if argv[1:2]==['download']:raise subprocess.CalledProcessError(1,argv)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            with mock.patch('sys.stderr',new_callable=io.StringIO) as stderr:
+                commands,receipt=self.shell_release(root,'-',skip=True,observe=offline)
+            self.assertEqual(len([line for line in stderr.getvalue().splitlines() if 'without a delta' in line]),1)
+            argvs=[argv for argv,_ in commands]
+            self.assertLess(self.step(argvs,lambda argv:argv[1:2]==['download']),self.step(argvs,lambda argv:argv[1:2]==['pack']))
+            self.assertEqual(receipt['velopack']['channel'],'osx-arm64-stable')
     def test_without_a_developer_id_vpk_signs_nothing_and_sign_bundle_signs_the_unpacked_app(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
