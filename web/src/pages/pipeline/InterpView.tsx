@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ACTIVITY_LABEL, formatClock, formatMs } from '../../domain';
-import { Btn, Menu } from '../../ui';
+import { Btn, Menu, Pill } from '../../ui';
 import { DarkRow, GameTable, StatusLamp, WhiteCapsule, type GameTableRow } from '../../ui/game';
 import type { NowData, TaskGuess } from '../observe/data';
 import type { InterpRun } from './data';
@@ -46,7 +46,11 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
             <>
               <span className={styles.vh}>{t('interp.now.guessLead')}</span>
               {act.label}
-              {act.corrected && <span className={styles.chip}>{t('interp.now.corrected')}</span>}
+              {act.corrected && (
+                <span className={styles.pillAt}>
+                  <Pill>{t('interp.now.corrected')}</Pill>
+                </span>
+              )}
             </>
           ) : (
             <span className={styles.dim}>{t('interp.now.unsure')}</span>
@@ -88,9 +92,7 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
             <span className={styles.chips}>
               <span className={styles.vh}>{t('interp.now.ctxLead')}</span>
               {now.items.map((i) => (
-                <span key={i.type} className={styles.chip}>
-                  {i.label}
-                </span>
+                <Pill key={i.type}>{i.label}</Pill>
               ))}
             </span>
           ) : (
@@ -138,9 +140,11 @@ export function InterpView({
       ...(ep != null
         ? {
             end: (
-              <Btn size="sm" variant="ghost" onClick={() => onEpisode(ep)}>
-                {t('interp.timeline')}
-              </Btn>
+              <span className={styles.rowAct}>
+                <Btn size="sm" variant="ghost" onClick={() => onEpisode(ep)}>
+                  {t('interp.timeline')}
+                </Btn>
+              </span>
             ),
           }
         : {}),

@@ -128,8 +128,6 @@
     "bridgeRefused": "当前窗口无权发起该请求"
   },
   "plate": {
-    "birthday": "生日 {{date}}",
-    "total_other": "共 {{count}} 条",
     "label": "档案：{{name}}",
     "noName": "尚未记录您的称呼",
     "nameNote": "当前使用的称呼",
@@ -149,8 +147,7 @@
     "vote": "确认 / 修改 / 不属实",
     "select": "选择",
     "tabs": "切页签",
-    "home": "返回主页",
-    "homeShort": "回主页"
+    "home": "返回主页"
   },
   "archive": {
     "deleteFailed": "没有删除：{{reason}}",
@@ -301,7 +298,6 @@
     "noRaw": "当前无可读的屏幕观察记录",
     "openSettings": "打开感知设置",
     "expiryTip": "原始观察过期后仅保留整理后的工作片段",
-    "rowLabel": "查看 {{title}}",
     "more": "加载更早记录",
     "kindCol": "记录类型",
     "search": "搜索活动",

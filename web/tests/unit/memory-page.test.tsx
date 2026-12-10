@@ -74,7 +74,7 @@ function mount(at = '?still=1') {
 }
 
 const rows = () => [...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact'));
-const row = (key: string) => document.querySelector(`[data-fact="${v31Id(key)}"] button`) as HTMLElement;
+const row = (key: string) => document.querySelector(`[data-fact="${v31Id(key)}"] [role="button"]`) as HTMLElement;
 const sent = (method: string, prefix: string) => calls.filter(([m, p]) => m === method && p.startsWith(prefix));
 const cell = (label: string) => screen.getByRole('button', { name: label === '全部' ? /^全部(?!确认)/ : new RegExp(`^${label}`) });
 const cards = () => screen.queryAllByRole('region', { name: /^待处理记忆：/ });
@@ -93,9 +93,11 @@ describe('memory › 档案', () => {
     mount();
     await openAsks();
     expect(cell('待处理').getAttribute('aria-pressed')).toBe('true');
+    // The plate holds only the name; the birthday and the place stay in the 档案 rows.
     const plate = screen.getByRole('button', { name: '档案：小林' });
-    expect(plate.textContent).toContain('3月2日');
-    expect(plate.textContent).toContain('上海');
+    expect(plate.textContent).toContain('小林');
+    expect(plate.textContent).not.toContain('3月2日');
+    expect(plate.textContent).not.toContain('上海');
     for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
     for (const c of cards()) expect(within(within(c).getByRole('group', { name: '确认操作' })).getAllByRole('button').map((b) => b.textContent?.replace(/\d$/, ''))).toEqual(['确认并记住', '修改后记住', '不属实']);
     expect(rows()).toEqual([]);
@@ -169,7 +171,7 @@ describe('memory › 档案', () => {
     const detail = screen.getByRole('complementary', { name: '这条记忆' });
     expect(within(detail).getByRole('region', { name: '来源出处' })).toBeTruthy();
     expect(within(detail).getByRole('img', { name: /近 14 天用到 \d+ 次/ })).toBeTruthy();
-    expect(document.querySelector('[data-fact] button')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-fact] [role="button"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(within(document.querySelector(`[data-fact="${v31Id('a2')}"]`)!).getByText('30 天没用到')).toBeTruthy();
   });
 
@@ -230,6 +232,16 @@ describe('memory › 档案', () => {
     fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
     const gone = [v31Id('c2'), v31Id('c3')].sort().join(',');
     await waitFor(() => expect(sent('DELETE', '/memory/facts/').map(([, p]) => p)).toEqual([expect.stringMatching(new RegExp(`^/memory/facts/${v31Id('a3')}\\?expected_version=\\d+&cascade=${gone}$`))]));
+  });
+
+  it('Enter on a focused row opens that row for editing', async () => {
+    mount();
+    await openAll();
+    const r = row('p1');
+    r.focus();
+    fireEvent.keyDown(r, { key: 'Enter' });
+    const detail = screen.getByRole('complementary', { name: '这条记忆' });
+    expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论，再给细节');
   });
 
   it('修改 edits in the detail column; Enter saves with the row version', async () => {
@@ -390,5 +402,5 @@ it('keeps project facts outside personal profile without discarding their eviden
   expect(catOf({kind:'fact',text:'测试：通过'})).toBe('other');
   expect(catOf({kind:'fact',text:'时区：上海'})).toBe('about');
   expect(catOf({kind:'experience',text:'改过 HostLink 后断线'})).toBe('exp');
-  expect(plateOf([])).toEqual({ name: null, birthday: null, place: null, about: 0 });
+  expect(plateOf([])).toEqual({ name: null });
 });

@@ -4229,8 +4229,6 @@ export interface Resources {
       "bridgeRefused": "当前窗口无权发起该请求"
     },
     "plate": {
-      "birthday": "生日 {{date}}",
-      "total_other": "共 {{count}} 条",
       "label": "档案：{{name}}",
       "noName": "尚未记录您的称呼",
       "nameNote": "当前使用的称呼",
@@ -4250,8 +4248,7 @@ export interface Resources {
       "vote": "确认 / 修改 / 不属实",
       "select": "选择",
       "tabs": "切页签",
-      "home": "返回主页",
-      "homeShort": "回主页"
+      "home": "返回主页"
     },
     "archive": {
       "deleteFailed": "没有删除：{{reason}}",
@@ -4402,7 +4399,6 @@ export interface Resources {
       "noRaw": "当前无可读的屏幕观察记录",
       "openSettings": "打开感知设置",
       "expiryTip": "原始观察过期后仅保留整理后的工作片段",
-      "rowLabel": "查看 {{title}}",
       "more": "加载更早记录",
       "kindCol": "记录类型",
       "search": "搜索活动",
@@ -5107,7 +5103,6 @@ export interface Resources {
       "dismiss": "不再显示",
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
-      "count_other": "{{count}} 份",
       "generate": "立即生成",
       "empty": "尚无简报。开启观察后，每日 {{hour}} 起将基于前一日的观察记录自动生成",
       "otherState": "其他状态"

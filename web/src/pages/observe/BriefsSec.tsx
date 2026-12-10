@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, Fold, Region, Sheet, Skel, timeText } from '../../ui';
+import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui';
 import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
 import s from './Briefs.module.css';
 import { BriefHealth } from './BriefHealth';
@@ -199,13 +199,11 @@ export function BriefsSec({ no }: { no: string }) {
       head={{ no }}
       defaultOpen
       autoOpen={b.list.status === 'error' || failed}
+      {...(b.list.data !== undefined ? { count: b.reports.length } : {})}
       right={
-        <>
-          {b.list.data !== undefined && <span className={`${s.cap} num`}>{t('briefs.count', { count: b.reports.length })}</span>}
-          <Btn size="sm" variant="text" loading={busy} onClick={() => void generate()}>
-            {t('briefs.generate')}
-          </Btn>
-        </>
+        <Btn size="sm" variant="text" loading={busy} onClick={() => void generate()}>
+          {t('briefs.generate')}
+        </Btn>
       }
     >
       <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0} empty={{ text: t('briefs.empty', { hour }) }}>
@@ -213,12 +211,7 @@ export function BriefsSec({ no }: { no: string }) {
           <ul className={s.rows}>
             {b.reports.map((r) => (
               <li key={r.id}>
-                <button type="button" className={s.row} onClick={() => setOpen(r.id)}>
-                  <span className={s.rowT}>
-                    {periodName(r.period)} │ {dateLabel(r.period, r.date)}
-                  </span>
-                  <span className={s.cap}>{stateName(r.state, t('briefs.otherState'))}</span>
-                </button>
+                <Row height="compact" title={`${periodName(r.period)} │ ${dateLabel(r.period, r.date)}`} right={<span className={s.cap}>{stateName(r.state, t('briefs.otherState'))}</span>} onClick={() => setOpen(r.id)} />
               </li>
             ))}
           </ul>

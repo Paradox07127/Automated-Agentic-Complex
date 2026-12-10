@@ -5,16 +5,14 @@ import { get, isConflict, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../domain/time';
 import { secToMs } from '../../domain/units';
-import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, ErrBar, SearchField, SecHead, Skel, TextArea } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, SearchField, Skel, TextArea } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { Frame, Line, Lines, Note, Spacer } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { LeftCol } from './Index';
-import { Keys } from './Keys';
 import { ymd } from './model';
 import { Block, DetailCol, DetailHead, Kv, List, Lnk, Panel, Row, Sep, Glyph, useNarrow, type GlyphName } from './parts';
 import styles from './Cols.module.css';
@@ -76,11 +74,9 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
   else
     list = (
       <List label={label}>
-        <SecHead title={label} count={shown.length} micro="Work" />
-        {shown.map((task, i) => (
+        {shown.map((task) => (
           <div key={task.id} data-project={task.id}>
             <Row
-              i={i}
               selected={open?.id === task.id}
               lead={<Glyph name="folder" size={18} />}
               title={
@@ -128,17 +124,6 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
           <ProjectDetail key={open.id} task={open} onSession={onSession} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
         </DetailCol>
       )}
-      <BottomBarSlot
-        lead={
-          <Keys
-            keys={[
-              [['Q', 'E'], t('keys.tabs')],
-              [['⌘F'], t('common:actions.search')],
-              [['Esc'], t('keys.homeShort')],
-            ]}
-          />
-        }
-      />
     </div>
   );
 }
@@ -187,14 +172,14 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         <Btn variant="secondary" onClick={() => setGoal(null)}>
           {tr('common:actions.cancel')}
         </Btn>
-        <Btn icon="check" loading={busy} disabled={!goal.trim()} disabledReason={tr('projects.goalEmpty')} onClick={save}>
+        <Btn loading={busy} disabled={!goal.trim()} disabledReason={tr('projects.goalEmpty')} onClick={save}>
           {tr('common:actions.save')}
         </Btn>
       </>
     ) : (
       <>
         <Btn onClick={edit}>{tr('projects.editGoal')}</Btn>
-        <Note>{tr('projects.editNote')}</Note>
+        <InfoTip>{tr('projects.editNote')}</InfoTip>
         <Spacer />
       </>
     );

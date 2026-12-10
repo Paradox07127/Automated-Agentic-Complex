@@ -93,6 +93,11 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
     setEditing(false);
     setDrawer(narrow);
   };
+  const edit = (f: Fact) => {
+    setSel(f.id);
+    setEditing(true);
+    setDrawer(narrow);
+  };
 
   // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it; not while typing or over a dialog.
   const keys = useRef({ order, open, listing, narrow });
@@ -112,7 +117,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
         if (!next) return;
         setSel(next.id);
         setEditing(false);
-        document.querySelector<HTMLElement>(`[data-fact="${next.id}"] button`)?.focus({ preventScroll: false });
+        document.querySelector<HTMLElement>(`[data-fact="${next.id}"] [role="button"]`)?.focus({ preventScroll: false });
       } else if (e.key === 'Enter' && cur && onRow) {
         e.preventDefault();
         setSel(cur.id);
@@ -127,12 +132,11 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const row = (f: Fact, i: number) => {
+  const row = (f: Fact) => {
     const uses = recentText(f, now);
     return (
       <div key={f.id} data-fact={f.id}>
         <Row
-          i={i}
           selected={open?.id === f.id}
           fresh={fresh.has(f.id)}
           lead={<SrcMark src={f.source} />}
@@ -155,7 +159,8 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
               {isDormant(f) && <Pill dashed>{t('tag.dormantRow')}</Pill>}
             </>
           }
-          onClick={() => select(f)}
+          // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
+          onClick={(e) => ('key' in e && e.key === 'Enter' ? edit(f) : select(f))}
         />
       </div>
     );
@@ -177,7 +182,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
           title={t('archive.emptyTitle')}
           desc={t('archive.emptyDesc')}
           action={
-            <Btn icon="send" onClick={onChat}>
+            <Btn onClick={onChat}>
               {t('archive.goChat')}
             </Btn>
           }
@@ -191,7 +196,6 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
       </List>
     );
   else if (grouped) {
-    let i = 0;
     list = (
       <List label={t('archive.listLabel')}>
         {CATS.map((c) => {
@@ -199,7 +203,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
           return rows.length === 0 ? null : (
             <div key={c.id} role="group" aria-label={catName(c.id)} className={styles.grp}>
               <SecHead title={catName(c.id)} count={rows.length} micro={c.en} />
-              {rows.map((f) => row(f, i++))}
+              {rows.map(row)}
             </div>
           );
         })}
@@ -251,7 +255,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
             </span>
             <span className={styles.sp} />
             <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />
-            <Btn icon="plus" onClick={() => setAdding(true)}>
+            <Btn onClick={() => setAdding(true)}>
               {t('archive.add')}
             </Btn>
           </div>

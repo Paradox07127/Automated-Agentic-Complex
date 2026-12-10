@@ -13,11 +13,10 @@ export function LeftCol({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** The nameplate (operator name band): what she calls the user, the birthday and place; it is the 档案 category's cell. */
+/** The nameplate (operator name band): what she calls the user; it is the 档案 category's cell. */
 export function Plate({ plate, selected, onClick }: { plate: PlateData | null; selected: boolean; onClick: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
   const none = plate != null && plate.name == null;
-  const fields = plate ? [plate.birthday && t('plate.birthday', { date: plate.birthday }), plate.place, t('plate.total', { count: plate.about })].filter(Boolean).join(' │ ') : '—';
   return (
     <button type="button" className={styles.plate} data-theme="dark" aria-pressed={selected} data-none={none || undefined} aria-label={plate?.name ? t('plate.label', { name: plate.name }) : t('common:nav.profile')} onClick={onClick}>
       <i className={styles.bar} aria-hidden="true" />
@@ -27,7 +26,7 @@ export function Plate({ plate, selected, onClick }: { plate: PlateData | null; s
         <b title={plate?.name ?? undefined}>{plate == null ? '—' : (plate.name ?? t('plate.noName'))}</b>
         {plate?.name != null && <small>{t('plate.nameNote')}</small>}
       </span>
-      <span className={styles.pkv} title={none ? undefined : fields}>{none ? t('plate.noNameHint') : fields}</span>
+      {none && <span className={styles.pkv}>{t('plate.noNameHint')}</span>}
     </button>
   );
 }

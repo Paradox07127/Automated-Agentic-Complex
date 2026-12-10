@@ -280,7 +280,7 @@ export function MemoryPage() {
                 {t('page.pause')}
               </Btn>
             ) : (
-              <Btn size="sm" variant="secondary" tail="play" onClick={() => void onRecording(true)}>
+              <Btn size="sm" variant="secondary" onClick={() => void onRecording(true)}>
                 {t('page.resume')}
               </Btn>
             )

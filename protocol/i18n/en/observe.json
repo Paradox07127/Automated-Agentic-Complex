@@ -84,8 +84,6 @@
     "dismiss": "Don’t Show Again",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
-    "count_one": "{{count}} report",
-    "count_other": "{{count}} reports",
     "generate": "Write Now",
     "empty": "No reports yet. With observation on, one is written each day from {{hour}} based on the day before",
     "otherState": "Other status"

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatClock, formatDuration, unhidden, type Episode, type Fact } from '../../domain';
-import { Btn, Icon, Plate } from '../../ui';
+import { Btn, Plate, Row } from '../../ui';
 import { catOf, colorOf, type AppRank } from './model';
 import s from './Timeline.module.css';
 
@@ -63,10 +63,7 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
             </div>
             {memories.length ? (
               memories.map((m) => (
-                <button key={m.id} type="button" className={s.mem} onClick={() => onMemory(m.id)} title={t('episode.viewMemory')}>
-                  <span className={s.memT}>{m.text}</span>
-                  <Icon name="chev" size={14} />
-                </button>
+                <Row key={m.id} height="compact" title={m.text} tip={t('episode.viewMemory')} onClick={() => onMemory(m.id)} />
               ))
             ) : (
               <span className={s.cap}>{t('episode.noMemories')}</span>
@@ -74,11 +71,11 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
           </div>
           <div className={s.detAct}>
             {main && main !== '<hidden>' && (
-              <Btn size="sm" variant="secondary" tail="privacy" onClick={() => onExclude(main)}>
+              <Btn size="sm" variant="secondary" onClick={() => onExclude(main)}>
                 {t('episode.exclude', { app: main })}
               </Btn>
             )}
-            <Btn size="sm" variant="danger" icon="del" onClick={onDelete}>
+            <Btn size="sm" variant="danger" onClick={onDelete}>
               {t('episode.delete')}
             </Btn>
             <Btn size="sm" variant="text" onClick={onEvidence}>

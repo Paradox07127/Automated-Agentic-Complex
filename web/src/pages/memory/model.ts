@@ -130,25 +130,14 @@ export function matches(f: Fact, q: string): boolean {
   return !s || `${factText(f)} ${SRC[f.source].short}${SRC[f.source].full} ${catLabel(f)}`.toLowerCase().includes(s);
 }
 
-/** A short `标签：值` fact of the about group (时区：上海) reads as a field of the nameplate. */
+/** A short `标签：值` fact of the about group (时区：上海) files under 关于你. */
 export const FIELD = /^(时区|城市|所在城市|所在地|职业|语言|timezone|city|language)[：:]\s*(.{1,40})$/i;
-const PLACE = /^(城市|所在城市|所在地|时区|city|timezone)$/i;
 
-/** The nameplate: what she calls the user, the birthday, where they are, and how many facts are about them. */
+/** The nameplate: what she calls the user. */
 export interface Plate {
   name: string | null;
-  birthday: string | null;
-  place: string | null;
-  about: number;
 }
 
 export function plateOf(facts: readonly Fact[]): Plate {
-  const active = facts.filter((f) => !isCandidate(f));
-  const place = active.map((f) => (f.kind === 'fact' ? FIELD.exec(f.text) : null)).find((m) => m != null && PLACE.test(m[1] ?? ''));
-  return {
-    name: active.find((f) => f.kind === 'name')?.text ?? null,
-    birthday: active.find((f) => f.kind === 'birthday')?.text ?? null,
-    place: place?.[2] ?? null,
-    about: active.filter((f) => catOf(f) === 'about').length,
-  };
+  return { name: facts.find((f) => !isCandidate(f) && f.kind === 'name')?.text ?? null };
 }

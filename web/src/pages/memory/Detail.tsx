@@ -158,7 +158,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
           <Btn size="md" variant="secondary" onClick={() => onEdit(false)}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn size="md" icon="check" loading={saving} disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={save}>
+          <Btn size="md" loading={saving} disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={save}>
             {t('common:actions.save')}
           </Btn>
           <Note>{t('detail.editKeys')}</Note>

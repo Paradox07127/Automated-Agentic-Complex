@@ -5,15 +5,13 @@ import { getBridge } from '../../bridge';
 import i18next, { intlLocale } from '../../i18n';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
-import { BottomBarSlot } from '../../shell/headerSlot';
-import { Btn, Empty, ErrBar, InfoTip, Pill, SearchField, SecHead, Skel, Spinner } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { useGo } from './api';
 import { Frame, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { LeftCol } from './Index';
-import { Keys } from './Keys';
 import { Block, DetailCol, DetailHead, Glyph, Kv, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { isAccessChange } from '../../data/accessReset';
@@ -153,7 +151,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
   else
     body = (
       <List label={label}>
-        <SecHead title={label} count={items.length} right={<InfoTip>{t('review.expiryTip')}</InfoTip>} />
         {items.map((item, i) => {
           const slice = Math.floor(item.at / SLICE_SECONDS);
           const start = slice * SLICE_SECONDS * 1000;
@@ -167,8 +164,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
                 </h3>
               )}
               <Row
-                i={i}
-                label={t('review.rowLabel', { title: title(item) })}
                 selected={open?.id === item.id}
                 lead={<time dateTime={new Date(item.at * 1000).toISOString()}>{clock(item.at * 1000)}</time>}
                 title={title(item)}
@@ -213,6 +208,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
               onSubmit={(v) => setQuery(v.trim())}
             />
           </span>
+          <InfoTip>{t('review.expiryTip')}</InfoTip>
           <span className={styles.sp} />
           <Btn loading={list.isRefetching} onClick={() => void list.refetch()}>
             {t('review.refresh')}
@@ -225,17 +221,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
           <ActivityDetail key={open.id} item={open} onBrief={() => go({ page: 'overview', focus: 'timeline' })} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
         </DetailCol>
       )}
-      <BottomBarSlot
-        lead={
-          <Keys
-            keys={[
-              [['Q', 'E'], t('keys.tabs')],
-              [['⌘F'], t('common:actions.search')],
-              [['Esc'], t('keys.homeShort')],
-            ]}
-          />
-        }
-      />
     </div>
   );
 }
@@ -287,8 +272,8 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
           {t('review.back')}
         </Btn>
       )}
-      <Note>{t('review.briefNote')}</Note>
       <Spacer />
+      <InfoTip>{t('review.briefNote')}</InfoTip>
       <Lnk onClick={onBrief}>{t('review.toBrief')}</Lnk>
     </>
   );

@@ -77,7 +77,7 @@ export interface MemViewProps {
   onChat: () => void;
 }
 
-/** 整理：今天写了多少、多快、几次没成；整理记录一行一批，展开看增删改，行尾开生成记录。 */
+/** 整理：今天写了多少、多快、几次没成；整理记录一行一批，展开看增删改，指向或选中的行尾开生成记录。 */
 export function MemView({ runs, digest, today, picked, selected, onSelect, onRecord, onChat }: MemViewProps) {
   const { t } = useTranslation('pipeline');
   const cols = [
@@ -129,9 +129,11 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
       ...(r.state !== 'running'
         ? {
             end: (
-              <Btn size="sm" variant="ghost" onClick={() => onRecord(r.id)}>
-                {t('sheet.title')}
-              </Btn>
+              <span className={styles.rowAct}>
+                <Btn size="sm" variant="ghost" onClick={() => onRecord(r.id)}>
+                  {t('sheet.title')}
+                </Btn>
+              </span>
             ),
           }
         : {}),

@@ -99,36 +99,6 @@
   color: var(--ef-text-1);
 }
 
-.mem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 0;
-  background: var(--ef-rowplate);
-  color: var(--ef-text-1);
-  font: 500 12px var(--ef-font-sans);
-  text-align: left;
-}
-
-.mem:hover {
-  background: var(--ef-rowplate-hover);
-}
-
-.mem svg {
-  flex: none;
-  color: var(--ef-text-3);
-}
-
-.memT {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .detAct {
   display: flex;
   flex-direction: column;

@@ -173,7 +173,7 @@ export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (te
         <Btn variant="secondary" onClick={onCancel}>
           {t('common:actions.cancel')}
         </Btn>
-        <Btn variant="primary" icon="check" loading={busy} disabled={!text.trim()} disabledReason={t('contentEmpty')} onClick={save}>
+        <Btn variant="primary" loading={busy} disabled={!text.trim()} disabledReason={t('contentEmpty')} onClick={save}>
           {t('common:actions.save')}
         </Btn>
       </div>

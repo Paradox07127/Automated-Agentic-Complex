@@ -347,11 +347,8 @@
     "radius": 3
   },
   "src/pages/memory/parts.module.css": {
-    "fontPx": 4,
-    "space": 15
-  },
-  "src/pages/memory/parts.tsx": {
-    "btn": 1
+    "fontPx": 2,
+    "space": 9
   },
   "src/pages/mmd/ImportDialog.module.css": {
     "fontPx": 2,
@@ -392,21 +389,15 @@
     "btn": 1
   },
   "src/pages/observe/Briefs.module.css": {
-    "fontPx": 5,
-    "space": 12
-  },
-  "src/pages/observe/BriefsSec.tsx": {
-    "btn": 1
-  },
-  "src/pages/observe/EpisodeDetail.tsx": {
-    "btn": 1
+    "fontPx": 4,
+    "space": 9
   },
   "src/pages/observe/Panels.module.css": {
     "fontPx": 1
   },
   "src/pages/observe/Timeline.module.css": {
-    "fontPx": 7,
-    "space": 23
+    "fontPx": 6,
+    "space": 20
   },
   "src/pages/onboarding/Bits.module.css": {
     "fontPx": 1,

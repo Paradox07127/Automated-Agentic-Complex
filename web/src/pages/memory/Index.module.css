@@ -51,7 +51,6 @@
   position: relative;
   display: grid;
   gap: 2px;
-  min-height: 92px;
   padding: 10px 12px 10px 16px;
   overflow: hidden;
   color: var(--ef-text-1);
@@ -150,7 +149,6 @@
   }
 
   .plate {
-    min-height: 74px;
     padding: 7px 12px 7px 16px;
   }
 

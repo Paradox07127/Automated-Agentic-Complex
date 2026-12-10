@@ -1,7 +1,7 @@
-import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
-import { Btn, IconBtn, SecHead, Sheet } from '../../ui';
+import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
 import { Barcode, MicroLabel } from '../../ui/game';
 import { SRC } from './model';
 import cells from './Cells.module.css';
@@ -73,29 +73,27 @@ export interface RowProps {
   sub?: ReactNode;
   end?: ReactNode;
   selected: boolean;
-  label?: string;
-  /** Entrance order. */
-  i: number;
   fresh?: boolean;
-  onClick: () => void;
+  /** The event tells a click from Enter or Space on the focused row. */
+  onClick: NonNullable<SharedRowProps['onClick']>;
 }
 
-/** Dark record row (operator-profile voice row): a lead block, two lines of text, status tags and a barcode; picked, a white frame and a yellow end bar. */
-export function Row({ lead, title, sub, end, selected, label, i, fresh, onClick }: RowProps) {
+/** Record row: the shared list row with a lead (source mark, glyph or time) before the title and the status tags at the right. */
+export function Row({ lead, title, sub, end, selected, fresh, onClick }: RowProps) {
   return (
-    <button type="button" className={styles.row} aria-pressed={selected} aria-label={label} data-fresh={fresh || undefined} style={{ '--i': Math.min(i, 12) } as CSSProperties} onClick={onClick}>
-      <span className={styles.lb}>{lead}</span>
-      <span className={styles.tt}>
-        <b>{title}</b>
-        {sub != null && <small>{sub}</small>}
-      </span>
-      <span className={styles.rt}>
-        {end}
-        <span className={styles.bc}>
-          <Barcode width={92} height={16} />
-        </span>
-      </span>
-    </button>
+    <SharedRow
+      title={
+        <>
+          <span className={styles.lb}>{lead}</span>
+          {title}
+          {fresh && <i className={styles.fresh} />}
+        </>
+      }
+      sub={sub != null ? <span className={styles.subs}>{sub}</span> : undefined}
+      right={end}
+      selected={selected}
+      onClick={onClick}
+    />
   );
 }
 

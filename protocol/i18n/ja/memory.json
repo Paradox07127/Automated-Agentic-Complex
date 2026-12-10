@@ -128,8 +128,6 @@
     "bridgeRefused": "このウィンドウにはこのリクエストを送る権限がありません"
   },
   "plate": {
-    "birthday": "誕生日 {{date}}",
-    "total_other": "計 {{count}} 件",
     "label": "プロファイル：{{name}}",
     "noName": "呼び名はまだ記録されていません",
     "nameNote": "現在の呼び名",
@@ -149,8 +147,7 @@
     "vote": "確定 / 修正 / 事実と異なる",
     "select": "選択",
     "tabs": "タブ切替",
-    "home": "ホームへ",
-    "homeShort": "ホームへ"
+    "home": "ホームへ"
   },
   "archive": {
     "deleteFailed": "削除しませんでした：{{reason}}",
@@ -301,7 +298,6 @@
     "noRaw": "現在読み取れる画面観察記録はありません",
     "openSettings": "認識の設定を開く",
     "expiryTip": "元の観察は期限切れになると、整理済みの作業セグメントだけが残ります",
-    "rowLabel": "{{title}}を表示",
     "more": "以前の記録を読み込む",
     "kindCol": "記録の種類",
     "search": "アクティビティを検索",

@@ -130,9 +130,6 @@
     "bridgeRefused": "This window isn’t allowed to make this request"
   },
   "plate": {
-    "birthday": "Birthday {{date}}",
-    "total_one": "{{count}} entry",
-    "total_other": "{{count}} entries",
     "label": "Profile: {{name}}",
     "noName": "Your name isn’t recorded yet",
     "nameNote": "Name in use",
@@ -152,8 +149,7 @@
     "vote": "Confirm / Edit / Not True",
     "select": "Select",
     "tabs": "Switch Tab",
-    "home": "Home",
-    "homeShort": "Home"
+    "home": "Home"
   },
   "archive": {
     "deleteFailed": "Didn’t delete: {{reason}}",
@@ -312,7 +308,6 @@
     "noRaw": "No readable screen observations right now",
     "openSettings": "Open Awareness Settings",
     "expiryTip": "Once raw observations expire, only the organized work segments are kept",
-    "rowLabel": "View {{title}}",
     "more": "Load Earlier Records",
     "kindCol": "Record type",
     "search": "Search activity",

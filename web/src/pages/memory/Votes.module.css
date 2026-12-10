@@ -101,10 +101,12 @@
   color: var(--ef-paper-text-2);
 }
 
-/* TextOptionCell's three answers, one shared capsule each. */
+/* The three answers on one line; a narrow card wraps them. */
 .opts {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  align-items: center;
 }
 
 /* Vote result: 「[已选] 选项」 over a 6 px bar, filled in the game blue. */

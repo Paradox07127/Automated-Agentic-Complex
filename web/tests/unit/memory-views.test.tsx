@@ -58,7 +58,7 @@ describe('记忆页', () => {
   it('回顾 lists the records; a record opens in the detail column and its evidence opens in place', async () => {
     mount('&view=activity');
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(await screen.findByRole('button', { name: '查看 核对渲染测试结果' }));
+    fireEvent.click(await screen.findByRole('button', { name: /核对渲染测试结果/ }));
     const detail = await screen.findByRole('complementary', { name: '这段记录' });
     fireEvent.click(await within(detail).findByRole('button', { name: /^查看证据 1/ }));
     expect(await within(detail).findByText('本地重跑通过')).toBeTruthy();

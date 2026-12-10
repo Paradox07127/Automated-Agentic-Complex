@@ -83,7 +83,6 @@
     "dismiss": "不再显示",
     "started": "已开始生成前一日的日报，完成后将在此显示",
     "generateFailed": "生成失败：{{reason}}",
-    "count_other": "{{count}} 份",
     "generate": "立即生成",
     "empty": "尚无简报。开启观察后，每日 {{hour}} 起将基于前一日的观察记录自动生成",
     "otherState": "其他状态"

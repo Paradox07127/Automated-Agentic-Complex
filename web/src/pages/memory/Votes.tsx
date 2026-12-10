@@ -218,20 +218,22 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
             <Btn variant="secondary" onClick={() => onDraft(null)}>
               {t('common:actions.cancel')}
             </Btn>
-            <Btn icon="check" disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={() => onDecide('fix', draft.trim())}>
+            <Btn disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={() => onDecide('fix', draft.trim())}>
               {t('votes.saveKeep')}
             </Btn>
           </div>
         </>
       ) : (
         <div className={styles.opts} role="group" aria-label={t('votes.actions')}>
-          <Btn variant="secondary" tail="check" onClick={() => onDecide('keep')}>
+          <Btn variant="primary" onClick={() => onDecide('keep')}>
             {t('votes.keep')}
           </Btn>
           <Btn variant="secondary" onClick={() => onDraft(f.text)}>
             {t('votes.fix')}
           </Btn>
-          <Btn onClick={() => onDecide('no')}>{t('votes.deny')}</Btn>
+          <Btn variant="text" onClick={() => onDecide('no')}>
+            {t('votes.deny')}
+          </Btn>
         </div>
       )}
     </section>
