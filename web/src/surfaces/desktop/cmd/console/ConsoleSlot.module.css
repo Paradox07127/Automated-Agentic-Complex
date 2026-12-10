@@ -77,10 +77,6 @@
   white-space: nowrap;
 }
 
-.lampTip {
-  display: contents;
-}
-
 /* Desktop panels draw text at full opacity; the shared row and card fade their second line with opacity. */
 .status b {
   opacity: 1;
@@ -154,12 +150,6 @@
   display: flex;
   justify-content: space-between;
   padding: var(--ef-sp-2) var(--ef-sp-4) var(--ef-sp-4);
-}
-
-.note {
-  margin: 0 2px;
-  color: var(--ef-text-2);
-  font-size: 12px;
 }
 
 /* 退出 asked: the line and its two buttons across the head row. */

@@ -152,12 +152,12 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <Keys go={go} offline={offline} quickInput={() => void quickInput()} quickBusy={working === 'input'} />
           </>
         )}
-        {note && <p className={styles.note} role="status">{note}</p>}
+        {note && <ErrBar message={note} />}
         {cells.length > 0 && (
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}
             <StatusRow items={cells.map((c) => ({ name: c.name, failed: c.tone === 'failed', onClick: () => go(c.to),
-              state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <span className={styles.lampTip} title={c.label}><StatusLamp size="sm" state={c.tone} label={c.label} /></span> }))} />
+              state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <StatusLamp size="sm" state={c.tone} label={c.label} /> }))} />
           </div>
         )}
       </div>

@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../ui/Icon';
 import styles from './HeadBubble.module.css';
 
-/** The five things the bubble says, in one shape. */
-export type BubbleKind = 'speech' | 'remind' | 'done' | 'error' | 'notice';
+/** The four things the bubble says, in one shape. */
+export type BubbleKind = 'speech' | 'done' | 'error' | 'notice';
 
 /** The kind row of the kinds that have one: its icon and word. */
 const HEAD = {
-  remind: { icon: 'bell', word: 'surfaces:bubble.kind.remind' },
   done: { icon: 'check', word: 'common:status.completed' },
   error: { icon: 'warn', word: 'common:status.error' },
 } as const satisfies Partial<Record<BubbleKind, { icon: IconName; word: string }>>;
@@ -18,13 +17,12 @@ const R = 16;
 const TAIL_W = 16;
 const TAIL_H = 12;
 const TAIL_TOP = 20;
-/** ✕'s size; its centre sits on the corner's arc at 45°, so half of it reaches out past the corner. */
-const X = 22;
-const X_AT = R * (1 - Math.SQRT1_2) - X / 2;
+/** ✕'s inset from the card's top and right edges: inside the card, clear of the corner's arc. */
+const X_AT = 6;
 
 export interface HeadBubbleProps {
   kind: BubbleKind;
-  /** After the kind's word in its row: the time of a reminder, 刚刚 for a result. */
+  /** After the kind's word in its row: 刚刚 for a result. */
   time?: string | undefined;
   /** The edge the tail leaves from, toward her head; none while she is not there to point at. */
   tail?: 'left' | 'right' | 'top' | 'bottom' | null;
@@ -34,7 +32,7 @@ export interface HeadBubbleProps {
   textKey?: string;
   /** Shown on hover only, under the card: 回复 · 停止 · the votes. */
   acts?: ReactNode;
-  /** ✕, on the card's top right corner, on hover only. */
+  /** ✕, inside the card's top right corner, on hover only. */
   close?: ReactNode;
   /** The one action a result or an error always shows (打开, 查看详情). */
   one?: ReactNode;
@@ -51,7 +49,7 @@ export interface HeadBubbleProps {
 
 /**
  * The bubble beside her head (the game's headlabel): one path draws the rounded card and its tail toward her head, fill and
- * inner rim together; the kind's row for a reminder, a result or an error, the actions on hover under it and a 2 px time
+ * inner rim together; the kind's row for a result or an error, the actions on hover under it and a 2 px time
  * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
 export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, drag = true, children }: HeadBubbleProps) {

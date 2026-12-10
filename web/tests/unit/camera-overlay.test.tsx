@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CameraOverlayState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -42,7 +42,9 @@ const type = (el: HTMLInputElement, text: string) => {
   act(() => el.focus());
   fireEvent.change(el, { target: { value: text } });
 };
-const presets = () => within(screen.getByRole('group', { name: '预设' })).queryAllByRole('button').map((b) => b.textContent);
+/** 全身 and 近景 are the framing segments (GameSeg's radios); 复位 is a button beside them. */
+const presets = () => [...screen.getByRole('group', { name: '预设' }).querySelectorAll('[role="radio"], button:not([role])')].map((b) => b.textContent);
+const key = (name: string) => screen.queryByRole('radio', { name }) ?? screen.getByRole('button', { name });
 
 describe('the camera overlay page', () => {
   it('shows nothing before the state, then the area over her and the card: cube, presets, three rows, 取消 / 完成', () => {
@@ -56,7 +58,7 @@ describe('the camera overlay page', () => {
     expect([box('水平角').value, box('俯仰').value, box('远近').value]).toEqual(['12.0', '-4.0', '160']);
     expect(screen.queryByRole('button', { name: '拍照' })).toBeNull();
     for (const name of ['取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    const closeup = () => (screen.getByRole('button', { name: '近景' }) as HTMLButtonElement).disabled;
+    const closeup = () => { const k = key('近景') as HTMLButtonElement; return k.disabled || k.getAttribute('aria-disabled') === 'true'; };
     expect(closeup()).toBe(true);
     show({ ...STATE, closeup: true });
     expect(closeup()).toBe(false);
@@ -65,7 +67,7 @@ describe('the camera overlay page', () => {
   it('each preset and 完成 ask native for their action; Enter is 完成', () => {
     const { calls, show } = mount();
     show({ ...STATE, closeup: true });
-    for (const name of ['全身', '近景', '复位']) fireEvent.click(screen.getByRole('button', { name }));
+    for (const name of ['全身', '近景', '复位']) fireEvent.click(key(name));
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(calls.act.mock.calls).toEqual([['fullBody'], ['closeup'], ['reset'], ['commit'], ['commit']]);

@@ -170,9 +170,13 @@ describe('the action table', () => {
     expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]?.id).toBe('quiet');
   });
 
-  it('04 is empty; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
-    expect(wheelItems(STATE)[3]).toBeNull();
-    expect(wheelItems(STATE).some((i) => i?.id === 'photo')).toBe(false);
+  it('01 打开对话 has the chat icon, 04 is 快速输入, 06 展示 its own icon; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
+    const level = wheelItems(STATE);
+    expect(level[0]).toMatchObject({ id: 'goChat', icon: 'g-chat' });
+    expect(level[3]).toMatchObject({ id: 'quickInput', label: '快速输入', icon: 'bolt' });
+    expect(level[5]).toMatchObject({ id: 'view', icon: 'g-image' });
+    expect(level.every((i) => i !== null)).toBe(true);
+    expect(level.some((i) => i?.id === 'photo')).toBe(false);
     expect(viewItems(STATE).at(-1)).toMatchObject({ id: 'photo', label: '拍照', icon: 'eye', desc: '拍摄透明背景的角色图像' });
     expect(viewItems({ ...STATE, capture: true }).at(-1)?.off).toBeUndefined();
     expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
@@ -211,10 +215,11 @@ describe('the wheel', () => {
     expect(outer).toMatch(/A99 99 0 1 1 /);
   });
 
-  it('shows 7 slots with their names and 04 empty, one level, and the key help only while ⌘ is held', () => {
+  it('shows 8 slots numbered 1–8 with their names, one level, and the key help only while ⌘ is held', () => {
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={() => {}} onClose={() => {}} />);
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
-    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label')?.[0])).toEqual(['1', '2', '3', '5', '6', '7', '8']);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label')?.[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+    expect(within(wheel).getByRole('menuitem', { name: '4 快速输入' })).toBeTruthy();
     expect(within(wheel).getByRole('menuitem', { name: '2 调整大小' })).toBeTruthy();
     expect(wheel.textContent).toContain('示例甲');
     expect(wheel.closest('[data-keys]')).toBeNull();
@@ -236,7 +241,7 @@ describe('the wheel', () => {
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={onRun} onClose={onClose} />);
     wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     fireEvent.keyDown(wheel, { key: '4' });
-    expect(onRun).not.toHaveBeenCalled();
+    expect(onRun).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'quickInput' }));
     fireEvent.keyDown(wheel, { key: '2' });
     expect(onRun).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'resize' }));
     fireEvent.keyDown(wheel, { key: 'Escape' });
@@ -438,6 +443,13 @@ describe('wheel actions', () => {
     expect(await pass({})).not.toMatch(/⌃/);
     expect(await runCmdAction(item('home'), ctx(bridge))).toEqual({ kind: 'close' });
     expect(action.mock.calls.map((c) => c[0])).toEqual(['clickThroughAll', 'clickThroughAll', 'resetPosition', 'resetBoxes']);
+  });
+
+  it('快速输入 opens the input bubble through native, as the console\'s key does, and closes the wheel', async () => {
+    const bridge = stackBridge();
+    const action = vi.spyOn(bridge.desktop, 'action');
+    expect(await runCmdAction(item('quickInput'), ctx(bridge))).toEqual({ kind: 'close' });
+    expect(action.mock.calls).toEqual([['quickInput']]);
   });
 
   it('拍照 opens the photo overlay through native and closes the wheel', async () => {

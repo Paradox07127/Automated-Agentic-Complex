@@ -311,6 +311,7 @@ export function LookPane(p: LookPaneProps) {
               </Btn>
               <Btn
                 variant="danger"
+                tail="del"
                 onClick={() => {
                   setRemoveLook(null);
                   setRemovingId(removeLook.id);

@@ -6,7 +6,7 @@ import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop' | 'goCharacter'
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'quickInput' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop' | 'goCharacter'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera';
 
 /** The levels under the first, named as the slot that opens each. */
@@ -36,20 +36,20 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
   return null;
 }
 
-/** The wheel's 8 slots clockwise from the top, 04 empty; the toggles follow the desktop state, 展示 opens viewItems, and 动作
+/** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 展示 opens viewItems, and 动作
  *  is 停止 while she plays, named from her `actions`. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): (CmdItem | null)[] {
   const quiet = s?.quietUntil != null && s.quietUntil > now;
   const t = i18next.t;
   return [
-    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'file', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
+    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
     { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
     quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', desc: t('surfaces:ring.quietDesc') },
-    null,
+    { id: 'quickInput', label: t('surfaces:shared.quickInput'), icon: 'bolt', desc: t('surfaces:ring.quickInputDesc') },
     { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
-    { id: 'view', label: t('surfaces:ring.view'), icon: 'look', deeper: true },
+    { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
     s?.playing != null
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },

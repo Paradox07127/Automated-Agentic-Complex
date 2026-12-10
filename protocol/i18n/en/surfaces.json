@@ -110,13 +110,8 @@
       "unavailable": "Unavailable"
     },
     "confirming": "Confirming",
-    "allowScope": "Allow: {{scope}}",
-    "checked": "Selected. Click to revoke.",
-    "unchecked": "Not selected",
     "collapse": "Hide Computer Control status",
-    "allOptional": "All optional",
     "noAutoGrant": "Opening this panel grants nothing",
-    "stopAnytime": "You can stop at any time",
     "stopNow": "Cancel the current Computer Control now",
     "label": "Computer Control status",
     "offReason": "Computer Control is off in Settings › Abilities, so the Operator can't view or operate windows"
@@ -205,6 +200,7 @@
     "noGift": "This Operator's gift motion from the original game isn't imported yet",
     "goChat": "Open Chat",
     "goChatDesc": "Opens Chat in the main window",
+    "quickInputDesc": "Opens the input box beside the Operator",
     "resize": "Resize",
     "resizeDesc": "Drag or type a scale to set the size and the ground height",
     "quietEnd": "End DND",

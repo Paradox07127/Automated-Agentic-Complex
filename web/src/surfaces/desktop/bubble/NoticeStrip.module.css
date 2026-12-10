@@ -75,6 +75,11 @@
   font-weight: 700;
 }
 
+/* The time stays clear of ✕. */
+.strip:has(.close) .head {
+  padding-right: var(--ef-sp-24);
+}
+
 .time {
   margin-left: auto;
   padding-left: var(--ef-sp-12);
@@ -121,12 +126,11 @@
   flex: none;
 }
 
-/* ✕ centred on the top right corner, over the time line, on hover or focus only; hidden, it is no region. */
+/* ✕ inside the top right corner, on hover or focus only; hidden, it is no region. */
 .close {
   position: absolute;
-  top: 0;
-  right: 0;
-  translate: 50% -50%;
+  top: 6px;
+  right: 6px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

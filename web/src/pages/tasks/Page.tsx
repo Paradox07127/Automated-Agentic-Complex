@@ -375,7 +375,7 @@ export function TasksPage() {
         footer={
           <>
             <Btn variant="secondary" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>{t('common:actions.delete')}</Btn>
+            <Btn variant="danger" tail="del" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>{t('common:actions.delete')}</Btn>
           </>
         }
       >

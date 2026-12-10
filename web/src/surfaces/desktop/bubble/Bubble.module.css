@@ -221,7 +221,7 @@
   gap: 6px var(--ef-sp-8);
 }
 
-/* Text buttons on the band: the text in a thin pill shell, no icon. */
+/* The votes and 更多 on the band: a thin pill shell. */
 .act,
 .more {
   display: inline-flex;
@@ -243,37 +243,22 @@
   align-self: flex-start;
 }
 
-/* 关闭 inside the card's top right corner, on the card's fill over the text it covers. */
+/* 关闭: the game's close key, inside the card's top right corner over the text it covers. */
 .x {
   display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--bubble-t1) 28%, transparent);
-  border-radius: 50%;
-  background: var(--hb-fill, var(--ef-hud-bubble));
-  color: var(--bubble-t1);
-  cursor: pointer;
 }
 
 .act:focus-visible,
 .more:focus-visible,
 .past:focus-visible,
-.x:focus-visible,
 .say:focus-visible {
   outline: 2px solid var(--ef-focus);
   outline-offset: -2px;
 }
 
 .act:hover,
-.more:hover,
-.x:hover {
+.more:hover {
   background: color-mix(in srgb, var(--bubble-t1) 18%, transparent);
-}
-
-.x:hover {
-  background: color-mix(in srgb, var(--bubble-t1) 18%, var(--hb-fill, var(--ef-hud-bubble)));
 }
 
 .act:disabled {

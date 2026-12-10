@@ -112,6 +112,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
               </Btn>
               <Btn
                 variant="danger"
+                tail="del"
                 onClick={() => {
                   setDialog(null);
                   void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), t('session.deleted'));

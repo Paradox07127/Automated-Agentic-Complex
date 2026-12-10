@@ -85,3 +85,8 @@
   display: flex;
   margin-right: auto;
 }
+
+/* ✕: the game close key at the tag row's right end. */
+[data-drop] .tag > [data-stub='CloseKey'] {
+  margin-left: auto;
+}

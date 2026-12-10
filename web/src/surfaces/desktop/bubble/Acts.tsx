@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { Icon, type IconName } from '../../../ui';
+import { Btn, Icon, type IconName } from '../../../ui';
+import { CloseKey } from '../../../ui/game';
 import styles from './Bubble.module.css';
 
 /** The votes 有用 and 少说点 post as POST /feedback `value`. */
@@ -19,13 +20,13 @@ export interface ActsProps {
   onStop?: (() => void) | null;
 }
 
-/** 停止 in the bubble's own capsule, beside 回复 or alone while she thinks. */
+/** 停止, beside 回复 or alone while she thinks. */
 export function StopAct({ onStop }: { onStop: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
-    <button type="button" className={styles.act} data-region="" onClick={onStop}>
+    <Btn variant="ghost" size="sm" onClick={onStop}>
       {t('common:actions.stop')}
-    </button>
+    </Btn>
   );
 }
 
@@ -33,9 +34,9 @@ export function StopAct({ onStop }: { onStop: () => void }) {
 export function CloseAct({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
-    <button type="button" className={styles.x} data-region="" title={t('common:actions.close')} aria-label={t('common:actions.close')} onClick={onClose}>
-      <Icon name="close" size={12} />
-    </button>
+    <span className={styles.x} data-region="">
+      <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
+    </span>
   );
 }
 
@@ -43,9 +44,9 @@ export function Acts({ replyLabel, onReply, vote, onStop = null }: ActsProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
     <div className={styles.acts} data-bubble-acts="">
-      <button type="button" className={styles.act} data-region="" onClick={onReply}>
+      <Btn variant="ghost" size="sm" onClick={onReply}>
         {replyLabel ?? t('bubble.reply')}
-      </button>
+      </Btn>
       {onStop && <StopAct onStop={onStop} />}
       {vote &&
         VOTES.map(({ value, icon }) => {

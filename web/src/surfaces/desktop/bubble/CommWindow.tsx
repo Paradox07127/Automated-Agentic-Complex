@@ -5,6 +5,7 @@ import { messageBlocks } from '../../../pages/chat/MessageText';
 import type { NavTarget } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
 import { IconBtn } from '../../../ui/IconBtn';
+import { CloseKey } from '../../../ui/game';
 import { failOf, type Bar } from '../comm/commReducer';
 import type { CommEntry } from './useQuickInput';
 import bubble from './Bubble.module.css';
@@ -103,9 +104,6 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
     >
-      <div className={styles.x} data-region="">
-        <IconBtn icon="close" label={t('common:actions.close')} onClick={onClose} />
-      </div>
       <div className={styles.port} aria-hidden="true">
         {head && <img className={styles.art} src={head} alt="" />}
       </div>
@@ -115,6 +113,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
             <p className={bubble.name}>{name}</p>
           </div>
           <IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
+          <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
         </div>
         <div
           ref={msgs}

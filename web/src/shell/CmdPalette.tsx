@@ -11,7 +11,7 @@ import { useHotkeyLabels } from '../domain/hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../pages/overview/errors';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../pages/settings/fields';
-import { Icon, Kbd, Spinner } from '../ui';
+import { CountBadge, Empty, Icon, Kbd, Spinner } from '../ui';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { navigate } from './nav';
@@ -162,13 +162,13 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           onKeyDown={onKey}
         />
         <div className={styles.list} role="listbox" id="ef-cmd-list">
-          {hits.length === 0 && <p className={styles.empty}>{searching && data.isPending ? <><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</> : t('palette.empty')}</p>}
+          {hits.length === 0 && (searching && data.isPending ? <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p> : <Empty inline title={t('palette.empty')} />)}
           {hits.map((h, i) => (
             <Fragment key={h.key}>
               {h.group !== hits[i - 1]?.group && (
                 <div className={styles.group} data-group={h.group}>
                   {h.group}
-                  <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>
+                  <CountBadge count={hits.filter((x) => x.group === h.group).length} />
                 </div>
               )}
               <button
@@ -193,7 +193,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
             </Fragment>
           ))}
           {searching && data.data && data.data.missing.length > 0 && (
-            <p className={styles.empty}>{t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })}</p>
+            <Empty inline title={t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })} />
           )}
         </div>
         <div className={styles.foot}>{t('palette.foot')}</div>

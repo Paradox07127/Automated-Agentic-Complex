@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisualStateKey } from '../../src/domain/states';
-import { GameWheel, StateStrip, StatusLamp, wheelCentre, wheelPick, type GameWheelItem } from '../../src/ui/game';
+import { GameWheel, StateStrip, StatusLamp, StatusRow, wheelCentre, wheelPick, type GameWheelItem } from '../../src/ui/game';
 
 afterEach(() => {
   cleanup();
@@ -210,6 +210,27 @@ describe('StatusLamp', () => {
     const lamp = screen.getByText('没有响应').closest('[data-stub="StatusLamp"]');
     expect(lamp?.getAttribute('data-tone')).toBe('failed');
     expect(lamp?.getAttribute('data-shape')).toBe('square');
+  });
+});
+
+describe('StatusRow', () => {
+  it('a component that is fine shows its name and lamp, its word in the tip; one that is not keeps its word in view', () => {
+    render(
+      <StatusRow
+        items={[
+          { name: '后台', state: <StatusLamp size="sm" state="ok" label="运行中" />, onClick: () => {} },
+          { name: '语音', state: <StatusLamp size="sm" state="idle" label="未配置" /> },
+        ]}
+      />,
+    );
+    const ok = screen.getByRole('button', { name: /后台/ });
+    expect(ok.title).toBe('运行中');
+    expect(ok.hasAttribute('data-quiet')).toBe(true);
+    // Read aloud still: the word stays in the tree.
+    expect(ok.textContent).toBe('后台运行中');
+    const off = screen.getByText('语音').parentElement!;
+    expect(off.title).toBe('');
+    expect(off.hasAttribute('data-quiet')).toBe(false);
   });
 });
 

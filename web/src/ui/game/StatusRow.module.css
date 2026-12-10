@@ -49,3 +49,13 @@ button.item:focus-visible {
   color: var(--ef-text-2);
   font-weight: var(--ef-fw-semibold);
 }
+
+/* A component that is fine: the lamp alone; its word stays for screen readers and in the tip. */
+.item[data-quiet] [data-stub='StatusLamp'] > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

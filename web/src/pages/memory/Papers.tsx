@@ -59,7 +59,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
         <Btn variant="secondary" onClick={onCancel}>
           {t('common:actions.cancel')}
         </Btn>
-        <Btn variant="danger" onClick={onConfirm}>
+        <Btn variant="danger" tail="del" onClick={onConfirm}>
           {t('common:actions.delete')}
         </Btn>
       </div>

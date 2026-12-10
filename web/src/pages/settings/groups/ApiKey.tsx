@@ -56,7 +56,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }
       <Btn disabled={ro || drafted} disabledReason={t('shared.pendingApply')} onClick={() => setReplacing(true)}>
         {t('apiKey.replace')}
       </Btn>
-      <Btn variant="danger" disabled={ro || drafted} disabledReason={t('shared.pendingApply')} onClick={remove}>
+      <Btn variant="danger" tail="del" disabled={ro || drafted} disabledReason={t('shared.pendingApply')} onClick={remove}>
         {t('common:actions.remove')}
       </Btn>
     </>

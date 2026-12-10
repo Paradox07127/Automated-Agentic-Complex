@@ -4,7 +4,7 @@ import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn, TextArea } from '../../../../ui';
-import { PowerState, type PowerStateProps } from '../../../../ui/game';
+import { CloseKey, PowerState, type PowerStateProps } from '../../../../ui/game';
 import styles from './QuickInputBox.module.css';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
@@ -126,7 +126,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         <span className={styles.title}>{t('quickInput.title', { name: p.role })}</span>
         <span className={styles.esc}>
           <IconBtn icon="g-chat" size="sm" label={t('quickInput.openChat')} onClick={p.onOpenChat} />
-          <IconBtn icon="close" size="sm" label={t('quickInput.close')} onClick={p.onClose} />
+          <CloseKey box={{ width: 22, height: 22 }} label={t('quickInput.close')} onClick={p.onClose} />
         </span>
       </div>
       {p.attachment}

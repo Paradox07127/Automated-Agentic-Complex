@@ -154,7 +154,7 @@ export function HerMotions(p: HerMotionsProps) {
               <Btn variant="secondary" onClick={() => setRemoving(null)}>
                 {t('common:actions.cancel')}
               </Btn>
-              <Btn variant="danger" onClick={() => remove(removing)}>
+              <Btn variant="danger" tail="del" onClick={() => remove(removing)}>
                 {t('common:actions.delete')}
               </Btn>
             </>

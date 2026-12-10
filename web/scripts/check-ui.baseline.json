@@ -674,12 +674,8 @@
     "btn": 1
   },
   "src/surfaces/desktop/CameraRoot.module.css": {
-    "fontPx": 1,
-    "space": 5,
-    "radius": 2
-  },
-  "src/surfaces/desktop/CameraRoot.tsx": {
-    "btn": 1
+    "space": 4,
+    "radius": 1
   },
   "src/surfaces/desktop/ChipRoot.module.css": {
     "fontPx": 1,
@@ -691,7 +687,7 @@
     "space": 1
   },
   "src/surfaces/desktop/ComputerUseRoot.module.css": {
-    "space": 10
+    "space": 7
   },
   "src/surfaces/desktop/DeskPanel.module.css": {
     "fontPx": 4,
@@ -712,7 +708,7 @@
     "color": 4
   },
   "src/surfaces/desktop/bubble/Acts.tsx": {
-    "btn": 4
+    "btn": 1
   },
   "src/surfaces/desktop/bubble/Bubble.module.css": {
     "fontPx": 1,
@@ -729,9 +725,6 @@
   "src/surfaces/desktop/bubble/ConfirmCard.tsx": {
     "btn": 1
   },
-  "src/surfaces/desktop/bubble/DropCard.tsx": {
-    "btn": 1
-  },
   "src/surfaces/desktop/bubble/HeadBubble.module.css": {
     "fontPx": 3,
     "color": 2,
@@ -742,8 +735,8 @@
     "btn": 1
   },
   "src/surfaces/desktop/cmd/console/ConsoleSlot.module.css": {
-    "fontPx": 4,
-    "space": 15,
+    "fontPx": 3,
+    "space": 14,
     "radius": 1
   },
   "src/surfaces/desktop/cmd/input/QuickInput.module.css": {
@@ -1070,9 +1063,6 @@
   "src/ui/game/StatusRow.module.css": {
     "space": 1
   },
-  "src/ui/game/StatusRow.tsx": {
-    "btn": 1
-  },
   "src/ui/game/Stepper.module.css": {
     "fontPx": 3,
     "color": 22,
@@ -1101,7 +1091,7 @@
   },
   "src/ui/game/WhiteCapsule.module.css": {
     "fontPx": 1,
-    "color": 19,
+    "color": 22,
     "space": 4,
     "radius": 1
   },

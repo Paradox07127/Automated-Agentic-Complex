@@ -75,10 +75,6 @@
   font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
 }
 
-.kind[data-k='remind'] {
-  color: var(--ef-mission-accent);
-}
-
 .kind[data-k='done'] {
   color: var(--ef-accent-text);
 }
@@ -138,10 +134,15 @@
   margin-top: 8px;
 }
 
-/* ✕ on the top right corner (HeadBubble places it), over the time line; it shows with the actions. */
+/* ✕ inside the top right corner (HeadBubble places it); it shows with the actions. */
 .close {
   position: absolute;
   z-index: 4;
+}
+
+/* The kind row's time stays clear of ✕. */
+.bubble:has(.close) .kind {
+  padding-right: var(--ef-sp-24);
 }
 
 /* Under the card, so hovering does not change its size; keyboard focus inside shows them too. Over everything else. */

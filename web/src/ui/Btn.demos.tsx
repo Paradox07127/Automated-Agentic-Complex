@@ -7,6 +7,7 @@ export const BtnDemos: Array<{ name: string; props: BtnProps }> = [
   { name: 'secondary-kbd', props: { variant: 'secondary', children: '拒绝', kbd: 'esc' } },
   { name: 'ghost', props: { variant: 'ghost', icon: 'plus', children: '新建' } },
   { name: 'danger', props: { variant: 'danger', children: '批准（只能点击）', mouseOnly: true } },
+  { name: 'danger-del', props: { variant: 'danger', tail: 'del', children: '删除' } },
   { name: 'text', props: { variant: 'text', children: '前往设置' } },
   { name: 'go', props: { go: true, children: '打开配置文件' } },
   { name: 'pressed', props: { variant: 'secondary', size: 'sm', pressed: true, children: '只看出错' } },

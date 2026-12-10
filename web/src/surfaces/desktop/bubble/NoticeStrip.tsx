@@ -8,16 +8,17 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
 export interface NoticeStripProps {
   tone: NoticeTone;
-  icon: IconName;
+  /** Before the word; a reminder has none, its blue edge and word say it. */
+  icon?: IconName | undefined;
   /** The kind's word in the head row. */
   word: string;
-  /** At the head row's right end: a reminder's time, 刚刚 for a result. */
+  /** At the head row's right end: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
   /** The body text, three lines at most. */
   text?: string;
   /** Its one action (打开, 查看详情). */
   one?: ReactNode;
-  /** ✕, on the top right corner, on hover only. */
+  /** ✕, inside the top right corner, on hover only. */
   close?: ReactNode;
   /** The time line along the bottom. */
   timer?: CollapseTimer | null;
@@ -33,7 +34,7 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
   return (
     <div className={styles.strip} data-strip="" data-tone={tone} data-region="" role={tone === 'error' ? 'alert' : 'status'}>
       <p className={styles.head}>
-        <Icon name={icon} size={16} />
+        {icon && <Icon name={icon} size={16} />}
         <b>{word}</b>
         {time && <span className={styles.time}>{time}</span>}
       </p>

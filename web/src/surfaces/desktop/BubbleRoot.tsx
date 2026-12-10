@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { formatClock } from '../../domain';
+import { formatAgo } from '../../domain/time';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -282,7 +283,7 @@ export function BubbleRoot() {
 
   let kind: BubbleKind = 'speech';
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
-  let strip: { tone: NoticeTone; icon: IconName; word: string; card?: boolean } | null = null;
+  let strip: { tone: NoticeTone; icon?: IconName; word: string; card?: boolean } | null = null;
   let main: ReactNode = null;
   let text = '';
   let time: string | undefined;
@@ -312,10 +313,10 @@ export function BubbleRoot() {
     onClose = () => setAgain(null);
     away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
   } else if (due && pick === `card:${due.id}`) {
-    strip = { tone: 'remind', icon: 'bell', word: t('bubble.kind.remind') };
+    strip = { tone: 'remind', word: t('bubble.kind.remind') };
     main = <Reminder card={due} />;
     text = due.title;
-    time = formatClock(due.at);
+    time = formatAgo(Date.now() - due.at);
     card = due.id;
     away = { key: pick, text, ms: lingerMs(text) };
   } else if (cards.failed && pick === `card:${cards.failed.id}`) {

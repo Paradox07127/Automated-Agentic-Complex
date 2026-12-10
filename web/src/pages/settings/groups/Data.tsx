@@ -164,7 +164,7 @@ export function DataGroup() {
           title={labelOf('delall')}
           desc={t('data.allDesc')}
           control={
-            <Btn variant="danger" disabled={groupRo} onClick={wipe}>
+            <Btn variant="danger" tail="del" disabled={groupRo} onClick={wipe}>
               {t('data.deleteAllButton')}
             </Btn>
           }

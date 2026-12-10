@@ -105,13 +105,8 @@
       "unavailable": "使用不可"
     },
     "confirming": "確認中",
-    "allowScope": "{{scope}}を許可",
-    "checked": "選択済み。クリックで許可を取り消し",
-    "unchecked": "未選択",
     "collapse": "PC操作の状態を閉じる",
-    "allOptional": "どれも任意",
     "noAutoGrant": "このパネルを開いても自動では許可されません",
-    "stopAnytime": "いつでも停止できます",
     "stopNow": "現在のPC操作を今すぐ取り消す",
     "label": "PC操作の状態",
     "offReason": "「設定 › 機能」で「PC操作」が無効のため、オペレーターはウィンドウを確認・操作できません"
@@ -198,6 +193,7 @@
     "noGift": "このオペレーターには原作のプレゼントモーションがまだインポートされていません",
     "goChat": "会話を開く",
     "goChatDesc": "メインウィンドウで会話ページを開く",
+    "quickInputDesc": "オペレーターの横に入力欄を開く",
     "resize": "サイズ調整",
     "resizeDesc": "ドラッグまたは数値入力でサイズと地面の高さを調整",
     "quietEnd": "サイレント終了",

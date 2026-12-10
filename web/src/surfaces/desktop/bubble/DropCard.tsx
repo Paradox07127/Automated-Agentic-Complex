@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
+import { CloseKey } from '../../../ui/game';
 import { selectionSay } from '../cmd/input/selection';
 import { MAX_SAY, type DropAct, type DropKind } from './drop';
 import paper from './ConfirmCard.module.css';
@@ -77,9 +78,7 @@ export function DropCard({ kind, items, truncated, acts, tail = null, busy, note
     <div className={paper.paper} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
       <p className={`${paper.tag} ${styles.tag}`}>
         <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
-        <button type="button" className={paper.fold} aria-label={t('common:actions.close')} title={t('common:actions.close')} onClick={onClose}>
-          <Icon name="close" size={14} />
-        </button>
+        <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
       </p>
       <div className={paper.scroll}>
         {text != null ? (

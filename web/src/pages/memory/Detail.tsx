@@ -179,7 +179,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
         </>
       )}
       <Spacer />
-      <Btn variant="danger" onClick={onDelete}>
+      <Btn variant="danger" tail="del" onClick={onDelete}>
         {t('common:actions.delete')}
       </Btn>
     </>

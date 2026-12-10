@@ -7,8 +7,8 @@ export interface WhiteCapsuleProps {
   label: string;
   /** 小圆里的图标 */
   icon: IconName;
-  /** 小圆：默认黑底白图标；accent 黑底黄图标（这一排的主操作，如「重启角色」「重试」）；dark 是深色胶囊、白字白圆（放在深色横幅上，如「刚导入」的「收起提示」） */
-  tone?: 'plain' | 'accent' | 'dark';
+  /** 小圆：默认黑底白图标；accent 黑底黄图标（这一排的主操作，如「重启角色」「重试」）；dark 是深色胶囊、白字白圆（放在深色横幅上，如「刚导入」的「收起提示」）；danger 是危险红胶囊（「退出」这类不可撤回的确认） */
+  tone?: 'plain' | 'accent' | 'dark' | 'danger';
   /** sm：高 24（窄行、浮层里）；默认高 28；lg：高 32、13 px 字（一行操作里的主键，如「桌面播放」） */
   size?: 'sm' | 'lg';
   /** 禁用 */

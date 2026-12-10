@@ -46,7 +46,7 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
     { id: 'chat', label: i18next.t('common:nav.chat'), icon: 'g-chat', off: away },
     voice,
     { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
-    { id: 'hide', label: i18next.t('surfaces:dock.hide'), icon: 'eye' },
+    { id: 'hide', label: i18next.t('surfaces:dock.hide'), icon: 'privacy' },
   ];
 }
 

@@ -66,6 +66,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
           </Btn>
           <Btn
             variant="danger"
+            tail="del"
             onClick={() => {
               close();
               library.remove(edit.id);

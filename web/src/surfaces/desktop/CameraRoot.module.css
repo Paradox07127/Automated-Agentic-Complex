@@ -20,7 +20,7 @@
   cursor: grabbing;
 }
 
-/* The card's head: the small view cube at the left, the presets as small capsules beside it. */
+/* The card's head: the small view cube at the left, 全身 / 近景 and 复位 beside it. */
 .top {
   display: flex;
   align-items: center;
@@ -44,32 +44,6 @@
   display: flex;
   flex: 1;
   justify-content: flex-end;
+  align-items: center;
   gap: 4px;
-}
-
-.preset {
-  height: 22px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--ef-surface-3);
-  color: var(--ef-text-1);
-  font: 500 12px / 1 var(--ef-font-sans);
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px var(--ef-line);
-}
-
-.preset:hover:not(:disabled) {
-  background: var(--ef-paper);
-  color: var(--ef-paper-text);
-}
-
-.preset:focus-visible {
-  outline: 2px solid var(--ef-paper);
-  outline-offset: 1px;
-}
-
-.preset:disabled {
-  color: var(--ef-text-disabled);
-  cursor: default;
 }

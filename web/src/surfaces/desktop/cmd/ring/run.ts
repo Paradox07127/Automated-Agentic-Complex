@@ -62,6 +62,9 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'pass':
         await bridge.desktop.action('clickThroughAll');
         return receipt(state?.clickThroughAll ? t('surfaces:ring.receipt.passOff') : keys.hk_pass ? t('surfaces:ring.receipt.passOnKey', { key: keys.hk_pass }) : t('surfaces:ring.receipt.passOn'));
+      case 'quickInput':
+        await bridge.desktop.action('quickInput');
+        return CLOSE;
       case 'photo':
         await bridge.desktop.action('photo');
         return CLOSE;

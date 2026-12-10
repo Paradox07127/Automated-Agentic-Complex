@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { ViewCube } from '../../pages/character/ViewCube';
 import { Btn, Slider } from '../../ui';
-import { MicroLabel } from '../../ui/game';
+import { GameSeg } from '../../ui/game';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
@@ -86,10 +86,10 @@ export function CameraRoot() {
   const set = (v: Partial<CameraValue>) => void camera.set(v).catch(() => {});
   const view = cubeView(value);
   const zoom = Math.round((value.zoom ?? 1) * 100);
-  const presets: Array<{ value: CameraAction; label: string; disabled: boolean }> = [
-    ...(bust ? [] : [{ value: 'fullBody' as const, label: t('camera.fullBody'), disabled: !editing },
-      { value: 'closeup' as const, label: t('camera.closeup'), disabled: !closeup }]),
-    { value: 'reset', label: t('camera.reset'), disabled: !editing },
+  // 全身 and 近景 frame her one way or the other; 半身 has neither.
+  const framings: Array<{ value: CameraAction; label: string; disabled: boolean }> = bust ? [] : [
+    { value: 'fullBody', label: t('camera.fullBody'), disabled: !editing },
+    { value: 'closeup', label: t('camera.closeup'), disabled: !closeup },
   ];
   const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov');
   return (
@@ -114,11 +114,12 @@ export function CameraRoot() {
             spinEnd={() => void camera.endDrag()}
           />
           <div className={styles.presets} role="group" aria-label={t('camera.presets')}>
-            {presets.map((p) => (
-              <button key={p.value} type="button" className={styles.preset} disabled={p.disabled} onClick={() => void camera.act(p.value)}>
-                {p.label}
-              </button>
-            ))}
+            {framings.length > 0 && (
+              <GameSeg size="compact" label={t('camera.presets')} options={framings} value="" onChange={(v) => void camera.act(v as CameraAction)} />
+            )}
+            <Btn variant="text" size="sm" disabled={!editing} onClick={() => void camera.act('reset')}>
+              {t('camera.reset')}
+            </Btn>
           </div>
         </div>
         <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} />}>
@@ -137,7 +138,6 @@ export function CameraRoot() {
           </DeskRow>
         )}
         <div className={panel.foot}>
-          <MicroLabel>Camera</MicroLabel>
           <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
             {t('common:actions.cancel')}
           </Btn>

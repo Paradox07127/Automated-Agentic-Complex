@@ -41,11 +41,6 @@
   color: var(--ef-text-2);
 }
 
-.count {
-  margin-left: var(--ef-sp-4);
-  font: var(--ef-t-num);
-}
-
 .option {
   display: flex;
   align-items: center;
