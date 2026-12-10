@@ -109,6 +109,7 @@ export function MocapTry(p: MocapTryProps) {
     if (live.current) {
       setLiveActive(false);
       setStarting(false);
+      setLiveStats(null);
     }
     if (notifyHost && wasStarted) {
       void getBridge().mocap.stopLive({ streamId: streamIdRef.current }).catch(() => {});

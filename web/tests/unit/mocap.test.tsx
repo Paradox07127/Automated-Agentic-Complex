@@ -313,6 +313,22 @@ describe('视频动捕', () => {
     // Encoding takes 40 ms and the answer 10 ms: sends are 50 ms apart.
     await waitFor(() => expect(status.textContent).toContain('20.0 FPS'));
   });
+
+  it('shows no stats row once the follow stopped by hiding the tab', async () => {
+    mocapService('url');
+    const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });
+    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await act(async () => streams[0]!.resolve());
+    await act(async () => frames.splice(0).forEach((f) => f()));
+    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
+    await screen.findByRole('status', { name: '实时动捕状态' });
+    view.rerender(<MocapTry character="pelica" toast={toast} hidden />);
+    view.rerender(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: /开始实时跟跳/ });
+    expect(screen.queryByRole('status', { name: '实时动捕状态' })).toBeNull();
+  });
 });
 
 /** The time performance.now answers where a test stubs it; the stubs below move it on either way. */
