@@ -220,7 +220,8 @@ class Performer:
             return False
         row, variants = chosen
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(package, row), generation, trace_id)
-        spec["receipt"] = self._count((package.id, package.version), row["id"])
+        if "prompt" in texts:
+            spec["receipt"] = self._count((package.id, package.version), row["id"])
         self.tried.offered(row["id"])
         admitted, refused = self.offer(spec)
         if not admitted:
@@ -289,22 +290,25 @@ class Performer:
         with self._lock:
             return self._busy or self._varying
 
-    def generate_variant(self, prompt, seconds, source, done):
+    def generate_variant(self, prompt, seconds, source, done, still):
         """One library motion of prompt with source on a thread of its own, the service started first, never played;
         False, starting nothing, while anything else generates. done(motion_id, reason, ms) once it ends: the stored
-        id and None, or None and why it failed; ms from the start."""
+        id and None, or None and why it failed; ms from the start. still() -> False once the service is up ends it
+        there without done."""
         with self._lock:
             if self._busy or self._varying:
                 return False
             self._varying = True
-        threading.Thread(target=self._sourced_variant, args=(prompt, seconds, source, done), name="motion-variant",
-                         daemon=True).start()
+        threading.Thread(target=self._sourced_variant, args=(prompt, seconds, source, done, still),
+                         name="motion-variant", daemon=True).start()
         return True
 
-    def _sourced_variant(self, prompt, seconds, source, done):
+    def _sourced_variant(self, prompt, seconds, source, done, still):
         began, motion_id, reason = self.clock(), None, None
         try:
             self._ensure(service_ensure.TIMEOUT)
+            if not still():
+                return
             motion_id = self._library_variant(prompt, seconds, source)
         except Exception as error:
             reason = error.reason if isinstance(error, ServiceError) else "failed"

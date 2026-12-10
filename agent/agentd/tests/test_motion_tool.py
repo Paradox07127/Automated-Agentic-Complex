@@ -141,15 +141,17 @@ class MotionToolTests(unittest.TestCase):
         shutil.rmtree(unpack)
         self.assertEqual(self.failure(scan(self.wav("song.wav"), self.camera_vmd()))["detail"], "no body motion")
 
-    def installed(self):
-        """A library with motion_fixture installed on a rig a VMD can drive, and a function running motion_tool on it."""
+    def installed(self, others=()):
+        """A library with motion_fixture installed on a rig a VMD can drive, and a function running motion_tool on it
+        (as character= names, else fixture); others are installed the same way."""
         from character_library import Library
         from support import pack
         from test_vmd_import import authored_rig
-        motion_fixture(self.root / "package", rig=authored_rig())
-        library = Library(self.root / "library"); library.install(pack(self.root / "package"))
-        return library, lambda command, *args: self.success(tool_command("motion_tool.py", command, "--library", library.root,
-                                                                           "--character", "fixture", *args))
+        library = Library(self.root / "library")
+        for cid in ("fixture", *others):
+            motion_fixture(self.root / cid, cid, rig=authored_rig()); library.install(pack(self.root / cid))
+        return library, lambda command, *args, character="fixture": self.success(tool_command(
+            "motion_tool.py", command, "--library", library.root, "--character", character, *args))
 
     @needs_numpy
     def test_a_removed_vmd_leaves_the_overlay_as_it_was_before_the_import(self):
@@ -168,6 +170,33 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(motion("import", "--source", self.vmd())["action"]["id"], first)
         motion("remove", "--action", first)
         self.assertEqual(motion("list")["motions"], [])
+
+    @needs_numpy
+    def test_another_dance_under_a_removed_file_name_takes_no_id_another_character_still_plays(self):
+        library, motion = self.installed(others=["second"])
+        first = motion("import", "--source", self.vmd())["action"]["id"]
+        self.assertEqual(motion("mmd-sync", character="second")["baked"], [first])
+        motion("remove", "--action", first)
+        self.assertNotEqual(motion("import", "--source", self.vmd(seconds=2))["action"]["id"], first)
+
+    @needs_numpy
+    def test_a_chain_proposal_of_the_installed_package_applies_without_an_overlay(self):
+        import argparse
+        from unittest import mock
+        import motion_tool
+        library, _ = self.installed()
+        package = library.package("fixture")
+        self.assertFalse(package.overlay.exists())
+        proposal = self.root / "proposal.json"
+        proposal.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture", package_key=package.key_text,
+                                            edits=[dict(op="blend", clip="idle", seconds=0.5)])), encoding="utf-8")
+        chain_edit = motion_tool.motion_import(".chain_edit")
+        args = lambda check: argparse.Namespace(library=library.root, character="fixture", proposal=proposal, check=check)
+        # A blend edit changes no chain; the fixture's clips are no motion the graph builder reads.
+        with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})):
+            self.assertTrue(motion_tool.chain(args(True))["ok"])
+            self.assertTrue(motion_tool.chain(args(False))["ok"])
+        self.assertTrue(package.overlay.exists())
 
     def test_windows_decodes_music_with_the_music_tool_and_an_aiff_as_a_wav(self):
         """prepare_music on Windows runs music-decode (Media Foundation), which reads no AIFF, as AAC_MUSIC_TOOL names it."""

@@ -488,9 +488,12 @@ def run(args):
                 same = next((e for e in shared["entries"] if e["removed_at"] is None and vmd_inputs(e) == given), None)
                 if same is not None and same["id"] in present: fail("already_imported", "%s already has %s" % (package.id, same["id"]))
                 copy = package_copy()
-                names = importlib.import_module(importer() + ".import_vmd").taken_names(package)
+                taken_names = importlib.import_module(importer() + ".import_vmd").taken_names
+                names = taken_names(package)
                 taken = {e["id"].casefold() for e in shared["entries"]} | names
-                free = lambda s: ("mmd_" + s).casefold() not in names and ("imported_vmd_" + s).casefold() not in names
+                # A character that has not synced the removal yet still has the removed id's row.
+                held = names.union(*(taken_names(p) for p in library.packages() if p.render_enabled))
+                free = lambda s: ("mmd_" + s).casefold() not in held and ("imported_vmd_" + s).casefold() not in held
                 # The same files imported again after their removal take the id back.
                 if same is None: same = next((e for e in shared["entries"] if e["removed_at"] is not None and vmd_inputs(e) == given
                                               and free(e["id"][len("mmd_"):])), None)
@@ -675,7 +678,11 @@ def chain(args):
         except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
         stage = stages / package.id
         try:
-            try: chain_edit.chain_package(on_stage(package, stage), stage, proposal)
+            staged = on_stage(package, stage)
+            # The proposal names the installed package's key; the staged copy has its own.
+            if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
+                proposal = dict(proposal, package_key=staged.key_text)
+            try: chain_edit.chain_package(staged, stage, proposal)
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))

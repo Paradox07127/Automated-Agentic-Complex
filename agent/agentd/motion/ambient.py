@@ -35,6 +35,7 @@ class Ambient:
         self.power, self.clock, self.rng = power, clock, rng or random.Random()
         self._tried = None  # clock time of the last generation attempt
         self._skipped = None  # the skip reason last traced, until a generation starts
+        self._level = None  # the Director's level at the latest tick
 
     def _driver(self):
         try:
@@ -47,6 +48,7 @@ class Ambient:
 
     def tick(self, s, facts, level):
         """One of Spatial's polls: s its observe(), facts the server's situation(), level the Director's."""
+        self._level = level
         if not plugins.on("motion_generation") or level == "offstage":
             return
         if self._tried is not None and self.clock() - self._tried < AMBIENT_EVERY:
@@ -64,12 +66,17 @@ class Ambient:
                 self._trace(trace_id, {"motion_id": motion_id, "ms": ms} if failed is None else {"failed": failed, "ms": ms})
             self._tried, self._skipped = self.clock(), None
             self._trace(trace_id, {"started": True})  # before the thread's own trace
-            if self.performer.generate_variant(prompt, self.rng.uniform(*AMBIENT_SECONDS), SOURCE, done):
+            if self.performer.generate_variant(prompt, self.rng.uniform(*AMBIENT_SECONDS), SOURCE, done, self._kept):
                 return
             reason = "generating"
         if reason != self._skipped:
             self._skipped = reason
             self._trace(new_trace_id(), {"skipped": reason})
+
+    def _kept(self):
+        """Whether a generation tick started may go on once the service is up, which can take minutes."""
+        return plugins.on("motion_generation") and self._level != "offstage" and self._driver() == "generated" \
+            and self.performer.settings.ambient
 
     def _skip(self, s, facts):
         """Why no generation starts now, but for the library: None when none holds."""

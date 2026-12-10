@@ -209,6 +209,17 @@ class PerformerTest(MotionCase):
         self.assertTrue(wait_for(lambda: len(self.traced) == 3))
         self.assertEqual(self.texts, [{}, {}, {}])
 
+    def test_a_kept_motion_a_turn_not_remembered_plays_counts_no_play(self):
+        from test_motion_library import PACKAGE, seed
+        performer = self.performer()
+        [motion_id] = seed(performer.tried, "a person waves happily")
+        performer.start("She waves, happily!", 3.0, 4, "trace-1", False)
+        [behavior] = self.behaviors()
+        self.assertEqual(behavior["motion"]["id"], motion_id)
+        self.receipt(behavior, "running")
+        [row] = performer.tried.rows(PACKAGE)
+        self.assertEqual((row["plays"], row["played"]), (0, None))
+
     def test_a_service_slower_than_the_old_2_5_s_still_publishes_and_gets_the_budget_left_as_its_timeout(self):
         self.performer(delay=3.0).start("waves her right hand happily", 3.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))

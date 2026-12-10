@@ -155,6 +155,28 @@ class TickTest(base.MotionCase):
         self.assertTrue(wait_for(lambda: self.client.calls))
         self.assertEqual(ensurer.calls[0], "request")
 
+    def test_a_condition_lost_while_the_service_starts_drops_the_motion_silently(self):
+        class Starting:
+            """An ensurer whose service is ready once the test lets it."""
+            def __init__(self): self.entered, self.go = threading.Event(), threading.Event()
+            def request(self): pass
+            def wait_ready(self, timeout): self.entered.set(); return self.go.wait(5)
+        changes = {"setting_off": lambda: self.settings.update({"backend": "generated", "ambient": False}),
+                   "offstage": lambda: self.tick(level="offstage"),
+                   "backend": lambda: setattr(self, "driver", "game")}
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self.settings.update({"backend": "generated", "ambient": True}); self.driver = "generated"
+                self.ambient, starting = self.made(), Starting()
+                self.server.motion.ensurer = starting
+                self.traced.clear(); self.client.calls.clear()
+                self.tick()
+                self.assertTrue(starting.entered.wait(5))
+                change()
+                starting.go.set()
+                self.assertTrue(wait_for(lambda: not self.server.motion.generating()))
+                self.assertEqual((self.client.calls, self.rows(), self.ambient_traces()), ([], [], [{"started": True}]))
+
 
 class Restless(Quiet):
     """Quiet, whose next urges are scripted."""
