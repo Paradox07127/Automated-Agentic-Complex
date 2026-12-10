@@ -55,7 +55,7 @@ const IMPLEMENTED = [
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
   'components.list',
   'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
-  'mocap.listSources', 'mocap.pushFrame', 'mocap.stopLive', 'avatar.preview.playGenerated', 'character.addHerMotion',
+  'mocap.listSources', 'mocap.pushFrame', 'mocap.startLive', 'mocap.stopLive', 'avatar.preview.playGenerated', 'character.addHerMotion',
 ];
 
 /** A platform helper that has every grant and activates what it is asked to. */

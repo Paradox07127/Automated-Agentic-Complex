@@ -477,6 +477,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         delivered: true,
         timingMs: { analyze: 36, retarget: 2.1, total: 38.5 },
       }),
+      startLive: async (options) => ({ ok: true, streamId: options.streamId }),
       stopLive: async (options) => ({ ok: true, streamId: options?.streamId ?? 'live-1' }),
     },
     mmd: imports.mmd,

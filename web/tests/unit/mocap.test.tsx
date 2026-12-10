@@ -252,6 +252,26 @@ describe('视频动捕', () => {
     expect(screen.getByRole('button', { name: /开始实时跟跳/ }).getAttribute('aria-busy')).toBeNull();
   });
 
+  it('tells the shell of a follow before it asks for the capture, and ends it there when the start is cancelled or fails', async () => {
+    mocapService('url');
+    const { getUserMedia } = liveStubs();
+    const startLive = vi.spyOn(bridge.mocap, 'startLive');
+    const stopLive = vi.mocked(bridge.mocap.stopLive);
+    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    expect(startLive).toHaveBeenCalledTimes(1);
+    expect(startLive.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]!);
+    const first = startLive.mock.calls[0]![0].streamId;
+    view.rerender(<MocapTry character="si" toast={toast} hidden={false} />);
+    expect(stopLive).toHaveBeenCalledWith({ streamId: first });
+
+    getUserMedia.mockRejectedValueOnce(new Error('NotAllowedError'));
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    expect(startLive).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(stopLive).toHaveBeenCalledWith({ streamId: startLive.mock.calls[1]![0].streamId }));
+  });
+
   it('a pump of a stopped follow sends nothing more after 停止 then 开始', async () => {
     mocapService('url');
     const { streams, frames, pushes, pushFrame } = liveStubs();

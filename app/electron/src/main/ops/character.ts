@@ -1221,6 +1221,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       return { ok: false, streamId, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },
+    'mocap.startLive': async ([opts]) => {
+      if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64) {
+        throw new BridgeFailure('invalid_args', '{streamId: non-empty string (<= 64)}');
+      }
+      ctx.mocapLive?.setActive(true);
+      return { ok: true, streamId: opts.streamId };
+    },
     'mocap.stopLive': async (args) => {
       const opts = args[0];
       if (opts !== undefined && !isObject(opts)) {

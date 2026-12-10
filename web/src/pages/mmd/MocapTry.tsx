@@ -84,6 +84,8 @@ export function MocapTry(p: MocapTryProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const liveActiveRef = useRef(false);
   const streamIdRef = useRef('live-1');
+  // The shell was told of the follow in streamIdRef and not yet of its end.
+  const hostStartedRef = useRef(false);
   // One per live follow: a stream or pump of an ended one stops instead of running beside the next.
   const session = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -93,7 +95,8 @@ export function MocapTry(p: MocapTryProps) {
   const enabled = usePlugins().motion_capture;
 
   const stopLiveStream = (notifyHost = true) => {
-    const wasActive = liveActiveRef.current;
+    const wasStarted = hostStartedRef.current;
+    hostStartedRef.current = false;
     liveActiveRef.current = false;
     session.current += 1;
     if (streamRef.current) {
@@ -107,7 +110,7 @@ export function MocapTry(p: MocapTryProps) {
       setLiveActive(false);
       setStarting(false);
     }
-    if (notifyHost && wasActive) {
+    if (notifyHost && wasStarted) {
       void getBridge().mocap.stopLive({ streamId: streamIdRef.current }).catch(() => {});
     }
   };
@@ -185,6 +188,11 @@ export function MocapTry(p: MocapTryProps) {
       return;
     }
     setStarting(true);
+    const streamId = `live-${Date.now().toString(36)}-${s}`;
+    streamIdRef.current = streamId;
+    hostStartedRef.current = true;
+    // Told before the capture is asked for, so the shell closes rather than hides a main window whose capture is still starting.
+    void getBridge().mocap.startLive({ streamId }).catch(() => {});
     let stream: MediaStream;
     try {
       if (selectedSourceId && md.getUserMedia) {
@@ -205,10 +213,14 @@ export function MocapTry(p: MocapTryProps) {
         stream = await md.getDisplayMedia({ video: true, audio: false });
       } else {
         setLiveError(mocapReason('capture_unavailable'));
+        stopLiveStream(true);
         return;
       }
     } catch (e) {
-      if (mine()) setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
+      if (mine()) {
+        setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
+        stopLiveStream(true);
+      }
       return;
     } finally {
       if (mine()) setStarting(false);
@@ -217,8 +229,6 @@ export function MocapTry(p: MocapTryProps) {
       for (const t of stream.getTracks()) t.stop();
       return;
     }
-    const streamId = `live-${Date.now().toString(36)}-${s}`;
-    streamIdRef.current = streamId;
     streamRef.current = stream;
     liveActiveRef.current = true;
     setLiveActive(true);

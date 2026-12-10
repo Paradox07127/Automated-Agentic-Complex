@@ -1253,6 +1253,19 @@
     }
   },
   {
+    "op": "mocap.startLive",
+    "surface": "main",
+    "args": [
+      {
+        "streamId": "live-1"
+      }
+    ],
+    "value": {
+      "ok": true,
+      "streamId": "live-1"
+    }
+  },
+  {
     "op": "mocap.stopLive",
     "surface": "main",
     "args": [

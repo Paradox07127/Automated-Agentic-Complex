@@ -221,6 +221,8 @@ export interface MocapOps {
   listSources(): Promise<MocapScreenSource[]>;
   /** Streams a single captured video frame through the mocap service and onto the desktop host. */
   pushFrame(options: MocapLiveFrameOptions): Promise<MocapLiveFrameResult>;
+  /** Counts a live imitation as running from before its screen capture is asked for, until `stopLive` of the same stream. */
+  startLive(options: { streamId: string }): Promise<MocapLiveStopResult>;
   /** Ends the active live imitation stream and releases host pose override. */
   stopLive(options?: { streamId?: string }): Promise<MocapLiveStopResult>;
 }
