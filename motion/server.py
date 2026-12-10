@@ -336,6 +336,8 @@ def serve(backend, token, host, port, timeout=TIMEOUT_S, default_steps=None, ste
 
 
 def main():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from text_encoder_mlx import IDLE_S
     p = argparse.ArgumentParser()
     p.add_argument('--token-file', required=True)
     p.add_argument('--backend', choices=('ardy', 'kimodo'), default=DEFAULT_BACKEND)
@@ -351,7 +353,7 @@ def main():
     p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx'))
     p.add_argument('--text-model')
     p.add_argument('--text-projection')
-    p.add_argument('--text-idle-s', type=float, default=900.0)
+    p.add_argument('--text-idle-s', type=float, default=IDLE_S)
     p.add_argument('--embed-cache')
     p.add_argument('--lora')
     args = p.parse_args()
@@ -370,7 +372,6 @@ def main():
     if not token:
         sys.exit(f'empty token file: {args.token_file}')
     warm = json.loads(Path(args.warm_prompts).read_text()) if args.warm_prompts else []
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     if args.backend == 'ardy':
         from backend_ardy import ArdyBackend
         backend = ArdyBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',

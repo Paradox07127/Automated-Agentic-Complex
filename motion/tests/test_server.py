@@ -489,6 +489,51 @@ class TextEncoderTest(unittest.TestCase):
         self.assertTrue(text.warm())
         self.assertEqual(FakeQwen.loads, 2)
 
+    def test_a_cached_prompt_does_not_wait_for_a_load(self):
+        loading, gate = threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+
+        def slow_load():
+            loading.set()
+            gate.wait(5)
+            return FakeQwen()
+
+        cache = self.mod.EmbedCache(None)
+        cache.put('wave', np.ones(4096, np.float32))
+        lazy = self.mod.LazyTextEncoder(slow_load, idle_s=0, cache=cache)
+        threading.Thread(target=lazy.warm, daemon=True).start()
+        self.assertTrue(loading.wait(5))
+        hit = []
+        reader = threading.Thread(target=lambda: hit.append(lazy.encode('wave')), daemon=True)
+        reader.start()
+        reader.join(1)
+        self.assertEqual(len(hit), 1, 'a cached encode waited for the load')
+        self.assertFalse(lazy.loaded)
+
+    def test_a_failed_cache_write_keeps_the_vector(self):
+        lazy = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(self.tmp / 'embed-cache.npz'))
+        with mock.patch.object(np, 'savez', side_effect=OSError(28, 'No space left on device')), \
+                mock.patch('sys.stderr', io.StringIO()) as err:
+            vec = lazy.encode('wave')
+        self.assertEqual((float(vec[0]), FakeQwen.loads), (4.0, 1))
+        self.assertIn('No space left on device', err.getvalue())
+        self.assertIsNotNone(lazy.cache.get('wave'))
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_the_standalone_encoder_translates_a_chinese_prompt_once(self):
+        fakes = {'mlx': types.ModuleType('mlx'), 'mlx.core': types.SimpleNamespace(array=lambda a, dtype=None: a, eval=lambda *a: None),
+                 'mlx_lm': types.SimpleNamespace(load=lambda path: (None, None)),
+                 'safetensors': types.ModuleType('safetensors'),
+                 'safetensors.numpy': types.SimpleNamespace(load_file=lambda path: {'weight': np.zeros((1, 1)), 'bias': np.zeros(1)})}
+        qwen = FakeQwen()
+        with mock.patch.dict(sys.modules, fakes), mock.patch.object(self.mod.MLXQwen3Encoder, 'embed', lambda _, text: qwen.embed(text)), \
+                mock.patch.object(self.mod.MLXQwen3Encoder, 'translate', lambda _, text: qwen.translate(text)):
+            enc = self.mod.MLXQwen3Encoder('Qwen3-8B-4bit', 'p.safetensors')
+            first, _ = enc.encode(' 挥手 ')
+            again, ms = enc.encode('挥手')
+        self.assertEqual((first[0], again[0], ms), (float(len('A person waves.')),) * 2 + (0.0,))
+        self.assertEqual(FakeQwen.translated, ['挥手'])
+
     def test_reaper_releases_the_idle_encoder(self):
         text = self.mod.LazyTextEncoder(FakeQwen, idle_s=0.05, cache=self.mod.EmbedCache(None))
         text.start_reaper(interval=0.01)

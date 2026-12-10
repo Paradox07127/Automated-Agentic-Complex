@@ -23,6 +23,7 @@ import numpy as np
 
 CACHE = 256
 DISK_CACHE = 4096
+IDLE_S = 900.0
 MAX_TOKENS = 512
 MAX_BODY = 1 << 16
 TEXT_DIM = 4096
@@ -41,13 +42,21 @@ TRANSLATE_SHOTS = (
 )
 
 
+def embed_prompt(encoder, text):
+    """encoder's embedding of text, of its English translation when text has Chinese."""
+    return encoder.embed(encoder.translate(text) if CJK.search(text) else text)
+
+
 class EmbedCache:
-    """Stripped prompt -> float16 [4096] embedding, kept in an .npz file (None: memory only); least recently used goes first."""
+    """Stripped prompt -> float16 [4096] embedding, kept in an .npz file (None: memory only); least recently used goes first.
+    Safe across threads; a failed file write is logged and the entry stays in memory."""
 
     def __init__(self, path, limit=DISK_CACHE):
         self.path = Path(path) if path else None
         self.limit = limit
         self._items = OrderedDict()
+        self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
         if self.path is not None and self.path.exists():
             with np.load(self.path, allow_pickle=False) as z:
                 for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
@@ -60,29 +69,46 @@ class EmbedCache:
         return prompt in self._items
 
     def get(self, prompt):
-        vec = self._items.get(prompt)
-        if vec is not None:
-            self._items.move_to_end(prompt)
-        return vec
+        with self._lock:
+            vec = self._items.get(prompt)
+            if vec is not None:
+                self._items.move_to_end(prompt)
+            return vec
 
     def put(self, prompt, vec):
-        self._items[prompt] = np.asarray(vec, dtype=np.float16)
-        self._items.move_to_end(prompt)
-        while len(self._items) > self.limit:
-            self._items.popitem(last=False)
+        """Stores vec and returns the stored float16 copy."""
+        vec = np.asarray(vec, dtype=np.float16)
+        with self._lock:
+            self._items[prompt] = vec
+            self._items.move_to_end(prompt)
+            while len(self._items) > self.limit:
+                self._items.popitem(last=False)
         if self.path is not None:
+            self._write()
+        return vec
+
+    def _write(self):
+        # The snapshot is taken under the write lock so a later snapshot is never overwritten by an earlier one.
+        with self._write_lock:
+            with self._lock:
+                items = list(self._items.items())
             tmp = self.path.with_name(f'.{self.path.name}.{os.getpid()}.tmp')
-            with open(tmp, 'wb') as f:
-                np.savez(f, prompts=np.array(list(self._items), dtype=str),
-                         vectors=np.stack(list(self._items.values())) if self._items else np.zeros((0, TEXT_DIM), np.float16))
-            os.replace(tmp, self.path)
+            try:
+                with open(tmp, 'wb') as f:
+                    np.savez(f, prompts=np.array([p for p, _ in items], dtype=str),
+                             vectors=np.stack([v for _, v in items]) if items else np.zeros((0, TEXT_DIM), np.float16))
+                os.replace(tmp, self.path)
+            except OSError as e:
+                tmp.unlink(missing_ok=True)
+                print(f'embed cache not written to {self.path}: {e}', file=sys.stderr, flush=True)
 
 
 class LazyTextEncoder:
     """Embeddings from cache, else from an encoder made by load() on the first miss and closed after idle_s seconds
-    without encoding (0: never). One lock serialises encoding and release."""
+    without encoding (0: never). A cache hit takes only the cache's lock; loading, encoding and release share _lock,
+    so a release never closes an encoder in use."""
 
-    def __init__(self, load, idle_s=300, cache=None, clock=time.monotonic):
+    def __init__(self, load, idle_s=IDLE_S, cache=None, clock=time.monotonic):
         self._load = load
         self.idle_s = idle_s
         self.cache = cache if cache is not None else EmbedCache(None)
@@ -100,16 +126,15 @@ class LazyTextEncoder:
 
     def encode(self, prompt):
         text = prompt.strip()
+        vec = self.cache.get(text)
+        if vec is not None:
+            return vec
         with self._lock:
-            vec = self.cache.get(text)
-            if vec is not None:
-                return vec
             if self._encoder is None:
                 self._encoder = self._load()
-            vec = self._encoder.embed(self._encoder.translate(text) if CJK.search(text) else text)
+            vec = embed_prompt(self._encoder, text)
             self._last = self._clock()
-            self.cache.put(text, vec)
-            return self.cache.get(text)
+        return self.cache.put(text, vec)
 
     def warm(self):
         """Loads the encoder if it is closed and restarts the idle clock; True when it loaded now."""
@@ -158,7 +183,7 @@ class MLXQwen3Encoder:
         self.proj_b = mx.array(np.asarray(sd['bias'], dtype=np.float32))
         mx.eval(self.proj_w, self.proj_b)
         self.load_s = time.perf_counter() - t0
-        self._cache = OrderedDict()
+        self._cache = EmbedCache(None, CACHE)
         self._lock = threading.Lock()
         for prompt in warm_prompts:
             self.encode(prompt)
@@ -192,18 +217,14 @@ class MLXQwen3Encoder:
 
     def encode(self, prompt):
         text = prompt.strip()
+        cached = self._cache.get(text)
+        if cached is not None:
+            return cached.tolist(), 0.0
         with self._lock:
-            cached = self._cache.get(text)
-            if cached is not None:
-                self._cache.move_to_end(text)
-                return cached, 0.0
             t0 = time.perf_counter()
-            vec = self.embed(text).tolist()
+            vec = embed_prompt(self, text)
             ms = (time.perf_counter() - t0) * 1000.0
-            self._cache[text] = vec
-            if len(self._cache) > CACHE:
-                self._cache.popitem(last=False)
-            return vec, ms
+        return self._cache.put(text, vec).tolist(), ms
 
     def close(self):
         """Drops the weights and returns MLX's buffer cache to the system."""

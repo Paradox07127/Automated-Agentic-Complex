@@ -25,6 +25,7 @@ from transformers import AutoModel, AutoTokenizer
 
 from ardy import constraints as cs
 from ardy.model import load_model
+from text_encoder_mlx import IDLE_S
 
 MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
 MIN_STEPS = 1
@@ -127,7 +128,7 @@ class ArdyBackend:
 
     def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
                  model_name=None, checkpoints_dir=None, text_encoder_url=None, text_encoder=None, text_model=None,
-                 text_projection=None, text_idle_s=300, embed_cache=None):
+                 text_projection=None, text_idle_s=IDLE_S, embed_cache=None):
         if lora is not None:
             raise ValueError('ARDY backend does not support --lora')
         self.device = self.dev = device
