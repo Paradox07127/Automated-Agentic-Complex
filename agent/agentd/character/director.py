@@ -251,6 +251,7 @@ class Director:
         self.activity = None  # the body activity she shows
         self._given = self._shown = None  # (activity, mood) last given to the chooser, last published
         self._one_shot = None  # {name, mood, cause} while a one-shot shows
+        self._fidget_owed = False  # the renderer rejected the library motion of her last fidget: the next trigger is the pack's
         self._spell = None  # {name: think or relax, until} while a session works
 
     def set_interaction(self, interaction_preset):
@@ -333,7 +334,8 @@ class Director:
         state hears it ended, a rejected renewal hands her plan and rows back to the behavior it renews, which runs on
         (Spatial._restore), a row or rest the renderer rejected, blocked, lost or let run out is sent again while it
         holds, her routine's activity whose behavior was rejected or blocked never ran (Routine.withdraw), a seat on a
-        window that a window covered keeps that target back as a covered walk does, and the edge walk's
+        window that a window covered keeps that target back as a covered walk does, a library motion rejected in a
+        restless fidget's place leaves that fidget to the pack (_trigger), and the edge walk's
         end parks her unless it was lost or rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         if self.state is not None and record["state_id"] is not None:
@@ -352,6 +354,8 @@ class Director:
             self._unsend(record)
         if outcome in ("rejected", "blocked") and self._plan is not None and behavior_id in self._plan["ids"]:
             self.routine.withdraw(self._plan["name"])
+        if outcome == "rejected" and record["spec"]["trigger"]["source"] == "tick" and "motion" in record["spec"]:
+            self._fidget_owed = True
         target = record["behavior"]["target"]
         if outcome == "interrupted" and reason == "covered" and record["behavior"]["type"] in SEATED \
                 and target is not None:
@@ -619,13 +623,15 @@ class Director:
     def _trigger(self, s, now, sustained, free):
         """The one-shot whose trigger fires now, started, or None: react to a fresh result unless she sleeps; with no
         hard activity the yawn or, while she relaxes, the fidget her routine's needs call for (Routine.urge), unless a
-        library motion plays in the fidget's place (_ambient)."""
+        library motion plays in the fidget's place (_ambient); the fidget whose library motion the renderer rejected
+        comes first, as the pack's."""
         shot = None
+        owed, self._fidget_owed = self._fidget_owed, False
         mood = sustained != "sleep" and self.behavior.reaction(now)
-        urge = None if mood or not free else self.routine.urge(sustained == "relax")
+        urge = None if mood or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
         if mood:
             shot = {"name": "react", "mood": mood, "cause": "result"}
-        elif urge is not None and not (urge == "fidget" and self._ambient(s, now)):
+        elif urge is not None and not (urge == "fidget" and not owed and self._ambient(s, now)):
             shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless"}
         if shot is not None:
             self._one_shot = shot

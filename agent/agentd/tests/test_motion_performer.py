@@ -145,6 +145,12 @@ class MotionCase(unittest.TestCase):
     def behaviors(self):
         return [e for e in self.server.registry.intents if e.get("event") == "behavior"]
 
+    def receipt(self, behavior, phase, reason=None):
+        """The renderer's receipt of behavior, as POST /behavior/receipts hands it to Spatial."""
+        return self.server.spatial.receipt({"behavior_id": behavior["behavior_id"], "phase": phase, "reason": reason,
+                                            "at_ms": int(time.time() * 1000),
+                                            "turn_generation": behavior["turn_generation"]})
+
     def fetch(self, path, token=EVENTS):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         conn.request("GET", path, headers={"Authorization": f"Bearer {token}"})
@@ -815,6 +821,12 @@ class QualityAndConstraintTest(MotionCase):
         self.assertIsNone(self.client.kwargs[0]["seed"])
         self.assertIsNotNone(self.client.kwargs[1]["seed"])
         self.assertEqual([kf["t"] for kf in self.client.kwargs[0]["constraints"]["keyframes"]], [0.0, 2.0])
+
+    def test_a_try_asks_for_the_standing_keyframes_as_a_chat_motion_does(self):
+        performer = self._setup_capable([{}])
+        performer.try_motion("waves her right hand", 2.0)
+        [kwargs] = self.client.kwargs
+        self.assertEqual([kf["t"] for kf in (kwargs["constraints"] or {}).get("keyframes", [])], [0.0, 2.0])
 
     def test_low_pose_prompt_allows_low_pelvis_and_target_toe_gate_triggers(self):
         performer = self._setup_capable([{"pelvis_min_m": 0.3, "target_toe_min_cm": 0.0}])

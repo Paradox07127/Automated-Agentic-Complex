@@ -98,11 +98,13 @@ class Ambient:
         return None
 
     def play(self, offer):
-        """A restless fidget's library motion, with AMBIENT_SHARE: her ambient or kept row played longest ago (never
-        played first), offered through offer(spec) -> (admitted, reason) as her own perform. Whether it went out."""
+        """A restless fidget's library motion, with AMBIENT_SHARE: her ambient or kept row that passes the quality checks
+        played longest ago (never played first), offered through offer(spec) -> (admitted, reason) as her own perform.
+        Whether it went out; the Director plays the pack's fidget when the renderer rejects it."""
         if not plugins.on("motion_generation") or self._driver() != "generated" or not self.performer.settings.ambient:
             return False
-        rows = [row for row in self.performer.library_rows() if row["source"] == SOURCE or row["kept"]]
+        rows = [row for row in self.performer.library_rows()
+                if (row["source"] == SOURCE or row["kept"]) and row["checks"] == []]
         if not rows or self.rng.random() >= AMBIENT_SHARE:
             return False
         row = min(rows, key=lambda row: (row["played"] is not None, row["played"] or row["created"]))

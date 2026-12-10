@@ -208,13 +208,41 @@ class FidgetTest(unittest.TestCase):
         [behavior] = self.performs()
         self.assertEqual(c1.check_message(behavior), [])
         self.assertEqual((behavior["trigger"]["source"], behavior["motion"]["id"]), ("tick", newer))
+        self.assertEqual(next(r for r in self.performer.tried.rows(PACKAGE) if r["id"] == newer)["plays"], 0)
+        self.receipt(behavior, "running")
         self.assertEqual(next(r for r in self.performer.tried.rows(PACKAGE) if r["id"] == newer)["plays"], 1)
+
+    def receipt(self, behavior, phase, reason=None):
+        self.sp.receipt({"behavior_id": behavior["behavior_id"], "phase": phase, "reason": reason,
+                         "at_ms": int(self.now * 1000), "turn_generation": behavior["turn_generation"]})
+
+    def test_a_library_motion_the_renderer_rejects_gives_way_to_the_pack_fidget(self):
+        [motion_id] = seed(self.performer.tried, AMBIENT_PROMPTS[0], source="ambient")
+        self.assertEqual(self.poll(), "relax")
+        [behavior] = self.performs()
+        self.receipt(behavior, "rejected", "busy")
+        self.assertEqual(self.poll(), "fidget")
+        self.assertEqual(len(self.performs()), 1)
+        self.assertEqual(self.performer.tried.rows(PACKAGE)[0]["plays"], 0)
 
     def test_a_kept_motion_plays_too(self):
         [kept] = seed(self.performer.tried, "A person bows.", source="try")
         self.performer.tried.keep(PACKAGE, kept, True)
         self.poll()
         self.assertEqual([b["motion"]["id"] for b in self.performs()], [kept])
+
+    def test_a_kept_motion_that_fails_the_checks_is_not_played(self):
+        folder = self.performer.tried.root / "pkg" / "1.0.0"
+        (folder / "gm-00000000000000aa").mkdir(parents=True)
+        quality = {**base.FakeRetarget.quality, "removed_travel_m": 0.8}
+        (folder / "gm-00000000000000aa" / "meta.json").write_text(
+            json.dumps({"length": 2.5, "curve_provenance": {"quality": quality}}), encoding="utf-8")
+        (folder / "gm-00000000000000aa" / "keys.bin").write_bytes(b"EFKEY001")
+        (folder / "index.json").write_text(json.dumps([  # as a try row an older agentd kept, without its checks
+            {"id": "gm-00000000000000aa", "prompt": "A person waves.", "key": "waves", "source": "try",
+             "created": 12.0, "kept": True}]), encoding="utf-8")
+        self.assertEqual(self.poll(), "fidget")
+        self.assertEqual(self.performs(), [])
 
     def test_the_pack_fidget_plays_without_a_library_motion_past_the_share_or_on_a_refusal(self):
         def empty():

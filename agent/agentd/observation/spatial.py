@@ -574,6 +574,8 @@ class Spatial:
             record["phase"] = phase
             if phase == "running":
                 record.setdefault("running_at", now)
+            if "receipt" in record["spec"]:
+                record["spec"]["receipt"](phase, body.get("reason"))
             if "return" in record:
                 self._return_receipt(record["return"], phase, body.get("reason"))
             self.last_receipt = {"behavior_id": body["behavior_id"], "phase": phase, "reason": body.get("reason"),
@@ -750,7 +752,8 @@ class Spatial:
 
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
-        behavior_id, turn_generation, expires_at_ms and payload stay. Returns admit's answer.
+        behavior_id, turn_generation, expires_at_ms and payload stay; spec's receipt(phase, reason), when it has one, hears
+        each receipt of it under the lock. Returns admit's answer.
         It takes the Spatial lock and then registry.cv to publish: never call it holding registry.cv."""
         s = self.observe()
         with self._lock:

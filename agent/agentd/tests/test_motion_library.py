@@ -26,7 +26,7 @@ def seed(store, prompt, count=1, source="chat", package=PACKAGE):
     for _ in range(count):
         motion_id = "gm-" + secrets.token_hex(8)
         store.put(package, motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
-                  prompt=prompt, source=source, length_s=2.5)
+                  prompt=prompt, source=source, length_s=2.5, checks=[])
         ids.append(motion_id)
     return ids
 
@@ -59,7 +59,7 @@ class StoreTest(unittest.TestCase):
         [row] = self.index()
         self.assertEqual({k: v for k, v in row.items() if k != "created"},
                          {"id": motion_id, "prompt": "A person waves.", "key": "waves", "source": "try",
-                          "length_s": 2.5, "played": None, "plays": 0, "kept": False})
+                          "length_s": 2.5, "checks": [], "played": None, "plays": 0, "kept": False})
 
     def test_the_newest_loose_rows_stay_and_kept_ones_take_no_slot(self):
         self.assertEqual(LIBRARY_LOOSE, 10)
@@ -75,6 +75,26 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(left, set(ids) - {ids[0]} | set(new))
         self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
         self.assertTrue((self.root / "pkg" / "1.0.0" / ids[1] / "keys.bin").exists())
+
+    def test_unkeeping_a_row_trims_the_loose_rows_to_the_limit(self):
+        ids = seed(self.store, "waves", LIBRARY_LOOSE)
+        rows = self.index()
+        for at, row in enumerate(rows):
+            row["created"] = 1000.0 + at
+        rows[0]["kept"] = True
+        self.write_index(rows)
+        ids += seed(self.store, "bows")
+        self.assertEqual(len(self.index()), LIBRARY_LOOSE + 1)
+        self.store.keep(PACKAGE, ids[0], False)  # 11 loose: the oldest made goes
+        self.assertEqual([row["id"] for row in self.index()], ids[1:])
+        self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
+
+    def test_the_first_read_in_a_process_trims_what_an_older_agentd_left(self):
+        self.write_index([{"id": f"gm-{i:016x}", "created": float(i), "kept": i == 0} for i in range(LIBRARY_LOOSE + 3)])
+        rows = TriedStore(self.root).rows(PACKAGE)
+        self.assertEqual([row["id"] for row in rows], ["gm-0000000000000000"]
+                         + [f"gm-{i:016x}" for i in range(3, LIBRARY_LOOSE + 3)])
+        self.assertEqual(len(self.index()), LIBRARY_LOOSE + 1)
 
     def test_a_put_drops_the_loose_rows_of_her_other_package_versions(self):
         old = seed(self.store, "waves", 2, package=("pkg", "0.9.0"))
@@ -101,7 +121,7 @@ class StoreTest(unittest.TestCase):
         self.write_index([{"id": "gm-00000000000000aa", "created": 12.0}])
         self.assertEqual(self.store.rows(PACKAGE), [
             {"id": "gm-00000000000000aa", "created": 12.0, "prompt": "", "key": "", "source": "try", "length_s": 2.5,
-             "played": None, "plays": 0, "kept": False}])
+             "checks": None, "played": None, "plays": 0, "kept": False}])
         self.assertIsNone(self.store.choose(PACKAGE, ""))
         self.assertIsNotNone(self.store.get(PACKAGE, "gm-00000000000000aa"))
 
@@ -134,6 +154,7 @@ class ReuseTest(base.MotionCase):
         self.assertEqual((behavior["trigger"]["source"], behavior["motion"]),
                          ("agent", {"id": ids[0], "package": "pkg@1.0.0", "length_s": 2.5}))
         self.assertEqual(self.fetch(f"/motions/{ids[0]}/keys")[::2], (200, b"EFKEY001"))
+        self.receipt(behavior, "running")
         row = next(r for r in performer.tried.rows(PACKAGE) if r["id"] == ids[0])
         self.assertEqual(row["plays"], 1)
         self.assertIsNotNone(row["played"])
@@ -147,8 +168,61 @@ class ReuseTest(base.MotionCase):
         self.assertEqual(self.traced[0][0], "motion.published")
         self.assertNotIn("cached", self.traced[0][2])
         [row] = performer.tried.rows(PACKAGE)
-        self.assertEqual((row["id"], row["prompt"], row["key"], row["source"], row["length_s"], row["plays"]),
-                         (self.behaviors()[0]["motion"]["id"], "A person bows slightly.", "bows slightly", "chat", 3.0, 1))
+        self.assertEqual((row["id"], row["prompt"], row["key"], row["source"], row["length_s"], row["checks"]),
+                         (self.behaviors()[0]["motion"]["id"], "A person bows slightly.", "bows slightly", "chat", 3.0, []))
+
+    def test_a_reused_motion_counts_its_play_once_the_renderer_runs_it(self):
+        performer = self.performer()
+        [motion_id] = seed(performer.tried, "a person waves happily")
+        performer.start("She waves, happily!", 3.0, 4, "trace-1")
+        [behavior] = self.behaviors()
+        self.assertEqual(performer.tried.rows(PACKAGE)[0]["plays"], 0)
+        self.receipt(behavior, "prepared")
+        self.receipt(behavior, "running")
+        [row] = [r for r in performer.tried.rows(PACKAGE) if r["id"] == motion_id]
+        self.assertEqual(row["plays"], 1)
+
+    def test_a_generated_motion_counts_its_play_once_the_renderer_runs_it(self):
+        performer = self.performer()
+        performer.start("A person bows slightly.", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: self.traced))
+        [row] = performer.tried.rows(PACKAGE)
+        self.assertEqual((row["plays"], row["played"]), (0, None))
+        [behavior] = self.behaviors()
+        self.receipt(behavior, "rejected", "busy")
+        self.assertEqual(performer.tried.rows(PACKAGE)[0]["plays"], 0)
+        performer.start("A person bows deeply.", 3.0, 4, "trace-2")
+        self.assertTrue(base.wait_for(lambda: len(self.traced) == 2))
+        second = self.behaviors()[1]
+        self.receipt(second, "running")
+        self.assertEqual([row["plays"] for row in performer.tried.rows(PACKAGE)], [0, 1])
+
+    def test_a_try_that_fails_the_checks_is_never_reused_but_plays_by_hand(self):
+        performer = self.performer()
+        performer._retarget = type("Retarget", (base.FakeRetarget,),
+                                   {"quality": {**base.FakeRetarget.quality, "removed_travel_m": 0.8}})
+        tried = performer.try_motion("A person waves.", 3.0)["id"]
+        performer.start("A person waves.", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertEqual([b["motion"]["id"] for b in self.behaviors()], [])
+        self.assertNotIn("cached", self.traced[0][2])
+        self.assertEqual(self.request("POST", f"/motions/library/{tried}/play"), (200, {"accepted": True}))
+        self.assertEqual([b["motion"]["id"] for b in self.behaviors()], [tried])
+
+    def test_a_reused_row_outlives_the_variants_put_while_the_host_fetches_it(self):
+        performer = self.performer()
+        [reused] = seed(performer.tried, "a person waves happily")
+        others = [seed(performer.tried, f"a person bows {n}")[0] for n in range(LIBRARY_LOOSE - 1)]
+        performer.start("waves happily", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: sum(r["key"] == "waves happily" for r in performer.tried.rows(PACKAGE)) == 2
+                                      or reused not in {r["id"] for r in performer.tried.rows(PACKAGE)}))
+        self.assertTrue(base.wait_for(lambda: not performer.generating()))
+        self.assertIn(reused, {r["id"] for r in performer.tried.rows(PACKAGE)})
+        self.assertEqual(self.fetch(f"/motions/{reused}/keys")[0], 200)
+        self.assertNotIn(others[0], {r["id"] for r in performer.tried.rows(PACKAGE)})
+        self.clock.t += 60  # the host has its files: the next put may drop it
+        seed(performer.tried, "a person nods")
+        self.assertNotIn(reused, {r["id"] for r in performer.tried.rows(PACKAGE)})
 
     def test_a_turn_not_remembered_keeps_nothing(self):
         performer = self.performer()
@@ -241,6 +315,28 @@ class LibraryRouteTest(base.MotionCase):
         self.assertEqual(self.request("POST", f"/motions/library/{self.ids[0]}/play"),
                          (200, {"accepted": False, "reason": "busy"}))
 
+    def test_play_answers_with_the_renderers_first_receipt_and_counts_a_run_only(self):
+        for phase, reason, answer, plays in (("rejected", "busy", {"accepted": False, "reason": "busy"}, 0),
+                                             ("prepared", None, {"accepted": True}, 0),
+                                             ("running", None, {"accepted": True}, 1)):
+            with self.subTest(phase):
+                self.server.registry.intents.clear()
+                motion_id = self.ids[0] if phase == "rejected" else self.ids[1]
+                before = next(r["plays"] for r in self.server.motion.tried.rows(PACKAGE) if r["id"] == motion_id)
+                replies = []
+                asked = threading.Thread(target=lambda: replies.append(
+                    self.request("POST", f"/motions/library/{motion_id}/play")))
+                asked.start()
+                self.assertTrue(base.wait_for(lambda: self.behaviors()))
+                [behavior] = self.behaviors()
+                self.receipt(behavior, phase, reason)
+                asked.join(5)
+                self.assertEqual(replies, [(200, answer)])
+                row = next(r for r in self.server.motion.tried.rows(PACKAGE) if r["id"] == motion_id)
+                self.assertEqual(row["plays"] - before, plays)
+                if phase != "rejected":
+                    self.receipt(behavior, "cancelled", "replaced")
+
     def test_the_library_routes_answer_no_motion_without_a_performer(self):
         self.server.motion = None
         for method, path in (("GET", "/motions/library"), ("DELETE", f"/motions/library/{self.ids[0]}"),
@@ -277,7 +373,7 @@ class LibraryTableTest(base.MotionCase):
         meta, keys = encode_clip(rig, "gm-0123456789abcdef", q, t, 30, {"kind": "kimodo-soma-retargeted-linear-samples"})
         self.id = "gm-0123456789abcdef"
         self.server.motion.tried.put(("fixture", self.library.package("fixture").version), self.id, json.dumps(meta).encode(),
-                                     keys, prompt="a person turns her head", source="try", length_s=1.0)
+                                     keys, prompt="a person turns her head", source="try", length_s=1.0, checks=[])
         self.read_json, self.np = read_json, np
 
     def test_a_library_motion_joins_the_motion_table_once(self):
