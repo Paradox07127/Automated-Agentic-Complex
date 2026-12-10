@@ -4,7 +4,8 @@
 1. cold: the first generate after start; warm: 10 more ("a person waves their right hand", 4 s, --steps or the service's default), wall and X-Generate-Ms.
 2. text: the first prompt of each prompt class x seeds 0-4, written as a score_p7.py motion dir (<out>/text: meta.json, joints.npz).
 3. turn90: the turn90 root scene (gen_geom.py), seed 0; end error of the smooth root against the origin.
-usage: bench.py --url URL [--token-file PATH] [--steps N] --prompts prompts.json --out DIR   (prints the summary JSON)
+4. --tmr: eval_tmr.py's TMR-SOMA-RP-v1 scores of the text motions (TMR_DIR and MODELS_DIR as there).
+usage: bench.py --url URL [--token-file PATH] [--steps N] [--tmr TMR_DIR MODELS_DIR] --prompts prompts.json --out DIR   (prints the summary JSON)
 Without --token-file the token comes from MOTION_SERVICE_TOKEN, so the service host token file needs no copy.
 """
 import argparse
@@ -12,6 +13,7 @@ import io
 import json
 import math
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -64,6 +66,7 @@ def main():
     p.add_argument('--url', required=True); p.add_argument('--token-file')
     p.add_argument('--prompts', required=True); p.add_argument('--out', required=True); p.add_argument('--wait', type=float, default=600)
     p.add_argument('--steps', type=int)
+    p.add_argument('--tmr', nargs=2, metavar=('TMR_DIR', 'MODELS_DIR'))
     a = p.parse_args()
     classes = json.loads(Path(a.prompts).read_text())['classes']; labels = list(classes); texts = [classes[k][0] for k in labels]
     token = (Path(a.token_file).read_text() if a.token_file else os.environ['MOTION_SERVICE_TOKEN']).strip()
@@ -96,8 +99,13 @@ def main():
                'warm': {'wall_ms': pct([r['wall_ms'] for r in warm]), 'generate_ms': pct([r['generate_ms'] for r in warm]),
                         'encode_ms': pct([r['encode_ms'] for r in warm]), 'runs': warm},
                'text_dir': str(text_dir), 'text_wall_ms': pct([r['wall_ms'] for r in records]), 'turn90': turn}
+    if a.tmr:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from eval_tmr import Tmr, load_motion_dir
+        summary['tmr'] = Tmr(*a.tmr).evaluate(*load_motion_dir(text_dir))
     (out / 'bench.json').write_text(json.dumps(summary, indent=1))
-    print(json.dumps({k: v for k, v in summary.items() if k != 'warm'} | {'warm': {k: v for k, v in summary['warm'].items() if k != 'runs'}}, indent=1))
+    print(json.dumps({k: v for k, v in summary.items() if k != 'warm'} | {'warm': {k: v for k, v in summary['warm'].items() if k != 'runs'}}
+                     | ({'tmr': {k: v for k, v in summary['tmr'].items() if k != 'samples'}} if a.tmr else {}), indent=1))
 
 
 if __name__ == '__main__':
