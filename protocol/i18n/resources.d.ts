@@ -7392,7 +7392,28 @@ export interface Resources {
       "progress": "{{title}} 下载进度",
       "section": "组件",
       "readFailed": "读取失败",
-      "refresh": "刷新"
+      "refresh": "刷新",
+      "load": {
+        "label": "系统负载",
+        "cpu": "处理器",
+        "memory": "内存",
+        "gpu": "图形处理器",
+        "gpuMemory": "显存",
+        "unifiedMemory": "图形内存",
+        "unavailable": "无法读取",
+        "reading": "读取中",
+        "parts": {
+          "avatar": "角色",
+          "agentd": "后台服务",
+          "shell": "界面",
+          "voice": "语音",
+          "motion": "动作服务",
+          "mocap": "动捕服务",
+          "llm": "模型服务",
+          "others": "其他程序"
+        },
+        "meter": "{{what}}：已用 {{value}}"
+      }
     },
     "data": {
       "noUndo": "删除后无法恢复",

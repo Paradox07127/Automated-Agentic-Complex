@@ -129,6 +129,25 @@ export class ProcessHistory {
   }
 }
 
+/** protocol.ts `SystemUsage`: the helper's `system.usage` over the shell (its own pid, holding its page and helper
+ *  processes) and each supervised process that runs, each counting the processes under it. */
+export async function systemUsage(ctx: Pick<OpsContext, 'helper'> & UsagePorts, shellPid = process.pid): Promise<Record<string, unknown>> {
+  if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
+  const parts = new Map<number, string>([[shellPid, 'shell']]);
+  for (const [child, , pid] of supervised(ctx)) if (pid !== undefined && !parts.has(pid)) parts.set(pid, child);
+  const reply = await ctx.helper.request('system.usage', { pids: [...parts.keys()] });
+  if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
+  const r = reply.result as { at_ns: number; cpu_busy_ns: number; cpu_total_ns: number; memory_total_bytes: number; memory_used_bytes: number;
+    gpu: { busy_percent: number | null; memory_total_bytes: number | null; memory_used_bytes: number | null } | null;
+    usage: { pid: number; cpu_time_ns: number; memory_bytes: number; gpu_percent: number | null; gpu_memory_bytes: number | null }[] };
+  return {
+    atNs: r.at_ns, cpuBusyNs: r.cpu_busy_ns, cpuTotalNs: r.cpu_total_ns, memoryTotalBytes: r.memory_total_bytes, memoryUsedBytes: r.memory_used_bytes,
+    gpu: r.gpu && { busyPercent: r.gpu.busy_percent, memoryTotalBytes: r.gpu.memory_total_bytes, memoryUsedBytes: r.gpu.memory_used_bytes },
+    parts: r.usage.filter((u) => parts.has(u.pid)).map((u) => ({ id: parts.get(u.pid), cpuNs: u.cpu_time_ns, memoryBytes: u.memory_bytes,
+      gpuPercent: u.gpu_percent, gpuMemoryBytes: u.gpu_memory_bytes })),
+  };
+}
+
 export function supervisorOps(ctx: OpsContext): Ops {
   // One sampler per process across this surface's reads.
   const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), tts_api: new CpuSampler(), tts_openai: new CpuSampler(),
@@ -139,6 +158,7 @@ export function supervisorOps(ctx: OpsContext): Ops {
       return Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
         [child, { ...processState(state, pid, usageOf(ctx, samplers[child], pid)), history: ctx.processHistory?.of(child) ?? [] }]));
     },
+    'supervisor.usage': () => systemUsage(ctx),
     'supervisor.restart': ([target]) => {
       if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');
       if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));

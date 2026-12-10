@@ -735,6 +735,8 @@ def aim(request, helper, target, window):
                            if bounds else {'x': -100000, 'y': -100000})
     elif op == 'process.usage':
         params['pids'] = [helper.proc.pid, os.getpid()]
+    elif op == 'system.usage':
+        params['pids'] = [helper.proc.pid, 2147483647]
     elif op == 'browser.front_tab':
         params['app_id'] = ABSENT_APP
     elif op == 'control.observe':
@@ -880,6 +882,17 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
     elif op == 'process.usage':
         pids = {u['pid'] for u in result.get('usage', [])}
         checks.expect(pids == set(params['pids']), f'{name} reads the helper and the replay', f'pids {sorted(pids)}')
+    elif op == 'system.usage':
+        usage = result.get('usage', [])
+        gpu = result.get('gpu') or {}
+        print(f'system.usage sample: {json.dumps(result)}')
+        checks.expect({u['pid'] for u in usage} == {helper.proc.pid}
+                      and all(u['cpu_time_ns'] > 0 and u['memory_bytes'] > 0 for u in usage)
+                      and 0 < result['memory_used_bytes'] < result['memory_total_bytes']
+                      and 0 < result['cpu_busy_ns'] < result['cpu_total_ns']
+                      and (gpu.get('memory_used_bytes') is None or gpu['memory_used_bytes'] <= gpu['memory_total_bytes']),
+                      f'{name} reads the machine and the helper\'s tree, the replay above it left out',
+                      f'result {result!a:.300}')
     elif op == 'apps.activate' and 'pid' in params and target:
         checks.expect(result.get('pid') == os.getpid(), f'{name} finds the test window', f'result {result}')
     elif op == 'apps.activate':

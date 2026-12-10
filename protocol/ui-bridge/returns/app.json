@@ -144,6 +144,20 @@
     }
   },
   {
+    "op": "supervisor.usage",
+    "surface": "main",
+    "nullable": ["gpu", "gpu.busyPercent", "gpu.memoryTotalBytes", "gpu.memoryUsedBytes", "parts[].gpuPercent", "parts[].gpuMemoryBytes"],
+    "value": {
+      "atNs": 1,
+      "cpuBusyNs": 1,
+      "cpuTotalNs": 1,
+      "memoryTotalBytes": 1,
+      "memoryUsedBytes": 1,
+      "gpu": {"busyPercent": 1, "memoryTotalBytes": 1, "memoryUsedBytes": 1},
+      "parts": [{"id": "shell", "cpuNs": 1, "memoryBytes": 1, "gpuPercent": 1, "gpuMemoryBytes": 1}]
+    }
+  },
+  {
     "op": "supervisor.state",
     "surface": "main",
     "nullable": [

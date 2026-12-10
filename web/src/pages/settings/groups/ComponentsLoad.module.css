@@ -1,0 +1,121 @@
+/* 组件's load: a plate like a settings row; four bars (label, bar, value), then each part's own use. A part keeps one ink
+   wherever it shows; neighbours alternate light and dark, other apps are hatched, the free share is the bare track. */
+.panel {
+  --part-avatar: var(--ef-text-1);
+  --part-agentd: var(--ef-ink-s2);
+  --part-shell: var(--ef-ink-s1);
+  --part-voice: var(--ef-ink-s3);
+  --part-motion: var(--ef-text-2);
+  --part-mocap: var(--ef-line-strong);
+  --part-llm: var(--ef-text-3);
+  --part-all: var(--ef-ink-s2);
+
+  display: grid;
+  gap: var(--ef-sp-12);
+  margin-bottom: var(--ef-sp-6);
+  padding: var(--ef-sp-12) 22px var(--ef-sp-12) 34px;
+  border-radius: 3px;
+  background: var(--ef-plate-top);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--ef-sp-8) var(--ef-sp-16);
+}
+
+.line {
+  display: contents;
+}
+
+.label {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  background: var(--ef-chart-cell-empty);
+}
+
+.seg {
+  flex: none;
+  height: 100%;
+  box-shadow: inset -1px 0 0 var(--ef-base);
+}
+
+[data-part='avatar'] { background: var(--part-avatar); }
+[data-part='agentd'] { background: var(--part-agentd); }
+[data-part='shell'] { background: var(--part-shell); }
+[data-part='voice'] { background: var(--part-voice); }
+[data-part='motion'] { background: var(--part-motion); }
+[data-part='mocap'] { background: var(--part-mocap); }
+[data-part='llm'] { background: var(--part-llm); }
+[data-part='all'] { background: var(--part-all); }
+[data-part='others'] { background: var(--ef-hatch), var(--ef-chart-cell-empty); }
+
+.value {
+  min-width: 15ch;
+  color: var(--ef-text-1);
+  font: var(--ef-t-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.value[data-absent] {
+  color: var(--ef-text-3);
+}
+
+.uses {
+  border-collapse: collapse;
+  font: var(--ef-t-mono);
+}
+
+.uses th,
+.uses td {
+  padding: var(--ef-sp-2) 0 var(--ef-sp-2) var(--ef-sp-16);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.uses thead th {
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
+}
+
+.uses tbody th {
+  width: 100%;
+  padding-left: 0;
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-align: left;
+  text-overflow: ellipsis;
+  max-width: 0;
+}
+
+.uses td {
+  color: var(--ef-text-1);
+}
+
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--ef-sp-8);
+  vertical-align: baseline;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

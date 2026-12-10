@@ -1,5 +1,22 @@
 import { NOW } from '../../mock/fixtures';
-import type { ProcessReading } from '../protocol';
+import type { ProcessReading, SystemUsage } from '../protocol';
+
+const GB = 1024 ** 3;
+let reads = 0;
+
+/** supervisor.usage of a 10-core machine read every 2 s: a third busy, the renderer a fifth of the CPU and most of the GPU. */
+export function fakeUsage(): SystemUsage {
+  const n = ++reads, wave = Math.sin(n / 3) * 0.04;
+  const span = 20e9 * n;
+  const part = (id: SystemUsage['parts'][number]['id'], cpu: number, memory: number, gpu: number | null, vram: number | null) =>
+    ({ id, cpuNs: span * cpu, memoryBytes: memory, gpuPercent: gpu, gpuMemoryBytes: vram });
+  return {
+    atNs: 2e9 * n, cpuBusyNs: span * (0.33 + wave), cpuTotalNs: span, memoryTotalBytes: 32 * GB, memoryUsedBytes: 19.4 * GB,
+    gpu: { busyPercent: 46 + wave * 100, memoryTotalBytes: 8 * GB, memoryUsedBytes: 3.1 * GB },
+    parts: [part('shell', 0.03, 0.62 * GB, 2, 0.21 * GB), part('agentd', 0.02, 0.17 * GB, null, null), part('avatar', 0.2 + wave, 1.21 * GB, 34, 1.3 * GB),
+      part('voice', 0.01, 1.46 * GB, 3, 0.62 * GB), part('voiceText', 0.004, 0.15 * GB, null, null)],
+  };
+}
 
 /** The shell's last 30 minutes of readings, one every 10 s, around `cpu` and `mem` and ending at the demo clock. */
 export function fakeHistory(cpu: number, mem: number): ProcessReading[] {

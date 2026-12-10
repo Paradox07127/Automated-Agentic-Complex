@@ -418,45 +418,14 @@ json::Value audio_clients(IMMDeviceEnumerator* devices, Apps& apps) {
     return list;
 }
 
-std::mutex g_gpu_lock;
-PDH_HQUERY g_gpu_query = nullptr;
-PDH_HCOUNTER g_gpu_counter = nullptr;
-uint64_t g_gpu_read = 0;  // the tick of the previous collection
-
-// The busiest GPU engine's use by pid since the previous read, 0-1; null on the first read, under 1 s after the
-// previous one, or without the GPU Engine counters.
+// The busiest GPU engine's use by pid, 0-1; null while gpu_engine_use has none.
 json::Value gpu_busy(DWORD pid) {
-    std::lock_guard<std::mutex> hold(g_gpu_lock);
-    static bool opened = false;
-    if (!opened) {
-        opened = true;
-        if (PdhOpenQueryW(nullptr, 0, &g_gpu_query) != ERROR_SUCCESS ||
-            PdhAddEnglishCounterW(g_gpu_query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &g_gpu_counter) !=
-                ERROR_SUCCESS) {
-            g_gpu_counter = nullptr;
-        }
-    }
-    uint64_t now = GetTickCount64();
-    if (!g_gpu_counter || (g_gpu_read && now - g_gpu_read < 1000)) return json::null();
-    bool first = g_gpu_read == 0;
-    g_gpu_read = now;
-    if (PdhCollectQueryData(g_gpu_query) != ERROR_SUCCESS || first) return json::null();
-    DWORD bytes = 0, count = 0;
-    PDH_STATUS status = PdhGetFormattedCounterArrayW(g_gpu_counter, PDH_FMT_DOUBLE, &bytes, &count, nullptr);
-    if (static_cast<DWORD>(status) != PDH_MORE_DATA) return json::null();
-    std::vector<BYTE> buffer(bytes);
-    auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
-    if (PdhGetFormattedCounterArrayW(g_gpu_counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) {
-        return json::null();
-    }
+    std::optional<std::vector<GpuEngineUse>> engines = gpu_engine_use();
+    if (!engines) return json::null();
     std::wstring prefix = L"pid_" + std::to_wstring(pid) + L"_";  // instances are pid_<pid>_luid_..._engtype_<kind>
     double busiest = 0;
-    for (DWORD k = 0; k < count; ++k) {
-        DWORD valid = items[k].FmtValue.CStatus;
-        if ((valid == PDH_CSTATUS_VALID_DATA || valid == PDH_CSTATUS_NEW_DATA) &&
-            std::wcsncmp(items[k].szName, prefix.c_str(), prefix.size()) == 0) {
-            busiest = std::max(busiest, items[k].FmtValue.doubleValue);
-        }
+    for (const GpuEngineUse& engine : *engines) {
+        if (engine.instance.compare(0, prefix.size(), prefix) == 0) busiest = std::max(busiest, engine.percent);
     }
     return json::number(std::min(1.0, std::max(0.0, busiest / 100)));
 }

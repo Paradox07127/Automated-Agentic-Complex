@@ -129,6 +129,25 @@ export interface ProcessReading {
   memoryMB: number | null;
 }
 
+/** The app's processes `supervisor.usage` names: the shell with its pages, and supervisor.state's processes. */
+export type UsagePartId = 'shell' | SupervisorTarget | ServiceId | 'voice' | 'voiceText';
+
+/**
+ * One `supervisor.usage` reading. CPU times are totals since boot, all cores summed, so the load is the change between two
+ * readings; `atNs` is a monotonic clock. GPU shares are since the helper's previous reading. A GPU memory field is null
+ * where the system has no such count (an integrated GPU's, a process's on macOS, whose memory then holds it).
+ */
+export interface SystemUsage {
+  atNs: number;
+  cpuBusyNs: number;
+  cpuTotalNs: number;
+  memoryTotalBytes: number;
+  memoryUsedBytes: number;
+  gpu: { busyPercent: number | null; memoryTotalBytes: number | null; memoryUsedBytes: number | null } | null;
+  /** Each part with every process under it; one whose process is gone is left out. */
+  parts: { id: UsagePartId; cpuNs: number; memoryBytes: number; gpuPercent: number | null; gpuMemoryBytes: number | null }[];
+}
+
 /** `app.look()`: agentd took the 看一下 request; the screenshot follows natively. */
 export interface LookReply {
   requestId: string;
@@ -204,6 +223,8 @@ export interface AgenticComplexBridge {
     /** Also each service that has a state, and agentd's voice engine (`voice`) and its text sidecar (`voiceText`) while running. */
     state(): Promise<Record<SupervisorTarget, ProcessState> & Partial<Record<ServiceId | 'voice' | 'voiceText', ProcessState>>>;
     restart(target: SupervisorTarget | 'all'): Promise<void>;
+    /** The machine's CPU, memory and GPU now, and the app's processes' share; main surface only, rejects without the helper. */
+    usage(): Promise<SystemUsage>;
   };
   settings: SettingsOps;
   permissions: {

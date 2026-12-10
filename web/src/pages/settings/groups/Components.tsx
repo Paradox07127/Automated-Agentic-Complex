@@ -10,6 +10,7 @@ import { useSettings } from '../ctx';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
+import { LoadPanel } from './ComponentsLoad';
 
 type Running = 'downloading' | 'verifying' | 'installing';
 const RUNNING: ReadonlySet<string> = new Set<Running>(['downloading', 'verifying', 'installing']);
@@ -271,6 +272,7 @@ export function ComponentsSection({ c }: { c: Components }) {
         )
       }
     >
+      <LoadPanel />
       {c.rows.filter((row) => row.id !== VOICE_ENGINE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
     </SetSection>
   );

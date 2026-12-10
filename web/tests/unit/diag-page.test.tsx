@@ -194,7 +194,7 @@ describe('diag restart', () => {
     const fake = window.agenticComplex!;
     window.agenticComplex = {
       ...fake,
-      supervisor: { state: async () => ((reads += 1), sup), restart: async (t) => void restarts.push(t) },
+      supervisor: { ...fake.supervisor, state: async () => ((reads += 1), sup), restart: async (t) => void restarts.push(t) },
       diag: { subscribe: (on) => ((push = on), () => {}) },
     };
   });

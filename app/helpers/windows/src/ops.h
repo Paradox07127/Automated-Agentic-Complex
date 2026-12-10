@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,18 @@ Outcome input_watch(const json::Value& params);
 Outcome workspace_watch(const json::Value& params);
 // The watch window's keyboard Raw Input is registered; ptt.register needs it.
 bool keyboard_watched();
+
+// ops_system.cpp
+Outcome system_usage(const json::Value& params);
+// One instance of the GPU Engine counters, pid_<pid>_luid_<high>_<low>_phys_<n>_eng_<n>_engtype_<kind>, and its
+// Utilization Percentage.
+struct GpuEngineUse {
+    std::wstring instance;
+    double percent;
+};
+// Every GPU engine's use by each process since the collection before, which a read under 1 s after it does not
+// renew; nullopt before a second collection or without the counters. attention.sample and system.usage share it.
+std::optional<std::vector<GpuEngineUse>> gpu_engine_use();
 
 // ops_capture.cpp
 Outcome capture_window(const json::Value& params);

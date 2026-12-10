@@ -85,6 +85,7 @@ inline const std::vector<Op>& ops() {
         {"terminal.focus", Platforms::mac, {{"app", "enum(terminal|iterm|ghostty)"}}, {{"tty", "str+"}, {"cwd", "str+"}}, {"tty", "cwd"}},
         {"console.focus", Platforms::windows, {{"pid", "int+"}}, {}, {}},
         {"process.usage", Platforms::both, {{"pids", "arr<int+>"}}, {}, {}},
+        {"system.usage", Platforms::both, {{"pids", "arr<int+>"}}, {}, {}},
     };
     return table;
 }

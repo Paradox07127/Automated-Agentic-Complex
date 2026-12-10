@@ -35,7 +35,7 @@ const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json
 
 /** The implemented ops that have a fixture. */
 const IMPLEMENTED = [
-  'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'settings.schema',
+  'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
   'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey',
   'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
   'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.removePackage', 'character.listImportedMotions',
@@ -64,6 +64,9 @@ const HELPER: Record<string, Record<string, unknown>> = {
     inputMonitoring: 'granted' },
   'permissions.request': { state: 'granted' },
   'apps.activate': { activated: true, pid: 2 },
+  'system.usage': { at_ns: 1, cpu_busy_ns: 1, cpu_total_ns: 2, memory_total_bytes: 2, memory_used_bytes: 1,
+    gpu: { busy_percent: 1, memory_total_bytes: 2, memory_used_bytes: 1 },
+    usage: [{ pid: process.pid, cpu_time_ns: 1, memory_bytes: 1, gpu_percent: 1, gpu_memory_bytes: 1 }] },
 };
 
 /** A renderer that said hello, reported a pipeline and a placement, and lists one action; it takes motion overrides with one

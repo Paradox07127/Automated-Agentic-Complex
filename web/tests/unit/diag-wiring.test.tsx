@@ -38,7 +38,7 @@ function install(sup: Record<'agentd' | 'avatar', ProcessState> = { agentd: { st
         return () => void (stream = null);
       },
     },
-    supervisor: { state: async () => sup, restart: async (t) => void restarts.push(t) },
+    supervisor: { ...fake.supervisor, state: async () => sup, restart: async (t) => void restarts.push(t) },
     clipboard: { writeText: async (t) => void clipboard.push(t) },
   };
   window.agenticComplex = bridge;

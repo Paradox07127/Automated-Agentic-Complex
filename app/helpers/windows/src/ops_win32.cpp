@@ -754,6 +754,7 @@ Handler find_handler(const std::string& name) {
         {"apps.activate", apps_activate},
         {"console.focus", console_focus},
         {"process.usage", process_usage},
+        {"system.usage", system_usage},
         {"permissions.status", permissions_status},
         {"permissions.request", permissions_request},
         {"workspace.watch", workspace_watch},

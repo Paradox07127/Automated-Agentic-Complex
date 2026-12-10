@@ -72,6 +72,7 @@ enum C12Ops {
         Op(name: "terminal.focus", platforms: .mac, params: [("app", "enum(terminal|iterm|ghostty)")], optional: [("tty", "str+"), ("cwd", "str+")], oneOf: ["tty", "cwd"]),
         Op(name: "console.focus", platforms: .windows, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "process.usage", platforms: .both, params: [("pids", "arr<int+>")], optional: [], oneOf: []),
+        Op(name: "system.usage", platforms: .both, params: [("pids", "arr<int+>")], optional: [], oneOf: []),
     ]
 
     /// ops.json "types" that params use.

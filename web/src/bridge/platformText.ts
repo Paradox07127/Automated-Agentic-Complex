@@ -29,6 +29,11 @@ export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform
   return platform === 'windows' ? spell(caps, HOTKEY_WORDS) : caps;
 }
 
+/** 组件's GPU memory bar: the share of the unified memory the GPU holds on macOS, the card's own memory on Windows. */
+export function gpuMemoryText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:components.load.gpuMemory' : 'settingsGroups:components.load.unifiedMemory');
+}
+
 /** 「在 Finder 中显示」 and its toasts name 资源管理器 on Windows. */
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
   return platform === 'windows' ? text.replace(i18next.t('shell:platform.mac.fileManager'), i18next.t('shell:platform.win.fileManager')) : text;

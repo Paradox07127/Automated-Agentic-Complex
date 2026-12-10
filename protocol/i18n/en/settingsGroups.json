@@ -231,7 +231,28 @@
     "progress": "{{title}} download progress",
     "section": "Components",
     "readFailed": "Couldn’t read",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "load": {
+      "label": "System load",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "gpu": "GPU",
+      "gpuMemory": "VRAM",
+      "unifiedMemory": "GPU memory",
+      "unavailable": "Can't read",
+      "reading": "Reading",
+      "parts": {
+        "avatar": "Operator",
+        "agentd": "Background Service",
+        "shell": "App windows",
+        "voice": "Voice",
+        "motion": "Motion Service",
+        "mocap": "Mocap Service",
+        "llm": "Model Service",
+        "others": "Other apps"
+      },
+      "meter": "{{what}}: {{value}} in use"
+    }
   },
   "data": {
     "noUndo": "Deleted data can’t be restored",

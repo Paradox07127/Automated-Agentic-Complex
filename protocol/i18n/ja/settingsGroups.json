@@ -230,7 +230,28 @@
     "progress": "{{title}} のダウンロード進捗",
     "section": "コンポーネント",
     "readFailed": "読み込み失敗",
-    "refresh": "更新"
+    "refresh": "更新",
+    "load": {
+      "label": "システム負荷",
+      "cpu": "CPU",
+      "memory": "メモリ",
+      "gpu": "GPU",
+      "gpuMemory": "VRAM",
+      "unifiedMemory": "GPU メモリ",
+      "unavailable": "読み取れません",
+      "reading": "読み取り中",
+      "parts": {
+        "avatar": "オペレーター",
+        "agentd": "バックグラウンドサービス",
+        "shell": "画面",
+        "voice": "音声",
+        "motion": "モーションサービス",
+        "mocap": "モーキャプサービス",
+        "llm": "モデルサービス",
+        "others": "その他のアプリ"
+      },
+      "meter": "{{what}}：使用中 {{value}}"
+    }
   },
   "data": {
     "noUndo": "削除すると元に戻せません",

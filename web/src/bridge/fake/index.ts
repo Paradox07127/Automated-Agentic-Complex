@@ -44,7 +44,7 @@ import { feedScript, playOnce, replyScript, scriptedStream } from './feed';
 import { createFakeGuide } from './guide';
 import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
-import { fakeHistory } from './processHistory';
+import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter, fakePreviewSequence, fakePreviewView, motionGroupRoutes, traceEventRoutes } from './motion';
 import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
@@ -324,6 +324,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     supervisor: {
       state: async () => ({ ...processes, ...voiceProcesses }),
       restart: done,
+      usage: async () => fakeUsage(),
     },
     settings: {
       // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.

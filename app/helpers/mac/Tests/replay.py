@@ -200,6 +200,8 @@ def aim(request, helper):
         params['point'] = {'x': -100000, 'y': -100000}
     elif op == 'process.usage':
         params['pids'] = [helper.proc.pid, os.getpid()]
+    elif op == 'system.usage':
+        params['pids'] = [helper.proc.pid, 2147483647]
     elif op == 'ax.hit_chain':
         params['point'] = OFF_SCREEN
     elif op.startswith('ax.') and op != 'ax.overlays' and (op != 'ax.watch' or params.get('pid') is not None):
@@ -276,6 +278,17 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         pids = {u['pid'] for u in usage}
         checks.expect(pids == set(params['pids']) and all(u['cpu_time_ns'] > 0 and u['resident_bytes'] > 0 for u in usage),
                       f'{name} reads the helper and the replay', f'pids {sorted(pids)}')
+    elif op == 'system.usage':
+        usage = result.get('usage', [])
+        gpu = result.get('gpu') or {}
+        print(f'system.usage sample: {json.dumps(result)}')
+        checks.expect({u['pid'] for u in usage} == {helper.proc.pid}
+                      and all(u['cpu_time_ns'] > 0 and u['memory_bytes'] > 0 for u in usage)
+                      and 0 < result['memory_used_bytes'] < result['memory_total_bytes']
+                      and 0 < result['cpu_busy_ns'] < result['cpu_total_ns']
+                      and (gpu.get('memory_used_bytes') is None or gpu['memory_used_bytes'] <= gpu['memory_total_bytes']),
+                      f'{name} reads the machine and the helper\'s tree, the replay above it left out',
+                      f'result {result!a:.300}')
     elif op == 'apps.activate':
         checks.expect(result == {'activated': False, 'pid': None}, f'{name} activates nothing', f'result {result}')
     elif op == 'apps.running':

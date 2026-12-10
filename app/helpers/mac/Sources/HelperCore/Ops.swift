@@ -77,6 +77,7 @@ enum Ops {
             "apps.activate": Handler(onMain: true, run: Apps.activate),
             "terminal.focus": Handler(onMain: false, run: { Terminal.focus($0, .live) }),
             "process.usage": Handler(onMain: false, run: Processes.usage),
+            "system.usage": Handler(onMain: false, run: SystemUsage.usage),
             "permissions.status": Handler(onMain: false, run: Permissions.status),
             "permissions.request": Handler(onMain: false, run: { Permissions.request($0, .live) }),
         ]
