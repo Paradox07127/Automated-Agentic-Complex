@@ -97,11 +97,11 @@ const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, vi
 test('beginResize: fullscreen is 540×780 at her scale on her anchor, a window its frame; the window viewport caps the scale to her screen', () => {
   const placement = { x: 2000, y: 100, scale: 1.25 };
   assert.deepEqual(resizeStart(true, placement, { x: 1440, y: 0, w: 1920, h: 1080 }, [MAIN, SIDE]),
-    { frame: { x: 2000 - 337.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2, visible: SIDE.visibleFrame });
+    { frame: { x: 2000 - 337.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2, visible: SIDE.visibleFrame, fullscreen: true });
   assert.deepEqual(resizeStart(true, null, { x: 0, y: 0, w: 1440, h: 900 }, [MAIN, SIDE]),
-    { frame: { x: 0, y: 0, w: 1440, h: 900 }, scale: 1, maximumScale: 2, visible: MAIN.visibleFrame }, 'no placement yet');
+    { frame: { x: 0, y: 0, w: 1440, h: 900 }, scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true }, 'no placement yet');
   assert.deepEqual(resizeStart(false, { ...placement, scale: 0.5 }, { x: 100, y: 0, w: 270, h: 390 }, [MAIN, SIDE]),
-    { frame: { x: 100, y: 0, w: 270, h: 390 }, scale: 0.5, maximumScale: 875 / 780, visible: MAIN.visibleFrame });
+    { frame: { x: 100, y: 0, w: 270, h: 390 }, scale: 0.5, maximumScale: 875 / 780, visible: MAIN.visibleFrame, fullscreen: false });
   assert.deepEqual(resizeStart(false, null, { x: 5000, y: 5000, w: 270, h: 390 }, [MAIN, SIDE])?.visible, MAIN.visibleFrame,
     'off every screen: the first');
   assert.equal(resizeStart(false, null, null, [MAIN]), null);
@@ -139,7 +139,7 @@ function fakeWindow() {
 const rect = (r: Rect) => `${r.x},${r.y} ${r.w}x${r.h}`;
 type Start = (NonNullable<ReturnType<typeof resizeStart>> & { ground: number }) | null;
 
-function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 0 },
+function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true, ground: 0 },
   o: { toDip?: (r: Rect) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   const placed: string[] = [];
@@ -179,23 +179,23 @@ function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2
 }
 
 test('begin covers her screen\'s visible frame without taking the front app; the page sets her size and line and 完成 commits', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 24 });
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true, ground: 24 });
   assert.equal(o.overlay.open, false);
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.overlay.open, true);
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/resize', 'bounds 0,25 1440x875', 'showInactive']);
   o.call('resize.onState', 1);
   // Her frame in the page: top-left of the visible frame, y down.
-  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, ground: 24 }]);
+  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, ground: 24, fullscreen: true, maxPercent: 200 }]);
   // 150 % about her foot's midpoint.
   assert.equal(o.call('resize.set', 1.5), null);
   assert.deepEqual(o.placed, ['preview 1.5 670,300 180x300']);
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 24 });
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 24, fullscreen: true, maxPercent: 200 });
   // 调整大小 again while it is open keeps the edit.
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.call('resize.setGround', 64), null);
   assert.deepEqual(o.placed.at(-1), 'ground 64');
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64 });
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64, fullscreen: true, maxPercent: 200 });
   o.call('resize.setGround', 5000);
   assert.deepEqual(o.placed.at(-1), 'ground 437.5', 'half the visible frame at most');
   o.call('resize.act', 'restoreDefault');
@@ -220,6 +220,19 @@ test('without her frame 调整大小 opens nothing, as beginResize returns', () 
   const o = overlayWith(null);
   assert.equal(o.overlay.begin(), false);
   assert.deepEqual([o.overlay.open, o.made(), o.calls], [false, 0, []]);
+});
+
+test('in the window viewport the page is told it is not fullscreen and the largest whole percent her screen holds', () => {
+  const o = overlayWith({ frame: frame(0.5), scale: 0.5, maximumScale: 875 / 780, visible: MAIN.visibleFrame, fullscreen: false, ground: 0 });
+  try {
+    o.overlay.begin();
+    o.call('resize.onState', 1);
+    assert.deepEqual(o.pushed.at(-1), { frame: { x: 700, y: 475, width: 60, height: 100 }, scale: 0.5, ground: 0, fullscreen: false, maxPercent: 112 });
+    o.call('resize.set', 2);
+    assert.equal((o.pushed.at(-1) as { scale: number }).scale, 875 / 780);
+  } finally {
+    o.overlay.stop();
+  }
 });
 
 test('AvatarLayerTests.testControllerKeysAndOutsideClick: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
@@ -285,14 +298,14 @@ for (const event of ['render-process-gone', 'unresponsive']) {
 }
 
 test('a 地面高度 edit moves the brackets to the foot of her next placement report; 完成 commits that frame', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 100 });
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true, ground: 100 });
   try {
     o.overlay.begin();
     o.call('resize.onState', 1);
     o.call('resize.setGround', 164);
     // The renderer stands her on the new floor at her depth: her foot rises 64 and the clamp moves her 60 right.
     o.follow()?.({ x: 820, y: 364 });
-    assert.deepEqual(o.pushed.at(-1), { frame: { x: 760, y: 311, width: 120, height: 200 }, scale: 1, ground: 164 });
+    assert.deepEqual(o.pushed.at(-1), { frame: { x: 760, y: 311, width: 120, height: 200 }, scale: 1, ground: 164, fullscreen: true, maxPercent: 200 });
     o.call('resize.set', 1.5);
     assert.deepEqual(o.placed.at(-1), 'preview 1.5 730,364 180x300', 'the 大小 row keeps the new foot');
     o.call('resize.act', 'done');
@@ -305,13 +318,13 @@ test('a 地面高度 edit moves the brackets to the foot of her next placement r
 
 for (const k of [2, 1.5]) {
   test(`on a ${k * 100}% display (Windows placement units are pixels), the line goes to the renderer in points, as the page shows it`, () => {
-    const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 40 }, {
+    const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true, ground: 40 }, {
       toDip: (r) => ({ x: r.x / k, y: (900 * k - (r.y + r.h)) / k, width: r.w / k, height: r.h / k }),
     });
     try {
       assert.equal(o.overlay.begin(), true);
       o.call('resize.onState', 1);
-      if (k === 2) assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 40 });
+      if (k === 2) assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 40, fullscreen: true, maxPercent: 200 });
       assert.equal((o.pushed.at(-1) as { ground: number }).ground, 40);
       o.call('resize.setGround', 30);
       assert.equal(o.placed.at(-1), 'ground 30');

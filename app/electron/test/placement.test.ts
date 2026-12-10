@@ -399,11 +399,11 @@ test('调整大小 starts on her window frame or her fullscreen anchor at the re
     assert.equal(s.p.resizeStart(), null, 'no frame yet');
     s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
     assert.deepEqual(s.p.resizeStart(), { frame: { x: 300, y: 200, w: 540, h: 780 }, scale: 1, maximumScale: 805 / 780,
-      visible: main.visibleFrame, ground: 0 });
+      visible: main.visibleFrame, fullscreen: false, ground: 0 });
     s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 'fullscreen', 2);
     s.link.message({ type: 'placement', x: 2000, y: 100, scale: 1.25, display_id: 2, reason: 'drag' });
     assert.deepEqual(s.p.resizeStart(), { frame: { x: 1662.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2,
-      visible: side.visibleFrame, ground: 0 });
+      visible: side.visibleFrame, fullscreen: true, ground: 0 });
   } finally {
     s.done();
   }
@@ -478,12 +478,12 @@ test('地面高度: live as set_placement {ground}, saved per character on 完�
   try {
     s.link.hello();
     assert.deepEqual(s.link.take(), [], 'nothing saved: the renderer keeps its own line');
-    s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
+    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 }, 'fullscreen');
     s.link.take();
     s.p.resizeGround(64);
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', ground: 64 }]);
     assert.equal(readState(s.dir).ground, undefined, 'a live line is not saved');
-    s.p.resizeCommit(1, { x: 300, y: 200, w: 540, h: 780 }, 80);
+    s.p.resizeCommit(1, { x: 450, y: 70, w: 540, h: 780 }, 80);
     assert.deepEqual(s.link.take().filter((m) => m.ground !== undefined), [{ v: 1, type: 'set_placement', ground: 80 }]);
     assert.deepEqual(readState(s.dir).ground, { aster: 80 });
     assert.equal(s.p.resizeStart()?.ground, 80);
@@ -521,6 +521,23 @@ test('地面高度: live as set_placement {ground}, saved per character on 完�
     s.link.currentCharacter = 'aster';
     s.link.message({ type: 'character_changed', id: 'aster' });
     assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'), [{ v: 1, type: 'set_placement', ground: 80 }]);
+  } finally {
+    s.done();
+  }
+});
+
+test('地面高度 in the window viewport, which has no floor: a line is neither sent nor saved, and 完成 keeps the saved one', () => {
+  const s = placer();
+  try {
+    s.link.hello();
+    s.windowFrame({ x: 300, y: 200, w: 540, h: 780 }, 'window');
+    s.link.take();
+    s.p.resizeGround(64);
+    assert.deepEqual(s.link.take(), []);
+    s.p.resizeCommit(1, { x: 300, y: 200, w: 540, h: 780 }, 100);
+    assert.deepEqual(s.link.take().filter((m) => m.ground !== undefined), []);
+    assert.equal(readState(s.dir).ground, undefined);
+    assert.equal(s.p.resizeStart()?.ground, 0);
   } finally {
     s.done();
   }

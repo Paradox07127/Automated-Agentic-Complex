@@ -65,7 +65,7 @@ describe('panelBeside', () => {
   });
 });
 
-const STATE: ResizeOverlayState = { frame: { x: 300, y: 300, width: 120, height: 200 }, scale: 1, ground: 40 };
+const STATE: ResizeOverlayState = { frame: { x: 300, y: 300, width: 120, height: 200 }, scale: 1, ground: 40, fullscreen: true, maxPercent: 200 };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
@@ -171,6 +171,22 @@ describe('the resize overlay page', () => {
     expect(calls.setGround.mock.calls.at(-1)).toEqual([120]);
     act(() => slider.blur());
     expect(document.querySelector('[data-line="ground"]')).toBeNull();
+  });
+
+  it('the window viewport, which has no floor: no 地面高度 row or line, and 大小 ends at the largest size its screen shows', () => {
+    const { calls, show } = mount();
+    show({ ...STATE, fullscreen: false, maxPercent: 112 });
+    expect(screen.queryByRole('group', { name: '地面高度' })).toBeNull();
+    expect(screen.queryByRole('slider', { name: '地面高度' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: '地面高度' })).toBeNull();
+    expect(document.querySelector('[data-line="ground"]')).toBeNull();
+    const slider = screen.getByRole('slider', { name: '大小' });
+    expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual(['50', '112']);
+    expect([...document.querySelectorAll('[data-marks] > i')].map((m) => m.textContent)).toEqual(['75', '100']);
+    type(box('大小'), '150');
+    fireEvent.blur(box('大小'));
+    expect(calls.set.mock.calls).toEqual([[1.12]]);
+    for (const name of ['恢复默认', '取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
   it('恢复默认 and 完成 ask native for their action; Enter is 完成', () => {

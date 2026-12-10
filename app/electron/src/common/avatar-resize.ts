@@ -116,6 +116,8 @@ export interface ResizeStart {
   maximumScale: number;
   /** The visible frame of the screen under her foot, which the overlay covers. */
   visible: Rect;
+  /** The fullscreen viewport; only it has a floor for her standing line. */
+  fullscreen: boolean;
 }
 
 /** Her rect at her scale, the largest scale and her screen; null without a frame or a
@@ -131,5 +133,6 @@ export function resizeStart(fullscreen: boolean, placement: { x: number; y: numb
   if (!screen) return null;
   const v = screen.visibleFrame;
   // The window viewport fits the entire 540×780 pt surface inside its screen; the preview promises no more.
-  return { frame, scale: placement?.scale ?? 1, maximumScale: fullscreen ? 2 : Math.min(2, v.w / 540, v.h / 780), visible: v };
+  return { frame, scale: placement?.scale ?? 1, maximumScale: fullscreen ? 2 : Math.min(2, v.w / 540, v.h / 780), visible: v,
+    fullscreen };
 }

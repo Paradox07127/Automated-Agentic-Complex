@@ -138,8 +138,9 @@ export class AvatarPlacer {
     return start && { ...start, ground: this.ground ?? 0 };
   }
 
-  /** She stands on the 地面高度 row's line, its rollback on Esc too. */
+  /** She stands on the 地面高度 row's line, its rollback on Esc too; the window viewport has no floor and takes none. */
   resizeGround(ground: number): void {
+    if (this.viewport !== 'fullscreen') return;
     this.ground = ground;
     this.sendGround();
   }
@@ -154,10 +155,13 @@ export class AvatarPlacer {
     this.resizeFoot = listener;
   }
 
-  /** 完成: she ends where the preview was; a window remembers it. Her standing line is remembered per character. */
+  /** 完成: she ends where the preview was; a window remembers it. Her fullscreen standing line is remembered per character. */
   resizeCommit(scale: number, preview: Rect, ground: number): void {
     this.applyResize(scale, preview);
-    if (this.viewport !== 'fullscreen') this.recordPosition(preview);
+    if (this.viewport !== 'fullscreen') {
+      this.recordPosition(preview);
+      return;
+    }
     if (ground !== (this.ground ?? 0)) this.resizeGround(ground);
     else this.ground = ground;
     const character = this.o.link.currentCharacter;
@@ -305,7 +309,10 @@ export class AvatarPlacer {
         // The renderer keeps the last line: a character without a saved one goes back to the bottom.
         const character = this.o.link.currentCharacter;
         const saved = character === null ? null : readGround(this.o.supportDir, character);
-        if (saved !== null || this.ground !== null) this.resizeGround(saved ?? 0);
+        if (saved !== null || this.ground !== null) {
+          this.ground = saved ?? 0;
+          this.sendGround();
+        }
         break;
       }
       case 'hit_capsules': {

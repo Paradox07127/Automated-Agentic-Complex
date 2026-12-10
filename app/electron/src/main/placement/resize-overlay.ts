@@ -27,6 +27,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
   /** `resize.onState`: her frame in the page, the scale and her standing line; the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private mode: ResizeMode | null = null;
+  private fullscreen = false;
 
   get open(): boolean { return this.mode !== null; }
 
@@ -37,6 +38,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     if (!start) return false;
     const win = this.window();
     this.visible = start.visible;
+    this.fullscreen = start.fullscreen;
     // The line is in points, as the page and the renderer take it.
     this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, start.ground, start.visible.h / this.scale(), {
       onScaleChange: (scale, frame) => this.o.target.resizePreview(scale, frame),
@@ -93,13 +95,15 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     this.mode?.cancel();
   }
 
-  /** Her frame and standing line in the top-left space of the visible frame (CSS px). */
+  /** Her frame and standing line in the top-left space of the visible frame (CSS px), whether the viewport is fullscreen, and
+   *  the largest whole percent of her size it shows. */
   private push(): void {
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
     const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
+    // The epsilon keeps a product like 1.15 × 100 = 114.999… on its whole percent.
     this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
-      ground: m.ground });
+      ground: m.ground, fullscreen: this.fullscreen, maxPercent: Math.floor(m.maximumScale * 100 + 1e-9) });
   }
 
   /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */

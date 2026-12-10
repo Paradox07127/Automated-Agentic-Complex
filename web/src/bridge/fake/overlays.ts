@@ -20,7 +20,7 @@ export const CAMERA_DEMO: CameraOverlayState = {
   framing: 'full',
 };
 
-export const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND };
+export const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, fullscreen: true, maxPercent: 200 };
 
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
 
@@ -51,7 +51,7 @@ export function fakeResize(query: () => URLSearchParams): ResizeOps {
   const edge = () => query().get('demo') === 'edge';
   let scale = RESIZE_DEMO.scale, ground = RESIZE_DEMO.ground;
   const listeners = new Set<(s: ResizeOverlayState) => void>();
-  const state = (): ResizeOverlayState => ({ frame: standing(scale, ground, edge()), scale, ground });
+  const state = (): ResizeOverlayState => ({ ...RESIZE_DEMO, frame: standing(scale, ground, edge()), scale, ground });
   const push = () => listeners.forEach((l) => l(state()));
   return {
     onState: (cb) => {

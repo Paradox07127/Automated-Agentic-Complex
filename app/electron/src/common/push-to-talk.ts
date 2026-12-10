@@ -110,12 +110,12 @@ export function speechLocale(replyLanguage: string | null, uiLanguage: UiLanguag
   return LOCALES.get(replyLanguage ?? uiLanguage) ?? LOCALES.get(uiLanguage)!;
 }
 
-/** speechLocale of the reply language the user picked, `GET /character/runtime` `reply_language`. `auto` starts pinned to
- *  the display language before she has heard the user, so `auto`, `harness` and no answer take the display language. */
+/** speechLocale of the language she replies in now, `GET /state` `reply_language`: a picked language, or under `auto` the one
+ *  agentd pinned from the chat. `harness` (null) and no answer take the display language. */
 export async function replyLocale(agentd: AgentdApi['json'], uiLanguage: UiLanguage): Promise<string> {
   let language: unknown = null;
   try {
-    const reply = await agentd('GET', '/character/runtime');
+    const reply = await agentd('GET', '/state');
     if (reply.status === 200) language = reply.body?.reply_language;
   } catch { /* agentd down: the system's language */ }
   return speechLocale(typeof language === 'string' ? language : null, uiLanguage);

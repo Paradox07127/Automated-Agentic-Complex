@@ -141,19 +141,26 @@ test('speechLocale: a reply language takes its locale; auto, harness and none ta
   assert.equal(speechLocale('harness', 'zh-Hans'), 'zh-CN');
 });
 
-test('replyLocale follows a reply language the user picked; 跟随对话, 按内核设置, agentd down or refusing takes the display language', async () => {
+test('replyLocale follows the language she replies in now; 按内核设置, no character agent, agentd down or refusing takes the display language', async () => {
   const read = (reply: { status: number; body: Record<string, unknown> | null } | 'down') => replyLocale(async (method, path) => {
-    assert.equal(`${method} ${path}`, 'GET /character/runtime');
+    assert.equal(`${method} ${path}`, 'GET /state');
     if (reply === 'down') throw new Error('connect ECONNREFUSED');
     return reply;
   }, 'en');
   assert.equal(await read({ status: 200, body: { reply_language: 'ja' } }), 'ja-JP');
   assert.equal(await read({ status: 200, body: { reply_language: 'zh-Hans' } }), 'zh-CN');
-  // 跟随对话 starts pinned to the display language in agentd: an English display's first press records in English.
-  assert.equal(await read({ status: 200, body: { reply_language: 'auto' } }), 'en-US');
-  assert.equal(await read({ status: 200, body: { reply_language: 'harness' } }), 'en-US');
-  assert.equal(await read({ status: 503, body: { error: 'character_runtime_unavailable' } }), 'en-US');
+  // /state names no language under 按内核设置 or while no character agent runs.
+  assert.equal(await read({ status: 200, body: { reply_language: null } }), 'en-US');
+  assert.equal(await read({ status: 503, body: { error: 'starting' } }), 'en-US');
   assert.equal(await read('down'), 'en-US');
+});
+
+test('replyLocale under 跟随对话 records in the language agentd pinned from the chat, not the display language', async () => {
+  // /state reply_language is the pinned language under auto: the chat turned to Japanese on a Chinese display.
+  const locale = await replyLocale(async (method, path) => (`${method} ${path}` === 'GET /state'
+    ? { status: 200, body: { reply_language: 'ja' } }
+    : { status: 200, body: { reply_language: 'auto' } }), 'zh-Hans');
+  assert.equal(locale, 'ja-JP');
 });
 
 test('mic.start goes out with the press\'s locale once it is read', async () => {

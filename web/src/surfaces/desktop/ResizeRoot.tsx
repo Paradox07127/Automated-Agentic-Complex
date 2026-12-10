@@ -12,7 +12,6 @@ import styles from './ResizeRoot.module.css';
 /** The bracket's arms. */
 const BRACKET_ARM = 7;
 const PERCENT_MIN = 50;
-const PERCENT_MAX = 200;
 
 function bracketStyle(c: Corner, f: Region) {
   return {
@@ -26,7 +25,8 @@ export const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
  *  the brackets round her and one small card beside her: 大小 (box; slider under its marks, a drag near one lands on it) and
- *  地面高度 (slider, box, the dashed line across the page while it is edited), then 恢复默认 / 取消 / 完成. Esc is 取消: her
+ *  地面高度 (slider, box, the dashed line across the page while it is edited; fullscreen only, the one viewport with a floor),
+ *  then 恢复默认 / 取消 / 完成. 大小 ends at the largest size the shell says her viewport shows. Esc is 取消: her
  *  size and her line go back to before this session; Enter is 完成. */
 export function ResizeRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -63,7 +63,8 @@ export function ResizeRoot() {
   const resize = getBridge().resize;
 
   if (!state) return <div ref={ref} className={styles.root} />;
-  const { frame, ground } = state;
+  const { frame, ground, maxPercent } = state;
+  const stops = SIZE_STOPS.filter((p) => p <= maxPercent);
   const page = { width: window.innerWidth, height: window.innerHeight };
   if (!placed.current && size.width > 0) placed.current = panelBeside(frame, page, size);
   const at = placed.current ?? panelBeside(frame, page, size);
@@ -77,25 +78,25 @@ export function ResizeRoot() {
       {CORNERS.map((c) => (
         <span key={c} aria-hidden="true" className={`${styles.bracket} ${styles[c]}`} style={bracketStyle(c, frame)} />
       ))}
-      {(guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
+      {state.fullscreen && (guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
       <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('resize.title')} style={{ left: at.x, top: at.y }}>
         <DeskRow
           label={sizeLabel}
-          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={PERCENT_MAX} unit="%" onCommit={scaleTo} />}
+          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={maxPercent} unit="%" onCommit={scaleTo} />}
           below={
             <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
               <span className={styles.marks} data-marks aria-hidden="true">
-                {SIZE_STOPS.map((p) => (
-                  <i key={p} data-on={p === percent || undefined} style={{ '--at': (p - PERCENT_MIN) / (PERCENT_MAX - PERCENT_MIN) } as CSSProperties}>
+                {stops.map((p) => (
+                  <i key={p} data-on={p === percent || undefined} style={{ '--at': (p - PERCENT_MIN) / (maxPercent - PERCENT_MIN) } as CSSProperties}>
                     {p}
                   </i>
                 ))}
               </span>
-              <Slider label={sizeLabel} min={PERCENT_MIN} max={PERCENT_MAX} value={percent} unit="%" onChange={(p) => scaleTo(keyed.current ? p : snapPercent(p))} />
+              <Slider label={sizeLabel} min={PERCENT_MIN} max={maxPercent} value={percent} unit="%" onChange={(p) => scaleTo(keyed.current ? p : snapPercent(p, stops))} />
             </div>
           }
         />
-        <DeskRow
+        {state.fullscreen && <DeskRow
           label={groundLabel}
           value={<ValueBox label={groundLabel} value={ground} min={0} max={top} unit="px" onCommit={groundTo} />}
           role="group"
@@ -107,7 +108,7 @@ export function ResizeRoot() {
           onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
         >
           <Slider label={groundLabel} min={0} max={top} value={Math.min(ground, top)} unit="px" onChange={groundTo} />
-        </DeskRow>
+        </DeskRow>}
         <div className={panel.foot}>
           <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
             {t('common:actions.resetToDefault')}
