@@ -100,6 +100,8 @@ export function MemoryPage() {
         } catch {
           d = {};
         }
+        // A usage-cap refusal changes no rows, only 上次整理.
+        if (d.action === 'paused') return void qc.invalidateQueries({ queryKey: RUNS_KEY });
         void qc.invalidateQueries({ queryKey: FACTS_KEY });
         // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
         if (d.action !== 'added') for (const queryKey of EVIDENCE_KEYS) void qc.invalidateQueries({ queryKey });
@@ -111,6 +113,15 @@ export function MemoryPage() {
       },
     );
   }, [qc, anyPlugin]);
+
+  // The daily caps reset at agentd's local midnight (usage.py `_day`), with no event; read 上次整理 again then.
+  useEffect(() => {
+    if (!runs.capped) return;
+    const midnight = new Date(Date.now());
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => void qc.invalidateQueries({ queryKey: RUNS_KEY }), midnight.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [qc, runs.capped]);
 
   const report = (r: WriteResult, done: string, verb: FailVerb): boolean => {
     toast(r.ok ? done : t(`toast.failed.${verb}`, { reason: r.conflict ? t('toast.conflict') : r.message }));
@@ -238,20 +249,21 @@ export function MemoryPage() {
     <span className={styles.rec} role="status" data-off={!recording || undefined}>
       <i aria-hidden="true" />
       {recording ? t('page.recording') : t('page.recordingPaused')}
-      {lastRun !== undefined && (
-        <small data-fold="1">
-          {runs.capped && !empty ? (
-            <span className={styles.capped} title={t('page.cappedTitle')}>
-              <i aria-hidden="true" />
-              {t('page.capped')}
-            </span>
-          ) : lastRun != null ? (
-            <Trans t={t} i18nKey="page.lastRun" values={{ time: formatClock(lastRun) }} components={{ num: <span className="num" /> }} />
-          ) : (
-            t('page.neverRun')
-          )}
-        </small>
-      )}
+      {lastRun !== undefined &&
+        (runs.capped && !empty ? (
+          <span className={styles.capped} title={t('page.cappedTitle')}>
+            <i aria-hidden="true" />
+            {t('page.capped')}
+          </span>
+        ) : (
+          <small data-fold="1">
+            {lastRun != null ? (
+              <Trans t={t} i18nKey="page.lastRun" values={{ time: formatClock(lastRun) }} components={{ num: <span className="num" /> }} />
+            ) : (
+              t('page.neverRun')
+            )}
+          </small>
+        ))}
     </span>
   );
 

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { FACTS_KEY, readMemory } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
+import { RUNTIME_KEY } from '../../src/data/runtime';
+import type { WireRuntimePublic } from '../../src/domain';
 import { at } from '../../src/mock/fixtures';
 import { E1, E3 } from '../../src/mock/fixtures/ids';
 import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
@@ -217,6 +219,45 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
         ? Promise.resolve({ status: 200, body: { day: new URLSearchParams(path.split('?')[1]).get('day'), sessions: memorySessions.sessions } })
         : request(method as never, path, body)) as typeof request);
     mount(`&tab=tm&sum=${L1.id}`);
+    const sheet = await screen.findByRole('dialog', { name: L1.title }, { timeout: 3000 });
+    expect(sheet.textContent).toContain(L1.outcome);
+  });
+
+  it('&sum=<id> opens that session summary with Screen Awareness off, when the Time tab is not shown', async () => {
+    const request = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path.startsWith('/memory/sessions?'))
+        return { status: 200, body: { day: new URLSearchParams(path.split('?')[1]).get('day'), sessions: memorySessions.sessions } };
+      const res = await request(method as never, path, body);
+      if (method === 'GET' && path.startsWith('/brief/day?')) {
+        const day = res.body as BriefDay;
+        return { ...res, body: { ...day, focus: { ...day.focus, enabled: false } } };
+      }
+      return res;
+    }) as typeof request);
+    mount(`&tab=tm&sum=${L1.id}`);
+    const sheet = await screen.findByRole('dialog', { name: L1.title }, { timeout: 3000 });
+    expect(sheet.textContent).toContain(L1.outcome);
+    expect(screen.queryByRole('tab', { name: '时间' })).toBeNull();
+  });
+
+  it('&date=<older than the retention window>&sum=<id> reads that day and opens its summary', async () => {
+    const old = dayKey(clock() - 8 * 86_400_000);
+    const request = getBridge().agentd.request.bind(getBridge().agentd);
+    // The retention is known before the first render, so the date is bounded by 7d from the start.
+    const client = createQueryClient();
+    const runtime = (await request<WireRuntimePublic>('GET', '/character/runtime')).body!;
+    client.setQueryData(RUNTIME_KEY, { ...runtime, history_retention: '7d' });
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path === '/character/runtime')
+        return Promise.resolve({ status: 200, body: { ...runtime, history_retention: '7d' } });
+      if (method === 'GET' && path.startsWith('/memory/sessions?')) {
+        const day = new URLSearchParams(path.split('?')[1]).get('day');
+        return Promise.resolve({ status: 200, body: { day, sessions: day === old ? memorySessions.sessions : [] } });
+      }
+      return request(method as never, path, body);
+    }) as typeof request);
+    mount(`&tab=tm&date=${old}&sum=${L1.id}`, OverviewPage, client);
     const sheet = await screen.findByRole('dialog', { name: L1.title }, { timeout: 3000 });
     expect(sheet.textContent).toContain(L1.outcome);
   });

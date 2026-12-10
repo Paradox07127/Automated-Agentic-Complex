@@ -340,6 +340,35 @@ describe('memory › demos', () => {
     expect(status?.querySelector('[title*="设置 › 内核 › 用量上限"]')).toBeTruthy();
   });
 
+  it('usage_cap: the notice stays out of the part that folds below 1200 px', async () => {
+    mount('?still=1&demo=usage_cap');
+    const notice = await screen.findByTitle(/设置 › 内核 › 用量上限/, undefined, { timeout: 3000 });
+    expect(notice.closest('small[data-fold]')).toBeNull();
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+  });
+
+  it('a /feed memory paused event re-reads the last consolidation', async () => {
+    mount();
+    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('上次整理'))).toBe(true));
+    const reads = () => sent('GET', '/memory/runs?').length;
+    const before = reads();
+    act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'paused' }) }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  it('usage_cap: the last consolidation is read again at local midnight, when the daily caps reset', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 10, 23, 59, 0));
+    mount('?still=1&demo=usage_cap');
+    await screen.findByTitle(/设置 › 内核 › 用量上限/, undefined, { timeout: 3000 });
+    const reads = () => sent('GET', '/memory/runs?').length;
+    const before = reads();
+    act(() => vi.advanceTimersByTime(59_000));
+    expect(reads()).toBe(before);
+    act(() => vi.advanceTimersByTime(1_000));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
   it('no usage_cap: the status says 上次整理 and not 因用量上限暂停', async () => {
     mount();
     await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('上次整理'))).toBe(true));

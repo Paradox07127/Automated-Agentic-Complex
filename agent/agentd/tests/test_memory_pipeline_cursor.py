@@ -77,6 +77,15 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertEqual(len(self.sessions),1)
         self.assertFalse(self.pipeline.sources())
 
+    def test_usage_cap_refusal_tells_the_memory_page_it_paused(self):
+        self.source()
+        meter=self.c.semantic.usage
+        meter.record('custom-model','judge',SimpleNamespace(input_tokens=1000,output_tokens=0,cache_creation_input_tokens=0,cache_read_input_tokens=0))
+        limits={'daily_budget_usd':None,'daily_token_cap':500,'unpriced_usd_per_mtok':{'input':3.0,'output':15.0}}
+        with patch.object(meter,'limits',lambda:limits),patch.object(self.server.feed,'publish') as publish:
+            with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
+        self.assertIn((('memory',{'action':'paused'}),{}),publish.call_args_list)
+
     def test_rejected_batch_is_quarantined_without_creating_a_fact(self):
         self.source();self.reply={'no_new_knowledge':False,'projects':[],'memories':[]}
         for _ in range(3):self.assertEqual(self.pipeline.run_once()['state'],'rejected')

@@ -20,7 +20,7 @@ import { ActionBand } from './ActionBand';
 import { readBriefDay } from './briefDay';
 import { runRows } from './briefModel';
 import { usePins, type BriefTab, type BriefTabProps } from './briefTabs';
-import { EpisodeSheet } from './DayTimeline';
+import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DetailTab } from './DetailTab';
 import { HerTab } from './HerTab';
 import { clock } from './load';
@@ -80,7 +80,9 @@ export function OverviewPage() {
   const url = new URLSearchParams(search);
   const today = dayKey(clock());
   const asked = url.get('date');
-  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -back) && asked <= today ? asked : today;
+  // A linked session summary keeps its day: agentd keeps those past the retention, and answers /brief/day back to 90 days.
+  const reach = params.sum ? DEFAULT_BACK : back;
+  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
   const put = (next: { tab?: BriefTab; date?: string }) =>
@@ -93,6 +95,10 @@ export function OverviewPage() {
   const tab = tabs.find((x) => x.id === url.get('tab'))?.id ?? 'ov';
 
   const todayReads = useToday(ov, demo, state, date, now);
+  // The Time tab opens the URL's `sum` itself; with Screen Awareness off it has no Time tab, so it opens here.
+  const [sum, setSum] = useState<string | null>(null);
+  useEffect(() => setSum(params.sum), [params.sum]);
+  const sumRow = timeOn ? null : (todayReads.summaries.find((r) => r.id === sum) ?? null);
   // Another day's conversations; the same query useToday reads for that day.
   const pastQ = useQuery({
     queryKey: ['today', demo, 'brief', date],
@@ -304,6 +310,7 @@ export function OverviewPage() {
         </PageIssues>
       </div>
       {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
+      {sumRow && <SummarySheet row={sumRow} onClose={() => setSum(null)} />}
       {errs && <ErrorSheet errors={dayQ.data?.errors} isToday={isToday} go={go} onClose={() => setErrs(false)} />}
     </div>
   );

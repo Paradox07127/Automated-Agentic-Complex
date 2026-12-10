@@ -61,7 +61,7 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
   );
 }
 
-function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () => void }) {
+export function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
     <Sheet open title={row.title} width={480} onClose={onClose}>

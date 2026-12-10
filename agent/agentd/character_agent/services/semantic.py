@@ -182,8 +182,11 @@ class SemanticService:
             isinstance(source,dict) and source.get('kind') == 'conversation' for source in evidence.get('sources',[]))
         with self.lock: epoch = self.epoch
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
+        # The Memory page reads "paused by usage cap" from /memory/runs; this event makes it read again.
+        paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
         if meter and not meter.admit(purpose,conversation=conversation):
             meter.attempt(purpose,'usage_cap',conversation=conversation)
+            paused()
             raise ValueError('usage_cap')
         queued_at = time.monotonic()
         try:
@@ -195,7 +198,7 @@ class SemanticService:
         try:
             if meter:
                 attempt,outcome = meter.attempt(purpose,'admitted',conversation=conversation)
-                if outcome == 'usage_cap': raise ValueError('usage_cap')
+                if outcome == 'usage_cap': paused(); raise ValueError('usage_cap')
         except BaseException:
             scheduler.release()
             raise
