@@ -41,9 +41,11 @@ Windows helper speech runtime (app/helpers/windows/third_party.ps1, which pins t
 Build and test tools (TypeScript, esbuild, Vite, Vitest, Playwright and the other devDependencies) are not part of a
 built app. Each package's licence is in its own distribution.
 
-Model the Windows app downloads on first use
---------------------------------------------
-Not in this repository or in a built app: the Windows helper fetches it on the first push-to-talk
+Models the Windows app downloads on first use
+---------------------------------------------
+Not in this repository or in a built app: the Windows helper fetches them on the first push-to-talk
 (app/helpers/windows/src/ops_voice.cpp, which pins its revision and sha256).
   SenseVoice-Small (FunAudioLLM), sherpa-onnx's int8 export sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
   FunASR model licence (https://github.com/modelscope/FunASR, MODEL_LICENSE).
+  Silero VAD (silero_vad.onnx from sherpa-onnx's asr-models release), which splits speech into segments.
+  MIT licence (https://github.com/snakers4/silero-vad, LICENSE).

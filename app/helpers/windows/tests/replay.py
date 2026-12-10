@@ -133,7 +133,7 @@ FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_w
                 'focus_window_subrole')
 VOICE = {'speech.model', 'speech.fetch', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
 MODELS = REPO / '.local/cache/helper-models'
-MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894}  # ops_voice.cpp's kModel
+MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894, 'silero_vad.onnx': 643854}  # ops_voice.cpp's kModel
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
 SPEECH = (('zh-CN', '今天天气很好，我们去公园散步。', ('天气', '公园')),
           ('en-US', 'Please open the settings window and check the microphone.', ('settings', 'microphone')))

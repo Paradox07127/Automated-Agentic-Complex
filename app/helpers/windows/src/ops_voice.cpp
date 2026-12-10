@@ -1,7 +1,8 @@
 // The voice ops (speech.model, speech.fetch, mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
 // The hot key reads the keyboard Raw Input of ops_attention.cpp's watch window; the microphone is a WASAPI
 // shared-mode capture that Windows converts to 16 kHz mono float; recognition is sherpa-onnx's offline SenseVoice
-// recognizer from the DLLs beside ac-helper.exe (third_party.ps1), with a model only speech.fetch downloads.
+// recognizer from the DLLs beside ac-helper.exe (third_party.ps1) on the speech segments its Silero VAD cuts, with
+// models only speech.fetch downloads.
 #define NOMINMAX
 #include <windows.h>
 #include <mmreg.h>
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -48,7 +50,8 @@ constexpr DWORD kPartialMs = 600;
 constexpr DWORD kDownloadMs = 250;
 
 // SenseVoice-Small int8, sherpa-onnx's export of FunAudioLLM/SenseVoice (sense-voice-zh-en-ja-ko-yue-2024-07-17),
-// at a fixed revision. Its licence is FunASR's model licence, as NOTICE says.
+// at a fixed revision. Its licence is FunASR's model licence, as NOTICE says. Silero VAD (MIT) from sherpa-onnx's
+// asr-models release, which has no revision: its sha256 pins it.
 struct ModelFile {
     const wchar_t* name;
     const wchar_t* url;
@@ -64,6 +67,8 @@ const ModelFile kModel[] = {
      L"https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
      L"2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt",
      315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
+    {L"silero_vad.onnx", L"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+     643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"},
 };
 
 // The languages SenseVoice covers, and the language subtag each stands for.
@@ -104,6 +109,15 @@ struct Sherpa {
     decltype(&SherpaOnnxDestroyOfflineRecognizerResult) destroy_result = nullptr;
     decltype(&SherpaOnnxReadWave) read_wave = nullptr;
     decltype(&SherpaOnnxFreeWave) free_wave = nullptr;
+    decltype(&SherpaOnnxCreateVoiceActivityDetector) create_vad = nullptr;
+    decltype(&SherpaOnnxDestroyVoiceActivityDetector) destroy_vad = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorAcceptWaveform) vad_accept = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorEmpty) vad_empty = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorDetected) vad_detected = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorFront) vad_front = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorPop) vad_pop = nullptr;
+    decltype(&SherpaOnnxDestroySpeechSegment) destroy_segment = nullptr;
+    decltype(&SherpaOnnxVoiceActivityDetectorFlush) vad_flush = nullptr;
 };
 
 std::wstring helper_dir() {
@@ -142,7 +156,16 @@ const Sherpa* sherpa() {
                  find(api.decode, "SherpaOnnxDecodeOfflineStream") &&
                  find(api.result, "SherpaOnnxGetOfflineStreamResult") &&
                  find(api.destroy_result, "SherpaOnnxDestroyOfflineRecognizerResult") &&
-                 find(api.read_wave, "SherpaOnnxReadWave") && find(api.free_wave, "SherpaOnnxFreeWave");
+                 find(api.read_wave, "SherpaOnnxReadWave") && find(api.free_wave, "SherpaOnnxFreeWave") &&
+                 find(api.create_vad, "SherpaOnnxCreateVoiceActivityDetector") &&
+                 find(api.destroy_vad, "SherpaOnnxDestroyVoiceActivityDetector") &&
+                 find(api.vad_accept, "SherpaOnnxVoiceActivityDetectorAcceptWaveform") &&
+                 find(api.vad_empty, "SherpaOnnxVoiceActivityDetectorEmpty") &&
+                 find(api.vad_detected, "SherpaOnnxVoiceActivityDetectorDetected") &&
+                 find(api.vad_front, "SherpaOnnxVoiceActivityDetectorFront") &&
+                 find(api.vad_pop, "SherpaOnnxVoiceActivityDetectorPop") &&
+                 find(api.destroy_segment, "SherpaOnnxDestroySpeechSegment") &&
+                 find(api.vad_flush, "SherpaOnnxVoiceActivityDetectorFlush");
     });
     return loaded ? &api : nullptr;
 }
@@ -402,6 +425,101 @@ std::string transcribe(const Sherpa& api, const float* samples, size_t count) {
     return text;
 }
 
+// sherpa-onnx's Silero VAD settings for SenseVoice (c-api-examples/vad-sense-voice-c-api.c), but a 0.25 s shortest
+// speech, so a one-word command is kept.
+constexpr int32_t kVadWindow = 512;
+constexpr float kMinSpeechSeconds = 0.25f;
+// Where a segment starts before the VAD reports speech: sherpa-onnx's start, two windows and the shortest speech back.
+constexpr size_t kSpeechLead = 2 * kVadWindow + static_cast<size_t>(kMinSpeechSeconds * kSampleRate);
+
+// A Silero VAD for one recording, or nullptr when it does not load.
+const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api, const std::wstring& dir) {
+    std::string model = utf8(dir + L"\\silero_vad.onnx");
+    SherpaOnnxVadModelConfig config{};
+    config.silero_vad.model = model.c_str();
+    config.silero_vad.threshold = 0.25f;
+    config.silero_vad.min_silence_duration = 0.5f;
+    config.silero_vad.min_speech_duration = kMinSpeechSeconds;
+    config.silero_vad.max_speech_duration = 10.0f;
+    config.silero_vad.window_size = kVadWindow;
+    config.sample_rate = kSampleRate;
+    config.num_threads = 1;
+    config.provider = "cpu";
+    return api.create_vad(&config, static_cast<float>(kMaxSessionSamples / kSampleRate));
+}
+
+// One recording's text by speech segment: each segment the VAD has closed is decoded once and its text kept; only the
+// speech still going on is decoded again for a partial.
+class Segments {
+public:
+    Segments(const Sherpa& api, const SherpaOnnxVoiceActivityDetector* vad) : api_(api), vad_(vad) {}
+    ~Segments() { api_.destroy_vad(vad_); }
+    Segments(const Segments&) = delete;
+    Segments& operator=(const Segments&) = delete;
+
+    size_t fed() const { return fed_; }
+
+    // Gives the VAD the samples after the ones it has, one window at a time (it takes a whole chunk as speech when
+    // any window of it is), and decodes the segments that closed.
+    void feed(const float* samples, size_t count) {
+        for (size_t at = 0; at < count; at += kVadWindow) {
+            size_t n = std::min<size_t>(kVadWindow, count - at);
+            api_.vad_accept(vad_, samples + at, static_cast<int32_t>(n));
+            fed_ += n;
+            pending_.insert(pending_.end(), samples + at, samples + at + n);
+            bool was = speaking_;
+            speaking_ = api_.vad_detected(vad_) != 0;
+            if (!was && pending_.size() > kSpeechLead) {
+                pending_.erase(pending_.begin(), pending_.end() - static_cast<ptrdiff_t>(kSpeechLead));
+            }
+            take();
+        }
+    }
+
+    // The kept text and, when speech is going on, its text decoded now.
+    std::string partial() {
+        std::string text = kept_;
+        if (speaking_) append(text, transcribe(api_, pending_.data(), pending_.size()));
+        return text;
+    }
+
+    // The whole text once the recording is over: the speech still going on is closed and decoded.
+    std::string close() {
+        api_.vad_flush(vad_);
+        speaking_ = false;
+        take();
+        return kept_;
+    }
+
+private:
+    void take() {
+        while (!api_.vad_empty(vad_)) {
+            const SherpaOnnxSpeechSegment* segment = api_.vad_front(vad_);
+            if (segment) {
+                append(kept_, transcribe(api_, segment->samples, static_cast<size_t>(segment->n)));
+                api_.destroy_segment(segment);
+            }
+            api_.vad_pop(vad_);
+        }
+    }
+
+    // Segments' texts follow each other as SenseVoice writes them, with a space only where Latin text meets Latin.
+    static void append(std::string& text, const std::string& more) {
+        if (more.empty()) return;
+        unsigned char last = text.empty() ? 0 : static_cast<unsigned char>(text.back());
+        unsigned char first = static_cast<unsigned char>(more.front());
+        if (last && last < 0x80 && last != ' ' && first < 0x80 && std::isalnum(first)) text += ' ';
+        text += more;
+    }
+
+    const Sherpa& api_;
+    const SherpaOnnxVoiceActivityDetector* vad_;
+    size_t fed_ = 0;
+    bool speaking_ = false;       // the VAD is inside speech
+    std::vector<float> pending_;  // the speech going on, else the last kSpeechLead samples
+    std::string kept_;            // the closed segments' texts
+};
+
 // MARK: the microphone
 
 struct Opened {
@@ -417,6 +535,7 @@ struct Session {
     HANDLE go = CreateEventW(nullptr, TRUE, FALSE, nullptr);    // set when it may record, or with stop to end
     HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // set with stop
     std::thread capture, level_sender, partial_sender;
+    std::unique_ptr<Segments> segments;  // with transcribe: partial_sender's, then mic.stop's once it has ended
     std::mutex lock;  // the fields below
     std::vector<float> audio;
     double squares = 0;  // since the last mic.level
@@ -573,20 +692,21 @@ void send_levels(std::shared_ptr<Session> s) {
     }
 }
 
-// SenseVoice does not stream: every 600 ms the audio so far is decoded again, and a changed text is the partial.
-void send_partials(std::shared_ptr<Session> s, const Sherpa* api) {
+// SenseVoice does not stream: every 600 ms the VAD gets the new audio and the speech going on is decoded again; a
+// changed text is the partial.
+void send_partials(std::shared_ptr<Session> s) {
+    Segments& segments = *s->segments;
     std::string said;
-    size_t decoded = 0;
     while (WaitForSingleObject(s->done, kPartialMs) == WAIT_TIMEOUT) {
         if (!s->live) continue;
         std::vector<float> audio;
         {
             std::lock_guard<std::mutex> hold(s->lock);
-            if (s->audio.size() == decoded) continue;
-            audio = s->audio;
+            if (s->audio.size() == segments.fed()) continue;
+            audio.assign(s->audio.begin() + static_cast<ptrdiff_t>(segments.fed()), s->audio.end());
         }
-        decoded = audio.size();
-        std::string text = transcribe(*api, audio.data(), audio.size());
+        segments.feed(audio.data(), audio.size());
+        std::string text = segments.partial();
         if (text == said || s->stop) continue;
         said = text;
         json::Value data = json::object();
@@ -839,10 +959,13 @@ Outcome mic_start(const json::Value& params) {
     if (s->transcribe) {
         std::string problem = load_recognizer(*api, dir);
         if (!problem.empty()) return abandon(s, asr_unavailable(problem));
+        const SherpaOnnxVoiceActivityDetector* vad = create_vad(*api, dir);
+        if (!vad) return abandon(s, asr_unavailable("sherpa-onnx could not load the Silero VAD model"));
+        s->segments = std::make_unique<Segments>(*api, vad);
     }
     try {
         if (s->levels) s->level_sender = std::thread(send_levels, s);
-        if (s->transcribe) s->partial_sender = std::thread(send_partials, s, api);
+        if (s->transcribe) s->partial_sender = std::thread(send_partials, s);
     } catch (const std::exception&) {
         return abandon(s, failure("internal", "cannot start the session's threads"));
     }
@@ -873,8 +996,11 @@ Outcome mic_stop(const json::Value& params) {
     uint64_t stopped = GetTickCount64();
     finish(s);
     std::string text;
-    const Sherpa* api = sherpa();
-    if (s->transcribe && api && !flag(params, "discard")) text = transcribe(*api, s->audio.data(), s->audio.size());
+    if (s->segments && !flag(params, "discard")) {
+        Segments& segments = *s->segments;
+        segments.feed(s->audio.data() + segments.fed(), s->audio.size() - segments.fed());
+        text = segments.close();
+    }
     json::Value result = json::object();
     result.set("session", json::str(id));
     result.set("text", json::str(std::move(text)));
@@ -958,12 +1084,18 @@ int transcribe_file(const wchar_t* wav) {
     bool retryable = false;
     std::string problem = ensure_model(dir, nullptr, retryable);
     if (problem.empty()) problem = load_recognizer(*api, dir);
+    const SherpaOnnxVoiceActivityDetector* vad = problem.empty() ? create_vad(*api, dir) : nullptr;
+    if (problem.empty() && !vad) problem = "sherpa-onnx could not load the Silero VAD model";
     if (!problem.empty()) return fail(problem);
+    Segments segments(*api, vad);
     const SherpaOnnxWave* wave = api->read_wave(utf8(std::wstring(wav)).c_str());
     if (!wave) return fail("the WAV file does not read");
     std::string text;
     bool rate = wave->sample_rate == kSampleRate;
-    if (rate) text = transcribe(*api, wave->samples, static_cast<size_t>(wave->num_samples));
+    if (rate) {
+        segments.feed(wave->samples, static_cast<size_t>(wave->num_samples));
+        text = segments.close();
+    }
     api->free_wave(wave);
     if (!rate) return fail("the WAV file is not 16 kHz");
     json::Value out = json::object();
