@@ -23,7 +23,7 @@
 .more {
   position: absolute;
   color: var(--ef-g-watch-ink);
-  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
