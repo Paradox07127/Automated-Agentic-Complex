@@ -68,6 +68,9 @@
       "check": "Check now",
       "unsupported": "Only the installed app can check for updates"
     },
+    "updateChannel": {
+      "desc": "Stable gets regular releases only; Development also gets pre-releases, which come more often and may be less stable"
+    },
     "troubleshooting": "Troubleshooting",
     "copyDiag": {
       "desc": "Leaves out chat text and memories",

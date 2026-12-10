@@ -130,7 +130,7 @@ import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
-import { followsPrereleases, githubManager, Updater } from './updater.ts';
+import { githubManager, packedChannel, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
@@ -161,6 +161,10 @@ const APP_DIR = resolve(import.meta.dirname, '../..');
 /** The app bundle's `Resources`; a packaged app has `distribution.json` there (packaged.ts). */
 const RESOURCES = process.resourcesPath;
 const CONTENTS = packagedContents(RESOURCES);
+/** The Velopack channel the build was packed with (`osx-arm64-stable`); null in a dev run. */
+const PACKED_CHANNEL = packedChannel(dirname(process.execPath));
+/** 更新渠道 while none is saved. */
+const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED_CHANNEL?.endsWith('-beta') ? 'beta' : 'stable';
 const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 /** The vite dev server the pages come from; never for a packaged app. */
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
@@ -1171,7 +1175,7 @@ function opsContext(surface: Surface): OpsContext {
       },
     },
     app: { version: app.getVersion(), os: `${osName()} ${process.getSystemVersion()}`, buildGit: typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '',
-      build: bundleBuild(CONTENTS, shellPlatform()) },
+      build: bundleBuild(CONTENTS, shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
     loginItem: {
       // Only the installed app's instance owns the system login item.
       enabled: () => {
@@ -1392,7 +1396,9 @@ const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO
 const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject(configPath).auto_update_check !== false,
-  manager: () => githubManager(AAC_UPDATE_REPO!, followsPrereleases(dirname(process.execPath))),
+  packed: PACKED_CHANNEL,
+  channel: () => current(settingValues(readObject(configPath)), null, shellPlatform(), {}, PACKED_UPDATE_CHANNEL).values.update_channel as UpdateChannel,
+  manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),

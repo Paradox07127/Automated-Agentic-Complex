@@ -37,6 +37,8 @@
         "keys": false,
         "mask": false,
         "login": false,
+        "update": true,
+        "updateChannel": "stable",
         "plugins.light_ai": true,
         "plugins.voice": true,
         "plugins.screen_awareness": false,

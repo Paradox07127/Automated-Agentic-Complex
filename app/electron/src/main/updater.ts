@@ -1,9 +1,10 @@
-// In-app updates through Velopack from a GitHub repository's releases on the channel the build was packed with: a check
-// shortly after start and every 6 hours, and 检查更新 from the menus. A new version is only announced; it downloads after
-// 下载 and applies on 立即重启更新, else at the next launch (velopackStartup's auto-apply).
+// In-app updates through Velopack from a GitHub repository's releases on the 更新渠道 setting's channel (稳定版 regular
+// releases, 开发版 prereleases too; unset, the channel the build was packed with): a check shortly after start and every
+// 6 hours, and 检查更新 from the menus. A new version is only announced; it downloads after 下载 and applies on
+// 立即重启更新, else at the next launch (velopackStartup's auto-apply).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { UpdateInfo } from 'velopack';
+import type { UpdateInfo, UpdateOptions } from 'velopack';
 import { i18n } from '../common/i18n.ts';
 
 export const FIRST_CHECK_MS = 30_000;
@@ -16,24 +17,23 @@ export interface UpdateManagerPort {
   waitExitThenApplyUpdate(update: UpdateInfo): void;
 }
 
-/**
- * Whether the build is on a beta channel, by the `<channel>` of the sq.version vpk writes beside its executable; beta
- * releases are GitHub prereleases. A stable build must not follow prereleases: Velopack reads only the newest 10 releases.
- */
-export function followsPrereleases(executableDir: string): boolean {
+export type UpdateChannel = 'stable' | 'beta';
+
+/** The `<channel>` of the sq.version vpk writes beside its executable (`osx-arm64-stable`, `win-x64-beta`); null without one. */
+export function packedChannel(executableDir: string): string | null {
   let manifest: string;
   try {
     manifest = readFileSync(join(executableDir, 'sq.version'), 'utf8');
   } catch {
-    return false;
+    return null;
   }
-  return /<channel>[^<]*-beta<\/channel>/.test(manifest);
+  return /<channel>([^<]*)<\/channel>/.exec(manifest)?.[1] ?? null;
 }
 
-/** The manager on `repo`'s releases, prereleases too when `prerelease`, in the channel the running build was packed with. */
-export async function githubManager(repo: string, prerelease: boolean): Promise<UpdateManagerPort> {
+/** The manager on `repo`'s releases, prereleases too when `prerelease`. */
+export async function githubManager(repo: string, prerelease: boolean, options: UpdateOptions): Promise<UpdateManagerPort> {
   const { GithubSource, UpdateManager } = await import('velopack');
-  return new UpdateManager(new GithubSource(repo, undefined, prerelease));
+  return new UpdateManager(new GithubSource(repo, undefined, prerelease), options);
 }
 
 export interface UpdaterOptions {
@@ -41,8 +41,13 @@ export interface UpdaterOptions {
   enabled: boolean;
   /** 自动检查更新, read at each scheduled check; off leaves only 检查更新. */
   auto(): boolean;
-  /** Made at the first check; a failure (a missing native module) fails that check and the later ones. */
-  manager(): Promise<UpdateManagerPort>;
+  /** packedChannel of the running build; null only where `enabled` is false. */
+  packed: string | null;
+  /** 更新渠道, read at each check. */
+  channel(): UpdateChannel;
+  /** Made at the first check and again when 更新渠道 changed; a failure (a missing native module) fails the checks until then.
+   *  Beta releases are GitHub prereleases; a stable manager must not read them, as Velopack reads only the newest 10 releases. */
+  manager(prerelease: boolean, options: UpdateOptions): Promise<UpdateManagerPort>;
   /** A native message box; the index of the button pressed. */
   ask(message: string, detail: string, buttons: string[]): Promise<number>;
   quit(): void;
@@ -53,7 +58,7 @@ export interface UpdaterOptions {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class Updater {
-  private manager: Promise<UpdateManagerPort> | null = null;
+  private manager: { channel: UpdateChannel; made: Promise<UpdateManagerPort> } | null = null;
   private running: Promise<void> | null = null;
   /** A 检查更新 joined the check in flight: it reports what it found. */
   private manual = false;
@@ -96,7 +101,15 @@ export class Updater {
     let found: UpdateInfo | null;
     let manager: UpdateManagerPort;
     try {
-      manager = await (this.manager ??= this.o.manager());
+      const channel = this.o.channel();
+      if (this.manager?.channel !== channel) {
+        const packed = this.o.packed!;
+        const explicit = `${packed.replace(/-(stable|beta)$/, '')}-${channel}`;
+        // 稳定版 on a beta build moves to the newest stable release, which may be older; 开发版 never goes down a version.
+        this.manager = { channel, made: this.o.manager(channel === 'beta',
+          { ExplicitChannel: explicit, AllowVersionDowngrade: channel === 'stable' && explicit !== packed, MaximumDeltasBeforeFallback: 10 }) };
+      }
+      manager = await this.manager.made;
       found = await manager.checkForUpdatesAsync();
     } catch (e) {
       this.o.log(`update check failed: ${message(e)}`);

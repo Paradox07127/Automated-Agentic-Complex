@@ -2,6 +2,7 @@
   "items": {
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
+    "update_channel": "Update Channel",
     "stay_mode": "Movement Mode",
     "framing": "Framing",
     "sit_on_windows": "Allow Sitting on Window Tops",
@@ -202,6 +203,10 @@
     "window_background": {
       "glass": "Frosted",
       "opaque": "Opaque"
+    },
+    "update_channel": {
+      "stable": "Stable",
+      "beta": "Development"
     },
     "reduce_motion": {
       "system": "System",

@@ -67,6 +67,9 @@
       "check": "立即检查",
       "unsupported": "只有安装的 app 能检查更新"
     },
+    "updateChannel": {
+      "desc": "稳定版只收正式版；开发版也收预发布版本，更新更勤，可能不稳定"
+    },
     "troubleshooting": "排障",
     "copyDiag": {
       "desc": "不含对话正文与记忆内容",

@@ -143,8 +143,9 @@ export interface OpsContext {
     /** false when cancelled. */
     saveFile(data: Buffer, suggestedName: string): Promise<boolean>;
   };
-  /** `buildGit` for `app.info`; absent is empty. */
-  app: { version: string; os: string; buildGit?: string; build?: string };
+  /** `buildGit` for `app.info`; absent is empty. `updateChannel`: 更新渠道 never saved, the channel the build was packed with;
+   *  absent is stable. */
+  app: { version: string; os: string; buildGit?: string; build?: string; updateChannel?: 'stable' | 'beta' };
   /** The system login item; null on an instance that must not touch it. */
   loginItem: { enabled(): boolean | null; set(on: boolean): void };
   desktopShortcut?: (enabled?: boolean) => boolean;

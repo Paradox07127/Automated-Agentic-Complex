@@ -2,6 +2,7 @@
   "items": {
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
+    "update_channel": "更新チャンネル",
     "stay_mode": "行動モード",
     "framing": "表示方式",
     "sit_on_windows": "ウィンドウの上に座る",
@@ -202,6 +203,10 @@
     "window_background": {
       "glass": "すりガラス",
       "opaque": "不透明"
+    },
+    "update_channel": {
+      "stable": "安定版",
+      "beta": "開発版"
     },
     "reduce_motion": {
       "system": "システム",

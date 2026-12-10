@@ -246,6 +246,26 @@ describe('settings › 启动与关于', () => {
     expect(screen.getByTestId('toast').textContent).toBe('只有安装的 app 能检查更新');
   });
 
+  it('shows 更新渠道 indented right under 自动检查更新 only while that is on, and saves the channel picked', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const { container } = render(
+      <Harness>
+        <AboutGroup />
+      </Harness>,
+    );
+    const ids = () => [...container.querySelectorAll<HTMLElement>('[data-row]')].map((e) => e.dataset.row);
+    expect(ids().indexOf('updateChannel')).toBe(ids().indexOf('update') + 1);
+    const row = container.querySelector('[data-row="updateChannel"]') as HTMLElement;
+    expect(row.dataset.sub).toBe('true');
+    expect(within(row).getByText('更新渠道')).toBeTruthy();
+    expect(within(row).getByRole('radio', { name: '稳定版' }).getAttribute('aria-checked')).toBe('true');
+    await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '开发版' })));
+    expect(save).toHaveBeenCalledWith({ updateChannel: 'beta' });
+    const update = container.querySelector('[data-row="update"]') as HTMLElement;
+    await act(async () => fireEvent.click(within(update).getByRole('switch', { name: '自动检查更新' })));
+    expect(container.querySelector('[data-row="updateChannel"]')).toBeNull();
+  });
+
   it('asks before 重新运行首次设置 opens the setup window', async () => {
     const action = vi.spyOn(window.agenticComplex!.app, 'action');
     const { container } = render(

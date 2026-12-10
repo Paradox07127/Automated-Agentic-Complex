@@ -198,7 +198,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       // Saving over an unreadable file would drop every other key.
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
     }
-    const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused());
+    const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
     try {
@@ -238,7 +238,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
-      refused(), ctx.glassSupported ?? true),
+      refused(), ctx.glassSupported ?? true, ctx.app.updateChannel),
     'settings.save': ([changes]) => {
       if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {
         throw new BridgeFailure('invalid_args', 'changes must be an object');

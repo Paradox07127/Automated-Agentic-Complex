@@ -2,6 +2,7 @@
   "items": {
     "launch_at_login": "登录后自动启动",
     "auto_update_check": "自动检查更新",
+    "update_channel": "更新渠道",
     "stay_mode": "活动模式",
     "framing": "展示方式",
     "sit_on_windows": "允许坐在窗口顶部",
@@ -202,6 +203,10 @@
     "window_background": {
       "glass": "磨砂",
       "opaque": "不透明"
+    },
+    "update_channel": {
+      "stable": "稳定版",
+      "beta": "开发版"
     },
     "reduce_motion": {
       "system": "跟随系统",

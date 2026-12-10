@@ -4,15 +4,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
-import type { UpdateInfo } from 'velopack';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, followsPrereleases, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
+import type { UpdateInfo, UpdateOptions } from 'velopack';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedChannel, type UpdateChannel, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
 
 const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
-/** An updater whose dialogs answer from `answers` (by message) and whose calls land in `calls`. */
+/** An updater whose dialogs answer from `answers` (by message), whose calls land in `calls` and whose managers' arguments in `made`. */
 function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: () => Promise<UpdateManagerPort>;
-  checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean } = {}) {
+  checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean; packed?: string; channel?: () => UpdateChannel } = {}) {
   const calls: string[] = [];
+  const made: [boolean, UpdateOptions][] = [];
   const manager: UpdateManagerPort = {
     checkForUpdatesAsync: async () => {
       calls.push('check');
@@ -28,8 +29,11 @@ function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Re
   const updater = new Updater({
     enabled: o.enabled ?? true,
     auto: o.auto ?? (() => true),
-    manager: o.manager ?? (async () => {
+    packed: o.packed ?? 'osx-arm64-stable',
+    channel: o.channel ?? (() => 'stable'),
+    manager: o.manager ?? (async (prerelease, options) => {
       calls.push('manager');
+      made.push([prerelease, options]);
       return manager;
     }),
     ask: async (message, detail, buttons) => {
@@ -39,7 +43,7 @@ function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Re
     quit: () => calls.push('quit'),
     log: (line) => calls.push(`log ${line}`),
   });
-  return { calls, updater };
+  return { calls, made, updater };
 }
 
 test('an automatic check that finds an update asks, and downloads only after 下载; 立即重启更新 applies and quits', async () => {
@@ -187,14 +191,32 @@ test('a download that ends after the updater stops shows no dialog and applies n
   }
 });
 
-test('only a build packed on a beta channel follows prereleases; one without sq.version does not', (t) => {
+test('更新渠道 picks the releases and channel at each check; only 稳定版 on a beta build may go down a version', async () => {
+  for (const packed of ['osx-arm64-stable', 'osx-arm64-beta']) {
+    let channel: UpdateChannel = 'stable';
+    const h = harness({ found: null, packed, channel: () => channel });
+    await h.updater.check(false);
+    await h.updater.check(false);
+    channel = 'beta';
+    await h.updater.check(false);
+    await h.updater.check(false);
+    channel = 'stable';
+    await h.updater.check(false);
+    const options = (explicit: string) => ({ ExplicitChannel: explicit, AllowVersionDowngrade: explicit === 'osx-arm64-stable' && explicit !== packed, MaximumDeltasBeforeFallback: 10 });
+    assert.deepEqual(h.made, [[false, options('osx-arm64-stable')], [true, options('osx-arm64-beta')], [false, options('osx-arm64-stable')]], packed);
+    assert.deepEqual(h.made.map(([, o]) => o.AllowVersionDowngrade), packed === 'osx-arm64-stable' ? [false, false, false] : [true, false, true]);
+    assert.equal(h.calls.filter((c) => c === 'check').length, 5);
+  }
+});
+
+test('the packed channel is the <channel> of sq.version; a run without one has none', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'sq-version-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  assert.equal(followsPrereleases(dir), false);
+  assert.equal(packedChannel(dir), null);
   const manifest = (channel: string) => `<?xml version="1.0" encoding="utf-8"?>\n<package><metadata><id>AgenticComplex</id>` +
     `<version>0.2.0-20261207.1</version><channel>${channel}</channel></metadata></package>`;
   writeFileSync(join(dir, 'sq.version'), manifest('osx-arm64-stable'));
-  assert.equal(followsPrereleases(dir), false);
+  assert.equal(packedChannel(dir), 'osx-arm64-stable');
   writeFileSync(join(dir, 'sq.version'), manifest('win-x64-beta'));
-  assert.equal(followsPrereleases(dir), true);
+  assert.equal(packedChannel(dir), 'win-x64-beta');
 });

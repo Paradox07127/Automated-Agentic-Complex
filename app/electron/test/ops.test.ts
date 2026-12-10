@@ -387,6 +387,34 @@ test('录屏时隐藏角色 is on by default on macOS and Windows, where saving 
   }
 });
 
+test('更新渠道 never saved is the channel the build was packed with; a saved one wins, and saving the other one keeps it', async () => {
+  assert.equal(current({}, null).values.update_channel, 'stable');
+  assert.equal(current({}, null, 'mac', {}, 'beta').values.update_channel, 'beta');
+  assert.equal(current({ update_channel: 'stable' }, null, 'mac', {}, 'beta').values.update_channel, 'stable');
+  assert.equal(current({ update_channel: 'beta' }, null, 'windows', {}, 'stable').values.update_channel, 'beta');
+  assert.deepEqual(planSave({}, null, { update_channel: 'stable' }, 'mac', {}, 'beta'), { write: { update_channel: 'stable' }, effects: [], restart: 'none' });
+  assert.deepEqual(planSave({}, null, { update_channel: 'beta' }, 'mac', {}, 'beta'), { write: {}, effects: [], restart: 'none' });
+  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
+  try {
+    writeFileSync(join(dir, 'config.json'), '{}');
+    const page = new PageSession(() => {});
+    const call = (ops: ReturnType<typeof registry>, op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
+    const beta = registry({ ...context(dir), app: { version: '0', os: 'test', updateChannel: 'beta' } });
+    const saved = async (ops: ReturnType<typeof registry>) => {
+      const read = await call(ops, 'settings.read');
+      assert.ok(read.ok);
+      return (read.value as { saved: Record<string, unknown> }).saved.updateChannel;
+    };
+    assert.equal(await saved(registry(context(dir))), 'stable');
+    assert.equal(await saved(beta), 'beta');
+    assert.deepEqual(await call(beta, 'settings.save', { updateChannel: 'stable' }), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).update_channel, 'stable');
+    assert.equal(await saved(beta), 'stable');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a picked folder reaches agentd.request only as its handle, once', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'files-'));
   try {

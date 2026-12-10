@@ -61,6 +61,7 @@ const ROWS: Row[] = [
   ['mask', 'privacy', 'redact_sensitive', true, 'none'],
   ['login', 'about', 'launch_at_login', true, 'none'],
   ['update', 'about', 'auto_update_check', true, 'none'],
+  ['updateChannel', 'about', 'update_channel', 'stable', 'none', ['stable', 'beta']],
   ['proxy', 'services', 'proxy_url', '', 'backend'],
   ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
   ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],

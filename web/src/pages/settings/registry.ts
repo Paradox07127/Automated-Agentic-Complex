@@ -211,6 +211,7 @@ const RAW: Raw[] = [
   ['delall', 'data', 'delete'],
   ['ver', 'about', 'about'],
   ['update', 'about', 'about', 'settingsItems:items.auto_update_check'],
+  ['updateChannel', 'about', 'about', 'settingsItems:items.update_channel'],
   ['login', 'general', 'startup', 'settingsItems:items.launch_at_login'],
   ['desktopShortcut', 'general', 'startup'],
   ['copydiag', 'about', 'troubleshooting'],

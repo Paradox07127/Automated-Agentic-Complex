@@ -692,6 +692,7 @@
     "ver": "开发版 正式版 系统 macOS 复制版本信息",
     "login": "登录项 启动应用 开机 自启",
     "update": "更新 新版本 升级 检查更新",
+    "updateChannel": "更新渠道 稳定版 开发版 预发布 测试版",
     "desktopShortcut": "图标 启动",
     "copydiag": "诊断",
     "logdir": "日志",

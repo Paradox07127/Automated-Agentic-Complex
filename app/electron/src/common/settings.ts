@@ -73,6 +73,7 @@ export function optionLabel(key: string, value: string): string {
 const ITEMS: Item[] = [
   toggle('launch_at_login', true),
   toggle('auto_update_check', true),
+  choice('update_channel', ['stable', 'beta'], 'stable'),
   choice('stay_mode', ['stay', 'roam'], 'roam'),
   choice('framing', ['full', 'bust'], 'full'),
   toggle('sit_on_windows', true),
@@ -183,7 +184,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['shot', 'privacy', 'share_screenshots'], ['keys', 'privacy', 'sense_input_counts'],
   ['mask', 'privacy', 'redact_sensitive'],
   ['login', 'about', 'launch_at_login'],
-  ['update', 'about', 'auto_update_check'],
+  ['update', 'about', 'auto_update_check'], ['updateChannel', 'about', 'update_channel'],
   ['proxy', 'services', 'proxy_url'], ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
   ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'], ['uiLang', 'general', 'ui_language'],
@@ -402,9 +403,10 @@ export interface Current {
 }
 
 /** Every row's value by config key: a stored value the row accepts, else its default; the login item's system state when
- *  there is one. An empty hot key is no hot key, and so is one in `refused` (the names that did not register, by config key). */
+ *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with. An empty hot key is no hot key, and so
+ *  is one in `refused` (the names that did not register, by config key). */
 export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform = 'mac',
-  refused: Record<string, string> = {}): Current {
+  refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
   for (const row of ROWS) {
     const key = row.item.key, fallback = defaultOf(row.item, platform);
@@ -430,13 +432,14 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!.item, saved.render_quality)
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
+  if (saved.update_channel === undefined) values.update_channel = packed;
   return { values, broken, unregistered, loginFromSystem: login !== null };
 }
 
 /** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
-  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, glass = true): Record<string, unknown> {
-  const state = current(saved, login, platform, refused);
+  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable'): Record<string, unknown> {
+  const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
   const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name) ?? name);
@@ -600,8 +603,8 @@ export interface SavePlan {
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
  *  writes over it. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
-  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}): SavePlan {
-  const state = current(saved, login, platform, refused);
+  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
+  const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.item.key] = saved[row.item.key]!;
   const next = { ...old, ...changes };

@@ -221,7 +221,7 @@ function settings(o: { refused?: Record<string, string>; record?: OpsContext['re
   const saved: [string, string][] = [];
   const recordings: boolean[] = [];
   const ctx = {
-    surface: 'main', config: { path, supportDir: dir, devResources: null }, agentd: null, loginItem: { enabled: () => null, set: () => {} },
+    surface: 'main', app: { version: '0.0.0', os: 'test' }, config: { path, supportDir: dir, devResources: null }, agentd: null, loginItem: { enabled: () => null, set: () => {} },
     saved: { fps: () => {}, hotkey: (k: string, n: string) => saved.push([k, n]) }, settingsChanges: silentSource, log: () => {},
     unregisteredHotkeys: () => o.refused ?? {},
     recordHotkey: o.record === undefined ? async (rightOption: boolean) => { recordings.push(rightOption); return 'control+option+k'; } : o.record,
