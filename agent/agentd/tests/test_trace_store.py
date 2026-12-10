@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -15,6 +16,10 @@ from traces.trace_format import validate_stream  # noqa: E402
 
 SAMPLE = Path(__file__).with_name("trace-sample.ndjson")
 DAY = 86400
+
+
+class Killed(BaseException):
+    """agentd killed mid-write: nothing after the raise runs."""
 
 
 def sample():
@@ -298,6 +303,39 @@ class TraceStoreTest(unittest.TestCase):
         [row] = self.archived()
         self.assertIsNone(row["text"])
         self.assertNotIn("猫", row["event"])
+
+    def test_an_archive_killed_mid_write_loses_and_repeats_no_row(self):
+        old = [self.input(text="我养了一只猫") for _ in range(3)]
+        self.now += 31 * DAY
+        rows, dumps = [0], json.dumps
+
+        def dying_dumps(value, *args, **kwargs):
+            if isinstance(value, dict) and "stored_at" in value:
+                rows[0] += 1
+                if rows[0] == 2:
+                    raise Killed()
+            return dumps(value, *args, **kwargs)
+
+        def killed_close(stream):
+            stream._close()  # what reached the file stays; no gzip trailer is written
+
+        with mock.patch("traces.trace_store.json.dumps", dying_dumps), \
+                mock.patch.object(gzip.GzipFile, "close", killed_close):
+            with self.assertRaises(Killed):
+                self.input()
+        self.db.rollback()
+        self.trace = self.make()
+        self.input(text="你好")
+        self.trace.forget(["t1"])
+        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted(old))
+
+    def test_an_archive_retried_after_its_rows_were_kept_stores_each_row_once(self):
+        old = [self.input() for _ in range(2)]
+        self.now += 31 * DAY
+        self.trace._archive(self.now - 30 * DAY)
+        self.db.rollback()
+        self.input()
+        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted(old))
 
     def test_clear_and_a_retention_limit_delete_the_cold_archive(self):
         self.input()

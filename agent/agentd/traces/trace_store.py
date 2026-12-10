@@ -256,7 +256,7 @@ class TraceStore:
         return True
 
     def _archive(self, before):
-        """Appends the rows stored before `before` to the cold archive, then deletes them from trace_events."""
+        """Adds the rows stored before `before` to the cold archive, then deletes them from trace_events."""
         folder = archive_dir(self.db)
         if folder is None:
             return
@@ -269,8 +269,21 @@ class TraceStore:
         if days:
             folder.mkdir(exist_ok=True)
         for day, kept in days.items():
-            with gzip.open(folder / f"{day}.jsonl.gz", "at", encoding="utf-8") as stream:
-                stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
+            # Replaced whole: a kill mid-write keeps the old file, and a retry before the commit finds its rows there.
+            file = folder / f"{day}.jsonl.gz"
+            archived = []
+            if file.exists():
+                with gzip.open(file, "rt", encoding="utf-8") as stream:
+                    archived = [json.loads(line) for line in stream]
+            seen = {row["event_id"] for row in archived}
+            archived += [row for row in kept if row["event_id"] not in seen]
+            temp = file.with_name(file.name + ".tmp")
+            with open(temp, "wb") as raw:
+                with gzip.open(raw, "wt", encoding="utf-8") as stream:
+                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in archived)
+                raw.flush()
+                os.fsync(raw.fileno())
+            os.replace(temp, file)
         self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (before,))
 
     def _report_dropped(self):
