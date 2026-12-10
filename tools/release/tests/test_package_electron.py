@@ -77,7 +77,7 @@ class ElectronHostStageTests(unittest.TestCase):
         dropped = ['Resources/de.lproj', 'Resources/en_GB.lproj', framework + 'de.lproj', framework + 'en_GB_NEUTER.lproj', framework + 'fr_MASCULINE.lproj']
         for relative in kept + dropped:
             path = self.args.electron_app / 'Contents' / relative / 'locale.pak'
-            path.parent.mkdir(parents=True); path.write_bytes(b'synthetic locale')
+            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(b'synthetic locale')
         staged = []
         self.strip.side_effect = lambda binary: (staged.append(Path(binary).name), Path(binary).write_bytes(b'stripped'))
         stage(self.args)
@@ -114,6 +114,20 @@ class ElectronHostStageTests(unittest.TestCase):
         self.args.output = self.root / 'no-art'; self.args.ui_art = None
         stage(self.args)
         self.assertNotIn('CFBundleIconFile', plistlib.loads((self.args.output / 'Agentic Complex.app/Contents/Info.plist').read_bytes()))
+
+    def test_the_app_has_no_empty_directory_and_every_kept_language_its_prompts(self):
+        # Velopack's macOS update leaves empty directories out, and a placed path that is missing makes the host unusable.
+        stage(self.args)
+        self.assertEqual([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())], [])
+        self.assertFalse((self.resources / 'de.lproj').exists())
+        for language in ('zh_CN', 'zh_TW'):
+            prompt = plistlib.loads((self.resources / f'{language}.lproj/InfoPlist.strings').read_bytes())
+            self.assertEqual(prompt['NSMicrophoneUsageDescription'], '按住说话时将语音转为文字。')
+
+    def test_an_empty_directory_in_the_host_is_refused(self):
+        (self.args.electron_app / 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ja.lproj').mkdir()
+        with self.assertRaisesRegex(ValueError, '^empty_directory: Frameworks/Electron Framework.framework/Versions/A/Resources/ja.lproj$'):
+            stage(self.args)
 
     def test_a_helper_id_outside_electrons_own_is_refused(self):
         plist = self.args.electron_app / 'Contents/Frameworks/Electron Helper (GPU).app/Contents/Info.plist'

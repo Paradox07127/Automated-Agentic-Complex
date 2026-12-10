@@ -44,7 +44,8 @@ def usage_descriptions(language):
 
 # Info.plist holds zh-Hans; <language>.lproj/InfoPlist.strings overrides it, and other languages get en (the default region).
 USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
-USAGE_LANGUAGES = ('en', 'ja')
+# Each kept Resources/<language>.lproj and the display language of its prompts; Electron ships those directories empty.
+USAGE_LANGUAGES = dict(en='en', ja='ja', zh_CN='zh-Hans', zh_TW='zh-Hans')
 # The built main process as app/electron/build.mjs writes it; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 # The velopack SDK with its macOS module, a universal Mach-O that sign_bundle.sh signs with the app.
@@ -65,9 +66,13 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
     for resources in (host / 'Resources', host / 'Frameworks/Electron Framework.framework/Versions/A/Resources'):
         for lproj in sorted(resources.glob('*.lproj')):
             if re.sub('_(FEMININE|MASCULINE|NEUTER)$', '', lproj.stem) not in ELECTRON_LANGUAGES: shutil.rmtree(lproj)
-    for language in USAGE_LANGUAGES:
-        (host / f'Resources/{language}.lproj').mkdir(exist_ok=True)
-        (host / f'Resources/{language}.lproj/InfoPlist.strings').write_bytes(plistlib.dumps(usage_descriptions(language)))
+    for lproj, language in USAGE_LANGUAGES.items():
+        (host / f'Resources/{lproj}.lproj').mkdir(exist_ok=True)
+        (host / f'Resources/{lproj}.lproj/InfoPlist.strings').write_bytes(plistlib.dumps(usage_descriptions(language)))
+    # Velopack's macOS update leaves empty directories out, and a placed path it leaves out makes the host unusable.
+    for path in sorted(host.rglob('*')):
+        if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
+            raise ValueError('empty_directory: ' + path.relative_to(host).as_posix())
     # Electron's helper ids extend its own; they take the distribution id in its place.
     for plist in sorted((host / 'Frameworks').glob('*.app/Contents/Info.plist')):
         info = plistlib.loads(plist.read_bytes())

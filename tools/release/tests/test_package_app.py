@@ -282,6 +282,8 @@ def synthetic_electron_app(directory):
     write('Resources/default_app.asar', b'synthetic default app')
     write('Resources/electron.icns', b'synthetic electron icon')
     write('Resources/en.lproj/locale.pak', b'synthetic locale')
+    # Electron's own Resources/<language>.lproj are empty, as in the official app.
+    for language in ('de', 'zh_CN', 'zh_TW'): (contents / f'Resources/{language}.lproj').mkdir(parents=True)
     framework = contents / 'Frameworks/Electron Framework.framework'
     write('Frameworks/Electron Framework.framework/Versions/A/Electron Framework', b'synthetic library', 0o755)
     write('Frameworks/Electron Framework.framework/Versions/A/Resources/Info.plist',
