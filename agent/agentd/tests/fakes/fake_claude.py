@@ -62,15 +62,17 @@ while True:
             if control and control.get("type") == "control_request":
                 emit({"type": "control_response", "response": {"subtype": "success",
                                                                "request_id": control["request_id"]}})
-                interrupted = True
-                break
+                if control["request"]["subtype"] == "interrupt":
+                    interrupted = True
+                    break
         result("", "aborted_streaming" if interrupted else "completed")
     elif "等" in text:
-        control = inbox.get()
+        while (control := inbox.get()) is not None and control.get("type") == "control_request":
+            emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"]}})
+            if control["request"]["subtype"] == "interrupt":
+                break
         if control is None:
             break
-        if control.get("type") == "control_request":
-            emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"]}})
         result("", "aborted_streaming")
     elif "写文件" in text:
         emit({"type": "assistant", "message": {"content": [

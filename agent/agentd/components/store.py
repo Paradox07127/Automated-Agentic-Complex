@@ -181,6 +181,9 @@ class Store:
             reason = self._download(job, entry, staging) or self._place(job, entry, staging / UNPACKED)
         except OSError:
             reason = "io"
+        except Exception as error:
+            reason = f"error:{type(error).__name__}"
+            LOG.exception("components: install of %s failed", entry["id"])
         finally:
             _remove(staging)
         if reason is None:

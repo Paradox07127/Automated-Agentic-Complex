@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scripted ACP v1 agent for test_acp_runner.py; stdout is ACP JSON-RPC only.
+"""Scripted ACP v1 agent for the ACP runner, backend, login and model tests; stdout is ACP JSON-RPC only.
 
 FAKE_ACP_SCRIPT picks the prompt turn (normal, cancel, exit, fs, permissions, web, edit, own_tool, json, thought, auth,
 balance, echo). json answers one JSON object, after calling observation_image when the bridge lists it; auth rejects the

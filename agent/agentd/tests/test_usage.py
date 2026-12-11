@@ -179,7 +179,7 @@ class UsageMeterTest(unittest.TestCase):
                     self.assertAlmostEqual(meter.today()['cost_usd'] - before, expected * factor)
                     self.assertEqual(meter.today()['unpriced'], 0)
 
-    def test_k03_dict_cache_creation_is_summed(self):
+    def test_dict_cache_creation_is_summed(self):
         meter = self.meter()
         item = usage(100, 10, 30)
         item.cache_creation_input_tokens = {'ephemeral_5m_input_tokens': 10, 'ephemeral_1h_input_tokens': 20}
@@ -190,7 +190,7 @@ class UsageMeterTest(unittest.TestCase):
         self.assertEqual(today['usage_missing'], 0)
         self.assertAlmostEqual(today['cost_usd'], .00002025)
 
-    def test_k03_sdk_estimate_is_recorded_with_source(self):
+    def test_sdk_estimate_is_recorded_with_source(self):
         import json
         meter = self.meter()
         meter.record('sdk-model', 'character_agent', usage(100, 10, 30),

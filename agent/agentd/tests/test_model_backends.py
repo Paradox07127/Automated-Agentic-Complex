@@ -492,6 +492,13 @@ class AuthTest(unittest.TestCase):
             with self.assertRaises(jwt.InvalidSignatureError):
                 self.auth._identity(jwt.encode(claims, other, algorithm="RS256"), "issued", "nonce")
 
+    def test_unreachable_discovery_is_auth_unavailable(self):
+        self.auth.start(); state = self.auth.pending["state"]
+        with patch.object(self.auth, "_token", return_value=self.tokens()), patch(
+                "httpx.get", side_effect=httpx.ConnectError("offline")):
+            self.assertFalse(self.auth.finish({"state": [state], "code": ["code"], "client_id": ["issued-client"]}))
+        self.assertEqual(self.auth.state()["error"], "auth_unavailable")
+
 
 class ModelEndpointsTest(unittest.TestCase):
     def test_ui_only_settings_and_auth_and_safe_errors(self):

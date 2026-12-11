@@ -5,6 +5,7 @@ import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -21,6 +22,7 @@ from infra.secrets import ModelError
 from infra.platform import lock_file, unlock_file
 from infra.tokens import ensure_state_dir, read_token, secret_fd
 
+LOG = logging.getLogger(__name__)
 ISSUER = "https://auth.openai.com"
 RESOURCE = "https://api.openai.com/v1"
 SCOPE = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
@@ -184,12 +186,15 @@ class ChatGPTAuth:
     @staticmethod
     def _identity(encoded, client_id, nonce):
         import jwt
-        # Fixed trusted discovery URL; never trust an issuer or JWKS URL from the received token.
-        discovery = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()
-        jwks = discovery["jwks_uri"]
-        if not jwks.startswith(ISSUER + "/") or discovery["issuer"] != ISSUER:
-            raise ModelError("invalid_identity")
-        key = jwt.PyJWKClient(jwks).get_signing_key_from_jwt(encoded)
+        try:
+            # Fixed trusted discovery URL; never trust an issuer or JWKS URL from the received token.
+            discovery = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()
+            jwks = discovery["jwks_uri"]
+            if not jwks.startswith(ISSUER + "/") or discovery["issuer"] != ISSUER:
+                raise ModelError("invalid_identity")
+            key = jwt.PyJWKClient(jwks).get_signing_key_from_jwt(encoded)
+        except (httpx.HTTPError, ValueError, jwt.PyJWKClientConnectionError):
+            raise ModelError("auth_unavailable") from None
         claims = jwt.decode(encoded, key.key, algorithms=["RS256"], audience=client_id, issuer=ISSUER,
                             options={"require": ["exp", "iss", "aud", "sub", "nonce"]})
         if not hmac.compare_digest(claims["nonce"], nonce):
@@ -233,6 +238,9 @@ class ChatGPTAuth:
                 self.error = None
                 return True
             except Exception as error:
+                import jwt
+                if not isinstance(error, (ModelError, jwt.PyJWTError)):
+                    LOG.exception("chatgpt sign-in failed")
                 self.error = str(error) if isinstance(error, ModelError) else "invalid_identity"
                 return False
             finally:

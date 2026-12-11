@@ -598,10 +598,6 @@ def agent_state(registry_snapshot, pending, recent_terminals, now):
     return {"state": "idle", "since": None, "count": 0}
 
 
-# Hook metadata: a session's title is the one its hook sent. agentd reads only the Claude Code and Codex CLIs' own
-# logs under their projects and sessions roots and Codex's session_index.jsonl (sessions.logs), only while
-# agent_sessions consent is on, and keeps only the hook-shaped fields and /rename names; a hook body's
-# transcript_path is never opened.
 def _text(value):
     return value if isinstance(value, str) and value else None
 

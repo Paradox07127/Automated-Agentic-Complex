@@ -189,6 +189,14 @@ class StoreTest(unittest.TestCase):
             store._place(Job("engine.gsv", "1.0.0"), {"id": "engine.gsv", "version": "1.0.0"}, unpacked / "pkg")
         self.assertEqual(store.installed()[0]["broken"], None)
 
+    def test_an_unreadable_installed_json_fails_the_job(self):
+        entry = self.add(*archive())
+        self.root.mkdir()
+        (self.root / "installed.json").write_text("{", encoding="utf-8")
+        with self.assertLogs("components.store", "ERROR"):
+            _, job = self.install(entry)
+        self.assertEqual((job["state"], job["reason"]), ("failed", "error:JSONDecodeError"))
+
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name not in (".lock", ".staging")], [])

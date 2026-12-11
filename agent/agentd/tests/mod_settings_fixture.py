@@ -1,10 +1,6 @@
 """A package with a mod appearance and its mod settings table, the fixture the mod-settings route and outfit tool tests read."""
 import json
-from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import fixture
 
 MESH = "outfit:mod_a/S_actor_x_cloth_01_lod0"
