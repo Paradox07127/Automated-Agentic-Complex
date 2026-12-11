@@ -57,7 +57,7 @@ describe('diag read failures', () => {
     vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
     mount(DiagPage, '&tab=behavior');
-    const bar = await screen.findByText(/后台服务已断开 │/);
+    const bar = await screen.findByText(/后台服务未运行 │/);
     const row = bar.closest('[role="alert"]') as HTMLElement;
     expect(within(row).queryByRole('button', { name: '重试' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '重启后台服务' }));

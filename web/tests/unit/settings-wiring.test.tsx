@@ -797,14 +797,14 @@ describe('model lists that fail to read', () => {
     failing('/character/models');
     render(<Harness d={d} init={{ draft: { kernel: 'codex' } }}><KernelGroup /></Harness>);
     await act(async () => {});
-    expect(document.querySelector('[data-row="mainModel"]')?.textContent).toContain('未能获取模型列表：后台已断开');
+    expect(document.querySelector('[data-row="mainModel"]')?.textContent).toContain('未能获取模型列表：后台服务未运行');
   });
 
   it('says on Pi 的模型 why its list is missing', async () => {
     failing('/model/catalog');
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
     await act(async () => {});
-    expect(document.querySelector('[data-row="chatModel"]')?.textContent).toContain('未能获取模型列表：后台已断开');
+    expect(document.querySelector('[data-row="chatModel"]')?.textContent).toContain('未能获取模型列表：后台服务未运行');
   });
 });
 

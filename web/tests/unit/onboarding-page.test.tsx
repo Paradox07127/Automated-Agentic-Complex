@@ -188,7 +188,7 @@ describe('onboarding page', () => {
     await waitFor(() => expect(saves).toHaveLength(2));
     // As the shell reports before the backend restarted into it.
     act(() => setRunningPlugins({ light_ai: false }));
-    await within(guide()).findByText(/重启后台后生效/);
+    await within(guide()).findByText(/重启后台服务后生效/);
     expect(within(guide()).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 
@@ -300,7 +300,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const picker = () => within(document.querySelector('[data-row="kernel"]') as HTMLElement).getByRole('button', { name: '执行内核' });
+    const picker = () => within(document.querySelector('[data-row="kernel"]') as HTMLElement).getByRole('button', { name: '内核' });
     await waitFor(() => expect(picker().textContent).toContain('读取中…'));
     expect(picker().textContent).not.toContain('codex');
     await act(async () => answer());
