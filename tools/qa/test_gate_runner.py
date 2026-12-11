@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import gate
 import gate_receipt
+from test_gpu_lock import leaves_no_process
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
@@ -250,6 +251,7 @@ class CheckoutLock(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name, 'main').resolve()
+        self.addCleanup(leaves_no_process, self, str(self.root))
         tree(self.root)
         write(self.root / 'tools/qa/suites.json', json.dumps(self.SUITES))
         # The stub tree's own private directory, not the main checkout's.
@@ -269,8 +271,19 @@ class CheckoutLock(unittest.TestCase):
         run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout',
                                 str(worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-        self.addCleanup(lambda: (run.kill(), run.communicate()))
+        self.addCleanup(self.end, run)
         return run
+
+    def end(self, run):
+        """SIGTERM first: gate.py stops its running suites, which have groups of their own."""
+        if run.poll() is None:
+            run.terminate()
+            try:
+                run.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        run.kill()
+        run.communicate()
 
     def until(self, condition, seconds=60):
         deadline = time.monotonic() + seconds
@@ -280,6 +293,10 @@ class CheckoutLock(unittest.TestCase):
 
     def count(self):
         return len(self.runs.read_text().splitlines()) if self.runs.exists() else 0
+
+    def test_a_run_still_holding_when_a_test_ends_is_stopped_with_its_suite(self):
+        self.start()
+        self.until(lambda: self.count() == 1)
 
     def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
         first = self.start()

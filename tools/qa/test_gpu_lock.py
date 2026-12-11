@@ -25,6 +25,27 @@ def until(condition, seconds=30):
         time.sleep(0.05)
 
 
+def naming(path):
+    """pids of the processes whose command line names path."""
+    lines = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True, check=True).stdout
+    return [int(line.split(None, 1)[0]) for line in lines.splitlines() if path in line]
+
+
+def leaves_no_process(test, path):
+    """A cleanup run after the test's own: fails it, and kills them, if processes naming path are left; one left
+    waiting for a file in a deleted tmp loops forever."""
+    try:
+        until(lambda: not naming(path), 5)
+    except AssertionError:
+        left = naming(path)
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        test.fail(f'left running: {left}')
+
+
 def dead_pid():
     done = subprocess.Popen([sys.executable, '-c', 'pass'])
     done.wait()
@@ -35,6 +56,7 @@ class FifoLock(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(leaves_no_process, self, self.tmp.name)
         self.dir = Path(self.tmp.name)
         # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue. Under the
         # gate runner they inherit its AAC_LOCK_FIRST.
@@ -43,12 +65,27 @@ class FifoLock(unittest.TestCase):
 
     def start(self, *argv, out=None, env=None):
         stream = open(out, 'w') if out else subprocess.DEVNULL
+        # Its own group, which also holds a command started without --yield.
         proc = subprocess.Popen([sys.executable, '-I', str(FIFO), 'run', *argv], env=env or self.env,
-                                stdout=stream, stderr=stream if out else subprocess.DEVNULL)
+                                stdout=stream, stderr=stream if out else subprocess.DEVNULL, start_new_session=True)
         if out:
             stream.close()
-        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        self.addCleanup(self.end, proc)
         return proc
+
+    def end(self, proc):
+        """Stops a run and its command; only the run itself stops a --yield command, which has a group of its own."""
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
 
     def labels(self, name='gpu'):
         return [(t['label'], t['holding']) for t in fifo_lock.queue(name, self.dir)]
@@ -70,6 +107,11 @@ class FifoLock(unittest.TestCase):
         ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False)
         path.write_text(json.dumps(dict(ticket, **fields)), encoding='utf-8')
         return path
+
+    def test_runs_still_holding_when_a_test_ends_are_stopped_with_their_commands(self):
+        self.start('gpu', 'holder', *self.blocker('holder'))
+        self.start('--yield', 'gate', 'yielder', *self.blocker('yielder'))
+        until(lambda: sorted(self.order()) == ['holder', 'yielder'])
 
     def test_free_lock_runs_the_command(self):
         done = subprocess.run(['bash', str(SCRIPT), 'probe', 'bash', '-c', 'exit 3'], env=self.env,
@@ -333,7 +375,7 @@ class FifoLock(unittest.TestCase):
 
 
     def test_a_signal_while_the_command_starts_stops_it(self):
-        command = ['bash', '-c', 'trap "" TERM; while :; do sleep 0.05; done']
+        command = ['bash', '-c', 'trap "" TERM; while :; do sleep 0.05; done', self.tmp.name]
         # SIGTERM lands after the child started and before run() has it.
         racing = f'import os, signal, subprocess, sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.STOP_S = 1\n' \
                  'real = subprocess.Popen\n' \
