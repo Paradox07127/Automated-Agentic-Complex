@@ -85,6 +85,14 @@ class PackageError(ValueError):
     pass
 
 
+class CatalogSyncUnconfirmed(OSError):
+    """The catalog was replaced but its directory sync failed: the change shows and may not be on disk. `character` is the ID
+    the install or removal published. An OSError, so agentd's callers keep treating it as the failed sync it is."""
+    def __init__(self, character, error):
+        super().__init__(error.errno, error.strerror)
+        self.character = character
+
+
 def need(value, reason):
     if not value:
         raise PackageError(reason)
@@ -93,6 +101,7 @@ def need(value, reason):
 def package_failure(error):
     """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
     it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
+    if isinstance(error, CatalogSyncUnconfirmed): return "catalog_sync_unconfirmed", error.character
     message = " ".join(str(error).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
@@ -801,7 +810,7 @@ class Library:
             # Another version's overlay is rebuilt from the package its imports were made on, which is damaged here.
             unbuilt = damaged is not None and target["version"] != installed.version
             progress("publish", 0.95)
-            snapshot = self.publish(old + [installed], before=before, retained=retained)
+            snapshot = self.publish(old + [installed], before=before, retained=retained, character=package.id)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
@@ -909,7 +918,7 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining, before=before, retained=retained)
+            snapshot = self.publish(remaining, before=before, retained=retained, character=character)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
             return snapshot
@@ -965,8 +974,9 @@ class Library:
             if not nested: self._prune_locked(lambda line: None)
             return self.load_entry(target)
 
-    def publish(self, packages, default=None, *, before=None, retained=None):
-        # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID.
+    def publish(self, packages, default=None, *, before=None, retained=None, character=None):
+        # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID; character: the ID
+        # an install or removal publishes, named by catalog_sync_unconfirmed when only the sync after the replace fails.
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
         before = before if before is not None else self.snapshot()
         retained = retained or {}
@@ -980,7 +990,11 @@ class Library:
         payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}),
                        **({"unpacked": False} if before.get("unpacked") is False else {}))
         snapshot = dict(payload, revision=before["revision"] + 1)
-        write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=entries + before["unread"]))
+        fsutil.atomic_write_text(self.root / CURRENT_CATALOG, json_bytes(dict(snapshot, characters=entries + before["unread"])).decode())
+        try: sync_directory(self.root)
+        except OSError as error:
+            if character is not None: raise CatalogSyncUnconfirmed(character, error) from error
+            raise
         return snapshot
 
 

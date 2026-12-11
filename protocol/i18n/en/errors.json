@@ -99,6 +99,10 @@
     "reason": "The Operator pack is damaged or in the wrong format",
     "next": "Re-import this Operator pack"
   },
+  "catalog_sync_unconfirmed": {
+    "reason": "The Operator library change is visible, but it may not have been saved to disk",
+    "next": "Try again"
+  },
   "upgrade_base_changed": {
     "reason": "This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect",
     "next": "Upgrade again"

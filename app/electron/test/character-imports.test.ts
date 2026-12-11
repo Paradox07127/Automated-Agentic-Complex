@@ -1485,10 +1485,9 @@ function failedToolReply(status = 2): ToolResult {
   return { status, stderr: 'invalid_package: OSError: [Errno 5] catalog directory sync failed\n', last: '' };
 }
 
-/** character_tool `check` of `source`: the package `id`. */
-function checkedReply(source: string, id: string): ToolResult {
-  return { status: 0, stderr: '', last: JSON.stringify([{ source, id, name: id, incoming_version: '1.0.0', installed_version: '1.0.0',
-    relation: 'same' }]) };
+/** character_tool's failure after it replaced the catalog with `id` installed or removed and the directory sync failed. */
+function unsyncedReply(id: string): ToolResult {
+  return { status: 2, stderr: `${SYNC_UNCONFIRMED}: ${id}\n`, last: '' };
 }
 
 function publicationFixture(agentd?: OpsContext['agentd']) {
@@ -1510,10 +1509,7 @@ for (const mixed of [false, true]) {
       f.picks = [[b.dir, b.x, b.notes]];
       f.tool = (_script, args) => {
         if (args[0] === 'check') return b.check();
-        if (args[1] === b.sources[0]) {
-          publishFixture(f, ['aster']);
-          return failedToolReply();
-        }
+        if (args[1] === b.sources[0]) return unsyncedReply('aster');
         assert.equal(args[1], b.sources[1]);
         publishFixture(f, ['aster', 'si']);
         return removed(['aster', 'si']);
@@ -1544,10 +1540,7 @@ test('mixed import cannot generically restart on an unconfirmed default when the
     f.picks = [[b.dir, b.x, b.notes]];
     f.tool = (_script, args) => {
       if (args[0] === 'check') return b.check();
-      if (args[1] === b.sources[0]) {
-        publishFixture(f, ['aster', 'si']);
-        return failedToolReply();
-      }
+      if (args[1] === b.sources[0]) return unsyncedReply('aster');
       assert.equal(args[1], b.sources[1]);
       return removed(['aster', 'si']);
     };
@@ -1564,7 +1557,7 @@ test('mixed import cannot generically restart on an unconfirmed default when the
   }
 });
 
-test('batch import keeps the tool failure when the catalog row did not change', async () => {
+test('batch import keeps a tool failure other than catalog_sync_unconfirmed', async () => {
   const { f, changes } = publicationFixture();
   try {
     const b = batch(f);
@@ -1591,15 +1584,10 @@ test('onboarding import refreshes the visible role and reports sync-unconfirmed 
     publishFixture(f, []);
     const picked = join(f.dir, 'first.acchar');
     f.picks = [picked];
-    f.tool = (_script, args) => {
-      if (args[0] === 'check') return checkedReply(picked, 'si');
-      publishFixture(f, ['si']);
-      return failedToolReply();
-    };
+    f.tool = () => unsyncedReply('si');
     const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
     assert.equal(reply.ok, false);
     assert.equal(reply.reason, SYNC_UNCONFIRMED);
-    assert.deepEqual(f.tools.at(-1), ['character_tool.py', 'check', picked, '--library', LIBRARY(f)]);
     assert.deepEqual(changes(), [1, 1, 0, false]);
   } finally {
     await f.done();
@@ -1617,8 +1605,7 @@ for (const damaged of [false, true]) {
       f.tool = (_script, args) => {
         if (args[0] === 'damage') return foundDamage(true);
         assert.ok(args.includes(damaged ? '--damaged' : '--cleanup'));
-        publishFixture(f, []);
-        return failedToolReply();
+        return unsyncedReply('si');
       };
       if (damaged) await f.call('character.list');
       const reply = await (damaged ? f.call('character.removePackage', { id: 'si', damaged: true })
@@ -1634,50 +1621,6 @@ for (const damaged of [false, true]) {
     }
   });
 }
-
-test('removal declines to attribute an unreadable or still-listed catalog and a signalled tool', async (t) => {
-  for (const outcome of ['unreadable', 'still listed', 'signal']) {
-    await t.test(outcome, async () => {
-      const cleanup: string[] = [];
-      const { f, changes } = publicationFixture(agentdFake(cleanup));
-      try {
-        publishFixture(f, ['si']);
-        f.tool = () => {
-          if (outcome !== 'still listed') publishFixture(f, []);
-          if (outcome === 'unreadable') writeFileSync(catalogFile(f), '{');
-          return outcome === 'signal' ? { ...failedToolReply(-1), stderr: '' } : failedToolReply();
-        };
-        const reply = await f.call('character.removePackage', 'si', true) as { ok: boolean; reason: string; cleanup?: unknown };
-        assert.equal(reply.ok, false);
-        assert.equal(reply.reason, outcome === 'signal' ? 'internal_error' : 'invalid_package');
-        assert.equal(reply.cleanup, undefined);
-        assert.deepEqual(cleanup, []);
-        assert.deepEqual(changes(), [0, 0, 0, false]);
-      } finally {
-        await f.done();
-      }
-    });
-  }
-});
-
-test('onboarding import requires the picked package\'s definition in the catalog', async () => {
-  const { f, changes } = publicationFixture();
-  try {
-    const picked = join(f.dir, 'first.acchar');
-    f.picks = [picked];
-    f.tool = (_script, args) => {
-      if (args[0] === 'check') return checkedReply(picked, 'si');
-      publishFixture(f, ['si']);
-      return failedToolReply();
-    };
-    const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
-    assert.equal(reply.ok, false);
-    assert.equal(reply.reason, 'invalid_package');
-    assert.deepEqual(changes(), [0, 0, 0, false]);
-  } finally {
-    await f.done();
-  }
-});
 
 test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an internal error', async () => {
   const agentd = { ndjson: async () => ({ status: 200, body: null }) } as unknown as AgentdClient;

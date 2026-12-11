@@ -43,6 +43,7 @@ export type FailureCode =
   | 'missing_display_name'
   | 'character_definition_too_large'
   | 'invalid_package'
+  | 'catalog_sync_unconfirmed'
   | 'upgrade_base_changed'
   | 'upgrade_requires_higher_version'
   | 'runtime_symlink'

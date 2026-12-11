@@ -1,4 +1,6 @@
 """Character package helpers other tests build fixtures with, and the library of package files with their overlays."""
+import contextlib
+import io
 import json
 import shutil
 import subprocess
@@ -628,6 +630,28 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual([p for p in tree(library) if not p.startswith("packages/fixture/1.0.0.unpacked/")],
                          [".lock", "current.json", "packages", "packages/fixture", "packages/fixture/1.0.0.acchar",
                           "packages/fixture/1.0.0.unpacked"])
+
+    def test_the_tool_names_the_character_whose_published_catalog_was_not_synced(self):
+        import character_library, character_tool
+        from infra.platform import plain_path
+        library = self.root / "library"
+        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
+        self.assertEqual(tool_command("character_tool.py", "install", "--library", library, published(self.root / "a")).returncode, 0)
+        sync = character_library.sync_directory
+        def unsynced(path):
+            # Windows hands sync_directory the long-path form.
+            if Path(plain_path(path)).resolve() == library.resolve(): raise OSError(5, "EIO")
+            sync(path)
+        for argv, version in ((["install", str(newer), "--library", str(library), "--replace"], "1.0.1"),
+                              (["remove", "fixture", "--library", str(library)], None)):
+            with self.subTest(argv[0]):
+                stderr = io.StringIO()
+                with mock.patch.object(sys, "argv", ["character_tool.py", *argv]), \
+                     mock.patch.object(character_library, "sync_directory", unsynced), \
+                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+                    status = character_tool.main()
+                self.assertEqual((status, stderr.getvalue().splitlines()[-1]), (2, "catalog_sync_unconfirmed: fixture"))
+                self.assertEqual([row["version"] for row in Library(library).entries()], [version] if version else [])
 
     def test_the_protocol_library_holds_what_container_writes_of_the_protocol_package(self):
         library = Library(PROTOCOL / "library")

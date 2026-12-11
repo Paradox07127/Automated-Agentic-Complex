@@ -358,27 +358,10 @@ export interface PackageOutcome { index: number; source: string; name: string; i
 /** character_tool exited non-zero; `stderr` is what it printed. */
 class ToolError extends Error {
   readonly stderr: string;
-  readonly visible: string | null;
-  constructor(stderr: string, visible: string | null = null) {
+  constructor(stderr: string) {
     super(stderr.trim());
     this.stderr = stderr;
-    this.visible = visible;
   }
-}
-
-/** The catalog's rows, or null when it cannot be read. */
-function catalogEntries(catalog: string): CatalogEntry[] | null {
-  try { return readCatalogDocument(catalog).entries; } catch { return null; }
-}
-
-/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s package differs
- *  from `before` and is there for an install (each places a package file under a new name), gone for a removal. Syncing the
- *  catalog's directory can fail after the catalog was replaced. */
-function publishedDespiteError(catalog: string, reply: ToolResult, before: CatalogEntry[] | null, id: string, removal: boolean): boolean {
-  const now = reply.status === 2 && before !== null ? catalogEntries(catalog) : null;
-  if (now === null) return false;
-  const row = now.find((entry) => entry.id === id)?.package;
-  return row !== before!.find((entry) => entry.id === id)?.package && (row === undefined) === removal;
 }
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
@@ -624,15 +607,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  /** The picked package's ID when its failed install still published it; a check of the package names its ID and definition. */
-  async function pickedPublication(catalog: string, source: string, reply: ToolResult, before: CatalogEntry[] | null): Promise<string | null> {
-    if (reply.status !== 2 || before === null) return null;
-    const again = await ctx.library!.runTool('character_tool.py', ['check', source, '--library', dirname(catalog)]);
-    const picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined;
-    if (picked === undefined || 'error' in picked) return null;
-    return publishedDespiteError(catalog, reply, before, picked.id, false) ? picked.id : null;
-  }
-
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
     if (checked === null || checked.token !== token) return { ok: false, reason: STALE_PACKAGE_CHECK() };
     const library = dirname(catalog);
@@ -686,14 +660,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           let lost: string[] = [];
           try {
             await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
-              const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress, quitting.signal);
-              if (reply.status !== 0) {
-                const published = publishedDespiteError(catalog, reply, before, c.id, false);
-                throw new ToolError(reply.stderr, published ? c.id : null);
-              }
+              if (reply.status !== 0) throw new ToolError(reply.stderr);
               lost = notCarriedOver(reply.last);
               installed += 1;
               if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
@@ -705,9 +675,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             else {
               const failure = packageToolFailure(e.stderr);
               importFailed(c.source, failure);
-              if (e.visible !== null) {
+              if (failure.code === CATALOG_SYNC_UNCONFIRMED) {
                 unconfirmed = true;
-                damaged.delete(e.visible);
+                damaged.delete(c.id);
                 results.push({ ...base, outcome: 'failed', reason: CATALOG_SYNC_UNCONFIRMED });
               } else results.push({ ...base, outcome: 'failed', reason: failure.code, ...detailField(failure) });
             }
@@ -810,10 +780,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         await imports(ctx).tracker.run('package', source.endsWith('.acchar') ? basename(source, '.acchar') : basename(source),
           async (progress) => {
-            const before = catalogEntries(catalog);
             const reply = await ctx.library!.runTool('character_tool.py',
               ['install', source, '--library', dirname(catalog)], progress, quitting.signal);
-            if (reply.status !== 0) throw new ToolError(reply.stderr, await pickedPublication(catalog, source, reply, before));
+            if (reply.status !== 0) throw new ToolError(reply.stderr);
           },
           async () => {
             rosterChanged();
@@ -828,8 +797,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (!(e instanceof ToolError)) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: e instanceof Error ? e.message : String(e) }) };
         const failure = packageToolFailure(e.stderr);
         importFailed(source, failure);
-        if (e.visible !== null) {
-          damaged.delete(e.visible);
+        if (failure.code === CATALOG_SYNC_UNCONFIRMED) {
+          if (failure.detail !== undefined) damaged.delete(failure.detail);
           rosterChanged();
           ctx.preview?.packagesChanged();
           return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
@@ -901,14 +870,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
-          if (publishedDespiteError(catalog, reply, doc.entries, id, true)) {
+          const failure = packageToolFailure(reply.stderr);
+          if (failure.code === CATALOG_SYNC_UNCONFIRMED) {
             damaged.delete(id);
             rosterChanged();
             ctx.preview?.packagesChanged();
             ctx.log(`character removal ${id}: ${CATALOG_SYNC_UNCONFIRMED}`);
             return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
           }
-          const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
         }
         let ids: unknown;

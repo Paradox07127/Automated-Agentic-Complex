@@ -2936,6 +2936,10 @@ export interface Resources {
       "reason": "角色包内容损坏或格式不对",
       "next": "重新导入这个角色包"
     },
+    "catalog_sync_unconfirmed": {
+      "reason": "角色库变更已可见，但可能没有存到磁盘",
+      "next": "再操作一次"
+    },
     "upgrade_base_changed": {
       "reason": "升级时这个角色同时在别处被改动了，这次升级没有生效",
       "next": "再升级一次"

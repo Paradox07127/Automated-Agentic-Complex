@@ -44,6 +44,7 @@
     {"code": "missing_display_name", "component": "library", "user_reason": "角色包缺少角色名", "user_next": "换一个正确的角色包再导入", "severity": "error", "actions": ["open_import"]},
     {"code": "character_definition_too_large", "component": "library", "user_reason": "角色包的 character.json 过大", "user_next": "换一个正确的角色包再导入", "severity": "error", "actions": ["open_import"]},
     {"code": "invalid_package", "component": "library", "user_reason": "角色包内容损坏或格式不对", "user_next": "重新导入这个角色包", "severity": "error", "actions": ["open_import"]},
+    {"code": "catalog_sync_unconfirmed", "component": "library", "user_reason": "角色库变更已可见，但可能没有存到磁盘", "user_next": "再操作一次", "severity": "warning", "actions": []},
     {"code": "upgrade_base_changed", "component": "library", "user_reason": "升级时这个角色同时在别处被改动了，这次升级没有生效", "user_next": "再升级一次", "severity": "error", "actions": []},
     {"code": "upgrade_requires_higher_version", "component": "library", "user_reason": "这个角色包的版本不比已有的新，不能用来升级", "user_next": "换一个版本更新的角色包再升级", "severity": "error", "actions": ["open_import"]},
     {"code": "runtime_symlink", "component": "library", "user_reason": "角色包里有链接或快捷方式", "user_next": "换一个不含链接的角色包再导入", "severity": "error", "actions": ["open_import"]},

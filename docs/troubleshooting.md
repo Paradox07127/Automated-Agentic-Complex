@@ -135,6 +135,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `missing_display_name` | library | 角色包缺少角色名 | 换一个正确的角色包再导入 | 导入角色包 |
 | `character_definition_too_large` | library | 角色包的 character.json 过大 | 换一个正确的角色包再导入 | 导入角色包 |
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
+| `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
 | `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
 | `upgrade_requires_higher_version` | library | 这个角色包的版本不比已有的新，不能用来升级 | 换一个版本更新的角色包再升级 | 导入角色包 |
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | 导入角色包 |
