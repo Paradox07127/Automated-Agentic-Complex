@@ -170,8 +170,9 @@ class ReaderTest(OwnSessionTestCase):
                 egress = EgressPolicy(redact=on)
                 manager = self.manager(script_argv(script))
                 manager.egress = egress
-                session = manager.create("claude", self.folder, "x")
+                # A CLI gone before its first message is written fails the start inside create, which logs then.
                 with self.assertLogs("sessions.own", "WARNING") as logs:
+                    session = manager.create("claude", self.folder, "x")
                     self.wait(lambda: not session.busy)
                 self.assertEqual("sk-ant-abc123secret" in json.dumps(logs.output), not on)
                 self.assertEqual(egress.redactions["key"], 1 if on else 0)

@@ -142,6 +142,7 @@ class _Process:
         run = session.run
         self._stderr = bytearray()
         self._turned = False  # a turn was sent: stderr from before it belongs to an earlier turn, not to starting up
+        self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         # Its own process group, so stop() also reaches what the CLI starts.
         self.proc = subprocess.Popen(argv, cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
@@ -721,8 +722,10 @@ class SessionManager:
                 with self.lock:  # its exit is this failure, ended here: exited() leaves a backend no session holds
                     if session.backend is backend:
                         session.backend = None
+                    ours = not backend.exit_reported
                 backend.stop(0)
-                tail = backend.final_stderr() if callable(getattr(backend, "final_stderr", None)) else ""
+                if ours:
+                    tail = backend.final_stderr() if callable(getattr(backend, "final_stderr", None)) else ""
                 if isinstance(tail, str) and tail:
                     log.warning("own session %s failed during start: %s", session.session_id, tail)
             with self.lock:
@@ -920,11 +923,13 @@ class SessionManager:
                        "detail": text[:DETAIL_MAX] if text else None})
 
     def exited(self, session, backend):
-        tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
         rc = getattr(getattr(backend, "proc", None), "returncode", None)
         with self.lock:  # message() cannot put a successor in between
             if self.closed or session.backend is not backend:
                 return  # a replaced process; the cards open now are its successor's
+            backend.exit_reported = True
+            # Read only once this end is reported here: each read masks and counts the tail again.
+            tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
             self.cancel_cards(session)  # they can no longer be answered
             if session.busy and isinstance(tail, str) and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
