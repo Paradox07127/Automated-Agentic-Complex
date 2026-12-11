@@ -74,7 +74,7 @@ def digest(path):
 
 
 def profile_inputs(root, directories=True):
-    """The selected profile's hash and its content overrides, with directories every file of its PROFILE_DIRECTORIES."""
+    """The selected profile's hash, with directories every file of its PROFILE_DIRECTORIES."""
     # Imported here: release imports this module.
     from release import default_profile
     profile = default_profile(Path(root))
@@ -83,8 +83,6 @@ def profile_inputs(root, directories=True):
     data = profile.read_bytes()
     document = json.loads(data)
     inputs = {PROFILE_KEY: hashlib.sha256(data).hexdigest()}
-    for target, source in document.get('content_overrides', {}).items():
-        inputs['@content-override/' + target] = digest(Path(root) / source)
     for key, prefix in PROFILE_DIRECTORIES.items():
         if not directories or document.get(key) is None: continue
         directory = Path(root) / document[key]

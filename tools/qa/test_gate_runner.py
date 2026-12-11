@@ -117,11 +117,10 @@ class StubTree(unittest.TestCase):
         store = gate_receipt.store_dir(self.root)
         self.assertEqual(gate_receipt.find(store, 'p', receipt['source']['fingerprint'])[1], receipt)
 
-    def test_release_tools_and_profile_overrides_bind_both_receipt_digests(self):
+    def test_release_tools_bind_both_receipt_digests(self):
         inputs = ['tools/release/package_app.py', 'tools/platform/sign_bundle.sh', 'app/build_app.sh']
-        overrides = {'agentd/first': 'local/first'}
-        write(self.root / 'app/packaging/release.json', json.dumps(dict(content_overrides=overrides)))
-        for name in inputs + list(overrides.values()):
+        write(self.root / 'app/packaging/release.json', '{}')
+        for name in inputs:
             write(self.root / name, 'original')
         result = self.gate('--profile', 'p')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -129,7 +128,7 @@ class StubTree(unittest.TestCase):
         path = gate_receipt.write(receipt, store=gate_receipt.store_dir(self.root))
         fingerprint = receipt['source']['fingerprint']
         self.assertEqual(gate_receipt.require(self.root, fingerprint)[0], path)
-        for name in inputs + list(overrides.values()):
+        for name in inputs:
             (self.root / name).write_text('changed')
             with self.subTest(source=name):
                 self.assertNotEqual(source_fingerprint.compute(self.root)[1], fingerprint)
