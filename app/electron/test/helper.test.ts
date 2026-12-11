@@ -84,7 +84,8 @@ function setup(mode = '', timeScale = 0.1) {
 }
 
 test('hello first, then requests; stop sends shutdown and the helper exits 0', async () => {
-  const s = setup();
+  // The real shutdown grace: at 0.1 a loaded machine kills the fake helper before it exits.
+  const s = setup('', 1);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'), s.states.join(' '));
