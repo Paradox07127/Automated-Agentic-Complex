@@ -14,7 +14,7 @@ export function subscriptionId(id: unknown): number {
 /** A watch op's handler: subscribes the page to `source` under the op's name. */
 export function watch(op: string, source: EventSource): (args: unknown[], page: PageSession) => null {
   return ([id], page) => {
-    page.subscribe(page.generation, op, subscriptionId(id), source, null);
+    page.subscribe(page.generation, op, subscriptionId(id), source);
     return null;
   };
 }

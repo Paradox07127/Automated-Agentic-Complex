@@ -9,9 +9,9 @@ export interface StreamEvent { event: string; id: string | null; data: string }
 /** Ends one subscription; after it neither of its callbacks runs again. */
 export type Cancel = () => void;
 
-/** A stream pages subscribe to. `afterSeq` is the event id the page has already read. */
+/** A stream pages subscribe to. */
 export interface EventSource {
-  subscribe(afterSeq: string | null, onEvent: (e: StreamEvent) => void, onReload: () => void): Cancel;
+  subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Cancel;
 }
 
 /** Sends one push to the page's shim (`installBridge`'s `listen`). */
@@ -38,11 +38,11 @@ export class PageSession {
   }
 
   /** Replaces the subscription `<stream> <id>` with one on `source`; nothing when `generation` has ended. */
-  subscribe(generation: number, stream: string, id: number, source: EventSource, afterSeq: string | null): void {
+  subscribe(generation: number, stream: string, id: number, source: EventSource): void {
     if (generation !== this.generation) return;
     const key = `${stream} ${id}`;
     this.subscriptions.get(key)?.();
-    this.subscriptions.set(key, source.subscribe(afterSeq,
+    this.subscriptions.set(key, source.subscribe(
       (e) => this.push(generation, id, stream, 'event', unmaskedEvent(e)),
       () => this.push(generation, id, stream, 'reload', null)));
   }

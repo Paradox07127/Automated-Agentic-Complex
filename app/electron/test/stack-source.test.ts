@@ -39,7 +39,7 @@ class Harness {
     this.source.onPush = (ids) => this.ids.push(ids);
   }
   listen() {
-    this.source.subscribe(null, (e) => this.pushes.push(JSON.parse(e.data) as Json), () => {});
+    this.source.subscribe((e) => this.pushes.push(JSON.parse(e.data) as Json), () => {});
   }
   get cards(): Json[] { return this.source.snapshot().cards as Json[]; }
   get history(): Json[] { return this.source.snapshot().history as Json[]; }
@@ -219,7 +219,7 @@ test('a stop while already offline keeps the shell\'s own cards: the last push a
   h.source.addNotice('n1', 'resume', '回答已保存');
   h.source.stop();
   const late: Json[] = [];
-  h.source.subscribe(null, (e) => late.push(JSON.parse(e.data) as Json), () => {});
+  h.source.subscribe((e) => late.push(JSON.parse(e.data) as Json), () => {});
   assert.deepEqual(late[0], h.pushes.at(-1));
   assert.deepEqual((late[0]!.cards as Json[] | undefined)?.map((c) => c.id), ['avatar-loading', 'n1']);
 });
@@ -250,7 +250,7 @@ test('while agentd is gone the shell\'s own cards still push, marked offline; wi
   h.source.setComputerUse(panel('executing'));
   assert.deepEqual(h.ids.at(-1), ['computer-use'], 'the stack panel opens for its own card');
   const late: Json[] = [];
-  h.source.subscribe(null, (e) => late.push(JSON.parse(e.data) as Json), () => {});
+  h.source.subscribe((e) => late.push(JSON.parse(e.data) as Json), () => {});
   assert.equal(late[0]!.offline, true, 'a page that subscribes now gets them too');
   h.source.setAvatarLoading({ kind: 'hidden' });
   h.source.setComputerUse(null);
@@ -297,7 +297,7 @@ test('with a feed that had nothing live at start, an approval the feed brings is
   c.mock.timers.enable({ apis: ['setTimeout'] });
   const h = new Harness();
   let push: (e: StreamEvent) => void = () => {};
-  const feed: EventSource = { subscribe: (_after, onEvent) => { push = onEvent; return () => {}; } };
+  const feed: EventSource = { subscribe: (onEvent) => { push = onEvent; return () => {}; } };
   const settle = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
   const reads = () => h.transport.calls.filter((x) => x.path === '/approvals').length;
   h.source.start(feed);

@@ -36,10 +36,10 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
   function stream(op: string) {
     const name = op.slice(0, op.indexOf('.'));
     const unsubscribe = op.replace(/subscribe$/, 'unsubscribe');
-    return (onEvent: Subscription['onEvent'], onReload: () => void, afterSeq?: string) => {
+    return (onEvent: Subscription['onEvent'], onReload: () => void) => {
       const id = ++lastStream;
       streams.set(id, { stream: name, onEvent, onReload });
-      call(op, [id, afterSeq]).catch(() => { streams.delete(id); });
+      call(op, [id]).catch(() => { streams.delete(id); });
       return () => {
         if (!streams.delete(id)) return;
         call(unsubscribe, [id]).catch(() => {});

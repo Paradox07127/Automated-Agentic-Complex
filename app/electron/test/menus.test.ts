@@ -172,7 +172,7 @@ test('menus: 到明早 7:00 is the next local 07:00 strictly after now', () => {
 test('settings.onChange sends the setting ids of known config keys until cancelled', () => {
   const changes = new SettingsChanges();
   const events: string[] = [];
-  const cancel = changes.subscribe(null, (e) => events.push(`${e.event} ${e.data}`));
+  const cancel = changes.subscribe((e) => events.push(`${e.event} ${e.data}`));
   changes.changed(['stay_mode']);
   changes.changed(['no_such_key']);
   cancel();

@@ -59,12 +59,12 @@ test('subscriptions and void window calls send through invoke and swallow the re
   const { calls, push } = install();
   const seen: unknown[] = [];
   const unsubscribe = g.window.agenticComplex.avatar.onState((s: unknown) => seen.push(s));
-  const unfeed = g.window.agenticComplex.feed.subscribe(() => {}, () => {}, '12');
+  const unfeed = g.window.agenticComplex.feed.subscribe(() => {}, () => {});
   assert.equal(g.window.agenticComplex.window.close(), undefined);
   assert.equal(typeof unsubscribe, 'function');
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls.map(([op]) => op), ['avatar.onState', 'feed.subscribe', 'window.close']);
-  assert.deepEqual(calls[1][1], [2, '12']);
+  assert.deepEqual(calls[1][1], [2]);
   // The refused subscription is dropped, so a push for its id reaches nothing.
   push()(1, 'avatar.onState', 'event', { event: 'state', id: null, data: '{"running":true}' });
   assert.deepEqual(seen, []);

@@ -918,7 +918,7 @@ let hotkeysInitialized = false;
 let hotkeysReading: boolean | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
-settingsChanges.subscribe(null, () => {
+settingsChanges.subscribe(() => {
   attention?.refresh();
   // The desktop panels' rows (状态图标, 对话气泡 and others) take effect now, not at the next presence poll.
   desktop?.pushState();

@@ -116,7 +116,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
   };
   const watchState = () => {
     const got: unknown[] = [];
-    desktop.stateSource.subscribe(null, (e) => got.push(JSON.parse(e.data)), () => {});
+    desktop.stateSource.subscribe((e) => got.push(JSON.parse(e.data)), () => {});
     return got;
   };
   const call = (route: string, op: string, args: unknown[]) => pages.get(route)!.ops.get(op)!(args, new PageSession(() => {}));
@@ -253,7 +253,7 @@ test('stateSource replays the last desktop.onState to a page outside the panels 
   h.desktop.start();
   h.desktop.pushState();
   const got: unknown[] = [];
-  h.desktop.stateSource.subscribe(null, (e) => got.push(JSON.parse(e.data)), () => {});
+  h.desktop.stateSource.subscribe((e) => got.push(JSON.parse(e.data)), () => {});
   assert.deepEqual(got, [{ n: 1, dock: { open: false, side: 'right', compact: false }, unread: null }]);
   h.done();
 });
@@ -290,7 +290,7 @@ test('an idle presence starts the chip once, and again after the hidden chip was
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
   let feedListener: ((e: StreamEvent) => void) | null = null;
-  const feed: EventSource = { subscribe: (_after, onEvent) => {
+  const feed: EventSource = { subscribe: (onEvent) => {
     feedListener = onEvent;
     return () => { feedListener = null; };
   } };
@@ -313,7 +313,7 @@ test('a presence thought wakes the bubble once per thought id, not again after t
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
   let feedListener: ((e: StreamEvent) => void) | null = null;
-  const feed: EventSource = { subscribe: (_after, onEvent) => {
+  const feed: EventSource = { subscribe: (onEvent) => {
     feedListener = onEvent;
     return () => { feedListener = null; };
   } };
@@ -685,7 +685,7 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     let status = 200, n = 0;
     const request: AgentdApi['text'] = async () => ({ status, body: JSON.stringify({ n: ++n }) });
     let feedListener: ((e: StreamEvent) => void) | null = null;
-    const feed: EventSource = { subscribe: (_after, onEvent) => {
+    const feed: EventSource = { subscribe: (onEvent) => {
       feedListener = onEvent;
       return () => { feedListener = null; };
     } };
@@ -729,7 +729,7 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
 
 test('the first line that opens a cold bubble arrives when its page subscribes', () => {
   const listeners = new Set<(e: StreamEvent) => void>();
-  const h = setup(['--no-attention'], { feed: { subscribe: (_after, listener) => {
+  const h = setup(['--no-attention'], { feed: { subscribe: (listener) => {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   } } });

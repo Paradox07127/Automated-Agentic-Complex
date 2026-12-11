@@ -126,8 +126,8 @@ export class DesktopAssembly {
   /** `command` for the command panel's page, which also gets the open layer's open: the first open loads the page, and goes
    *  out before the page listens. */
   private readonly cmdCommands: EventSource = {
-    subscribe: (afterSeq, onEvent) => {
-      const cancel = this.command.subscribe(afterSeq, onEvent);
+    subscribe: (onEvent) => {
+      const cancel = this.command.subscribe(onEvent);
       const open = this.follow.openCommand;
       if (open) onEvent({ event: 'command', id: null, data: JSON.stringify(open) });
       return cancel;
@@ -142,8 +142,8 @@ export class DesktopAssembly {
   /** `command` for the bubble's page `page`, which also gets the commands that woke it. */
   private bubbleCommands(page: PageSession): EventSource {
     return {
-      subscribe: (afterSeq, onEvent) => {
-        const cancel = this.command.subscribe(afterSeq, onEvent);
+      subscribe: (onEvent) => {
+        const cancel = this.command.subscribe(onEvent);
         const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
         if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
         if (this.bubbleStartup.length > 0) {
@@ -154,8 +154,8 @@ export class DesktopAssembly {
     };
   }
   private readonly consoleCommands: EventSource = {
-    subscribe: (afterSeq, onEvent) => {
-      const cancel = this.consoleCommand.subscribe(afterSeq, onEvent);
+    subscribe: (onEvent) => {
+      const cancel = this.consoleCommand.subscribe(onEvent);
       if (this.follow.consoleOpen) onEvent({ event: 'command', id: null, data: '{"kind":"openConsole"}' });
       return cancel;
     },
@@ -295,7 +295,7 @@ export class DesktopAssembly {
     this.syncHoverTimer();
     if (this.unlisten.length > 0) return;
     if (this.o.feed) {
-      this.unlisten.push(this.o.feed.subscribe(null, (e) => {
+      this.unlisten.push(this.o.feed.subscribe((e) => {
         if (e.event === 'line' || e.event === 'turn_accepted') this.wakeForLine(e);
         else if (e.event === 'presence') void this.pollPresence();
         else if (e.event === 'reset' || e.event === 'gap') {
@@ -674,7 +674,7 @@ export class DesktopAssembly {
   private ops(p: DesktopPanel): ReadonlyMap<string, Handler<PageSession>> {
     const decisions = new StackDecisions(this.source, this.o.request, this.o.confirm, () => p.lastRegionClick, Date.now, () => p.lastKeyActivation);
     const watch = (op: string, source: EventSource): Handler<PageSession> => ([id], page) => {
-      page.subscribe(page.generation, op, subscriptionId(id), source, null);
+      page.subscribe(page.generation, op, subscriptionId(id), source);
       p.markAlive(op);
       return null;
     };
@@ -706,18 +706,16 @@ export class DesktopAssembly {
     };
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const own: [string, Handler<PageSession>][] = [
-      ...(this.o.feed && (kind === 'bubble' || kind === 'chip') ? [['feed.subscribe', ([id, afterSeq], page) => {
+      ...(this.o.feed && (kind === 'bubble' || kind === 'chip') ? [['feed.subscribe', ([id], page) => {
         const feed = this.o.feed!;
         const source: EventSource = {
-          subscribe: (after, onEvent, onReload) => {
-            if (after === null) {
-              for (const event of this.openingFeed[kind] ?? []) onEvent(event);
-            }
+          subscribe: (onEvent, onReload) => {
+            for (const event of this.openingFeed[kind] ?? []) onEvent(event);
             delete this.openingFeed[kind];
-            return feed.subscribe(after, onEvent, onReload);
+            return feed.subscribe(onEvent, onReload);
           },
         };
-        page.subscribe(page.generation, 'feed', subscriptionId(id), source, typeof afterSeq === 'string' ? afterSeq : null);
+        page.subscribe(page.generation, 'feed', subscriptionId(id), source);
         return null;
       }] as [string, Handler<PageSession>]] : []),
       ['window.onAnchor', watch('window.onAnchor', p.anchor)],

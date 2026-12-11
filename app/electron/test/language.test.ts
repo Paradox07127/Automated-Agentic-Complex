@@ -105,7 +105,7 @@ test('redaction markers in agentd replies and pushed events read in the display 
   const pushed: (StreamEvent | null)[] = [];
   const page = new PageSession((_id, _stream, _kind, payload) => pushed.push(payload));
   let emit: (e: StreamEvent) => void = () => {};
-  page.subscribe(0, 'feed', 1, { subscribe: (_after, onEvent) => ((emit = onEvent), () => {}) }, null);
+  page.subscribe(0, 'feed', 1, { subscribe: (onEvent) => ((emit = onEvent), () => {}) });
   await i18n.changeLanguage('en');
   assert.deepEqual(unmaskedDeep(body), { reply: '号码是 [hidden: phone]，邮箱 [hidden: email]', rows: [{ text: 'token=[hidden: credential]' }], n: 3 });
   // agentd's JSON escapes non-ASCII text; the event is read as JSON, not as its raw text.

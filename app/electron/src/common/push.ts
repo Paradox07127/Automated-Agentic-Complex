@@ -25,7 +25,7 @@ export class PushSource implements EventSource {
     this.volatile = new Set(options.volatile ?? []);
   }
 
-  subscribe(_afterSeq: string | null, onEvent: (e: StreamEvent) => void): Cancel {
+  subscribe(onEvent: (e: StreamEvent) => void): Cancel {
     this.subscribers.add(onEvent);
     if (this.replay && this.current !== null) onEvent({ event: this.event, id: null, data: this.current });
     return () => { this.subscribers.delete(onEvent); };

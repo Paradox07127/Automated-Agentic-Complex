@@ -130,7 +130,7 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   });
   void host.start();
   const states: unknown[] = [];
-  host.events.subscribe(null, (e: StreamEvent) => states.push(JSON.parse(e.data)));
+  host.events.subscribe((e: StreamEvent) => states.push(JSON.parse(e.data)));
   await settle(40);
 
   /** agentd's client (tool_gateway/computer_use.py) through the helper: one JSON request on a new connection, one answer back. */
@@ -859,8 +859,8 @@ test('computerUse.state, computerUse.stop and computerUse.onState over the host'
     await h.granted(['observation']);
     assert.deepEqual(ops['computerUse.state']([], {} as never), { granted: ['observation'], active: false });
     const pushed: StreamEvent[] = [];
-    const page = { generation: 1, subscribe: (_g: number, _op: string, _id: number, source: { subscribe: (a: null, f: (e: StreamEvent) => void, r: () => void) => unknown }) => {
-      source.subscribe(null, (e) => pushed.push(e), () => {});
+    const page = { generation: 1, subscribe: (_g: number, _op: string, _id: number, source: { subscribe: (f: (e: StreamEvent) => void, r: () => void) => unknown }) => {
+      source.subscribe((e) => pushed.push(e), () => {});
     } };
     ops['computerUse.onState']([7], page as never);
     assert.equal(ops['computerUse.stop']([], {} as never), null);

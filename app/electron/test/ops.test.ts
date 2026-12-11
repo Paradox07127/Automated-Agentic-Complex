@@ -47,43 +47,40 @@ class FakeFeed implements EventFeed {
 
 const ev = (id: string | null, event = 'feed', data = '{}'): StreamEvent => ({ event, id, data });
 
-test('feed replays buffered events after afterSeq, and asks a page that missed events to reload', () => {
+test('feed hands a page the live events and a reload after each gap or reset', () => {
   const feed = new FakeFeed(), source = new FeedSource(feed);
   feed.send(ev('e1-1'));
-  feed.send(ev('e1-2'));
-  feed.send(ev('e1-3'));
   const got: string[] = [];
   let reloads = 0;
-  const cancel = source.subscribe('e1-1', (e) => got.push(e.id!), () => { reloads += 1; });
-  assert.deepEqual(got, ['e1-2', 'e1-3']);
-  feed.send(ev('e1-4'));
-  assert.deepEqual(got, ['e1-2', 'e1-3', 'e1-4']);
-  assert.equal(reloads, 0);
-  cancel();
-  feed.send(ev('e1-5'));
-  assert.equal(got.length, 3);
-  source.subscribe('e0-9', () => {}, () => { reloads += 1; });
-  assert.equal(reloads, 1, 'another epoch');
+  const cancel = source.subscribe((e) => got.push(e.event), () => { reloads += 1; });
+  assert.deepEqual(got, [], 'nothing from before it subscribed');
+  feed.send(ev('e1-2'));
   feed.send(ev(null, 'gap'));
-  let late = 0;
-  source.subscribe('e1-5', () => {}, () => { late += 1; });
-  assert.equal(late, 1, 'at the gap');
-  assert.equal(reloads, 2, 'the gap reloads the live subscriber');
+  assert.deepEqual(got, ['feed', 'gap']);
+  assert.equal(reloads, 1);
+  feed.send(ev(null, 'reset', '{"stream_epoch":"e2","latest_seq":0}'));
+  assert.equal(reloads, 2);
+  cancel();
+  feed.send(ev('e2-1'));
+  feed.send(ev(null, 'gap'));
+  assert.equal(got.length, 3);
+  assert.equal(reloads, 2);
+  assert.equal(feed.events.size + feed.reloads.size, 0);
 });
 
 test('a page session drops pushes of an ended document and cancels its subscriptions', () => {
   const pushed: unknown[] = [];
   const page = new PageSession((...a) => pushed.push(a));
   const feed = new FakeFeed(), source = new FeedSource(feed);
-  page.subscribe(page.generation, 'feed', 1, source, null);
+  page.subscribe(page.generation, 'feed', 1, source);
   feed.send(ev('e-1'));
   assert.deepEqual(pushed, [[1, 'feed', 'event', ev('e-1')]]);
   page.end();
   feed.send(ev('e-2'));
   assert.equal(pushed.length, 1);
-  assert.equal(feed.events.size, 1, 'only the source buffer is left');
-  page.subscribe(0, 'feed', 2, source, null);
-  assert.equal(feed.events.size, 1, 'an old generation subscribes nothing');
+  assert.equal(feed.events.size, 0);
+  page.subscribe(0, 'feed', 2, source);
+  assert.equal(feed.events.size, 0, 'an old generation subscribes nothing');
   page.pushRoute('settings');
   page.onRoute(page.generation, 3);
   assert.deepEqual(pushed.at(-1), [3, 'route', 'event', { event: 'route', id: null, data: 'settings' }]);

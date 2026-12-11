@@ -141,7 +141,7 @@ test('the shell runs motion_tool mmd-sync on the library with its progress and p
       runTool: (script, args, progress) => runAgentdTool(process.execPath, [], dir, script, args, progress),
       reload: async () => { reloads += 1; }, current: () => 'si', log: (line) => logs.push(line),
     });
-    shell.events.subscribe(null, (e) => pushed.push([e.event, JSON.parse(e.data)]));
+    shell.events.subscribe((e) => pushed.push([e.event, JSON.parse(e.data)]));
     await shell.sync.follow('si');
     assert.equal(logs.length, 0);
     assert.equal(reloads, 1);

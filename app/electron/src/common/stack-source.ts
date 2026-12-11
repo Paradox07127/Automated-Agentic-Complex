@@ -136,7 +136,7 @@ export const HIDDEN_POLL_MS = 5_000;
 /** With a feed, `/approvals` and `/tasks` are read this often, only while an approval or coding card is live or agentd has not
  *  answered since it went away. */
 const SAFETY_POLL_MS = 30_000;
-/** As many as FeedSource replays. */
+/** How many announcement `seq`s are remembered so a repeated one gets its first answer. */
 const ANNOUNCED_KEEP = 512;
 
 const titleOf = (a: Approval) => `${a.tool_name ?? ''}: ${a.tool_summary ?? ''}`;
@@ -289,7 +289,7 @@ export class StackSource implements EventSource {
     if (this.running) return;
     this.running = true;
     this.hasFeed = feed !== null;
-    this.feedCancel = feed?.subscribe(null, (e) => this.handle(e), () => {
+    this.feedCancel = feed?.subscribe((e) => this.handle(e), () => {
       this.announced.clear();
       this.requestRefresh();
     }) ?? null;
@@ -372,7 +372,7 @@ export class StackSource implements EventSource {
     this.onPush([]);
   }
 
-  subscribe(_afterSeq: string | null, onEvent: (e: StreamEvent) => void, _onReload?: () => void): Cancel {
+  subscribe(onEvent: (e: StreamEvent) => void, _onReload?: () => void): Cancel {
     const id = ++this.lastSubscriber;
     this.subscribers.set(id, onEvent);
     if (this.offline) onEvent(this.order.length > 0 ? this.cardsEvent() : this.errorEvent());

@@ -36,7 +36,7 @@ class Transport {
 
 class Feed implements EventSource {
   live = new Set<{ onEvent: (e: StreamEvent) => void; onReload?: () => void }>();
-  subscribe(_after: string | null, onEvent: (e: StreamEvent) => void, onReload?: () => void): Cancel {
+  subscribe(onEvent: (e: StreamEvent) => void, onReload?: () => void): Cancel {
     const s = { onEvent, onReload };
     this.live.add(s);
     return () => { this.live.delete(s); };
@@ -70,7 +70,7 @@ class Harness {
     this.transport.set('GET', '/commitments?state=triggered', { commitments: [] });
     this.source.onPush = (ids) => this.ids.push(ids);
   }
-  listen() { this.source.subscribe(null, (e) => this.pushes.push(JSON.parse(e.data) as Json), () => {}); }
+  listen() { this.source.subscribe((e) => this.pushes.push(JSON.parse(e.data) as Json), () => {}); }
   get cards(): Json[] { return this.source.snapshot().cards; }
   get history(): Json[] { return this.source.snapshot().history; }
   card(id: string): Json | undefined { return this.cards.find((c) => c.id === id); }

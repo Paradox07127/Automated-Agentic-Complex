@@ -183,7 +183,7 @@ export class TickSource implements EventSource {
     this.interval = interval;
   }
 
-  subscribe(_afterSeq: string | null, onEvent: (e: StreamEvent) => void): Cancel {
+  subscribe(onEvent: (e: StreamEvent) => void): Cancel {
     let last: string | null = null;
     const tick = () => {
       const value = this.read();
@@ -325,7 +325,7 @@ export function avatarOps(ctx: OpsContext): Ops {
   // A sampler per listener, since a reading kept across a gap with no listener would
   // average the whole gap into the next CPU share.
   const statsSource: EventSource = {
-    subscribe: (afterSeq, onEvent) => {
+    subscribe: (onEvent) => {
       const sampler = new CpuSampler();
       return new TickSource('stats', false, () => {
         const stats = ctx.avatar?.lastStats ?? null;
@@ -333,12 +333,12 @@ export function avatarOps(ctx: OpsContext): Ops {
         const pid = ctx.supervisor?.avatarPid?.();
         const seconds = pid === undefined || !ctx.cpuSeconds ? null : ctx.cpuSeconds(pid);
         return avatarStats(stats, sampler.sample(pid, seconds, performance.now() / 1000));
-      }).subscribe(afterSeq, onEvent);
+      }).subscribe(onEvent);
     },
   };
   // The play as it stands, then each of the link's changes.
   const progressSource: EventSource = {
-    subscribe: (_afterSeq, onEvent) => {
+    subscribe: (onEvent) => {
       const link = ctx.avatar;
       if (!link?.on) return () => {};
       const push = (p: ActionProgress | null) => onEvent({ event: 'actionProgress', id: null, data: JSON.stringify(progressJson(p)) });
