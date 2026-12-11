@@ -62,14 +62,14 @@ def worktree_line(repo, wt):
     lr = git(path, "rev-list", "--left-right", "--count", "main...HEAD")
     behind, ahead = (lr.split() + ["?", "?"])[:2] if lr else ("?", "?")
     on_main = run(["git", "-C", path, "merge-base", "--is-ancestor", "HEAD", "main"], path)[0] == 0
-    dirty = count_lines(git(path, "status", "--porcelain"))
+    dirty = count_lines(git(path, "--no-optional-locks", "status", "--porcelain"))
     parts = [os.path.relpath(path, repo), branch, f"领先{ahead}/落后{behind}",
              "已在main" if on_main else "未合入", f"未提交{dirty}"]
     priv = os.path.join(path, "private")
     priv_dirty = 0
     if os.path.isdir(priv) and not os.path.islink(priv):
         if os.path.exists(os.path.join(priv, ".git")):
-            priv_dirty = count_lines(git(priv, "status", "--porcelain"))
+            priv_dirty = count_lines(git(priv, "--no-optional-locks", "status", "--porcelain"))
             parts.append(f"自有private 未提交{priv_dirty}" + (" (不在任何提交里)" if priv_dirty else ""))
         else:
             parts.append("自有private(无git)")

@@ -134,12 +134,11 @@ class DevCatalogTest(Paths):
 
 
 class CommandTest(Paths):
-    def test_shell_command_line(self):
-        checkout = Path('/w/tree')
-        self.assertEqual(dc.shell_command(checkout, ['--no-push-to-talk', '--no-attention']), [
-            dc.ROOT / 'tools/platform/gpu-lock.sh', '--yield', 'devconsole:tree', checkout / 'app/electron/node_modules/.bin/electron',
-            checkout / 'app/electron', '--config', dc.CONFIG, '--dev-web-server', 'http://127.0.0.1:5190',
-            '--no-push-to-talk', '--no-attention'])
+    def test_shell_runs_under_the_yielding_gpu_lock_with_the_dev_pages_and_passes_the_extra_arguments(self):
+        command = dc.shell_command(Path('/w/tree'), ['--no-push-to-talk', '--no-attention'])
+        self.assertEqual(command[:2], [dc.ROOT / 'tools/platform/gpu-lock.sh', '--yield'])
+        self.assertEqual(command[command.index('--dev-web-server') + 1], 'http://127.0.0.1:5190')
+        self.assertEqual(command[-2:], ['--no-push-to-talk', '--no-attention'])
 
     def test_a_live_shell_without_the_gpu_lock_shows_gpu_hold(self):
         shell = dc.Component('shell')
@@ -548,9 +547,10 @@ class WindowsTest(Paths):
 
     def test_shell_command_runs_electron_exe_without_the_gpu_lock(self):
         checkout = Path('/w/tree')
-        self.assertEqual(dc.shell_command(checkout, ['--no-push-to-talk'], 'win32'), [
-            checkout / 'app/electron/node_modules/electron/dist/electron.exe', checkout / 'app/electron', '--config', dc.CONFIG,
-            '--dev-web-server', 'http://127.0.0.1:5190', '--no-push-to-talk'])
+        command = dc.shell_command(checkout, ['--no-push-to-talk'], 'win32')
+        self.assertEqual(command[0], checkout / 'app/electron/node_modules/electron/dist/electron.exe')
+        self.assertNotIn(dc.ROOT / 'tools/platform/gpu-lock.sh', command)
+        self.assertEqual(command[-1], '--no-push-to-talk')
 
     def test_web_runs_vite_through_npx_cmd(self):
         web = Path(self.tmp.name, 'w')

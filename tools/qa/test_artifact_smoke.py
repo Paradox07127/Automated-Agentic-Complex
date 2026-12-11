@@ -222,6 +222,14 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('cannot import numpy and content.import_vmd: ModuleNotFoundError', result['error'])
 
+    def test_a_default_character_missing_from_the_library_fails_with_a_result(self):
+        app = stub_app(self.root)
+        with mock.patch.object(artifact_smoke, 'codesign_verify', return_value=None), \
+                mock.patch.object(artifact_smoke, 'default_has_renderer', side_effect=StopIteration), \
+                mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
+            result = self.smoke(app, port=artifact_smoke.PORT)
+        self.assertEqual(result['result'], 'FAIL')
+
     def test_unsigned_app_fails(self):
         app = stub_app(self.root)
         with (app / 'Contents/Resources/components/characters.fixture/payload/fixture-1.0.0.acchar').open('ab') as package:

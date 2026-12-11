@@ -244,8 +244,8 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         if result['leftover']:
             message = '%d process(es) still running %d s after SIGTERM' % (len(result['leftover']), quit_s)
             result['result'], result['error'] = 'FAIL', '; '.join(filter(None, [result['error'], message]))
-    except SmokeFailure as e:
-        result['result'], result['error'] = 'FAIL', str(e)
+    except (SmokeFailure, OSError, ValueError, KeyError, StopIteration) as e:
+        result['result'], result['error'] = 'FAIL', str(e) or type(e).__name__
     if result['result'] == 'PASS':
         shutil.rmtree(result['support_dir'], ignore_errors=True)
     return result
