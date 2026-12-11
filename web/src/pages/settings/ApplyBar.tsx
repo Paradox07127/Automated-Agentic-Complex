@@ -5,7 +5,7 @@ import { Btn } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
-import { serviceOf } from './servicesDraft';
+import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
 /**
@@ -16,8 +16,7 @@ export function ApplyBar() {
   const { model, ro, agentdOff, goRow, pageReset } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const drafts = Object.keys(model.draft).length;
-  // The service cards and the voice interface drafted with one save through the shell, which runs without agentd.
-  const needsAgentd = Object.keys(model.draft).some((id) => !serviceOf(id) && id !== 'voiceProvider');
+  const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
   const pending = Object.keys(model.pending);
   const waits = drafts > 0 || pending.length > 0;
   if (!waits && !agentdOff && !pageReset) return null;

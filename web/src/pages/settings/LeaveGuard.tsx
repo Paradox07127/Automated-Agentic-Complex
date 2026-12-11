@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Btn, Dialog } from '../../ui';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
-import { serviceOf } from './servicesDraft';
+import { draftNeedsAgentd } from './servicesDraft';
 
 /**
  * Leaving 设置 with drafts not applied asks first: 应用 applies them, 放弃改动 drops them; 留在设置, Escape and the backdrop stay
@@ -44,8 +44,7 @@ export function LeaveGuard() {
     }
   };
   const stay = () => !busy.current && answer(true);
-  // agentd's own drafts need it running; service cards go through the shell.
-  const canApply = !agentdOff || drafts.every((id) => serviceOf(id));
+  const canApply = !agentdOff || !draftNeedsAgentd(drafts);
   const go = () => run(() => model.applyAll());
   const drop = () =>
     run(async () => {

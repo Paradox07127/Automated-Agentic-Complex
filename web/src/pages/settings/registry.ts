@@ -13,7 +13,7 @@ import type { IconName } from '../../ui';
 export type GroupId = 'general' | 'behavior' | 'render' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
 
 // 能力, 感知 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
-export const GROUP_IDS: GroupId[] = ['general', 'behavior', 'render', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'];
+export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
 
 export const DEFAULT_GROUP: GroupId = 'general';
 
@@ -72,7 +72,7 @@ export const DELETE_WHAT: Record<string, string> = {
 export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
 
 /** Pages a search result can live on besides this one. */
-export type ElsewhereGroup = '@memory' | '@overview' | '@mmd';
+type ElsewhereGroup ='@memory' | '@overview' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
 export interface RegEntry {
@@ -299,7 +299,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Rows only a developer needs. */
-const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
+export const DEV_ROWS: ReadonlySet<string> =new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];
@@ -378,9 +378,12 @@ const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
 const ALL_HELPER: Readonly<Record<HelperBit, true>> = { helperPushToTalk: true, helperWindowText: true, helperTypedText: true,
   helperActionTimeline: true, helperSelectedText: true };
 
+/** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
+const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
+
 /** Whether a row shows: its plug-in is on, and a developer row only in 开发者模式. Ids outside the registry count too. */
-export function rowShown(id: string, plugins: PluginState, devMode: boolean): boolean {
-  const p = ROW_PLUGIN[id];
+export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi = false): boolean {
+  const p = pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id];
   return (!p || plugins[p]) && (devMode || !DEV_ROWS.has(id));
 }
 
@@ -388,12 +391,14 @@ export function useRowShown(): (id: string) => boolean {
   const running = usePlugins();
   const devMode = useDevMode();
   // Inside the settings page a switch saved on shows its rows too, as its Band does; outside it, the running switches alone.
-  const vals = useContext(SettingsCtx)?.model.vals;
+  const model = useContext(SettingsCtx)?.model;
+  const vals = model?.vals;
+  const pi = model?.value('kernel') === 'pi';
   const plugins = useMemo(
     () => (vals ? (Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState) : running),
     [running, vals],
   );
-  return useCallback((id: string) => rowShown(id, plugins, devMode), [plugins, devMode]);
+  return useCallback((id: string) => rowShown(id, plugins, devMode, pi), [plugins, devMode, pi]);
 }
 
 /** Whether the row's feature needs helper ops the running helper has not got. */

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SetNav } from '../../src/pages/settings/SetNav';
 import { SETTING_GROUPS } from '../../src/pages/settings/groups';
-import { isGroup, type GroupId } from '../../src/pages/settings/registry';
+import type { GroupId } from '../../src/pages/settings/registry';
 import { Tabs } from '../../src/ui';
 import { TabsDemos } from '../../src/ui/Tabs.demos';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -15,7 +15,7 @@ afterEach(() => {
   pluginsReset();
 });
 
-const LABELS = SETTING_GROUPS.filter((g) => isGroup(g.id)).map((g) => g.label);
+const LABELS = SETTING_GROUPS.map((g) => g.label);
 
 function Nav({ marks = {} }: { marks?: Partial<Record<GroupId, string>> }) {
   const [group, setGroup] = useState<GroupId>('privacy');

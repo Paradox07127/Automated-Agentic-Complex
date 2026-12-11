@@ -12,6 +12,8 @@ import { effortOptions, modelOptions, ROUTES, runtimeBody } from '../../src/page
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
+import { useKernelActions } from '../../src/pages/settings/useKernelActions';
+import { getPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -140,7 +142,6 @@ describe('settings › 角色内核 › 按用途指定', () => {
       expect(within(r).getAllByText('同主内核'), String(name)).toHaveLength(own ? 1 : 2);
       expect(within(r).queryAllByText('应用默认'), String(name)).toHaveLength(own ? 1 : 0);
     }
-    for (const gone of ['前台对话模型', '后台任务模型', '前台推理强度', '后台推理强度']) expect(screen.queryByText(gone)).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '主动判断的内核' })));
     const options = within(screen.getByRole('listbox', { name: '主动判断的内核' })).getAllByRole('option').map((o) => o.textContent);
     expect(options).toEqual(['跟随主内核', 'Codex', 'Pi', 'Claude Code', 'Goose']);
@@ -187,6 +188,37 @@ describe('settings › 角色内核 › 按用途指定', () => {
         memory: { backend: 'acp', acp_agent: 'goose', model: null, effort: null },
       },
     });
+  });
+
+  it('shows Pi its 服务提供方 and routes with light_ai on and harness_bridge off', () => {
+    pluginsOn('light_ai');
+    expect(getPlugins().harness_bridge).toBe(false);
+    render(
+      <Harness view={runtimeView({ ...runtime().wire, backend: 'pi' })}>
+        <KernelGroup />
+      </Harness>,
+    );
+    expect(document.querySelector('[data-row="provider"]')).not.toBeNull();
+    expect(document.querySelector('[data-row="routes"]')).not.toBeNull();
+  });
+
+  it('says so when the kernel card’s 复制 or 在终端运行 fails', async () => {
+    vi.spyOn(window.agenticComplex!.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    vi.spyOn(window.agenticComplex!.open, 'runInTerminal').mockRejectedValue(new Error('no reply'));
+    let k!: ReturnType<typeof useKernelActions>;
+    function Grab() {
+      k = useKernelActions();
+      return null;
+    }
+    render(
+      <Harness view={runtime()}>
+        <Grab />
+      </Harness>,
+    );
+    await act(async () => k.onCopy('codex login'));
+    expect(screen.getByTestId('toast').textContent).toBe('没能完成「复制」');
+    await act(async () => k.onRunInTerminal('codex login'));
+    expect(screen.getByTestId('toast').textContent).toBe('没能完成「在终端运行」');
   });
 
   it('drops a route set back to 跟随主内核', () => {

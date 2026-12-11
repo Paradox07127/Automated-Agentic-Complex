@@ -55,8 +55,8 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-describe('主动提示 and developer proactive readout', () => {
-  it('reads 主动提示 off by default and sends PUT /proactive/settings {"companion_mode": true} with 主动, false with 只在我问时', async () => {
+describe('主动交互 and developer proactive readout', () => {
+  it('reads 主动交互 off by default and sends PUT /proactive/settings {"companion_mode": true} with 自动触发, false with 仅响应对话', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     render(
       <Harness>
@@ -67,7 +67,7 @@ describe('主动提示 and developer proactive readout', () => {
     await act(async () => {});
     const active = within(seg).getByRole('radio', { name: '自动触发' });
     expect(active.getAttribute('aria-checked')).toBe('false');
-    // What 主动 does sits in the row's ⓘ; the line under 只在我问时 says results and reminders still arrive.
+    // What 自动触发 does sits in the row's ⓘ; the line under 仅响应对话 says results and reminders still arrive.
     const row = within(document.getElementById('set-speakWhen')!);
     expect(row.getByRole('tooltip', { hidden: true }).textContent).toMatch(/^自动触发：检测到可辅助的场景或关联思考时将主动提示/);
     row.getByText('仅在您发起对话时回复；任务结果与已设提醒仍正常送达');

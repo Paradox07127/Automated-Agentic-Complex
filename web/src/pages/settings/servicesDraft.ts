@@ -2,6 +2,7 @@
 import { getBridge } from '../../bridge';
 import type { ServiceId, ServiceRecord, ServicesSaveResult } from '../../bridge/services';
 import i18next from '../../i18n';
+import { isLoopback } from './fields';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
 export function splitCommand(text: string): string[] {
@@ -62,6 +63,9 @@ const ROW_SERVICE: Readonly<Record<string, ServiceId>> = {
 };
 export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE[row] ?? null;
 
+/** Whether applying these drafts needs agentd: the service cards and the voice interface drafted with one save through the shell, which runs without it. */
+export const draftNeedsAgentd = (ids: readonly string[]): boolean => ids.some((id) => !serviceOf(id) && id !== 'voiceProvider');
+
 /** A record as the card's fields hold it: the command as typed. */
 export type ServiceDraft = Omit<ServiceRecord, 'command'> & { command: string };
 
@@ -71,9 +75,6 @@ export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: joi
 export function recordOf(d: ServiceDraft): ServiceRecord {
   return { mode: d.mode, url: d.url.trim(), ssh_host: d.ssh_host.trim(), start_script: d.start_script.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
-
-
-const LOOPBACK: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** The field that keeps a record from being saved, and why; null when it can be. */
 export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', string] | null {
@@ -88,7 +89,7 @@ export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', stri
   // The shell and agentd refuse these too.
   if (u.username || u.password || u.search || u.hash) return ['url', i18next.t('settings:services.problem.parts')];
   if (d.mode === 'url') return null;
-  if (!LOOPBACK.has(u.hostname) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
+  if (!isLoopback(d.url) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
   if (d.mode === 'ssh' && !d.ssh_host) return ['ssh_host', i18next.t('settings:services.problem.sshHost')];
   if (d.mode === 'local' && d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
   return null;

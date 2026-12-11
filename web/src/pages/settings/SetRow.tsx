@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { DevMark, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
-import { REGISTRY, useHelperLacks, useRowShown } from './registry';
+import { DEV_ROWS, useHelperLacks, useRowShown } from './registry';
 import styles from './rows.module.css';
 
 export interface SetRowProps {
@@ -25,8 +25,6 @@ export interface SetRowProps {
   disabledReason?: string;
   children?: ReactNode;
 }
-
-const DEV: ReadonlySet<string> = new Set(REGISTRY.filter((r) => r.dev).map((r) => r.id));
 
 /**
  * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
@@ -88,7 +86,7 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
               {t('marks.draft')}
             </span>
           )}
-          {DEV.has(id) && <DevMark />}
+          {DEV_ROWS.has(id) && <DevMark />}
           {/* With the marks, so the control keeps its width while it shows. */}
           {model.ok === id && (
             <div className={styles.saved}>

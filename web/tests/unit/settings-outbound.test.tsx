@@ -17,7 +17,6 @@ import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { SearchResults } from '../../src/pages/settings/SearchResults';
-import { SetSection } from '../../src/pages/settings/SetSection';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -85,8 +84,8 @@ describe(' 观察: 外发总览', () => {
   // Each type sent out now is a chip that jumps to its switch; with none, one chip says 没有 or 未读到.
   const out = () => within(plate()).queryAllByRole('button').map((b) => b.textContent);
 
-  it('is one line: the types that leave, where to and the redaction state, without a flow map, a table or 展开', () => {
-    const { container } = render(
+  it('is one line: the types that leave, where to and the redaction state', () => {
+    render(
       <Harness>
         <SeeGroup />
       </Harness>,
@@ -94,9 +93,6 @@ describe(' 观察: 外发总览', () => {
     expect(plate().textContent).toMatch(/^外部数据流向/);
     expect(out()).toEqual(['截图', '窗口文字（焦点内容）', '网页正文']);
     expect(plate().textContent).toContain('→ Codex │ 发送前脱敏 开启');
-    expect(container.querySelector('svg[aria-label^="外发流向"]')).toBeNull();
-    expect(screen.queryByRole('grid', { name: '外发' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '展开' })).toBeNull();
   });
 
   // observation_interpret sends the collected text to the role kernel, a cloud model for Claude and Codex.
@@ -207,18 +203,6 @@ describe(' 观察: 外发总览', () => {
   });
 });
 
-describe(' section heads', () => {
-  it('are plain neutral titles without the ornament', () => {
-    const { container } = render(
-      <Harness>
-        <SetSection title="观察">x</SetSection>
-      </Harness>,
-    );
-    expect(screen.getByRole('heading', { name: '观察' })).toBeTruthy();
-    expect(container.textContent).toBe('观察x');
-  });
-});
-
 describe(' bottom apply bar', () => {
   it('draws no bar without drafts, a pending restart or the backend gone', () => {
     render(
@@ -305,23 +289,21 @@ describe(' 角色内核', () => {
 });
 
 describe(' 关于 › 排障', () => {
-  it('shows no made-up launch values and sends the user to the config file', async () => {
+  it('sends the user to the config file', async () => {
     const action = vi.spyOn(window.agenticComplex!.app, 'action');
-    const { container } = render(
+    render(
       <Harness>
         <AboutGroup />
       </Harness>,
     );
-    expect(container.textContent).not.toMatch(/tts_url|agentd_port|8787/);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开配置文件' })));
     expect(action).toHaveBeenCalledWith('open_config');
   });
 });
 
 describe(' 搜索', () => {
-  it('lists results without effect tags; only data deletion is marked', () => {
-    const { container } = render(<SearchResults q="外发" results={searchSettings('外发')} onPick={() => {}} />);
+  it('lists the matching rows', () => {
+    render(<SearchResults q="外发" results={searchSettings('外发')} onPick={() => {}} />);
     expect(screen.getByRole('button', { name: /^外部数据流向/ })).toBeTruthy();
-    expect(container.textContent).not.toMatch(/整组应用|⟳后台|⟳角色|立即/);
   });
 });

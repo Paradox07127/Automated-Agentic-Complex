@@ -13,15 +13,19 @@ const NODE = ['installed', 'entry', 'signedIn'] as const;
 export function useKernelActions() {
   const { model, recheckRuntime } = useSettings();
   const bridge = getBridge();
+  const failed = (action: string) => () => model.notify({ message: i18next.t('settings:overlays.failed', { action }), severity: 'danger', persistent: true });
   return {
-    onCopy: (cmd: string) => void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) })),
+    onCopy: (cmd: string) =>
+      void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),
     onRunInTerminal: (cmd: string) =>
-      void runInTerminal(bridge, cmd).then((how) =>
-        model.notify(
-          how === 'ran'
-            ? { message: i18next.t('settings:kernelActions.ran', { cmd }) }
-            : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), persistent: true },
-        ),
+      void runInTerminal(bridge, cmd).then(
+        (how) =>
+          model.notify(
+            how === 'ran'
+              ? { message: i18next.t('settings:kernelActions.ran', { cmd }) }
+              : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), persistent: true },
+          ),
+        failed(i18next.t('features:kernel.runInTerminal')),
       ),
     /** Applies at once through PUT /character/runtime, like 改用 on the desktop kernel card; not a draft. */
     onSwitch: async (id: string, name: string) => {

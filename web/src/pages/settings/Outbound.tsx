@@ -9,7 +9,7 @@ import { Slab } from './Slab';
 import styles from './groups.module.css';
 
 /** One data type that can leave the machine: on (null: an agentd switch it depends on was not read), and the row its switch lives on. */
-export interface OutRow {
+interface OutRow {
   key: string;
   label: string;
   row: string;
@@ -38,7 +38,7 @@ function allowed(...states: Array<boolean | null>): boolean | null {
 }
 
 /** Each observation type the role kernel interprets, and whether it goes to the cloud under the switches on this page. */
-export function useOutboundRows(): OutRow[] {
+function useOutboundRows(): OutRow[] {
   const { model, perms } = useSettings();
   const plugins = usePlugins();
   const on = (id: string) => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -10,6 +11,7 @@ import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
+import { LeaveGuard } from '../../src/pages/settings/LeaveGuard';
 import type { Native } from '../../src/pages/settings/native';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings/groups/Services';
@@ -348,6 +350,28 @@ describe('settings › 服务 cards', () => {
     draw({ ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, NONE);
     await pickVoice('地址', 'GPT-SoVITS 接口');
     expect(screen.getByRole('button', { name: '应用' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('leaving 设置 with 应用内置 → 地址 drafted while the backend is down offers 应用, as the bar does', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    agentdOff = true;
+    const props: ServicesGroupProps = { records: { ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, runtimes: NONE, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
+    const root = createRootRoute({
+      component: () => (
+        <Harness>
+          <ServicesGroup {...props} />
+          <LeaveGuard />
+        </Harness>
+      ),
+    });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/settings'] }) });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('region', { name: VOICE });
+    await pickVoice('地址', 'GPT-SoVITS 接口');
+    await act(async () => void router.navigate({ to: '/elsewhere' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: '应用' })).toBeTruthy();
+    expect(dialog.textContent).not.toContain('当前无法应用');
   });
 
   it('a service refused on 应用 leaves the voice interface as it was', async () => {

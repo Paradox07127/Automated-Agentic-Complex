@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BlacklistField, WireBlacklist } from '../../domain/wire';
-import { Btn, Field, Fold, IconBtn, Select, Switch } from '../../ui';
+import { Btn, Field, Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { AllowList } from './AllowList';
 import { addBlacklist, failure, removeBlacklist, restoreBlacklist, setBlacklistMode } from './api';
+import { ChipList } from './ChipList';
 import { useSettings } from './ctx';
 import { Slab } from './Slab';
 import styles from './groups.module.css';
 
 const FIELD: BlacklistField[] = ['app_names', 'bundle_ids', 'domains', 'title_patterns'];
 const MODE: Array<WireBlacklist['mode']> = ['allow', 'deny'];
-/** Chips shown before the fold; the fold takes the rest only when they are more than 3. */
-const FOLD = 8;
-const FLAT = 3;
 
 /** 不看的应用和网站: agentd's blacklist; adding can also delete what it already recorded from those windows. */
 export function ExcludeList() {
@@ -26,8 +24,6 @@ export function ExcludeList() {
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
   const entries = blacklist ? FIELD.flatMap((f) => blacklist[f].map((v) => ({ field: f, value: v }))) : [];
-  const shown = entries.length > FOLD + FLAT ? entries.slice(0, FOLD) : entries;
-  const rest = entries.slice(shown.length);
   const add = () => {
     const v = value.trim();
     if (!v) return;
@@ -73,25 +69,10 @@ export function ExcludeList() {
     <GameSeg variant="setting" label={t('exclude.mode')} value={blacklist?.mode ?? ''} options={MODE.map((m) => ({ value: m, label: t(`lists.mode.${m}`) }))} disabled={ro || blacklist == null} onChange={setMode} />
   );
 
-  const chip = (x: { field: BlacklistField; value: string }) => (
-    <span key={`${x.field}:${x.value}`} className={styles.xchip}>
-      {t(`lists.prefix.${x.field}`)} │ {x.value}
-      <IconBtn icon="close" size="sm" label={t('lists.removeLabel', { value: x.value })} disabled={ro} onClick={() => remove(x.field, x.value)} />
-    </span>
-  );
-
   if (blacklist?.mode === 'allow') return <AllowList right={modeSeg} />;
   return (
     <Slab id="exclude" title={t('exclude.title')} desc={blacklist?.incognito ? t('exclude.descIncognito') : t('exclude.desc')} right={modeSeg}>
-      <div className={styles.chips}>
-        {blacklist == null && <span className={styles.t2}>—</span>}
-        {shown.map(chip)}
-      </div>
-      {rest.length > 0 && (
-        <Fold id="exclude-rest" label={t('lists.rest')} count={rest.length} summary={rest.map((x) => x.value).join(t('listSep'))}>
-          <div className={styles.chips}>{rest.map(chip)}</div>
-        </Fold>
-      )}
+      <ChipList entries={entries} foldId="exclude-rest" lead={blacklist == null && <span className={styles.t2}>—</span>} disabled={ro} onRemove={remove} />
       <div className={styles.chips}>
         <Select label={t('exclude.type')} value={field} width={120} options={FIELD.map((f) => ({ value: f, label: t(`lists.field.${f}.label`) }))} disabled={ro} onChange={(v) => setField(v as BlacklistField)} />
         <Field
