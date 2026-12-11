@@ -474,11 +474,6 @@ class Package:
     def card(self): return read_json(self.resolve(self.card_ref))
     def game_data(self): return read_json(self.resolve(self.game_ref))
 
-    def view(self):
-        return dict(id=self.id, name=self.name, version=self.version, package=plain_path(self.path), aliases=self.aliases,
-                    capabilities=self.capabilities, voice_enabled=self.voice_enabled,
-                    game_data=self.game_data() if self.game_ref is not None else None)
-
 
 @contextmanager
 def merged_entries(package, names):
@@ -714,8 +709,6 @@ class Library:
                     result.append({'id': entry['id'], 'package': entry['package']})
             except (PackageError, OSError): continue  # an unreadable or unowned path is not a recovery target
         return result
-
-    def entries(self): return [package.view() for package in self.packages()]
 
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone; nothing is written.

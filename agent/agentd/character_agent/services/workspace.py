@@ -394,10 +394,6 @@ class WorkspaceService:
             if not Path(directory).is_dir(): raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
         return scope
 
-    def fingerprint(self, scope_id):
-        scope = self.validate_scope(scope_id)
-        return _hash(dump(scope).encode())
-
     def cancel_run(self, run_id):
         """Shares the atomic-commit lock; after this returns no new write commits."""
         with self.lock:

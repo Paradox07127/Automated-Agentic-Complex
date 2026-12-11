@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.deliveries import DeliveryError, DeliveryService
+from character_agent.services.deliveries import DeliveryError, DeliveryService, forget_index
 from character_agent.routes.http import route
 from character_agent.services.jobs import JobStore
 from character_agent.services.store import RunStore
@@ -242,13 +242,13 @@ class DeliveryTests(unittest.TestCase):
 
     def test_temporary_turn_never_produces_delivery(self):
         job, delivery = self.produce_job()
-        self.service.forget([job['run_id']])
+        with self.db: forget_index(self.db, [job['run_id']])
         self.assertIsNone(self.service.produce(job['run_id'], remember=False, summary='TEMP PRIVATE'))
         self.assertEqual(self.service.list()['deliveries'], [])
 
     def test_restart_cannot_resurrect_revoked_or_ineligible_delivery(self):
         job,_=self.produce_job()
-        self.service.forget([job['run_id']])
+        with self.db: forget_index(self.db, [job['run_id']])
         self.runs.redact_items([job['run_id']])
         self.runs.close()
         self.runs=RunStore(self.root/'runs.sqlite')
@@ -263,7 +263,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_scope_revoked_before_late_production_cannot_create_a_delivery(self):
         job, delivery = self.produce_job()
-        self.service.forget([job['run_id']])
+        with self.db: forget_index(self.db, [job['run_id']])
         self.service.validate_scope = lambda scope: (_ for _ in ()).throw(ValueError('scope_revoked'))
         self.assertIsNone(self.service.produce(job['run_id'], summary='PRIVATE LATE RESULT'))
         self.assertEqual(self.service.list()['deliveries'], [])
@@ -281,7 +281,7 @@ class DeliveryTests(unittest.TestCase):
     def test_conversation_forget_preserves_other_delivery_and_removes_owned_steps_mapping(self):
         one, first = self.produce_job(conversation='one')
         _, second = self.produce_job(conversation='two')
-        self.service.forget(conversation_id='one')
+        with self.db: forget_index(self.db, conversation_id='one')
         self.assertIsNone(self.service.get(first['delivery_id']))
         self.assertIsNotNone(self.service.get(second['delivery_id']))
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_job_runs WHERE conversation_id=?', ('one',)).fetchone()[0], 0)

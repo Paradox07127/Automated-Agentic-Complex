@@ -167,7 +167,6 @@ class CodexPolicyTests(unittest.TestCase):
         self.assertNotIn("model_provider", policy)
         self.assertNotIn("model_providers.endfield_api", policy)
         self.assertFalse(policy["features"]["hooks"])
-        self.assertFalse(config.public()["cost_limit_supported"])
 
     def test_the_effort_reaches_codex_and_no_effort_leaves_its_own(self):
         config = {"model": "m", "native_tools": False, "auth_mode": "existing_login"}

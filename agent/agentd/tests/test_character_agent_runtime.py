@@ -19,11 +19,13 @@ from character_agent.services.knowledge import KnowledgeService
 from character_agent.harness.transport import HarnessError
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
+from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceService
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
 from sessions.tasks import TaskLedger
+from tool_gateway.gateway import ToolGateway
 
 
 class FakeSession:
@@ -109,10 +111,13 @@ class RuntimeTests(unittest.TestCase):
         session = FakeSession(self.script); self.sessions.append(session)
         return session
 
-    def make_runtime(self, **kwargs):
+    def make_runtime(self, run_store=None):
+        """tearDown closes the runtime's store."""
+        store = run_store or RunStore(self.root / 'runtime' / 'runs.sqlite')
         return PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, self.workspace,
+                                    run_store=store, tools=ToolGateway(store),
                                     tasks=self.tasks, backend='test-adapter', model='test-model',
-                                    event_sink=self.events.append, **kwargs)
+                                    event_sink=self.events.append)
 
     def run_agent(self, run='run-1', **kwargs):
         values = dict(run_id=run, text='Please help with the report', system_prompt='You are a personal companion.',
@@ -219,7 +224,9 @@ class RuntimeTests(unittest.TestCase):
     def test_a_question_and_its_resume_run_without_a_workspace(self):
         from character_agent.services.interactions import InteractionService
         self.runtime.close(); self.runtime.store.close()
+        store = RunStore(self.root / 'runtime' / 'runs.sqlite')
         self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, None,
+                                            run_store=store, tools=ToolGateway(store),
                                             backend='test-adapter', model='test-model', event_sink=self.events.append)
         service = InteractionService(self.runtime.store, wait_seconds=0)
         self.addCleanup(service.close)

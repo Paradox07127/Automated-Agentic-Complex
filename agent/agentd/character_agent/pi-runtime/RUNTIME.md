@@ -6,7 +6,7 @@ SDK reference: https://pi.dev/docs/latest/sdk
 Minimum Node: **22.19.0**.
 
 `package-lock.json` records the entire npm dependency graph with registry integrity
-digests. `dependencies.json` records declared licenses and exact versions. The
+digests. The
 install helper (`agent/agentd/character_agent/harness/pi_install_runtime.py`, which
 takes an absolute `--npm` path) runs `npm ci --ignore-scripts --no-audit --no-fund`,
 validates the installed package versions, and writes a manifest with the lock hash

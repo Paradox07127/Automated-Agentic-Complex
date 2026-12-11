@@ -53,7 +53,6 @@ def main():
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--output", type=Path, required=True)
-    sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser('startup'); sub.add_argument('--catalog', type=Path, required=True)
@@ -82,7 +81,6 @@ def main():
         elif args.command == "unpacked":
             doc = Library(args.library).keep_unpacked(args.state == "on")
             result = dict(revision=doc["revision"], unpacked=args.state)
-        elif args.command == "list": result = Library(args.library).entries()
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}

@@ -756,9 +756,6 @@ class ManagedRunnerSession:
                     self.close()
         threading.Thread(target=reap_if_blocked, name="character-interrupt-deadline", daemon=True).start()
 
-    def invalidate(self):
-        self.close()
-
     @staticmethod
     def _terminate(proc):
         if proc is None:

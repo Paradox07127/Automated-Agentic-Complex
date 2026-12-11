@@ -54,7 +54,7 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
     if source == destination or source in destination.parents:
         raise ValueError('runtime_destination_must_be_separate')
     destination.mkdir(mode=0o755, parents=True, exist_ok=True)
-    for name in ('package.json', 'package-lock.json', 'dependencies.json', 'RUNTIME.md'):
+    for name in ('package.json', 'package-lock.json', 'RUNTIME.md'):
         shutil.copy2(source / name, destination / name)
     # Windows lists os.environ keys in upper case; node aborts at start without SYSTEMROOT.
     keep = {'PATH', 'HOME', 'TMPDIR', 'LANG', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS',

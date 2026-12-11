@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.pi_config import PI_VERSION, PiConfig, pi_runner_environment, resolve_pi_runtime
+from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession, list_models
 from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.runtime import _turn_prompt
@@ -57,10 +57,9 @@ class PiConfigTests(unittest.TestCase):
     def config(self, **changes):
         return replace(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key', **ABSOLUTE_RUNTIME), **changes)
 
-    def test_private_configuration_has_no_secret_in_repr_or_public(self):
+    def test_private_configuration_has_no_secret_in_repr(self):
         config = self.config()
         self.assertNotIn('private-api-key', repr(config))
-        self.assertNotIn('private-api-key', json.dumps(config.public()))
         self.assertEqual(config.wire()['api_key'], 'private-api-key')
 
     def test_loopback_does_not_require_cloud_credentials(self):
@@ -316,7 +315,8 @@ class PiSDKTests(unittest.TestCase):
                         'input_schema': {'type': 'object', 'properties': {}}}]
         session = self.session(model, definitions)
         ready = session.probe()
-        self.assertEqual(ready['sdk_version'], PI_VERSION)
+        pinned = json.loads((Path(RUNTIME) / 'package.json').read_text(encoding='utf-8'))['dependencies']['@earendil-works/pi-coding-agent']
+        self.assertEqual(ready['sdk_version'], pinned)
         self.assertEqual(ready['tool_names'], ['receipt_check'])
         self.assertTrue(ready['tool_inventory_verified'])
         self.assertEqual(model.requests, [])
@@ -909,11 +909,11 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(session.pid, spare)
         self.assertEqual(events[0]['context_window'] > 0, True)
 
-    def test_invalidate_recreates_native_session_with_product_history(self):
+    def test_a_closed_session_recreates_native_session_with_product_history(self):
         model = self.model(['first', 'resumed'])
         session = self.session(model)
         first = self.run_session(session)[-1]['session_id']
-        session.invalidate()
+        session.close()
         second = self.run_session(session, history=[[{'role': 'user', 'content': 'Confirmed durable checkpoint.'},
                                                      {'role': 'assistant', 'content': 'Noted.'}]])[-1]
         self.assertNotEqual(first, second['session_id'])

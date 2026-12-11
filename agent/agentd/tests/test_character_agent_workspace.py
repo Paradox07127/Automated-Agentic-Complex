@@ -38,8 +38,6 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.call('artifact_write', {'path': 'x.md', 'content': 'x'})['version'], 1)
 
     def test_scope_revocation_and_expiration_fail_closed(self):
-        fingerprint = self.service.fingerprint(self.scope)
-        self.assertEqual(len(fingerprint), 64)
         self.service.revoke_scope(self.scope)
         self.assertCode('scope_revoked', lambda: self.call('artifact_write', {'path': 'x.md', 'content': 'x'}))
         self.assertTrue(self.service.list_scopes()[0]['revoked'])

@@ -10,9 +10,7 @@ import uuid
 
 from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
-from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError
-from tool_gateway.gateway import ToolGateway
 from brain.language import localized
 
 # The note added to a reply whose check failed, by reply language code; None takes the Chinese one.
@@ -82,9 +80,8 @@ class PersonalAgentRuntime:
     knowledge_factory() returns a new run-scoped KnowledgeService. Factories make this
     usable with vendor SDKs and explicitly selected local runtimes alike.
     """
-    def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, tasks=None,
-                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, run_store=None, tools=None,
-                 effort=None, egress=None):
+    def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, run_store, tools, tasks=None,
+                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None, egress=None):
         self.state_dir = Path(state_dir)
         self.session_factory, self.knowledge_factory = session_factory, knowledge_factory
         self.workspace, self.tasks = workspace, tasks
@@ -92,8 +89,8 @@ class PersonalAgentRuntime:
         self.effort = effort
         self.egress = egress if egress is not None else EgressPolicy()
         self.native_tools, self.native_handler = list(native_tools), native_handler
-        self.store = run_store or RunStore(self.state_dir / "runs.sqlite")
-        self.tools = tools or ToolGateway(self.store)
+        self.store = run_store
+        self.tools = tools
         self._lock, self._serial = threading.RLock(), threading.Lock()
         self._session = None
         self._active = None

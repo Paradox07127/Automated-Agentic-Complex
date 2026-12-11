@@ -47,10 +47,6 @@ class ClaudeConfig:
                 "tool_timeout": self.tool_timeout, "effort": self.effort, "workspace_dir": self.workspace_dir,
                 "native_tools": self.native_tools, "web_access": self.web_access}
 
-    def public(self):
-        return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
-                "model": self.model, "protocol": "claude-stream-json", "cost_limit_supported": False}
-
 
 class ManagedClaudeCodeSession(ManagedRunnerSession):
     def __init__(self, config: ClaudeConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
@@ -104,10 +100,6 @@ class CodexConfig:
                 "effort": self.effort, "workspace_dir": self.workspace_dir, "native_tools": self.native_tools,
                 "web_access": self.web_access}
 
-    def public(self):
-        return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
-                "model": self.model, "has_key": bool(self.api_key), "protocol": "app-server-stdio", "experimental": True, "cost_limit_supported": False}
-
 
 class ManagedCodexSession(ManagedRunnerSession):
     # Native threads are ephemeral. The next runner receives the saved turn history on its first query.
@@ -158,10 +150,6 @@ class AcpConfig:
                 "agent_env": env, "model": self.model, "session_meta": self.session_meta, "mode": self.mode,
                 "tool_timeout": self.tool_timeout, "permission_timeout": self.permission_timeout, "effort": self.effort,
                 "workspace_dir": self.workspace_dir, "native_tools": self.native_tools, "web_access": self.web_access}
-
-    def public(self):
-        return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
-                "agent_id": self.agent_id, "model": self.model, "protocol": "acp-stdio", "cost_limit_supported": False}
 
 
 class ManagedAcpSession(ManagedRunnerSession):

@@ -113,7 +113,7 @@ class AgentSnapshotTest(unittest.TestCase):
         self.assertEqual(len(snapshot["interactions"]["requests"]), 1)
         self.assertEqual({c["state"] for c in snapshot["commitments"]["commitments"]}, {"armed", "triggered"})
         self.assertNotIn("payload", snapshot["jobs"]["jobs"][0])
-        self.server.character_agent._recover_jobs.assert_called()
+        self.server.character_agent._recover_jobs.assert_not_called()
 
     def test_watermark_replays_only_the_two_later_events(self):
         feed = self.server.feed

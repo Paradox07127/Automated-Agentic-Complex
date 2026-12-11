@@ -39,7 +39,7 @@ class InstallEnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source, destination = Path(tmp) / "source", Path(tmp) / "out"
             source.mkdir()
-            for name in ("package.json", "dependencies.json", "RUNTIME.md"):
+            for name in ("package.json", "RUNTIME.md"):
                 (source / name).write_text("{}", encoding="utf-8")
             (source / "package-lock.json").write_text(json.dumps(
                 {"packages": {"": {}, "node_modules/example": {"version": "1.0.0"}}}), encoding="utf-8")

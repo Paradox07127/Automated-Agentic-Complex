@@ -150,14 +150,14 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(json.loads(events[1]["text"]), {"query": 1, "history": [["user", "answer"]]})
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_persona_change_and_invalidation_start_new_session(self):
+    def test_persona_change_starts_new_session_and_close_ends_it(self):
         session = self.session()
         list(session.stream("hello", system_prompt="one"))
         pid = session.pid
         result = list(session.stream("hello", system_prompt="two"))
         self.assertNotEqual(pid, session.pid)
         self.assertEqual(json.loads(result[1]["text"])["query"], 1)
-        session.invalidate()
+        session.close()
         self.assertIsNone(session.pid)
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
@@ -592,7 +592,6 @@ class ManagedTransportTests(unittest.TestCase):
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)
         self.assertNotIn("fixture-API-KEY", repr(config))
-        self.assertNotIn("fixture-API-KEY", json.dumps(config.public()))
         user = {"ANTHROPIC_AUTH_TOKEN": "user-token", "OPENAI_API_KEY": "user-key", "AWS_PROFILE": "work",
                 "CLAUDE_CODE_USE_BEDROCK": "1", "HTTPS_PROXY": "https://proxy.example", "PATH": "/opt/user/bin:/usr/bin"}
         with patch.dict(os.environ, {**user, "AGENTD_HOOK_TOKEN": "internal", "AAC_CODEX_API_KEY": "endfield-key",

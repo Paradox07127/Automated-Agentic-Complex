@@ -39,7 +39,6 @@ def snapshot_part(server, part):
         if part == 'jobs':
             if controller.jobs is None:
                 return 503, {'error': 'job_store_unavailable'}
-            controller._recover_jobs()
             return 200, {'jobs': controller.jobs.store.list()}
         service = controller.deliveries
         if service is None:
@@ -123,7 +122,6 @@ def route(handler, method, path):
             if path in ('/agent/goals', '/agent/jobs') or job:
                 if controller.jobs is None: return reply(503, {'error': 'job_store_unavailable'})
                 if job_action: return reply(405, {'error':'method_not_allowed'})
-                controller._recover_jobs()
                 if path == '/agent/goals': return reply(200, {'goals': controller.jobs.store.goals()})
                 if path == '/agent/jobs': return reply(200, {'jobs': controller.jobs.store.list()})
                 value = controller.jobs.store.get(job[1])

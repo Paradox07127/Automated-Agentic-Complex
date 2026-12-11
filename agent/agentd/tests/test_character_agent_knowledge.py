@@ -286,18 +286,6 @@ class KnowledgeTests(unittest.TestCase):
             self.assertIn("error", self.service.call("knowledge_search", args))
         self.assertEqual(self.service.call("memory_write", {"text": "invented"})["error"]["code"], "unknown_tool")
 
-    def test_fingerprint_tracks_source_and_permission_changes_without_recording_reads(self):
-        first = self.service.fingerprint()
-        ident = self.fact()
-        second = self.service.fingerprint()
-        self.assertNotEqual(first, second)
-        self.assertEqual(self.service.dependencies(), [])
-        self.permissions["memory"] = False
-        self.assertNotEqual(second, self.service.fingerprint())
-        self.permissions["memory"] = True
-        self.memory.delete(ident)
-        self.assertEqual(first, self.service.fingerprint())
-
     def test_fts5_bm25_prioritizes_multi_term_match_while_keeping_alias_fallback(self):
         weak = self.fact("晚上散步", kind="fact")
         strong = self.fact("晚上写完代码后习惯喝乌龙茶和薄荷茶", kind="fact")

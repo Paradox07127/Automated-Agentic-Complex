@@ -13,8 +13,6 @@ from tool_gateway.policy import POLICY
 
 from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT
 
-PI_VERSION = "1.4.0"
-PI_NODE_MINIMUM = "22.19.0"
 # The SDK's thinking levels; a model's own catalog entry narrows them.
 THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -60,7 +58,6 @@ class PiConfig:
     unpriced_usd_per_mtok: dict = field(default_factory=lambda: dict(UNPRICED_USD_PER_MTOK))
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
-    runtime_source: str = "bundled"
     # Pi's own tools work in workspace_dir; native_tools False keeps them off (semantic work).
     workspace_dir: str | Path | None = None
     native_tools: bool = False
@@ -105,14 +102,6 @@ class PiConfig:
                 "permission_timeout": self.permission_timeout,
                 "user_agent_dir": str(self.user_agent_dir) if self.user_agent_dir else None,
                 "skill_dirs": [str(path) for path in self.skill_dirs]}
-
-    def public(self):
-        return {"backend": "pi", "sdk_version": PI_VERSION, "entry_kind": "node_sdk",
-                "version_source": "bundled_build_metadata", "compatibility_strategy": "runtime_capabilities",
-                "node_minimum": PI_NODE_MINIMUM, "provider": self.provider, "model": self.model,
-                "auth_source": self.auth_source, "has_key": bool(self.api_key),
-                "runtime_source": self.runtime_source, "max_turns": self.max_turns,
-                "max_budget_usd": self.max_budget_usd}
 
 
 def user_pi_dirs():

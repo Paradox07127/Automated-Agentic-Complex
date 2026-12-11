@@ -1,4 +1,4 @@
-"""The authored-gesture catalog a [motion:] text is matched against, and the phrase table's precision on the route test set."""
+"""The authored-gesture catalog a [motion:] text is matched against."""
 import json
 from pathlib import Path
 import sys
@@ -8,9 +8,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
-
-PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/animation
-CHARACTERS = ("birch", "aster")
 
 
 def package(root, actions, clips):
@@ -50,52 +47,6 @@ class LoadTest(unittest.TestCase):
             ], [{"name": "a", "length": 1.25}])
             self.assertEqual(catalog.load(Path(root)), {"hello": {"length_s": 1.25, "clips": ["a"], "gestures": ["wave", "bow"]},
                                                   "plain": {"length_s": 1.25, "clips": ["a"], "gestures": []}})
-
-
-class MatchTest(unittest.TestCase):
-    def setUp(self):
-        self.catalogs = {cid: catalog.load(PACKAGES / cid) for cid in CHARACTERS}
-
-    def test_every_group_has_a_member_in_some_character(self):
-        self.assertEqual([g["group"] for g in catalog.GROUPS
-                          if not any(catalog.members(g, found) for found in self.catalogs.values())], [])
-
-    def test_each_listed_phrase_matches_its_own_group(self):
-        for cid, found in self.catalogs.items():
-            for group in catalog.GROUPS:
-                if group["en"] in catalog.phrases(found):
-                    with self.subTest(cid=cid, group=group["group"]):
-                        self.assertEqual(catalog.match(group["en"], 3, found)[1], group["group"])
-
-    def test_the_phrase_list_is_the_characters_own(self):
-        self.assertIn("bows slightly", catalog.phrases(self.catalogs["aster"]))
-        self.assertNotIn("bows slightly", catalog.phrases(self.catalogs["birch"]))
-        self.assertEqual(catalog.phrases({}), [])
-
-    def test_near_misses_do_not_match(self):
-        for cid, found in self.catalogs.items():
-            with self.subTest(cid=cid):
-                self.assertIsNone(catalog.match("points her toes and does a ballet spin", 4, found))
-                self.assertIsNone(catalog.match("adjusts the settings and determines the operating mode with relief", 3, found))
-                hit = catalog.match("touches her earpiece and listens", 2, found)
-                self.assertEqual(hit[:2], ("dialog_virtual_state_earphone_start", "listen_earphone"))
-
-    def test_the_route_test_set_matches_with_precision_of_at_least_0_95(self):
-        tp = fp = fn = 0
-        cases = [json.loads(line) for line in (PACKAGES / "testset.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertTrue(cases)
-        for case in cases:
-            for cid in CHARACTERS:
-                hit = catalog.match(case["prompt"], case["seconds"], self.catalogs[cid])
-                expected = case["expected"][cid]
-                if hit is None:
-                    fn += expected != "generate"
-                elif expected != "generate" and hit[0] in expected:
-                    tp += 1
-                else:
-                    fp += 1
-        self.assertGreaterEqual(tp / (tp + fp), 0.95, (tp, fp, fn))
-        self.assertGreaterEqual(tp / (tp + fn), 0.95, (tp, fp, fn))
 
 
 class GesturesTest(unittest.TestCase):

@@ -594,15 +594,10 @@ class CharacterLibraryTests(unittest.TestCase):
             library.install(pack(self.root / "three"))
         self.assertEqual([e["id"] for e in library.snapshot()["characters"]], ["one", "two"])
 
-    def test_the_tool_installs_and_lists_a_package_file(self):
+    def test_the_tool_installs_a_package_file(self):
         library = self.root / "library"
         installed = tool_command("character_tool.py", "install", "--library", library, published(self.root / "voiced", voice_model=True))
         self.assertEqual(installed.returncode, 0, installed.stderr)
-        listed = tool_command("character_tool.py", "list", "--library", library)
-        self.assertEqual(listed.returncode, 0, listed.stderr)
-        [row] = json.loads(listed.stdout)
-        self.assertEqual((row["id"], row["version"], row["package"]),
-                         ("fixture", "1.0.0", str(library.resolve() / "packages/fixture/1.0.0.acchar")))
         self.assertEqual([p for p in tree(library) if not p.startswith("packages/fixture/1.0.0.unpacked/")],
                          [".lock", "current.json", "packages", "packages/fixture", "packages/fixture/1.0.0.acchar",
                           "packages/fixture/1.0.0.unpacked"])
@@ -627,7 +622,7 @@ class CharacterLibraryTests(unittest.TestCase):
                      contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
                     status = character_tool.main()
                 self.assertEqual((status, stderr.getvalue().splitlines()[-1]), (2, "catalog_sync_unconfirmed: fixture"))
-                self.assertEqual([row["version"] for row in Library(library).entries()], [version] if version else [])
+                self.assertEqual([package.version for package in Library(library).packages()], [version] if version else [])
 
     def test_the_protocol_library_holds_what_container_writes_of_the_protocol_package(self):
         library = Library(PROTOCOL / "library")

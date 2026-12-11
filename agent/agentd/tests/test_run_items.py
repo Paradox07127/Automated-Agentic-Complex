@@ -20,6 +20,7 @@ from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.store import RunStore
 from character_agent.harness.cli_transports import ManagedCodexSession
 from character_agent.services.workspace import WorkspaceService
+from tool_gateway.gateway import ToolGateway
 
 
 def item(ident='text', seq=1, **fields):
@@ -54,7 +55,7 @@ class RunItemTests(unittest.TestCase):
         public = []
         runtime = PersonalAgentRuntime(self.root, lambda _: session,
             lambda: KnowledgeService(egress=EgressPolicy()), workspace,
-            run_store=self.store, event_sink=public.append)
+            run_store=self.store, tools=ToolGateway(self.store), event_sink=public.append)
         self.addCleanup(runtime.close)
         self.store.forget()
         normalized = []

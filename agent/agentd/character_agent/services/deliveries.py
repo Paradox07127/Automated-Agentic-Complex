@@ -410,11 +410,8 @@ class DeliveryService:
         for value in values: self._emit(value)
         return len(values)
 
-    def forget(self, run_ids=None, *, conversation_id=None):
+    def forget(self):
         with self.lock, self.db:
-            if run_ids is None and conversation_id is None:
-                self.db.execute('DELETE FROM personal_delivery_events')
-                self.db.execute('DELETE FROM personal_deliveries')
-                self.db.execute('DELETE FROM personal_job_runs')
-            else:
-                forget_index(self.db, run_ids or (), conversation_id=conversation_id)
+            self.db.execute('DELETE FROM personal_delivery_events')
+            self.db.execute('DELETE FROM personal_deliveries')
+            self.db.execute('DELETE FROM personal_job_runs')

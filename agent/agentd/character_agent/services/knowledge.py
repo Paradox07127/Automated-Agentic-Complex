@@ -423,11 +423,6 @@ class KnowledgeService:
                 return False
         return True
 
-    def fingerprint(self):
-        """Fingerprint the visible source state, without retaining private content."""
-        records = [self._dependency(row) for source in SOURCES for row in self._raw_rows(source)]
-        return _digest({"sources": records, "permissions": {s: self._allowed(s) for s in SOURCES}})
-
     @staticmethod
     def _fit(item, budget):
         if len(_json(item)) <= budget:

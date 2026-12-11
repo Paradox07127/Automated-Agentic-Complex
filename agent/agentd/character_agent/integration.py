@@ -1299,8 +1299,7 @@ class CharacterAgentController:
         if private_workspace:
             workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
         common = dict(state_dir=runner_root,
-            api_key=key, model=self._model(config), runtime_source=config["runtime_source"],
-            workspace_dir=str(workspace), native_tools=native_tools)
+            api_key=key, model=self._model(config), workspace_dir=str(workspace), native_tools=native_tools)
         # Only Pi's config has a turn ceiling; the semantic service counts tool calls for every harness.
         if max_turns is not None and config["backend"] == "pi":
             common["max_turns"] = max_turns
