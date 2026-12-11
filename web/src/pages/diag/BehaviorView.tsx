@@ -15,7 +15,8 @@ import { useFeedback } from '../../shell/feedback';
 import { RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { BEAT_LIMIT, readBeats } from './beats';
 import { Behavior, type Range } from './Behavior';
-import { why } from './useDiagActions';
+import { RestartAgentd } from './Overview';
+import { confirmOf, why } from './useDiagActions';
 import styles from './Behavior.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
 
@@ -62,6 +63,10 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
         () => fb.toast(t('behavior.reconnecting')),
         (e: unknown) => fb.toast(t('actions.restartFailed', { why: why(e) }), { severity: 'danger' }),
       );
+  const askRestart = () => {
+    const c = confirmOf('agentd');
+    fb.ask({ title: c.title, note: c.note, danger: c.danger, confirmLabel: c.label, onConfirm: restartAgentd });
+  };
 
   const reset = () => {
     const s = cs.data;
@@ -143,7 +148,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
             <ErrBar
               message={readAt != null ? t('behavior.disconnectedAt', { time: formatClock(readAt) }) : t('behavior.disconnectedBefore')}
               tone="warning"
-              onRetry={restartAgentd}
+              extra={<RestartAgentd onClick={askRestart} />}
             />
           )}
           {readError != null && <ErrBar message={failure(readError).text} onRetry={reread} />}

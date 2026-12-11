@@ -58,6 +58,8 @@ const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended'
 /** The turn list is read again at most once in this long; events inside it share one read at its end. */
 const TURNS_READ_MS = 1000;
 const USER = new Set(['text', 'voice']);
+/** Failed turns whose events are read, newest first: the rows a node's failure table shows on one screen; older ones stay on 模型. */
+const FAIL_READS = 12;
 
 export interface NowViewProps {
   tab: DiagTab;
@@ -168,11 +170,12 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const allTurns = turns.data?.turns ?? [];
   const hourTurns = allTurns.filter((t) => t.started_at >= since);
   const failed = hourTurns.filter((t) => t.result === 'failed');
-  const failReads = useFailEvents(failed.map((t) => t.id));
+  const recentFailed = [...failed].sort((a, b) => b.started_at - a.started_at).slice(0, FAIL_READS);
+  const failReads = useFailEvents(recentFailed.map((t) => t.id));
   const failAt: Record<string, NodeId> = {};
   const failRows: Array<FailRow & { node: NodeId }> = [];
   failReads.forEach((q, i) => {
-    const t = failed[i];
+    const t = recentFailed[i];
     if (!t) return;
     const bad = q.data?.events.find((e) => e.status === 'failed');
     const at = bad ? nodeOfKind(bad.kind) : null;

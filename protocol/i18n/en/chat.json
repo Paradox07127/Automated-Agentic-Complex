@@ -185,7 +185,6 @@
   "menu": {
     "label": "Message actions",
     "quote": "Quote Reply",
-    "replay": "Replay Expression on Desktop",
     "trace": "View This Turn in Diagnostics"
   },
   "code": {

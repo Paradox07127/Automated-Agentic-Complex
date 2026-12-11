@@ -73,8 +73,9 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
   const who = to.character;
   const away = who != null && d.present != null && who !== d.present;
   if (away && !(await d.askSwap(text))) return 'kept';
-  d.setSending(true);
   let convId = to.conv;
+  let marked = convId ?? '';
+  d.setSending(marked, true);
   try {
     let scope_id = options.scope_id;
     // The handles are spent here, after the user has agreed to the swap.
@@ -105,6 +106,9 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             const made = fromConversation(await post<WireConversation>('/conversations', who ? conversationCreate(who) : {}), clock());
             convId = made.id;
             d.settleReply(local, { conversation_id: made.id });
+            d.setSending(marked, false);
+            marked = made.id;
+            d.setSending(marked, true);
             if (d.shown() === null) d.select(made.id);
             d.reload.list();
           }
@@ -140,6 +144,6 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       return 'sent';
     }
   } finally {
-    d.setSending(false);
+    d.setSending(marked, false);
   }
 };

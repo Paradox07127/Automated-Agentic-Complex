@@ -1,6 +1,8 @@
 // 诊断: 现在 (NowView) and 回看 (对话轮次, 事件线, 行为决策, 日志) under one set of tabs.
+import { Navigate } from '@tanstack/react-router';
 import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDevMode } from '../../shell/devMode';
 import { pageKeysOff, Tabs } from '../../ui';
 import { useGo, useParam } from '../overview/nav';
 import { TraceView } from '../trace/Page';
@@ -10,7 +12,12 @@ import styles from './Diag.module.css';
 
 const asTab = (v: string | null): Tab | null => TABS.find((t) => t.id === v)?.id ?? null;
 
+/** A developer page: with 开发者模式 off its URL goes to 主页, as the menus do not list it. */
 export function DiagPage() {
+  return useDevMode() ? <DiagTabs /> : <Navigate to="/home" replace />;
+}
+
+function DiagTabs() {
   const { t } = useTranslation('diag');
   const go = useGo();
   const item = useParam('item');

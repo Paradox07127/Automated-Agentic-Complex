@@ -120,6 +120,19 @@ describe('composer keeps the draft until the line is taken', () => {
     await act(async () => finish('sent'));
   });
 
+  it('a send in flight in topic A does not hold back a send in topic B', async () => {
+    let finish: (r: SendResult) => void = () => {};
+    const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
+    const { rerender } = render(<Composer {...props({ onSend, topicId: 'own-a' })} />);
+    type('给 A');
+    fireEvent.click(sendBtn());
+    rerender(<Composer {...props({ onSend, topicId: 'own-b' })} />);
+    type('给 B');
+    fireEvent.click(sendBtn());
+    expect(onSend).toHaveBeenCalledTimes(2);
+    await act(async () => finish('sent'));
+  });
+
   it('sending=true makes the send button do nothing', () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend, sending: true, topicId: 'busy' })} />);

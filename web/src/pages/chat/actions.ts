@@ -84,7 +84,8 @@ export interface ChatDeps {
   setFailed: (f: Failed) => void;
   /** Takes back the failed line with this id. */
   dropFailed: (id: string) => void;
-  setSending: (b: boolean) => void;
+  /** Marks `topic` ('' for none yet) as sending or done. */
+  setSending: (topic: string, on: boolean) => void;
   setBusyDecide: (b: boolean) => void;
   setNotice: (n: string | null) => void;
   select: (id: string | null) => void;

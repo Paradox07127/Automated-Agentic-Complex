@@ -6,18 +6,8 @@ import { Btn } from '../../ui';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { turnSource, turnState } from './stream';
-import type { TiMem, TurnRes } from './turnTrace';
+import type { TiMem } from './turnTrace';
 import styles from './Messages.module.css';
-
-/** A reply's `/trace/turns` row paired by turn_id; the chat no longer shows it, 诊断 › 对话轮次 does. */
-export interface TurnTagInfo {
-  no: number;
-  res: TurnRes;
-  ms: number;
-  ttft?: number | null;
-  provider?: string | null;
-  account_label?: string | null;
-}
 
 export interface TextMessageProps extends MessageMenuProps {
   mine: boolean;
@@ -31,8 +21,6 @@ export interface TextMessageProps extends MessageMenuProps {
   source?: string;
   /** Live reply still coming in. */
   streaming?: boolean;
-  /** The reply's trace row; not drawn in the chat. */
-  turn?: TurnTagInfo | null;
   /** Its turn is open in 轮次详情. */
   selected?: boolean;
   mems?: TiMem[];
@@ -43,8 +31,7 @@ export interface TextMessageProps extends MessageMenuProps {
   first?: boolean;
   /** Came in while the page was open: plays the cell entrance. */
   fresh?: boolean;
-  /** Her line's line_id and the turn's turn_id, for the right-click menu. */
-  lineId?: string | undefined;
+  /** The turn's turn_id, for the right-click menu. */
   turnId?: string | undefined;
 }
 
@@ -103,12 +90,12 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 }
 
 /** User line (dark bubble on the right) or her reply (bubble beside her head on the left), with her memory chips below. */
-export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, turn: _turn, selected, mems, learned, headUrl, first = true, fresh, lineId, turnId, ...menuProps }: TextMessageProps) {
+export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, selected, mems, learned, headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation('chat');
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
   const tags = !mine && ((mems?.length ?? 0) > 0 || (learned?.length ?? 0) > 0);
-  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, { line: mine ? undefined : lineId, turn: turnId }, menuProps);
+  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps);
   return (
     <div className={styles.msg} data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />

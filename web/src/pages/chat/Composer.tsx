@@ -131,7 +131,8 @@ export function Composer(p: ComposerProps) {
   // The topic and draft on screen now, for work that finishes later.
   const now = useRef({ key, d });
   now.current = { key, d: shown === key ? d : (key != null && drafts.get(key)) || EMPTY };
-  const inflight = useRef(false);
+  /** Topics whose send is in flight. */
+  const inflight = useRef(new Set<string | null>());
   const [turnSeq, setTurnSeq] = useState(0);
   const prewarmed = useRef(new Set<string>());
   const warmKey = `${key ?? ''}:${turnSeq}`;
@@ -186,12 +187,12 @@ export function Composer(p: ComposerProps) {
   const look = d.look && !p.lookOff;
   const said = d.text.trim();
   const send = async () => {
-    if (said === '' || p.sending || p.busy || inflight.current) return;
+    if (said === '' || p.sending || p.busy || inflight.current.has(key)) return;
     if ([...said].length > MAX_TEXT) return setNote(t('composer.tooLong', { max: MAX_TEXT }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line.
     const from = d.scope ? { ...d, files: [] } : d;
     const k = key;
-    inflight.current = true;
+    inflight.current.add(k);
     try {
       const result = await p.onSend(said, {
         look,
@@ -210,7 +211,7 @@ export function Composer(p: ComposerProps) {
         }
       }
     } finally {
-      inflight.current = false;
+      inflight.current.delete(k);
     }
   };
   /** Files picked, dropped or pasted join the draft of `k`, unless 此轮不记录 turned on or the tray filled meanwhile. */

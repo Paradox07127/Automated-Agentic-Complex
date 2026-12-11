@@ -46,18 +46,6 @@
     "decision_router": "决策路由",
     "character_agent": "角色内核"
   },
-  "activity": {
-    "idle": "空闲",
-    "relax": "放松",
-    "fidget": "小动作",
-    "think": "思考",
-    "wait": "等待",
-    "react": "反应",
-    "yawn": "打哈欠",
-    "sleep": "睡觉",
-    "fly": "空中施术",
-    "guard": "戒备"
-  },
   "readReason": {
     "unknown_trace": "该轮次未记录事件",
     "no_trace": "后台服务未启用事件记录库",

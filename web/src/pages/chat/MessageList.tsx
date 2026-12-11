@@ -88,8 +88,8 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
 /** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
   const { t } = useTranslation(['chat', 'common']);
-  const { messages, view, frontRun = null, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onReplay, onOpenTrace } = p;
-  const menu = { onReplay, onOpenTrace };
+  const { messages, view, frontRun = null, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace } = p;
+  const menu = { onOpenTrace };
   const quoting = (from: QuoteFrom) => (onQuote ? { onQuote: (text: string) => onQuote(text, from) } : {});
   const lastReply = messages.reduce((acc, m, i) => (m.kind === 'ai' || m.kind === 'side' ? i : acc), -1);
   const toolMax = Math.max(1, ...messages.map((m) => (m.kind === 'tool' ? m.ms : 0)));
@@ -143,7 +143,6 @@ export function MessageList(p: MessageListProps) {
             source={m.source}
             mems={mems}
             learned={learned}
-            lineId={m.turn_id}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
             {...menu}

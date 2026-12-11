@@ -47,18 +47,6 @@
     "decision_router": "Decision Router",
     "character_agent": "Operator AI Engine"
   },
-  "activity": {
-    "idle": "Idle",
-    "relax": "Relax",
-    "fidget": "Fidget",
-    "think": "Think",
-    "wait": "Wait",
-    "react": "React",
-    "yawn": "Yawn",
-    "sleep": "Sleep",
-    "fly": "Midair Arts",
-    "guard": "On Guard"
-  },
   "readReason": {
     "unknown_trace": "No events were recorded for this turn",
     "no_trace": "The background service has no event log turned on",

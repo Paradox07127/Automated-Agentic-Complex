@@ -14,7 +14,10 @@ const DEMO_FAILED = 'demo-sendfail';
 export function useSendState(q: URLSearchParams, demo: string | null, conv: string | null, character: string | null, wire: WireTurn[], replies: LiveReply[]) {
   const [, setFailures] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+  /** Topics with a line on its way ('' for a line that opens one). */
+  const [sendingIn, setSendingIn] = useState<string[]>([]);
+  const setSending = (topic: string, on: boolean) => setSendingIn((l) => (on ? [...l, topic] : l.filter((x) => x !== topic)));
+  const sending = sendingIn.includes(conv ?? '');
   const [draft, setDraft] = useState<{ text: string; topic: string | null } | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dropped, setDropped] = useState<{ files: File[]; topic: string | null } | null>(null);

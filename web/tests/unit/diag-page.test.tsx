@@ -10,6 +10,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { Turn } from '../../src/domain';
 import { isoWithOffset } from '../../src/domain/units';
 import { DIAG_STATE } from '../../src/mock/diag';
+import { setDevMode } from '../../src/shell/devMode';
 import { ToastHost } from '../../src/shell/toast';
 import { NOW } from '../../src/mock/fixtures';
 import { flowOf, pathOf } from '../../src/pages/diag/flow';
@@ -46,6 +47,23 @@ afterEach(() => {
 });
 
 describe('diag page', () => {
+  it('with 开发者模式 off the page does not open: no tab is drawn and it goes to 主页', async () => {
+    setDevMode(false);
+    try {
+      const root = createRootRoute({ component: DiagPage });
+      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/diag?still=1&tab=state'] }) });
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+      expect(screen.queryByRole('tablist', { name: '诊断页签' })).toBeNull();
+    } finally {
+      setDevMode(true);
+    }
+  });
+
   it('总览 says an unreachable voice and offers 重新连接 on its row', async () => {
     mount('');
     await waitFor(() => expect(row('voice')).not.toBeNull());
@@ -150,6 +168,27 @@ describe('diag page', () => {
     fireEvent.click(screen.getByRole('radio', { name: '7 天' }));
     const week = encodeURIComponent(isoWithOffset(NOW - 7 * 86_400_000));
     await waitFor(() => expect(calls).toContain(`/trace/turns?since=${week}&limit=200`));
+  });
+
+  it('reads the events of the 12 newest failed turns of the hour only', async () => {
+    const calls: string[] = [];
+    const fake = window.agenticComplex!;
+    const failed = Array.from({ length: 20 }, (_, i) => ({ trace_id: `f${i}`, turn_id: `f${i}`, source: 'text', head: null, len: null, producers: [], started_at: isoWithOffset(NOW - (20 - i) * 60_000), result: 'failed', duration_ms: 10 }));
+    window.agenticComplex = {
+      ...fake,
+      agentd: {
+        ...fake.agentd,
+        request: async (m, p, b) => {
+          calls.push(p);
+          return p.startsWith('/trace/turns?') ? { status: 200, body: { turns: failed } as never } : fake.agentd.request(m, p, b);
+        },
+      },
+    };
+    mount('tab=flow');
+    await waitFor(() => expect(node('模型')).not.toBeNull());
+    await waitFor(() => expect(calls.filter((p) => p.startsWith('/trace/turns/')).length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(calls.filter((p) => p.startsWith('/trace/turns/')).sort()).toEqual(Array.from({ length: 12 }, (_, i) => `/trace/turns/f${i + 8}`).sort());
   });
 
   it('an hour bar opens 对话轮次 at that hour', async () => {

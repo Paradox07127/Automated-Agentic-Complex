@@ -43,9 +43,3 @@ export const JUDGE_BACKEND: Readonly<Record<string, string>> = labelTable(
   ['rules', 'haiku', 'elephant-1', 'anthropic', 'chatgpt', 'decision_router', 'character_agent'] as const,
   (id) => i18next.t(`diag:judgeBackend.${id}`),
 );
-
-/** behavior.ticked `chosen` and /diag/state body.activity (behavior.py ACTIVITIES). */
-export const BEHAVIOR: Readonly<Record<string, string>> = labelTable(
-  ['idle', 'relax', 'fidget', 'think', 'wait', 'react', 'yawn', 'sleep', 'fly', 'guard'] as const,
-  (id) => i18next.t(`diag:activity.${id}`),
-);

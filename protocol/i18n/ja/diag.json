@@ -46,18 +46,6 @@
     "decision_router": "判断ルーター",
     "character_agent": "オペレーターAIエンジン"
   },
-  "activity": {
-    "idle": "待機",
-    "relax": "リラックス",
-    "fidget": "小さな仕草",
-    "think": "思考",
-    "wait": "待つ",
-    "react": "反応",
-    "yawn": "あくび",
-    "sleep": "睡眠",
-    "fly": "空中アーツ",
-    "guard": "警戒"
-  },
   "readReason": {
     "unknown_trace": "このターンのイベントは記録されていません",
     "no_trace": "バックグラウンドサービスでイベントログが有効になっていません",

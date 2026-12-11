@@ -39,16 +39,15 @@ describe('chat message menu', () => {
     expect(items()).toEqual(['复制']);
   });
 
-  it('offers 复制, 引用回复, 在桌面上重放表情 and 在诊断里看这一轮 on her reply when given, and closes after a pick', () => {
+  it('offers 复制, 引用回复 and 在诊断里看这一轮 on her reply when given, and closes after a pick', () => {
     const onQuote = vi.fn();
-    const onReplay = vi.fn();
     const onOpenTrace = vi.fn();
     const write = vi.spyOn(bridge.clipboard, 'writeText');
-    render(<MessageList {...base} onQuote={onQuote} onReplay={onReplay} onOpenTrace={onOpenTrace} />);
+    render(<MessageList {...base} onQuote={onQuote} onOpenTrace={onOpenTrace} />);
     const open = () => fireEvent.contextMenu(screen.getByText('在呢。'), { clientX: 40, clientY: 50 });
 
     open();
-    expect(items()).toEqual(['复制', '引用回复', '在桌面上重放表情', '在诊断中查看此轮']);
+    expect(items()).toEqual(['复制', '引用回复', '在诊断中查看此轮']);
     fireEvent.click(screen.getByRole('menuitem', { name: '复制' }));
     expect(write).toHaveBeenCalledWith('在呢。');
     expect(screen.queryByRole('menu')).toBeNull();
@@ -56,11 +55,6 @@ describe('chat message menu', () => {
     open();
     fireEvent.click(screen.getByRole('menuitem', { name: '引用回复' }));
     expect(onQuote).toHaveBeenCalledWith('在呢。', { kind: 'ai', at: T + 1, turn_id: 'line-7' });
-    expect(screen.queryByRole('menu')).toBeNull();
-
-    open();
-    fireEvent.click(screen.getByRole('menuitem', { name: '在桌面上重放表情' }));
-    expect(onReplay).toHaveBeenCalledWith('line-7');
     expect(screen.queryByRole('menu')).toBeNull();
 
     open();
@@ -97,12 +91,6 @@ describe('chat message menu', () => {
     const { container } = render(<MessageList {...base} selectedTurn="line-7" />);
     expect(container.querySelector('[data-kind="ai"]')?.hasAttribute('data-sel')).toBe(true);
     expect(container.querySelector('[data-kind="me"]')?.hasAttribute('data-sel')).toBe(false);
-  });
-
-  it('does not offer to replay the user line', () => {
-    render(<MessageList {...base} onQuote={() => {}} onReplay={() => {}} onOpenTrace={() => {}} />);
-    fireEvent.contextMenu(screen.getByText('你好'), { clientX: 40, clientY: 50 });
-    expect(items()).toEqual(['复制', '引用回复']);
   });
 
   it('draws her head from headUrl, else the first character of her name', () => {

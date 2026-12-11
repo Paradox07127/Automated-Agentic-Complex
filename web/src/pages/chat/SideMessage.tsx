@@ -22,14 +22,12 @@ export interface SideMessageProps extends MessageMenuProps {
   first?: boolean;
   /** Came in while the page was open. */
   fresh?: boolean;
-  /** The side line's line_id, for 在桌面上重放表情. */
-  lineId?: string | undefined;
 }
 
 /** Side answer while the foreground runs: her bubble under the 「旁路」 tag and 只读, a link up to the task, 「派发任务」. */
-export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, first = true, fresh, lineId, ...menuProps }: SideMessageProps) {
+export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, first = true, fresh, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
-  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, { line: lineId }, menuProps);
+  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
   return (
     <div className={styles.msg} data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label={t('side.label')}>
       <Who name={roleName} at={at} />
