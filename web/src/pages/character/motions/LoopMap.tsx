@@ -5,7 +5,7 @@ import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import { useGameClip } from '../../../ui';
 import { Diamond } from '../../../ui/game';
-import { still } from '../charMotion';
+import { isStill } from '../../../ui/still';
 import { baseLabel, type GraphIndex } from './chainPath';
 import { shortName } from './graph';
 import type { Pool } from './pools';
@@ -53,7 +53,7 @@ const TOP = 20;
 /** The yellow arc breathes while she loops the stance (charMarkLoop). */
 function Arc() {
   const ref = useRef<SVGCircleElement>(null);
-  useGameClip(gameClips.charMarkLoop, ref, { autoplay: !still() });
+  useGameClip(gameClips.charMarkLoop, ref, { autoplay: !isStill() });
   return <circle ref={ref} data-g="root" cx="68" cy="68" r="57" fill="none" stroke="var(--ef-accent)" strokeWidth="2.4" strokeDasharray="40 318" transform="rotate(150 68 68)" />;
 }
 
