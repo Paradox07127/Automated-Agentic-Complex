@@ -1,7 +1,7 @@
 // Lists production modules that import a demo module (mock data, the fake bridge, demo presets); exits 1 on any.
 // Imports counted: static and type-only `import` / `export … from`, `import()` (also `typeof import()`), and `import.meta.glob` patterns.
-// Comment lines are skipped. Files in scripts/check-boundary.allow pass for now; an entry that no longer imports demo code fails.
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+// Comment lines are skipped.
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -81,43 +81,26 @@ function targets(from, spec, kind, files) {
   return tries.filter((t) => files.includes(t)).slice(0, 1);
 }
 
-function readAllow(file) {
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'));
-}
-
-/**
- * Checks every module under `srcDir`, with the allowlist at `../scripts/check-boundary.allow` from it. `violations`:
- * `file:line  -> specifier` for each import of a module outside the boundary into it; `stale`: allowlist entries that
- * import nothing inside.
- */
+/** Checks every module under `srcDir`: `file:line  -> specifier` for each import of a module outside the boundary into it. */
 export function run(srcDir) {
   const root = dirname(srcDir);
-  const allow = readAllow(join(root, 'scripts', 'check-boundary.allow'));
   const files = [...walk(srcDir)].map((f) => relative(root, f).split('\\').join('/'));
-  const violators = new Set();
   const violations = [];
   for (const file of files) {
     if (inside(file)) continue;
     for (const [line, spec, kind] of imports(readFileSync(join(root, file), 'utf8'))) {
       if (EXCEPTIONS.some(([f, s]) => f === file && s === spec)) continue;
       if (!targets(file, spec, kind, files).some(inside)) continue;
-      violators.add(file);
-      if (!allow.includes(file)) violations.push(`${file}:${line}  -> ${spec}`);
+      violations.push(`${file}:${line}  -> ${spec}`);
     }
   }
-  const stale = allow.filter((f) => !violators.has(f));
-  return { violations, stale };
+  return violations;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const { violations, stale } = run(fileURLToPath(new URL('../src', import.meta.url)));
+  const violations = run(fileURLToPath(new URL('../src', import.meta.url)));
   for (const v of violations) console.error(v);
-  for (const s of stale) console.error(`${s}  stale: imports no demo module, delete it from scripts/check-boundary.allow`);
-  const n = violations.length + stale.length;
+  const n = violations.length;
   console.log(n === 0 ? 'CHECK-BOUNDARY ok' : `CHECK-BOUNDARY fail ${n}`);
   process.exit(n === 0 ? 0 : 1);
 }

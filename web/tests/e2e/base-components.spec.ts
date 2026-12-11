@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The new base components behave in WebKit; each demo opens from the catalog mount, tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>.
+// Base components in the component catalog; each demo opens from the catalog mount, tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>.
 
 const open = async (page: Page, c: string, d: string, extra = '') => {
   await page.goto('about:blank');
@@ -37,4 +37,14 @@ test('Table: ↑↓ move the selection and the header sticks', async ({ page }) 
   const head = await grid.getByRole('columnheader', { name: '任务' }).boundingBox();
   const top = await wrap.boundingBox();
   expect(Math.round(head?.y ?? -1)).toBe(Math.round(top?.y ?? -2));
+});
+
+test('GameTable rows sit on the header columns', async ({ page }) => {
+  await page.goto('tests/fixtures/catalog/index.html#?c=GameTable&d=records&still=1');
+  await expect(page.locator('[data-stub="GameTable"]').first()).toBeVisible();
+  const table = page.locator('[data-stub="GameTable"]');
+  const heads = await table.locator(':scope > div:first-child > span').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  const cells = await table.locator('[data-stub="ExpandRow"] [role="button"]').first().locator(':scope > *').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  // After the centred chevron, each cell starts where its column name starts.
+  expect(cells.slice(1)).toEqual(heads.slice(1, cells.length));
 });

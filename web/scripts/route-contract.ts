@@ -37,7 +37,7 @@ export interface DynamicCall {
 }
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
-export const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
+const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
 
 const DENIED = new Set(['native_only', 'host_only', 'hook_only', 'integration_only', 'stream']);
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -70,7 +70,7 @@ export function matchRoute(method: string, path: string, routes: RouteEntry[] = 
 }
 
 /** First sample filling of the `:name` segments that hits a route for `method`; null when none does. */
-export function concretize(pattern: string, method: string, routes: RouteEntry[] = (defaultRoutes ??= loadRoutes())): string | null {
+function concretize(pattern: string, method: string, routes: RouteEntry[] = (defaultRoutes ??= loadRoutes())): string | null {
   const parts = pattern.split(PARAM);
   const slots = parts.length - 1;
   for (let k = 0; k < SAMPLES.length ** slots; k += 1) {
@@ -209,7 +209,7 @@ interface Wrapper {
 }
 
 /** Functions that pass their method/path straight to agentd.request. */
-export const WRAPPERS: Wrapper[] = [
+const WRAPPERS: Wrapper[] = [
   { file: 'src/bridge/agentd.ts', name: 'request', method: 0, path: 1 },
   { file: 'src/bridge/agentd.ts', name: 'call', method: 0, path: 1 },
   { file: 'src/bridge/agentd.ts', name: 'get', method: 'GET', path: 0 },
@@ -219,11 +219,6 @@ export const WRAPPERS: Wrapper[] = [
   { file: 'src/bridge/agentd.ts', name: 'del', method: 'DELETE', path: 0 },
   { file: 'src/data/tasksBase.ts', name: 'get', method: 'GET', path: 0 },
   { file: 'src/data/tasksBase.ts', name: 'part', method: 'GET', path: 0 },
-  { file: 'src/pages/memory/api.ts', name: 'call', method: 0, path: 1 },
-  { file: 'src/pages/overview/nav.ts', name: 'call', method: 0, path: 1 },
-  { file: 'src/pages/tasks/actions.ts', name: 'post', method: 'POST', path: 0 },
-  { file: 'src/pages/chat/actions.ts', name: 'post', method: 'POST', path: 0 },
-  { file: 'src/pages/chat/useChatData.ts', name: 'get', method: 'GET', path: 0 },
   { file: 'src/shell/CmdPalette.data.ts', name: 'read', method: 'GET', path: 0 },
 ];
 
@@ -461,14 +456,14 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-/** Scans src/ except src/mock and *.demo files. */
+/** Scans src/ except src/mock. */
 export function scanStatic(root: string = ROOT): { files: number; requests: Request[]; dynamic: DynamicCall[] } {
   const requests: Request[] = [];
   const dynamic: DynamicCall[] = [];
   let files = 0;
   for (const path of walk(join(root, 'src'))) {
     const file = relative(root, path).split('\\').join('/');
-    if (!/\.tsx?$/.test(file) || /\.demo\./.test(file) || file.startsWith('src/mock/')) continue;
+    if (!/\.tsx?$/.test(file) || file.startsWith('src/mock/')) continue;
     const r = scanSource(readFileSync(path, 'utf8'), file);
     files += 1;
     requests.push(...r.requests);
@@ -477,8 +472,16 @@ export function scanStatic(root: string = ROOT): { files: number; requests: Requ
   return { files, requests, dynamic };
 }
 
+/** WRAPPERS entries whose file no longer defines the function. */
+function staleWrappers(root: string = ROOT): Wrapper[] {
+  return WRAPPERS.filter((w) => {
+    const path = join(root, w.file);
+    return !existsSync(path) || !new RegExp(`\\b(?:function|const)\\s+${w.name}\\b`).test(masks(readFileSync(path, 'utf8')).bare);
+  });
+}
+
 /** `src/mock/*.ts` modules that export `routes`, in the order src/mock/index.ts collects them. */
-export function mockFiles(root: string = ROOT): string[] {
+function mockFiles(root: string = ROOT): string[] {
   return readdirSync(join(root, 'src/mock'))
     .filter((f) => f.endsWith('.ts') && f !== 'index.ts' && f !== 'types.ts')
     .sort()
@@ -503,6 +506,7 @@ async function loadMockRequests(): Promise<Request[]> {
 async function main(): Promise<void> {
   const mocks = await loadMockRequests();
   const { files, requests, dynamic } = scanStatic();
+  const stale = staleWrappers();
   const issues = checkAll([...mocks, ...requests]);
   const lines = new Map<string, number[]>();
   for (const r of requests) lines.set(`${r.method} ${r.path} ${r.module}`, [...(lines.get(`${r.method} ${r.path} ${r.module}`) ?? []), r.line ?? 0]);
@@ -523,7 +527,8 @@ async function main(): Promise<void> {
   for (const d of dynamic) console.log(`  ${d.module}:${d.line}  ${d.text}`);
   if (issues.length > 0) console.error(`\nROUTES FAIL: ${issues.length} issue(s); fix the call or the mock`);
   if (dynamic.length > 0) console.error(`\nROUTES FAIL: ${dynamic.length} call(s) whose method or path is not a literal; write it as one`);
-  if (issues.length > 0 || dynamic.length > 0) process.exit(1);
+  for (const w of stale) console.error(`\nROUTES FAIL: WRAPPERS lists ${w.name} in ${w.file}, which no longer defines it; delete the entry`);
+  if (issues.length > 0 || dynamic.length > 0 || stale.length > 0) process.exit(1);
 }
 
 if (import.meta.main) await main();

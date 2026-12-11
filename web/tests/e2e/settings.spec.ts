@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
-// Settings drawn after the game's settings panel: the outbound plate, the eight group icon tabs and the search in the command bar, rows and bands, no horizontal overflow.
+// Settings drawn after the game's settings panel: the outbound plate, the error demo and the kernel draft bar.
 
 test('a type in the outbound plate jumps to its setting row', async ({ page }) => {
   await page.goto('main.html#/settings?plugins=all&group=privacy&still=1');
@@ -20,3 +21,16 @@ test('error demo: the config.json groups say the read failed and stay read-only,
   await expect(page.getByText(/读取设置失败/)).toHaveCount(0);
 });
 
+test('kernel drafts show one bottom bar with the only primary button', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/settings?plugins=all&group=kernel&demo=draft&still=1');
+  const bar = page.getByRole('region', { name: '未应用的改动' });
+  await expect(bar).toBeInViewport();
+  await expect(bar).toContainText('未应用 2 项');
+  // 应用, in the shell's bottom bar, is the view's one primary button.
+  await expect(page.locator('[data-stub="Btn"][data-variant="primary"]')).toHaveCount(1);
+  await expect(bar.locator('[data-stub="Btn"][data-variant="primary"]')).toHaveText('应用');
+  await bar.getByRole('button', { name: '撤销' }).click();
+  await expect(bar).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

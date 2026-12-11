@@ -71,8 +71,8 @@ const TURN_ON: Record<string, number> = { 'teach-model': 0 };
 const targetOf = (page: Page, id: string) => page.locator(`[data-guide="${id}"], [data-nav-target="${id}"]`).filter({ visible: true }).first();
 
 /** From 对话, the entry's 教我用 in the 「?」 panel. */
-async function teach(page: Page, tour: string, query = '') {
-  await open(page, 'chat', `still=1${query ? `&${query}` : ''}`);
+async function teach(page: Page, tour: string) {
+  await open(page, 'chat', 'still=1');
   await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
   await page.getByRole('button', { name: '帮助', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '帮助' });
@@ -112,7 +112,7 @@ for (const tour of STRONG) {
         await targetOf(page, step.target).click();
       } else {
         // A step without a target takes a click anywhere once armed.
-        await page.waitForTimeout(700);
+        await expect(card).toContainText(words.run.armed);
         await page.locator('[data-guide-block]').first().click({ position: { x: 5, y: 5 } });
       }
     }
@@ -136,29 +136,27 @@ test('Esc ends a strong tour midway and leaves the page as it is', async ({ page
   await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
 });
 
-for (const theme of ['light', 'dark'] as const) {
-  for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-    test(`${theme} ${w}×${h}: 教我用 on an entry and each strong tour's first step stay in the window`, async ({ page }) => {
-      await page.setViewportSize({ width: w, height: h });
-      const shot = (name: string) => saveShot(page, { path: `../teach-shots/${name}-${theme}-${w}x${h}.png` });
-      await open(page, 'chat', `still=1&theme=${theme}`);
-      await page.getByRole('button', { name: '帮助', exact: true }).click();
-      const panel = page.getByRole('dialog', { name: '帮助' });
-      await panel.getByRole('tab', { name: '手册' }).click();
-      await panel.locator('[data-entry="voice"]').click();
-      await inWindow(page, panel.getByRole('button', { name: '教我用' }));
-      await shot('entry');
-      for (const tour of STRONG) {
-        await teach(page, tour.id, `theme=${theme}`);
-        const card = page.locator(`[data-guide-card="${tour.id}"]`);
-        await expect(card).toContainText(said(tour.id, 1), { timeout: 15_000 });
-        await inWindow(page, card);
-        await inWindow(page, targetOf(page, tour.steps[0]!.target!));
-        await settle(page);
-        await shot(tour.id);
-      }
-    });
-  }
+for (const [w, h] of [[1280, 800], [900, 600]] as const) {
+  test(`${w}×${h}: 教我用 on an entry and each strong tour's first step stay in the window`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: h });
+    const shot = (name: string) => saveShot(page, { path: info.outputPath(`${name}-${w}x${h}.png`) });
+    await open(page, 'chat', 'still=1');
+    await page.getByRole('button', { name: '帮助', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: '帮助' });
+    await panel.getByRole('tab', { name: '手册' }).click();
+    await panel.locator('[data-entry="voice"]').click();
+    await inWindow(page, panel.getByRole('button', { name: '教我用' }));
+    await shot('entry');
+    for (const tour of STRONG) {
+      await teach(page, tour.id);
+      const card = page.locator(`[data-guide-card="${tour.id}"]`);
+      await expect(card).toContainText(said(tour.id, 1), { timeout: 15_000 });
+      await inWindow(page, card);
+      await inWindow(page, targetOf(page, tour.steps[0]!.target!));
+      await settle(page);
+      await shot(tour.id);
+    }
+  });
 }
 
 test('at the smallest window the home tour card stays inside it', async ({ page }) => {

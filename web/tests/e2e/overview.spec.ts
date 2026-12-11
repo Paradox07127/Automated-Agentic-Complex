@@ -1,10 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// 每日简报 on 总览: the four tabs, the readout band and the loading demo.
+// 每日简报 on 总览: the four tabs, the readout band, the loading demo, the first screen at 1280×800, 免打扰 and expiring approvals.
 
 const band = (page: Page) => page.getByRole('list', { name: '读数' }).locator('[data-item]');
 const tab = (page: Page, name: string) => page.getByRole('tablist', { name: '简报页签' }).getByRole('tab', { name });
+
+async function inFirstScreen(el: Locator) {
+  await expect(el).toBeVisible();
+  const box = await el.boundingBox();
+  expect(box, 'has a box').not.toBeNull();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(800);
+}
 
 test('the four tabs switch the view and stay in the address across a reload', async ({ page }) => {
   const errors = collectErrors(page);
@@ -30,3 +37,36 @@ test('loading: a skeleton, one 读取中 in the command bar, no numbers', async 
   await expect(page.getByRole('navigation', { name: '主导航' })).toContainText('读取中');
 });
 
+test('overview-default (每日简报): the first paper card and the running rows are on the first screen', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/overview?plugins=all&still=1');
+  await inFirstScreen(page.locator('section[aria-label="待处理"] [data-stub="Paper"]'));
+  const running = page.locator('section[aria-label="进行中"] [data-run]');
+  expect(await running.count()).toBeGreaterThan(0);
+  for (const el of await running.all()) await inFirstScreen(el);
+  expect(errors).toEqual([]);
+});
+
+test('overview: 免打扰 offers 暂停观察 1 小时', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/overview?plugins=all&still=1');
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '免打扰' }).click();
+  await expect(page.getByRole('menuitem', { name: /暂停观察 1 小时/ })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('overview: expired approvals leave the 01 count and the card moves to the next open item', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.clock.install();
+  await page.goto('main.html#/overview?plugins=all');
+  const sec = page.locator('section[aria-label="待处理"]');
+  const head = sec.locator('[data-stub="SecHead"]');
+  await expect(head).toContainText('[5]');
+  await page.clock.fastForward(30_000);
+  await expect(head).toContainText('[4]');
+  await expect(sec.locator('[data-pending-row]')).toHaveCount(3);
+  await page.clock.fastForward(32_000);
+  await expect(head).toContainText('[2]');
+  await expect(sec.locator('[data-stub="ApprovalCard"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

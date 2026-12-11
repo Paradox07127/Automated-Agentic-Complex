@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settle } from './shots.ts';
 
 // stack.html serves the desktop panels by hash path; each tells native its regions and content size.
 
@@ -89,7 +90,7 @@ test('bubble: its hidden hover row is no region; on hover the whole row is one, 
   const box = (await card.boundingBox())!;
   const bottom = box.y + box.height;
   // Settled after the card's own entry: nothing reaches below it.
-  await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+  await settle(page);
   expect((await last()).filter((r) => r.y + r.height > bottom + 0.5)).toEqual([]);
   await card.hover();
   await expect.poll(async () => (await last()).some((r) => Math.abs(r.y - bottom) < 0.5 && r.height > 8)).toBe(true);

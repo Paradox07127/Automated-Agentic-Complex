@@ -104,3 +104,61 @@ test('900: 服装 and 显示 head their rows, and the 角色大小 row keeps sli
   await heads('显示', pane.getByRole('group', { name: '服装分层' }));
 });
 
+test('character motions: group heads stay inside the table, a behavior-only row has a disabled preview mark, a missing duration reads —', async ({ page }) => {
+  await page.setViewportSize({ width: 1385, height: 770 });
+  await page.goto('main.html#/character?still=1&pane=motion');
+  const grid = page.getByRole('grid', { name: '全部动作' });
+  await expect(grid.locator('[data-motion="walk"]')).toBeVisible();
+  const outside = await grid.evaluate((g) => {
+    const right = g.getBoundingClientRect().right;
+    return [...g.querySelectorAll('[role="rowgroup"] > :first-child *')].filter((c) => c.getBoundingClientRect().right > right + 0.5).map((c) => c.textContent);
+  });
+  expect(outside).toEqual([]);
+  await expect(grid).not.toContainText('不支持单独预览');
+  // A behavior-only row has the AUTO lead and says why on hover.
+  await expect(grid.locator('[data-motion="walk"]')).toHaveAttribute('title', /不支持单独预览/);
+  await expect(grid.locator('[data-motion="walk"] [data-mark="auto"]')).toBeVisible();
+  await expect(grid.locator('[data-motion="nod"]')).not.toHaveAttribute('title', /不支持单独预览/);
+  for (const id of ['drag', 'idle', 'walk']) await expect(grid.locator(`[data-motion="${id}"]`)).toContainText('—');
+});
+
+test('the motion table in a short wide window drops its column titles with the compact rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto('main.html#/character?still=1&pane=motion');
+  await expect(page.locator('[data-motion="nod"]')).toBeVisible();
+  const cols = page.locator('[data-motions] > [aria-hidden="true"]').filter({ hasText: '名称' });
+  expect(await cols.evaluate((e) => getComputedStyle(e).display)).toBe('none');
+  // The row's name cell and its switch line up as the compact metrics say: the trigger column is gone.
+  const trigger = page.locator('[data-motion="nod"]').getByText('批准之后');
+  await expect(trigger).toBeHidden();
+});
+
+// 编排 scrolls its pool rows only, so its commit bar stays in view; a wide but short window takes the compact room under the
+// compact stage.
+for (const [width, height] of [
+  [1440, 900],
+  [925, 515],
+] as const) {
+  test(`编排 at ${width}×${height} with 角色建议 open keeps the commit bar in the panel`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('main.html#/character?still=1&pane=chain');
+    await expect(page.locator('[data-commit]')).toBeVisible();
+    await expect(page.getByText('角色建议').first()).toBeVisible();
+    const m = await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('[data-g="detail"] [role="tabpanel"]')!;
+      const b = body.getBoundingClientRect();
+      const c = document.querySelector('[data-commit]')!.getBoundingClientRect();
+      return { bodyBottom: b.bottom, commitBottom: c.bottom, viewport: window.innerHeight };
+    });
+    expect(m.commitBottom).toBeLessThanOrEqual(m.bodyBottom + 1);
+    expect(m.commitBottom).toBeLessThanOrEqual(m.viewport);
+  });
+}
+
+test('a window wider than 1100 and 520 tall takes the compact layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto('main.html#/character?still=1&pane=look');
+  await expect(page.locator('[data-stage]')).toBeVisible();
+  await expect(page.locator('[data-page="character"]')).toHaveAttribute('data-compact', 'true');
+});
+

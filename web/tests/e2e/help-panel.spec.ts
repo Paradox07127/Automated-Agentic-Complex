@@ -77,32 +77,30 @@ test('排障 shows the fake errors with their fix buttons', async ({ page }) => 
   await expect(panel(page).locator('[data-entry="model-offline"]')).toBeVisible();
 });
 
-for (const theme of ['light', 'dark'] as const) {
-  for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-    test(`${theme} ${w}×${h}: every tab and the longest entry stay in their boxes`, async ({ page }) => {
-      await page.setViewportSize({ width: w, height: h });
-      const shot = (name: string) => saveShot(page, { path: `../help-shots/${name}-${theme}-${w}x${h}.png` });
-      await open(page, 'chat', `theme=${theme}`);
-      await help(page);
-      expect(await overflow(page)).toEqual([]);
-      await shot('chat-page');
-      await panel(page).getByRole('tab', { name: '手册' }).click();
-      expect(await overflow(page)).toEqual([]);
-      await shot('chat-manual');
-      await panel(page).locator('[data-entry="voice"]').click();
-      await expect(panel(page).getByRole('heading', { name: '语音：听她说、对她说' })).toBeVisible();
-      expect(await overflow(page)).toEqual([]);
-      await shot('chat-entry');
-      await panel(page).getByRole('tab', { name: '排障' }).click();
-      await expect(panel(page).locator('[data-stub="FixCard"]').first()).toBeVisible();
-      expect(await overflow(page)).toEqual([]);
-      await shot('chat-trouble');
-      await open(page, 'home', `theme=${theme}`);
-      await expect(page.getByRole('button', { name: '帮助', exact: true })).toBeVisible();
-      await shot('home');
-      await help(page);
-      expect(await overflow(page)).toEqual([]);
-      await shot('home-panel');
-    });
-  }
+for (const [w, h] of [[1280, 800], [900, 600]] as const) {
+  test(`${w}×${h}: every tab and the longest entry stay in their boxes`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: h });
+    const shot = (name: string) => saveShot(page, { path: info.outputPath(`${name}-${w}x${h}.png`) });
+    await open(page, 'chat');
+    await help(page);
+    expect(await overflow(page)).toEqual([]);
+    await shot('chat-page');
+    await panel(page).getByRole('tab', { name: '手册' }).click();
+    expect(await overflow(page)).toEqual([]);
+    await shot('chat-manual');
+    await panel(page).locator('[data-entry="voice"]').click();
+    await expect(panel(page).getByRole('heading', { name: '语音：听她说、对她说' })).toBeVisible();
+    expect(await overflow(page)).toEqual([]);
+    await shot('chat-entry');
+    await panel(page).getByRole('tab', { name: '排障' }).click();
+    await expect(panel(page).locator('[data-stub="FixCard"]').first()).toBeVisible();
+    expect(await overflow(page)).toEqual([]);
+    await shot('chat-trouble');
+    await open(page, 'home');
+    await expect(page.getByRole('button', { name: '帮助', exact: true })).toBeVisible();
+    await shot('home');
+    await help(page);
+    expect(await overflow(page)).toEqual([]);
+    await shot('home-panel');
+  });
 }

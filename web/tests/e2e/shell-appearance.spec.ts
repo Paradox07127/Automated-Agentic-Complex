@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Main and the desktop panels follow the system appearance; the shell header and sidebar carry no decoration.
 
@@ -83,21 +83,26 @@ test('tabs that do not fit show an arrow at that end, the arrow scrolls them int
     });
   const all = await nav.locator('[data-slot="tabs"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!));
   const [first, last] = [all[0]!, all.at(-1)!];
+  const plate = nav.locator('[data-slot="tabs"]');
+  // A press has paged once the plate has moved and holds still across two frames.
+  const press = async (arrow: Locator) => {
+    const from = await plate.evaluate((el) => el.scrollLeft);
+    await arrow.click();
+    const rest = () => plate.evaluate((el, from) => new Promise<boolean>((r) => requestAnimationFrame(() => {
+      const x = el.scrollLeft;
+      requestAnimationFrame(() => r(x !== from && el.scrollLeft === x));
+    })), from);
+    await expect.poll(rest).toBe(true);
+  };
   await expect(next).toBeVisible();
   await expect(prev).toBeHidden();
   expect(await shown(last)).toBe(false);
   // Each arrow press pages one plate width, until the end cell is in.
-  for (let i = 0; i < 3 && !(await shown(last)); i++) {
-    await next.click();
-    await page.waitForTimeout(400);
-  }
+  for (let i = 0; i < 3 && !(await shown(last)); i++) await press(next);
   await expect.poll(() => shown(last)).toBe(true);
   await expect(next).toBeHidden();
   await expect(prev).toBeVisible();
-  for (let i = 0; i < 3 && !(await shown(first)); i++) {
-    await prev.click();
-    await page.waitForTimeout(400);
-  }
+  for (let i = 0; i < 3 && !(await shown(first)); i++) await press(prev);
   await expect(next).toBeVisible();
   await expect.poll(() => shown(first)).toBe(true);
   await expect(prev).toBeHidden();

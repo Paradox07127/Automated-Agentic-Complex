@@ -52,16 +52,11 @@ const UNMIGRATED = [
   'src/surfaces/desktop/cmd/console/demos.ts',
   'src/surfaces/desktop/cmd/input/demo.ts',
   'src/surfaces/desktop/comm/commDemo.ts',
-  'src/surfaces/desktop/demos.ts',
-  'src/surfaces/stack/demos.ts',
-  'src/surfaces/desktop/cmd/input/selection.ts',
   'src/surfaces/desktop/cmd/console/Tiles.tsx',
   'src/surfaces/stack/actions.ts',
   'src/pages/character/route.ts',
   'src/pages/settings/route.ts',
   'src/pages/diag/route.ts',
-  // Matches the row names of the `full` demo's process history (src/bridge/fake/demos/diag.ts).
-  'src/pages/diag/useProcSamples.ts',
   'src/pages/overview/route.ts',
   'src/pages/settings/demos.ts',
   'src/pages/tasks/route.ts',
@@ -404,14 +399,20 @@ export function run(root, migrated = MIGRATED) {
       for (const h of resourceHits(lng, JSON.parse(readFileSync(file, 'utf8')))) hits.add(`protocol/i18n/${lng}/${file.split(/[\\/]/).pop()}:${h}`);
     }
   }
+  const used = new Set();
   for (const m of migrated) {
     const at = join(root, m);
     for (const file of statSync(at).isDirectory() ? walk(at) : [at]) {
       const rel = relative(root, file).split('\\').join('/');
-      if (UNMIGRATED.some((d) => rel.startsWith(d))) continue;
-      for (const h of cjkHits(file, readFileSync(file, 'utf8'))) hits.add(`${rel}:${h}`);
+      const found = cjkHits(file, readFileSync(file, 'utf8'));
+      const exempt = UNMIGRATED.find((d) => rel.startsWith(d));
+      if (exempt && found.length > 0) used.add(exempt);
+      if (exempt) continue;
+      for (const h of found) hits.add(`${rel}:${h}`);
     }
   }
+  // An exemption under a scanned path whose files hold no Chinese or Japanese string is stale.
+  const stale = UNMIGRATED.filter((d) => !used.has(d) && migrated.some((m) => d.startsWith(m)));
 
   const old = [];
   for (const file of walk(join(root, 'src'))) {
@@ -420,14 +421,18 @@ export function run(root, migrated = MIGRATED) {
   }
 
   if (old.length > 0) {
-    console.error(`COPY FAIL: ${old.length} string(s) use wording replaced by 53 §1`);
+    console.error(`COPY FAIL: ${old.length} string(s) use replaced wording`);
     for (const h of old) console.error(`  ${h}`);
   }
   if (hits.size > 0) {
     console.error(`COPY FAIL: ${hits.size} hit(s)`);
     for (const h of hits) console.error(`  ${h}`);
   }
-  if (old.length > 0 || hits.size > 0) return 1;
+  if (stale.length > 0) {
+    console.error(`COPY FAIL: ${stale.length} UNMIGRATED entr(ies) hold no Chinese or Japanese string; delete them`);
+    for (const d of stale) console.error(`  ${d}`);
+  }
+  if (old.length > 0 || hits.size > 0 || stale.length > 0) return 1;
   console.log('COPY PASS: no banned on-screen strings');
   return 0;
 }

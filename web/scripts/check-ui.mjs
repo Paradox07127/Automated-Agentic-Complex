@@ -8,19 +8,19 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KINDS = ['btn', 'fontPx', 'color', 'space', 'radius'];
+const KINDS = ['btn', 'fontPx', 'color', 'space', 'radius'];
 
 const DIRS = ['pages', 'features', 'surfaces', 'shell', 'ui', 'charts'];
 const PX = /(?<![\w.])-?\d*\.?\d+px\b/g;
 const SCANNED = /\.(tsx|ts|css)$/;
 
 /** Whether a path from the web root is skipped: tests, demos. */
-export function skipped(rel) {
+function skipped(rel) {
   return /\.(test|spec)\.tsx?$/.test(rel) || /(^|\/)__tests__\//.test(rel) || /(^|\/)demos\.ts$/.test(rel) || /\.demos\.tsx?$/.test(rel);
 }
 
 /** `src` with comments replaced by spaces, newlines kept. `//` comments only when `css` is false. */
-export function stripComments(src, css) {
+function stripComments(src, css) {
   let out = '';
   let i = 0;
   // Stack of open template literals; each entry counts `{` opened inside its current `${…}`.
@@ -92,7 +92,7 @@ function lineOf(code, index) {
 }
 
 /** Line numbers of every hit of each kind in one file (path from the web root). */
-export function hits(rel, src) {
+function hits(rel, src) {
   const css = rel.endsWith('.css');
   const code = stripComments(src, css);
   const out = Object.fromEntries(KINDS.map((k) => [k, []]));
@@ -138,7 +138,7 @@ export function hits(rel, src) {
 }
 
 /** The non-zero counts of each kind in one file. */
-export function count(rel, src) {
+function count(rel, src) {
   const h = hits(rel, src);
   const out = {};
   for (const k of KINDS) if (h[k].length > 0) out[k] = h[k].length;
@@ -149,7 +149,7 @@ export function count(rel, src) {
  * Compares current counts (`file → kind → n`, non-zero only) with the baseline. `over`: [file, kind, now, base] that
  * rose above the baseline; `loose`: the same for counts that fell below it. `ok` only when neither has a row.
  */
-export function compare(current, baseline) {
+function compare(current, baseline) {
   const over = [];
   const loose = [];
   const files = [...new Set([...Object.keys(current), ...Object.keys(baseline)])].sort();
@@ -174,7 +174,7 @@ function* walk(dir) {
 }
 
 /** Current counts for every scanned file under `root` (the web root): `file → kind → n`, non-zero only. */
-export function scan(root) {
+function scan(root) {
   const out = {};
   for (const d of DIRS) {
     for (const file of walk(join(root, 'src', d))) {

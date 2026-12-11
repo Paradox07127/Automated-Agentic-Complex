@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// 对话 v2: character tabs in the header, her topics │ stream │ task column.
+// 对话: character tabs in the header, her topics │ stream │ task column.
 
 test('ok: character tabs, her topics with their last line, management by right click, and the composer', async ({ page }) => {
   const errors = collectErrors(page);
@@ -66,15 +66,15 @@ test('1024: an open question opens the stream at its card; its question line is 
   await page.goto('main.html#/chat?plugins=all&still=1');
   const card = page.locator('[data-pending]').first();
   await expect(card).toBeVisible();
-  await page.waitForTimeout(1500);
-  const gap = await card.evaluate((c) => {
-    let el = c.parentElement;
-    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
-    return c.getBoundingClientRect().top - (el?.getBoundingClientRect().top ?? 0);
-  });
+  const gap = () =>
+    card.evaluate((c) => {
+      let el = c.parentElement;
+      while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+      return c.getBoundingClientRect().top - (el?.getBoundingClientRect().top ?? 0);
+    });
   // At the top, or as near as the stream's end lets it scroll.
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThan(120);
+  await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  await expect.poll(gap).toBeLessThan(120);
   await expect(page.getByText('周报里要不要包含外部会话的提交？')).toBeInViewport();
 });
 
@@ -91,4 +91,62 @@ test('without an open question the stream stays at the bottom after late content
   });
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(1);
+});
+
+test('chat default: the command bar is visible, no right column, the reading column is centered and up to 48rem wide; at 1440 the centered composer stays at the bottom', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/chat?plugins=all&still=1');
+  const thread = page.getByRole('region', { name: '消息' });
+  await expect(thread.getByText('按项目分组，不要按日期。')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: /轮次详情|任务/ })).toHaveCount(0);
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const pane = (await thread.boundingBox())!;
+  const reply = (await page.locator('[data-kind="ai"]').last().boundingBox())!;
+  expect(reply.width).toBeLessThanOrEqual(48 * rem);
+  expect(Math.abs(reply.x + reply.width / 2 - pane.x - pane.width / 2)).toBeLessThanOrEqual(8);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wide = (await thread.boundingBox())!;
+  const input = (await thread.locator('[data-g="composer"] > *').first().boundingBox())!;
+  expect(Math.abs(input.x + input.width / 2 - wide.x - wide.width / 2)).toBeLessThanOrEqual(8);
+  expect(input.y).toBeGreaterThan(wide.y + wide.height / 2);
+  expect(errors).toEqual([]);
+});
+
+test('chat default: the inline task opens the 任务 tab in the right column, its 关闭 key closes it', async ({ page }) => {
+  await page.goto('main.html#/chat?plugins=all&still=1');
+  await page.getByRole('button', { name: /^任务 整理本周提交周报/ }).click();
+  const col = page.getByRole('complementary', { name: '任务', exact: true });
+  await expect(col).toBeVisible();
+  await expect(col.getByRole('heading', { name: '整理本周提交周报' })).toHaveCount(1);
+  await col.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(col).toHaveCount(0);
+});
+
+// The user's bubble must stand out from the dialog plate, and its text must read on it.
+test('chat light: the user line bubble reads against the stream', async ({ page }) => {
+  await page.goto('main.html#/chat?plugins=all&still=1&theme=light');
+  const line = page.locator('[data-kind="me"] [class*="_bub_"]').last();
+  await line.scrollIntoViewIfNeeded();
+  const s = await line.evaluate((el) => {
+    const c = getComputedStyle(el);
+    const lum = (rgb: string) => {
+      const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+        const x = Number(v) / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    // The bubble is a gradient: its stops are the backgrounds the text sits on.
+    const stops = c.backgroundImage.match(/rgb\([^)]*\)/g) ?? [];
+    const plate = getComputedStyle(el.closest('[aria-label="消息"]')!).backgroundColor;
+    return { stops: stops.length, text: Math.min(...stops.map((x) => contrast(c.color, x))), plate: Math.max(...stops.map((x) => contrast(x, plate))) };
+  });
+  expect(s.stops).toBeGreaterThan(0);
+  expect(s.text).toBeGreaterThanOrEqual(4.5);
+  expect(s.plate).toBeGreaterThanOrEqual(3);
 });
