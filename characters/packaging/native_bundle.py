@@ -81,7 +81,7 @@ def references(doc,kind):
         if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob';yield ('base','bones'),doc['base']['bones'],'blob'
     elif kind=='presentation':
         require(doc.get('schema')=='endfield-character-pack/v1','unknown presentation document schema')
-        typed={'animation/motion-media.json':'motion_media','animation/facial-animations.json':'facial_library','interaction/bone-physics.json':'bone_physics','interaction/composites.json':'composites'}
+        typed={'animation/motion-media.json':'motion_media','animation/facial-animations.json':'facial_library','interaction/composites.json':'composites'}
         for section in ['render','animation','interaction']:
             for p,r in pointers(doc.get(section),(section,),pinned=False):
                 # render.manifest names the native source manifest, which the entry's source reaches.
@@ -101,9 +101,6 @@ def references(doc,kind):
             # v2 tracks without BGM carry no audio.
             if doc['schema']=='endfield-motion-media/v1' or 'audio' in track:yield ('tracks',i,'audio'),track['audio'],'blob'
             if doc['schema']=='endfield-motion-media/v2' and 'camera' in track:yield ('tracks',i,'camera'),track['camera'],'blob'
-    elif kind=='bone_physics':
-        require(doc.get('schema') in ['metal-actor-bone-physics/v1','metal-actor-bone-physics/v2'],'unknown bone physics schema')
-        for i,r in enumerate(doc['source_files']):yield ('source_files',i),r,'blob'
     elif kind=='lighting':
         require(doc.get('schema')=='metal-product-lighting/v1','unknown lighting schema')
         yield ('sphere_source',),doc['sphere_source'],'opaque'

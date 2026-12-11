@@ -71,7 +71,7 @@ def package_tree(root, rows=None, records=False):
                    library=ref('artifacts/%s.metallib' % sha(library), library))
     clip = lambda name: json.dumps(dict(schema='metal-actor-clip-v1', keys=ref('clips/%s.keys' % name, keys), oracle=ref('clips/%s.oracle' % name, b'x'))).encode()
     rig = b'{"nodes": []}'
-    physics = b'{"m_Name": "cloth"}'
+    evidence = b'{"probe": "cube"}'
     members = {
         'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=dict(file='runtime/bundle.json'))))).encode(),
         'runtime/bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', scene=dict(objects=dict(file='scene/objects.json')), characters=[dict(
@@ -88,9 +88,9 @@ def package_tree(root, rows=None, records=False):
             dict(name='A', **ref('clips/A.json', clip('A'))), dict(name='SourceUI_A', **ref('clips/SourceUI_A.json', clip('SourceUI_A')))])).encode(),
         C+'actor/rig.json': rig, C+'actor/clips/A.json': clip('A'), C+'actor/clips/SourceUI_A.json': clip('SourceUI_A'),
         C+'actor/clips/A.keys': keys, C+'actor/clips/SourceUI_A.keys': keys,
-        C+'interaction/bone-physics.json': json.dumps(dict(schema='metal-actor-bone-physics/v2', source_glb_sha256='cd'*32,
-                                                         source_files=[ref('physics-source/cab-0123456789abcdef0123-42.json', physics)])).encode(),
-        C+'interaction/physics-source/cab-0123456789abcdef0123-42.json': physics,
+        C+'lighting/environment/manifest.json': json.dumps(dict(schema='metal-product-hdri-environment-input-v1', product_input_sha256='cd'*32,
+                                                                 evidence=[ref('evidence/probe.json', evidence)])).encode(),
+        C+'lighting/environment/evidence/probe.json': evidence,
         C+'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
             'Body/e1': {'pass': 'ForwardLit', 'source_spirv_sha256': ['ab'*32]}})).encode(),
         C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
@@ -127,7 +127,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.path.name, 't-1.0.0'+pack_v2.EXTENSION)
         self.assertEqual(self.package.names(), sorted([
             'actor/clips/A.json', 'actor/clips/A.keys', 'actor/clips/SourceUI_A.json', 'actor/manifest.json', 'actor/rig.json', 'bundle.json',
-            'character.json', 'graph/frame-graph.json', 'interaction/bone-physics.json', 'interaction/efmi-pass-table.json', 'programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json', 'scene/objects.json',
+            'character.json', 'graph/frame-graph.json', 'interaction/efmi-pass-table.json', 'lighting/environment/manifest.json', 'programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json', 'scene/objects.json',
             'source/buffers/UnityPerMaterial.bin', 'source/manifest.json', 'source/meshes/Body_main/position.bin',
             'source/meshes/Body_main/submesh0.idx16', 'source/variants/coat.1.tex', 'vulkan/frame.bin']))
         self.assertFalse([n for n in self.package.names() if re.search('[0-9a-f]{16}', n)])
@@ -192,10 +192,10 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual([pf.text(rows['strings'], b['file']) for b in rows['blobs']], ['source/meshes/Body_main/submesh0.idx16', 'actor/clips/A.keys'])
 
     def test_dropped_family_and_its_references(self):
-        self.assertFalse(self.package.names('interaction/physics-source/'))
-        self.assertEqual(self.json['interaction/bone-physics.json'], dict(schema='metal-actor-bone-physics/v2'))
-        self.assertEqual(self.report['dropped_refs']['physics-source'], 1)
-        self.assertEqual(self.report['removed_keys']['source_glb_sha256'], 1)
+        self.assertFalse(self.package.names('lighting/environment/evidence/'))
+        self.assertEqual(self.json['lighting/environment/manifest.json'], dict(schema='metal-product-hdri-environment-input-v1'))
+        self.assertEqual(self.report['dropped_refs']['evidence'], 1)
+        self.assertEqual(self.report['removed_keys']['product_input_sha256'], 1)
 
     def test_entries_stored_and_aligned(self):
         with zipfile.ZipFile(self.path) as z:
