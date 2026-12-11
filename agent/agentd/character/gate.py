@@ -16,7 +16,7 @@ WAITS_FOR = {"disabled": "proactive_on", "companion_off": "companion_on", "muted
              "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
              "quiet_hours": "quiet_hours_end", "said": "user_turn", "dismissed": "subject_changes",
              "low_value": "subject_changes", "busy": "speech_ends", "cannot_interrupt": "scene_changes"}
-NOT_RETRIED = ("said", "dismissed", "low_value")
+NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")  # hidden: nothing she held back is said once shown
 LESS_STEP = 0.15  # each 少说点 raises its category's bar by this, each 有用 lowers it again
 KEPT = 256  # subjects said, dismissed or waiting that the gate remembers
 AVAILABLE_STAGES = ("normal", "engaged")
@@ -315,8 +315,8 @@ class Gate:
                 self._said.popitem(last=False)
 
     def _hold(self, category, subject, reason, retry):
-        """A candidate refused for what it is (said, dismissed, low_value) is not retried: its source offers it
-        again, if it still comes up, once the event lets it go."""
+        """A candidate refused for what it is (said, dismissed, low_value) or while she is hidden is not retried: its
+        source offers it again, if it still comes up, once the event lets it go."""
         self._waiting.pop((category, subject), None)
         self._waiting[(category, subject)] = (WAITS_FOR.get(reason, "subject_changes"),
                                               None if reason in NOT_RETRIED else retry)

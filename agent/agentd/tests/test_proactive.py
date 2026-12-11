@@ -665,6 +665,17 @@ class ProactiveTest(unittest.TestCase):
                          {"line_id": None, "speak": False, "gate": "meeting"})
         self.assertEqual(self.lines, [])
 
+    def test_a_back_line_refused_while_she_is_hidden_is_not_said_once_she_is_shown(self):
+        registry, self.p = self.backed()
+        self.gate.stage = "offstage"
+        registry.ingest(claude("Stop", self.now + 100))
+        self.now += 1200
+        self.p.back(1200.0)
+        self.now += 120
+        self.gate.stage = "normal"
+        self.assertEqual([n["gate"] for n in self.nudges("back")], ["offstage"])
+        self.assertEqual(self.lines, [])
+
     def test_a_held_back_line_is_dropped_once_late_reset_or_after_another_return(self):
         for case in ("fresh", "late", "reset", "returned"):
             with self.subTest(case):
@@ -1286,6 +1297,14 @@ class WorkStuckTest(unittest.TestCase):
         self.report()
         self.beats(10, typing=False)
         self.assertEqual(len(self.claims), 1)
+
+    def test_a_task_blocked_before_a_long_absence_the_monotonic_clock_slept_through_asks_nothing(self):
+        self.unstuck()
+        self.report([work_event("render", "blocked")])
+        self.report()
+        self.p.back(4 * 3600.0)  # the Mac slept: elapsed seconds stood still
+        self.beats(10, typing=False)
+        self.assertEqual(self.claims, [])
 
     def test_blocked_for_three_minutes_without_another_run_asks(self):
         self.unstuck()

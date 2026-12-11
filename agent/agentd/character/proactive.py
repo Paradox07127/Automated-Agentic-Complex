@@ -267,11 +267,14 @@ class Proactive:
         wait meanwhile, by name and state only, then the scene's before_away when it was in effect up to
         BEFORE_FRESH seconds before leaving; without such sessions, before_away alone after BEFORE_AWAY seconds away,
         else silent. The break and water clocks skip the absence even when no beat saw it open."""
-        if self.break_minutes:
-            self._break_reset()
-        self._water_beat = None
+        with self._rest_lock:
+            if self.break_minutes:
+                self._break_reset()
+            self._water_beat = None
         with self._lock:
             self._returns += 1
+            if away_s > WORK_FRESH:  # monotonic() stands still while the Mac sleeps: its blocked tasks look fresh
+                self._work_blocked = {}
         if self.sessions is not None:
             self._back_line(away_s, self.clock())
 
