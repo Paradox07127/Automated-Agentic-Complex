@@ -46,5 +46,6 @@ export default defineConfig(({ mode }) => ({
     vmMemoryLimit: '512MB',
     maxWorkers: '50%',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/unit/setup.ts'],
   },
 }));

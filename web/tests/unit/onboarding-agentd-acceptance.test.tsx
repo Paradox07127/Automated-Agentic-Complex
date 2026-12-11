@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { isDisabled } from './dom';
 
 type Reply = AgentdResponse<unknown>;
 type Reads = (index: number, next: () => Promise<Reply>) => Promise<Reply>;
@@ -58,7 +59,6 @@ async function guide() {
   return screen.getByRole('group', { name: '首次设置操作' });
 }
 const testButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '测试' });
-const blocked = (button: HTMLButtonElement) => button.disabled || button.getAttribute('aria-disabled') === 'true';
 
 async function openChat() {
   await advance(0);
@@ -85,7 +85,7 @@ describe('onboarding recovery contract', () => {
     const h = openGuide();
     const test = await openChat();
     expect(lamp()).toBe(ok);
-    expect(blocked(test)).toBe(false);
+    expect(isDisabled(test)).toBe(false);
     expect(h.restricted).toEqual([]);
     expect(h.count('POST', '/model/test')).toBe(0);
   });
@@ -94,12 +94,12 @@ describe('onboarding recovery contract', () => {
     let ready = false;
     const h = openGuide({ diag: (_index, next) => ready ? next() : unavailable(), models: (_index, next) => ready ? next() : unavailable() });
     const test = await openChat();
-    expect(blocked(test)).toBe(true);
+    expect(isDisabled(test)).toBe(true);
     const before = h.count('GET', '/model/settings');
     ready = true;
     await advance(1000);
     expect(lamp()).toBe(ok);
-    expect(blocked(testButton())).toBe(false);
+    expect(isDisabled(testButton())).toBe(false);
     expect(h.count('GET', '/model/settings')).toBeGreaterThan(before);
     expect(h.count('POST', '/model/test')).toBe(0);
     expect(h.restricted).toEqual([]);
@@ -114,7 +114,7 @@ describe('onboarding recovery contract', () => {
     await act(async () => focus());
     await advance(0);
     expect(lamp()).toBe(ok);
-    expect(blocked(testButton())).toBe(false);
+    expect(isDisabled(testButton())).toBe(false);
     expect(h.count('GET', '/model/settings')).toBeGreaterThan(before);
   });
 
@@ -123,7 +123,7 @@ describe('onboarding recovery contract', () => {
     const test = await openChat();
     expect(h.count('GET', '/diag/state')).toBeGreaterThan(0);
     expect(lamp()).not.toBe(offline);
-    expect(blocked(test)).toBe(false);
+    expect(isDisabled(test)).toBe(false);
     expect(h.restricted).toEqual([]);
   });
 
@@ -134,7 +134,7 @@ describe('onboarding recovery contract', () => {
     const before = h.count('GET', '/diag/state');
     await advance(2300);
     expect(lamp()).not.toBe(offline);
-    expect(blocked(test)).toBe(true);
+    expect(isDisabled(test)).toBe(true);
     expect(h.count('GET', '/diag/state')).toBe(before);
     expect(h.restricted).toEqual([]);
   });
@@ -199,7 +199,7 @@ describe('onboarding recovery contract', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
     await advance(0);
     expect(lamp()).toBe(ok);
-    expect(blocked(testButton())).toBe(false);
+    expect(isDisabled(testButton())).toBe(false);
   });
 
   it('waits for the new backend generation and ignores the old in-flight check after restarting', async () => {

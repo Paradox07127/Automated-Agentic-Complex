@@ -69,7 +69,7 @@ describe('IconBtn', () => {
     const onClick = vi.fn();
     render(<IconBtn icon="refresh" label="重新检测" disabled disabledReason="后台没有运行" onClick={onClick} />);
     const b = screen.getByRole('button', { name: '重新检测' }) as HTMLButtonElement;
-    expect(b.disabled).toBe(false);
+    expect(b.hasAttribute('disabled')).toBe(false);
     expect(b.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(b);
     expect(onClick).not.toHaveBeenCalled();

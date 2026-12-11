@@ -12,6 +12,7 @@ import { actionItems, danceItems, giftOff, pendingCount, poseItems, viewItems, w
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
+import { isDisabled } from './dom';
 
 // Her wheel and its action table on `stack.html#/cmd`, and 快速输入, which moved under the bubble
 // (`#/bubble`); also the stack wheel and in-place input assertions taken off the stack page (stack-role-cards,
@@ -739,7 +740,7 @@ describe('快速输入 under the bubble', () => {
     fireEvent.change(box, { target: { value: '长'.repeat(2001) } });
     expect(screen.getByRole('alert').textContent).toContain('最多 2000 字，长文请在对话页发送');
     const sendBtn = screen.getByRole('button', { name: /发送消息/ }) as HTMLButtonElement;
-    expect(sendBtn.disabled || sendBtn.getAttribute('aria-disabled') === 'true').toBe(true);
+    expect(isDisabled(sendBtn)).toBe(true);
     fireEvent.click(sendBtn);
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(say).not.toHaveBeenCalled();
