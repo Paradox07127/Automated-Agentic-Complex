@@ -59,6 +59,8 @@ const arrow = (name: string, dir: '上一个' | '下一个') => within(mods()).g
 const groups = () => Array.from(mods().querySelectorAll('[data-mod-group]')).map((g) => g.getAttribute('aria-label'));
 const rowsOf = (group: string) => Array.from(within(mods()).getByRole('group', { name: group }).querySelectorAll('[data-mod-setting]')).map((r) => r.getAttribute('data-mod-setting'));
 const row = (id: string) => mods().querySelector(`[data-mod-setting="${id}"]`) as HTMLElement;
+/** Waits for `check` and for the row's send to answer: a key pressed while one runs is ignored. */
+const settled = (id: string, check: () => void) => waitFor(() => (check(), expect(row(id).hasAttribute('data-busy')).toBe(false)));
 const table = (settings: ModSettingRow[]) => {
   const real = bridge.agentd.request.bind(bridge.agentd);
   return vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
@@ -190,7 +192,7 @@ describe('角色页 · 模组设置', () => {
     expect(row('tint').textContent).toContain('默认：Black');
     for (const id of ['glow', 'jacket', 'bag', 'ponytail', 'gloves']) expect(row(id).hasAttribute('data-changed')).toBe(false);
     fireEvent.click(arrow('Hair Color', '上一个'));
-    await waitFor(() => expect(shown('Hair Color')).toBe('Red'));
+    await settled('tint', () => expect(shown('Hair Color')).toBe('Red'));
     expect(row('tint').hasAttribute('data-changed')).toBe(true);
     fireEvent.click(arrow('Hair Color', '上一个'));
     await waitFor(() => expect(row('tint').hasAttribute('data-changed')).toBe(false));
@@ -360,11 +362,11 @@ describe('角色页 · 模组设置的对比、回滚和按键', () => {
     fireEvent.keyDown(row('jacket'), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(row('gloves'));
     fireEvent.keyDown(row('gloves'), { key: ' ' });
-    await waitFor(() => expect(showing('手套')).toBe(true));
+    await settled('gloves', () => expect(showing('手套')).toBe(true));
     fireEvent.keyDown(row('gloves'), { key: 'ArrowRight' });
-    await waitFor(() => expect(showing('手套')).toBe(false));
+    await settled('gloves', () => expect(showing('手套')).toBe(false));
     fireEvent.keyDown(row('gloves'), { key: 'x' });
-    await waitFor(() => expect(showing('手套')).toBe(true));
+    await settled('gloves', () => expect(showing('手套')).toBe(true));
     row('tint').focus();
     fireEvent.keyDown(row('tint'), { key: 'ArrowRight' });
     await waitFor(() => expect(shown('Hair Color')).toBe('Red'));
