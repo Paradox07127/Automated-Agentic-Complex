@@ -5,8 +5,7 @@ import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { Btn, Switch } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, StatusTag, Switch } from '../../../ui';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -127,7 +126,7 @@ export function AboutGroup() {
           desc={i18next.t('settings:rowDesc.agentd')}
           control={
             <>
-              <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
+              <StatusTag state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
               {running && devMode && (
                 <Btn go onClick={() => goPage({ page: 'diag' })}>
                   {t('about.agentd.goDiag')}

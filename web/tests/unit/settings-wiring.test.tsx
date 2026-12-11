@@ -341,8 +341,10 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
     const row = document.querySelector('[data-row="maxCost"]') as HTMLElement;
     expect(row).not.toBeNull();
-    await click(within(row).getByRole('button', { name: '单次运行费用上限：增加' }));
-    expect(within(row).getByRole('button', { name: '单次运行费用上限：减少' }).hasAttribute('disabled')).toBe(false);
+    expect(row.querySelector('[data-stub="NumberField"]')).not.toBeNull();
+    expect(row.querySelector('[data-stub="Stepper"]')).toBeNull();
+    await click(within(row).getByRole('button', { name: '增加单次运行费用上限' }));
+    expect(within(row).getByRole('button', { name: '减少单次运行费用上限' }).hasAttribute('aria-disabled')).toBe(false);
     cleanup();
     render(<Harness d={d} init={{ draft: { kernel: 'codex' } }}><KernelGroup /></Harness>);
     expect(document.querySelector('[data-row="maxCost"]')).toBeNull();
@@ -559,7 +561,7 @@ describe('语音状态灯', () => {
     return { ...d, native, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts } } };
   };
   const off = (reason: string): WireDiagConnections['tts'] => ({ ...WIRE_TTS.off, reason });
-  const lamps = (row: string) => [...document.querySelectorAll(`[data-row="${row}"] [data-stub="StatusLamp"]`)].map((l) => [l.getAttribute('data-tone'), l.textContent]);
+  const lamps = (row: string) => [...document.querySelectorAll(`[data-row="${row}"] [data-stub="StatusTag"]`)].map((l) => [l.getAttribute('data-tone'), l.textContent]);
   const tone = (k: VisualStateKey) => stateVisual(k).tone;
 
   it.each([

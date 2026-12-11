@@ -169,16 +169,18 @@ describe('the model of a compatible API', () => {
         <ApplyBar />
       </Harness>,
     );
-    expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128k');
-    await click(screen.getByRole('button', { name: '上下文长度：增加' }));
-    await click(screen.getByRole('button', { name: '最大输出：增加' }));
+    expect(row('ctxWindow')!.querySelector('[data-stub="NumberField"]')).not.toBeNull();
+    expect(row('ctxWindow')!.querySelector('[data-stub="Stepper"]')).toBeNull();
+    expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128000');
+    await click(screen.getByRole('button', { name: '增加上下文长度' }));
+    await click(screen.getByRole('button', { name: '增加最大输出' }));
     await click(screen.getByRole('switch', { name: '图像输入' }));
     await click(screen.getByRole('switch', { name: '思考' }));
     expect(sent('POST', '/model/settings')).toBeUndefined();
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({
       provider: 'compatible',
-      context_window: 131072,
+      context_window: 132096,
       max_output_tokens: 5120,
       supports_images: true,
       reasoning: true,
@@ -215,7 +217,7 @@ describe('the model of a compatible API', () => {
         <ApplyBar />
       </Harness>,
     );
-    await click(screen.getByRole('button', { name: '最大输出：增加' }));
+    await click(screen.getByRole('button', { name: '增加最大输出' }));
     await click(screen.getByRole('switch', { name: '图像输入' }));
     await click(screen.getByRole('button', { name: '模型提供方' }));
     await click(screen.getByRole('option', { name: 'OpenAI API' }));
@@ -354,16 +356,17 @@ describe("Pi's own section of 角色内核", () => {
   });
 
   it('keeps the cost cap editable unless a saved, ready Pi runs a model without a catalog price', () => {
-    const more = () => within(row('maxCost')!).getByRole('button', { name: '单次运行费用上限：增加' });
+    const more = () => within(row('maxCost')!).getByRole('button', { name: '增加单次运行费用上限' });
+    const box = () => within(row('maxCost')!).getByRole('spinbutton', { name: '单次运行费用上限' });
     render(<Harness d={pi({ capability_flags: flags(true) })}><KernelGroup /></Harness>);
-    expect(more().hasAttribute('disabled')).toBe(false);
+    expect(more().hasAttribute('aria-disabled')).toBe(false);
     cleanup();
     render(<Harness d={pi({ capability_flags: flags(false) })}><KernelGroup /></Harness>);
-    expect(more().hasAttribute('disabled')).toBe(true);
-    expect(more().parentElement?.getAttribute('title')).toBe('这个模型没有目录价格');
+    expect(more().getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(box().getAttribute('aria-describedby')!)?.textContent).toBe('这个模型没有目录价格');
     cleanup();
     // Picked but not applied: the flag still describes the saved Codex.
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(more().hasAttribute('disabled')).toBe(false);
+    expect(more().hasAttribute('aria-disabled')).toBe(false);
   });
 });

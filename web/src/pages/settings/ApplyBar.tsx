@@ -1,8 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { BottomBar } from '../../shell/BottomBar';
 import { BottomBarSlot } from '../../shell/headerSlot';
-import { Btn } from '../../ui';
-import { StatusLamp } from '../../ui/game';
+import { Btn, StatusTag } from '../../ui';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
@@ -24,7 +23,7 @@ export function ApplyBar() {
     <>
       {pending.length > 0 && (
         <span className={styles.tip}>
-          <StatusLamp state="waiting" size="sm" label="" />
+          <StatusTag state="waiting" iconOnly />
           <Trans t={t} i18nKey="applyBar.pending" count={pending.length} components={{ num: <span className="num" /> }} />
           {pending.map((id, i) => (
             <span key={id}>
@@ -38,13 +37,13 @@ export function ApplyBar() {
       )}
       {drafts > 0 && (
         <span className={styles.tip}>
-          <StatusLamp state="waiting" size="sm" label="" />
+          <StatusTag state="waiting" iconOnly />
           <Trans t={t} i18nKey="applyBar.drafts" count={drafts} components={{ num: <span className="num" /> }} />
         </span>
       )}
       {!waits && agentdOff && (
         <span className={styles.tip}>
-          <StatusLamp state="broken" size="sm" label={t('api.offline')} /> {t('applyBar.readOnly')}
+          <StatusTag state="broken" label={t('api.offline')} /> {t('applyBar.readOnly')}
         </span>
       )}
     </>

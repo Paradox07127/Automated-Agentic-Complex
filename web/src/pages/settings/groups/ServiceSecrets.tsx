@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Field, Switch } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Field, StatusTag, Switch } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapHealth, type MocapSource, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
 import { Masked } from '../kit';
@@ -218,7 +217,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
         desc={pending ? t('shared.pendingTest') : undefined}
         control={
           <>
-            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
             <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>{t('shared.testConnection')}</Btn>
           </>
         }
@@ -297,7 +296,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
         desc={pending ? t('shared.pendingTest') : undefined}
         control={
           <>
-            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
             <Btn loading={testing} disabled={ro || agentdOff || !mocapOn || pending} disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>
@@ -328,7 +327,7 @@ export function LlmSecretRows({ pending }: { pending: boolean }) {
         desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')}
         control={
           <>
-            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
             <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>

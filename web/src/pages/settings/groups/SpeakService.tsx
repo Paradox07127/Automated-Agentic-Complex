@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, saveVoiceToken, testVoice } from '../../../bridge/agentd';
-import { Btn, Field } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Field, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
@@ -46,10 +45,10 @@ export function VoiceTestRow({ token, pending = false, waiting = false, indent }
       control={
         <>
           {waiting ? (
-            <StatusLamp size="sm" state="waiting" label={t('shared.restartToApply')} />
+            <StatusTag state="waiting" label={t('shared.restartToApply')} />
           ) : (
             <>
-              {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+              {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
               <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
                 {t('shared.test')}
               </Btn>

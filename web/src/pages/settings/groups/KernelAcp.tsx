@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { Fold } from '../../../ui/Fold';
-import { Btn, Missing, RadioDot, Skel, Table, TableCell, TableHead, TableRow } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Missing, RadioDot, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { useSettings } from '../ctx';
 import { failure, installAcpAgent, readAcpAgents, type AcpAgent, type AcpAgents, type AcpInstall } from '../api';
 import { RUNSRC } from '../fields';
@@ -109,7 +108,7 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
             <TableCell>
               {a.native_backend ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
-                  <StatusLamp size="sm" state="idle" label={t('kernelAcp.direct')} />
+                  <StatusTag state="idle" label={t('kernelAcp.direct')} />
                   <Btn disabled={ro || !native || !usable(native)} disabledReason={t('kernelAcp.nativeMissing', { name: String(nativeName) })} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: String(nativeName) })}</Btn>
                 </span>
               ) : a.source !== 'local' ? (
@@ -122,11 +121,11 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
                   </Btn>
                 </span>
               ) : !a.probe ? (
-                <StatusLamp size="sm" state="idle" label={t('kernelAcp.notProbed')} />
+                <StatusTag state="idle" label={t('kernelAcp.notProbed')} />
               ) : a.probe.ok ? (
-                <StatusLamp size="sm" state="ok" label={t('shared.available')} />
+                <StatusTag state="ok" label={t('shared.available')} />
               ) : (
-                <StatusLamp size="sm" state="broken" label={names ? t('kernelAcp.needLogin', { methods: names }) : t('kernelAcp.probeFailed')} />
+                <StatusTag state="broken" label={names ? t('kernelAcp.needLogin', { methods: names }) : t('kernelAcp.probeFailed')} />
               )}
               {on && ('acpAgent' in model.draft || 'acpLauncher' in model.draft) && <span className={styles.att}> {t('shared.notApplied')}</span>}
             </TableCell>

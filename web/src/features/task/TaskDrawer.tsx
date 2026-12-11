@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock, isReviewableDelivery, type ActiveRun, type Delivery, type EffectiveState, type PendingItem, type Task } from '../../domain';
-import { Btn, Icon, StatusTag } from '../../ui';
+import { Btn, Icon, StatusTagOrLamp } from '../../ui';
 import { DecisionBar } from '../approval';
 import { ArtifactList, DeliveryChain, VersionChain, useDeliveryVisibility, type OnDeliveryReceipt } from '../delivery';
 import { PlanProgress } from '../plan';
-import { StatusLamp } from '../../ui/game/StatusLamp';
 import { sourceLabel, statusKey, statusLabel } from './labels';
 import { RejectBox } from './RejectBox';
 import { canContinue } from './StopConfirm';
@@ -77,7 +76,7 @@ export function TaskDrawer({ task, effective, now, delivery: latest = null, deli
         <div className={styles.obj}>
           <dt>{t('task.drawer.status')}</dt>
           <dd>
-            {status === 'waiting' ? <StatusTag state={status} label={statusText} /> : <StatusLamp state={status} label={statusText} />}
+            <StatusTagOrLamp state={status} label={statusText} />
           </dd>
         </div>
         <div className={styles.obj}>

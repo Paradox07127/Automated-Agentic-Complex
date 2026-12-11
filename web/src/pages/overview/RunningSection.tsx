@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { formatDuration, type ActiveRun, type Session, type VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
-import { Btn, Empty, Fold, fxCalm, Icon, Missing, Region, StatusTag, type IconName, type RegionSource } from '../../ui';
+import { Btn, Empty, Fold, fxCalm, Icon, Missing, Region, StatusTagOrLamp, type IconName, type RegionSource } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import type { RunRow } from './briefModel';
 import { Selected, TrackTip, useCellIn, type MissionTone } from './MissionFx';
@@ -72,9 +72,6 @@ interface LineProps {
 
 const WAIT = new Set(['awaiting_approval', 'awaiting_input', 'waiting_user']);
 
-/** A run waiting on the user keeps the yellow block; any other state is a lamp. */
-const Mark = ({ state, label }: { state: VisualStateKey; label: string }) => (WAIT.has(state) ? <StatusTag state={state} label={label} /> : <StatusLamp state={state} label={label} />);
-
 /** One record row: an icon slot, title and last line, state and a caption at the right; focus selects it as a mission cell. */
 function Line({ icon, title, meta, metaTitle, state, cap, label, onClick, frame, wait }: LineProps) {
   const [sel, setSel] = useState(false);
@@ -142,7 +139,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
         wait={WAIT.has(run?.state ?? '')}
         title={t.title || tr('running.withdrawn')}
         meta={what ? tr('running.roleMeta', { what }) : tr('ov.roleTask')}
-        state={<Mark state={run?.state ?? 'running'} label={label} />}
+        state={<StatusTagOrLamp state={run?.state ?? 'running'} label={label} />}
         cap={steps.length ? <Trans t={tr} i18nKey="running.steps" values={{ done: steps.filter((s) => s.status === 'completed').length + (step ? 1 : 0), total: steps.length }} components={{ num: <span className="num" /> }} /> : <span className="num">{run ? elapsed(now - run.started_at) : <Missing why="na" />}</span>}
         label={tr('running.taskLabel', { title: t.title, state: label })}
         onClick={() => go({ page: 'tasks', sel: t.id })}
@@ -165,7 +162,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
         </>
       }
       metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}`}
-      state={<Mark state={state} label={text} />}
+      state={<StatusTagOrLamp state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
       label={tr(s.own && s.task_id ? 'running.sessionTask' : 'running.sessionGo', { agent: s.agent, title: s.title, state: text })}
       onClick={() => {

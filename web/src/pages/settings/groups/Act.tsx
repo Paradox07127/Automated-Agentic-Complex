@@ -4,8 +4,7 @@ import type { VisualStateKey } from '../../../domain/states';
 import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { Btn, Fold } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Fold, StatusTag } from '../../../ui';
 import { PERM_TIP, type PermRow } from '../perms';
 import { labelOf } from '../registry';
 import { ScopeList } from '../ScopeList';
@@ -103,13 +102,13 @@ function PermSection({ open: linked }: { open: boolean }) {
   };
 
   const summary = reading ? (
-    <StatusLamp size="sm" state="idle" label={t('act.permState.loading')} />
+    <StatusTag state="idle" label={t('act.permState.loading')} />
   ) : unread ? (
-    <StatusLamp size="sm" state="idle" label={t('act.permState.unread')} />
+    <StatusTag state="idle" label={t('act.permState.unread')} />
   ) : missing.length ? (
-    <StatusLamp size="sm" state="waiting" label={t('act.perm.summary', { granted: known.length - missing.length, missing: missing.length })} />
+    <StatusTag state="waiting" label={t('act.perm.summary', { granted: known.length - missing.length, missing: missing.length })} />
   ) : (
-    <StatusLamp size="sm" state="ok" label={t('act.perm.allGranted')} />
+    <StatusTag state="ok" label={t('act.perm.allGranted')} />
   );
 
   return (
@@ -137,7 +136,7 @@ function PermSection({ open: linked }: { open: boolean }) {
                 info={PERM_TIP[p.kind] ?? p.purpose}
                 control={
                   <>
-                    <StatusLamp size="sm" state={tone} label={text} />
+                    <StatusTag state={tone} label={text} />
                     {askable && <Btn onClick={() => void ask(p)}>{t('act.perm.request')}</Btn>}
                     {isKnown && !ok && p.state !== 'unsupported' && (
                       <Btn go disabled={!caps.systemSettings} disabledReason={t('act.perm.noJump')} onClick={() => void openSettings(p)}>

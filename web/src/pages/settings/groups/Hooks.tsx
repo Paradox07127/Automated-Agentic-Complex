@@ -5,8 +5,7 @@ import { getBridge, type AppInfo } from '../../../bridge';
 import { disconnectHooks, failure } from '../api';
 import { useSettings } from '../ctx';
 import type { Hook } from '../diag';
-import { Btn } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, StatusTag } from '../../../ui';
 import { SetRow } from '../SetRow';
 import { runInTerminal } from '../terminal';
 import styles from '../groups.module.css';
@@ -25,8 +24,8 @@ function installSteps(installer: Step[]): Step[] {
 }
 
 function tag(h: Hook) {
-  if (h.installed == null) return <StatusLamp size="sm" state="idle" label={i18next.t('settingsGroups:hooks.cantCheck')} />;
-  return h.installed ? <StatusLamp size="sm" state="ok" label={i18next.t('settingsGroups:hooks.installed')} /> : <StatusLamp size="sm" state="idle" label={i18next.t('settingsGroups:hooks.notInstalled')} />;
+  if (h.installed == null) return <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.cantCheck')} />;
+  return h.installed ? <StatusTag state="ok" label={i18next.t('settingsGroups:hooks.installed')} /> : <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.notInstalled')} />;
 }
 
 /** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */

@@ -80,7 +80,7 @@ function draw(records: Record<ServiceId, ServiceRecord>, runtimes: Record<Servic
 
 const card = (name: string) => screen.getByRole('region', { name });
 const head = (name: string) => card(name).querySelector('header') as HTMLElement;
-const lamp = (name: string) => head(name).querySelector('[data-stub="StatusLamp"]')?.textContent ?? null;
+const lamp = (name: string) => head(name).querySelector('[data-stub="StatusTag"]')?.textContent ?? null;
 const seg = (name: string) => within(head(name)).getByRole('radiogroup', { name: `${name} 连接方式` });
 const pick = (name: string, mode: string) => act(async () => void fireEvent.click(within(seg(name)).getByRole('radio', { name: mode })));
 const picked = (name: string) => within(seg(name)).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent;
@@ -89,7 +89,7 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByRole
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const apply = () => click(screen.getByRole('button', { name: '应用' }));
 const toast = () => screen.queryByTestId('toast')?.textContent ?? null;
-const providerLamp = (value: string) => document.querySelector(`tr[data-row-id="${value}"] [data-stub="StatusLamp"]`)?.textContent ?? null;
+const providerLamp = (value: string) => document.querySelector(`tr[data-row-id="${value}"] [data-stub="StatusTag"]`)?.textContent ?? null;
 const VOICE = '语音合成';
 const SYNC = '口型同步接口';
 /** The voice card's 运行方式 of the interface picked. */

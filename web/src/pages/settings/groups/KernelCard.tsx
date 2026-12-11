@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { type RuntimeInfo } from '../../../domain';
 import { codeText } from '../../../domain/errorText';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
-import { Btn, Fold, Pill } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Fold, Pill, StatusTag } from '../../../ui';
 import { useSettings } from '../ctx';
 import { RUNTIME_ERROR, type RuntimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
@@ -63,12 +62,12 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
         <span className={styles.big}>{cur.name}</span>
         <span className={styles.meta}>
           {'kernel' in model.draft ? (
-            <StatusLamp size="sm" state="waiting" label={t('kernelCard.notApplied')} />
+            <StatusTag state="waiting" label={t('kernelCard.notApplied')} />
           ) : reason == null ? (
-            <StatusLamp size="sm" state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
+            <StatusTag state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
             <span title={(code && !RUNTIME_ERROR[code] && codeText(code)) || undefined}>
-              <StatusLamp size="sm" state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
+              <StatusTag state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
             </span>
           )}
           {reason?.fix && <Btn variant="link" onClick={() => goRow(reason.fix!.row)}>{reason.fix.action}</Btn>}

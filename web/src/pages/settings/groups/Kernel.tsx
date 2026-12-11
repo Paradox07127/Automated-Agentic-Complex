@@ -5,8 +5,8 @@ import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
-import { LoadBar, StatusLamp } from '../../../ui/game';
+import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
@@ -165,7 +165,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
                 </TableCell>
                 <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                 <TableCell>
-                  <StatusLamp size="sm" state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
+                  <StatusTag state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
                   {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                 </TableCell>
               </TableRow>

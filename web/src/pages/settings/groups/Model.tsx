@@ -1,9 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
-import { Btn, Select } from '../../../ui';
-import { StatusLamp, Stepper } from '../../../ui/game';
+import { Btn, NumberField, Select, StatusTag } from '../../../ui';
 import { failure, readCatalog, readServices } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -172,7 +170,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
                 desc={desc}
                 indent
                 control={
-                  <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={formatTokens} freeInput solid disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => model.set(id, n)} />
+                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
                 }
               />
             ))}
@@ -189,7 +187,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
           desc={drafted ? t('model.applyAboveToTest') : i18next.t('settings:rowDesc.mtest')}
           control={
             <>
-              {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+              {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
               <Btn loading={testing} disabled={ro || drafted} disabledReason={t('model.applyAbove')} onClick={() => void runTest()}>
                 {t('shared.test')}
               </Btn>

@@ -1,5 +1,5 @@
 import { Field, NumberField, parseTime, PresetField, Select, Slider, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
-import { GameSeg, Stepper } from '../../ui/game';
+import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { useSettings } from './ctx';
@@ -57,21 +57,6 @@ export function useControls() {
         onChange={(x) => model.set(id, x)}
       />
     ),
-    stepper: (id: string, min: number, max: number, step: number, digits: number, format?: (n: number) => string, dis?: boolean, reason?: string) => (
-      <Stepper
-        label={labelOf(id)}
-        value={Number(v(id) ?? min)}
-        min={min}
-        max={max}
-        step={step}
-        digits={digits}
-        format={format}
-        solid
-        disabled={lock(id) || dis}
-        disabledReason={why(id, reason)}
-        onChange={(n) => model.set(id, n)}
-      />
-    ),
     /** Free text written on blur or Enter (model ids, URLs). */
     text: (id: string, label: string, placeholder?: string, dis?: boolean) => (
       <Field
@@ -85,7 +70,7 @@ export function useControls() {
       />
     ),
     /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. */
-    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string }) => {
+    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string }, dis?: boolean, reason?: string) => {
       const x = v(id);
       return (
         <NumberField
@@ -98,8 +83,8 @@ export function useControls() {
           nullable={o.nullable}
           prefix={o.prefix}
           unit={o.unit}
-          disabled={lock(id)}
-          disabledReason={why(id)}
+          disabled={lock(id) || dis}
+          disabledReason={why(id, reason)}
           onChange={(n) => model.set(id, n)}
         />
       );

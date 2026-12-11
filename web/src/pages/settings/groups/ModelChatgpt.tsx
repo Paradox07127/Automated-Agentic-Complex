@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { chatgptCancel, chatgptLogout, chatgptSelect, chatgptStart, failure } from '../api';
 import { useSettings } from '../ctx';
-import { Btn } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, StatusTag } from '../../../ui';
 import { SetRow } from '../SetRow';
 import type { WireChatgpt } from '../wire';
 import styles from '../groups.module.css';
@@ -11,9 +10,9 @@ import styles from '../groups.module.css';
 type Profile = WireChatgpt['profiles'][number];
 
 function stateOf(p: Profile, active: boolean) {
-  if (!p.connected) return <StatusLamp size="sm" state="stopped" label={i18next.t('common:status.disconnected')} />;
-  if (active) return <StatusLamp size="sm" state="ok" label={p.sharing ? i18next.t('settingsGroups:chatgpt.inUseSharing') : i18next.t('settingsGroups:chatgpt.inUse')} />;
-  return <StatusLamp size="sm" state="idle" label={i18next.t('common:status.connected')} />;
+  if (!p.connected) return <StatusTag state="stopped" label={i18next.t('common:status.disconnected')} />;
+  if (active) return <StatusTag state="ok" label={p.sharing ? i18next.t('settingsGroups:chatgpt.inUseSharing') : i18next.t('settingsGroups:chatgpt.inUse')} />;
+  return <StatusTag state="idle" label={i18next.t('common:status.connected')} />;
 }
 
 /** ChatGPT 订阅: every saved account with 使用 / 重新连接 / 退出; 添加账号 signs a new one in. */

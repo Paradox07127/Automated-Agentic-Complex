@@ -5,6 +5,7 @@ import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
 import type { RunRow } from '../../src/pages/overview/briefModel';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
+import { StatusTagOrLamp } from '../../src/ui';
 
 afterEach(cleanup);
 const noop = () => {};
@@ -13,6 +14,21 @@ const demo = <P,>(list: Array<{ name: string; props: P }>, name: string) => list
 const stub = (el: Element) => [...el.querySelectorAll('[data-stub="StatusLamp"], [data-stub="StatusTag"]')].map((e) => e.getAttribute('data-stub'));
 
 describe(' status marks', () => {
+  it('StatusTagOrLamp: what waits on the user is a StatusTag, any other state a StatusLamp, both with the given word', () => {
+    for (const state of ['waiting', 'awaiting_approval', 'awaiting_input', 'waiting_user'] as const) {
+      const { container } = render(<StatusTagOrLamp state={state} label="等你" />);
+      expect(stub(container), state).toEqual(['StatusTag']);
+      expect(container.textContent).toBe('等你');
+      cleanup();
+    }
+    for (const state of ['running', 'stopped', 'needs_review', 'failed'] as const) {
+      const { container } = render(<StatusTagOrLamp state={state} label="词" />);
+      expect(stub(container), state).toEqual(['StatusLamp']);
+      expect(container.textContent).toBe('词');
+      cleanup();
+    }
+  });
+
   it('a task waiting on review keeps the yellow block; a stopped task gets a lamp', () => {
     const waiting = render(<TaskDrawer {...demo(TaskDrawerDemos, 'review')} />);
     expect(waiting.container.querySelector('dd [data-stub="StatusTag"]')?.textContent).toBe('待复核');

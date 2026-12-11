@@ -9,8 +9,8 @@ import type { VisualStateKey } from '../../../domain/states';
 import { usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, RadioDot, Table, TableCell, TableHead, TableRow } from '../../../ui';
-import { GameSeg, StatusLamp } from '../../../ui/game';
+import { Btn, Field, IconBtn, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { GameSeg } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
@@ -165,7 +165,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
   if (managed) {
     const known = kind != null && Object.hasOwn(STATE, kind) ? (kind as keyof typeof STATE) : null;
     const [tone, text]: [VisualStateKey, string] = known ? [STATE[known], t(`services.state.${known}`)] : kind ? ['idle', kind] : ['idle', t('shared.unread')];
-    lamp = <StatusLamp size="sm" state={tone} label={text} />;
+    lamp = <StatusTag state={tone} label={text} />;
   }
   const note = managed ? [rt?.state?.reason, rt?.detail].filter(Boolean).join(' │ ') : '';
   const controls = (
@@ -224,11 +224,11 @@ function Service({ id, use, record, runtime, ...run }: ServiceProps) {
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
-  if (record.mode !== 'off' && pluginOff) lamp = <StatusLamp size="sm" state="stopped" label={t('services.pluginOff')} />;
+  if (record.mode !== 'off' && pluginOff) lamp = <StatusTag state="stopped" label={t('services.pluginOff')} />;
   else if (record.mode !== 'off' && !managed) {
     const reachable = rt?.reachable ?? null;
-    lamp = reachable === null ? <StatusLamp size="sm" state="waiting" label={t('services.checking')} />
-      : <StatusLamp size="sm" state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
+    lamp = reachable === null ? <StatusTag state="waiting" label={t('services.checking')} />
+      : <StatusTag state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
   }
   return (
     <Card
@@ -372,7 +372,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
                   </TableCell>
                   <TableCell>{i.label}</TableCell>
                   <TableCell>{t(`services.interface.${i.value}`)}</TableCell>
-                  <TableCell>{on && <StatusLamp size="sm" state={tone} label={text} />}</TableCell>
+                  <TableCell>{on && <StatusTag state={tone} label={text} />}</TableCell>
                 </TableRow>
               );
             })}

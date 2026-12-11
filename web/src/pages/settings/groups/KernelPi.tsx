@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import i18next from '../../../i18n';
-import { Btn, Missing, Table, TableCell, TableHead, TableRow } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { Btn, Missing, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -81,7 +80,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         id="maxCost"
         title={labelOf('maxCost')}
         desc={unpriced ? t('kernelPi.maxCost.unpriced') : t('kernelPi.maxCost.desc')}
-        control={c.stepper('maxCost', 0.5, 20, 0.5, 2, (n) => `$${n.toFixed(2)}`, unpriced, t('kernelPi.maxCost.unpricedShort'))}
+        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, prefix: '$' }, unpriced, t('kernelPi.maxCost.unpricedShort'))}
       />
       <WorkspaceRow />
       <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />
@@ -105,7 +104,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
                 return (
                   <TableRow key={name} id={name}>
                     <TableCell mono>{name}</TableCell>
-                    <TableCell>{why ? <StatusLamp size="sm" state="broken" label={toolMissing(why) ? t(`kernelPi.toolMissing.${why}`) : why} /> : <StatusLamp size="sm" state="ok" label={t('shared.available')} />}</TableCell>
+                    <TableCell>{why ? <StatusTag state="broken" label={toolMissing(why) ? t(`kernelPi.toolMissing.${why}`) : why} /> : <StatusTag state="ok" label={t('shared.available')} />}</TableCell>
                     <TableCell mono>{shell ?? <Missing why="na" />}</TableCell>
                     <TableCell>{!why && piApproval && PI_APPROVED.has(name) ? t('kernelPi.needsApproval') : <Missing why="na" />}</TableCell>
                   </TableRow>

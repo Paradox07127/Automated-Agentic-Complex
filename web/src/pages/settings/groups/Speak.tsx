@@ -7,8 +7,8 @@ import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
-import { Btn, useCountdown } from '../../../ui';
-import { GameSeg, StatusLamp } from '../../../ui/game';
+import { Btn, StatusTag, useCountdown } from '../../../ui';
+import { GameSeg } from '../../../ui/game';
 import { optionsOf } from '../native';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -73,7 +73,7 @@ export function SpeakGroup() {
             indent
             control={
               <>
-                {diag.muted && <StatusLamp size="sm" state="waiting" label={t('speak.muted')} />}
+                {diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
                 <GameSeg variant="setting"
                   label={labelOf('mute')}
                   value={typeof mute === 'boolean' ? String(mute) : ''}
@@ -100,7 +100,7 @@ export function SpeakGroup() {
             title={labelOf('tts')}
             desc={
               <>
-                {providerName && <span>{providerName}</span>} {lamp && <StatusLamp size="sm" state={lamp[0]} label={lamp[1]} />}
+                {providerName && <span>{providerName}</span>} {lamp && <StatusTag state={lamp[0]} label={lamp[1]} />}
               </>
             }
             descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
