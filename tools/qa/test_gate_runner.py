@@ -204,7 +204,9 @@ class StubTree(unittest.TestCase):
     def test_a_swift_suite_builds_afresh_after_a_c_header_its_modules_name_changes(self):
         # SwiftPM does not recompile Swift against a changed header of a system library module: stale struct layouts.
         bin_dir = Path(self.tmp.name, 'bin')
-        write(bin_dir / 'swift', '#!/bin/bash\n[ -e .build/gate/obj ] && echo reused >> ../builds || echo fresh >> ../builds\n'
+        # gate.py's toolchain also runs swift --version, from where gate.py runs.
+        write(bin_dir / 'swift', '#!/bin/bash\n[ "$1" = --version ] && exit 0\n'
+                                 '[ -e .build/gate/obj ] && echo reused >> ../builds || echo fresh >> ../builds\n'
                                  'mkdir -p .build/gate && touch .build/gate/obj\n', mode=0o755)
         write(self.root / 'pkg/Package.swift', 'let package = Package(dependencies: [.package(path: "../dep")])\n')
         write(self.root / 'dep/Package.swift', '')
