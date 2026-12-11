@@ -73,33 +73,23 @@ export function parseSessions(body: unknown): SessionInfo[] {
 
 const INT32_MAX = 2 ** 31 - 1;
 
-/** The most precise way to bring an external session's window to the front, or null if there is none (`jumpPlan`). */
-export function jumpPlan(s: SessionInfo): JumpPlan | null {
+/** The most precise way among the `kinds` the platform carries out to bring an external session's window to the front, or
+ *  null if there is none (`jumpPlan`). */
+export function jumpPlan(s: SessionInfo, kinds: ReadonlySet<JumpPlan['kind']>): JumpPlan | null {
   const o = s.origin;
   if (s.own || o === null) return null;
-  if (o.entrypoint === 'claude-desktop' || o.kind === 'desktop') {
-    const prefix = 'claude:';
-    return { kind: 'desktop', cliSessionId: s.sessionId.startsWith(prefix) ? s.sessionId.slice(prefix.length) : s.sessionId };
-  }
-  if (o.tmuxSocket !== null && o.tmuxPane !== null) return { kind: 'tmux', socket: o.tmuxSocket, pane: o.tmuxPane };
-  if (o.weztermPane !== null) return { kind: 'wezterm', pane: o.weztermPane };
-  if (o.kittyListenOn !== null && o.kittyWindowId !== null) return { kind: 'kitty', listenOn: o.kittyListenOn, windowId: o.kittyWindowId };
-  if (o.termProgram === 'Apple_Terminal' && o.tty !== null) return { kind: 'terminalTTY', tty: o.tty };
-  if (o.termProgram === 'iTerm.app' && o.tty !== null) return { kind: 'iTermTTY', tty: o.tty };
-  if (o.termProgram === 'ghostty' && s.cwd !== null) return { kind: 'ghostty', cwd: s.cwd };
-  if (o.bundleId !== null) return { kind: 'activateBundle', bundleId: o.bundleId };
-  if (o.pid !== null && o.pid >= -INT32_MAX - 1 && o.pid <= INT32_MAX) return { kind: 'activatePid', pid: o.pid };
-  return null;
-}
-
-/** Terminal runs `command` the user confirmed. */
-export function runInTerminalScript(command: string): string {
-  const quoted = command.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-  return `tell application "Terminal"\nactivate\ndo script "${quoted}"\nend tell`;
-}
-
-/** The AppleScript error number at the end of osascript's error line (`… (-1743)`), or null. */
-export function appleScriptError(line: string): number | null {
-  const m = /\((-?\d+)\)\s*$/.exec(line);
-  return m ? Number(m[1]) : null;
+  const prefix = 'claude:';
+  const plans: (JumpPlan | null)[] = [
+    o.entrypoint === 'claude-desktop' || o.kind === 'desktop'
+      ? { kind: 'desktop', cliSessionId: s.sessionId.startsWith(prefix) ? s.sessionId.slice(prefix.length) : s.sessionId } : null,
+    o.tmuxSocket !== null && o.tmuxPane !== null ? { kind: 'tmux', socket: o.tmuxSocket, pane: o.tmuxPane } : null,
+    o.weztermPane !== null ? { kind: 'wezterm', pane: o.weztermPane } : null,
+    o.kittyListenOn !== null && o.kittyWindowId !== null ? { kind: 'kitty', listenOn: o.kittyListenOn, windowId: o.kittyWindowId } : null,
+    o.termProgram === 'Apple_Terminal' && o.tty !== null ? { kind: 'terminalTTY', tty: o.tty } : null,
+    o.termProgram === 'iTerm.app' && o.tty !== null ? { kind: 'iTermTTY', tty: o.tty } : null,
+    o.termProgram === 'ghostty' && s.cwd !== null ? { kind: 'ghostty', cwd: s.cwd } : null,
+    o.bundleId !== null ? { kind: 'activateBundle', bundleId: o.bundleId } : null,
+    o.pid !== null && o.pid >= -INT32_MAX - 1 && o.pid <= INT32_MAX ? { kind: 'activatePid', pid: o.pid } : null,
+  ];
+  return plans.find((p) => p !== null && kinds.has(p.kind)) ?? null;
 }

@@ -17,6 +17,7 @@ import { type HelperReply, localError } from '../src/main/helper/client.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { desktopLocalId, type RunResult, systemCommands, windowsApp } from '../src/main/ops/jump.ts';
 import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
+import { jumpKinds } from '../src/main/platform/jump.ts';
 
 const ok = (result: Record<string, unknown>): HelperReply => ({ ok: true, result });
 const err = (code: string): HelperReply => ({ ok: false, error: { code, message: code } });
@@ -368,6 +369,18 @@ test('open.jumpToSession on Windows brings the window of the session\'s console 
   assert.deepEqual(mac.requests, [['apps.activate', { pid: 53, ancestors: true }]]);
 });
 
+test('open.jumpToSession on Windows skips the macOS-only plans of a WezTerm, kitty, tmux or Terminal session and focuses its pid\'s console', async () => {
+  const sessions = [session('wezterm', { kind: 'terminal', wezterm_pane: '3', pid: 61 }),
+    session('kitty', { kind: 'terminal', kitty_listen_on: 'unix:/k', kitty_window_id: '2', pid: 62 }),
+    session('tmux', { kind: 'tmux', tmux_socket: '/tmp/tmux-1/default', tmux_pane: '%1', pid: 63 }),
+    session('terminal', { kind: 'terminal', term_program: 'Apple_Terminal', tty: '/dev/ttys001', pid: 64 })];
+  const helper = new FakeHelper({ 'console.focus': ok({ window: 'terminal', pid: 900, activated: true, tab_selected: true }) });
+  const { calls, call } = setup({ helper, sessions, platform: 'windows', executables: ['/opt/homebrew/bin/wezterm'] });
+  for (const id of ['wezterm', 'kitty', 'tmux', 'terminal']) assert.equal(value(await call('open.jumpToSession', [id])), null, id);
+  assert.deepEqual(helper.requests, [61, 62, 63, 64].map((pid) => ['console.focus', { pid }]));
+  assert.deepEqual(calls.filter((c) => c.startsWith('run')), []);
+});
+
 test('desktopLocalId reads only <root>/*/*/local_*.json records that list the CLI session', () => {
   const root = mkdtempSync(join(tmpdir(), 'desktop-'));
   try {
@@ -456,9 +469,9 @@ test('without Windows Terminal, Windows PowerShell starts cmd.exe /s /k in a win
     + "$i.WorkingDirectory = 'C:\\Users\\O''Brien\\项目'\n$i.UseShellExecute = $true\n[void][System.Diagnostics.Process]::Start($i)");
 });
 
-test('jumpPlan picks the most precise way', () => {
-  const plan = (origin: Record<string, unknown> | null, extra: Record<string, unknown> = {}) =>
-    jumpPlan(parseSessions({ sessions: [session('claude:x1', origin, extra)] })[0]!);
+test('jumpPlan picks the most precise way the platform carries out', () => {
+  const plan = (origin: Record<string, unknown> | null, extra: Record<string, unknown> = {}, platform: 'mac' | 'windows' = 'mac') =>
+    jumpPlan(parseSessions({ sessions: [session('claude:x1', origin, extra)] })[0]!, jumpKinds(platform));
   assert.deepEqual(plan({ kind: 'terminal', entrypoint: 'claude-desktop', tmux_socket: 's', tmux_pane: 'p' }), { kind: 'desktop', cliSessionId: 'x1' });
   assert.deepEqual(plan({ kind: 'tmux', tmux_socket: 's', tmux_pane: 'p', wezterm_pane: '1' }), { kind: 'tmux', socket: 's', pane: 'p' });
   assert.deepEqual(plan({ kind: 'terminal', wezterm_pane: '1', kitty_listen_on: 'l', kitty_window_id: '2' }), { kind: 'wezterm', pane: '1' });
@@ -469,5 +482,10 @@ test('jumpPlan picks the most precise way', () => {
   assert.deepEqual(plan({ kind: 'terminal', pid: 2 ** 31 }), null);
   assert.equal(plan(null), null);
   assert.equal(plan({ kind: 'terminal', pid: 3 }, { own: true }), null);
+  // Windows has none of the terminals' plans: the session's app, else its pid.
+  assert.deepEqual(plan({ kind: 'terminal', wezterm_pane: '1', pid: 5 }, {}, 'windows'), { kind: 'activatePid', pid: 5 });
+  assert.deepEqual(plan({ kind: 'tmux', tmux_socket: 's', tmux_pane: 'p', bundle_id: 'b', pid: 5 }, {}, 'windows'), { kind: 'activateBundle', bundleId: 'b' });
+  assert.deepEqual(plan({ kind: 'desktop', pid: 5 }, {}, 'windows'), { kind: 'desktop', cliSessionId: 'x1' });
+  assert.equal(plan({ kind: 'terminal', term_program: 'iTerm.app', tty: '/dev/t' }, {}, 'windows'), null);
   assert.throws(() => parseSessions({ sessions: [{ session_id: 1 }] }));
 });

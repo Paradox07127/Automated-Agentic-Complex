@@ -3,12 +3,12 @@
 // an app is the running process with its exe name or under its install folder.
 import { spawn } from 'node:child_process';
 import { accessSync, constants, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { extname, join, win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import type { JumpPlan } from '../../common/session-jump.ts';
 import type { HelperError, HelperReply } from '../helper/client.ts';
 import { windowsFolders } from '../platform/index.ts';
+import { desktopSessionsDir, jumpActivation } from '../platform/jump.ts';
 import type { OpsContext } from './context.ts';
 
 export const JUMPED = 'jumped';
@@ -215,12 +215,11 @@ async function focusConsole(ctx: OpsContext, pid: number): Promise<string> {
 
 export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
   const commands = ctx.commands ?? systemCommands;
-  const windows = ctx.platform === 'windows';
+  const platform = ctx.platform ?? 'mac';
+  const activation = jumpActivation(platform);
   switch (plan.kind) {
     case 'desktop': {
-      const sessions = windows ? join(windowsFolders(process.env).appData, 'Claude', 'claude-code-sessions')
-        : join(homedir(), 'Library/Application Support/Claude/claude-code-sessions');
-      const localId = desktopLocalId(plan.cliSessionId, sessions);
+      const localId = desktopLocalId(plan.cliSessionId, desktopSessionsDir(platform));
       if (localId !== null) {
         try {
           // Undocumented Desktop route found in its app bundle; a later Desktop version may drop it.
@@ -228,7 +227,7 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
           return JUMPED;
         } catch { /* activates Desktop below */ }
       }
-      const activated = windows ? await activateWindowsApp(ctx, windowsApp(DESKTOP_BUNDLE)!) : await activate(ctx, { app_id: DESKTOP_BUNDLE });
+      const activated = activation.app === 'process' ? await activateWindowsApp(ctx, windowsApp(DESKTOP_BUNDLE)!) : await activate(ctx, { app_id: DESKTOP_BUNDLE });
       return activated ? i18n.t('appMain:jump.desktopActivated') : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
     }
     case 'tmux': {
@@ -249,12 +248,12 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
     case 'ghostty':
       return focusTerminal(ctx, 'Ghostty', 'com.mitchellh.ghostty', { app: 'ghostty', cwd: plan.cwd });
     case 'activateBundle': {
-      const app = windows ? windowsApp(plan.bundleId) : null;
+      const app = activation.app === 'process' ? windowsApp(plan.bundleId) : null;
       if (app !== null) return (await activateWindowsApp(ctx, app)) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: app.name });
       return (await activate(ctx, { app_id: plan.bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: plan.bundleId });
     }
     case 'activatePid':
-      if (windows) return focusConsole(ctx, plan.pid);
+      if (activation.pid === 'console') return focusConsole(ctx, plan.pid);
       return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? JUMPED : i18n.t('appMain:jump.noApp', { pid: plan.pid });
   }
 }

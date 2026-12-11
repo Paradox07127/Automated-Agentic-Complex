@@ -5,10 +5,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import {
-  appleScriptError, jumpPlan, parseSessions, runInTerminalScript, type SessionInfo,
-} from '../../common/session-jump.ts';
+import { jumpPlan, parseSessions, type SessionInfo } from '../../common/session-jump.ts';
 import { localPath, windowsTerminalLaunch, windowsTerminalPaths } from '../platform/index.ts';
+import { appleScriptError, jumpKinds, runInTerminalScript } from '../platform/jump.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
@@ -93,7 +92,7 @@ export function openOps(ctx: OpsContext): Ops {
         ctx.openMain(sessionsRoute(id));
         return null;
       }
-      const plan = jumpPlan(session);
+      const plan = jumpPlan(session, jumpKinds(ctx.platform ?? 'mac'));
       if (!plan) throw new Error(i18n.t('appMain:open.noJump'));
       const text = await jump(ctx, plan);
       if (text !== JUMPED) throw new Error(text);
