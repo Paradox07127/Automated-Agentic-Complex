@@ -38,6 +38,9 @@ HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
+# The licence texts of what efw.exe links (LZFSE; volk, the Vulkan loader), copied into licenses\.
+RENDERER_LICENSES = {'lzfse-LICENSE.txt': ROOT / 'private/renderer/core/third_party/lzfse/LICENSE',
+                     'volk-LICENSE.md': ROOT / 'private/renderer/windows/third_party/volk/LICENSE.md'}
 # The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
@@ -97,6 +100,7 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
         if not (Path(helper).parent / name).is_file(): raise ValueError('helper_dll_missing: ' + name)
         shutil.copy2(Path(helper).parent / name, host / BIN / name)
     shutil.copytree(HELPER_LICENSES, host / 'licenses')
+    for name, source in RENDERER_LICENSES.items(): shutil.copy2(source, host / 'licenses' / name)
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'resources/parent_watch.py')
     first = [EXECUTABLE, f'{BIN}/{HELPER}']
     rest = [path.name for path in host.iterdir() if path.name not in ('resources', 'licenses', BIN)]

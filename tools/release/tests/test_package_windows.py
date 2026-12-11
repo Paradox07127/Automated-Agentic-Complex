@@ -135,7 +135,8 @@ class PackageWindowsTests(unittest.TestCase):
                                                      'depth_copy.spv', 'premultiply_alpha.spv')})
         for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / 'bin' / name).read_text(), 'dll ' + name)
         self.assertEqual(sorted(p.name for p in (package / 'licenses').iterdir()),
-                         ['onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'sherpa-onnx-LICENSE.txt'])
+                         ['lzfse-LICENSE.txt', 'onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'sherpa-onnx-LICENSE.txt',
+                          'volk-LICENSE.md'])
         self.assertEqual((package / 'Agentic Complex.exe').read_text(), 'electron electron.exe')
         # Chromium's strings only in the languages kept; it falls back to en-US.pak for the others.
         self.assertEqual({f for f in files if f.startswith('locales/')},
