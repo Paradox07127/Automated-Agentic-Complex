@@ -45,6 +45,8 @@ store_app_folders(prefix)          the install folders of the current user's Mic
                                    with prefix, from the registry; [] on POSIX.
 THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这台 Mac / the user's Mac on macOS,
                                    这台电脑 / the user's computer on Windows.
+FBX_TOOL                           the file name of the packaged fbx-motion program the FBX importer runs: fbx-motion.exe
+                                   on Windows, fbx-motion on macOS.
 MUSIC_TOOL                         the file name of the program the motion importer decodes imported music with, shipped
                                    beside fbx-motion: music-decode.exe (Media Foundation) on Windows; None on macOS,
                                    where it runs the system's afconvert.
@@ -70,6 +72,7 @@ import sys
 import time
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
+FBX_TOOL = "fbx-motion.exe" if sys.platform == "win32" else "fbx-motion"
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
 LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.dylib"
 AC_POWER_TTL = 60.0  # seconds

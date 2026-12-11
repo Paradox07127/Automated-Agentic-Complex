@@ -335,8 +335,8 @@ class PackagedFbxToolTest(unittest.TestCase):
             (Path(root) / "content").mkdir()
             (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
             self.addCleanup(motion_tool.importer.cache_clear)  # importer() runs once per process
-            for platform, name in (("win32", "fbx-motion.exe"), ("darwin", "fbx-motion")):
-                with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(sys, "platform", platform), \
+            for name in ("fbx-motion.exe", "fbx-motion"):
+                with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(motion_tool, "FBX_TOOL", name), \
                         mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
                     os.environ.pop("AAC_FBX_TOOL", None)
                     motion_tool.importer.cache_clear()
