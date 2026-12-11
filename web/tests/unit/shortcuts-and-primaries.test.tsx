@@ -21,7 +21,7 @@ afterEach(() => {
 
 const demo = <P,>(list: Array<{ name: string; props: P }>, name: string) => list.find((d) => d.name === name)!.props;
 
-describe(' ⌘K actions', () => {
+describe('⌘K actions', () => {
   it('the action group offers 快速输入 and 免打扰', () => {
     const actions = paletteItems('', visibleRoutes(true), undefined).filter((i) => i.group === '动作');
     expect(actions.map((a) => a.label)).toEqual(expect.arrayContaining(['快速输入', '免打扰 30 分钟']));
@@ -65,7 +65,7 @@ describe(' ⌘K actions', () => {
   });
 });
 
-describe(' TaskDrawer inside a Sheet', () => {
+describe('TaskDrawer inside a Sheet', () => {
   it('drops its own title row and keeps one 在任务中打开', () => {
     const { container } = render(<TaskDrawer {...demo(TaskDrawerDemos, 'review')} inSheet />);
     expect(container.querySelector('h2')).toBeNull();
@@ -74,14 +74,14 @@ describe(' TaskDrawer inside a Sheet', () => {
   });
 });
 
-describe(' QuestionBox next to another primary', () => {
+describe('QuestionBox next to another primary', () => {
   it('secondaryEmphasis turns 提交回答 into a secondary button', () => {
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} secondaryEmphasis />);
     expect(screen.getByRole('button', { name: '提交回答' }).getAttribute('data-variant')).toBe('secondary');
   });
 });
 
-describe(' desk DeliveryChain', () => {
+describe('desk DeliveryChain', () => {
   it('puts span durations on a second line instead of squeezing them between nodes', () => {
     const { container } = render(<DeliveryChain delivery={pick(DELIVERIES, DLV_T1_V2)} now={NOW} size="desk" />);
     expect(container.querySelector('ol')?.textContent).not.toMatch(/\d m/);

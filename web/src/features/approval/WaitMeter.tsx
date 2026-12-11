@@ -14,7 +14,7 @@ export interface WaitMeterProps {
 }
 
 /** Filled cells for a wait: 1 under 5 minutes, 2 up to 30 minutes, 3 beyond. */
-export function waitLevel(ms: number): 1 | 2 | 3 {
+function waitLevel(ms: number): 1 | 2 | 3 {
   if (ms < 5 * MINUTE) return 1;
   if (ms <= 30 * MINUTE) return 2;
   return 3;

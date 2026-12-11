@@ -5,7 +5,7 @@ import { Btn, Menu, StatusTag, type MenuItem } from '../../ui';
 import styles from './DecisionBar.module.css';
 
 /** 「等你决定」条里的一个操作。 */
-export interface DecisionAction {
+interface DecisionAction {
   /** 按钮文字 */
   label: string;
   /** 文字后、不进读屏名称的部分（确认批准的剩余秒数） */

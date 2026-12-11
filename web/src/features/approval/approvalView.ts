@@ -5,7 +5,7 @@ import { labelTable } from '../labelTable';
 // The shell's receipts: words exchanged with another process, not text this page shows in its own language.
 import PROTOCOL from './protocolWords.json';
 
-export type ApprovalVerdict = 'allow' | 'allow_session' | 'deny' | 'cancel';
+type ApprovalVerdict = 'allow' | 'allow_session' | 'deny' | 'cancel';
 
 /** A broker approval card, or a question card whose interaction is a role approval. */
 export type ApprovalStackItem = Extract<StackCard, { kind: 'approval' }> | (Extract<StackCard, { kind: 'question' }> & { item: Question & { interaction_kind: 'approval' } });
@@ -57,7 +57,6 @@ const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   ...(PROTOCOL.receipts as Record<string, ApprovalOutcome['kind']>),
 };
 
-/** The receipt words above by their key in `approval.receiptText`. */
 /** The receipt words above by their key in `approval.receiptText`. */
 const RECEIPT_TEXT: Record<string, string> = { ...PROTOCOL.receiptText };
 

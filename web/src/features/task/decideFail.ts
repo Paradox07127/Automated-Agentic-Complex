@@ -1,6 +1,6 @@
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
-import type { TaskAction } from './TaskDetail';
+import type { TaskAction } from './actions';
 
 /** Delivery decision failure codes and their copy (deliveries.py:240-283, http.py:42-43,64). */
 const DECIDE_FAIL_CODES = [

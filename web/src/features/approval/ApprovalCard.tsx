@@ -13,9 +13,6 @@ import { DecisionReceipt } from './DecisionReceipt';
 import { DiffPreview } from './DiffPreview';
 import { useCountdown } from './useCountdown';
 import styles from './ApprovalCard.module.css';
-import receiptStyles from './DecisionReceipt.module.css';
-
-export type { ApprovalOutcome } from '../../domain';
 
 /** 「命中危险规则：强制推送 Git 分支」; an unknown rule keeps only the head, its code in the tooltip. */
 export function ruleLine(rule: string): string {
@@ -61,7 +58,7 @@ export interface ApprovalCardProps {
 export const CONFIRM_MS = 3500;
 
 /** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
-export function ConfirmLeft() {
+function ConfirmLeft() {
   const { t } = useTranslation(['features', 'common']);
   const [end] = useState(() => Date.now() + CONFIRM_MS);
   const [now, setNow] = useState(() => Date.now());
@@ -221,13 +218,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   const receipt =
     shown &&
     (view && !view.links && shown.kind === 'expired' ? (
-      <div data-stub="DecisionReceipt" className={receiptStyles.root} data-kind="expired" role="status">
-        <div className={receiptStyles.line}>
-          <span className={receiptStyles.mark} aria-hidden="true" />
-          <span>{t('approval.receipt.expired')}</span>
-        </div>
-        <p className={receiptStyles.note}>{t('approval.receipt.consequence', { note: view.expiredNote })}</p>
-      </div>
+      <DecisionReceipt outcome={shown} origin="own" note={view.expiredNote} />
     ) : (
       <DecisionReceipt outcome={shown} agent={agent} origin={approvalOrigin(approval)} onGoTerminal={onOpenSession} />
     ));

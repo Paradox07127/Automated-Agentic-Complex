@@ -1,14 +1,12 @@
 /** Shared motion helpers of the game effect kit (ui/fx). */
+import { isStill } from '../still';
 
-/** Jump to end states instead of animating: still screenshots (`html.still`), the reduce-motion switch, or the system setting. */
+/** Jump to end states instead of animating: still screenshots, the reduce-motion switch, or the system setting. */
 export function fxCalm(): boolean {
   if (typeof window === 'undefined') return true;
   const root = document.documentElement;
-  // The shell sets `html.still` in an effect, which runs after its children's first clips; the URL already says it.
-  const query = window.location.hash.split('?')[1] ?? '';
   return (
-    root.classList.contains('still') ||
-    new URLSearchParams(query).get('still') === '1' ||
+    isStill() ||
     root.hasAttribute('data-reduce-motion') ||
     (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
   );

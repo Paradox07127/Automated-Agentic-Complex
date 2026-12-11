@@ -1,6 +1,6 @@
 // The page tours. A step points at the element carrying `data-guide="<target>"`, or `set-<row id>` at a settings row; `{key:<setting id>}` in its text shows the
 // user's current key for that setting. tests/e2e/guide.spec.ts opens every step of every tour, so a renamed or removed anchor fails it.
-import i18next from 'i18next';
+import { tKey } from '../i18n';
 import type { NavTarget, PageId } from '../shell/nav';
 
 /** `tip`: a card beside the target, its arrow toward it; `her`: the character's own box at the window's lower left. */
@@ -36,9 +36,8 @@ export interface GuideTour {
 
 /** A tour whose step `n` (from 1) reads `guide:tours.<id>.<n>` in the current language, a strong one's title `guide:tours.<id>.title`. */
 function tour(t: Omit<GuideTour, 'steps' | 'title'> & { steps: ReadonlyArray<Omit<GuideStep, 'text'>> }): GuideTour {
-  const say = i18next.t as unknown as (key: string) => string;
-  const out: GuideTour = { ...t, steps: t.steps.map((s, i) => ({ ...s, get text() { return say(`guide:tours.${t.id}.${i + 1}`); } })) };
-  return t.kind === 'strong' ? { ...out, get title() { return say(`guide:tours.${t.id}.title`); } } : out;
+  const out: GuideTour = { ...t, steps: t.steps.map((s, i) => ({ ...s, get text() { return tKey(`guide:tours.${t.id}.${i + 1}`); } })) };
+  return t.kind === 'strong' ? { ...out, get title() { return tKey(`guide:tours.${t.id}.title`); } } : out;
 }
 
 export const TOURS: readonly GuideTour[] = [

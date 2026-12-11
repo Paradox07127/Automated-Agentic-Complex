@@ -7,6 +7,7 @@ import { fxCalm, useGameClip } from './fx';
 import { animate } from './fx/motion';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
+import { isStill } from './still';
 import styles from './Toast.module.css';
 
 /** Toast：普通条为深色点角板，系统级为带图标列的框；停留 2.5 s，带操作的 4 s，出错类和 persistent 5 s。 */
@@ -49,8 +50,6 @@ const GLYPH: Partial<Record<Severity, string>> = {
   success: 'M1.2 5.2 4 8l5-5.6',
   info: 'M5 2.4a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2z',
 };
-
-const isStill = () => typeof document !== 'undefined' && document.documentElement.classList.contains('still');
 
 /** Plays systemToastIn on root up to the hold; the returned leave() runs the rest. */
 function useSystemClip(root: RefObject<HTMLDivElement | null>, on: boolean): () => void {

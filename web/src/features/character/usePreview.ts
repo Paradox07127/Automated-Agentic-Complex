@@ -33,7 +33,7 @@ const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.righ
  * Whether the page draws something over `stage`: a dialog or sheet in the modal root, any dialog (the command palette
  * included), or a menu, dropdown list or toast that overlaps the stage. Never with a preview layer: the page's UI stands over her.
  */
-export function previewCovered(stage: Element): boolean {
+function previewCovered(stage: Element): boolean {
   if (document.querySelector(PREVIEW_LAYER)) return false;
   if ((document.getElementById(MODAL_ROOT_ID)?.childElementCount ?? 0) > 0) return true;
   if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return true;
@@ -42,7 +42,7 @@ export function previewCovered(stage: Element): boolean {
 }
 
 /** Whether something the page draws covers `stage`; checked again on each DOM change, once per frame. */
-export function usePreviewOverlay(stage: HTMLElement | null): boolean {
+function usePreviewOverlay(stage: HTMLElement | null): boolean {
   const [covered, setCovered] = useState(false);
   useEffect(() => {
     if (!stage) return;
@@ -78,7 +78,7 @@ function clipped(el: Element, r: DOMRect): boolean {
   return false;
 }
 
-export interface LivePreviewWant {
+interface LivePreviewWant {
   /** The character on the stage; a new one shows again. */
   character: string;
   /** Action the user picked to preview; absent plays the idle. */
@@ -94,12 +94,6 @@ export interface LivePreviewWant {
   blocked: boolean;
 }
 
-/**
- * Keeps the shell's live preview on `stage`: reports the preview layer's rect, or the stage's without one (resize, window resize,
- * scroll and transitions, once per frame), and hides it while covered, blocked, cut off, in a hidden document, after the shell failed to draw the same
- * character and action, and on unmount. True while the shell draws the character there, so the stage can drop its art.
- * `progress` is the share done of a load that builds her anew, null while none runs (live, or only the clip changes).
- */
 type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string; failure: Failure };
 
 /** A rejected show's failure; a show answered false (a newer one took over, no live preview) has no code. */
@@ -111,6 +105,12 @@ const previewFailure = (e: unknown): Failure => {
 /** The shell's last `avatar.preview.onProgress`, and whether the current show has had one. */
 interface LoadReport { fraction: number | null; seen: boolean }
 
+/**
+ * Keeps the shell's live preview on `stage`: reports the preview layer's rect, or the stage's without one (resize, window resize,
+ * scroll and transitions, once per frame), and hides it while covered, blocked, cut off, in a hidden document, after the shell failed to draw the same
+ * character and action, and on unmount. True while the shell draws the character there, so the stage can drop its art.
+ * `progress` is the share done of a load that builds her anew, null while none runs (live, or only the clip changes).
+ */
 export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant): PreviewPhase & { progress: number | null; retry: () => void } {
   const covered = usePreviewOverlay(stage);
   const loop = !!want.loop && !!want.action;

@@ -21,7 +21,7 @@ const demo = <T,>(list: Array<{ name: string; props: T }>, name: string): T => {
   return d.props;
 };
 
-describe(' DecisionBar on questions and reviews', () => {
+describe('DecisionBar on questions and reviews', () => {
   it('QuestionBox submits and cancels from a question DecisionBar', () => {
     const { container } = render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} onCancel={() => {}} />);
     const bar = container.querySelector('[data-stub="DecisionBar"][data-kind="question"]') as HTMLElement;
@@ -63,7 +63,7 @@ describe(' DecisionBar on questions and reviews', () => {
   });
 });
 
-describe(' chains and links', () => {
+describe('chains and links', () => {
   it('approval links read 会话 ↗ without brackets', () => {
     const { container } = render(<ApprovalCard approval={pick(APPROVALS, A2)} onOpenSession={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
@@ -72,7 +72,7 @@ describe(' chains and links', () => {
   });
 });
 
-describe(' charts', () => {
+describe('charts', () => {
   it('a snapshot SegMeter says 重连后显示步骤', () => {
     const { container } = render(<SegMeter {...demo(SegMeterDemos, 'snapshot')} />);
     expect(container.textContent).toContain('重连后显示步骤');

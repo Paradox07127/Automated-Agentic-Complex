@@ -30,7 +30,7 @@ function lineClass(line: string): string | undefined {
 }
 
 /** Added and removed line counts of a unified diff snippet; null for new content (a Write's text, an Edit's new string), which has no hunk. */
-export function diffCounts(preview: string): { added: number; removed: number } | null {
+function diffCounts(preview: string): { added: number; removed: number } | null {
   const lines = linesOf(preview);
   if (!lines.some((l) => l.startsWith('@@'))) return null;
   return { added: lines.filter((l) => l.startsWith('+')).length, removed: lines.filter((l) => l.startsWith('-')).length };

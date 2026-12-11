@@ -40,6 +40,23 @@ describe('Toast hover pause', () => {
   });
 });
 
+describe('Toast still screenshot', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    window.location.hash = '';
+  });
+
+  it('never times out on the first frame of a still=1 URL, before the shell marks html.still', () => {
+    window.location.hash = '#/overview?still=1';
+    expect(document.documentElement.classList.contains('still')).toBe(false);
+    const onClose = vi.fn();
+    render(<Toast message="已更改「窗口文字」" onClose={onClose} />);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
 describe('Toast danger hold', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

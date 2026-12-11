@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../domain';
+import { formatClock, type ApprovalOutcome } from '../../domain';
 import { Btn } from '../../ui';
-import type { ApprovalOutcome } from './ApprovalCard';
 import { expiredNote, receiptText, type ApprovalOrigin } from './approvalView';
 import styles from './DecisionReceipt.module.css';
 
@@ -15,9 +14,11 @@ export interface DecisionReceiptProps {
   onGoTerminal?: () => void;
   /** 卡从哪来：hook 超时后工具回到自己终端里的确认框；自有会话和派活卡没有终端可去 */
   origin: ApprovalOrigin;
+  /** 超时后果；给了就替代按 origin 和 agent 拼的那句 */
+  note?: string;
 }
 
-export function DecisionReceipt({ outcome, agent, onGoTerminal, origin }: DecisionReceiptProps) {
+export function DecisionReceipt({ outcome, agent, onGoTerminal, origin, note }: DecisionReceiptProps) {
   const { t } = useTranslation('features');
   const { kind } = outcome;
   const hook = origin === 'hook';
@@ -38,7 +39,7 @@ export function DecisionReceipt({ outcome, agent, onGoTerminal, origin }: Decisi
       </div>
       {kind === 'expired' && (
         <p className={styles.note}>
-          {t('approval.receipt.consequence', { note: expiredNote(origin, agent ?? t('approval.session')) })}
+          {t('approval.receipt.consequence', { note: note ?? expiredNote(origin, agent ?? t('approval.session')) })}
           {hook && <> <span className={styles.unverified}>{t('shared.unverified')}</span></>}
         </p>
       )}

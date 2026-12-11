@@ -1,13 +1,5 @@
 import { useEffect, useState } from 'react';
-
-/** Frozen screenshot mode: `still=1` in the search or hash query, or the shell's `html.still`. */
-export function isStill(): boolean {
-  if (typeof window === 'undefined') return true;
-  const hash = window.location.hash;
-  const i = hash.indexOf('?');
-  const q = new URLSearchParams(i < 0 ? window.location.search : hash.slice(i + 1));
-  return q.get('still') === '1' || document.documentElement.classList.contains('still');
-}
+import { isStill } from '../../ui/still';
 
 /**
  * Seconds left, counting down once a second from `secondsLeft`; restarts when the input changes.

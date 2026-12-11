@@ -1,6 +1,6 @@
 // The tour engine's DOM-free parts and its anchor lookup: which step shows next, where the card goes, the key names in the text.
-import i18next from 'i18next';
 import { hotkeyText } from '../bridge/platformText';
+import i18next from '../i18n';
 import type { GuideStep, GuideTour } from './tours';
 
 export interface Box {

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountdownRing } from '../../charts';
-import { type Question, type QuestionItem } from '../../domain';
+import { type Question } from '../../domain';
 import { Btn, OptionRow, TextArea } from '../../ui';
 import { DecisionBar } from './DecisionBar';
 import { useCountdown } from './useCountdown';
@@ -36,7 +36,7 @@ const answerOf = (d: Draft | undefined): string[] => [d?.selected ?? '', d?.text
 
 export function QuestionBox({ question, now, compact, selected = null, text = '', onChange, onAnswer, onCancel, secondaryEmphasis }: QuestionBoxProps) {
   const { t } = useTranslation('features');
-  const items: QuestionItem[] = question.questions.length > 0 ? question.questions : [{ id: '', question: question.title, options: question.options.map((label) => ({ label })) }];
+  const items = question.questions;
   const firstId = items[0]?.id ?? '';
   const [drafts, setDrafts] = useState<Record<string, Draft>>({ [firstId]: { selected, text } });
   const [from, setFrom] = useState({ selected, text });

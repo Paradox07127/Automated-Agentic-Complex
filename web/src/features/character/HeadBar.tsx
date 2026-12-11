@@ -3,7 +3,7 @@ import { CharacterArt, Icon } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import styles from './HeadBar.module.css';
 
-export interface HeadBarHead {
+interface HeadBarHead {
   id: string;
   name: string;
   /** Head art URL. */

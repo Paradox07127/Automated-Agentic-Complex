@@ -9,7 +9,7 @@ import { StatusLamp } from '../../ui/game/StatusLamp';
 import { sourceLabel, statusKey, statusLabel } from './labels';
 import { RejectBox } from './RejectBox';
 import { canContinue } from './StopConfirm';
-import type { TaskAction } from './TaskDetail';
+import type { TaskAction } from './actions';
 import styles from './TaskDrawer.module.css';
 
 /** 对话页任务抽屉：任务详情栏——标题、黄色地点行、目标带（状态、步骤）、奖励条（产物、版本）；退回先展开补充要求框；停止后只在 agentd 能接着做时给「继续」。 */
