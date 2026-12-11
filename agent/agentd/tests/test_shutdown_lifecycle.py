@@ -158,6 +158,34 @@ class ShutdownPollTests(unittest.TestCase):
                 thread.join(2)
         self.assertTrue(closed.is_set())
 
+    def test_the_character_agent_closes_after_the_closing_turns_end(self):
+        server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000)
+        serve_in_thread(server)
+        self.addCleanup(server.server_close)
+        line,release,seen=threading.Event(),threading.Event(),[]
+        server._live_lines.add(line)
+        def turn():  # a cancelled line that still records its row, once own sessions have stopped
+            line.wait(2);release.wait(2);server._live_lines.discard(line)
+        threading.Thread(target=turn,daemon=True).start()
+        server.sessions=SimpleNamespace(close=lambda timeout:release.set())
+        server.character_agent=SimpleNamespace(close=lambda:seen.append(set(server._live_lines)))
+        server.shutdown_cleanly(timeout=1)
+        self.assertEqual(seen,[set()])
+
+    def test_the_summary_thread_ends_before_the_timeline_closes(self):
+        from observation.summary import Summarizer
+        server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000)
+        serve_in_thread(server)
+        self.addCleanup(server.server_close)
+        order,release=[],threading.Event()
+        def run():release.wait(.2);order.append('summary_ended')
+        summarizer=Summarizer(server)
+        summarizer.thread=threading.Thread(target=run,name='observation-summary',daemon=True)
+        summarizer.thread.start()
+        server.timeline=SimpleNamespace(close=lambda:order.append('timeline_closed'))
+        server.shutdown_cleanly(timeout=1)
+        self.assertEqual(order,['summary_ended','timeline_closed'])
+
 
 class ServerConnectionTests(unittest.TestCase):
     def test_overflow_leaves_the_existing_client_alive_and_idle_close_admits_the_next(self):

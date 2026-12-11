@@ -127,11 +127,12 @@ class LifecycleMixin:
             deadline = time.monotonic() + timeout
             self._cancel_closing_turns()
             self.broker.cancel_all(reason="shutdown")
-            if self.character_agent is not None:
-                self.character_agent.close()
             if self.sessions is not None:
                 self.sessions.close(timeout)
             self._wait_for_closing_turns(deadline)
+            # A closing turn still writes through the controller until it ends.
+            if self.character_agent is not None:
+                self.character_agent.close()
             self.shutdown()
             if self.state is not None:
                 self.state.flush()
@@ -145,6 +146,12 @@ class LifecycleMixin:
                 self.spatial_thread.join(2.0)
             if self.attention is not None:
                 self.attention.close()  # writes the open spans' durations it batches
+            # The summary thread writes the timeline: it ends before the timeline closes.
+            summarizer = getattr(self, "summarizer", None)
+            if summarizer is not None and summarizer.thread is not None:
+                summarizer.thread.join(2.0)
+            if self.timeline is not None:
+                self.timeline.close()
         finally:
             self._shut.set()
 
@@ -253,6 +260,8 @@ class LifecycleMixin:
             if self.episodes is not None:  # its generation drops an episode still being written
                 self.episodes.clear()
             self._ritual_kinds = []
+            if self.worklog is not None:  # its generation drops a summary or card still being made
+                self.worklog.clear()
             if self.desk is not None:
                 self.desk.reset(lifecycle.clear)
             else:

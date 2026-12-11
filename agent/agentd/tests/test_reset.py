@@ -199,7 +199,7 @@ class ResetTest(unittest.TestCase):
         schedules = Schedules(db)
         schedule = schedules.add('日报', '总结提交', {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]})
         schedules.run_now(schedule['schedule_id'])
-        Gate(db=db).commit("comment")
+        Gate(db=db).commit()
         episodes = Episodes(db)
         edited = add_episode(episodes, now - 600, now, "写代码", "你在写代码。", apps=["Xcode"])
         episodes.edit(edited, "改过", "你改过了。")
@@ -338,6 +338,20 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertIsNone(gate.own_reason("comment", "P2", subject="build"))
+
+    def test_work_memory_asked_for_before_the_reset_is_not_stored_after_it(self):
+        log = self.server.worklog = WorkLog(open_store(self.db), lambda: "aster")
+        generation, now = log.generation, time.time()
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertIsNone(log.upsert_task({"project": None, "title": "写代码", "goal": "g", "goal_authority": "inferred",
+                                           "status": "active", "status_authority": "inferred", "progress": "p",
+                                           "next_step": None, "blockers": [], "first_at": now, "last_at": now,
+                                           "requires": []}, generation=generation))
+        self.assertIsNone(log.put_day("day", "2026-11-04", {"timezone": "UTC", "headline": "h", "body": {}, "inject": "i",
+                                                            "partial": True, "sources": [], "requires": []},
+                                      generation=generation))
+        self.assertEqual((self.count("agentd.sqlite", "task_cards"), self.count("agentd.sqlite", "day_summaries")), (0, 0))
 
     def test_reset_empties_the_full_text_indexes(self):
         self.seed()
