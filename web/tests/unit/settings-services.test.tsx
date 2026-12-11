@@ -558,6 +558,16 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(within(screen.getByRole('region', { name: '组件' })).getByRole('group', { name: 'Pi 运行时' })).toBeTruthy();
   });
 
+  it('cancels the base model download from its progress row', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_downloading } } as WireDiagSlice;
+    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'absent' } });
+    await mount();
+    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
+    await click(within(row).getByRole('button', { name: '取消' }));
+    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toContainEqual(['POST', '/voice/base/cancel', undefined]);
+  });
+
   it('offers the absent base model with its size and sources, and 下载 asks agentd to download it', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;

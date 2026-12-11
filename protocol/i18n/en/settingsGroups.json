@@ -768,6 +768,7 @@
     "noUrl": "No address entered",
     "baseDownloadFailed": "Couldn’t download the base model: {{error}}",
     "baseImportFailed": "Couldn’t import the base model: {{error}}",
+    "baseCancelFailed": "Couldn’t cancel the base model download: {{error}}",
     "importFolder": "Import from Folder",
     "voice": "Voice Synthesis",
     "interfaceLabel": "Voice synthesis API",

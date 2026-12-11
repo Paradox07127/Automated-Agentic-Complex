@@ -7908,6 +7908,7 @@ export interface Resources {
       "noUrl": "未填写地址",
       "baseDownloadFailed": "下载底模失败：{{error}}",
       "baseImportFailed": "导入底模失败：{{error}}",
+      "baseCancelFailed": "取消下载底模失败：{{error}}",
       "importFolder": "从文件夹导入",
       "voice": "语音合成",
       "interfaceLabel": "语音合成接口",

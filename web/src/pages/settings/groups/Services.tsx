@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../../bridge';
 import i18next from '../../../i18n';
-import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
+import { importVoiceBase, post, retryVoiceBase } from '../../../bridge/agentd';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { usePlugins, type PluginId } from '../../../shell/plugins';
@@ -313,6 +313,11 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       () => reload('diag'),
       (e) => model.notify({ message: t('services.baseDownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
     );
+  const cancelBase = () =>
+    void post('/voice/base/cancel').then(
+      () => reload('diag'),
+      (e) => model.notify({ message: t('services.baseCancelFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+    );
   const importBase = async () => {
     let folder;
     try {
@@ -417,7 +422,18 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               />
             )}
             {diag.voiceBase !== null && (
-              <SetRow id="voiceBase" title={t('services.base')} control={<Progress pct={Math.round(diag.voiceBase * 100)} label={t('services.baseProgress')} />} />
+              <SetRow
+                id="voiceBase"
+                title={t('services.base')}
+                control={
+                  <>
+                    <Progress pct={Math.round(diag.voiceBase * 100)} label={t('services.baseProgress')} />
+                    <Btn variant="secondary" disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={cancelBase}>
+                      {t('common:actions.cancel')}
+                    </Btn>
+                  </>
+                }
+              />
             )}
             {baseFailed && (
               <SetRow

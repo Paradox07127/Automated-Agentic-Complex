@@ -764,6 +764,7 @@
     "noUrl": "アドレス未入力",
     "baseDownloadFailed": "ベースモデルをダウンロードできませんでした：{{error}}",
     "baseImportFailed": "ベースモデルをインポートできませんでした：{{error}}",
+    "baseCancelFailed": "ベースモデルのダウンロードを取り消せませんでした：{{error}}",
     "importFolder": "フォルダからインポート",
     "voice": "音声合成",
     "interfaceLabel": "音声合成 API",
