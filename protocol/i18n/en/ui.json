@@ -2,6 +2,7 @@
   "loading": "Loading",
   "readFailed": "Couldn't read: {{reason}}",
   "clickToType": "{{label}}: {{value}}, click to type",
+  "range": "{{label}} ({{min}}–{{max}})",
   "btn": {
     "mouseOnly": "Mouse click only"
   },
@@ -50,7 +51,6 @@
     "increase": "Increase {{label}}"
   },
   "orbitPad": {
-    "range": "{{label}} ({{min}}–{{max}})",
     "valueText": "{{x}} {{xValue}}, {{y}} {{yValue}}",
     "hint": "Drag the dot to adjust; double-click to reset"
   },

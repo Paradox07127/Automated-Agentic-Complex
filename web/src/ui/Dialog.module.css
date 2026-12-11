@@ -282,29 +282,6 @@
   margin-bottom: 0;
 }
 
-.demoField {
-  display: grid;
-  gap: var(--ef-sp-4);
-  margin-bottom: var(--ef-space-block);
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
-.demoField input {
-  height: var(--ef-h-md);
-  padding: 0 var(--ef-sp-8);
-  border: 1px solid var(--ef-line-strong);
-  border-radius: 0;
-  background: var(--ef-base);
-  color: var(--ef-text-1);
-  font: var(--ef-t-text);
-}
-
-.demoField input:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}
-
 /* Entrance text flicker: 0→1→0→1 in equal steps. */
 @keyframes flicker {
   0% {

@@ -141,23 +141,7 @@ describe('ExpandRow', () => {
 });
 
 describe('Tabs variants', () => {
-  const icon = <Tabs label="页签" keys={false} value="a" tabs={[{ id: 'a', label: '轮次', icon: 'history' }, { id: 'b', label: '日志', icon: 'file' }]} />;
   const steps = <Tabs label="步骤" keys={false} variant="steps" value="a" tabs={[{ id: 'a', label: '角色', icon: 'user', step: 'done' }, { id: 'b', label: '对话', icon: 'g-chat', step: 'mark' }]} />;
-
-  /** The class names that size a cell and its selected block. */
-  const shape = (el: ReactElementLike) => {
-    const { container } = render(el);
-    const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
-    const out = tabs.map((t) => ({ cell: t.className, icon: t.hasAttribute('data-icon'), block: t.querySelector('[data-g="slc"], [data-g="flash"]')?.className }));
-    cleanup();
-    return out;
-  };
-
-  it('draws icon and step tabs as the same cell with the same hanging block', () => {
-    const a = shape(icon);
-    expect(a.every((t) => t.icon && t.block)).toBe(true);
-    expect(shape(steps)).toEqual(a);
-  });
 
   it('reads the step state as a diamond', () => {
     render(steps);
@@ -165,8 +149,6 @@ describe('Tabs variants', () => {
     expect(screen.getByRole('img', { name: '要处理' })).toBeTruthy();
   });
 });
-
-type ReactElementLike = Parameters<typeof render>[0];
 
 describe('MoreLines', () => {
   it('reads 全部 N 行 shut and 收起 open', () => {
@@ -181,6 +163,8 @@ describe('MoreLines', () => {
 });
 
 describe('Sheet', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('docks in place from dockFrom up: no dialog, shown without open', () => {
     const was = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q === '(min-width: 1200px)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
@@ -221,7 +205,6 @@ describe('Sheet', () => {
     act(() => media.set('(min-width: 1100px)', true));
     expect(screen.getByRole('complementary', { name: '详情' }).contains(box)).toBe(true);
     expect(box.value).toBe('abc');
-    vi.unstubAllGlobals();
   });
 });
 

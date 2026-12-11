@@ -89,7 +89,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
     <button
       ref={ref}
       type="button"
-      className={`${styles.btn} ${styles[v]} ${styles[size]} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
+      className={`${styles.btn} ${styles[v]}${size === 'md' ? '' : ` ${styles[size]}`} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
       data-stub="Btn"
       data-variant={v}
       data-size={size}

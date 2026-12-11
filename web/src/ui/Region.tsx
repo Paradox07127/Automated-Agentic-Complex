@@ -46,7 +46,7 @@ function Retry({ onRetry }: { onRetry?: (() => void) | undefined }) {
   );
 }
 
-export interface RegionFailProps {
+interface RegionFailProps {
   /** 没读到的对象 */
   what: string;
   /** 原因 */

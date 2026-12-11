@@ -47,7 +47,7 @@ export function RadioDot({ checked, label, size = 'md', disabled, onSelect, tabS
 
 const STEP: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export interface RadioDotGroupProps extends HTMLAttributes<HTMLSpanElement> {
+interface RadioDotGroupProps extends HTMLAttributes<HTMLSpanElement> {
   /** 读屏组名 */
   label: string;
 }

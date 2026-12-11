@@ -86,7 +86,7 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
 }
 
 /** 和默认不同：行左缘一道 2 px 缺电橙竖线，读屏读「和默认不同」（`id` 给行的 aria-describedby）。放在 position: relative 的行里。 */
-export function ModLine({ id }: { id: string }) {
+function ModLine({ id }: { id: string }) {
   const { t } = useTranslation('ui');
   return (
     <>

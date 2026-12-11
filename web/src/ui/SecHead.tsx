@@ -32,7 +32,7 @@ export interface SecHeadProps {
   fold?: SecHeadFold | undefined;
 }
 
-export interface SecHeadFold {
+interface SecHeadFold {
   open: boolean;
   bodyId: string;
   /** Fold 的旋转箭头 */

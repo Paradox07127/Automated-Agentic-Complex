@@ -49,3 +49,9 @@ export function useExitFade(ref: RefObject<HTMLElement | null>, out?: GameClip) 
     // Mount-only: the node is the overlay root for its whole life.
   }, []);
 }
+
+/** Mounted after an open popup so `useExitFade` sees it from its first frame, while the control that owns it stays mounted closed. */
+export function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
+  useExitFade(of);
+  return null;
+}

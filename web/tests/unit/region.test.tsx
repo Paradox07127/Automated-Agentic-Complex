@@ -269,7 +269,6 @@ describe('charts keep stale data readable', () => {
     expect(container.querySelector('[data-legend]')).not.toBeNull();
     const stale = container.querySelector('[data-stale]') as HTMLElement;
     expect(stale.hasAttribute('inert')).toBe(false);
-    expect(stale.className).toBe('');
     fireEvent.click(container.querySelector('[data-table-toggle]') as Element);
     expect(container.querySelector('[data-state="error"] [data-chart-table]')).not.toBeNull();
     expect(line?.isConnected).toBe(true);

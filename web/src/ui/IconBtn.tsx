@@ -1,6 +1,7 @@
-import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type AriaAttributes, type CSSProperties, type Ref } from 'react';
+import { useId, useImperativeHandle, useRef, useState, type AriaAttributes, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
+import { useTipPlace } from './InfoTip';
 import styles from './IconBtn.module.css';
 import tipStyles from './InfoTip.module.css';
 
@@ -33,29 +34,19 @@ export interface IconBtnProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-const TIP_MAX = 275;
 const KEY_NAME: Record<string, string> = { '⌘': 'Meta', '⌃': 'Control', '⌥': 'Alt', '⇧': 'Shift' };
 /** '⌘,' → 'Meta+,', 'Ctrl+,' → 'Control+,'. */
 const ariaKeys = (s: string) => (s.includes('+') ? s.replace(/^Ctrl\b/, 'Control') : [...s].map((c) => KEY_NAME[c] ?? c).join('+'));
 
 export function IconBtn({ icon, label, size = 'md', shape, pressed, shortcut, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
   const [tip, setTip] = useState(false);
-  const [place, setPlace] = useState<CSSProperties>();
   const btn = useRef<HTMLButtonElement>(null);
   const tipEl = useRef<HTMLSpanElement>(null);
   const tipId = useId();
   useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
   const why = disabled && disabledReason ? disabledReason : undefined;
   const shown = tip && why != null;
-  // Placed like InfoTip's tip: fixed to the viewport, flipped above when there is no room below.
-  useLayoutEffect(() => {
-    if (!shown) return;
-    const r = btn.current?.getBoundingClientRect();
-    if (!r) return;
-    const h = tipEl.current?.getBoundingClientRect().height ?? 0;
-    const below = r.bottom + 4;
-    setPlace({ top: below + h > window.innerHeight - 8 ? r.top - 4 - h : below, left: Math.max(8, Math.min(r.left, window.innerWidth - TIP_MAX - 8)) });
-  }, [shown]);
+  const place = useTipPlace(btn, tipEl, shown);
   // Open, in <body> like InfoTip's tip, out of any row's stacking context.
   const whyEl = (
     <span ref={tipEl} id={tipId} role="tooltip" data-theme="dark" className={tipStyles.tip} style={place} hidden={!shown}>

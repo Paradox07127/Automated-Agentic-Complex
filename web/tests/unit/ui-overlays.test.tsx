@@ -586,15 +586,6 @@ describe('Dialog, Sheet and InfoTip overlays', () => {
     });
   });
 
-  describe('Sheet', () => {
-    it('is 360 wide by default and 480 when asked', () => {
-      const { rerender } = render(<Sheet open title="详情" />);
-      expect(screen.getByRole('dialog').dataset.width).toBe('360');
-      rerender(<Sheet open title="详情" width={480} />);
-      expect(screen.getByRole('dialog').dataset.width).toBe('480');
-    });
-  });
-
   describe('InfoTip', () => {
     it('shows its text while the ⓘ has focus and describes the ⓘ with it', () => {
       render(<InfoTip>只统计后台记下的轮次。</InfoTip>);

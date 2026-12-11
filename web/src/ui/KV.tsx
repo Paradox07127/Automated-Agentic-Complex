@@ -3,7 +3,7 @@ import { Missing } from './Missing';
 import styles from './KV.module.css';
 
 /** 一条键值；value 为 null 或 undefined 时显示「—」。 */
-export interface KVItem {
+interface KVItem {
   key: string;
   value: ReactNode | null;
   /** 值用等宽字（命令、路径、id） */

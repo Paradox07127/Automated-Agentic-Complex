@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TypeIn } from './fieldParts';
 import styles from './OrbitPad.module.css';
 
 /** 方向球的一根轴：连续取值（min–max，按 step），或给了 stops 时只取这些值。 */
@@ -83,49 +84,16 @@ function at(x: OrbitAxis, y: OrbitAxis, vx: number, vy: number) {
 
 const text = (a: OrbitAxis, v: number) => a.format?.(v) ?? String(v);
 
-/** One axis's reading: click it to type a value, kept in range (with stops, the nearest stop); Enter or leaving the box commits, Escape drops it. */
+/** One axis's reading: a typed value is kept in range (with stops, the nearest stop). */
 function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabled?: boolean; onCommit: (v: number) => void }) {
-  const { t } = useTranslation('ui');
-  const [draft, setDraftState] = useState<string | null>(null);
-  // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
-  const typed = useRef<string | null>(null);
-  const setDraft = (s: string | null) => {
-    typed.current = s;
-    setDraftState(s);
-  };
-  const commit = () => {
-    const t = typed.current;
-    if (t === null) return;
-    setDraft(null);
-    const n = Number(t);
-    if (disabled || t.trim() === '' || !Number.isFinite(n)) return;
+  const commit = (n: number) => {
     const c = clamp(n, a.min, a.max);
     onCommit(a.stops?.length ? a.stops[nearest(a.stops, c)]! : Number(c.toFixed(6)));
   };
-  if (draft === null)
-    return (
-      <button type="button" className={styles.value} disabled={disabled} aria-label={t('clickToType', { label: a.label, value: text(a, v) })} onClick={() => setDraft(String(v))}>
-        {text(a, v)}
-      </button>
-    );
   return (
-    <input
-      className={styles.edit}
-      type="number"
-      inputMode="decimal"
-      aria-label={t('orbitPad.range', { label: a.label, min: a.min, max: a.max })}
-      min={a.min}
-      max={a.max}
-      step="any"
-      value={draft}
-      autoFocus
-      onChange={(e) => setDraft(e.currentTarget.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-        if (e.key === 'Escape') setDraft(null);
-      }}
-    />
+    <TypeIn value={v} text={text(a, v)} label={a.label} min={a.min} max={a.max} disabled={disabled} className={styles.value} editClassName={styles.edit} onCommit={commit}>
+      {text(a, v)}
+    </TypeIn>
   );
 }
 

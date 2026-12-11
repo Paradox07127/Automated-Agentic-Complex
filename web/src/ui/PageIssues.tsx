@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ErrBar } from './ErrBar';
 
 /** One failed read a section hands to the page top. */
-export interface PageIssue {
+interface PageIssue {
   /** 读的是什么，例如「会话」 */
   what: string;
   /** 原因 */

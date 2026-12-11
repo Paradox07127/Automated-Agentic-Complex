@@ -2,6 +2,7 @@
   "loading": "読み込み中",
   "readFailed": "読み込み失敗：{{reason}}",
   "clickToType": "{{label}}：{{value}}、クリックして入力",
+  "range": "{{label}}（{{min}}–{{max}}）",
   "btn": {
     "mouseOnly": "マウスクリックのみ"
   },
@@ -49,7 +50,6 @@
     "increase": "{{label}}を増やす"
   },
   "orbitPad": {
-    "range": "{{label}}（{{min}}–{{max}}）",
     "valueText": "{{x}} {{xValue}}、{{y}} {{yValue}}",
     "hint": "ドットをドラッグして調整、ダブルクリックで元に戻す"
   },

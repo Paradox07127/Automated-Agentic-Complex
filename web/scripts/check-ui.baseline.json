@@ -777,7 +777,7 @@
     "space": 1
   },
   "src/ui/Menu.tsx": {
-    "btn": 3
+    "btn": 2
   },
   "src/ui/MoreLines.tsx": {
     "btn": 1
@@ -788,9 +788,6 @@
     "radius": 2
   },
   "src/ui/OptionRow.tsx": {
-    "btn": 1
-  },
-  "src/ui/OrbitPad.tsx": {
     "btn": 1
   },
   "src/ui/Pill.module.css": {
@@ -844,9 +841,6 @@
     "space": 1,
     "radius": 3
   },
-  "src/ui/Slider.tsx": {
-    "btn": 1
-  },
   "src/ui/Spinner.module.css": {
     "color": 2
   },
@@ -874,6 +868,9 @@
   "src/ui/Toast.module.css": {
     "color": 4,
     "space": 8
+  },
+  "src/ui/fieldParts.tsx": {
+    "btn": 1
   },
   "src/ui/fx/MaskSweep.module.css": {
     "color": 5

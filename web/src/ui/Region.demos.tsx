@@ -1,11 +1,10 @@
 import { Btn } from './Btn';
 import type { RegionProps } from './Region';
-import styles from './Region.module.css';
 
 const AT = new Date(2026, 9, 29, 14, 31).getTime();
 const rows = ['新对话 │ 14:02', '整理周报 │ 13:40', '修复登录 │ 11:15'];
 const list = (d: string[]) => (
-  <ul className={styles.demoList}>
+  <ul style={{ margin: 0, padding: 0, listStyle: 'none', font: 'var(--ef-t-row)' }}>
     {d.map((r) => (
       <li key={r}>{r}</li>
     ))}

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
-import { useExitFade } from './overlay';
+import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import { useControlled } from './useControlled';
 import styles from './Select.module.css';
@@ -9,12 +9,6 @@ import styles from './Select.module.css';
 /** The plate reaches 4 px past the caption on each side; the list is as wide. */
 const PLATE_OUT = 4;
 const LIST_MAX = 235;
-
-/** Mounted after the open list so `useExitFade` sees it from its first frame; the control itself stays mounted closed. */
-function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
-  useExitFade(of);
-  return null;
-}
 
 /** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；有风险的项加 ▲；最多显示 7 项。 */
 export interface SelectProps {

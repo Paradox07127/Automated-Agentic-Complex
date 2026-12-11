@@ -23,38 +23,46 @@ export interface InfoTipProps {
 
 const TIP_MAX = 275;
 
-export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) {
-  const { t } = useTranslation('ui');
-  const [open, setOpen] = useState(defaultOpen);
+/** Where an open tip goes: fixed to the viewport so a scrolling or clipped ancestor cannot cut it off; flips above the anchor when there is no room below. */
+export function useTipPlace(anchor: RefObject<HTMLElement | null>, tip: RefObject<HTMLElement | null>, open: boolean): CSSProperties | undefined {
   const [place, setPlace] = useState<CSSProperties>();
-  const btn = useRef<HTMLButtonElement>(null);
-  const tip = useRef<HTMLSpanElement>(null);
-  const tipId = useId();
-  // Fixed to the viewport so a scrolling or clipped ancestor cannot cut the tip off; flips above the ⓘ when there is no room below.
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
-      const r = btn.current?.getBoundingClientRect();
+      const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
       const h = tip.current?.getBoundingClientRect().height ?? 0;
       const below = r.bottom + 4;
       setPlace({ top: below + h > window.innerHeight - 8 ? r.top - 4 - h : below, left: Math.max(8, Math.min(r.left, window.innerWidth - TIP_MAX - 8)) });
     };
     place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [anchor, tip, open]);
+  return place;
+}
+
+export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) {
+  const { t } = useTranslation('ui');
+  const [open, setOpen] = useState(defaultOpen);
+  const btn = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const tipId = useId();
+  const place = useTipPlace(btn, tip, open);
+  useLayoutEffect(() => {
+    if (!open) return;
     // Capture so the hover-opened tip closes on Esc wherever focus is, before a surrounding Dialog or Sheet sees the key.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       setOpen(false);
     };
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
     document.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-      document.removeEventListener('keydown', onKey, true);
-    };
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [open]);
   const tipEl = (
     <span ref={tip} id={tipId} role="tooltip" data-theme="dark" className={styles.tip} style={place} hidden={!open}>

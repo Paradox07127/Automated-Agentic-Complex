@@ -86,10 +86,3 @@
   right: 0;
   color: var(--ef-text-3);
 }
-
-.demoList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: var(--ef-t-row);
-}

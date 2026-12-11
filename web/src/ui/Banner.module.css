@@ -1,28 +1,18 @@
-/* Notice: panel background, 1px ink border, a small yellow flag (the severity icon) before the words. Never red. */
+/* ErrBar's notice plate at a fixed height; the flag is the severity icon. */
 .banner {
-  position: relative;
-  display: flex;
+  composes: plate from './ErrBar.module.css';
   flex: none;
-  align-items: center;
-  gap: var(--ef-sp-12);
   height: var(--ef-banner);
   padding: 0 var(--ef-sp-12);
-  border: var(--ef-lw-hair) solid var(--ef-text-1);
-  background: var(--ef-raised);
-  color: var(--ef-text-1);
-  font: var(--ef-t-text);
-  animation: banner-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .icon {
+  composes: flag from './ErrBar.module.css';
   display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
 }
 
 .title {
@@ -58,20 +48,4 @@
   align-items: center;
   gap: var(--ef-sp-8);
   margin-left: auto;
-}
-
-@keyframes banner-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .banner {
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) .banner {
-  animation: none;
 }

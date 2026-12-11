@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Field } from './Field';
+import { useControlled } from './useControlled';
 import styles from './NumberField.module.css';
 
 /** 数字框：Field 的白胶囊，单位写在框内，末端 − / +；可输入范围内任意值，超出夹到边上，不是数字的回到原值；
@@ -41,21 +42,14 @@ const tidy = (v: number) => Number(v.toFixed(6));
 
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, size = 'md', autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
-  const [inner, setInner] = useState(value);
-  const [prev, setPrev] = useState(value);
-  if (!Object.is(prev, value)) {
-    setPrev(value);
-    setInner(value);
-  }
-  const shown = onChange ? value : inner;
+  const [shown, set] = useControlled(value, onChange);
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? (shown == null ? '' : String(shown));
 
   const put = (v: number | null) => {
     setDraft(null);
     if (Object.is(v, shown)) return;
-    setInner(v);
-    onChange?.(v);
+    set(v);
   };
   const clamp = (v: number) => Math.min(max, Math.max(min, int ? Math.round(v) : tidy(v)));
   const commit = () => {

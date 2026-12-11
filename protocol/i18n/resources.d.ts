@@ -9684,6 +9684,7 @@ export interface Resources {
     "loading": "正在读取",
     "readFailed": "读取失败：{{reason}}",
     "clickToType": "{{label}}：{{value}}，点击输入",
+    "range": "{{label}}（{{min}}–{{max}}）",
     "btn": {
       "mouseOnly": "仅限鼠标点击"
     },
@@ -9731,7 +9732,6 @@ export interface Resources {
       "increase": "增加{{label}}"
     },
     "orbitPad": {
-      "range": "{{label}}（{{min}}–{{max}}）",
       "valueText": "{{x}} {{xValue}}，{{y}} {{yValue}}",
       "hint": "拖动圆点调整，双击归位"
     },

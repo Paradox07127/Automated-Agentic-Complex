@@ -19,9 +19,9 @@ export interface RegionSource<T> {
  * The region placeholder states. `wait`: the first 300 ms of a first load, nothing drawn yet;
  * `stale`: a read failed but older data is shown; `offline`: the page says agentd is gone, data is the last read.
  */
-export type RegionState = 'wait' | 'loading' | 'slow' | 'ok' | 'refreshing' | 'empty' | 'stale' | 'offline' | 'failed';
+type RegionState = 'wait' | 'loading' | 'slow' | 'ok' | 'refreshing' | 'empty' | 'stale' | 'offline' | 'failed';
 
-export interface RegionView<T> {
+interface RegionView<T> {
   state: RegionState;
   data: T | undefined;
   /** Why the read failed, as a sentence. */
@@ -32,8 +32,8 @@ export interface RegionView<T> {
   waited: number;
 }
 
-export const SKELETON_AFTER_MS = 300;
-export const SLOW_AFTER_MS = 8000;
+const SKELETON_AFTER_MS = 300;
+const SLOW_AFTER_MS = 8000;
 
 const emptyList = (d: unknown) => Array.isArray(d) && d.length === 0;
 

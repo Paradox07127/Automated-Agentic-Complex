@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FailureComponent } from '../../../protocol/errors/errors.generated.ts';
 import { getBridge } from '../bridge';
-import { failureWords, type Failure } from '../domain/errorText';
+import { failureWords, type Failure, type FailureComponent } from '../domain/errorText';
 import { Btn } from './Btn';
 import { ErrBar } from './ErrBar';
 import { Fold } from './Fold';

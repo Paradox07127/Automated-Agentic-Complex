@@ -3,6 +3,8 @@ import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureComponent, FailureEntry, FailureSeverity, FailureTable } from '../../../protocol/errors/errors.generated.ts';
 import i18next, { tKey } from '../i18n';
 
+export type { FailureComponent };
+
 /** A failure as every layer passes it (protocol/errors/README.md): `code` from the shared table, `detail` the raw cause. */
 export interface Failure {
   code: string;

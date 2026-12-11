@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TypeIn, type TypeInHandle } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
@@ -36,13 +37,7 @@ const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1,
 export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
-  const [draft, setDraftState] = useState<string | null>(null);
-  // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
-  const typed = useRef<string | null>(null);
-  const setDraft = (s: string | null) => {
-    typed.current = s;
-    setDraftState(s);
-  };
+  const typeIn = useRef<TypeInHandle>(null);
   const range = useRef<HTMLInputElement>(null);
   const clamp = (v: number) => Math.min(max, Math.max(min, tidy(v)));
   const by = (steps: number) => {
@@ -53,7 +48,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   latest.current = by;
 
   useEffect(() => {
-    if (disabled) setDraft(null);
+    if (disabled) typeIn.current?.(null);
   }, [disabled]);
 
   // React's wheel listener is passive: a non-passive one keeps the page from scrolling while the focused slider takes the wheel.
@@ -69,15 +64,6 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
     return () => el.removeEventListener('wheel', wheel);
   }, []);
 
-  const commit = () => {
-    const text = typed.current;
-    if (text === null) return;
-    const n = Number(text);
-    setDraft(null);
-    if (disabled || text.trim() === '' || !Number.isFinite(n)) return;
-    setCurrent(clamp(n));
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (disabled) return;
     const move = MOVE[e.key];
@@ -89,7 +75,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
       setCurrent(e.key === 'Home' ? min : max);
     } else if (/^[0-9.-]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
-      setDraft(e.key);
+      typeIn.current?.(e.key);
     }
   };
 
@@ -116,36 +102,22 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
         />
         {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` })} />}
       </span>
-      {draft === null ? (
-        <button type="button" className={styles.readout} disabled={disabled} aria-label={t('clickToType', { label, value: `${shown}${unit ?? ''}` })} onClick={() => setDraft(String(current))}>
-          {shown}
-          {unit && <small>{unit}</small>}
-        </button>
-      ) : (
-        <input
-          className={styles.edit}
-          type="number"
-          inputMode="decimal"
-          aria-label={`${label}（${min}–${max}）`}
-          min={min}
-          max={max}
-          step="any"
-          value={draft}
-          autoFocus
-          onChange={(e) => setDraft(e.currentTarget.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              commit();
-              range.current?.focus();
-            }
-            if (e.key === 'Escape') {
-              setDraft(null);
-              range.current?.focus();
-            }
-          }}
-        />
-      )}
+      <TypeIn
+        ref={typeIn}
+        value={current}
+        text={`${shown}${unit ?? ''}`}
+        label={label}
+        min={min}
+        max={max}
+        disabled={disabled}
+        className={styles.readout}
+        editClassName={styles.edit}
+        onCommit={(n) => setCurrent(clamp(n))}
+        onDone={() => range.current?.focus()}
+      >
+        {shown}
+        {unit && <small>{unit}</small>}
+      </TypeIn>
     </div>
   );
 }

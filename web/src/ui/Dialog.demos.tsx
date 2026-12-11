@@ -1,13 +1,6 @@
 import { Btn } from './Btn';
 import type { DialogProps } from './Dialog';
-import styles from './Dialog.module.css';
-
-const field = (label: string, value: string) => (
-  <label className={styles.demoField}>
-    <span>{label}</span>
-    <input defaultValue={value} />
-  </label>
-);
+import { Field } from './Field';
 
 export const DialogDemos: Array<{ name: string; props: DialogProps }> = [
   {
@@ -17,8 +10,8 @@ export const DialogDemos: Array<{ name: string; props: DialogProps }> = [
       title: '派发任务',
       children: (
         <>
-          {field('任务', '汇总 10 月开销表')}
-          {field('工作目录', '~/Documents/账单')}
+          <Field label="任务" defaultValue="汇总 10 月开销表" />
+          <Field label="工作目录" defaultValue="~/Documents/账单" />
         </>
       ),
       footer: (

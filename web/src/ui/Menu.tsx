@@ -1,21 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
-import { useExitFade } from './overlay';
+import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
 
-/** Mounted after the open popup so `useExitFade` sees it from its first frame; the menu itself stays mounted closed. */
-function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
-  useExitFade(of);
-  return null;
-}
-
 /** Modifier keys held when an item was chosen (⌥ for an item's alternate action). */
-export interface MenuMods {
+interface MenuMods {
   altKey: boolean;
   shiftKey: boolean;
   metaKey: boolean;
@@ -30,6 +24,10 @@ export type MenuItem =
   | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; onSelect?: (mods: MenuMods) => void }
   | { kind: 'sep' }
   | { kind: 'head'; label: string };
+
+type MenuEntry = Extract<MenuItem, { kind: 'item' }>;
+
+const actionableOf = (items: MenuItem[]) => items.map((it, i) => (it.kind === 'item' ? i : -1)).filter((i) => i >= 0);
 
 /** 菜单（右键菜单和「管理 ▾」共用）：项可带快捷提示、危险色、勾选、禁用原因。 */
 export interface MenuProps {
@@ -63,6 +61,112 @@ function OffMark() {
   );
 }
 
+/** The role=menu box both menus share: its items, the arrow keys with Home and End, and the focused item kept in view. */
+function MenuList({
+  label,
+  items,
+  focusOn,
+  setFocusOn,
+  ready,
+  onPicked,
+  onKey,
+  ref,
+  ...box
+}: {
+  label: string;
+  items: MenuItem[];
+  focusOn: number | null;
+  setFocusOn: (i: number | null) => void;
+  /** Placed: focus may move into it. */
+  ready: boolean;
+  /** After an enabled item's onSelect ran. */
+  onPicked: (it: MenuEntry) => void;
+  /** Keys other than the arrows, Home and End. */
+  onKey: (e: KeyboardEvent<HTMLDivElement>) => void;
+  ref: RefObject<HTMLDivElement | null>;
+  id?: string;
+  style?: CSSProperties;
+  'data-theme'?: string;
+  'data-context'?: string;
+}) {
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const actionable = actionableOf(items);
+  // Once any item has an icon, the rest keep its column empty so the labels line up.
+  const iconCol = items.some((it) => it.kind === 'item' && it.icon);
+
+  // Apply the highlighted item's focus before a click can close the menu and return focus to its trigger.
+  useLayoutEffect(() => {
+    const el = focusOn != null && ready ? itemRefs.current[focusOn] : null;
+    const box = ref.current;
+    if (!el || !box) return;
+    el.focus({ preventScroll: true });
+    if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
+    else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
+  }, [focusOn, ready, ref]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const cur = actionable.indexOf(focusOn ?? -1);
+    const n = actionable.length;
+    const to: Record<string, number | undefined> = { ArrowDown: actionable[(cur + 1) % n], ArrowUp: actionable[(cur - 1 + n) % n], Home: actionable[0], End: actionable[n - 1] };
+    if (e.key in to) {
+      e.preventDefault();
+      setFocusOn(to[e.key] ?? null);
+    } else onKey(e);
+  };
+
+  return (
+    <div ref={ref} role="menu" aria-label={label} className={styles.menu} {...box} onKeyDown={onKeyDown}>
+      {items.map((it, i) => {
+        if (it.kind === 'sep') return <div key={i} role="separator" className={styles.sep} />;
+        if (it.kind === 'head')
+          return (
+            <div key={i} role="presentation" className={styles.head}>
+              {it.label}
+            </div>
+          );
+        return (
+          <button
+            key={i}
+            ref={(el) => {
+              itemRefs.current[i] = el;
+            }}
+            type="button"
+            role={it.radio ? 'menuitemradio' : it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={it.radio ? !!it.checked : it.checked}
+            aria-disabled={it.disabled || undefined}
+            tabIndex={focusOn === i ? 0 : -1}
+            className={styles.item}
+            data-danger={it.danger || undefined}
+            data-check={it.checked === undefined && !it.radio ? undefined : String(!!it.checked)}
+            data-off={it.off ? '' : undefined}
+            aria-description={it.off}
+            title={it.disabled ? it.reason : it.off}
+            onClick={(e) => {
+              if (it.disabled) return;
+              it.onSelect?.(modsOf(e));
+              onPicked(it);
+            }}
+            onMouseEnter={() => setFocusOn(i)}
+          >
+            {(it.checked !== undefined || it.radio) && <span className={styles.box} aria-hidden="true" />}
+            {iconCol && (
+              <span className={styles.icon} aria-hidden="true">
+                {it.icon && <Icon name={it.icon} size={16} />}
+              </span>
+            )}
+            <span className={styles.text}>
+              {it.label}
+              {it.disabled && it.reason && <span className={styles.reason}>{it.reason}</span>}
+            </span>
+            {it.off && <OffMark />}
+            {it.hint && <kbd className={styles.hint}>{it.hint}</kbd>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Menu({ label, items, icon, open: forced, align = 'left', narrowed, look }: MenuProps) {
   const { t } = useTranslation('ui');
   const [openState, setOpen] = useState(false);
@@ -70,12 +174,9 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [focusOn, setFocusOn] = useState<number | null>(null);
   const id = useId();
-  const actionable = items.map((it, i) => (it.kind === 'item' ? i : -1)).filter((i) => i >= 0);
-  // Once any item has an icon, the rest keep its column empty so the labels line up.
-  const iconCol = items.some((it) => it.kind === 'item' && it.icon);
+  const actionable = actionableOf(items);
 
   const place = useCallback(() => {
     const t = trigger.current;
@@ -108,16 +209,6 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
     };
   }, [openState, forced]);
 
-  // Apply the highlighted item's focus before a click can close the menu and return focus to its trigger.
-  useLayoutEffect(() => {
-    const el = focusOn != null && open && ready ? itemRefs.current[focusOn] : null;
-    const box = pop.current;
-    if (!el || !box) return;
-    el.focus({ preventScroll: true });
-    if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
-    else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
-  }, [focusOn, open, ready]);
-
   const show = (at: 'first' | 'last') => {
     setOpen(true);
     setFocusOn((at === 'first' ? actionable[0] : actionable[actionable.length - 1]) ?? null);
@@ -131,10 +222,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   const toggle = () => (openState ? close() : (setOpen(true), setFocusOn(null)));
   const menuAria = { 'aria-haspopup': 'menu', 'aria-controls': open ? `${id}-menu` : undefined } as const;
 
-  const select = (i: number, mods: MenuMods) => {
-    const it = items[i];
-    if (!it || it.kind !== 'item' || it.disabled) return;
-    it.onSelect?.(mods);
+  const picked = (it: MenuEntry) => {
     if (it.checked === undefined || it.radio) close();
   };
 
@@ -150,18 +238,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   };
 
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const cur = actionable.indexOf(focusOn ?? -1);
-    const n = actionable.length;
-    const to: Record<string, number | undefined> = {
-      ArrowDown: actionable[(cur + 1) % n],
-      ArrowUp: actionable[(cur - 1 + n) % n],
-      Home: actionable[0],
-      End: actionable[n - 1],
-    };
-    if (e.key in to) {
-      e.preventDefault();
-      setFocusOn(to[e.key] ?? null);
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       close();
@@ -191,60 +268,19 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
         </Btn>
       )}
       {open && inline !== undefined && portal(
-        <div
+        <MenuList
           ref={pop}
           id={`${id}-menu`}
-          role="menu"
-          aria-label={label}
-          className={styles.menu}
+          label={label}
+          items={items}
+          focusOn={focusOn}
+          setFocusOn={setFocusOn}
+          ready={ready}
+          onPicked={picked}
+          onKey={onMenuKey}
           data-theme={inline ? undefined : layer?.theme}
           style={inline ? undefined : layer?.place}
-          onKeyDown={onMenuKey}
-        >
-          {items.map((it, i) => {
-            if (it.kind === 'sep') return <div key={i} role="separator" className={styles.sep} />;
-            if (it.kind === 'head')
-              return (
-                <div key={i} role="presentation" className={styles.head}>
-                  {it.label}
-                </div>
-              );
-            return (
-              <button
-                key={i}
-                ref={(el) => {
-                  itemRefs.current[i] = el;
-                }}
-                type="button"
-                role={it.radio ? 'menuitemradio' : it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-                aria-checked={it.radio ? !!it.checked : it.checked}
-                aria-disabled={it.disabled || undefined}
-                tabIndex={focusOn === i ? 0 : -1}
-                className={styles.item}
-                data-danger={it.danger || undefined}
-                data-check={it.checked === undefined && !it.radio ? undefined : String(!!it.checked)}
-                data-off={it.off ? '' : undefined}
-                aria-description={it.off}
-                title={it.disabled ? it.reason : it.off}
-                onClick={(e) => select(i, modsOf(e))}
-                onMouseEnter={() => setFocusOn(i)}
-              >
-                {(it.checked !== undefined || it.radio) && <span className={styles.box} aria-hidden="true" />}
-                {iconCol && (
-                  <span className={styles.icon} aria-hidden="true">
-                    {it.icon && <Icon name={it.icon} size={16} />}
-                  </span>
-                )}
-                <span className={styles.text}>
-                  {it.label}
-                  {it.disabled && it.reason && <span className={styles.reason}>{it.reason}</span>}
-                </span>
-                {it.off && <OffMark />}
-                {it.hint && <kbd className={styles.hint}>{it.hint}</kbd>}
-              </button>
-            );
-          })}
-        </div>,
+        />,
       )}
       {open && inline !== undefined && <ExitFade of={pop} />}
     </div>
@@ -252,7 +288,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
 }
 
 /** 右键菜单：开在指针处、没有触发按钮，由父组件持有开关；按外面、Esc、改窗口大小、滚动、窗口失焦都调 onClose。 */
-export interface ContextMenuProps {
+interface ContextMenuProps {
   /** 菜单的读屏名称 */
   label: string;
   items: MenuItem[];
@@ -263,8 +299,7 @@ export interface ContextMenuProps {
 
 export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
   const pop = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const actionable = items.map((it, i) => (it.kind === 'item' ? i : -1)).filter((i) => i >= 0);
+  const actionable = actionableOf(items);
   const [focusOn, setFocusOn] = useState<number | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const closeRef = useRef(onClose);
@@ -315,62 +350,26 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
     };
   }, [open]);
 
-  useEffect(() => {
-    const el = focusOn != null && place ? itemRefs.current[focusOn] : null;
-    const box = pop.current;
-    if (!el || !box) return;
-    el.focus({ preventScroll: true });
-    if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
-    else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
-  }, [focusOn, place]);
-
   if (!at) return null;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const cur = actionable.indexOf(focusOn ?? -1);
-    const n = actionable.length;
-    const to: Record<string, number | undefined> = { ArrowDown: actionable[(cur + 1) % n], ArrowUp: actionable[(cur - 1 + n) % n], Home: actionable[0], End: actionable[n - 1] };
-    if (e.key in to) {
-      e.preventDefault();
-      setFocusOn(to[e.key] ?? null);
-    } else if (e.key === 'Tab') {
+    if (e.key === 'Tab') {
       e.preventDefault();
       onClose();
     }
   };
   const menu = createPortal(
-    <div ref={pop} role="menu" aria-label={label} className={styles.menu} data-context="" style={place ?? { left: at.x, top: at.y, visibility: 'hidden' }} onKeyDown={onKey}>
-      {items.map((it, i) => {
-        if (it.kind === 'sep') return <div key={i} role="separator" className={styles.sep} />;
-        if (it.kind === 'head') return <div key={i} role="presentation" className={styles.head}>{it.label}</div>;
-        return (
-          <button
-            key={i}
-            ref={(el) => {
-              itemRefs.current[i] = el;
-            }}
-            type="button"
-            role="menuitem"
-            aria-disabled={it.disabled || undefined}
-            tabIndex={focusOn === i ? 0 : -1}
-            className={styles.item}
-            data-danger={it.danger || undefined}
-            title={it.disabled ? it.reason : undefined}
-            onClick={(e) => {
-              if (it.disabled) return;
-              it.onSelect?.(modsOf(e));
-              onClose();
-            }}
-            onMouseEnter={() => setFocusOn(i)}
-          >
-            <span className={styles.text}>
-              {it.label}
-              {it.disabled && it.reason && <span className={styles.reason}>{it.reason}</span>}
-            </span>
-            {it.hint && <kbd className={styles.hint}>{it.hint}</kbd>}
-          </button>
-        );
-      })}
-    </div>,
+    <MenuList
+      ref={pop}
+      label={label}
+      items={items}
+      focusOn={focusOn}
+      setFocusOn={setFocusOn}
+      ready={place != null}
+      onPicked={() => onClose()}
+      onKey={onKey}
+      data-context=""
+      style={place ?? { left: at.x, top: at.y, visibility: 'hidden' }}
+    />,
     document.body,
   );
   return (

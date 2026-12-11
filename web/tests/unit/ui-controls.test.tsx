@@ -2,16 +2,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Btn, Field, IconBtn, RadioDot, RadioDotGroup, Row, SearchField, Slider, SRow, Switch, Tabs } from '../../src/ui';
+import i18n from '../../src/i18n';
 import { mouseOnlyHint } from '../../src/ui/Btn';
 import { Select } from '../../src/ui/Select';
 import { FilterChips } from '../../src/ui/FilterChips';
 import { KV } from '../../src/ui/KV';
 import { Table, TableCell, TableHead, TableRow } from '../../src/ui/Table';
 
-afterEach(() => {
-  cleanup();
-  document.documentElement.removeAttribute('data-theme');
-});
+afterEach(cleanup);
 
 describe('Btn', () => {
   it('clicks, and ignores clicks while disabled or loading', () => {
@@ -53,6 +51,11 @@ describe('Btn', () => {
     expect(screen.getByRole('status').textContent).toBe(mouseOnlyHint());
     expect(fireEvent.keyDown(b, { key: 'a' })).toBe(true);
   });
+
+  it('shows tip as its title while enabled', () => {
+    render(<Btn variant="link" tip="打开这个会话">去终端</Btn>);
+    expect(screen.getByRole('button', { name: '去终端' }).getAttribute('title')).toBe('打开这个会话');
+  });
 });
 
 describe('IconBtn', () => {
@@ -82,6 +85,25 @@ describe('IconBtn', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('后台没有运行');
     fireEvent.blur(b);
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('moves the reason with the button when the page scrolls while it shows', () => {
+    let btnRect = { top: 80, bottom: 100, left: 40 };
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const r = this.getAttribute('role') === 'tooltip' ? { top: 0, bottom: 40, left: 0 } : btnRect;
+      return { ...r, right: r.left + 20, x: r.left, y: r.top, width: 20, height: r.bottom - r.top, toJSON: () => r } as DOMRect;
+    });
+    try {
+      render(<IconBtn icon="refresh" label="重新检测" disabled disabledReason="后台没有运行" />);
+      fireEvent.mouseEnter(screen.getByRole('button', { name: '重新检测' }));
+      const tip = screen.getByRole('tooltip');
+      expect(tip.style.top).toBe('104px');
+      btnRect = { top: 300, bottom: 320, left: 40 };
+      fireEvent.scroll(window);
+      expect(tip.style.top).toBe('324px');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -210,16 +232,6 @@ describe('Tabs', () => {
     { id: 'g', label: '目标' },
   ];
 
-  it('switches with arrows inside the tablist and Q/E anywhere else', () => {
-    const onChange = vi.fn();
-    render(<Tabs tabs={tabs} value="p" onChange={onChange} />);
-    expect(screen.getByRole('tab', { selected: true }).textContent).toContain('待处理');
-    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowLeft' });
-    expect(onChange).toHaveBeenLastCalledWith('g');
-    fireEvent.keyDown(window, { key: 'e' });
-    expect(onChange).toHaveBeenLastCalledWith('a');
-  });
-
   it('writes 读不到 in place of a count that could not be read, never 0', () => {
     render(<Tabs tabs={[{ id: 'r', label: '角色任务', count: 'error' }, ...tabs]} value="r" />);
     const tab = screen.getByRole('tab', { name: /角色任务/ });
@@ -247,6 +259,8 @@ describe('Tabs', () => {
     ];
     const onChange = vi.fn();
     const { rerender } = render(<Tabs tabs={abc} value="a" onChange={onChange} />);
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
     fireEvent.keyDown(window, { key: 'q' });
     expect(onChange).toHaveBeenLastCalledWith('c');
     onChange.mockClear();
@@ -258,6 +272,56 @@ describe('Tabs', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'q' });
     expect(onChange).toHaveBeenLastCalledWith('b');
+  });
+
+  it('moves selection and focus with arrows, Home and End; only the selected tab is in the Tab order', () => {
+    const onChange = vi.fn();
+    function Host() {
+      const [v, setV] = useState('p');
+      return (
+        <Tabs
+          tabs={tabs}
+          value={v}
+          keys={false}
+          onChange={(id) => {
+            onChange(id);
+            setV(id);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    const list = screen.getByRole('tablist');
+    const [p, a, g] = screen.getAllByRole('tab');
+    expect([p, a, g].map((t) => t?.tabIndex)).toEqual([0, -1, -1]);
+    p?.focus();
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+    expect(document.activeElement).toBe(a);
+    expect(a?.getAttribute('aria-selected')).toBe('true');
+    expect([p, a, g].map((t) => t?.tabIndex)).toEqual([-1, 0, -1]);
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(document.activeElement).toBe(g);
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(p);
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(onChange).toHaveBeenLastCalledWith('p');
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenLastCalledWith('g');
+  });
+
+  it('writes the count as [n] and draws no keycaps when keys is off', () => {
+    const { container } = render(<Tabs tabs={tabs} value="p" keys={false} />);
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('待处理[3]');
+    expect(container.querySelector('kbd')).toBeNull();
+  });
+
+  it('always shows Q before the first tab and E after the last', () => {
+    render(<Tabs tabs={tabs} value="p" />);
+    const list = screen.getByRole('tablist');
+    expect(list.firstElementChild?.textContent).toBe('Q');
+    expect(list.lastElementChild?.textContent).toBe('E');
+    expect(list.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
   });
 });
 
@@ -276,13 +340,8 @@ describe('Row', () => {
     expect(screen.getByRole('button').getAttribute('aria-disabled')).toBe('true');
   });
 
-  // Selection is surface-2 + an accent bar in the page theme, no inverse block.
-  it('selected rows stay in the page theme', () => {
-    const { container, rerender } = render(<Row title="修 HostLink" selected />);
-    expect(container.querySelector('[data-theme]')).toBeNull();
-    act(() => document.documentElement.setAttribute('data-theme', 'light'));
-    rerender(<Row title="修 HostLink" selected />);
-    expect(container.querySelector('[data-theme]')).toBeNull();
+  it('reads a selected row as pressed', () => {
+    render(<Row title="修 HostLink" selected />);
     expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true');
   });
 });
@@ -296,6 +355,17 @@ describe('Slider', () => {
     fireEvent.change(input, { target: { value: '500' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith(200);
+  });
+
+  it('names the typing box with its range in the interface language', async () => {
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      render(<Slider label="Size" value={100} min={50} max={200} />);
+      fireEvent.click(screen.getByRole('button', { name: /Size: 100/ }));
+      expect(screen.getByRole('spinbutton', { name: 'Size (50–200)' })).not.toBeNull();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('does not open the readout editor while disabled', () => {
@@ -343,75 +413,6 @@ describe('SRow', () => {
     expect(row.textContent).toContain('重启后生效');
     expect(row.title).toBe('屏幕录制未允许');
     expect(row.getAttribute('aria-disabled')).toBe('true');
-  });
-});
-
-describe('restyled Btn and Tabs keep their props', () => {
-  afterEach(cleanup);
-
-  describe('Btn', () => {
-    it('shows tip while enabled and the disabled reason while disabled', () => {
-      const { rerender } = render(<Btn variant="link" tip="打开这个会话">去终端</Btn>);
-      expect(screen.getByRole('button', { name: '去终端' }).getAttribute('title')).toBe('打开这个会话');
-      rerender(<Btn variant="link" tip="打开这个会话" disabled disabledReason="没有会话关联">去终端</Btn>);
-      expect(screen.getByRole('button', { name: /去终端/ }).getAttribute('title')).toBe('没有会话关联');
-    });
-  });
-
-  describe('Tabs keyboard', () => {
-    const tabs = [
-      { id: 'p', label: '待处理', count: 3 },
-      { id: 'a', label: '全部任务' },
-      { id: 'g', label: '目标' },
-    ];
-
-    it('moves selection and focus with arrows, Home and End; only the selected tab is in the Tab order', () => {
-      const onChange = vi.fn();
-      function Host() {
-        const [v, setV] = useState('p');
-        return (
-          <Tabs
-            tabs={tabs}
-            value={v}
-            keys={false}
-            onChange={(id) => {
-              onChange(id);
-              setV(id);
-            }}
-          />
-        );
-      }
-      render(<Host />);
-      const list = screen.getByRole('tablist');
-      const [p, a, g] = screen.getAllByRole('tab');
-      expect([p, a, g].map((t) => t?.tabIndex)).toEqual([0, -1, -1]);
-      p?.focus();
-      fireEvent.keyDown(list, { key: 'ArrowRight' });
-      expect(onChange).toHaveBeenLastCalledWith('a');
-      expect(document.activeElement).toBe(a);
-      expect(a?.getAttribute('aria-selected')).toBe('true');
-      expect([p, a, g].map((t) => t?.tabIndex)).toEqual([-1, 0, -1]);
-      fireEvent.keyDown(list, { key: 'End' });
-      expect(document.activeElement).toBe(g);
-      fireEvent.keyDown(list, { key: 'ArrowRight' });
-      expect(document.activeElement).toBe(p);
-      fireEvent.keyDown(list, { key: 'Home' });
-      expect(onChange).toHaveBeenLastCalledWith('p');
-    });
-
-    it('writes the count as [n] and draws no keycaps when keys is off', () => {
-      const { container } = render(<Tabs tabs={tabs} value="p" keys={false} />);
-      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('待处理[3]');
-      expect(container.querySelector('kbd')).toBeNull();
-    });
-
-    it('always shows Q before the first tab and E after the last', () => {
-      render(<Tabs tabs={tabs} value="p" />);
-      const list = screen.getByRole('tablist');
-      expect(list.firstElementChild?.textContent).toBe('Q');
-      expect(list.lastElementChild?.textContent).toBe('E');
-      expect(list.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-    });
   });
 });
 

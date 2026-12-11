@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
-import { useExitFade } from './overlay';
+import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import fieldStyles from './Field.module.css';
 import styles from './TimeField.module.css';
@@ -31,12 +31,6 @@ export function parseTime(text: string, precision: TimePrecision = 'minute'): nu
 
 /** `HH:MM` of minutes after midnight. */
 export const timeText = (v: number) => `${pad(Math.floor(v / 60))}:${pad(v % 60)}`;
-
-/** Mounted after the open picker so `useExitFade` sees it from its first frame. */
-function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
-  useExitFade(of);
-  return null;
-}
 
 /** 时刻：时、分两段，可直接键入（「7」「0730」「7:30」都认），方向键（Shift 走十）和滚轮逐段调，▾ 打开时、分两列挑选；
  *  失焦、回车或挑完时保存。 */
