@@ -39,7 +39,8 @@ import {
   type WireSession,
 } from '../../domain';
 import { dayKey } from '../../domain/time';
-import { errText, orNone } from './errors';
+import { errText } from '../../features/error';
+import { orNone } from './errors';
 import { roleOf, type RoleNow } from './role';
 import type { WireAgentSnapshot, WireCommitment, WireDaySegments, WireState } from './wire';
 

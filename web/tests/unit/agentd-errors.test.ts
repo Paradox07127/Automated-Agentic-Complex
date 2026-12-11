@@ -8,7 +8,7 @@ import { reasonOf as chatReason } from '../../src/pages/chat/reasons';
 import { reasonOf as diagReason } from '../../src/pages/diag/reason';
 import { errorText as memoryText } from '../../src/pages/memory/errors';
 import { errorText as observeText } from '../../src/pages/observe/data';
-import { errText as overviewText } from '../../src/pages/overview/errors';
+import { errText as overviewText } from '../../src/features/error';
 import { failure as settingsFailure } from '../../src/pages/settings/api';
 import { failMessage as tasksText } from '../../src/pages/tasks/actions';
 import { look } from '../../src/shell/desktopOps';

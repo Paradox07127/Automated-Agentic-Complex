@@ -1,5 +1,5 @@
 // Every overview section read at once, composed the way the page composes them; for tests that check the composed view.
-import { errText } from '../../src/pages/overview/errors';
+import { errText } from '../../src/features/error';
 import { overviewOf, readDay, readRole, readRunning, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 
 const ok = <T>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : undefined);

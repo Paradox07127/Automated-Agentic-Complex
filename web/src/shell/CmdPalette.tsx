@@ -10,7 +10,7 @@ import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type 
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
-import { errText } from '../pages/overview/errors';
+import { errText } from '../features/error';
 import { Empty, Icon, Kbd, Spinner } from '../ui';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';

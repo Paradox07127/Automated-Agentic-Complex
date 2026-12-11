@@ -5,7 +5,7 @@ import { useRuntimePublic } from '../../data/runtime';
 import type { ActiveRun, Plan, StepStatus } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
-import { errText } from './errors';
+import { errText } from '../../features/error';
 import { runtimeOf, withRuntime } from './kernel';
 import { clock, emptyWork, overviewOf, readDay, readRole, readRunning, readSnapshot, sparseWork, type RoleRead, type RunningRead, type SnapshotRead } from './load';
 import { loadBrief, type OverviewBrief } from './loadBrief';

@@ -12,7 +12,7 @@ import { fromInteraction, sortPending, type Approval, type Question } from '../.
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, S_5E10, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
-import { errText } from '../../src/pages/overview/errors';
+import { errText } from '../../src/features/error';
 import { RUNTIME_KEY } from '../../src/data/runtime';
 import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
 import { readDay, readRole, readRunning, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';

@@ -9,7 +9,7 @@ import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
-import { errText } from './errors';
+import { errText } from '../../features/error';
 import type { OverviewSnapshot, Pause, Reminder } from './load';
 import type { Go } from './nav';
 import type { DecidedReceipt } from './PendingSection';
