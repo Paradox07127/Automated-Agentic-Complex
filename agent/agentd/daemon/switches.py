@@ -55,8 +55,7 @@ class SwitchesMixin:
                     self.timeline.clear_typed_text()
                 if "window_text" in revoked and self.timeline is not None:
                     self.timeline.clear_trees()
-                if revoked:
-                    self.forget_user_state()
+                self.forget_user_state()
                 if self.proactive is not None:
                     self.proactive.reset()
                 if self.thoughts is not None:
@@ -86,8 +85,7 @@ class SwitchesMixin:
             if self.facing_decisions is not None:
                 self.facing_decisions.set_min_interval(interaction.model_every)
             self.muted = settings["mute"]
-            if self.voice is not None:
-                self.voice.set_muted(self.muted)
+            self.voice.set_muted(self.muted)
             self.voice_volume = settings["voice_volume"]
             if settings["ui_language"] != self.ui_language and self.character_agent is not None:
                 self.character_agent.reply_language.follow(settings["ui_language"])
