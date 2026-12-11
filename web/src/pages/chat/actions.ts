@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { getBridge } from '../../bridge';
-import { del, isConflict, post, put, seg } from '../../bridge/agentd';
+import { AgentdCallError, del, isConflict, post, put, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   conversationCancel,
@@ -17,6 +17,7 @@ import {
   type Task,
   type WireConversation,
 } from '../../domain';
+import { codeText } from '../../domain/errorText';
 import { answer } from '../../features/approval/decide';
 import type { TaskAction } from '../../features/task';
 import i18next from '../../i18n';
@@ -102,8 +103,8 @@ export interface ChatDeps {
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 export function createChatActions(d: ChatDeps) {
-  const failed = (e: unknown, what: string) => {
-    d.push(i18next.t('chat:actions.failed', { what, reason: reasonOf(e) }), { severity: 'warning' });
+  const failed = (e: unknown, what: string, reason = reasonOf(e)) => {
+    d.push(i18next.t('chat:actions.failed', { what, reason }), { severity: 'warning' });
     if (isConflict(e)) {
       d.reload.list();
       d.reload.tasks();
@@ -146,12 +147,15 @@ export function createChatActions(d: ChatDeps) {
         const txt = Object.values(answers).flat().join(' │ ');
         d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
         d.setAnswered((m) => ({ ...m, [q.id]: txt }));
+        // An unready kernel (503 with its runtime) gets the code's own sentence, which says where to fix it; reasonOf keeps the short line for a job start.
         const onResume = (go: () => Promise<void>) =>
-          attempt(i18next.t('chat:actions.resumeFailed'), async () => {
-            await go();
-            d.push(i18next.t('chat:actions.resumed'));
-            d.reload.tasks();
-          });
+          go().then(
+            () => {
+              d.push(i18next.t('chat:actions.resumed'));
+              d.reload.tasks();
+            },
+            (e: unknown) => failed(e, i18next.t('chat:actions.resumeFailed'), (e instanceof AgentdCallError && e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null && codeText(e.code)) || reasonOf(e)),
+          );
         d.push(i18next.t('chat:question.answeredWith', { answer: txt }), resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void onResume(resume) } } : undefined);
         d.reload.tasks();
       }),

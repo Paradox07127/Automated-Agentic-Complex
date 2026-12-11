@@ -559,7 +559,7 @@ describe('chat actions', () => {
     await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/continue`).map((c) => c.body)).toEqual([{ expected_version: 3 }, { expected_version: 5 }]));
   });
 
-  it('a 继续 refused with 503 and the runtime says the kernel is not ready, as a job start does', async () => {
+  it('a 继续 refused with 503 and the runtime says why the kernel is not ready and where to fix it', async () => {
     const actions: Array<{ label: string; onClick?: () => void }> = [];
     const { fromInteraction } = await import('../../src/domain');
     const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
@@ -570,7 +570,7 @@ describe('chat actions', () => {
     ]);
     await a.answer(q, { scope: ['包含'] });
     actions[0]!.onClick?.();
-    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('执行内核未就绪'))).toBe(true));
+    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('当前执行内核尚未登录') && m.includes('「设置 › 内核」'))).toBe(true));
   });
 
   it('a first line with no conversation opens one for her character with POST /conversations {character_id}', async () => {
