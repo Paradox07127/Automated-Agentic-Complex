@@ -1,5 +1,4 @@
 {
-  "schema": "endfield-ids/v1",
   "bundle": {
     "companion": "local.agenticcomplex.companion"
   },
@@ -13,7 +12,6 @@
     "agentd": 48800,
     "tts": 9888,
     "motion": 48830,
-    "test": {"render_progress": 48810},
     "dev": {"console": 48780, "agentd": 48790, "web": 5190}
   },
   "urls": {

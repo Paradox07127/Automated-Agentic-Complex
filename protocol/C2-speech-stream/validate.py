@@ -19,7 +19,7 @@ SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
 V2_STRINGS = ("utterance_id", "clause_id", "voice_profile_id", "trace_id")
 V2_POLICIES = {"immediate", "clause_end"}
 VOWELS = {"a", "i", "u", "e", "o"}
-SOURCES = {"mfa", "qwen3-fa", "mrte-attn", "ulipsync", "rms", "viseme", "char-align", "phoneme-align"}
+SOURCES = {"mfa", "mrte-attn", "viseme", "char-align", "phoneme-align"}
 LANGS = {"zh", "ja", "en"}
 
 

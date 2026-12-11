@@ -112,7 +112,7 @@ C2 不限于 GPT-SoVITS（校验器 `protocol/C2-speech-stream/validate.py`）�
 
 - `speech.begin.engine.kind` 必填，是非空字符串，本服务发 `gsv`。`engine.provider` 可选，是字符串，标明引擎的来源。
 - 只有 `kind` 为 `gsv` 时，`segment` 必须带 `semantic_tokens` 和 `token_hop_samples`，且 `token_hop_samples` 为 1920、`speech_samples` 等于 `1920 × semantic_tokens`。其他引擎的 `segment` 不带这两项。
-- `cues.source` 可取 `mrte-attn`、`mfa`、`qwen3-fa`、`ulipsync`、`rms`，以及给其他引擎用的 `viseme`（引擎给出的口型事件）、`char-align`（字级时间对齐）、`phoneme-align`（音素级时间对齐）。
+- `cues.source` 可取 `mrte-attn`、`mfa`，以及给其他引擎用的 `viseme`（引擎给出的口型事件）、`char-align`（字级时间对齐）、`phoneme-align`（音素级时间对齐）。
 
 | revision | source | 方法 | `confidence` |
 |---|---|---|---|

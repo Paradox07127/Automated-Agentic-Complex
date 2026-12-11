@@ -1,6 +1,7 @@
 """Each file that keeps its own copy of an Endfield identifier still holds the value in protocol/ids.json."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -27,7 +28,8 @@ class IdsTest(unittest.TestCase):
                     path = ROOT / rel
                     self.assertTrue(path.is_file(), rel)
                     text = path.read_text(encoding="utf-8")
-                    self.assertIn(str(v), text, f"{rel} lacks {key} = {v!r}")
+                    found = re.search(rf"(?<![\w.]){re.escape(str(v))}(?![\w])", text)
+                    self.assertTrue(found, f"{rel} lacks {key} = {v!r}")
 
     def test_agentd_paths_equal_ids(self):
         spec = importlib.util.spec_from_file_location("endfield_ids_infra_paths", PATHS)

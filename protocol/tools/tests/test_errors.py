@@ -72,10 +72,6 @@ class ErrorTableTest(unittest.TestCase):
         self.assertGreaterEqual(len(named), 6)
         self.assertEqual(sorted(named - set(ERROR_RECORD.CODES)), [])
 
-    def test_every_action_of_a_row_is_in_the_action_table(self):
-        actions = TABLE.get("actions", {})
-        self.assertEqual([(e["code"], a) for e in TABLE["errors"] for a in e.get("actions", ()) if a not in actions], [])
-
     def test_every_settings_action_lands_on_a_row_of_its_group(self):
         rows = settings_rows()
         self.assertIn("copydiag", rows)

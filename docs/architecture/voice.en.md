@@ -112,7 +112,7 @@ C2 is not limited to GPT-SoVITS (validator `protocol/C2-speech-stream/validate.p
 
 - `speech.begin.engine.kind` is required and is a non-empty string; this service sends `gsv`. `engine.provider` is optional and is a string naming where the engine comes from.
 - Only when `kind` is `gsv` must a `segment` carry `semantic_tokens` and `token_hop_samples`, with `token_hop_samples` 1920 and `speech_samples` equal to `1920 × semantic_tokens`. Other engines' `segment` lines omit both.
-- `cues.source` is one of `mrte-attn`, `mfa`, `qwen3-fa`, `ulipsync`, `rms`, and, for other engines, `viseme` (mouth-shape events the engine reports), `char-align` (character-level time alignment), `phoneme-align` (phoneme-level time alignment).
+- `cues.source` is one of `mrte-attn`, `mfa`, and, for other engines, `viseme` (mouth-shape events the engine reports), `char-align` (character-level time alignment), `phoneme-align` (phoneme-level time alignment).
 
 | revision | source | Method | `confidence` |
 |---|---|---|---|

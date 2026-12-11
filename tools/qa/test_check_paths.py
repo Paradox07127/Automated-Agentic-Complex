@@ -103,6 +103,13 @@ class Components(unittest.TestCase):
         code, out = self.run_check()
         self.assertEqual(code, 0, out)
 
+    def test_ignore_entry_no_longer_in_two_components_fails(self):
+        self.write('a/shared.py', "p = root / 'shared.json'\n")
+        self.spec['ignore'] = {'shared.json': 'two unrelated files'}
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('ignore entry shared.json is no longer hard-coded in more than one component', out)
+
     def test_file_in_two_components_shares_names_with_both(self):
         self.spec['roots'] = {'a': ['a/', 'lib/'], 'b': ['b/', 'lib/']}
         self.write('lib/x.swift', 'let p = "shared.json"\n')

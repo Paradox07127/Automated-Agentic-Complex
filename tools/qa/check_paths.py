@@ -103,8 +103,12 @@ def components():
                 else:
                     fails.append(f'{f}:{i}: {t} belongs to {owner[t]}; allow it in {CROSS} under its protocol ID')
             for m in name_re.finditer(line):
-                if m.group(1) not in owner and m.group(1) not in spec['ignore']:
+                if m.group(1) not in owner:
                     names[m.group(1)].append((f'{f}:{i}', cs))
+    for n in spec['ignore']:
+        hits = names.pop(n, [])
+        if not any(not a & b for (_, a), (_, b) in itertools.combinations(hits, 2)):
+            fails.append(f'{CROSS}: ignore entry {n} is no longer hard-coded in more than one component')
     for n, hits in sorted(names.items()):
         if any(not a & b for (_, a), (_, b) in itertools.combinations(hits, 2)):
             fails += [f'{loc}: {n} is hard-coded in more than one component; add it to owned in {CROSS}, or to ignore'
