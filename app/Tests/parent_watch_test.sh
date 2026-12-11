@@ -4,7 +4,7 @@ set -euo pipefail
 tests="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 watch="$(dirname "$tests")/Resources/parent_watch.py"
 tick() { perl -e 'select(undef, undef, undef, 1)'; }
-tag="t5watch$$"
+tag="parentwatch$$"
 fail=0
 trap 'pkill -9 -f "sleep 300 $tag" 2>/dev/null || true' EXIT
 
@@ -50,4 +50,4 @@ if started "$scratch/d.pids" "parent kill -9, process group"; then
   gone "$scratch/d.pids" "parent kill -9, process group"
 fi
 
-[ "$fail" = 0 ] && echo "T5-WATCH PASS" || { echo "T5-WATCH FAIL"; exit 1; }
+[ "$fail" = 0 ] && echo "PARENT-WATCH PASS" || { echo "PARENT-WATCH FAIL"; exit 1; }
