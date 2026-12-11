@@ -21,7 +21,7 @@
     --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
-- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy，够 VMD 导入用；通用交互动作的工具另外需要 SciPy，见本机说明 `INTERACTIONS.md`，不在公开仓库）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
+- 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy，够 VMD 导入用；通用交互动作的工具另外需要 SciPy）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：
 
   ```sh
   uv venv --python 3.12 .local/venvs/pipeline
@@ -43,7 +43,7 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 启动后访问 `http://127.0.0.1:48780/`，可为 `web`、`shell`、`agentd`、`renderer` 分别切换工作树并查看日志；`web` 和 `shell` 可以单独重启，给 `agentd` 或 `renderer` 换工作树会重建并重启外壳。默认传 `--no-push-to-talk --no-attention`，可在面板或命令行末尾追加外壳参数。面板还显示 agentd 的 `/health`（含 `degraded` 项）、渲染器是否连上和它的角色（取本次外壳启动后 `companion.log` 里最后一行 `HOSTLINK`），以及外壳构建后工作树又有新提交时的提示；日志可按文字过滤，或只看错误和警告。日志的时间戳单列一栏，跨天时插一行日期。日志旁的 `trace` 和 `runs` 只读 agentd 状态目录里的数据库：`trace` 是 `agentd.sqlite` 的 `trace_events`（每回合的输入、上下文、模型开始 / 首字 / 结束及模型名、token、耗时，语音和收尾；不含每几秒一次的 `behavior.ticked`），`runs` 是 `character-agent/runs.sqlite` 的角色内核运行事件和条目（后端、模型、各段耗时、工具调用、回复文字）。两者都取最近 1000 条；`turn=` 和 `run=` 是同一个 id，用它过滤可以对上一回合。`frames` 是 agentd 和内核 runner 之间的每一帧：面板启动外壳时设 `AGENTD_FRAME_LOG=.local/cache/dev-console/agentd-state/harness-frames.jsonl`，记下 `init`（系统提示词、工具定义、配置，凭据已换成 `[redacted]`）、`query`（提示词和历史）、工具请求和结果、增量文字和带用量的 `result`。内核自己再加的系统提示词和它发给模型服务的原始 HTTP 请求不经过这里，所以不在其中。文件超过 64 MiB 时改名成 `harness-frames.jsonl.1`（替换上一份），再从新文件记起；面板只读当前文件。
 
-- 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › 角色内核 › 工作区」改）；Codex 等本机内核还会写它们自己的目录，例如 `~/.codex`。
+- 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › 内核 › 工作区」改）；Codex 等本机内核还会写它们自己的目录，例如 `~/.codex`。
 - agentd 端口固定是 `48790`，开发面板没有改端口的参数。公开检出里开发面板默认用一个空角色库，启动时没有角色；`--catalog <current.json>` 换成别的角色库。
 - 接模型：开发版第一次启动会打开「首次设置」向导，可以先关掉。然后二选一：在「设置 › 内核 › 账号」填 API Key 或登录；或者先在终端运行 `codex login`，再在「设置 › 内核」改选 Codex。没接模型时，对话会回 `pi_connection_missing`。
 
@@ -51,7 +51,7 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 - **web**：在所选工作树的 `web` 起 vite（`127.0.0.1:5190`，`EF_DEV_HMR_PORT=5190`），改网页即热更新。工作树没有 `node_modules` 时先在它的 `web` 里运行 `npm ci`。
 - **shell**：在所选工作树的 `app/electron` 里按需运行 `npm ci` 和 `node node_modules/electron/install.js`，再 `npm run build`；用 `swift build -c release` 建同一工作树的 `app/helpers/mac`；有渲染器源码时用 `swift build`（带 `--release-renderer` 时是 `-c release`）建渲染器；写 config.json；等 vite 起来后启动 `electron app/electron --config <config.json> --dev-web-server http://127.0.0.1:5190 --no-push-to-talk --no-attention [外壳参数…]`。主窗口和桌面浮层的页面都取自 vite，真桥不变（见 [Electron 外壳 · 开发模式](architecture/shell.md#开发模式)）。
-- **agentd**、**renderer**：在外壳里运行。面板只选它们的工作树（写进 config.json 的 `agentd_dir`、`avatar_executable`），「应用」会重建并重启外壳。不重建、只重启 agentd 和渲染器时用外壳托盘的「重启子进程」，它会重读 config.json。
+- **agentd**、**renderer**：在外壳里运行。面板只选它们的工作树（写进 config.json 的 `agentd_dir`、`avatar_executable`），「应用」会重建并重启外壳。不重建、只重启 agentd 和渲染器时用外壳托盘的「重启后台服务与角色」，它会重读 config.json。
 
 Ctrl-C 先停外壳（外壳按顺序停渲染器、agentd 和 helper），再停 vite。
 

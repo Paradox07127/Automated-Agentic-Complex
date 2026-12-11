@@ -86,7 +86,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual`（dev 档用 `web-smoke`） |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
-| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <角色包目录>` | — | `agentd-unit`（`test_character_library.py`、`test_character_compose.py`） |
+| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <角色包目录>` | — | `agentd-unit`（`test_character_library.py`） |
 | 浏览器扩展（不是发行组件） | `node --test agent/browser/extension/test_*.mjs` | native host 在 agentd 不在时照常运行，报 agentd 不在 | `browser-unit` |
 
 组件通过各自定义的接口交换数据。门禁的 `cross-paths` 套件（`python3 -I tools/qa/check_paths.py --components`）检查发行源码有没有直接引用别的组件的路径；允许的例外和待还的债列在 `protocol/cross-paths.json`。

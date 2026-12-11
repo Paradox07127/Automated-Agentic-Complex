@@ -84,7 +84,7 @@ The commands below can run without other release components installed. `<python>
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` (the dev tier runs `web-smoke` instead) |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. Without `--character-catalog` (and without `AGENTD_DEV_CATALOG`) agentd has no library and starts without a character. Use `-- --describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
-| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <character-package-dir>` | — | `agentd-unit` (`test_character_library.py`, `test_character_compose.py`) |
+| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <character-package-dir>` | — | `agentd-unit` (`test_character_library.py`) |
 | Browser extension (separate from the release) | `node --test agent/browser/extension/test_*.mjs` | The native host runs and reports that agentd is unavailable. | `browser-unit` |
 
 Components exchange data through their defined interfaces. The `cross-paths` gate (`python3 -I tools/qa/check_paths.py --components`) checks shipping sources for direct paths into other components. `protocol/cross-paths.json` lists permitted exceptions and known cases to fix.

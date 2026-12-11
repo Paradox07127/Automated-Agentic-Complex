@@ -346,12 +346,4 @@ agent/.venv/bin/python -I -m unittest discover -s agent/agentd/tests -p 'test_*.
 node --test agent/browser/extension/test_*.mjs
 ```
 
-`AGENTD_DEV_CATALOG` points at the synthetic test character library (placeholder personas, no game content). It is generated from `agent/agentd/tests/fixtures/characters-src/`; do not edit it by hand. After changing a source file, update the SHA-256 and byte counts of the files listed in each `character.json`, then regenerate from the repository root:
-
-```sh
-out=$(mktemp -d)/lib && agent/.venv/bin/python3 -I agent/agentd/character_tool.py compose \
-  $(for c in cedar birch aster dahlia elder; do echo --package agent/agentd/tests/fixtures/characters-src/$c; done) \
-  --default birch --output "$out" \
-  && find agent/agentd/tests/fixtures/characters -mindepth 1 -delete \
-  && cp -R "$out"/ agent/agentd/tests/fixtures/characters/
-```
+`AGENTD_DEV_CATALOG` points at the synthetic test character library (placeholder personas, no game content). Each character's source tree is in `agent/agentd/tests/fixtures/characters/sources/<id>/`; `packages/<id>/<version>.acchar` is generated from it and committed, so do not edit it by hand. The test support module `agent/agentd/tests/support.py` repacks the packages from `current.json` on import (it writes only on a change); after changing a source file, run the tests once and commit the regenerated `.acchar`.
