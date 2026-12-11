@@ -48,7 +48,7 @@ BASE_FILES = {"cond": "gsv-cond-f16.gguf", "dit": "gsv-dit-f16all.gguf", "refcod
 VARIANT_FILES = {"v5turbo": BASE_FILES,
                  "v5dev": {**BASE_FILES, "cond": "gsv-v5dev-cond-f16.gguf", "dit": "gsv-v5dev-dit-f16all.gguf",
                            "refcode": "gsv-v5dev-refcode.gguf"}}
-# warm's line by voice language (protocol/character-library/constants.json); another language warms with the
+# warm's line by voice language (character_library.VOICE_LANGUAGES); another language warms with the
 # voice's reference text.
 WARM_TEXTS = {"zh": "你好。", "ja": "こんにちは。"}
 

@@ -346,7 +346,7 @@ async function init(message) {
     // Pi's own tools, the shells it found and whether bash, powershell, write and edit wait for a card.
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
     tool_approval: approval, workspace_dir: config.native_tools ? cwd : null,
-    provider: config.provider, model: config.model, persist_session: false,
+    provider: config.provider, model: config.model,
     // Tokens; agentd starts a new session before a long one outgrows it.
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
     modalities: acceptsImages ? ["text", "image"] : ["text"],
