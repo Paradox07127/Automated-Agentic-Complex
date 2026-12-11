@@ -37,7 +37,7 @@ export function KernelGroup() {
   const { model, agentdOff, runtime } = useSettings();
   const plugins = usePlugins();
   const shown = useRowShown();
-  const acp = useAcpAgents(agentdOff, plugins.harness_bridge);
+  const acp = useAcpAgents(agentdOff, plugins.harness_bridge || model.value(OTHERS) === true);
   const selected = String(model.value('kernel') ?? runtime?.selected ?? 'pi');
   const pi = selected === 'pi';
   // Pi runs on light_ai alone; every other kernel needs harness_bridge too (agentd integration.py available_backends). A gated
