@@ -186,6 +186,53 @@ ENUMS = {
 def table_struct(name):return STRUCTS[TABLE_STRUCTS[name]]
 
 
+# Version -> the Header and Blob of a frame table of that version; the other tables are the same in each.
+LAYOUTS = {VERSION: dict(Header=STRUCTS['Header'], Blob=STRUCTS['Blob'])}
+
+
+def record_struct(layout, table):return layout['Blob'] if table == 'blobs' else table_struct(table)
+
+
+def read_table(data, layouts=LAYOUTS):
+    """(header, {table: records, `strings` its bytes}) of frame table `data` of a version in `layouts`; ValueError names
+    what is not one or a table that lies outside the file."""
+    if data[:8] != MAGIC or len(data) < 12:raise ValueError('frame table is not %s' % MAGIC.decode())
+    version = struct.unpack_from('<I', data, 8)[0]
+    if version not in layouts:raise ValueError('frame table is version %d, not one of %s' % (version, sorted(layouts)))
+    head = layouts[version]['Header']
+    if len(data) < head.size:raise ValueError('frame table is shorter than its header')
+    h = head.unpack(data)
+    if h['header_bytes'] != head.size or h['file_bytes'] != len(data):
+        raise ValueError('frame table is %d bytes with a header of %d, its header says %d and %d' % (len(data), head.size, h['file_bytes'], h['header_bytes']))
+    tables = {}
+    for t in TABLES:
+        size = 1 if t == 'strings' else record_struct(layouts[version], t).size
+        offset, end = h[t+'_offset'], h[t+'_offset']+h[t+'_count']*size
+        if offset < head.size or end > len(data):raise ValueError('frame table %s lies outside the file' % t)
+        body = data[offset:end]
+        tables[t] = bytearray(body) if t == 'strings' else [record_struct(layouts[version], t).unpack(body, i*size) for i in range(h[t+'_count'])]
+    return h, tables
+
+
+def write_table(header, tables, version=VERSION, layouts=LAYOUTS):
+    """Frame table bytes of version `version` of `header` and `tables` (read_table's): each table 16-byte aligned after the
+    Header, as private/render-export/tools/windows_package.Package.serialize writes them."""
+    head = layouts[version]['Header']; layout = []; offset = head.size
+    for t in TABLES:
+        body = bytes(tables[t]) if t == 'strings' else b''.join(record_struct(layouts[version], t).pack(r) for r in tables[t])
+        offset = (offset+15) & ~15; layout.append((t, offset, body)); offset += len(body)
+    values = dict(header, magic=MAGIC, version=version, header_bytes=head.size, file_bytes=offset)
+    for t, o, body in layout:values[t+'_offset'] = o; values[t+'_count'] = len(body) if t == 'strings' else len(tables[t])
+    out = bytearray(offset); out[:head.size] = head.pack(values)
+    for _, o, body in layout:out[o:o+len(body)] = body
+    return bytes(out)
+
+
+def text(strings, offset):
+    """The NUL-terminated string at `offset` of a strings table, None for NONE."""
+    return None if offset == NONE else bytes(strings[offset:strings.index(b'\0', offset)]).decode()
+
+
 SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
 
 
@@ -224,9 +271,9 @@ def main(argv=None):
     group.add_argument('--check-header', metavar='PATH')
     a = ap.parse_args(argv)
     if a.write_header:
-        Path(a.write_header).parent.mkdir(parents=True, exist_ok=True); Path(a.write_header).write_text(header_text()); return 0
+        Path(a.write_header).parent.mkdir(parents=True, exist_ok=True); Path(a.write_header).write_text(header_text(), encoding='utf-8'); return 0
     path = Path(a.check_header)
-    if not path.is_file() or path.read_text() != header_text():
+    if not path.is_file() or path.read_text(encoding='utf-8') != header_text():
         print('%s differs from the generated package format header' % path, file=sys.stderr); return 1
     print('%s matches the package format' % path); return 0
 

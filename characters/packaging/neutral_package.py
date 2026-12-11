@@ -194,7 +194,7 @@ def checked(base, entry, label):
 
 def library_graph(current, character):
     """The bytes of one character's graph/frame-graph.json in a release library (current.json)."""
-    current = Path(current).resolve(); base = current.parent; index = json.loads(current.read_text())
+    current = Path(current).resolve(); base = current.parent; index = json.loads(current.read_text(encoding='utf-8'))
     native = json.loads(checked(base, index['native_bundle'], 'native bundle'))
     entry = next((c for c in native['characters'] if c['id'] == character), None); need(entry is not None, 'no character %s' % character)
     return checked(base, entry['graph'], 'frame graph')
@@ -210,8 +210,8 @@ def main(argv=None):
     raw = library_graph(a.library, a.character); out = Path(a.out)
     files = dict(zip(('neutral/scene.json', 'metal/product.json', 'neutral/build-record.json'), split(json.loads(raw))))
     for name, value in files.items():
-        (out/name).parent.mkdir(parents=True, exist_ok=True); (out/name).write_text(dumps(value))
-    emitted = dumps(emit_metal(*(json.loads((out/name).read_text()) for name in files))).encode()
+        (out/name).parent.mkdir(parents=True, exist_ok=True); (out/name).write_text(dumps(value), encoding='utf-8')
+    emitted = dumps(emit_metal(*(json.loads((out/name).read_text(encoding='utf-8')) for name in files))).encode()
     (out/'metal/frame.json').write_bytes(emitted)
     if not a.check:return 0
     if emitted == raw:

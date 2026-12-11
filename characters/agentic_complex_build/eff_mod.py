@@ -50,7 +50,6 @@ class Texture:
 class Material:
     name: str
     effres: Path
-    source_path: str
     source_asset: str
     # Material slot name (`_BaseMap`) -> Texture.
     textures: dict
@@ -147,7 +146,7 @@ def load_eff(root):
     ini = configparser.ConfigParser(interpolation=None, strict=True, comment_prefixes=(';', '#'), inline_comment_prefixes=None)
     # Keys keep their case: a texture key names a material slot such as `_BaseMap`.
     ini.optionxform = str
-    try:ini.read_string(file('mod.ini').read_text(encoding='utf-8-sig'))
+    try:ini.read_string(file('mod.ini').read_text(encoding='utf-8-sig', errors='replace'))
     except configparser.Error as e:raise ValueError('unsupported_mod:eff_ini') from e
     mod = ini['Mod'] if ini.has_section('Mod') else {}
     if (version := mod.get('format', '').strip()) != '3':raise ValueError('unsupported_mod:eff_format:'+version)
@@ -161,7 +160,7 @@ def load_eff(root):
         s = ini[n]
         if n.startswith('Material'):
             textures = {k[len('texture.'):]: section(out.textures, v) for k, v in s.items() if k.startswith('texture.')}
-            out.materials[n] = Material(n, file(key(s, 'path')), s.get('source.path', '').strip(), key(s, 'source.asset'), textures)
+            out.materials[n] = Material(n, file(key(s, 'path')), key(s, 'source.asset'), textures)
     for n in names:
         s = ini[n]
         if n.startswith('Part'):

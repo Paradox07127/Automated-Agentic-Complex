@@ -276,19 +276,12 @@ def require_emitted(raw):
 def neutral_path(entry,path):return str(pathlib.PurePosixPath(entry['graph']['file']).parent.parent/path)
 def vulkan_blobs(data):
     """(name, size) of each blob record of the frame table bytes data."""
-    f=package_format;head=f.STRUCTS['Header']
-    require(data[:8]==f.MAGIC and len(data)>=head.size,'vulkan frame table is not '+f.MAGIC.decode())
-    h=head.unpack(data)
-    require(h['version']==f.VERSION,f"vulkan frame table is version {h['version']}, not {f.VERSION}")
-    require(h['header_bytes']==head.size and h['file_bytes']==len(data),'vulkan frame table length mismatch')
-    for t in f.TABLES:
-        size=1 if t=='strings' else f.table_struct(t).size
-        require(head.size<=h[t+'_offset'] and h[t+'_offset']+h[t+'_count']*size<=len(data),'vulkan frame table lies outside the file: '+t)
-    strings=data[h['strings_offset']:h['strings_offset']+h['strings_count']];blob=f.table_struct('blobs')
-    for i in range(h['blobs_count']):
-        b=blob.unpack(data,h['blobs_offset']+i*blob.size);end=strings.find(b'\0',b['file'])
-        require(end>=0,'vulkan blob name is not NUL-terminated');name=strings[b['file']:end].decode(errors='replace')
-        require(f.blob_name_ok(name),'vulkan blob name leaves the character directory: '+name)
+    try:_,t=package_format.read_table(data)
+    except ValueError as e:raise BundleError('vulkan '+str(e)) from None
+    for b in t['blobs']:
+        end=t['strings'].find(b'\0',b['file'])
+        require(end>=0,'vulkan blob name is not NUL-terminated');name=t['strings'][b['file']:end].decode(errors='replace')
+        require(package_format.blob_name_ok(name),'vulkan blob name leaves the character directory: '+name)
         yield name,b['size']
 def write_neutral(root,entry,graph):
     """For tools that change a frame graph: writes graph as entry's frame graph, in emit_metal's form.

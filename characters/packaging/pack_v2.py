@@ -19,13 +19,14 @@ import json
 from pathlib import Path
 import posixpath
 import re
-import struct
 import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import container  # noqa: E402
+from container import CHANNELS, segment  # noqa: E402
 import package_format as pf  # noqa: E402
+from package_format import text  # noqa: E402
 
 EXTENSION = '.acchar'
 V1_EXTENSION = '.endfield-character'
@@ -42,7 +43,6 @@ CHAIN_ONLY = re.compile(r'chain-receipt\.json|_chain/.*')
 # A frame graph's sampler override key: [draw:<n>:]<stage>:<SPIR-V sha256>:<set>:<binding>.
 SAMPLER_KEY = re.compile(r'(?P<draw>draw:\d+:)?(?P<stage>\d+):(?P<sha>[0-9a-f]{64}):(?P<slot>\d+:\d+)')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
-CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 STAGES = {0: 'vs', 1: 'ps'}
 SOLES = ['l_heel', 'l_toe', 'r_heel', 'r_toe']
 VOWELS = ['a', 'i', 'u', 'e', 'o']
@@ -60,15 +60,9 @@ def require(ok, message):
     if not ok: raise ConvertError(message)
 
 
-def san(value):
-    """A readable value as one name segment: runs outside [A-Za-z0-9._-] become '_', no leading '.', no '..'."""
-    s = re.sub(r'\.{2,}', '.', re.sub(r'[^A-Za-z0-9._-]+', '_', str(value or '')).strip('_')).lstrip('.')
-    return s or 'unnamed'
-
-
 def program_base(shader, stage):
     """`<Shader>.<Pass>.<vs|ps>` of a `HGRP/<Shader>/<Pass>` program name."""
-    return san(re.sub(r'^HGRP/', '', shader).strip('/').replace('/', '.'))+'.'+STAGES.get(stage, 'stage%s' % stage)
+    return segment(re.sub(r'^HGRP/', '', shader).strip('/').replace('/', '.'))+'.'+STAGES.get(stage, 'stage%s' % stage)
 
 
 def counted(name, n):
@@ -106,59 +100,23 @@ LAYOUTS = {5: dict(Header=pf.Struct('Header', 'magic:u8[8] version:u32 header_by
                                     'character:u32 scene_sha256:u8[32] manifest_sha256:u8[32] source_index_sha256:u8[32] library_revision:u8[32] '
                                     + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in pf.TABLES)),
                    Blob=pf.Struct('Blob', 'sha256:u8[32] size:u64 file:u32')),
-           pf.VERSION: dict(Header=pf.STRUCTS['Header'], Blob=pf.STRUCTS['Blob'])}
+           **pf.LAYOUTS}
 # String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
 STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
 
 
-def record_struct(version, table):
-    return LAYOUTS[version]['Blob'] if table == 'blobs' else pf.table_struct(table)
-
-
 def frame_tables(data):
-    """(header, {table: body bytes}, {table: unpacked records}) of a vulkan/frame.bin of a version in LAYOUTS."""
-    require(data[:8] == pf.MAGIC and len(data) >= 12, 'vulkan/frame.bin is not %s' % pf.MAGIC.decode())
-    version = struct.unpack_from('<I', data, 8)[0]
-    require(version in LAYOUTS, 'vulkan/frame.bin is version %d, not one of %s' % (version, sorted(LAYOUTS)))
-    head = LAYOUTS[version]['Header']
-    require(len(data) >= head.size, 'vulkan/frame.bin is shorter than its header')
-    h = head.unpack(data)
-    require(h['file_bytes'] == len(data), 'vulkan/frame.bin is %d bytes, its header says %d' % (len(data), h['file_bytes']))
-    bodies, rows, offset = {}, {}, head.size
-    for t in pf.TABLES:
-        size = 1 if t == 'strings' else record_struct(version, t).size
-        offset = (offset+15) & ~15
-        require(h[t+'_offset'] == offset, 'vulkan/frame.bin table %s is not where the writer puts it' % t)
-        bodies[t] = data[offset:offset+h[t+'_count']*size]; offset += len(bodies[t])
-        if t != 'strings': rows[t] = [record_struct(version, t).unpack(bodies[t], i*size) for i in range(h[t+'_count'])]
-    require(offset == len(data), 'vulkan/frame.bin has bytes after its last table')
-    return h, bodies, rows
-
-
-def frame_bytes(h, bodies):
-    """vulkan/frame.bin of header h (of version h['version']) and table bodies, laid out as the writer does
-    (windows_package.Package.serialize)."""
-    head = LAYOUTS[h['version']]['Header']
-    values, layout, offset = dict(h, header_bytes=head.size), [], head.size
-    for t in pf.TABLES:
-        offset = (offset+15) & ~15; layout.append((t, offset)); offset += len(bodies[t])
-        values[t+'_offset'] = offset-len(bodies[t]); values[t+'_count'] = len(bodies[t]) // (1 if t == 'strings' else record_struct(h['version'], t).size)
-    values['file_bytes'] = offset
-    out = bytearray(offset); out[:head.size] = head.pack(values)
-    for t, o in layout: out[o:o+len(bodies[t])] = bodies[t]
-    return bytes(out)
-
-
-def text(strings, offset):
-    return None if offset == pf.NONE else strings[offset:strings.index(b'\0', offset)].decode()
+    """(header, {table: records, `strings` its bytes}) of a vulkan/frame.bin of a version in LAYOUTS."""
+    try:return pf.read_table(data, LAYOUTS)
+    except ValueError as e:raise ConvertError('vulkan/frame.bin: %s' % e) from None
 
 
 def frame_v6(data, names, version):
     """The package_format.VERSION frame.bin of version 5 or 6 data: blob records without sha256 whose file is names[old file], the
     header without its sha256 fields and library revision and with package_version the string `version`, and a strings table
     holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
-    h, bodies, rows = frame_tables(data)
-    old, strings, at = bodies['strings'], bytearray(b'\0'), {'': 0}
+    h, rows = frame_tables(data)
+    old, strings, at = rows['strings'], bytearray(b'\0'), {'': 0}
 
     def put(s):
         if s not in at: at[s] = len(strings); strings.extend(s.encode()+b'\0')
@@ -176,8 +134,7 @@ def frame_v6(data, names, version):
                 if f in r: r[f] = move(r[f])
             if t == 'actors' and r['kind'] == KIND['appearance']:
                 for f in ('first', 'parent', 'node'): r[f] = move(r[f])
-    bodies = {t: bytes(strings) if t == 'strings' else b''.join(pf.table_struct(t).pack(r) for r in rows[t]) for t in pf.TABLES}
-    return frame_bytes(head, bodies), len(old), len(strings)
+    return pf.write_table(head, dict(rows, strings=strings)), len(old), len(strings)
 
 
 # ---- conversion ------------------------------------------------------------------------------------------------------
@@ -317,7 +274,7 @@ class Conversion:
         if source:
             ordinal = collections.defaultdict(list)
             for i, d in enumerate(source['draws']):
-                mesh = san(d['mesh']); scope = dict(mesh=mesh, material=san(d.get('material')), pass_=san(d.get('pass_name')))
+                mesh = segment(d['mesh']); scope = dict(mesh=mesh, material=segment(d.get('material')), pass_=segment(d.get('pass_name')))
                 for path, row in refs(d, ('draws', i)):
                     target = self.links.get(('source/manifest.json', path))
                     if target is None: continue
@@ -338,7 +295,7 @@ class Conversion:
                     else: add(SOURCE, target, None)
             for j, v in enumerate(source.get('texture_variants') or []):
                 target = self.links.get(('source/manifest.json', ('texture_variants', j)))
-                if target: add(SOURCE, target, ['source/variants/%s.tex' % san(v.get('id'))])
+                if target: add(SOURCE, target, ['source/variants/%s.tex' % segment(v.get('id'))])
             if self.links.get(('source/manifest.json', ('original_cube',))):
                 add(SOURCE, self.links[('source/manifest.json', ('original_cube',))], self.texture('source/textures', source['original_cube']))
         for doc in sorted(d for d in self.docs if d.startswith('graph/')):
@@ -374,23 +331,23 @@ class Conversion:
 
     def texture(self, folder, row):
         t = row.get('texture') or {}
-        name = san(t.get('name') or (row.get('names') or ['texture'])[0])
-        return ['%s/%s.tex' % (folder, name), '%s/%s.%s.tex' % (folder, name, san(t.get('rd_format_name'))),
-                '%s/%s.%s.%sx%s.tex' % (folder, name, san(t.get('rd_format_name')), t.get('width'), t.get('height'))]
+        name = segment(t.get('name') or (row.get('names') or ['texture'])[0])
+        return ['%s/%s.tex' % (folder, name), '%s/%s.%s.tex' % (folder, name, segment(t.get('rd_format_name'))),
+                '%s/%s.%s.%sx%s.tex' % (folder, name, segment(t.get('rd_format_name')), t.get('width'), t.get('height'))]
 
     def buffer(self, row):
-        return san((row.get('names') or [None])[0] or 'set%s-b%s' % (row.get('set'), row.get('binding')))
+        return segment((row.get('names') or [None])[0] or 'set%s-b%s' % (row.get('set'), row.get('binding')))
 
     def graph_users(self, doc, add, buffers, out):
         g = self.docs[doc]; source = self.docs.get('source/manifest.json') or {'draws': []}
         for i, tx in enumerate(g.get('textures') or []):
             target = self.links.get((doc, ('textures', i, 'resource')))
-            if target: add(GRAPH, target, ['graph/textures/%s.tex' % san(tx.get('id'))])
+            if target: add(GRAPH, target, ['graph/textures/%s.tex' % segment(tx.get('id'))])
         ordinal = collections.defaultdict(list)
         for pi, p in enumerate(g.get('passes') or []):
-            pid = san(p.get('id') or 'pass%d' % pi)
+            pid = segment(p.get('id') or 'pass%d' % pi)
             for gi, row in enumerate(p.get('geometry') or []):
-                mesh = san(row.get('mesh')); scope = dict(mesh=mesh, material=san(row.get('material')), pass_=pid)
+                mesh = segment(row.get('mesh')); scope = dict(mesh=mesh, material=segment(row.get('material')), pass_=pid)
                 for path, r in refs(row, ('passes', pi, 'geometry', gi)):
                     target = self.links.get((doc, path))
                     if target is None: continue
@@ -410,13 +367,13 @@ class Conversion:
                     target = self.links.get((doc, path))
                     if target is None: continue
                     if path[4] != 'resources' or len(path) != 6: add(GRAPH, target, None); continue
-                    name = san((r.get('names') or [None])[0] or (r.get('texture') or {}).get('name') or 's%sb%s' % (r.get('set', 0), r.get('binding', 0)))
+                    name = segment((r.get('names') or [None])[0] or (r.get('texture') or {}).get('name') or 's%sb%s' % (r.get('set', 0), r.get('binding', 0)))
                     add(GRAPH, target, ['graph/passes/%s/%s.bin' % (pid, name), 'graph/passes/%s/%s.s%sb%s.bin' % (pid, name, r.get('set', 0), r.get('binding', 0))])
         for oi, o in enumerate((g.get('frame_inputs') or {}).get('overrides') or []):
             target = self.links.get((doc, ('frame_inputs', 'overrides', oi, 'resource')))
             if target is None: continue
             di = o.get('draw_index'); d = source['draws'][di] if isinstance(di, int) and 0 <= di < len(source['draws']) else None
-            scope = dict(mesh=san(d['mesh']), material=san(d.get('material')), pass_=san(d.get('pass_name'))) if d else dict(mesh='draw%s' % di, material='draw%s' % di, pass_='draw%s' % di)
+            scope = dict(mesh=segment(d['mesh']), material=segment(d.get('material')), pass_=segment(d.get('pass_name'))) if d else dict(mesh='draw%s' % di, material='draw%s' % di, pass_='draw%s' % di)
             buffers.append(('graph/inputs', self.buffer(o['resource']), scope, target, len(out))); add(GRAPH, target, None)
 
     def ladder(self, buffers, out):
@@ -458,31 +415,31 @@ class Conversion:
     def read_frame(self):
         self.frame = None
         if 'vulkan/frame.bin' not in self.data: return
-        h, bodies, t = frame_tables(self.data['vulkan/frame.bin'])
-        self.frame = (h, t, bodies['strings'])
+        h, t = frame_tables(self.data['vulkan/frame.bin'])
+        self.frame = (h, t, t['strings'])
         # Version 6 (a chain build's) names each blob by its entry alone.
-        self.blob_sha = [b['sha256'].hex() if 'sha256' in b else self.entry_sha(text(bodies['strings'], b['file'])) for b in t['blobs']]
+        self.blob_sha = [b['sha256'].hex() if 'sha256' in b else self.entry_sha(text(t['strings'], b['file'])) for b in t['blobs']]
 
     def entry_sha(self, name):
         require(name in self.data, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
         return self.content[name]
 
     def frame_material(self, k):
-        """The material qualifier of frame.bin draw k: its source draw's material, an auxiliary draw's graph geometry row (R1),
+        """The material qualifier of frame.bin draw k: its source draw's material, an auxiliary draw's graph geometry row,
         else its pass."""
         h, t, strings = self.frame
         source = self.docs.get('source/manifest.json') or {'draws': []}
         d = t['draws'][k]
         passes = [p for p in t['passes'] if p['first_draw'] <= k < p['first_draw']+p['draw_count']]
         pas = text(strings, passes[0]['name']) if passes else None
-        if 0 <= d['source_draw'] < len(source['draws']): return san(source['draws'][d['source_draw']].get('material')), True
+        if 0 <= d['source_draw'] < len(source['draws']): return segment(source['draws'][d['source_draw']].get('material')), True
         if d['kind'] == DRAW['auxiliary'] and pas is not None:
             p = passes[0]; nth = sum(1 for j in range(p['first_draw'], k) if t['draws'][j]['kind'] == DRAW['auxiliary'])
             graph = self.docs.get('graph/frame-graph.json') or {}
             rows = next((q.get('geometry') or [] for q in graph.get('passes') or [] if q.get('id') == pas), [])
             mesh = text(strings, d['mesh'])
-            if nth < len(rows) and rows[nth].get('mesh') == mesh and rows[nth].get('material'): return san(rows[nth]['material']), True
-        return san(pas or 'draw%d' % k), False
+            if nth < len(rows) and rows[nth].get('mesh') == mesh and rows[nth].get('material'): return segment(rows[nth]['material']), True
+        return segment(pas or 'draw%d' % k), False
 
     def program_names(self):
         """{(SPIR-V sha256, stage): program id}, one id per SPIR-V a draw stage or frame.bin names (`<Shader>.<Pass>.<vs|ps>`,
@@ -516,23 +473,23 @@ class Conversion:
                 draw = next((r for r in draws if r.get('declared_source')), draws[0] if draws else None)
                 spv = next((r['source_file'] for r in rows if isinstance(r.get('source_file'), str) and '/' in r['source_file']), None)
                 if shader:
-                    base[key] = program_base(shader['shader']+'/'+str(shader.get('pass')), stage); qualifier[key] = san(shader.get('material'))
+                    base[key] = program_base(shader['shader']+'/'+str(shader.get('pass')), stage); qualifier[key] = segment(shader.get('material'))
                 elif draw and '/' in str(draw.get('pass')):
                     # A fullscreen program: `<Shader>/<pass>/<entry>`.
-                    base[key] = program_base(draw['pass'], stage); qualifier[key] = san(draw['pass'])
+                    base[key] = program_base(draw['pass'], stage); qualifier[key] = segment(draw['pass'])
                 elif draw and 0 <= draw['draw'] < len(source['draws']):
-                    # A source draw's program in one Unity pass: the draw's shader and, to qualify it, its material (R2).
+                    # A source draw's program in one Unity pass: the draw's shader and, to qualify it, its material.
                     d = source['draws'][draw['draw']]
                     # declared_source: .../<Shader>/<file>.spv
                     declared = str(draw.get('declared_source') or '').split('/')
                     shader = declared[-2] if len(declared) > 1 else shader_of.get(draw['draw'], '')
                     base[key] = program_base('%s/%s' % (shader, draw.get('pass') or d.get('pass_name')), stage)
-                    qualifier[key] = san(d.get('material'))
+                    qualifier[key] = segment(d.get('material'))
                 elif spv:
                     # `<Material>/<Unity pass>-<n>.spv`
                     material, _, file = spv.partition('/')
                     base[key] = program_base('%s/%s' % (material_shader.get(material, ''), re.sub(r'-\d+\.spv$|\.spv$', '', file)), stage)
-                    qualifier[key] = san(material)
+                    qualifier[key] = segment(material)
                 else:
                     base[key] = program_base('program', stage); qualifier[key] = 'unmapped'
         return self.settle({k: [base[k], base[k]+'.'+qualifier[k]] for k in base}, 'program id', count=lambda name, n: '%s-%d' % (name, n))
@@ -552,17 +509,17 @@ class Conversion:
         for i, p in enumerate(t['programs']): uses[p['spirv_blob']].append(['vulkan/shaders/%s.spv' % pid[i]])
         for a in t['dynamic_addresses']:
             if a['default_blob'] == pf.NONE: continue
-            name = san(text(strings, a['name']) or 'set%d-b%d' % (a['set'], a['binding']))
+            name = segment(text(strings, a['name']) or 'set%d-b%d' % (a['set'], a['binding']))
             if a['draw_kind'] in (DRAW['source'], DRAW['auxiliary']) and a['draw_index'] < len(t['draws']):
                 material, found = self.frame_material(a['draw_index'])
-            else: material, found = san(text(strings, t['passes'][a['pass']]['name']) if a['pass'] < len(t['passes']) else 'pass%d' % a['pass']), False
+            else: material, found = segment(text(strings, t['passes'][a['pass']]['name']) if a['pass'] < len(t['passes']) else 'pass%d' % a['pass']), False
             folder = 'vulkan/materials/' if found else 'vulkan/passes/'
-            uses[a['default_blob']].append([folder+'%s/%s.bin' % (material, name), folder+'%s/%s.%s.bin' % (material, san(text(strings, a['mesh'])), name)])
+            uses[a['default_blob']].append([folder+'%s/%s.bin' % (material, name), folder+'%s/%s.%s.bin' % (material, segment(text(strings, a['mesh'])), name)])
         for x in t['textures']:
-            if x['blob'] != pf.NONE: uses[x['blob']].append(['vulkan/textures/%s.tex' % san(text(strings, x['name']))])
+            if x['blob'] != pf.NONE: uses[x['blob']].append(['vulkan/textures/%s.tex' % segment(text(strings, x['name']))])
         kinds = {v: k for k, v in KIND.items()}
         for a in t['actors']:
-            kind = kinds.get(a['kind']); name = san(text(strings, a['name']))
+            kind = kinds.get(a['kind']); name = segment(text(strings, a['name']))
             for f in ('blob', 'aux_blob', 'oracle_blob'):
                 if a[f] == pf.NONE: continue
                 if kind == 'clip' and f == 'aux_blob': n = 'vulkan/actor/clip/%s.wrap' % name
@@ -574,9 +531,9 @@ class Conversion:
                 else: n = 'vulkan/actor/%s/%s.%s.bin' % (kind, name, f)
                 uses[a[f]].append([n])
         for k, d in enumerate(t['draws']):
-            if d['index_blob'] != pf.NONE: uses[d['index_blob']].append(['vulkan/meshes/%s/indices.bin' % san(text(strings, d['mesh']))])
+            if d['index_blob'] != pf.NONE: uses[d['index_blob']].append(['vulkan/meshes/%s/indices.bin' % segment(text(strings, d['mesh']))])
         for p in t['producers']:
-            if p['blob'] != pf.NONE: uses[p['blob']].append(['vulkan/producers/%s.bin' % san(text(strings, p['name']))])
+            if p['blob'] != pf.NONE: uses[p['blob']].append(['vulkan/producers/%s.bin' % segment(text(strings, p['name']))])
         self.frame_targets = {}
         for i, b in enumerate(t['blobs']):
             name = text(strings, b['file'])

@@ -32,17 +32,10 @@ def unique(base, taken):
     return name
 
 
-def segment(value):
-    """A readable value as one entry name segment, as the package converter makes one (characters/packaging/pack_v2.py san):
-    each run of characters outside [A-Za-z0-9._-] one '_', no '_' at either end, no leading '.', no '..'."""
-    text = re.sub(r'\.{2,}', '.', re.sub(r'[^A-Za-z0-9._-]+', '_', str(value or '')).strip('_')).lstrip('.')
-    return text or 'unnamed'
-
-
 def entry_name(name, n=1):
-    """The entry name name, each '/'-separated part a segment, with -n before the extension of its last part when n > 1;
-    that part's stem is cut so that the name stays within the longest entry name."""
-    *folders, last = [segment(part) for part in name.split('/')]
+    """The entry name name, each '/'-separated part a segment (container.segment, as the package converter makes one), with -n
+    before the extension of its last part when n > 1; that part's stem is cut so that the name stays within the longest entry name."""
+    *folders, last = [container.segment(part) for part in name.split('/')]
     stem, dot, extension = last.rpartition('.') if '.' in last else (last, '', '')
     tail = (f'-{n}' if n > 1 else '') + dot + extension
     head = ''.join(folder + '/' for folder in folders)

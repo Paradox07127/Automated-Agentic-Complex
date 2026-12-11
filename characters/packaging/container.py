@@ -15,6 +15,8 @@ ALIGN_EXTRA = 0xD935
 MAX_NAME = 120
 SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
 LOCAL_HEADER = struct.Struct('<4s5H3I2H')
+# The names of a mesh's vertex streams by Unity source_channel in its entry names.
+CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 
 
 class BadPackage(ValueError):
@@ -24,6 +26,13 @@ class BadPackage(ValueError):
 def name_ok(name):
     """'/'-separated segments of [A-Za-z0-9._-], none of them '.' or '..', at most MAX_NAME characters."""
     return len(name) <= MAX_NAME and all(SEGMENT.fullmatch(s) and s not in ('.', '..') for s in name.split('/'))
+
+
+def segment(value):
+    """A readable value as one entry name segment: each run of characters outside [A-Za-z0-9._-] one '_', no '_' at either end, no
+    leading '.', no '..'."""
+    text = re.sub(r'\.{2,}', '.', re.sub(r'[^A-Za-z0-9._-]+', '_', str(value or '')).strip('_')).lstrip('.')
+    return text or 'unnamed'
 
 
 def write(path, entries):

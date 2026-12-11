@@ -9,7 +9,7 @@ from unittest import mock
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
-from agentic_complex_build import efmi_geometry, efmi_mod, mesh_codec
+from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mesh_codec, mod_settings
 
 CHECK = 'run = CommandList\\EFMIv1\\OverrideTextures'
 
@@ -54,7 +54,7 @@ class Semantics(unittest.TestCase):
         """The mod folder `name` with mod.ini `ini`, a DDS at each of `files`, and each (path, text) of `extra`."""
         root = self.root/name
         for path, text in (('mod.ini', ini), *extra):
-            (root/path).parent.mkdir(parents=True, exist_ok=True); (root/path).write_text(text)
+            (root/path).parent.mkdir(parents=True, exist_ok=True); (root/path).write_text(text, encoding='utf-8')
         for f in files:
             (root/f).parent.mkdir(parents=True, exist_ok=True); (root/f).write_bytes(dds())
         return efmi_mod.load_mod(root)
@@ -66,7 +66,7 @@ class Semantics(unittest.TestCase):
     def spans(self, components, cid=0):
         return [(s.first, s.count) for s in components[cid].segments]
 
-    def test_a_texture_file_the_mod_does_not_ship_is_absent_with_a_warning_and_a_missing_buffer_is_refused(self):
+    def test_a_texture_file_the_mod_does_not_ship_is_absent_with_a_warning_and_a_missing_buffer_is_refused_where_bound(self):
         ini = resources('A')[0]+'\n[ResourceB]\nfilename = Textures/b.dds\n'+component(f'ps-t0 = ResourceB\n{CHECK}')
         mod = self.mod(ini, ['Textures/a.dds'])
         self.assertEqual([w for w in mod.warnings if w.startswith('file_missing')], ['file_missing:Textures/b.dds'])
@@ -74,8 +74,12 @@ class Semantics(unittest.TestCase):
         self.assertEqual(mod.slot_textures, [])
         # A binding of the resource binds nothing, as the game binds a resource it could not load.
         self.assertIsNone(efmi_mod.Scene(mod).file('resourceb'))
+        buffer = '[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = Meshes/x.ib\n'
         with self.assertRaisesRegex(ValueError, 'unsupported_mod:missing_file:Meshes/x.ib'):
-            self.mod('[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = Meshes/x.ib\n', name='other')
+            self.mod(buffer+component('ib = ResourceIB\ndrawindexed = 30, 0, 0'), name='other')
+        # One no line binds, such as another level's, is left unloaded.
+        mod = self.mod(buffer+component('drawindexed = 30, 0, 0'), name='unbound')
+        self.assertEqual((mod.buffers, mod.warnings), ({}, []))
 
     def test_a_missing_file_only_a_mod_shader_register_reads_gives_no_warning(self):
         ini = resources('A')[0]+'\n[ResourceIcon]\nfilename = .\\res\\icon.dds\n\n[CommandListMenu]\nps-t100 = ResourceIcon\n' + \
@@ -309,7 +313,7 @@ endif
         # A file naming a section it does not have, which two other files have, could mean either.
         with self.assertRaisesRegex(ValueError, r'^ambiguous_ini:c\.ini:ResourceTex$'):
             self.mod(ini, ['mod.dds', 'Sub/sub.dds'], name='other', extra=[('Sub/sub.ini', sub), ('c.ini', '[CommandListC]\nps-t2 = ResourceTex\n')])
-        for folder in ('A', 'B'):(self.root/'two'/folder).mkdir(parents=True); (self.root/'two'/folder/'mod.ini').write_text(ini)
+        for folder in ('A', 'B'):(self.root/'two'/folder).mkdir(parents=True); (self.root/'two'/folder/'mod.ini').write_text(ini, encoding='utf-8')
         with self.assertRaisesRegex(ValueError, r'^ambiguous_ini:A, B$'):efmi_mod.load_mod(self.root/'two')
 
     def test_a_reference_into_another_namespace_names_the_section_of_that_file(self):
@@ -353,6 +357,40 @@ endif
             with self.subTest(name=name):
                 mod = self.mod('[Constants]\nglobal $show = 0\n', name=f'mod{i}', extra=[(name, body)])
                 self.assertEqual(self.spans(mod.components), [(3, 6)])
+
+    def test_a_plain_name_sets_the_variable_of_that_name_each_ini_declares(self):
+        def part(n, h):
+            return (f'namespace = ns_{n}\n[Constants]\nglobal $lod_level = 1\n[TextureOverride{n}IB]\nhash = {h}\n'
+                    f'if $lod_level == 0\n  ib = Resource{n}IB\nendif\n[Resource{n}IB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = {n}.ib\n')
+        root = self.root/'lod'
+        for n, h in (('a', '00000001'), ('b', '00000002')):
+            (root/n).mkdir(parents=True); (root/n/f'{n}.ini').write_text(part(n, h), encoding='utf-8'); (root/n/f'{n}.ib').write_bytes(bytes(12))
+        (root/'mod.ini').write_text('', encoding='utf-8')
+        mod = efmi_mod.load_mod(root)
+        values = efmi_mod.with_values(mod.defaults, import_outfit.LOD0)
+        self.assertEqual([import_outfit.bound_buffer(mod, o, values, 'ib') for o in mod.overrides], ['aIB', 'bIB'])
+
+    def test_a_this_follows_the_values_under_every_test_the_run_reads(self):
+        tests = {'Ne': '$x != 0', 'Bare': '$x', 'And': '$x && $y', 'Both': '$x == $y'}
+        text, files = resources('A', 'B')
+        ini = '[Constants]\nglobal $x = 0\nglobal $y = 1\n'+text+''.join(
+            f'\n[TextureOverride{n}]\nhash = {i+1:08x}\nif {t}\n  this = ResourceA\nelse\n  this = ResourceB\nendif\n' for i, (n, t) in enumerate(tests.items()))
+        mod = self.mod(ini, files)
+        for x, y, want in ((0, 1, 'BBBB'), (1, 1, 'AAAA'), (1, 0, 'AABB')):
+            with self.subTest(x=x, y=y):
+                found = mod_settings.this_files(mod, dict(mod.defaults, **{'$x': float(x), '$y': float(y)}))
+                self.assertEqual(''.join(found['TextureOverride'+n][1][-5].upper() for n in tests), want)
+
+    def test_a_this_of_a_file_the_mod_does_not_ship_binds_none(self):
+        text, files = resources('A', 'B')
+        ini = '[Constants]\nglobal $x = 0\n'+text+'\n[TextureOverrideBody]\nhash = 1234abcd\nif $x == 0\n  this = ResourceA\nelse\n  this = ResourceB\nendif\n'
+        mod = self.mod(ini, files[:1])
+        self.assertEqual(mod_settings.this_files(mod, dict(mod.defaults, **{'$x': 1.0})), {'TextureOverrideBody': ('Textures/a.dds', None)})
+
+    def test_an_ini_of_another_encoding_than_utf_8_loads(self):
+        root = self.root/'gbk'; root.mkdir()
+        (root/'mod.ini').write_bytes(('; 衣服开关\n'+component('drawindexed = 30, 0, 0')).encode('gbk'))
+        self.assertEqual(sorted(efmi_mod.load_mod(root).components), [0])
 
     # 6. Comments.
 

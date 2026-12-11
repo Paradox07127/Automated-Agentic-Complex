@@ -18,7 +18,7 @@ MAX_TOTAL_BYTES = 2**30
 # Legacy FourCCs of a DDS without a DX10 header; mods write BC5 and BC3 this way.
 FOURCC_FORMATS = {b'BC5U': 'BC5_UNORM_BLOCK', b'ATI2': 'BC5_UNORM_BLOCK', b'DXT5': 'BC3_UNORM_BLOCK'}
 FOURCC_DXGI = {b'BC5U': 83, b'ATI2': 83, b'DXT5': 77}
-# An uncompressed DDS without a DX10 header: DDPF_RGB with 32 bits in R, G, B, A byte order.
+# An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
 EFF_INSIDE = 'unsupported_mod:里面有 EFF 格式的模组（[Mod] format=），请选它 mod.ini 所在的那个文件夹'
@@ -203,8 +203,6 @@ class EfmiMod:
     sections: list[Section]
     name: str | None
     buffers: dict[str, Buffer]
-    entry_points: dict[int, str]
-    draws: dict[int, list[tuple[int, int]]]
     # (texture hash, filename) of each `this = <resource>` override.
     textures: list[tuple[str, str]]
     # Every filename the inis name, with '/' separators -> its checked path.
@@ -289,12 +287,9 @@ def qualified(name, ns):
 
 
 def evaluate(test, values):
-    """True or False for `$var == constant` with a known `$var`; None for any other test, which is kept unevaluated."""
-    match = re.fullmatch(r'(\$\S+)\s*==\s*(\S+)', test.strip())
-    if not match or match.group(1).lower() not in values:return None
-    a, b = values[match.group(1).lower()], match.group(2)
-    try:return float(a) == float(b)
-    except ValueError:return a.lower() == b.lower()
+    """True or False for a test as Run reads it with every variable at `values` (variable -> number); None for one that needs
+    what only the game knows, which is kept unevaluated."""
+    return truth(calculate(test, values.get)[0])
 
 
 def active(entry, values):
@@ -551,13 +546,7 @@ class Scene:
         if filename not in self.formats:
             self.formats[filename] = None
             path = self.mod.files.get(filename)
-            if path and filename.lower().endswith('.dds'):
-                with path.open('rb') as f:head = f.read(148)
-                if len(head) >= 128 and head[:4] == b'DDS ':
-                    fourcc = head[84:88]
-                    if fourcc == b'DX10' and len(head) == 148:self.formats[filename] = float(struct.unpack_from('<I', head, 128)[0])
-                    elif fourcc in FOURCC_DXGI:self.formats[filename] = float(FOURCC_DXGI[fourcc])
-                    elif struct.unpack_from('<5I', head, 88) == RGBA_MASKS:self.formats[filename] = 28.0
+            if path and filename.lower().endswith('.dds') and (found := dds_header(path)):self.formats[filename] = float(found[1])
             # A Resource's color_space loads the file as the sRGB or UNORM variant of its format (BC7 98/99, BC3 77/78, RGBA8 28/29).
             space = self.mod.color_spaces.get(filename)
             pairs = {98.0: 99.0, 77.0: 78.0, 28.0: 29.0}
@@ -856,14 +845,21 @@ def startup(scene, values=None):
             for s in found:run.section(s.entries, (), (), 0)
         except Overrun:pass
     each([s for s in sections if s.name.lower() == 'constants'])
-    # A plain name also sets the variable of that name each ini declares as its own (load_mod's `$\<namespace>\x`).
-    def put(name, value):
-        for n in [name]+[n for n in run.values if n.endswith('\\'+name[1:])]:run.values[n] = value
-    for k, v in (values or {}).items():put(k.lower(), float(v))
+    run.values = with_values(run.values, values or {})
     each([s for s in sections if any(phase_key(e.key) == 'run' and target(e.value) == REGISTER for e in s.entries)]+present)
-    put('$object_detected', 1.0)
+    run.values = with_values(run.values, {'$object_detected': 1.0})
     each(present)
     return run
+
+
+def with_values(base, values):
+    """`base` (variable -> number) with `values` over it; a plain name also sets the variable of that name each ini declares as
+    its own (load_mod's `$\\<namespace>\\x`)."""
+    out = dict(base)
+    for k, v in values.items():
+        name = k.lower()
+        for n in [name]+[n for n in out if n.endswith('\\'+name[1:])]:out[n] = float(v)
+    return out
 
 
 def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
@@ -908,7 +904,8 @@ def load_mod(root):
     for ini in inis:
         size = ini.stat().st_size; total += size
         if size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
-        text = ini.read_text(encoding='utf-8-sig')
+        # 3DMigoto reads an ini's bytes undecoded; a comment in another encoding than UTF-8 is no error.
+        text = ini.read_text(encoding='utf-8-sig', errors='replace')
         own = parse_ini(text)
         # A resource's file is relative to the folder of the ini naming it.
         if (folder := ini.parent.relative_to(root).as_posix()) != '.':
@@ -969,7 +966,8 @@ def load_mod(root):
     by_name = {s.name.lower(): s for s in sections}
     resources = {s.name.lower(): s.get('filename').replace('\\', '/') for s in sections if s.get('filename') and s.get('filename').replace('\\', '/') not in missing}
     filters = filter_keys(sections)
-    buffers, entry_points, draws, textures, name = {}, {}, {}, [], None
+    bound = {resource_name(e.value) for s in sections for e in s.entries}
+    buffers, textures, name = {}, [], None
     constants, keys, skeleton, overrides, slots, external = {}, [], {}, [], [], []
     # Skeleton pool name -> offsets or counts, by the template's names and by what the mod binds to EFMI's inputs.
     pools = {TEMPLATE_POOL+'offsets': 'offsets', TEMPLATE_POOL+'counts': 'counts'}
@@ -979,9 +977,11 @@ def load_mod(root):
         if lower == 'resourcemodname':name = (s.get('data') or '').strip('"')
         elif lower.startswith('resource') and ((s.get('type') or '').lower() == 'buffer' or
                                                (s.get('filename') or '').lower().endswith(('.buf', '.ib', '.vb'))):
-            if (s.get('filename') or '').replace('\\', '/') in missing:raise ValueError('unsupported_mod:missing_file:'+s.get('filename').replace('\\', '/'))
-            buffers[s.name[len('resource_' if lower.startswith('resource_') else 'resource'):]] = Buffer(
-                s.get('type') or '', s.get('format') or '', int(s.get('stride') or 0), (s.get('filename') or '').replace('\\', '/'))
+            if (s.get('filename') or '').replace('\\', '/') not in missing:
+                buffers[s.name[len('resource_' if lower.startswith('resource_') else 'resource'):]] = Buffer(
+                    s.get('type') or '', s.get('format') or '', int(s.get('stride') or 0), (s.get('filename') or '').replace('\\', '/'))
+            # One no line binds stays unloaded, as a texture does.
+            elif lower in bound:raise ValueError('unsupported_mod:missing_file:'+s.get('filename').replace('\\', '/'))
         if lower == 'constants':
             for e in s.entries:
                 words = e.key.split()
@@ -1010,9 +1010,6 @@ def load_mod(root):
         override = Override(s.name, '%08x' % (number & 0xffffffff), cid, int(count) if count and count.isdigit() else None, own, lines,
                             [draw_call(e) for e in lines if is_draw(e.key, e.value)])
         overrides.append(override)
-        if cid is not None:
-            entry_points.setdefault(cid, override.hash)
-            draws.setdefault(cid, [(d.count, d.first) for d in override.draws])
         if own.get('this') and target(own['this']) in resources:textures.append((override.hash, resources[target(own['this'])]))
         slots += [SlotTexture(cid, slot, resources[target(e.value)], e) for e in lines
                   if (slot := slot_key(e.key, filters)) and target(e.value) in resources]
@@ -1052,7 +1049,7 @@ def load_mod(root):
         return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
                    for s in sections for e in s.entries if target(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
-    mod = EfmiMod(root=root, ini=inis[0], inis=inis, sections=sections, name=name, buffers=buffers, entry_points=entry_points, draws=draws,
+    mod = EfmiMod(root=root, ini=inis[0], inis=inis, sections=sections, name=name, buffers=buffers,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts if isinstance(layouts, dict) else {},
@@ -1097,24 +1094,32 @@ def hlsl_cutout(text):
     return None
 
 
+def dds_header(path):
+    """(rd_format_name, or None for a DXGI format the import does not read, DXGI code, offset of the pixel data) of the DDS at
+    `path` by its headers; None for one whose headers name no format."""
+    with Path(path).open('rb') as f:head = f.read(148)
+    # File offsets: 'DDS ' magic, 124-byte header (pixel format flags at 80, fourCC at 84), then a 20-byte DX10 header from 128.
+    if len(head) < 128 or head[:4] != b'DDS ':return None
+    fourcc = head[84:88]
+    if fourcc == b'DX10':
+        if len(head) < 148:return None
+        [dxgi] = struct.unpack_from('<I', head, 128)
+        return DXGI_FORMATS.get(dxgi), dxgi, 148
+    if fourcc in FOURCC_FORMATS:return FOURCC_FORMATS[fourcc], FOURCC_DXGI[fourcc], 128
+    if fourcc == b'\0\0\0\0' and struct.unpack_from('<I', head, 80)[0] & 0x40 and struct.unpack_from('<5I', head, 88) == RGBA_MASKS:
+        return 'R8G8B8A8_UNORM', 28, 128
+    return None
+
+
 def read_dds(path, color_space=None):
     """A DDS as a TextureBlob whose mips index into the pixel data after the headers; `color_space` 'srgb' or 'linear' (a
     Resource's color_space) reads it as the sRGB or the UNORM variant of its format, where the format has one."""
     raw = Path(path).read_bytes()
-    # File offsets: 'DDS ' magic, 124-byte header (fourCC at 84), then a 20-byte DX10 header from 128 when fourCC is DX10.
-    if len(raw) < 128 or raw[:4] != b'DDS ':raise ValueError('unsupported_texture_format')
+    found = dds_header(path)
+    if not found or found[0] is None:raise ValueError('unsupported_texture_format')
     height, width = struct.unpack_from('<2I', raw, 12)
     [mip_count] = struct.unpack_from('<I', raw, 28)
-    fourcc = raw[84:88]
-    if fourcc == b'DX10':
-        if len(raw) < 148:raise ValueError('unsupported_texture_format')
-        [dxgi] = struct.unpack_from('<I', raw, 128)
-        if dxgi not in DXGI_FORMATS:raise ValueError('unsupported_texture_format')
-        fmt, data = DXGI_FORMATS[dxgi], raw[148:]
-    elif fourcc in FOURCC_FORMATS:fmt, data = FOURCC_FORMATS[fourcc], raw[128:]
-    elif fourcc == b'\0\0\0\0' and struct.unpack_from('<I', raw, 80)[0] & 0x40 and struct.unpack_from('<5I', raw, 88) == RGBA_MASKS:
-        fmt, data = 'R8G8B8A8_UNORM', raw[128:]
-    else:raise ValueError('unsupported_texture_format')
+    fmt, data = found[0], raw[found[2]:]
     if color_space == 'srgb':fmt = fmt.replace('_UNORM', '_SRGB') if fmt != 'BC5_UNORM_BLOCK' else fmt
     elif color_space == 'linear':fmt = fmt.replace('_SRGB', '_UNORM')
     # A mip chain ends at its 1x1 level.

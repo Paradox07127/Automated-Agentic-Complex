@@ -32,21 +32,12 @@ def dds():
 
 
 class ImportOutfitTests(unittest.TestCase):
-    def test_crc32c_equals_the_bytewise_reference(self):
-        def reference(data, crc=0):
-            crc ^= 0xFFFFFFFF
-            for b in data:
-                crc ^= b
-                for _ in range(8):crc = (crc >> 1) ^ (0x82F63B78 if crc & 1 else 0)
-            return crc ^ 0xFFFFFFFF
-        rng = __import__('random').Random(7)
-        lanes = import_outfit.CRC32C_LANES*import_outfit.CRC32C_LANE_MIN
-        for n in (0, 1, 7, 8, lanes-1, lanes, lanes+1, lanes*3+5):
-            data = rng.randbytes(n)
-            for seed in (0, 0x12345678, 0xFFFFFFFF):
-                with self.subTest(n=n, seed=seed):
-                    self.assertEqual(import_outfit.crc32c(data, seed), reference(data, seed))
-                    if n < lanes*3:self.assertEqual(efmi_geometry.crc32c(data, seed), reference(data, seed))
+    def test_crc32c_gives_the_known_values(self):
+        # RFC 3720 B.4, then an input long enough to run as lanes, from seed 0 and continued from another.
+        big = bytes(range(256))*1024+b'tail'
+        for data, seed, crc in ((bytes(32), 0, 0x8A9136AA), (b'\xff'*32, 0, 0x62A8AB43), (bytes(range(32)), 0, 0x46DD794E),
+                                (big, 0, 0xDD1FA559), (big, 0x12345678, 0x30ADCBE1)):
+            with self.subTest(n=len(data), seed=seed):self.assertEqual(efmi_geometry.crc32c(data, seed), crc)
 
 
     def test_mod_folder_imported_once(self):

@@ -1,11 +1,13 @@
 """Turn one EFMI mod component's vertex and index buffers into the channels and index groups of its cloned template mesh.
 
 The component is read as `efmi_mod.components` evaluated it; none of the mod's shaders or scripts runs. A failure is
-ValueError('<reason code>:<detail>'), a kept loss a warning. Standard library only: this module ships in the app's content.
+ValueError('<reason code>:<detail>'), a kept loss a warning. Standard library and numpy only: this module ships in the app's content.
 """
 from array import array
 import copy
 from dataclasses import dataclass, field
+
+import numpy as np
 
 from . import mesh_codec
 from .outfit_compose import GeometryReplacement, SegmentGroup
@@ -40,11 +42,59 @@ def crc_table():
 
 
 CRC32C_TABLE = crc_table()
+# Slicing-by-4 folded into two 16-bit tables: one step takes a little-endian word into the register.
+_T = [np.array(CRC32C_TABLE, np.uint32)]
+for _ in range(3):_T.append((_T[-1] >> 8) ^ _T[0][_T[-1] & 0xFF])
+_X = np.arange(1 << 16, dtype=np.uint32)
+CRC32C_LO, CRC32C_HI = _T[3][_X & 0xFF] ^ _T[2][_X >> 8], _T[1][_X & 0xFF] ^ _T[0][_X >> 8]
+del _T, _X
+# Inputs of at least LANES*LANE_MIN bytes run as LANES equal segments at once.
+CRC32C_LANES, CRC32C_LANE_MIN = 1024, 64
+
+
+def gf2_apply(cols, x):
+    """The 32-bit linear map whose image of bit i is cols[i], applied to x."""
+    out, i = 0, 0
+    while x:
+        if x & 1:out ^= cols[i]
+        x >>= 1; i += 1
+    return out
+
+
+def zero_bytes(n):
+    """The map of the CRC register over n zero bytes (without the pre/post inversion), as images of its 32 bits."""
+    step, out = [CRC32C_TABLE[(1 << i) & 0xFF] ^ ((1 << i) >> 8) for i in range(32)], [1 << i for i in range(32)]
+    while n:
+        if n & 1:out = [gf2_apply(step, c) for c in out]
+        n >>= 1
+        if n:step = [gf2_apply(step, c) for c in step]
+    return out
+
+
+def crc32c_lanes(data, crc):
+    """(register after the longest prefix of `data` that splits into CRC32C_LANES segments of whole words, the rest of `data`)
+    from register `crc`. Without the inversion the register is linear in its start and the bytes: over A then B it is
+    zero_bytes(len B)(register over A) ^ (register over B from 0). Segment 0 starts from `crc`, the others from 0; segments are
+    then joined in pairs, each pair a segment twice as long, until one is left."""
+    m = len(data)//CRC32C_LANES//4
+    s = np.zeros(CRC32C_LANES, np.uint32); s[0] = crc
+    words = np.frombuffer(data, '<u4', CRC32C_LANES*m).reshape(CRC32C_LANES, m)
+    for j in range(m):
+        s ^= words[:, j]; s = CRC32C_LO[s & 0xFFFF] ^ CRC32C_HI[s >> 16]
+    bits = (np.arange(256)[:, None] >> np.arange(8) & 1).astype(bool)
+    shift = zero_bytes(4*m)
+    while len(s) > 1:
+        t = np.bitwise_xor.reduce(np.where(bits, np.array(shift, np.uint32).reshape(4, 1, 8), np.uint32(0)), axis=2)
+        a = s[0::2]
+        s = t[0][a & 0xFF] ^ t[1][a >> 8 & 0xFF] ^ t[2][a >> 16 & 0xFF] ^ t[3][a >> 24] ^ s[1::2]
+        shift = [gf2_apply(shift, c) for c in shift]
+    return int(s[0]), data[CRC32C_LANES*m*4:]
 
 
 def crc32c(data, crc=0):
     """CRC-32C (Castagnoli) continued from `crc`; with seed 0, XXMI's region hash of a submesh's index bytes."""
     crc ^= 0xFFFFFFFF
+    if len(data) >= CRC32C_LANES*CRC32C_LANE_MIN:crc, data = crc32c_lanes(data, crc)
     for b in data:crc = CRC32C_TABLE[(crc ^ b) & 0xFF] ^ (crc >> 8)
     return crc ^ 0xFFFFFFFF
 

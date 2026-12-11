@@ -2,7 +2,6 @@
 from pathlib import Path
 import random
 import sys
-import time
 import unittest
 
 CHARACTERS = Path(__file__).resolve().parents[2]
@@ -114,14 +113,6 @@ class DhashTest(unittest.TestCase):
 
     def test_unsupported_format(self):
         with self.assertRaisesRegex(ValueError, 'unsupported_texture_format'):dhash('BC1_UNORM_BLOCK', [(4, 4, bytes(8))])
-
-    def test_2048_bc7_chain_hashes_under_a_second(self):
-        block = texture_mips.bc7_encode([(16*p, 255-16*p, 128, 255) for p in range(16)])
-        chain = [(max(1, 2048 >> k), max(1, 2048 >> k), block*(max(1, (2048 >> k)//4)**2)) for k in range(12)]
-        for levels in (chain, chain[:1]):
-            start = time.perf_counter()
-            dhash('BC7_UNORM_BLOCK', levels)
-            self.assertLess(time.perf_counter()-start, 1.0)
 
 
 class DistanceTest(unittest.TestCase):

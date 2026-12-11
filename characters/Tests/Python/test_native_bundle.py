@@ -8,16 +8,15 @@ import unittest
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
 sys.path[:0] = [str(PACKAGING)]
 import native_bundle  # noqa: E402
-import pack_v2  # noqa: E402
 import package_format as pf  # noqa: E402
 
 
 def frame(blob, data):
     """vulkan/frame.bin of character t 1.0.0 with one blob record naming blob."""
     strings = b'\0t\x001.0.0\0'+blob.encode()+b'\0'
-    bodies = {t: b'' for t in pf.TABLES}
-    bodies.update(strings=strings, blobs=pf.STRUCTS['Blob'].pack(dict(size=len(data), file=9)))
-    return pack_v2.frame_bytes(dict(pf.STRUCTS['Header'].defaults(), magic=pf.MAGIC, version=pf.VERSION, character=1, package_version=3), bodies)
+    tables = {t: [] for t in pf.TABLES}
+    tables.update(strings=strings, blobs=[dict(size=len(data), file=9)])
+    return pf.write_table(dict(pf.STRUCTS['Header'].defaults(), character=1, package_version=3), tables)
 
 
 def package(root):
@@ -47,7 +46,7 @@ def package(root):
         'interaction/unread.json': {},
     }
     for name, value in files.items():
-        (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_text(json.dumps(value))
+        (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_text(json.dumps(value), encoding='utf-8')
     raw = {'actor/clips/A.keys': b'EFKEY002', 'source/meshes/m/submesh0.idx16': b'\0\0\1\0\2\0', 'vulkan/shaders/x.spv': shader,
            'vulkan/frame.bin': frame('vulkan/shaders/x.spv', shader), 'ui/head.png': b'png', 'voice/zh/ar.gguf': b'gguf',
            'voice/zh/reference-1.wav': b'wav'}
@@ -80,10 +79,10 @@ class ExtractedPackageTest(unittest.TestCase):
 
     def test_a_clip_without_keys_is_named_though_another_clip_names_the_keys_entry(self):
         (self.root/'interaction/unread.json').unlink()
-        archive = json.loads((self.root/'actor/manifest.json').read_text())
+        archive = json.loads((self.root/'actor/manifest.json').read_text(encoding='utf-8'))
         archive['clips'].append(dict(name='B', file='actor/clips/B.json'))
-        (self.root/'actor/manifest.json').write_text(json.dumps(archive))
-        (self.root/'actor/clips/B.json').write_text(json.dumps(dict(schema='metal-actor-clip-v1')))
+        (self.root/'actor/manifest.json').write_text(json.dumps(archive), encoding='utf-8')
+        (self.root/'actor/clips/B.json').write_text(json.dumps(dict(schema='metal-actor-clip-v1')), encoding='utf-8')
         with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/B.json'):native_bundle.verify(self.root)
 
 

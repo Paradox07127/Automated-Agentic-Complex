@@ -15,6 +15,7 @@ put(raw, name) stores for bytes no reference holds (an appearance gate, a unifor
 import struct
 
 import package_format as fmt
+from package_format import text, write_table
 
 E, NONE = fmt.ENUMS, fmt.NONE
 INDEX_FORMAT = {2: 57, 4: 42}
@@ -37,27 +38,8 @@ def rkey(r):return '%s:%s:%s' % (r.get('category'), r.get('set'), r.get('binding
 
 
 def read_table(data):
-    head = fmt.STRUCTS['Header']; need(data[:8] == fmt.MAGIC and len(data) >= head.size, 'not a Windows frame table')
-    h = head.unpack(data); need(h['version'] == fmt.VERSION and h['file_bytes'] == len(data), 'frame table version or length mismatch')
-    tables = {}
-    for t in fmt.TABLES:
-        o, n = h[t+'_offset'], h[t+'_count']
-        if t == 'strings':tables[t] = bytearray(data[o:o+n]); continue
-        s = fmt.table_struct(t); tables[t] = [s.unpack(data, o+i*s.size) for i in range(n)]
-    return h, tables
-
-
-def write_table(header, tables):
-    """windows_package.Package.serialize: each table 16-byte aligned after the Header."""
-    head = fmt.STRUCTS['Header']; layout = []; offset = head.size
-    for t in fmt.TABLES:
-        body = bytes(tables[t]) if t == 'strings' else b''.join(fmt.table_struct(t).pack(r) for r in tables[t])
-        offset = (offset+15) & ~15; layout.append((t, offset, body)); offset += len(body)
-    values = dict(header, magic=fmt.MAGIC, version=fmt.VERSION, header_bytes=head.size, file_bytes=offset)
-    for t, o, body in layout:values[t+'_offset'] = o; values[t+'_count'] = len(body) if t == 'strings' else len(tables[t])
-    out = bytearray(offset); out[:head.size] = head.pack(values)
-    for _, o, body in layout:out[o:o+len(body)] = body
-    return bytes(out)
+    try:return fmt.read_table(data)
+    except ValueError as e:raise Failure('vulkan_outfit: '+str(e)) from None
 
 
 def texture_rows(spec, data):
@@ -74,9 +56,6 @@ def texture_rows(spec, data):
         out.append(dict(offset=offset, row_pitch=row, slice_pitch=count, byte_count=count)); offset += count
     need(offset == len(data), 'texture payload is not its mip chain')
     return dxgi, out
-
-
-def text(strings, offset):return None if offset == NONE else bytes(strings[offset:strings.index(b'\0', offset)]).decode()
 
 
 def blob_names(data):

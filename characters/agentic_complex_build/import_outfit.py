@@ -22,8 +22,6 @@ import re
 import struct
 import zlib
 
-import numpy as np
-
 from character import pack_rows
 from character_library import Package, read_json, write_json, need
 import native_bundle
@@ -57,63 +55,6 @@ PASS_FILE = 'efmi-pass-table.json'
 PASS_SCHEMA = 'endfield-efmi-pass-table/v1'
 # A draw stage's SPIR-V file: <family>/lod0-p<platform>-e<entry>-slot<stage>.spv.
 PROGRAM_ENTRY = re.compile(r'-e(\d+)-slot\d+\.spv$')
-
-
-# Slicing-by-4 folded into two 16-bit tables: one step takes a little-endian word into the register.
-_T = [np.array(efmi_geometry.CRC32C_TABLE, np.uint32)]
-for _ in range(3):_T.append((_T[-1] >> 8) ^ _T[0][_T[-1] & 0xFF])
-_X = np.arange(1 << 16, dtype=np.uint32)
-CRC32C_LO, CRC32C_HI = _T[3][_X & 0xFF] ^ _T[2][_X >> 8], _T[1][_X & 0xFF] ^ _T[0][_X >> 8]
-del _T, _X
-# Inputs of at least LANES*LANE_MIN bytes run as LANES equal segments at once.
-CRC32C_LANES, CRC32C_LANE_MIN = 1024, 64
-
-
-def gf2_apply(cols, x):
-    """The 32-bit linear map whose image of bit i is cols[i], applied to x."""
-    out, i = 0, 0
-    while x:
-        if x & 1:out ^= cols[i]
-        x >>= 1; i += 1
-    return out
-
-
-def zero_bytes(n):
-    """The map of the CRC register over n zero bytes (without the pre/post inversion), as images of its 32 bits."""
-    step, out = [efmi_geometry.CRC32C_TABLE[(1 << i) & 0xFF] ^ ((1 << i) >> 8) for i in range(32)], [1 << i for i in range(32)]
-    while n:
-        if n & 1:out = [gf2_apply(step, c) for c in out]
-        n >>= 1
-        if n:step = [gf2_apply(step, c) for c in step]
-    return out
-
-
-def crc32c_lanes(data, crc):
-    """(register after the longest prefix of `data` that splits into CRC32C_LANES segments of whole words, the rest of `data`)
-    from register `crc`. Without the inversion the register is linear in its start and the bytes: over A then B it is
-    zero_bytes(len B)(register over A) ^ (register over B from 0). Segment 0 starts from `crc`, the others from 0; segments are
-    then joined in pairs, each pair a segment twice as long, until one is left."""
-    m = len(data)//CRC32C_LANES//4
-    s = np.zeros(CRC32C_LANES, np.uint32); s[0] = crc
-    words = np.frombuffer(data, '<u4', CRC32C_LANES*m).reshape(CRC32C_LANES, m)
-    for j in range(m):
-        s ^= words[:, j]; s = CRC32C_LO[s & 0xFFFF] ^ CRC32C_HI[s >> 16]
-    bits = (np.arange(256)[:, None] >> np.arange(8) & 1).astype(bool)
-    shift = zero_bytes(4*m)
-    while len(s) > 1:
-        t = np.bitwise_xor.reduce(np.where(bits, np.array(shift, np.uint32).reshape(4, 1, 8), np.uint32(0)), axis=2)
-        a = s[0::2]
-        s = t[0][a & 0xFF] ^ t[1][a >> 8 & 0xFF] ^ t[2][a >> 16 & 0xFF] ^ t[3][a >> 24] ^ s[1::2]
-        shift = [gf2_apply(shift, c) for c in shift]
-    return int(s[0]), data[CRC32C_LANES*m*4:]
-
-
-def crc32c(data, crc=0):
-    """Standard CRC-32C (Castagnoli) continued from `crc`, which XXMI calls with seed 0 as the hash of one submesh's index range."""
-    if len(data) >= CRC32C_LANES*CRC32C_LANE_MIN:
-        crc, data = crc32c_lanes(data, crc ^ 0xFFFFFFFF)
-        crc ^= 0xFFFFFFFF
-    return efmi_geometry.crc32c(data, crc)
 
 
 def positions(raw, stride):
@@ -186,7 +127,7 @@ def mod_regions(mod, override, values, draws, component=None):
     for d in draws:
         part = indices[d.first:d.first+d.count]
         # Template regions hash their u16 index bytes.
-        if part and max(part) < 65536:crcs.append('%08x' % crc32c(struct.pack(f'<{len(part)}H', *part)))
+        if part and max(part) < 65536:crcs.append('%08x' % efmi_geometry.crc32c(struct.pack(f'<{len(part)}H', *part)))
     return crcs
 
 
@@ -234,7 +175,7 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
     for d in source['draws']:
         if d['mesh'] not in meshes or d['index_component_bytes'] != 2:continue
         key = d['indices']['file']
-        if key not in crcs:crcs[key] = '%08x' % crc32c(read_blob(d['indices']))
+        if key not in crcs:crcs[key] = '%08x' % efmi_geometry.crc32c(read_blob(d['indices']))
         if d['mesh'] not in regions.setdefault(crcs[key], []):regions[crcs[key]].append(d['mesh'])
         counts.setdefault(d['index_count'], set()).add(d['mesh'])
     drawable = sorted({m for found in regions.values() for m in found})
@@ -421,14 +362,7 @@ def slot_formats(source, mesh, hints):
 
 def dds_format(path):
     """The rd_format_name a DDS header names, by read_dds's rules, or None for a file it refuses by its header."""
-    with Path(path).open('rb') as f:head = f.read(148)
-    if len(head) < 128 or head[:4] != b'DDS ':return None
-    fourcc = head[84:88]
-    if fourcc == b'DX10':return outfit_compose.DXGI_FORMATS.get(struct.unpack_from('<I', head, 128)[0]) if len(head) == 148 else None
-    if fourcc in efmi_mod.FOURCC_FORMATS:return efmi_mod.FOURCC_FORMATS[fourcc]
-    if fourcc == b'\0\0\0\0' and struct.unpack_from('<I', head, 80)[0] & 0x40 and struct.unpack_from('<5I', head, 88) == efmi_mod.RGBA_MASKS:
-        return 'R8G8B8A8_UNORM'
-    return None
+    return (efmi_mod.dds_header(path) or (None,))[0]
 
 
 def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
@@ -527,7 +461,8 @@ def texture_hashes(source, mesh, read_blob):
         # EFMI's texture_hash = 0 keeps 3DMigoto 1.2's length, width*height bytes, when level 0 is not shorter.
         size = t['width']*t['height'] if t['width']*t['height'] <= m['size'] else m['size']
         desc = struct.pack('<11I', t['width'], t['height'], t['mip_count'], 1, DXGI_CODES[t['rd_format_name']], 1, 0, 0, 8, 0, 0)
-        out.setdefault('%08x' % crc32c(desc, crc32c(read_blob(r)[m['offset']:m['offset']+size])), set()).add(r['names'][0])
+        level0 = efmi_geometry.crc32c(read_blob(r)[m['offset']:m['offset']+size])
+        out.setdefault('%08x' % efmi_geometry.crc32c(desc, level0), set()).add(r['names'][0])
     return out
 
 
@@ -949,7 +884,7 @@ def is_eff(root):
     path = Path(root)/'mod.ini'
     if not path.is_file():return False
     if path.stat().st_size > efmi_mod.MAX_FILE_BYTES:raise ValueError('mod_too_large')
-    return any(s.name.lower() == 'mod' and s.get('format') is not None for s in efmi_mod.parse_ini(path.read_text(encoding='utf-8-sig')))
+    return any(s.name.lower() == 'mod' and s.get('format') is not None for s in efmi_mod.parse_ini(path.read_text(encoding='utf-8-sig', errors='replace')))
 
 
 def rig_bones(rig):
@@ -984,7 +919,7 @@ def eff_plan(mod, parts):
     A switch is a variable a part's `visible` reads; its value 0 is its default, the others its keys' values, or 0 and 1 where no
     key of the controls sets it. A part drawn under no condition of each switch apart is drawn as at the defaults. Past
     MAX_SETTINGS switches, and then while the conditions pass MAX_SEGMENTS, the last switches stay at their defaults."""
-    reads = {p.name: mod_settings.VARIABLE.findall(p.visible.lower()) for p in parts}
+    reads = {p.name: efmi_mod.VARIABLE.findall(p.visible.lower()) for p in parts}
     keys = {}
     for s in mod.switches:keys.setdefault(s.variable, []).append(s)
     named = dict.fromkeys(v for found in reads.values() for v in found)
@@ -1213,13 +1148,12 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
     progress('read', 1); progress('compose', 0)
     copy = Copy(package)
     if eff:return write_package(package, copy, *compose_eff(mod, copy, name), progress)
-    values = dict(mod.constants, **{'$lod_level': '0'})
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
     read_blob, rig_ids, put, put_graph = copy.read_blob, copy.rig_ids, copy.put, copy.put_graph
     switches = mod_settings.Switches(mod)
     # An underwear switch is held where it draws most, for the defaults and every switch's values alike.
     lod0, pinned = switches.pin(LOD0)
-    values.update(lod0)
+    values = efmi_mod.with_values(mod.defaults, lod0)
     tables = copy.root, pack
     hints, base, programs = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0), pass_table(*tables)
     # The slot formats a component is evaluated with are its mesh's, so the mesh is found first.

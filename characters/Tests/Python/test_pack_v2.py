@@ -29,13 +29,13 @@ def frame(blobs, version=5):
     """A vulkan/frame.bin of character `t` (version 5, or 6 of package version 1.0.0) whose records are one blob per (name, bytes),
     a target `color` and a string nothing names."""
     layout = pack_v2.LAYOUTS[version]
-    strings = bytearray(b'\0t\0color\0unused\x001.0.0\0'); records = b''
+    strings = bytearray(b'\0t\0color\0unused\x001.0.0\0'); records = []
     for name, data in blobs:
         digest = dict(sha256=bytes.fromhex(sha(data))) if version == 5 else {}
-        records += layout['Blob'].pack(dict(digest, size=len(data), file=len(strings))); strings += name.encode()+b'\0'
-    bodies = {t: b'' for t in pf.TABLES}; bodies.update(strings=bytes(strings), blobs=records, targets=pf.table_struct('targets').pack(dict(name=3)))
+        records.append(dict(digest, size=len(data), file=len(strings))); strings += name.encode()+b'\0'
+    tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=3)])
     package_version = dict(package_version=16) if version == 6 else {}
-    return pack_v2.frame_bytes(dict(layout['Header'].defaults(), magic=pf.MAGIC, version=version, character=1, **package_version), bodies)
+    return pf.write_table(dict(layout['Header'].defaults(), character=1, **package_version), tables, version, pack_v2.LAYOUTS)
 
 
 def presentation(rows, records=()):
@@ -175,14 +175,14 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(graph['passes'][0]['sampler_overrides'], {'draw:3:0:Body.ForwardLit.vs:1:2': 'repeat'})
 
     def test_frame_version_6(self):
-        h, bodies, rows = pack_v2.frame_tables(self.package.read('vulkan/frame.bin'))
+        h, rows = pf.read_table(self.package.read('vulkan/frame.bin'))
         self.assertEqual((h['version'], h['header_bytes']), (6, pf.STRUCTS['Header'].size))
-        self.assertEqual([pack_v2.text(bodies['strings'], h[f]) for f in ('character', 'package_version')], ['t', '1.0.0'])
-        self.assertEqual([(pack_v2.text(bodies['strings'], b['file']), b['size']) for b in rows['blobs']],
+        self.assertEqual([pf.text(rows['strings'], h[f]) for f in ('character', 'package_version')], ['t', '1.0.0'])
+        self.assertEqual([(pf.text(rows['strings'], b['file']), b['size']) for b in rows['blobs']],
                          [('source/meshes/Body_main/submesh0.idx16', 6), ('actor/clips/A.keys', 16)])
-        self.assertEqual([len(self.package.read(pack_v2.text(bodies['strings'], b['file']))) for b in rows['blobs']], [6, 16])
-        self.assertEqual(pack_v2.text(bodies['strings'], rows['targets'][0]['name']), 'color')
-        self.assertEqual(bodies['strings'], b'\0t\x001.0.0\0source/meshes/Body_main/submesh0.idx16\0actor/clips/A.keys\0color\0')
+        self.assertEqual([len(self.package.read(pf.text(rows['strings'], b['file']))) for b in rows['blobs']], [6, 16])
+        self.assertEqual(pf.text(rows['strings'], rows['targets'][0]['name']), 'color')
+        self.assertEqual(rows['strings'], b'\0t\x001.0.0\0source/meshes/Body_main/submesh0.idx16\0actor/clips/A.keys\0color\0')
 
     def test_native_bundle_reads_the_frame_blob_names(self):
         self.assertEqual(list(native_bundle.vulkan_blobs(self.package.read('vulkan/frame.bin'))),
@@ -191,8 +191,8 @@ class ConvertTest(unittest.TestCase):
     def test_shared_payload_stored_once(self):
         for clip in ('A', 'SourceUI_A'):
             self.assertEqual(self.json['actor/clips/%s.json' % clip], dict(schema='metal-actor-clip-v1', keys=dict(file='actor/clips/A.keys')))
-        h, bodies, rows = pack_v2.frame_tables(self.package.read('vulkan/frame.bin'))
-        self.assertEqual([pack_v2.text(bodies['strings'], b['file']) for b in rows['blobs']], ['source/meshes/Body_main/submesh0.idx16', 'actor/clips/A.keys'])
+        h, rows = pf.read_table(self.package.read('vulkan/frame.bin'))
+        self.assertEqual([pf.text(rows['strings'], b['file']) for b in rows['blobs']], ['source/meshes/Body_main/submesh0.idx16', 'actor/clips/A.keys'])
 
     def test_dropped_family_and_its_references(self):
         self.assertFalse(self.package.names('interaction/physics-source/'))
@@ -237,7 +237,7 @@ class TreeTest(unittest.TestCase):
             root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1)
             tree = root/'chain-out'
             with zipfile.ZipFile(v1) as z: z.extractall(tree)
-            (tree/'chain-receipt.json').write_text('{}'); (tree/'_chain').mkdir(); (tree/'_chain/meshes.json').write_text('{}')
+            (tree/'chain-receipt.json').write_text('{}', encoding='utf-8'); (tree/'_chain').mkdir(); (tree/'_chain/meshes.json').write_text('{}', encoding='utf-8')
             (root/'zip').mkdir()
             self.assertEqual(pack_v2.main(['convert', str(tree), '--out', str(root/'tree')]), 0)
             by_zip, by_tree = container.Package(pack_v2.convert(v1, root/'zip')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))

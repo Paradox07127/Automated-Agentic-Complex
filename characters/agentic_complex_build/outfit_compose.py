@@ -3,22 +3,20 @@
 The clone keeps the template's programs, render state and bones, after which it may append bones; its draws are appended to
 the source and each one is scheduled in its template's pass where the runtime's full-frame draw order puts it, so the default
 appearance keeps its draws and their order. Each self-shadow atlas entry of the template gets the clone's own entries.
-Standard library and agentd only: this module ships in the app's content.
+Standard library, agentd and the package container only: this module ships in the app's content.
 """
 import array
 import copy
 from dataclasses import dataclass, field
 
 from character import pack_rows
+import container
 
-# The names of a mesh's vertex streams by Unity source_channel, as the package converter gives them (pack_v2.CHANNELS).
-CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 MOD_SETTINGS = 'interaction/mod-settings.json'
 # DXGI_FORMAT values of a DDS DX10 header -> the renderer's rd_format_name.
 DXGI_FORMATS = {98: 'BC7_UNORM_BLOCK', 99: 'BC7_SRGB_BLOCK', 83: 'BC5_UNORM_BLOCK', 95: 'BC6H_UFLOAT_BLOCK',
                 77: 'BC3_UNORM_BLOCK', 78: 'BC3_SRGB_BLOCK', 28: 'R8G8B8A8_UNORM', 29: 'R8G8B8A8_SRGB'}
 TEXTURE_FORMATS = frozenset(DXGI_FORMATS.values())
-MIP_FIELDS = ('level', 'width', 'height', 'offset', 'size')
 # A draw's resources of its mesh rather than its material: the renderer writes one bone palette and one instance record a mesh.
 MESH_RESOURCES = ('_VertexSkinMatrices', 'UnityInstancing_SRP_UnityPerDraw', 'UnityPerDraw')
 
@@ -30,17 +28,6 @@ class TextureBlob:
     height: int
     rd_format_name: str
     mips: list[dict]
-
-
-@dataclass
-class MeshReplacement:
-    mesh: str
-    vertex_count: int
-    indices: bytes
-    index_bytes: int
-    # Keyed by Unity source_channel; each in the template draw's format for that channel.
-    channels: dict[int, bytes]
-    textures: dict[str, TextureBlob]
 
 
 @dataclass
@@ -64,7 +51,7 @@ class SegmentGroup:
 class GeometryReplacement:
     """Mod geometry for the draws of `mesh` whose indices are the entry `submesh`, the clone's other submeshes keeping theirs."""
     mesh: str
-    # None replaces every draw of the mesh, as a MeshReplacement does.
+    # None replaces every draw of the mesh.
     submesh: str | None
     vertex_count: int
     # Keyed by Unity source_channel; each in the template draw's format for that channel.
@@ -96,7 +83,7 @@ def clone_draw(template, name, vertex_count, channels, indices, index_bytes, tex
         if c not in channels:raise ValueError(f'missing_channel:{c}')
         raw = channels[c]
         if len(raw) != attribute['stride']*vertex_count:raise ValueError(f'channel_size:{c}')
-        attribute.update(put(raw, '%s.%s.bin' % (base, CHANNELS.get(c, 'channel%d' % c)), attribute))
+        attribute.update(put(raw, '%s.%s.bin' % (base, container.CHANNELS.get(c, 'channel%d' % c)), attribute))
     replaced = []
     for resource in new['resources']:
         hits = [k for n in resource['names'] for k in ((template.get('material'), n), n) if k in textures]
@@ -171,17 +158,12 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
 
     `replacement` is a list of GeometryReplacements of the mesh, each for its own submesh (or one for every draw); the clone holds
     their vertices one after another, then the template's when a draw is left that none of them replaces, which keeps its template
-    indices and takes `textures`. A single GeometryReplacement, or a MeshReplacement for one group on every draw, stands for a list
-    of it; `mesh` names the mesh of an empty list. `put(raw, name, like)` stores the bytes of a source draw (clone_draw) and
-    `put_graph` those of a frame graph geometry entry; without `put_graph` the atlas entries only reuse entries their templates
-    name and keep their template's textures. `read_blob(ref)` reads the entry a reference names. Each extra bone must be in
-    `rig_ids`; one that several replacements append gets one palette index. A group with `draws` is drawn by clones of that
-    mesh's draws a pass draws (SegmentGroup.draws). The result's `blocks` holds, per replacement, the indices entry of each
-    group's draws."""
-    if isinstance(replacement, MeshReplacement):
-        replacement = GeometryReplacement(replacement.mesh, None, replacement.vertex_count, replacement.channels,
-                                          [SegmentGroup(replacement.indices, replacement.index_bytes, replacement.textures)])
-    replacements = list(replacement) if isinstance(replacement, (list, tuple)) else [replacement]
+    indices and takes `textures`; `mesh` names the mesh of an empty list. `put(raw, name, like)` stores the bytes of a source draw
+    (clone_draw) and `put_graph` those of a frame graph geometry entry. `read_blob(ref)` reads the entry a reference names. Each
+    extra bone must be in `rig_ids`; one that several replacements append gets one palette index. A group with `draws` is drawn by
+    clones of that mesh's draws a pass draws (SegmentGroup.draws). The result's `blocks` holds, per replacement, the indices entry
+    of each group's draws."""
+    replacements = list(replacement)
     if appearance['id'] in {a['id'] for a in pack['appearances']}:raise ValueError('duplicate_appearance')
     mesh, draws = replacements[0].mesh if replacements else mesh, source['draws']
     templates = [i for i, d in enumerate(draws) if d['mesh'] == mesh]
@@ -242,16 +224,12 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
                 template, slots = lend(draws[t], draws[lender])
                 new, replaced = clone_draw(template, name, total, channels, *shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, put)
                 clones.append((t, new, replaced+slots, g.condition, g.runs, (k, i), lender))
-    def graph_put(raw, file, like=None):
-        if put_graph is not None:return put_graph(raw, file, like)
-        if like is not None and read_blob(like) == raw:return dict(file=like['file'])
-        raise ValueError('graph_store_missing')
     casters = []
     for p in graph['passes']:
         for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh]:
             for indices, width, bound, *_ in parts(e):
-                new, _ = clone_draw(e, name, total, channels, indices, width, bound if put_graph else {}, graph_put)
-                grow_skin(new['resources'], bones, len(extra), graph_put, read_blob, name); casters.append((p, new))
+                new, _ = clone_draw(e, name, total, channels, indices, width, bound, put_graph)
+                grow_skin(new['resources'], bones, len(extra), put_graph, read_blob, name); casters.append((p, new))
     added, segments, blocks = [], [], {}
     for t, new, replaced, condition, runs, group, lender in clones:
         grow_skin(new['resources'], bones, len(extra), put, read_blob, name)
@@ -280,7 +258,7 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
                 copies = [o for o in copies if not set(o['resource']['names'][:1]) & set(MESH_RESOURCES)]+[
                     dict(copy.deepcopy(o), draw_index=n, resource=lent(slots[o['resource']['names'][0]], o['resource'])) for o in inputs[key]
                     if o['draw_index'] == lender and set(o['resource']['names'][:1]) & set(slots)]
-            if key == 'overrides':grow_skin([o['resource'] for o in copies], bones, len(extra), graph_put, read_blob, name)
+            if key == 'overrides':grow_skin([o['resource'] for o in copies], bones, len(extra), put_graph, read_blob, name)
             inputs[key] += copies
     atlas = {}
     for p, new in casters:
@@ -426,21 +404,3 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
         mod_settings['appearances'][appearance_id] = copy.deepcopy(entry)
     return dict(appearance=appearance_id, meshes=[m['mesh'] for m in clones], draws=list(index.values()), atlas=atlas,
                 texture_variants=[v['id'] for v in variants], mod_settings=mod_settings)
-
-
-def identity_replacement(source, read_blob, mesh):
-    """`mesh`'s own index, vertex and explicitly encoded texture bytes as a replacement; `read_blob(ref)` reads a source blob."""
-    draws = [d for d in source['draws'] if d['mesh'] == mesh]
-    if not draws:raise ValueError('absent_template_mesh')
-    channels, textures = {}, {}
-    for d in draws:
-        for attribute in d['attributes']:
-            if attribute['source_channel'] not in channels:channels[attribute['source_channel']] = read_blob(attribute)
-        for r in d['resources']:
-            texture = r.get('texture', {})
-            if r['category'] != 'separate_images' or not r.get('file') or not texture.get('rd_format_name') or r['names'][0] in textures:continue
-            textures[r['names'][0]] = TextureBlob(read_blob(r), texture['width'], texture['height'], texture['rd_format_name'],
-                                                  [{k: m[k] for k in MIP_FIELDS} for m in texture['mips']])
-    first = draws[0]
-    return MeshReplacement(mesh=mesh, vertex_count=first['vertex_count'], indices=read_blob(first['indices']), index_bytes=first['index_component_bytes'],
-                           channels=channels, textures=textures)

@@ -34,7 +34,6 @@ ADULT_PARTS = ('panties', 'pantsu', 'underwear', 'lingerie', 'naked', 'nipple', 
 # Matched as whole words, so that `bra` is not `library` and `pants` not `participants`.
 ADULT_WORDS = {'bra', 'bras', 'pants', 'nude'}
 WORD = re.compile(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])')
-VARIABLE = re.compile(r'\$[\\\w.]+')
 # The condition of a segment the defaults do not draw, in place of its blocks' tests, so that it forms groups of its own.
 MARK = 'mod_settings'
 # A switch's category by the words of its name, panel icon and variables, lower-cased substrings, the first category matching.
@@ -197,8 +196,8 @@ def icons(mod):
         icon = None
         for e in section.entries:
             if efmi_mod.SLOT.fullmatch(e.key):icon = images.get(efmi_mod.target(e.value))
-            elif e.key.startswith('$') and icon and VARIABLE.search(e.value):
-                for v in VARIABLE.findall(e.value.lower()):out.setdefault(v, icon)
+            elif e.key.startswith('$') and icon and efmi_mod.VARIABLE.search(e.value):
+                for v in efmi_mod.VARIABLE.findall(e.value.lower()):out.setdefault(v, icon)
                 icon = None
     return out
 
@@ -350,8 +349,9 @@ def key_lists(mod):
 
 
 def this_files(mod, values):
-    """Texture override section -> (its first `this` file, its `this` file at `values`) of each section binding `this`."""
-    resources = {s.name.lower(): s.get('filename').replace('\\', '/') for s in mod.sections if s.get('filename')}
+    """Texture override section -> (its first `this` file, its `this` file at `values`) of each section binding `this`; a file the
+    mod does not ship is None, as Scene.file binds it."""
+    resources = {s.name.lower(): f if (f := s.get('filename').replace('\\', '/')) in mod.files else None for s in mod.sections if s.get('filename')}
     out = {}
     for o in mod.overrides:
         lines = [e for e in o.lines if e.key == 'this' and efmi_mod.target(e.value) in resources]
@@ -379,7 +379,7 @@ class Switches:
         def lookup(name):return None if name.endswith('->format') else out.get(name)
         for _ in range(2):
             for e in self.lines:
-                if not sources & set(VARIABLE.findall(e.value.lower())) or not efmi_mod.active(e, out):continue
+                if not sources & set(efmi_mod.VARIABLE.findall(e.value.lower())) or not efmi_mod.active(e, out):continue
                 value = efmi_mod.calculate(e.value, lookup)[0]
                 if value is not None:out[e.key] = value; sources.add(e.key)
         return out
@@ -411,7 +411,7 @@ class Switches:
         """The ids of the switches that are an in-game menu's own state: a held key's, one whose variables a key's condition
         reads, or one whose key's condition reads another switch's variable."""
         keys = {s.name: s for s in self.mod.sections if s.name.lower().startswith('key')}
-        def tested(section):return set(VARIABLE.findall((section.get('condition') or '').lower()))
+        def tested(section):return set(efmi_mod.VARIABLE.findall((section.get('condition') or '').lower()))
         read = set().union(*map(tested, keys.values()))
         out = set()
         for s in self.settings:
@@ -425,7 +425,7 @@ class Switches:
         out = {}
         for _ in range(2):
             for e in self.lines:
-                for v in VARIABLE.findall(e.value.lower()):out.setdefault(e.key, set()).update({owner[v]} if v in owner else out.get(v, set()))
+                for v in efmi_mod.VARIABLE.findall(e.value.lower()):out.setdefault(e.key, set()).update({owner[v]} if v in owner else out.get(v, set()))
         return out
 
     def couples(self, plan):
@@ -441,7 +441,7 @@ class Switches:
             # computed from one switch after another, joins none of them.
             local = {}
             def reads(text):
-                return set().union(*({owner[v]} if v in owner else local.get(v, derived.get(v, set())) for v in VARIABLE.findall(text.lower())))
+                return set().union(*({owner[v]} if v in owner else local.get(v, derived.get(v, set())) for v in efmi_mod.VARIABLE.findall(text.lower())))
             for e in section.entries:
                 if len(d := reads(' '.join(t for earlier, test in e.conditions for t in (*earlier, test) if t))) > 1:found.append(d)
                 if e.key.startswith('$') and e.key not in self.own:
@@ -464,7 +464,7 @@ class Switches:
             if s.id in named or s.id in plan.fixed or s.id in gui:continue
             mine = {k for state in s.states for k in state}
             mine |= {v for v, found in self.sources({k: s.id for k in mine}).items() if found}
-            constant = any(CONSTANT.fullmatch(efmi_mod.phase_key(e.key)) and mine & set(VARIABLE.findall(e.value.lower()))
+            constant = any(CONSTANT.fullmatch(efmi_mod.phase_key(e.key)) and mine & set(efmi_mod.VARIABLE.findall(e.value.lower()))
                            for section in self.mod.sections for e in section.entries)
             out.append(f'setting_ignored:{s.id}:'+('unplaced' if s.id in planned else 'shader_constant' if constant else 'no_change'))
         return out
@@ -562,7 +562,7 @@ class Switches:
             if o.component not in shown:continue
             for e in o.lines:
                 tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-                read = [{owner[x] for x in VARIABLE.findall(t.lower()) if x in owner} for t in tests]
+                read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner} for t in tests]
                 if not e.key.startswith('drawindexed') or not any(len(r) > 1 and not any(r <= set(g) for g in joint) for r in read):continue
                 # A test of two switches not evaluated together is no condition of their values: the segment stays as the defaults
                 # draw it.
@@ -612,7 +612,7 @@ def value_names(mod, setting, bound):
         if section.get('filename'):by_file.setdefault(section.get('filename').replace('\\', '/'), []).append(section.name)
         for e in section.entries:
             tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-            if (e.key == 'this' or efmi_mod.SLOT.fullmatch(e.key)) and any(variables & set(VARIABLE.findall(t.lower())) for t in tests):
+            if (e.key == 'this' or efmi_mod.SLOT.fullmatch(e.key)) and any(variables & set(efmi_mod.VARIABLE.findall(t.lower())) for t in tests):
                 switched.add(efmi_mod.target(e.value))
     out = {}
     for v, files in bound.items():
