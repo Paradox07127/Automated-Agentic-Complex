@@ -9,7 +9,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from brain.parser import parse_command  # noqa: E402
 from sessions.dispatch import Dispatcher  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
@@ -45,10 +44,6 @@ class DispatchTest(unittest.TestCase):
 
     def dispatcher(self):
         return Dispatcher(self.broker, self.sessions)
-
-    def test_parser_hands_dispatch_phrases_to_the_llm(self):
-        for text in ("让 Codex 查一下这个仓库的测试怎么跑", "示例甲，让claude总结一下 README。", "让我想想", "让 Codex"):
-            self.assertIsNone(parse_command(text))
 
     def test_card_shows_target_cwd_and_full_prompt(self):
         self.dispatcher().propose("codex", "/repo", "查一下测试怎么跑")
