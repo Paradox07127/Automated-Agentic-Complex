@@ -89,8 +89,11 @@ class FakeEnsurer:
     def __init__(self, clock, ready=True, delay=0.5):
         self.clock, self.ready, self.delay, self.calls = clock, ready, delay, []
 
-    def request(self):
+    def request(self, owner=None):
         self.calls.append("request")
+
+    def cancel(self, owner):
+        self.calls.append("cancel")
 
     def wait_ready(self, timeout):
         self.calls.append(("wait_ready", timeout))

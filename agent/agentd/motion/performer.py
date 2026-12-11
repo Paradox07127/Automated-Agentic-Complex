@@ -534,10 +534,11 @@ class Performer:
 
     def _ensure(self, timeout, still=None):
         """Starts the service through the ensurer, waiting at most timeout; ServiceError ensure_failed when it is not
-        ready, dropped once still(), asked every POLL while it waits, answers False."""
+        ready, dropped once still(), asked every POLL while it waits, answers False, which also withdraws the start it
+        asked for."""
         if self.ensurer is None:
             return
-        self.ensurer.request()
+        self.ensurer.request(owner=still)
         if still is None:
             ready = self.ensurer.wait_ready(timeout)
         else:
@@ -548,6 +549,7 @@ class Performer:
             waiter.join(POLL)
             while waiter.is_alive():
                 if not still():
+                    self.ensurer.cancel(still)
                     raise ServiceError("dropped")
                 waiter.join(POLL)
             ready = answer == [True]

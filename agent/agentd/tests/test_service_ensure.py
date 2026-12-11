@@ -28,6 +28,17 @@ class FakeRun:
         return subprocess.CompletedProcess(command, self.code, self.stdout, "")
 
 
+class GatedEnsure(FakeRun):
+    """FakeRun whose ensure waits for `gate` and answers `fail stopped` once a stop ran; stop answers at once."""
+    def __call__(self, command, **kwargs):
+        self.calls.append((command, kwargs))
+        if command[-1] == "stop":
+            return subprocess.CompletedProcess(command, 0, "stopped\n", "")
+        self.gate.wait(5)
+        stopped = any(c[-1] == "stop" for c, _ in self.calls)
+        return subprocess.CompletedProcess(command, 1 if stopped else 0, "fail stopped\n" if stopped else "ready 3\n", "")
+
+
 class ServiceEnsurerTest(unittest.TestCase):
     def test_ready_runs_the_ws_script_over_ssh(self):
         run = FakeRun()
@@ -45,6 +56,27 @@ class ServiceEnsurerTest(unittest.TestCase):
         ensurer.wait_ready(5)
         command, _ = run.calls[0]
         self.assertEqual(command[command.index("--") + 1], "-oProxyCommand=touch x")
+
+    def test_a_start_its_only_caller_withdraws_is_stopped_and_leaves_no_failure_behind(self):
+        run = GatedEnsure(gate=threading.Event())
+        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
+        ensurer.request(owner="ambient")
+        ensurer.cancel("ambient")
+        run.gate.set()
+        self.assertFalse(ensurer.wait_ready(5))
+        self.assertEqual([c[-1] for c, _ in run.calls], ["ensure", "stop"])
+        ensurer.request()
+        self.assertEqual([c[-1] for c, _ in run.calls], ["ensure", "stop", "ensure"])
+
+    def test_a_start_another_caller_joined_is_not_withdrawn(self):
+        run = GatedEnsure(gate=threading.Event())
+        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
+        ensurer.request(owner="ambient")
+        ensurer.request()
+        ensurer.cancel("ambient")
+        run.gate.set()
+        self.assertTrue(ensurer.wait_ready(5))
+        self.assertEqual([c[-1] for c, _ in run.calls], ["ensure"])
 
     def test_concurrent_requests_run_once(self):
         gate = threading.Event()
