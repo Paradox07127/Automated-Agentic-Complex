@@ -187,13 +187,13 @@ describe('记忆页', () => {
     const qc = mount(`&view=about&sel=${id}`);
     const detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
     fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
-    await read('PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 11 点后不主动提醒', cascade: [] });
+    await read('PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 11 点后不主动提醒' });
     await act(() => qc.invalidateQueries({ queryKey: ['memory', 'facts'] }));
     await within(detail).findByText(/已在其他位置更新为「晚上 11 点后不主动提醒」/);
     const box = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
     fireEvent.change(box, { target: { value: '晚上 9 点后不主动提醒' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 9 点后不主动提醒', cascade: [] }]]));
+    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 9 点后不主动提醒' }]]));
     expect((await screen.findAllByText('未能修改：已在其他位置更新，已重新读取')).length).toBeGreaterThanOrEqual(1);
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('晚上 9 点后不主动提醒');
     fireEvent.click(within(detail).getByRole('button', { name: '载入最新版本' }));
@@ -258,40 +258,4 @@ describe('记忆页', () => {
     expect(await screen.findByRole('group', { name: '按来源' }, { timeout: 3000 })).toBeTruthy();
   });
 
-  it('改好并记住 on a candidate that shares an observation lists what else goes and 取消 keeps the draft', async () => {
-    const spy = vi.spyOn(getBridge().agentd, 'request');
-    mount('&view=about');
-    const c3 = await screen.findByRole('region', { name: '待处理记忆：构建习惯用 swift build -c release' }, { timeout: 3000 });
-    fireEvent.click(within(c3).getByRole('button', { name: '修改后记住' }));
-    fireEvent.change(within(c3).getByRole('textbox', { name: '修改内容' }), { target: { value: '构建用 swift build' } });
-    fireEvent.click(within(c3).getByRole('button', { name: /保存并记住/ }));
-    const ask = await screen.findByRole('alertdialog', { name: /^修改该条目将同步删除另外 \d+ 条记忆$/ });
-    expect([...ask.querySelectorAll('li')].map((li) => li.textContent)).toContain('在 Endfield 仓库开发角色应用，主要改 app/ 和 agent/');
-    fireEvent.click(within(ask).getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(within(c3).getByRole('textbox', { name: '修改内容' })).toBeTruthy());
-    expect((within(c3).getByRole('textbox', { name: '修改内容' }) as HTMLTextAreaElement).value).toBe('构建用 swift build');
-    expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([]);
-  });
-
-  it('修改 that also deletes other memories asks first and saves only after 仍然修改', async () => {
-    const bridge = getBridge();
-    const read = bridge.agentd.request.bind(bridge.agentd);
-    // the PATCH is answered here so the mock module keeps the cascaded rows for the next case
-    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string) =>
-      method === 'PATCH' ? Promise.resolve({ status: 200, body: { version: 2 } }) : read(method as 'GET', path)) as typeof bridge.agentd.request);
-    const id = v31Id('a3');
-    mount(`&view=about&sel=${id}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
-    fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
-    const box = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
-    fireEvent.change(box, { target: { value: '在 Endfield 仓库开发角色应用' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    const ask = await screen.findByRole('alertdialog', { name: /^修改该条目将同步删除另外 \d+ 条记忆$/ });
-    expect([...ask.querySelectorAll('li')].map((li) => li.textContent)).toContain('构建习惯用 swift build -c release');
-    expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([]);
-    const saved = toastSince('已更新记忆，后续对话将按新内容生效');
-    fireEvent.click(within(ask).getByRole('button', { name: '仍然修改' }));
-    await saved();
-    expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, expect.objectContaining({ text: '在 Endfield 仓库开发角色应用', cascade: expect.arrayContaining([v31Id('c3')]) })]]);
-  });
 });

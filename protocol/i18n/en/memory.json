@@ -217,14 +217,10 @@
     "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source.",
     "deleteFinal": "This can’t be undone.",
     "gone": {
-      "delete": "This entry and the items below come from the same screen observation summary; deleting it also deletes that summary and the linked memories, and this can’t be undone.",
-      "correct": "This entry and the items below come from the same screen observation summary; editing it also deletes that summary and the linked memories, and this can’t be undone."
+      "delete": "This entry and the items below come from the same screen observation summary; deleting it also deletes that summary and the linked memories, and this can’t be undone."
     },
     "goneMore_one": "<num>{{count}}</num> more isn’t in the current list",
     "goneMore_other": "<num>{{count}}</num> more aren’t in the current list",
-    "correctTitle_one": "Editing this also deletes {{count}} other memory",
-    "correctTitle_other": "Editing this also deletes {{count}} other memories",
-    "correctAnyway": "Edit Anyway",
     "clearOneTitle": "Clear {{who}}’s own memories?",
     "clearAllTitle": "Clear all memories?",
     "clearOneBody_one": "This deletes <b>{{count}}</b> memory that belongs only to {{who}} (shared memories and other Operators’ memories are kept), and it can’t be undone. Type “{{word}}” to confirm.",

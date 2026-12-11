@@ -54,7 +54,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
         <li>{t('papers.deleteNoCite')}</li>
         <li>{t('papers.deleteFinal')}</li>
       </ul>
-      {gone.length > 0 && <Gone gone={gone} what="delete" />}
+      {gone.length > 0 && <Gone gone={gone} />}
       <div className={styles.btns}>
         <Btn variant="secondary" onClick={onCancel}>
           {t('common:actions.cancel')}
@@ -67,13 +67,13 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
   );
 }
 
-/** The other memories a correction or deletion takes with it; null for one this view did not read. */
-function Gone({ gone, what }: { gone: Array<Fact | null>; what: 'delete' | 'correct' }) {
+/** The other memories a deletion takes with it; null for one this view did not read. */
+function Gone({ gone }: { gone: Array<Fact | null> }) {
   const { t } = useTranslation('memory');
   const shown = gone.filter((f): f is Fact => f != null);
   return (
     <>
-      <p>{t(`papers.gone.${what}`)}</p>
+      <p>{t('papers.gone.delete')}</p>
       <ul>
         {shown.map((f) => (
           <li key={f.id}>{factText(f)}</li>
@@ -85,32 +85,6 @@ function Gone({ gone, what }: { gone: Array<Fact | null>; what: 'delete' | 'corr
         )}
       </ul>
     </>
-  );
-}
-
-/** The danger card before a correction that also deletes other memories; `gone` holds null for one this view did not read. */
-export function CorrectCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; gone: Array<Fact | null>; onCancel: () => void; onConfirm: () => void }) {
-  const { t } = useTranslation(['memory', 'common']);
-  const id = useId();
-  return (
-    <Overlay labelledBy={id} alert onClose={onCancel}>
-      <h4 id={id}>
-        <span className={styles.wi} aria-hidden="true">
-          !
-        </span>
-        {t('papers.correctTitle', { count: gone.length })}
-      </h4>
-      <q>{factText(fact)}</q>
-      <Gone gone={gone} what="correct" />
-      <div className={styles.btns}>
-        <Btn variant="secondary" onClick={onCancel}>
-          {t('common:actions.cancel')}
-        </Btn>
-        <Btn variant="danger" onClick={onConfirm}>
-          {t('papers.correctAnyway')}
-        </Btn>
-      </div>
-    </Overlay>
   );
 }
 

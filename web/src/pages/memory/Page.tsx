@@ -23,11 +23,11 @@ import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
 import { factText, isCandidate, SRC, SRC_ORDER } from './model';
-import { ClearCard, CorrectCard } from './Papers';
+import { ClearCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
-import { readCascade, useFacts, type WriteResult } from './useFacts';
+import { useFacts, type WriteResult } from './useFacts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
@@ -80,7 +80,6 @@ export function MemoryPage() {
   const [picked, setPicked] = useState<View | null>(viewParam(params));
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [clearing, setClearing] = useState(false);
-  const [fixing, setFixing] = useState<{ fact: Fact; gone: string[]; done: (go: boolean) => void } | null>(null);
   const [exportOff, setExportOff] = useState<string | null>(null);
   const view: View = picked === 'pipeline' && !dev ? 'about' : (picked ?? 'about');
   const sel = params.get('sel');
@@ -134,18 +133,8 @@ export function MemoryPage() {
   };
   const write = {
     confirm: async (f: Fact) => report(await model.confirm(f), t('toast.remembered', { text: f.text }), 'remember'),
-    correct: async (f: Fact, text: string) => {
-      // agentd retires every fact citing the same observation summary with the corrected one (memory.py `_tombstone`).
-      let gone: string[];
-      try {
-        gone = await readCascade(f);
-      } catch (e) {
-        toast(t('toast.failed.correct', { reason: errorText(e) }));
-        return false;
-      }
-      if (gone.length > 0 && !(await new Promise<boolean>((done) => setFixing({ fact: f, gone, done })))) return false;
-      return report(await model.correct(f, text, gone), isCandidate(f) ? t('toast.rememberedEdited', { text }) : t('toast.updated'), 'correct');
-    },
+    correct: async (f: Fact, text: string) =>
+      report(await model.correct(f, text), isCandidate(f) ? t('toast.rememberedEdited', { text }) : t('toast.updated'), 'correct'),
     reject: async (f: Fact) => report(await model.reject(f), t('toast.ignored', { text: f.text }), 'ignore'),
     forget: async (f: Fact, gone: string[]) => report(await model.forget(f, gone), t('toast.deleted', { text: factText(f) }), 'delete'),
     mark: async (f: Fact, mark: 'locked' | 'quiet', on: boolean) =>
@@ -322,20 +311,6 @@ export function MemoryPage() {
         archive
       )}
       {clearing && <ClearCard who={who} count={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday').length ?? 0} onCancel={() => setClearing(false)} onConfirm={onClear} />}
-      {fixing && (
-        <CorrectCard
-          fact={fixing.fact}
-          gone={fixing.gone.map((id) => facts?.find((f) => f.id === id) ?? null)}
-          onCancel={() => {
-            setFixing(null);
-            fixing.done(false);
-          }}
-          onConfirm={() => {
-            setFixing(null);
-            fixing.done(true);
-          }}
-        />
-      )}
     </div>
   );
 }

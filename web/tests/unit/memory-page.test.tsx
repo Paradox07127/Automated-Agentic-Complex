@@ -134,9 +134,10 @@ describe('memory › 档案', () => {
     fireEvent.click(within(c3).getByRole('button', { name: '修改后记住' }));
     fireEvent.change(within(c3).getByRole('textbox', { name: '修改内容' }), { target: { value: '发布构建用 swift build -c release' } });
     fireEvent.click(within(c3).getByRole('button', { name: /保存并记住/ }));
-    // c3 shares its observation with other facts, so the correction asks first.
-    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /^修改该条目将同步删除另外/ })).getByRole('button', { name: '仍然修改' }));
-    await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('c3')}`, { expected_version: 1, text: '发布构建用 swift build -c release', cascade: [v31Id('a3'), v31Id('c2')].sort() }]]));
+    // c3 shares its observation with other facts; correcting it keeps them, so nothing asks and no cascade is read or sent.
+    await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('c3')}`, { expected_version: 1, text: '发布构建用 swift build -c release' }]]));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sent('GET', `/memory/facts/${v31Id('c3')}/cascade`)).toEqual([]);
   });
 
   it('不是这样 rejects only after the 4-second undo window; 撤销 keeps the card', async () => {
@@ -254,7 +255,7 @@ describe('memory › 档案', () => {
     const input = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
     fireEvent.change(input, { target: { value: '晚上 11 点后不主动提醒' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('p2')}`, { expected_version: 1, text: '晚上 11 点后不主动提醒', cascade: [] }]]));
+    await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('p2')}`, { expected_version: 1, text: '晚上 11 点后不主动提醒' }]]));
   });
 
   it('below 1200 px a row opens the detail as a drawer, and Esc closes it', async () => {

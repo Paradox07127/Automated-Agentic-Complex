@@ -21,7 +21,7 @@ import {
 } from './fixtures';
 import { V31_FACTS, V31_RUNS, V31_SPARSE_FACTS, V31_SPARSE_RUNS, v31RunDetail } from './memory-v31';
 import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
-import { cascadeChanged, factCascadeRoutes } from './factCascade';
+import { factCascadeRoutes } from './factCascade';
 
 // Memory page endpoints in agentd's shapes (server.py, memory.py, history.py, ca/task_understanding*.py). Writes change
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
@@ -238,12 +238,9 @@ export const routes: MockRoute[] = [
     method: 'PATCH',
     path: '/memory/facts/:id',
     handler: ({ params, body }) => {
-      const t = text(obj(body).text, 500), seen = obj(body).cascade;
+      const t = text(obj(body).text, 500);
       if (t == null) return bad('invalid_text');
-      if (!isInt(obj(body).expected_version)) return bad('expected_version_required');
-      if (!Array.isArray(seen) || !seen.every((x) => typeof x === 'string')) return bad('cascade_required');
-      const f = facts().find((x) => x.fact_id === params.id);
-      return (f && f.version === obj(body).expected_version && cascadeChanged(facts(), f, seen as string[])) || revise(params.id, body, t);
+      return revise(params.id, body, t);
     },
   },
   {

@@ -12,7 +12,7 @@ const cascadeOf = (facts: WireFact[], f: WireFact) =>
     .sort((a, b) => (a.fact_id < b.fact_id ? -1 : 1));
 
 /** 409 when `seen`, the cascade the client previewed, is not f's cascade now; null when it is. */
-export const cascadeChanged = (facts: WireFact[], f: WireFact, seen: string[]): MockResponse | null => {
+const cascadeChanged = (facts: WireFact[], f: WireFact, seen: string[]): MockResponse | null => {
   const ids = cascadeOf(facts, f).map((x) => x.fact_id);
   return [...new Set(seen)].sort().join(',') === ids.join(',') ? null : { status: 409, body: { error: 'cascade_changed', fact_ids: ids } };
 };

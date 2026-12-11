@@ -23,8 +23,7 @@ export interface FactsModel {
   reject: (f: Fact) => Promise<WriteResult>;
   /** `gone`: the ids readCascade showed; agentd refuses with 409 when it would now delete others. */
   forget: (f: Fact, gone: string[]) => Promise<WriteResult>;
-  /** `gone` as in forget. */
-  correct: (f: Fact, text: string, gone: string[]) => Promise<WriteResult>;
+  correct: (f: Fact, text: string) => Promise<WriteResult>;
   /** `locked`: consolidation and her memory tool leave it alone; `quiet` (不再提及): kept, never brought up unasked. */
   mark: (f: Fact, mark: 'locked' | 'quiet', on: boolean) => Promise<WriteResult>;
   /** `reinforced`: agentd already had this text and strengthened it instead of adding a row. */
@@ -72,9 +71,9 @@ export function useFacts(facts: Fact[], owner: string | null = null): FactsModel
         await del(`/memory/facts/${seg(f.id)}?expected_version=${f.version}&cascade=${gone.map(seg).join(',')}`);
         setRow(f.id, () => null);
       }),
-    correct: (f, text, gone) =>
+    correct: (f, text) =>
       run(async () => {
-        const r = await patch<{ version: number }>(`/memory/facts/${seg(f.id)}`, { ...factWrite(f, text), cascade: gone });
+        const r = await patch<{ version: number }>(`/memory/facts/${seg(f.id)}`, factWrite(f, text));
         setRow(f.id, (x) => ({ ...x, text, version: r.version }));
       }),
     mark: (f, mark, on) =>
