@@ -146,10 +146,10 @@ class LifecycleMixin:
                 self.spatial_thread.join(2.0)
             if self.attention is not None:
                 self.attention.close()  # writes the open spans' durations it batches
-            # The summary thread writes the timeline: it ends before the timeline closes.
-            summarizer = getattr(self, "summarizer", None)
-            if summarizer is not None and summarizer.thread is not None:
-                summarizer.thread.join(2.0)
+            # The tick thread expires the timeline and the summary thread writes it: both end before it closes.
+            self._ticker.join(2.0)
+            if self.summarizer is not None and self.summarizer.thread is not None:
+                self.summarizer.thread.join(2.0)
             if self.timeline is not None:
                 self.timeline.close()
         finally:

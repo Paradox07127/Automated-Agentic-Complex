@@ -78,7 +78,7 @@ class AnnounceMixin:
     def _tick_loop(self, interval):
         checked = ritual_checked = privacy_checked = time.monotonic()
         presentation_checked = expired = package_checked = 0.0
-        summaries = Summarizer(self) if plugins.on("screen_awareness") else None
+        summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval):
             now_mono = time.monotonic()
             self._quiet_due()

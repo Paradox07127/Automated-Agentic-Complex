@@ -179,7 +179,7 @@ class ShutdownPollTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         order,release=[],threading.Event()
         def run():release.wait(.2);order.append('summary_ended')
-        summarizer=Summarizer(server)
+        summarizer=server.summarizer=Summarizer(server)
         summarizer.thread=threading.Thread(target=run,name='observation-summary',daemon=True)
         summarizer.thread.start()
         server.timeline=SimpleNamespace(close=lambda:order.append('timeline_closed'))

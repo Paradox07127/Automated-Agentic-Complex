@@ -60,7 +60,6 @@ class Summarizer:
 
     def __init__(self, server):
         self.server = server
-        server.summarizer = self  # shutdown joins its thread before the timeline closes
         self.failures = {}  # segment -> failed calls; FAILURES means it is left alone, as is one summarize skipped
         self.thread = None
         self.checked = float("-inf")  # time.monotonic() of the last look

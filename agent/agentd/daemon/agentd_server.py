@@ -205,6 +205,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.speech = speech  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention  # AttentionStore; None answers the attention endpoints with 503
         self.timeline = None  # observation.timeline.Timeline; None answers POST /context/timeline with 503
+        self.summarizer = None  # observation.summary.Summarizer, which the tick thread runs; None makes no summaries
         # Text collection and sharing are opt-in; saved revocations take effect without restart.
         self.share_page_text = share_page_text
         self.share_typed_text = False  # --share-typed-text: AX field text and hook prompts may be kept
