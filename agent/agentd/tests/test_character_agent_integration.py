@@ -2542,8 +2542,10 @@ class JobReportTests(IntegrationFixture):
         self.server.gate.stage = 'offstage'
         produced, start = [], time.monotonic()
         real = self.controller.deliveries.produce
-        with patch.object(self.controller.deliveries, 'produce',
-                          side_effect=lambda *a, **k: produced.append(1) or real(*a, **k)):
+        # The tick's tries only: the job's worker may still publish its end, which produces too.
+        main = threading.current_thread()
+        with patch.object(self.controller.deliveries, 'produce', side_effect=lambda *a, **k: (
+                threading.current_thread() is main and produced.append(1)) or real(*a, **k)):
             self.tick()
             self.assertEqual(len(produced), 1)
             for step in range(1, 5):
