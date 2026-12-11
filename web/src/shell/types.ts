@@ -25,7 +25,7 @@ export interface PageRoute {
   hotkey?: string;
   /** false: reachable by URL only, kept out of the sidebar and ⌘K (the native onboarding window). */
   nav?: false;
-  /** Listed in the sidebar and ⌘K only in 开发者模式; its URL and hotkey still open it. */
+  /** Offered in the sidebar, ⌘K and the hotkeys only in 开发者模式; without it the page decides what its URL shows (诊断 goes to 主页). */
   devOnly?: true;
   /** The plug-in it belongs to: while that plug-in is off the menus and ⌘K mark it 已关闭, and the page opens greyed under its switch. */
   plugin?: PluginId;

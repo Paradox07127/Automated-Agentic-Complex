@@ -344,16 +344,4 @@ export const routes: MockRoute[] = [
   { method: 'PUT', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, false) },
   { method: 'DELETE', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, true) },
   { method: 'POST', path: '/sessions/:id/messages', handler: ({ body }) => (typeof obj(body).text === 'string' && String(obj(body).text).trim() ? ok({ state: 'accepted' }, 202) : bad('invalid_text')) },
-  {
-    method: 'POST',
-    path: '/agent/goals/:id',
-    handler: ({ params, body }) => {
-      if (!keysAre(body, 'expected_version', 'state')) return bad('invalid_goal_update');
-      const g = WIRE_GOALS.find((x) => x.goal_id === params.id);
-      if (!g) return bad('unknown_goal');
-      const b = obj(body);
-      if (b.expected_version !== g.revision) return bad('goal_version_changed', 409);
-      return ok({ ...g, state: b.state, revision: g.revision + 1, updated_at: NOW_S });
-    },
-  },
 ];

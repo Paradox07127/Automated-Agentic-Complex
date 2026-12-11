@@ -5,7 +5,7 @@ import type { Conversation, Fact } from './context';
 import type { CharacterState } from './system';
 import { msToEpochSec } from './units';
 import type { WireRuntimeSettings } from './wire';
-import type { ActiveRun, Approval, Delivery, Goal, Question } from './work';
+import type { ActiveRun, Approval, Delivery, Question } from './work';
 
 /** POST /approvals/{id}/decision. `mode` only goes with a dispatch card; `message`, the user's reason, only with a deny. */
 export function approvalDecision(a: Approval, decision: 'allow' | 'allow_session' | 'deny', mode?: string, message?: string) {
@@ -30,9 +30,6 @@ export const deliveryDecision = (d: Delivery) => ({ expected_revision: d.revisio
 
 /** POST /agent/deliveries/{id}/(presented|viewed). */
 export const deliveryReceipt = (d: Delivery) => ({ expected_revision: d.revision, generation: d.generation });
-
-/** POST /agent/goals/{id}. */
-export const goalState = (g: Goal, state: Goal['status']) => ({ expected_version: g.revision, state });
 
 /** PUT /conversations/{id}: one or more of archived, pinned, title. */
 export const conversationPatch = (c: Conversation, patch: { archived?: boolean; pinned?: boolean; title?: string }) => ({
