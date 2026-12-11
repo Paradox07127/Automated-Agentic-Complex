@@ -1,11 +1,10 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { bridgeFailure } from '../../domain/errorText';
 import styles from './DeskPanel.module.css';
 
 export const clampTo = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 /** A dark row: the ◇ lead, then on one line the label, the control and the reading at the right; `below`, a control that
  *  needs the row's whole width, goes on a second line. */
@@ -128,7 +127,7 @@ export function useCapture(off: boolean) {
       .then(
         (r) => setShot({ busy: false, file: r.file, error: null }),
         (e: unknown) => setShot({ busy: false, file: null,
-          error: t('photo.failed', { reason: codeOf(e) === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
+          error: t('photo.failed', { reason: bridgeFailure(e).code === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
       );
   };
   return { shot, take, clear: () => setShot(NO_SHOT) };

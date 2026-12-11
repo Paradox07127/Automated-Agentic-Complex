@@ -6,6 +6,7 @@ import type { ErrorRecordRow } from '../../bridge/logs';
 import { fillKeys, stepShown } from '../../guide/engine';
 import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
+import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, Icon, Row, SecHead, Sheet, StatusTag, Tabs } from '../../ui';
@@ -49,7 +50,7 @@ function EntryRows({ entries, open }: { entries: readonly ManualEntry[]; open: (
 
 function PageTab({ page, open, replay, browse }: { page: string | undefined; open: (id: string) => void; replay: () => void; browse: () => void }) {
   const { t } = useTranslation('features');
-  const saved = useQuery({ queryKey: ['help', 'saved'], queryFn: async () => (await getBridge().settings.read()).saved });
+  const saved = useSavedSettings();
   const tour = pageTour(page);
   const entries = pageEntries(page);
   if (!tour && entries.length === 0) return <Empty size="compact" title={t('help.pageEmpty')} action={<Btn size="sm" onClick={browse}>{t('help.browse')}</Btn>} />;
@@ -62,7 +63,7 @@ function PageTab({ page, open, replay, browse }: { page: string | undefined; ope
           <div className={styles.body}>
             <ul data-help-steps="">
               {steps.map((s) => (
-                <li key={s.text}>{fillKeys(s.text, saved.data ?? {})}</li>
+                <li key={s.text}>{fillKeys(s.text, saved)}</li>
               ))}
             </ul>
           </div>
@@ -86,7 +87,7 @@ function PageTab({ page, open, replay, browse }: { page: string | undefined; ope
 function EntryView({ entry, open, back, go, teach }: { entry: ManualEntry; open: (id: string) => void; back: () => void; go: (e: ManualEntry) => void; teach: (tour: string) => void }) {
   const { t } = useTranslation('features');
   const plugins = usePlugins();
-  const saved = useQuery({ queryKey: ['help', 'saved'], queryFn: async () => (await getBridge().settings.read()).saved });
+  const saved = useSavedSettings();
   const on = entry.plugin ? plugins[entry.plugin] : null;
   const related = entry.related.map(manualEntry).filter((e): e is ManualEntry => e != null);
   return (
@@ -100,7 +101,7 @@ function EntryView({ entry, open, back, go, teach }: { entry: ManualEntry; open:
         <h3 className={styles.title}>{entry.title}</h3>
         {on != null && <StatusTag state={on ? 'ok' : 'idle'} label={t(on ? 'help.on' : 'help.off')} />}
       </header>
-      <ManualBody text={fillKeys(entry.body, saved.data ?? {})} open={open} />
+      <ManualBody text={fillKeys(entry.body, saved)} open={open} />
       {(entry.target || entry.tour) && (
         <div className={styles.acts}>
           {entry.tour && (

@@ -5,7 +5,7 @@ import { fromInteraction, sortPending, type StackCard } from '../../src/domain';
 import { statusLabel } from '../../src/features/task/labels';
 import { approvalView, isApprovalCard } from '../../src/features/approval';
 import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_DANGER } from '../../src/mock/fixtures';
-import type { CardAction } from '../../src/surfaces/stack/actions';
+import type { CardAction } from '../../src/domain/stack';
 import { useStackActions } from '../../src/surfaces/stack/useStackActions';
 
 // A role approval ranks and answers like a broker approval.

@@ -1,7 +1,7 @@
 // Carries out one wheel item (or one of the console's switches) through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
 import { formatClock, type Severity } from '../../../../domain';
-import { failureText } from '../../../../domain/errorText';
+import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import type { CmdActionId, CmdLevel } from '../actions';
@@ -30,14 +30,6 @@ export interface RunContext {
 const MINUTE = 60_000;
 const CLOSE: Outcome = { kind: 'close' };
 const receipt = (text: string, tone: Severity = 'success'): Outcome => ({ kind: 'receipt', text, tone });
-
-/** The `{code, detail}` a rejected bridge op carries. */
-function failure(e: unknown): string {
-  const err = e as { code?: unknown; detail?: unknown } | null;
-  const code = typeof err?.code === 'string' ? err.code : null;
-  const detail = typeof err?.detail === 'string' ? err.detail : null;
-  return failureText({ status: 0, code, detail }).text;
-}
 
 export async function runCmdAction(item: RunItem, { bridge, state, now }: RunContext): Promise<Outcome> {
   const keys = state?.hotkeys ?? {};
@@ -111,6 +103,6 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
     }
   } catch (e) {
-    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason: failure(e) }), 'danger');
+    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason: failureText({ status: 0, ...bridgeFailure(e) }).text }), 'danger');
   }
 }

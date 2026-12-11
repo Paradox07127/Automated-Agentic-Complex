@@ -64,6 +64,15 @@ export function parseFailure(text: string | null | undefined): Failure {
   return { code: '', ...(s ? { detail: s } : {}) };
 }
 
+/** The `{code, detail}` a rejected bridge op carries; null for a field that is missing or not a string. */
+export function bridgeFailure(e: unknown): { code: string | null; detail: string | null } {
+  const err = e as { code?: unknown; detail?: unknown } | null | undefined;
+  return {
+    code: typeof err?.code === 'string' ? err.code : null,
+    detail: typeof err?.detail === 'string' ? err.detail : null,
+  };
+}
+
 /** What a page says for a conflict code (isConflict in bridge/agentd.ts). */
 export const conflictText = (): string => i18next.t('domain:errorText.conflict');
 

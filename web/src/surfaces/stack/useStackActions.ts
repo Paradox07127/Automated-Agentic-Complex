@@ -5,9 +5,9 @@ import { AgentdCallError, call } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { navRoute } from '../../shell/nav';
 import { formatClock, type Severity } from '../../domain';
-import { failureText } from '../../domain/errorText';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import type { CardAction } from './actions';
+import type { CardAction } from '../../domain/stack';
 import { isStackApproval, type StackCard } from './model';
 
 interface StackToast {
@@ -25,22 +25,19 @@ export const declinedToast = (): string => i18next.t('surfaces:stack.toast.decli
 /** Native rejects with `partial` when the reject went through but the note's resume / continue did not. */
 const partialReject = (): string => i18next.t('surfaces:stack.toast.partialReject');
 
-/** Reply code the native shim puts on a rejected op (`stale`, `partial`, `offline` …). */
-const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
-
 /** `cardOf` reads the stack's current card by id. */
 export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard | undefined) {
   const bridge = getBridge();
   const t = i18next.t;
   const say = (text: string, tone: Severity = 'neutral') => ui.toast({ text, tone });
-  const notSent = (e: unknown) => say(codeOf(e) === 'declined' ? declinedToast() : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
+  const notSent = (e: unknown) => say(bridgeFailure(e).code === 'declined' ? declinedToast() : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
 
   /** A card agentd already settled elsewhere (`stale`, 404, 409) needs no word. */
   const send = async (id: string, decision: StackDecision, confirmed = false) => {
     try {
       await (confirmed ? bridge.stack.decide(id, decision, { confirmed: true }) : bridge.stack.decide(id, decision));
     } catch (e) {
-      const code = codeOf(e);
+      const code = bridgeFailure(e).code;
       if (code === 'stale' || e instanceof AgentdCallError && (e.status === 404 || e.status === 409)) return;
       if (code === 'partial') return say(partialReject(), 'warning');
       notSent(e);
@@ -62,7 +59,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         const decision: StackDecision = { kind: 'approval', verdict: a.decision, generation: a.generation, ...(a.mode ? { mode: a.mode } : {}) };
         // Only stale settles the card; anything else leaves the approval live in agentd and its buttons here.
         (a.confirmed ? bridge.stack.decide(a.id, decision, { confirmed: true }) : bridge.stack.decide(a.id, decision)).catch((e: unknown) => {
-          if (codeOf(e) !== 'stale') notSent(e);
+          if (bridgeFailure(e).code !== 'stale') notSent(e);
         });
         return;
       }
@@ -140,7 +137,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
           Promise.resolve(bridge.open.runInTerminal(a.command)).then(
             () => say(t('surfaces:stack.toast.ranInTerminal', { command: a.command })),
             (e: unknown) => {
-              if (codeOf(e) !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
+              if (bridgeFailure(e).code !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
             },
           );
           return;

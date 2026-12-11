@@ -3,8 +3,8 @@ import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import { CloseKey } from '../../../ui/game';
-import { selectionSay } from '../cmd/input/selection';
-import { MAX_SAY, type DropAct, type DropKind } from './drop';
+import { MAX_SAY, selectionSay } from '../cmd/input/selection';
+import type { DropAct, DropKind } from './drop';
 import paper from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
 

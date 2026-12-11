@@ -130,10 +130,10 @@ export function createFakeDesktop(
       observed_waiting: 0,
     };
     const stackRows = stackSessions(query());
-    const rows = (stackRows?.sessions ?? sessions.slice(0, 3).map((s) => ({
+    const rows = stackRows?.sessions ?? sessions.slice(0, 3).map((s) => ({
       id: s.id, backend: s.target, title: s.title, state: s.state, updated_at: s.since / 1000, tool: null, target: null, approvals: [],
       status: STATUS[s.state] ?? 'running',
-    }))) as Array<Omit<DesktopPresenceResponse['sessions'][number], 'doing' | 'started_at' | 'activity' | 'own_app'>>;
+    }));
     const verbs: Record<string, string> = {
       Edit: '改', MultiEdit: '改', NotebookEdit: '改', apply_patch: '改', Write: '写入', Read: '读取',
       Bash: '运行', shell: '运行', exec_command: '运行', local_shell: '运行', WebFetch: '访问', WebSearch: '搜索', Glob: '查找', Grep: '搜索',

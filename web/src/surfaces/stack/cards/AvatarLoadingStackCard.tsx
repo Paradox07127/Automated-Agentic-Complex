@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { Btn } from '../../../ui';
 import { ErrorNotice } from '../../../ui/ErrorNotice';
-import type { Act } from '../actions';
+import type { Act } from '../../../domain/stack';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';
 import { priorityOf, type DesktopStackCard } from '../model';

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
-import { codeText, failureText } from '../../../../domain/errorText';
+import { bridgeFailure, codeText, failureText } from '../../../../domain/errorText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePresence } from '../../hooks/usePresence';
 import { fakeDemo, readPresence } from '../../tags/presence';
@@ -133,8 +133,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
     try {
       res = await bridge.desktop.say(r);
     } catch (e) {
-      const err = e as { code?: string; detail?: string } | null;
-      res = { ok: false, reason: 'rejected', detail: failureText({ status: 0, code: err?.code, detail: err?.detail }).text };
+      res = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
     }
     inFlight.current = false;
     setSending(false);

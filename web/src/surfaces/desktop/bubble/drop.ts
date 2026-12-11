@@ -1,7 +1,7 @@
 // 拖给角色: what a drop on her offers on its card, and what each choice sends.
 import type { DropItem, SayRequest } from '../../../bridge';
 import i18next from '../../../i18n';
-import { selectionSay } from '../cmd/input/selection';
+import { MAX_SAY, selectionSay } from '../cmd/input/selection';
 
 /** Several files, one or more folders, one link, one piece of text. */
 export type DropKind = 'files' | 'folder' | 'link' | 'text';
@@ -15,9 +15,6 @@ export interface DropScope {
   roots: unknown[];
   unsupported: Array<{ path: string }>;
 }
-
-/** /say takes at most 2000 characters (agentd api/speech.py MAX_SAY). */
-export const MAX_SAY = 2000;
 
 /**
  * The card a drop gets, its choices in the row's order after 问角色… (the primary last); null for a drop with no card (several

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { formatClock } from '../../domain';
 import { formatAgo } from '../../domain/time';
-import { useSystemTheme } from '../../shell/useSystemTheme';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
@@ -11,7 +10,6 @@ import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
-import { stackQuery } from '../stack/stackQuery';
 import { useHover } from '../stack/useHover';
 import { useSeenReceipt } from '../stack/useSeenReceipt';
 import { useStackActions } from '../stack/useStackActions';
@@ -39,6 +37,7 @@ import { Subtitle } from './comm/Subtitle';
 import { useAnchor } from './hooks/useAnchor';
 import { NOTICE_MS, useCommands } from './hooks/useCommands';
 import { useContentSize } from './hooks/useContentSize';
+import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
@@ -99,12 +98,7 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
  */
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [q] = useState(stackQuery);
-  const still = q.get('still') === '1';
-  useSystemTheme(q.get('theme'));
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
+  const still = useDeskPage();
 
   const anchor = useAnchor();
   const state = useDesktopState();

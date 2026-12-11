@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { messageBlocks } from '../../../pages/chat/MessageText';
 import type { NavTarget } from '../../../shell/nav';
-import { Btn } from '../../../ui/Btn';
 import { IconBtn } from '../../../ui/IconBtn';
 import { CloseKey } from '../../../ui/game';
-import { failOf, type Bar } from '../comm/commReducer';
+import type { Bar } from '../comm/commReducer';
+import { LineEnd, LineText } from './Speech';
 import type { CommEntry } from './useQuickInput';
 import bubble from './Bubble.module.css';
 import styles from './CommWindow.module.css';
@@ -30,25 +29,10 @@ export interface CommWindowProps {
 
 /** One line of hers: whole, with the squares while she thinks or streams, and why and the next step when it failed. */
 function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const fail = bar.phase === 'error' ? failOf(bar) : null;
   return (
     <div className={`${bubble.say} ${styles.her}`} data-phase={bar.phase}>
-      {bar.phase === 'thinking' ? <span className={bubble.sr}>{t('common:status.thinking')}</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
-      {live(bar) && (
-        <span className={bubble.dots} aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      )}
-      {fail && <p className={bubble.err}>{fail.reason}</p>}
-      {fail?.next && (
-        <span className={bubble.acts}>
-          <Btn variant="ghost" size="sm" onClick={() => go(fail.next!.to)}>{fail.next.label}</Btn>
-        </span>
-      )}
-      {bar.phase === 'interrupted' && <p className={bubble.note}>{t('bubble.interrupted')}</p>}
+      <LineText bar={bar} />
+      <LineEnd bar={bar} go={go} />
     </div>
   );
 }

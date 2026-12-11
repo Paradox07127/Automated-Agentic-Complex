@@ -1,9 +1,9 @@
 // Shared composite: approval. Pages import it from here; tests/fixtures/catalog lists it.
-export * from './ApprovalCard';
-export * from './approvalView';
-export * from './DecisionBar';
-export * from './DecisionReceipt';
-export * from './dangerRule';
-export * from './DiffPreview';
-export * from './QuestionBox';
-export * from './WaitMeter';
+export { ApprovalCard, ruleLine, TimeLeft, useApprove } from './ApprovalCard';
+export { approvalView, isApprovalCard, type ApprovalStackItem } from './approvalView';
+export { DecisionBar } from './DecisionBar';
+export { DecisionReceipt } from './DecisionReceipt';
+export { dangerRuleText } from './dangerRule';
+export { DiffPreview } from './DiffPreview';
+export { QuestionBox } from './QuestionBox';
+export { WaitMeter } from './WaitMeter';

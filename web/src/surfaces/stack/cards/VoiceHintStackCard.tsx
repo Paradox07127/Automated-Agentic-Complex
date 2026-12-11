@@ -5,7 +5,7 @@ import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import { formatElapsed } from '../../../domain';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
-import type { Act } from '../actions';
+import type { Act } from '../../../domain/stack';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';
 import { priorityOf, type DesktopStackCard } from '../model';
