@@ -248,7 +248,7 @@ describe('her hover buttons', () => {
     render(<DockRoot />);
     await flush(async () => {});
     for (const name of [/^对话$/, /^语音输入$/, /^屏幕识读$/]) expect(row(name).getAttribute('aria-disabled')).toBe('true');
-    expect(row(/^语音输入$/).getAttribute('title')).toBe('未接入：无法连接后台服务');
+    expect(row(/^语音输入$/).getAttribute('title')).toBe('后台服务未运行');
     await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1 }));
     expect(action).not.toHaveBeenCalled();
   });

@@ -49,9 +49,9 @@ describe('PowerState on the desktop panels', () => {
 });
 
 describe('her hover buttons', () => {
-  it('say 未接入 while agentd is away, and name the microphone permission when it is denied', () => {
+  it('say 后台服务未运行 while agentd is away, and name the microphone permission when it is denied', () => {
     const items = dockItems(STATE, { offline: true }, null);
-    for (const id of ['chat', 'talk', 'look']) expect(items.find((i) => i.id === id)?.off).toBe('未接入：无法连接后台服务');
+    for (const id of ['chat', 'talk', 'look']) expect(items.find((i) => i.id === id)?.off).toBe('后台服务未运行');
     const talk = dockItems({ ...STATE, pips: { ...STATE.pips, voice: 'denied' } }, null, null).find((i) => i.id === 'talk');
     expect(talk?.off).toMatch(/^未接入：缺少麦克风权限/);
   });
@@ -88,11 +88,11 @@ describe('控制台 offline', () => {
     expect(restart).not.toHaveBeenCalled();
   });
 
-  it('greys 快速输入 as 未接入', () => {
+  it('greys 快速输入 with 后台服务未运行', () => {
     open();
     const quick = screen.getByRole('button', { name: '快速输入' }) as HTMLButtonElement;
     expect(quick.disabled).toBe(true);
-    expect(quick.title).toContain('未接入');
+    expect(quick.title).toContain('后台服务未运行');
   });
 });
 

@@ -198,7 +198,7 @@ describe('restart notice', () => {
 
   it('keeps the notice after the shell took the restart, until a newer agentd is seen', async () => {
     const view = render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
-    await click(screen.getByRole('button', { name: '立即重启后台' }));
+    await click(screen.getByRole('button', { name: '立即重启后台服务' }));
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
     const later = { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, agentd: { ...WIRE_DIAG_CONNECTIONS.agentd, started_at: '2099-01-01T00:00:00Z' } } };
     view.rerender(<Harness d={{ ...d, diag: later }} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
@@ -208,9 +208,9 @@ describe('restart notice', () => {
   it('reports a failed restart and keeps the notice', async () => {
     vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockRejectedValue({ code: 'not_implemented' });
     render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
-    await click(screen.getByRole('button', { name: '立即重启后台' }));
+    await click(screen.getByRole('button', { name: '立即重启后台服务' }));
     expect(screen.getByTestId('toast').textContent).toBe('没能重启后台服务：桌面端没有响应');
-    expect(screen.getByRole('button', { name: '立即重启后台' }).getAttribute('aria-busy')).not.toBe('true');
+    expect(screen.getByRole('button', { name: '立即重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
   });
 });

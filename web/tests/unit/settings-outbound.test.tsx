@@ -229,7 +229,7 @@ describe(' bottom apply bar', () => {
     );
     const bar = screen.getByRole('region', { name: '未应用的改动' });
     expect(bar.textContent).toContain('1 项在后台服务重启后生效');
-    expect(within(bar).getByRole('button', { name: '立即重启后台' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: '立即重启后台服务' })).toBeTruthy();
   });
 });
 
