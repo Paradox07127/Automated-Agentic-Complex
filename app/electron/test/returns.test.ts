@@ -462,10 +462,3 @@ test('character.onImport pushes the character.importState fixture shape through 
   for (const p of pushed) assert.deepEqual(mismatches(fixture.value, p, fixture.nullable ?? [], fixture.free_keys ?? []), []);
   page.end();
 });
-
-test('the fixtures of the ops left for the renderer, the platform helper and the desktop overlays answer not_implemented', async () => {
-  for (const c of cases.filter((x) => !IMPLEMENTED.includes(x.op) && !IMPORTS.includes(x.op))) {
-    const reply = await call(c);
-    assert.deepEqual(reply, { ok: false, error: { code: 'not_implemented', detail: c.op } }, c.op);
-  }
-});

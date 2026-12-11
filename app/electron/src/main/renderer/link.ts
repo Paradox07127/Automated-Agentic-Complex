@@ -1,5 +1,6 @@
 // The Companion's end of C3: on macOS it listens on <support>/run/avatar.sock and the renderer connects;
-// on Windows it connects to the named pipe the renderer creates, again every 0.5 s until it is there and after a drop.
+// on Windows it connects to the named pipe the renderer creates, again every 0.5 s until it is there and after a drop, while
+// a renderer process runs (rendererStarted to rendererStopped).
 // One connection at a time, the hello handshake, the heartbeat watchdog, inbound messages to listeners, and the requests the
 // bridge ops make.
 import { chmodSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -17,7 +18,6 @@ import {
 import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
-import { sleep } from '../../common/sleep.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 
 /** runEndpoint's `<support>/run/avatar.sock`, or its per-user directory in /tmp when that is too long. */
@@ -284,6 +284,8 @@ export class HostLink {
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Between rendererStarted and rendererStopped. */
+  private rendererRunning = false;
   private listeners = new Set<(e: LinkEvent) => void>();
   private _listening = false;
   private _startFailure: Failure | null = null;
@@ -307,6 +309,8 @@ export class HostLink {
   /** The last list without an error per character; dropped with the link. */
   private latestActions = new Map<string, Actions>();
   private listWaiters = new Set<{ character: string; notReady: boolean; resolve(a: Actions): void; reject(e: Error): void }>();
+  /** linked() calls waiting for a hello. */
+  private readonly helloWaits = new Set<(e: Error) => void>();
   private playWaiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
   /** The `play_id` playAction sent last, until a final `action_played` of it, and its action. */
   private playing: string | null = null;
@@ -399,7 +403,7 @@ export class HostLink {
     return () => this.listeners.delete(listener);
   }
 
-  /** Listens (unix) or begins connecting (pipe); a unix start that fails leaves `startFailure` set. */
+  /** Listens (unix) or begins connecting once a renderer runs (pipe); a unix start that fails leaves `startFailure` set. */
   async start(): Promise<void> {
     this.stopped = false;
     if (this.options.transport === 'pipe') {
@@ -419,6 +423,19 @@ export class HostLink {
     }
   }
 
+  /** A renderer process was spawned: a pipe link dials its pipe from now on. */
+  rendererStarted(): void {
+    this.rendererRunning = true;
+    if (this.options.transport === 'pipe') this.dial();
+  }
+
+  /** The renderer process exited: a pipe link dials no more until the next one starts. */
+  rendererStopped(): void {
+    this.rendererRunning = false;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+  }
+
   /** The renderer launched as `character` failed before or after its hello: a `failed` character event, so a switch waiting
    *  for its hello ends at once. */
   rendererFailed(character: string, failure: Failure): void {
@@ -428,6 +445,7 @@ export class HostLink {
 
   stop(): void {
     this.stopped = true;
+    for (const end of [...this.helloWaits]) end(disconnected());
     if (this.conn) this.close(this.conn, 'stop');
     if (this.candidate) this.close(this.candidate, 'stop');
     if (this.tickTimer) clearInterval(this.tickTimer);
@@ -466,7 +484,7 @@ export class HostLink {
 
   /** Windows: the renderer owns the pipe; tries again every 0.5 s until it connects. */
   private dial(): void {
-    if (this.stopped || this.conn || this.candidate) return;
+    if (this.stopped || !this.rendererRunning || this.conn || this.candidate) return;
     const socket = connect(this.options.path);
     socket.once('connect', () => this.accept(socket));
     socket.once('error', () => {
@@ -476,7 +494,7 @@ export class HostLink {
   }
 
   private redial(): void {
-    if (this.stopped || this.options.transport !== 'pipe' || this.reconnectTimer) return;
+    if (this.stopped || !this.rendererRunning || this.options.transport !== 'pipe' || this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.dial();
@@ -1310,13 +1328,22 @@ export class HostLink {
     return this.command(c, m, onResult);
   }
 
-  /** Waits while the avatar restarts, at most LINK_TIMING.relink seconds. */
-  private async linked(): Promise<void> {
-    const deadline = now() + LINK_TIMING.relink;
-    while (!this.connected) {
-      if (now() >= deadline) throw disconnected();
-      await sleep(100);
-    }
+  /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds; stop() ends the wait at once. */
+  private linked(): Promise<void> {
+    if (this.connected) return Promise.resolve();
+    if (this.stopped) return Promise.reject(disconnected());
+    return new Promise((resolve, reject) => {
+      const end = (e: Error | null) => {
+        clearTimeout(timer);
+        off();
+        this.helloWaits.delete(end);
+        if (e === null) resolve();
+        else reject(e);
+      };
+      const timer = setTimeout(() => end(disconnected()), LINK_TIMING.relink * 1000);
+      const off = this.on((e) => { if (e.kind === 'hello') end(null); });
+      this.helloWaits.add(end);
+    });
   }
 
   private handleActions(m: Actions): void {
@@ -1462,7 +1489,7 @@ export class HostLink {
     return setTimeout(fn, seconds * 1000 * (this.options.timeScale ?? 1));
   }
 
-  /** Asks her to switch, with the character's remembered look; the reply or the 11 s timeout comes as a `character` event. */
+  /** Asks her to switch, with the character's remembered look; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
   sendSetCharacter(id: string, appearance: string | null): boolean {
     const c = this.conn;
     if (c?.hello == null) return false;

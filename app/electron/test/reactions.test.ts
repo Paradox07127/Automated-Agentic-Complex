@@ -8,11 +8,10 @@ import { test } from 'node:test';
 import { decodeLine } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 const lines = (file: string) => readFileSync(join(PENDING, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 
 /** A link whose `wired` callbacks forward to a fake agentd that records each POST; her hello lists no capability. */
@@ -26,23 +25,24 @@ async function linked(wired: ('onReaction' | 'onDragBegin')[],
   const dir = mkdtempSync(join(tmpdir(), 'c3-re-'));
   const options: Partial<LinkOptions> = { ...(wired.includes('onReaction') && { onReaction: forwarding.onReaction }),
     ...(wired.includes('onDragBegin') && { onDragBegin: forwarding.onDragBegin }) };
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), ...options });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link.path);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [] });
     assert.ok(await until(2, () => link.hello?.pid === 99 && a.got.length > 0));
     await run(a, posted, log);
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     forwarding.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test('with onReaction the hello lists reactions; each reaction is one record, one without a trigger is dropped', { skip: UNIX_LINK }, async () => {
+test('with onReaction the hello lists reactions; each reaction is one record, one without a trigger is dropped', async () => {
   const valid = lines('avatar-to-companion-reactions.ndjson').filter((m) => m.type === 'reaction');
   const bad = lines('invalid/a2c-reaction-without-trigger.ndjson');
   await linked(['onReaction'], async (a, posted, log) => {
@@ -54,7 +54,7 @@ test('with onReaction the hello lists reactions; each reaction is one record, on
   });
 });
 
-test('a reaction is dropped when this link does not list reactions; a drag begin is one drag record', { skip: UNIX_LINK }, async () => {
+test('a reaction is dropped when this link does not list reactions; a drag begin is one drag record', async () => {
   const [reaction] = lines('avatar-to-companion-reactions.ndjson').filter((m) => m.type === 'reaction');
   await linked(['onDragBegin'], async (a, posted, log) => {
     assert.ok(!(a.got[0]!.capabilities as string[]).includes('reactions'));

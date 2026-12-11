@@ -13,18 +13,19 @@ import { handle } from '../src/common/bridge.ts';
 import { decodeLine, type C3Message, type Failure } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { errorLineFailure } from '../src/main/child.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { flushLogs } from '../src/main/log.ts';
+import { flushLogs, logPath } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
-import { errorLineFailure, readStartupStatus, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { readStartupStatus, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 
 /** The link listens on a Unix socket here, the macOS transport; on Windows it connects to the renderer's named pipe. */
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
+const LISTENING_LINK = process.platform === 'win32' ? "only macOS's link listens on a socket; on Windows it dials the renderer's pipe" : false;
 
 /** A fake renderer: a Node script that appends its pid and arguments to `launches`, then runs `body` (JavaScript). */
 const fakeRenderer = (launches: string, body: string) =>
@@ -220,7 +221,8 @@ for (const [status, code, reason] of [[78, 'load_failed', '角色渲染程序没
 function fakeLink(dir: string, over: Partial<RendererLink> = {}) {
   const failures: [string, Failure][] = [];
   const link: RendererLink = { listening: true, startFailure: null, path: join(dir, 'avatar.sock'), connected: false, currentCharacter: null,
-    sendQuit: () => false, rendererFailed: (character, failure) => { failures.push([character, failure]); }, ...over };
+    sendQuit: () => false, rendererFailed: (character, failure) => { failures.push([character, failure]); }, rendererStarted: () => {},
+    rendererStopped: () => {}, ...over };
   return { link, failures };
 }
 
@@ -404,6 +406,14 @@ test('a renderer that writes no ready status within the startup deadline is kill
     assert.equal(r.state.kind === 'failed' && r.state.code, 'startup_timeout');
     await sleep(500);
     assert.equal(s.count(), 1);
+    // Its own SIGKILL is the quit of startup_timeout, not a host_exit.
+    await flushLogs();
+    const errors = join(s.config.supportDir, 'logs/error.jsonl');
+    const records = (existsSync(errors) ? readFileSync(errors, 'utf8') : '').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((x) => [x.component, x.code]), []);
+    const exits = readFileSync(logPath(s.config.supportDir, 'companion'), 'utf8').split('\n').filter((l) => / child=avatar /.test(l));
+    assert.equal(exits.length, 1, exits.join('\n'));
+    assert.match(exits[0]!, /supervisor: closed\(quit\) child=avatar reason=startup_timeout runtime=/);
   } finally {
     s.done();
   }
@@ -461,13 +471,14 @@ test('a text-only character or none leaves the renderer stopped', async () => {
   }
 });
 
-test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout, the next connection and a too-long line', { skip: UNIX_LINK }, async () => {
+test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout, the next connection and a too-long line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   await link.start();
+  link.rendererStarted();
   let avatar: FakeAvatar | undefined, second: FakeAvatar | undefined;
   try {
     assert.ok(link.listening, JSON.stringify(link.startFailure));
@@ -528,7 +539,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     assert.deepEqual(events.find((e) => e.kind === 'watchdog'), { kind: 'watchdog', pid: 99, reason: 'heartbeat_timeout' });
 
     // The killed renderer's connection closes before the restarted one says hello.
-    avatar.socket.destroy();
+    avatar.close();
     assert.ok(await until(2, () => events.some((e) => e.kind === 'lost')), lines.join('\n'));
     second = new FakeAvatar(link.path, true);
     second.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 1, character: 'cedar', capabilities: [] });
@@ -539,21 +550,22 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     assert.ok(await until(2, () => !link.connected), lines.join('\n'));
     assert.ok(lines.some((l) => l.includes('行超过 65536 字节')), lines.join('\n'));
   } finally {
-    avatar?.socket.destroy();
-    second?.socket.destroy();
+    avatar?.close();
+    second?.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: a new connection numbers its req from 1 again and does not inherit the last connection\'s placement', { skip: UNIX_LINK }, async () => {
+test('host link: a new connection numbers its req from 1 again and does not inherit the last connection\'s placement', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
+  link.rendererStarted();
   const avatars: FakeAvatar[] = [];
   const attach = async () => {
-    avatars.at(-1)?.socket.destroy();
+    avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
     const a = new FakeAvatar(link.path, true);
     avatars.push(a);
@@ -578,24 +590,25 @@ test('host link: a new connection numbers its req from 1 again and does not inhe
     second.send({ type: 'placement', x: 5, y: 6, scale: 1.25, display_id: 1, reason: 'set_placement' });
     assert.ok(await until(1, () => link.lastPlacement?.scale === 1.25));
 
-    second.socket.destroy();
+    second.close();
     assert.ok(await until(2, () => !link.connected));
     assert.equal(link.lastPlacement, null, 'no placement without a renderer');
   } finally {
-    for (const a of avatars) a.socket.destroy();
+    for (const a of avatars) a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: stats belong to their connection; the next renderer and a dropped one leave none', { skip: UNIX_LINK }, async () => {
+test('host link: stats belong to their connection; the next renderer and a dropped one leave none', async () => {
   const dir = mkdtempSync(join(tmpdir(), 's-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
+  link.rendererStarted();
   const avatars: FakeAvatar[] = [];
   const attach = async () => {
-    avatars.at(-1)?.socket.destroy();
+    avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
     const a = new FakeAvatar(link.path, true);
     avatars.push(a);
@@ -611,24 +624,25 @@ test('host link: stats belong to their connection; the next renderer and a dropp
     assert.equal(link.lastStats, null, 'the closed renderer\'s stats are not this one\'s');
     second.send({ type: 'stats', fps: 30, frame_ms_p95: null, gpu_ms: null });
     assert.ok(await until(1, () => link.lastStats?.fps === 30));
-    second.socket.destroy();
+    second.close();
     assert.ok(await until(2, () => !link.connected));
     assert.equal(link.lastStats, null, 'no stats without a renderer');
   } finally {
-    for (const a of avatars) a.socket.destroy();
+    for (const a of avatars) a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: cursor, pointer and point_at, the paused tier, and trace, receipts and motion requests forwarded', { skip: UNIX_LINK }, async () => {
+test('host link: cursor, pointer and point_at, the paused tier, and trace, receipts and motion requests forwarded', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'c-'));
   let at = { x: 1150, y: 1200 };
   const traces: unknown[] = [], receipts: Record<string, unknown>[] = [], motions: unknown[] = [], lines: string[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), cursor: () => at, traceEpoch: () => 77,
     onTrace: (e) => traces.push(e), onBehaviorReceipt: (r) => receipts.push(r), onMotionRequest: (m) => motions.push(m) });
   await link.start();
+  link.rendererStarted();
   const avatar = new FakeAvatar(link.path, true);
   try {
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['pointer', 'motion_requests', 'turn_generation'] });
@@ -676,21 +690,22 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
     assert.deepEqual(receipts, [{ behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 3 }]);
     assert.ok(lines.includes('rejected type=behavior_receipt why=turn_generation'), lines.join('\n'));
     // The open behavior ends as connection_lost with the link.
-    avatar.socket.destroy();
+    avatar.close();
     assert.ok(await until(2, () => receipts.length === 2));
     assert.deepEqual({ ...receipts[1], at_ms: 0 }, { behavior_id: 'b-1', phase: 'cancelled', reason: 'connection_lost', at_ms: 0, turn_generation: 3 });
   } finally {
-    avatar.socket.destroy();
+    avatar.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: characterSwitching while a set_character waits for its reply; lastCursorHit is the last cursor sent\'s hit', { skip: UNIX_LINK }, async () => {
+test('host link: characterSwitching while a set_character waits for its reply; lastCursorHit is the last cursor sent\'s hit', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
+  link.rendererStarted();
   const avatar = new FakeAvatar(link.path, true);
   try {
     assert.equal(link.characterSwitching, false);
@@ -711,22 +726,23 @@ test('host link: characterSwitching while a set_character waits for its reply; l
     assert.ok(await until(1, () => !link.characterSwitching));
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     assert.ok(await until(1, () => link.lastCursorHit));
-    avatar.socket.destroy();
+    avatar.close();
     assert.ok(await until(2, () => !link.connected));
     assert.equal(link.lastCursorHit, false);
   } finally {
-    avatar.socket.destroy();
+    avatar.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; set_character\'s timeout is switch_timeout; a renderer failure is a failed event', { skip: UNIX_LINK }, async () => {
+test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; set_character\'s timeout is switch_timeout; a renderer failure is a failed event', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
   const lines: string[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => lines.push(line), timeScale: 0.01 });
   await link.start();
+  link.rendererStarted();
   const events: unknown[] = [];
   link.on((e) => { if (e.kind === 'character') events.push(e.event); });
   const avatar = new FakeAvatar(link.path, true);
@@ -745,13 +761,13 @@ test('host link: character_change_failed\'s detail and the hello\'s fallback rea
     link.rendererFailed('birch', { code: 'pack_frame_missing', detail: 'no frame.bin' });
     assert.deepEqual(events[3], { kind: 'failed', id: 'birch', reason: 'pack_frame_missing', detail: 'no frame.bin' });
   } finally {
-    avatar.socket.destroy();
+    avatar.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: a socket that cannot be listened on is pipe_in_use when another holds it, else link_start_failed, with the error as detail', { skip: UNIX_LINK }, async () => {
+test('host link: a socket that cannot be listened on is pipe_in_use when another holds it, else link_start_failed, with the error as detail', { skip: LISTENING_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
   const listen = mock.method(net.Server.prototype, 'listen', function (this: net.Server) {
     const e = Object.assign(new Error('listen EADDRINUSE: address already in use /x/avatar.sock'), { code: 'EADDRINUSE' });
@@ -835,6 +851,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
   const renderer = new PipeRenderer(path, () => pid);
   try {
     await link.start();
+    link.rendererStarted();
     assert.ok(link.listening);
     // Nothing to dial yet: the link keeps trying every 0.5 s.
     await sleep(700);
@@ -881,6 +898,7 @@ test('pipe link: after stop it dials no more', async () => {
   const renderer = new PipeRenderer(path, () => 1);
   try {
     await link.start();
+    link.rendererStarted();
     await sleep(200);
     link.stop();
     await renderer.listen();
@@ -894,20 +912,51 @@ test('pipe link: after stop it dials no more', async () => {
   }
 });
 
+test('pipe link: dials only while the supervisor\'s renderer runs, not before it starts nor once it is hidden', async () => {
+  const s = setup(STAY);
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(s.dir, 'avatar.pipe');
+  let dials = 0;
+  // Each connection is closed at once: the link dials again every LINK_TIMING.reconnect for as long as it dials.
+  const pipe = createServer((socket) => { dials += 1; socket.destroy(); });
+  await new Promise<void>((resolve) => pipe.listen(path, resolve));
+  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+  const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+    captureDir: s.dir, prefix: s.prefix });
+  try {
+    await link.start();
+    await sleep(700);
+    assert.equal(dials, 0, 'no renderer yet');
+    r.start();
+    assert.ok(await until(3, () => dials >= 2), `${dials} dials`);
+    r.setEnabled(false);
+    assert.ok(await until(5, () => r.state.kind === 'stopped'), stateText(r.state));
+    await sleep(100);
+    const hidden = dials;
+    await sleep(1200);
+    assert.equal(dials, hidden, 'hidden');
+  } finally {
+    await r.stop();
+    link.stop();
+    pipe.close();
+    s.done();
+  }
+});
+
 function call2(link: HostLink, op: string, ...args: unknown[]) {
   const ctx = { surface: 'main', routes, config: { path: '', supportDir: null, devResources: null }, supervisor: null, avatar: link, library: null } as unknown as OpsContext;
   return handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, new Map(Object.entries(avatarOps(ctx))), new PageSession(() => {}));
 }
 
-test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; set_placement needs `placement`', { skip: UNIX_LINK }, async () => {
+test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; set_placement needs `placement`', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   await link.start();
+  link.rendererStarted();
   const avatars: FakeAvatar[] = [];
   const connectV9 = async (capabilities: string[]) => {
-    avatars.at(-1)?.socket.destroy();
+    avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
     const a = new FakeAvatar(link.path, true);
     avatars.push(a);
@@ -952,23 +1001,24 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
     assert.deepEqual(link.lastPlacement, { v: 1, type: 'placement', x: 1200.5, y: 70, scale: 1.25, display_id: 69733248, reason: 'drag' });
     assert.deepEqual(lines.filter((l) => l.startsWith('rejected type=placement')), ['rejected type=placement why=missing_field']);
   } finally {
-    for (const a of avatars) a.socket.destroy();
+    for (const a of avatars) a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('host link: uses defaultCharacter instead of aster fallback, skips cursor polling while hidden, and clamps non-free yaw symmetrically to [-90, 90]', { skip: UNIX_LINK }, async () => {
+test('host link: uses defaultCharacter instead of aster fallback, skips cursor polling while hidden, and clamps non-free yaw symmetrically to [-90, 90]', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hl-fixes-'));
   let cursorReads = 0;
   const link = new HostLink({
-    path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    ...linkEnd(dir), pid: 4242, build: { version: 't' },
     defaultCharacter: () => 'birch',
     cursor: () => { cursorReads += 1; return { x: 1100, y: 1100 }; },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
     offers: ['render_live'],
   });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link.path, true);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack', 'render_live'] });
@@ -988,7 +1038,7 @@ test('host link: uses defaultCharacter instead of aster fallback, skips cursor p
     const renders = a.got.filter((m) => m.type === 'set_render');
     assert.deepEqual(renders.map((r) => (r.camera as { yaw: number }).yaw), [90, -90]);
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }

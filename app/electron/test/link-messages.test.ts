@@ -9,11 +9,12 @@ import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
+/** A second peer reaches only a link that listens: on Windows the link dials the renderer's pipe, one connection at a time. */
+const LISTENING_LINK = process.platform === 'win32' ? "only macOS's link listens for connections; on Windows it dials the renderer's pipe" : false;
 
 /** The example lines of these types in the files of one direction, each with its file. */
 function examples(prefix: 'avatar-to-companion' | 'companion-to-avatar', types: string[]): { file: string; m: C3Message }[] {
@@ -31,9 +32,10 @@ const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_lo
 
 async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, lines: string[]) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), lines: string[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), ...extra });
   await link.start();
+  link.rendererStarted();
   try {
     await body(link, lines);
   } finally {
@@ -48,13 +50,13 @@ async function attach(link: HostLink, hello: Record<string, unknown>): Promise<F
   return a;
 }
 
-test('hello: without the new callbacks it is the same line as before; with them it lists their capabilities in a fixed order', { skip: UNIX_LINK }, async () => {
+test('hello: without the new callbacks it is the same line as before; with them it lists their capabilities in a fixed order', async () => {
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ['touch', 'surfaces', 'presentation'] });
     assert.equal(a.raw[0], '{"v":1,"type":"hello","role":"companion","pid":4242,"protocol":1,'
       + '"capabilities":["capsules_global","watchdog","actions","keep_clear","action_loop","layers","mod_settings"],"build":{"version":"t"}}');
     assert.ok(!a.got.some((m) => m.type === 'touch_settings'));
-    a.socket.destroy();
+    a.close();
   });
   const none = () => {};
   await withLink({ onClick: none, onPresentationState: none, onSpeechCancelled: none, onPlayback: none, onSurfaceTrack: none, onDrop: none,
@@ -68,29 +70,29 @@ test('hello: without the new callbacks it is the same line as before; with them 
     assert.ok(await until(1, () => a.got.length >= 3));
     assert.deepEqual(a.got.slice(1).map((m) => m.type), ['fps_tier', 'touch_settings']);
     assert.deepEqual(a.got[2], { v: 1, type: 'touch_settings', regions: true, pat: true, pinch: false, greet: true });
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('onAvatarShown: after a shown renderer\'s hello and each set_visible true it acks; not for a hidden one', { skip: UNIX_LINK }, async () => {
+test('onAvatarShown: after a shown renderer\'s hello and each set_visible true it acks; not for a hidden one', async () => {
   let shown = 0;
   await withLink({ onAvatarShown: () => { shown += 1; } }, async (link) => {
     const a = await attach(link, { pid: 99 });
     assert.ok(await until(1, () => shown === 1), `${shown}`);
     link.setVisible(false);
     assert.ok(await until(1, () => a.got.some((m) => m.type === 'set_visible')));
-    a.socket.destroy();
+    a.close();
     const b = await attach(link, { pid: 100 });
     await sleep(100);
     assert.equal(shown, 1);
     b.replies = true;
     link.setVisible(true);
     assert.ok(await until(1, () => shown === 2), `${shown}`);
-    b.socket.destroy();
+    b.close();
   });
 });
 
-test('hello: another peer\'s hello while a renderer is connected is refused and closed; the next renderer is taken once that one is gone', { skip: UNIX_LINK }, async () => {
+test('hello: another peer\'s hello while a renderer is connected is refused and closed; the next renderer is taken once that one is gone', { skip: LISTENING_LINK }, async () => {
   const clicks: unknown[] = [];
   await withLink({ onClick: (c) => clicks.push(c) }, async (link, log) => {
     const first = await attach(link, { pid: 99 });
@@ -106,18 +108,18 @@ test('hello: another peer\'s hello while a renderer is connected is refused and 
     first.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
     assert.ok(await until(1, () => clicks.length > 0));
     assert.deepEqual(clicks, [{ kind: 'double' }], 'only the first renderer\'s click reaches the shell');
-    first.socket.destroy();
+    first.close();
     assert.ok(await until(2, () => !link.connected));
     const next = await attach(link, { pid: 101 });
     assert.equal(link.hello?.pid, 101);
-    next.socket.destroy();
+    next.close();
   });
 });
 
 const INBOUND = ['click', 'speech_cancelled', 'playback', 'track_surface', 'untrack_surface', 'attach', 'drop', 'motion.stroke', 'pose_state',
   'camera_gesture'];
 
-test('inbound: every valid example of the callback messages reaches its callback with its fields; one without a field its handler reads is dropped and logged', { skip: UNIX_LINK }, async () => {
+test('inbound: every valid example of the callback messages reaches its callback with its fields; one without a field its handler reads is dropped and logged', async () => {
   const got: unknown[][] = [];
   const record = (type: string) => (...args: unknown[]) => got.push([type, ...args]);
   await withLink({ onClick: record('click'), onSpeechCancelled: record('speech_cancelled'), onPlayback: record('playback'),
@@ -187,11 +189,11 @@ test('inbound: every valid example of the callback messages reaches its callback
     assert.deepEqual(got, [['motion.stroke', 'sentinel', 'c']]);
     for (const [m, why] of lacking) assert.ok(log.includes(`rejected type=${m.type} why=${why}`), `${m.type} ${why}: ${log.slice(-12).join(' | ')}`);
     assert.equal(link.hello?.pid, 99);
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('inbound: presentation_state for the shown character only; the open speeches end as connection_lost with the link', { skip: UNIX_LINK }, async () => {
+test('inbound: presentation_state for the shown character only; the open speeches end as connection_lost with the link', async () => {
   const states: unknown[] = [], playbacks: Record<string, unknown>[] = [];
   await withLink({ onPresentationState: (s) => states.push(s), onPlayback: (p) => playbacks.push(p) }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['presentation', 'playback'] });
@@ -208,13 +210,13 @@ test('inbound: presentation_state for the shown character only; the open speeche
     a.send({ type: 'playback', speech_id: 's2', clause_id: null, state: 'started', sample: 0, rate: 24000 });
     a.send({ type: 'playback', speech_id: 's2', clause_id: null, state: 'ended', sample: 900, rate: 24000 });
     assert.ok(await until(1, () => playbacks.length === 4));
-    a.socket.destroy();
+    a.close();
     assert.ok(await until(2, () => playbacks.length === 5));
     assert.deepEqual(playbacks[4], { speech_id: 's1', clause_id: 'c1', state: 'interrupted', reason: 'connection_lost', sample: 2400, rate: 48000 });
   });
 });
 
-test('inbound: a playback with an unknown field and without the `reason` the link does not read reaches onPlayback', { skip: UNIX_LINK }, async () => {
+test('inbound: a playback with an unknown field and without the `reason` the link does not read reaches onPlayback', async () => {
   const playbacks: Record<string, unknown>[] = [];
   await withLink({ onPlayback: (p) => playbacks.push(p) }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['playback'] });
@@ -222,11 +224,11 @@ test('inbound: a playback with an unknown field and without the `reason` the lin
     a.send({ type: 'playback', ...body });
     assert.ok(await until(1, () => playbacks.length === 1), log.join('\n'));
     assert.deepEqual(playbacks, [body]);
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('inbound: a message whose handling throws is dropped with a log line and the link keeps reading', { skip: UNIX_LINK }, async () => {
+test('inbound: a message whose handling throws is dropped with a log line and the link keeps reading', async () => {
   const playbacks: Record<string, unknown>[] = [];
   let thrown = false;
   const onPlayback = (p: Record<string, unknown>) => {
@@ -240,7 +242,7 @@ test('inbound: a message whose handling throws is dropped with a log line and th
     assert.ok(await until(1, () => playbacks.length === 1), log.join('\n'));
     assert.ok(log.includes('rejected type=playback why=not a list'), log.join('\n'));
     assert.equal(link.hello?.pid, 99);
-    a.socket.destroy();
+    a.close();
   });
 });
 
@@ -272,7 +274,7 @@ const withoutReq = (m: C3Message | undefined) => {
   return rest;
 };
 
-test('outbound: every valid example of the eleven messages goes out as written', { skip: UNIX_LINK }, async () => {
+test('outbound: every valid example of the eleven messages goes out as written', async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
   await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never, timeScale: 0.001 },
     async (link, log) => {
@@ -289,11 +291,11 @@ test('outbound: every valid example of the eleven messages goes out as written',
         assert.deepEqual(withoutReq(out), withoutReq(m), file);
         if (['set_pose', 'set_motion_overrides', 'play_chain', 'capture'].includes(m.type)) assert.ok(Number.isInteger(out.req), file);
       }
-      a.socket.destroy();
+      a.close();
     });
 });
 
-test('requests with replies: ack results and their timeout, capture and set_motion_overrides, and a dropped link', { skip: UNIX_LINK }, async () => {
+test('requests with replies: ack results and their timeout, capture and set_motion_overrides, and a dropped link', async () => {
   await withLink({ offers: OFFERS, onPoseState: () => {}, timeScale: 0.25 }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [...ALL_AVATAR, 'placement'] });
     const results: unknown[] = [];
@@ -344,7 +346,7 @@ test('requests with replies: ack results and their timeout, capture and set_moti
     link.sendSetRender({ facing: 'front' }, (r) => lost.push(r));
     const shot2 = link.capture(), saved2 = link.setMotionOverrides('aster', overrides);
     assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === 4));
-    a.socket.destroy();
+    a.close();
     await assert.rejects(shot2, { code: 'failed', message: 'disconnected' });
     await assert.rejects(saved2, { message: '角色连接已断开' });
     assert.deepEqual(lost, [{ ok: false, reason: 'disconnected' }]);
@@ -353,7 +355,7 @@ test('requests with replies: ack results and their timeout, capture and set_moti
   });
 });
 
-test('outbound gates: both sides list the capability', { skip: UNIX_LINK }, async () => {
+test('outbound gates: both sides list the capability', async () => {
   await withLink({}, async (link) => {
     await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     // This link lists none of them.
@@ -375,7 +377,7 @@ test('outbound gates: both sides list the capability', { skip: UNIX_LINK }, asyn
 const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' };
 const CAPSULES = { type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
 
-test('cursor: hit leaves out the above and pass-through rects of setHitExclusions; without them the line is as before', { skip: UNIX_LINK }, async () => {
+test('cursor: hit leaves out the above and pass-through rects of setHitExclusions; without them the line is as before', async () => {
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [] });
     a.send(FRAME);
@@ -397,17 +399,17 @@ test('cursor: hit leaves out the above and pass-through rects of setHitExclusion
     assert.ok(await until(1, () => hit() === false));
     a.send({ type: 'drag', phase: 'begin' });
     assert.ok(await until(1, () => hit() === true), 'drag');
-    a.socket.destroy();
+    a.close();
     // A new connection starts without the last one's rects.
     const b = await attach(link, { pid: 100, capabilities: [] });
     b.send(FRAME);
     b.send(CAPSULES);
     assert.ok(await until(1, () => b.last('cursor')?.hit === true));
-    b.socket.destroy();
+    b.close();
   });
 });
 
-test('avatarBodyBox: her capsules\' box in global points, from window ones through window_frame; never the window without them', { skip: UNIX_LINK }, async () => {
+test('avatarBodyBox: her capsules\' box in global points, from window ones through window_frame; never the window without them', async () => {
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [] });
     a.send(FRAME);
@@ -421,11 +423,11 @@ test('avatarBodyBox: her capsules\' box in global points, from window ones throu
     assert.deepEqual(link.avatarBodyBox, { x: 2110, y: 2060, w: 80, h: 280 });
     a.send({ ...CAPSULES, capsules: [] });
     assert.ok(await until(1, () => link.avatarBodyBox === null), JSON.stringify(link.avatarBodyBox));
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('Right_drag and moving reach their callbacks once both hellos list them; a held right press keeps the hit', { skip: UNIX_LINK }, async () => {
+test('Right_drag and moving reach their callbacks once both hellos list them; a held right press keeps the hit', async () => {
   const drags: unknown[] = [], moving: boolean[] = [];
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }), onRightDrag: (e) => drags.push(e), onMoving: (on) => moving.push(on) }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['right_drag', 'moving'] });
@@ -458,7 +460,7 @@ test('Right_drag and moving reach their callbacks once both hellos list them; a 
     a.send({ type: 'right_drag', phase: 'up', x: 1150, y: 1200 });
     assert.ok(await until(1, () => a.last('cursor')?.hit === false), 'released');
     // The link's end is moving false.
-    a.socket.destroy();
+    a.close();
     assert.ok(await until(2, () => moving.length === 4));
     assert.equal(moving.at(-1), false);
     assert.equal(link.moving, false);
@@ -467,11 +469,11 @@ test('Right_drag and moving reach their callbacks once both hellos list them; a 
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ['right_drag', 'moving'] });
     assert.deepEqual(a.got[0]!.capabilities, BASE);
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('cursor: while buttonsDown hit only stays on; a press held since a hit goes past the pass-through rects, not the above ones', { skip: UNIX_LINK }, async () => {
+test('cursor: while buttonsDown hit only stays on; a press held since a hit goes past the pass-through rects, not the above ones', async () => {
   let down = false;
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }), buttonsDown: () => down }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [] });
@@ -508,7 +510,7 @@ test('cursor: while buttonsDown hit only stays on; a press held since a hit goes
   });
 });
 
-test('cursor: clickThroughAll sends hit false except during a drag, off at first and kept across reconnects', { skip: UNIX_LINK }, async () => {
+test('cursor: clickThroughAll sends hit false except during a drag, off at first and kept across reconnects', async () => {
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
     assert.equal(link.clickThroughAll, false);
     const a = await attach(link, { pid: 99, capabilities: [] });
@@ -522,7 +524,7 @@ test('cursor: clickThroughAll sends hit false except during a drag, off at first
     assert.ok(await until(1, () => hit() === true), 'drag');
     a.send({ type: 'drag', phase: 'end' });
     assert.ok(await until(1, () => hit() === false), 'drag ended');
-    a.socket.destroy();
+    a.close();
     const b = await attach(link, { pid: 100, capabilities: [] });
     b.send(FRAME);
     b.send(CAPSULES);
@@ -532,11 +534,11 @@ test('cursor: clickThroughAll sends hit false except during a drag, off at first
     assert.equal(link.clickThroughAll, true);
     link.clickThroughAll = false;
     assert.ok(await until(1, () => b.last('cursor')?.hit === true), 'off');
-    b.socket.destroy();
+    b.close();
   });
 });
 
-test('drag: an `end` with x and y is onDragRelease at that point, her renderer\'s and this shell\'s pids excluded', { skip: UNIX_LINK }, async () => {
+test('drag: an `end` with x and y is onDragRelease at that point, her renderer\'s and this shell\'s pids excluded', async () => {
   const released: { at: { x: number; y: number }; excludedPids: number[] }[] = [];
   await withLink({ onDragRelease: (at, excludedPids) => released.push({ at, excludedPids: [...excludedPids] }) }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [] });
@@ -547,11 +549,11 @@ test('drag: an `end` with x and y is onDragRelease at that point, her renderer\'
     assert.ok(await until(1, () => released.length > 0));
     await sleep(100);
     assert.deepEqual(released, [{ at: { x: 640.5, y: 610 }, excludedPids: [99, 4242] }]);
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('cursor: cursorMoved and an attach send the next sample though the pointer stood still (cursorMovedPending)', { skip: UNIX_LINK }, async () => {
+test('cursor: cursorMoved and an attach send the next sample though the pointer stood still (cursorMovedPending)', async () => {
   const real = performance.now;
   // A clock that stands still: no keepalive, so only a move, her body near or cursorMovedPending sends a cursor.
   performance.now = () => 5_000_000;
@@ -577,14 +579,14 @@ test('cursor: cursorMoved and an attach send the next sample though the pointer 
       a.send({ type: 'attach', track_id: null });
       assert.ok(await until(1, () => cursors().length === 3));
       assert.equal(cursors()[2]!.inside, false);
-      a.socket.destroy();
+      a.close();
     });
   } finally {
     performance.now = real;
   }
 });
 
-test('camera: sendCameraLive merges samples within 1/30 s and a set_render camera drops the waiting one; sendCloseup', { skip: UNIX_LINK }, async () => {
+test('camera: sendCameraLive merges samples within 1/30 s and a set_render camera drops the waiting one; sendCloseup', async () => {
   await withLink({ offers: OFFERS }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     const renders = () => a.got.filter((m) => m.type === 'set_render');
@@ -608,12 +610,12 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
       return m;
     });
     assert.deepEqual(sent, [{ v: 1, type: 'set_render', camera: { closeup: true } }]);
-    a.socket.destroy();
+    a.close();
 
     const b = await attach(link, { pid: 100, capabilities: ['ack', 'render_live'] });
     assert.equal(link.sendCameraLive(0, 0, 1), false, 'camera_free');
     assert.equal(link.sendCloseup(true), false, 'camera_free');
-    b.socket.destroy();
+    b.close();
 
     // 半身's framing only to an avatar that lists camera_bust, its distance and fov only to one that lists camera_lens.
     const lens = { distance: 1.5, fov: 40 };
@@ -625,18 +627,18 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
       assert.ok(link.sendSetRender({ camera: { pitch: -30, framing: 'bust', ...lens } }));
       assert.ok(await until(1, () => cameras().length === 2));
       assert.deepEqual(cameras(), [{ yaw: 0, pitch: 25, live: true, ...live }, { pitch: -30, ...set }], String(pid));
-      c.socket.destroy();
+      c.close();
     }
   });
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
     assert.equal(link.sendCameraLive(0, 0, 1), false, 'this link does not list render_live');
     assert.equal(link.sendCloseup(false), false);
-    a.socket.destroy();
+    a.close();
   });
 });
 
-test('action_played with chain is dropped when she does not list play_chain', { skip: UNIX_LINK }, async () => {
+test('action_played with chain is dropped when she does not list play_chain', async () => {
   await withLink({}, async (link, log) => {
     const played: unknown[] = [];
     link.on((e) => {
@@ -649,15 +651,15 @@ test('action_played with chain is dropped when she does not list play_chain', { 
     assert.ok(await until(1, () => played.includes('p-2')));
     assert.deepEqual(played, ['p-2']);
     assert.ok(log.includes('rejected type=action_played why=capability'), log.join('\n'));
-    a.socket.destroy();
+    a.close();
     const b = await attach(link, { pid: 100, capabilities: ['actions', 'play_chain'] });
     b.send(chain);
     assert.ok(await until(1, () => played.includes('pc-1')));
-    b.socket.destroy();
+    b.close();
   });
 });
 
-test('set_presentation: the inputs go out as given with the req and character', { skip: UNIX_LINK }, async () => {
+test('set_presentation: the inputs go out as given with the req and character', async () => {
   await withLink({ onPresentationState: () => {} }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['presentation'] });
     const valid: Record<string, unknown>[] = [
@@ -680,6 +682,6 @@ test('set_presentation: the inputs go out as given with the req and character', 
     assert.equal(link.sendSetPresentation(51, '', { expression: { pose: null } }), false);
     assert.ok(link.sendSetPresentation(52, 'aster', { expression: { pose: null } }));
     assert.ok(await until(1, () => a.last('set_presentation')?.req === 52));
-    a.socket.destroy();
+    a.close();
   });
 });

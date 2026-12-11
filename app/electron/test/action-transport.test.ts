@@ -15,26 +15,25 @@ import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { type ActionProgress, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
-
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 /** A link offering the motion capabilities, the fake avatar listing `capabilities`. */
 async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvatar, events: LinkEvent[], log: string[]) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
   const log: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: 0.05, offers: [...MOTION_OFFERS] });
   link.on((e) => { if (e.kind === 'actionProgress') events.push(e); });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link.path);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities });
     assert.ok(await until(2, () => link.hello?.pid === 99));
     await run(link, a, events, log);
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -51,7 +50,7 @@ async function started(link: HostLink, a: FakeAvatar): Promise<string> {
 }
 const progress = (events: LinkEvent[]) => events.map((e) => (e.kind === 'actionProgress' ? e.progress : undefined));
 
-test('the hello lists action_transport; her progress of the play reaches the page, and its end clears it', { skip: UNIX_LINK }, async () => {
+test('the hello lists action_transport; her progress of the play reaches the page, and its end clears it', async () => {
   await linked(['ack', 'actions', 'action_loop', 'action_transport'], async (link, a, events) => {
     assert.ok(await until(2, () => a.last('hello') !== undefined));
     assert.ok((a.last('hello')!.capabilities as string[]).includes('action_transport'));
@@ -69,7 +68,7 @@ test('the hello lists action_transport; her progress of the play reaches the pag
   });
 });
 
-test('pause, seek and resume go out for the play with a req; her ack settles each', { skip: UNIX_LINK }, async () => {
+test('pause, seek and resume go out for the play with a req; her ack settles each', async () => {
   await linked(['ack', 'actions', 'action_transport'], async (link, a) => {
     const playId = await started(link, a);
     const pause = link.controlAction('pause');
@@ -90,7 +89,7 @@ test('pause, seek and resume go out for the play with a req; her ack settles eac
   });
 });
 
-test('without action_transport in her hello nothing goes out and her progress is dropped', { skip: UNIX_LINK }, async () => {
+test('without action_transport in her hello nothing goes out and her progress is dropped', async () => {
   await linked(['ack', 'actions'], async (link, a, events, log) => {
     const playId = await started(link, a);
     await assert.rejects(link.controlAction('pause'), { code: 'not_implemented' });
@@ -101,7 +100,7 @@ test('without action_transport in her hello nothing goes out and her progress is
   });
 });
 
-test('with no play of hers going, controlAction is refused not_playing', { skip: UNIX_LINK }, async () => {
+test('with no play of hers going, controlAction is refused not_playing', async () => {
   await linked(['ack', 'actions', 'action_transport'], async (link) => {
     await assert.rejects(link.controlAction('resume'), { code: 'not_playing' });
   });

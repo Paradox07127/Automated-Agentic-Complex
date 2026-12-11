@@ -4,9 +4,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { constants } from 'node:os';
 import { Backoff, type ChildState, crashState, failedState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
-import { running, spawnWithLog, stopChild } from '../child.ts';
+import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
-import { exitCause } from '../renderer/supervisor.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
 
 /** Seconds. */

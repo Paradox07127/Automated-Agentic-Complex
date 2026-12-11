@@ -9,11 +9,10 @@ import { type BodyAction, type BodyState, decodeLine } from '../src/common/c3.ts
 import { agentdForwarding, BODY_STATE_RETRY_MS } from '../src/main/agentd/forward.ts';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 const lines = (file: string) => readFileSync(join(PENDING, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
@@ -26,25 +25,26 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-ms-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l),
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onBodyState: forwarding.onBodyState,
     onBodyAction: forwarding.onBodyAction, ...extra });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link.path);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities });
     assert.ok(await until(2, () => link.hello?.pid === 99));
     await run(a, posted, log);
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     forwarding.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test('motion_state lines reach POST /behavior/motion_state unchanged and in order with receipts', { skip: UNIX_LINK }, async () => {
+test('motion_state lines reach POST /behavior/motion_state unchanged and in order with receipts', async () => {
   const valid = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const receipt = { type: 'behavior_receipt', behavior_id: 'b-1763700000-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 0 };
   await linked(['behavior_receipt'], async (a, posted, log) => {
@@ -57,7 +57,7 @@ test('motion_state lines reach POST /behavior/motion_state unchanged and in orde
   });
 });
 
-test('body_state and body_action lines reach their routes unchanged and in order with receipts', { skip: UNIX_LINK }, async () => {
+test('body_state and body_action lines reach their routes unchanged and in order with receipts', async () => {
   const sent = readFileSync(join(PENDING, '../avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
     .map((l) => decodeLine(l)!).filter((m) => m.type !== 'hello');
   const route: Record<string, string> = { behavior_receipt: '/behavior/receipts', body_state: '/behavior/body_state', body_action: '/behavior/body_action' };
@@ -76,7 +76,7 @@ test('body_state and body_action lines reach their routes unchanged and in order
   });
 });
 
-test('body_state and body_action are not forwarded when her hello does not list behavior_receipt', { skip: UNIX_LINK }, async () => {
+test('body_state and body_action are not forwarded when her hello does not list behavior_receipt', async () => {
   const state: BodyState = { rev: 1, at_ms: 1, holder: null, blocks: [],
     places: { floor_seat: true, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };
   const action: BodyAction = { at_ms: 1, kind: 'turn', phase: 'started', behavior_id: null, window_id: null, reason: null, from_x: null, to_x: null };
@@ -89,7 +89,7 @@ test('body_state and body_action are not forwarded when her hello does not list 
   });
 });
 
-test('a motion_state dropped again and again is one log line per connection a minute, and each an error record', { skip: UNIX_LINK }, async () => {
+test('a motion_state dropped again and again is one log line per connection a minute, and each an error record', async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const records: ErrorInput[] = [];
   await linked([], async (a, posted, log) => {
@@ -101,7 +101,7 @@ test('a motion_state dropped again and again is one log line per connection a mi
   }, { recordError: (r) => records.push(r) });
 });
 
-test('motion_state is not forwarded when her hello does not list behavior_receipt', { skip: UNIX_LINK }, async () => {
+test('motion_state is not forwarded when her hello does not list behavior_receipt', async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   await linked([], async (a, posted, log) => {
     a.send(state!);
@@ -110,7 +110,7 @@ test('motion_state is not forwarded when her hello does not list behavior_receip
   });
 });
 
-test('over the per-second limit shared with receipts the extra motion_state is dropped; a terminal receipt still goes', { skip: UNIX_LINK }, async () => {
+test('over the per-second limit shared with receipts the extra motion_state is dropped; a terminal receipt still goes', async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const receipt = { type: 'behavior_receipt', behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 0 };
   await linked(['behavior_receipt'], async (a, posted, log) => {
@@ -126,7 +126,7 @@ test('over the per-second limit shared with receipts the extra motion_state is d
   });
 });
 
-test('body_state has its own per-second limit: a burst of receipts and motion_state does not drop it', { skip: UNIX_LINK }, async () => {
+test('body_state has its own per-second limit: a burst of receipts and motion_state does not drop it', async () => {
   const [state] = lines('avatar-to-companion-motion-state.ndjson').filter((m) => m.type === 'motion_state');
   const body: BodyState = { rev: 1, at_ms: 1, holder: null, blocks: [],
     places: { floor_seat: true, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } };

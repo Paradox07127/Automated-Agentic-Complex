@@ -13,16 +13,15 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-
-test('an open speech makes avatar.state speaking until it ends, and avatar.onState pushes each change', { skip: UNIX_LINK }, async () => {
+test('an open speech makes avatar.state speaking until it ends, and avatar.onState pushes each change', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'speak-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: false }), log: () => {}, onPlayback: () => {} });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link.path);
   const pushed: boolean[] = [];
   const ctx: OpsContext = {
@@ -58,7 +57,7 @@ test('an open speech makes avatar.state speaking until it ends, and avatar.onSta
     assert.deepEqual(pushed, [false, true, false]);
   } finally {
     await call('events.unsubscribe', 1);
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }

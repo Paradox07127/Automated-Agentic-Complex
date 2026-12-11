@@ -9,13 +9,13 @@ import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
-import { detailOf, type Failure, failureOf, MAX_DETAIL } from '../../common/c3.ts';
+import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers, savedWindowScale } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
-import { running, spawnWithLog, stopChild } from '../child.ts';
+import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 
 /** Seconds. */
@@ -218,39 +218,6 @@ export function lastErrorLine(path: string, from: number): string | null {
   }
 }
 
-/** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): its last Python traceback,
- *  else its last `error:` line, else all of it; the last MAX_DETAIL characters of that, null when it wrote nothing. */
-export function exitCause(path: string, from: number): string | null {
-  let fd: number;
-  try {
-    fd = openSync(path, 'r');
-  } catch {
-    return null;
-  }
-  try {
-    const size = fstatSync(fd).size, start = Math.max(from <= size ? from : 0, size - 65536), chunk = Buffer.alloc(size - start);
-    const text = chunk.subarray(0, readSync(fd, chunk, 0, chunk.length, start)).toString('utf8').replace(/\r\n/g, '\n').trim();
-    if (text === '') return null;
-    const traceback = text.lastIndexOf('Traceback (most recent call last):');
-    // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
-    const cause = traceback !== -1 ? text.slice(traceback)
-      : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:')) ?? text;
-    return [...cause].slice(-MAX_DETAIL).join('');
-  } catch {
-    return null;
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/** The failure of an `error: <code>: <detail>` line (protocol/errors/README.md); null for any other line. */
-export function errorLineFailure(line: string): Failure | null {
-  const m = /^error: ([a-z][a-z0-9_]*)(?:: (.+))?$/s.exec(line);
-  if (m === null) return null;
-  const detail = m[2] === undefined ? undefined : detailOf([...m[2]].slice(0, MAX_DETAIL).join(''));
-  return { code: m[1]!, ...(detail !== undefined && { detail }) };
-}
-
 /** What the supervisor needs of the host link. */
 export interface RendererLink {
   readonly listening: boolean;
@@ -262,6 +229,9 @@ export interface RendererLink {
   sendQuit(reason: string): boolean;
   /** The renderer launched as `character` failed (a failed startup status, an exit on its own or its startup deadline). */
   rendererFailed(character: string, failure: Failure): void;
+  /** A renderer process was spawned, and it exited. */
+  rendererStarted(): void;
+  rendererStopped(): void;
 }
 
 export interface RendererOptions {
@@ -489,9 +459,10 @@ export class RendererSupervisor {
       } else stage = status.stage;
     }
     if ((seconds() - began) / this.scale >= RENDERER_TIMING.startup) {
+      // Its exit clears `child`; a restart waits for it.
+      this.quitReasons.set(gen, { reason: 'startup_timeout', logged: false });
       this.generation += 1;
       child.kill('SIGKILL');
-      this.child = null;
       this.clearStartupStatus();
       const failure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
       link?.rendererFailed(character, failure);
@@ -534,7 +505,10 @@ export class RendererSupervisor {
       return false;
     }
     this.child = child;
+    this.options.link?.rendererStarted();
     child.once('exit', (code, signal) => {
+      this.child = null;
+      this.options.link?.rendererStopped();
       const quit = this.quitReasons.get(gen);
       this.quitReasons.delete(gen);
       const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
@@ -546,7 +520,6 @@ export class RendererSupervisor {
       }
       if (gen !== this.generation) return;
       this.generation += 1;
-      this.child = null;
       this.clearStartupStatus();
       // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
       const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure
@@ -569,7 +542,8 @@ export class RendererSupervisor {
   private async stopNow(reason: string): Promise<void> {
     const child = this.child;
     const live = child !== null && running(child);
-    if (live) this.quitReasons.set(this.generation, { reason, logged: false });
+    // One the startup deadline killed has its reason already.
+    if (live && this.quitReasons.size === 0) this.quitReasons.set(this.generation, { reason, logged: false });
     const gen = this.generation;
     this.generation += 1;
     for (const timer of this.timers) clearTimeout(timer);

@@ -1,7 +1,8 @@
 // The child-process steps the supervisors share. How each asks its child to stop, and how long it waits, stay the
 // supervisor's; the restart backoff is common/agentd.ts `Backoff`.
 import type { ChildProcess } from 'node:child_process';
-import { closeSync, fchmodSync, fstatSync, openSync } from 'node:fs';
+import { closeSync, fchmodSync, fstatSync, openSync, readSync } from 'node:fs';
+import { detailOf, type Failure, MAX_DETAIL } from '../common/c3.ts';
 import { i18n } from '../common/i18n.ts';
 
 export const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
@@ -38,4 +39,37 @@ export function stopChild(child: ChildProcess, ask: () => void, graceMs: number)
     }, graceMs);
     child.once('exit', exited);
   });
+}
+
+/** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): its last Python traceback,
+ *  else its last `error:` line, else all of it; the last MAX_DETAIL characters of that, null when it wrote nothing. */
+export function exitCause(path: string, from: number): string | null {
+  let fd: number;
+  try {
+    fd = openSync(path, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const size = fstatSync(fd).size, start = Math.max(from <= size ? from : 0, size - 65536), chunk = Buffer.alloc(size - start);
+    const text = chunk.subarray(0, readSync(fd, chunk, 0, chunk.length, start)).toString('utf8').replace(/\r\n/g, '\n').trim();
+    if (text === '') return null;
+    const traceback = text.lastIndexOf('Traceback (most recent call last):');
+    // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
+    const cause = traceback !== -1 ? text.slice(traceback)
+      : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:')) ?? text;
+    return [...cause].slice(-MAX_DETAIL).join('');
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The failure of an `error: <code>: <detail>` line (protocol/errors/README.md); null for any other line. */
+export function errorLineFailure(line: string): Failure | null {
+  const m = /^error: ([a-z][a-z0-9_]*)(?:: (.+))?$/s.exec(line);
+  if (m === null) return null;
+  const detail = m[2] === undefined ? undefined : detailOf([...m[2]].slice(0, MAX_DETAIL).join(''));
+  return { code: m[1]!, ...(detail !== undefined && { detail }) };
 }
