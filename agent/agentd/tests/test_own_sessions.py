@@ -182,6 +182,7 @@ class ReaderTest(OwnSessionTestCase):
         manager = self.manager(script_argv(script))
         session = manager.create("claude", self.folder, "x")
         self.wait(lambda: not session.busy)
+        self.wait(lambda: b"warning of turn one" in session.backend._stderr)  # read during turn one, not lagging into two
         self.assertEqual(manager.message(session.session_id, "again"), "started")
         self.wait(lambda: not session.busy)
         self.assertEqual(session.state, "error")

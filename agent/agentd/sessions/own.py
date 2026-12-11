@@ -141,6 +141,7 @@ class _Process:
         self.manager, self.session = manager, session
         run = session.run
         self._stderr = bytearray()
+        self._turned = False  # a turn was sent: stderr from before it belongs to an earlier turn, not to starting up
         # Its own process group, so stop() also reaches what the CLI starts.
         self.proc = subprocess.Popen(argv, cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
@@ -179,6 +180,17 @@ class _Process:
     def stderr_tail(self):
         """stderr since the current turn began, keys and contacts masked."""
         return self.manager.egress.observed(bytes(self._stderr).decode("utf-8", "replace").strip())
+
+    def final_stderr(self):
+        """stderr_tail of a stopped process once its reader reached the end, waiting at most STDERR_JOIN_S."""
+        self._stderr_thread.join(STDERR_JOIN_S)
+        return self.stderr_tail()
+
+    def _begin_turn(self):
+        # What a process wrote while starting is the first turn's: a CLI that fails at once says why there.
+        if self._turned:
+            self._stderr.clear()
+        self._turned = True
 
     def alive(self):
         return self.proc.poll() is None
@@ -259,7 +271,7 @@ class ClaudeProcess(_Process):
             "claude", str(manager.settings_paths[session.mode]), session.native_id, mode=session.mode)))
 
     def send(self, text):
-        self._stderr.clear()
+        self._begin_turn()
         self.write({"type": "user", "message": {"role": "user", "content": text}})
 
     def interrupt(self):
@@ -339,7 +351,7 @@ class CodexProcess(_Process):
         return reply.get("result") or {}
 
     def send(self, text):
-        self._stderr.clear()
+        self._begin_turn()
         self.session.text = ""
         threading.Thread(target=self._start_turn, args=(text, self.session.run), daemon=True).start()
 
@@ -704,18 +716,24 @@ class SessionManager:
             self.turn_ended(session, "interrupted", None, run=run)
             return "interrupted"
         except Exception as e:  # missing CLI, failed handshake: end the turn instead of staying busy
+            tail = ""
             if created:
-                tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
+                with self.lock:  # its exit is this failure, ended here: exited() leaves a backend no session holds
+                    if session.backend is backend:
+                        session.backend = None
+                backend.stop(0)
+                tail = backend.final_stderr() if callable(getattr(backend, "final_stderr", None)) else ""
                 if isinstance(tail, str) and tail:
                     log.warning("own session %s failed during start: %s", session.session_id, tail)
-                backend.stop(0)
             with self.lock:
                 if not self.run_current(session, run):
+                    if session.run is run and not session.busy:
+                        return "failed"  # exited() ended it first, with the CLI's own error
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
                 session.backend = None
                 self.add_line(session, "error", self.text("start_failed", target=session.target, error=type(e).__name__))
-                self.turn_ended(session, "failed", None, run=run)
+                self.turn_ended(session, "failed", tail if isinstance(tail, str) and tail else None, run=run)
                 return "failed"
         finally:
             run.started.set()

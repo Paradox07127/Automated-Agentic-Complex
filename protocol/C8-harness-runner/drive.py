@@ -25,6 +25,10 @@ def send(proc, frame):
     proc.stdin.flush()
 
 
+# A group already ending: Darwin's killpg answers EPERM when only exiting members are left.
+GONE = (ProcessLookupError, PermissionError)
+
+
 def close(proc, deadline):
     try:
         # Closing must not block on a runner that stopped reading stdin.
@@ -37,7 +41,7 @@ def close(proc, deadline):
             if stop:
                 try:
                     signal_group(proc)
-                except ProcessLookupError:
+                except GONE:
                     pass
             try:
                 proc.wait(timeout=min(grace, max(0, deadline - time.monotonic())))
@@ -46,7 +50,7 @@ def close(proc, deadline):
     finally:
         try:
             signal_group(proc, force=True)
-        except ProcessLookupError:
+        except GONE:
             pass
         proc.wait()
         release_group(proc)
@@ -71,7 +75,7 @@ def drive(scenario, argv, deadline, timeout):
         expired.set()
         try:
             signal_group(proc, force=True)
-        except ProcessLookupError:
+        except GONE:
             pass
 
     timer = threading.Timer(max(0, deadline - time.monotonic()), expire)
