@@ -3,11 +3,9 @@
 
 Endpoints (all require Authorization: Bearer <token>):
 - GET /v1/health
-- POST /v1/analyze (raw video bytes + query params, OR JSON {video_b64, engine, include_hands, include_face, max_seconds, fps})
+- POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
 """
 import argparse
-import base64
-import binascii
 import hmac
 import json
 import math
@@ -30,8 +28,9 @@ from mocap.sequence import MAX_SECONDS, SCHEMA  # noqa: E402
 FPS_DEFAULT = 30
 MAX_BODY = 256 * 1024 * 1024  # 256 MiB max video upload
 CAPACITY = 2  # 1 running + 1 waiting
-FRAME_TIMEOUT_S = 15.0
-ANALYZE_TIMEOUT_S = 180.0
+# Below agentd's LIVE_TIMEOUT and ANALYZE_TIMEOUT (agent/agentd/mocap/service.py), so agentd receives the 504.
+FRAME_TIMEOUT_S = 8.0
+ANALYZE_TIMEOUT_S = 110.0
 ENGINES = ('auto', 'instant', 'gemx_fah', 'mock')
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
 
@@ -43,25 +42,20 @@ class BadRequest(ValueError):
 def _parse_bool(v, default):
     if v is None:
         return default
-    if isinstance(v, bool):
-        return v
-    if isinstance(v, str):
-        low = v.strip().lower()
-        if low in ('1', 'true', 'yes', 'on'):
-            return True
-        if low in ('0', 'false', 'no', 'off'):
-            return False
+    low = v.strip().lower()
+    if low in ('1', 'true', 'yes', 'on'):
+        return True
+    if low in ('0', 'false', 'no', 'off'):
+        return False
     raise BadRequest('boolean expected')
 
 
 def _parse_seconds(v, default=15.0):
     if v is None:
         return default
-    if isinstance(v, bool):
-        raise BadRequest('max_seconds must be a number')
     try:
         val = float(v)
-    except (TypeError, ValueError) as exc:
+    except ValueError as exc:
         raise BadRequest('max_seconds must be a finite number') from exc
     if not math.isfinite(val) or not 0.5 <= val <= MAX_SECONDS:
         raise BadRequest(f'max_seconds must be in [0.5, {MAX_SECONDS}]')
@@ -351,32 +345,16 @@ def make_handler(worker, token):
                 return
 
             qs = parse_qs(parsed.query)
-            ctype = self.headers.get('Content-Type', '').split(';', 1)[0].strip().lower()
             try:
-                if ctype == 'application/json':
-                    doc = json.loads(raw.decode('utf-8'))
-                    if not isinstance(doc, dict) or not isinstance(doc.get('video_b64'), str):
-                        raise BadRequest('video_b64 required')
-                    try:
-                        video_bytes = base64.b64decode(doc['video_b64'], validate=True)
-                    except (binascii.Error, ValueError) as exc:
-                        raise BadRequest('invalid video_b64') from exc
-                    engine = doc.get('engine', 'auto')
-                    include_hands = _parse_bool(doc.get('include_hands'), True)
-                    include_face = _parse_bool(doc.get('include_face'), True)
-                    max_seconds = _parse_seconds(doc.get('max_seconds'), 15.0)
-                    ext = _parse_ext(doc.get('ext', '.mp4'))
-                else:
-                    video_bytes = raw
-                    engine = qs.get('engine', ['auto'])[0]
-                    include_hands = _parse_bool(qs.get('hands', [None])[0], True)
-                    include_face = _parse_bool(qs.get('face', [None])[0], True)
-                    max_seconds = _parse_seconds(qs.get('max_seconds', [None])[0], 15.0)
-                    ext = _parse_ext(qs.get('ext', ['.mp4'])[0])
+                engine = qs.get('engine', ['auto'])[0]
+                include_hands = _parse_bool(qs.get('hands', [None])[0], True)
+                include_face = _parse_bool(qs.get('face', [None])[0], True)
+                max_seconds = _parse_seconds(qs.get('max_seconds', [None])[0], 15.0)
+                ext = _parse_ext(qs.get('ext', ['.mp4'])[0])
                 if engine not in ENGINES:
                     raise BadRequest(f'unknown engine: {engine}')
                 backend = worker.router.pick(engine)
-            except (UnicodeDecodeError, json.JSONDecodeError, BadRequest) as exc:
+            except BadRequest as exc:
                 self._json(400, {'error': str(exc)})
                 return
 
@@ -389,7 +367,7 @@ def make_handler(worker, token):
                 tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
                 try:
                     with tmp:
-                        tmp.write(video_bytes)
+                        tmp.write(raw)
                     return backend.analyze(
                         Path(tmp.name),
                         include_hands=include_hands,

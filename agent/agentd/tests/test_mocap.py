@@ -209,6 +209,15 @@ class MocapHealthTests(unittest.TestCase):
         health = service.health()
         self.assertEqual((health["ok"], health["reason"]), (False, "weights_missing"))
 
+    def test_the_hand_model_readiness_reaches_the_settings_page(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for ready in (True, False):
+            client = SimpleNamespace(health=lambda url, token: {"ok": True, "weights_ready": True, "hands_ready": ready})
+            service = MocapService(MocapSettings(Path(tmp.name), MemorySecrets()), lambda: None, Path(tmp.name),
+                                   service_url="http://127.0.0.1:1", client=client)
+            self.assertIs(service.health()["hands_ready"], ready)
+
 
 class CaptureCharacterTests(unittest.TestCase):
     def test_a_capture_is_retargeted_for_the_character_it_started_on(self):

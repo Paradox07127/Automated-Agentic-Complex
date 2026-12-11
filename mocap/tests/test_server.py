@@ -1,5 +1,4 @@
 """Unit tests for mocap HTTP service (mocap/server.py & backend_mock.py)."""
-import base64
 import io
 import json
 import os
@@ -63,7 +62,7 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(doc['backend'], 'mock')
         self.assertEqual(doc['schema'], 'endfield-mocap-sequence/v1')
 
-    def test_analyze_binary_and_json(self):
+    def test_analyze_honours_the_query_flags(self):
         code, hdrs, raw = self._req(
             'POST',
             '/v1/analyze?engine=auto&hands=1&face=1&max_seconds=1.0&ext=.mp4',
@@ -79,13 +78,7 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(npz['hands_left'].shape[1:], (21, 3))
             self.assertIn('face_controls_json', npz)
 
-        b64 = base64.b64encode(b'fake-video-json').decode('ascii')
-        code2, _, raw2 = self._req(
-            'POST',
-            '/v1/analyze',
-            body=json.dumps({'video_b64': b64, 'include_hands': False, 'include_face': False, 'max_seconds': 0.5}).encode('utf-8'),
-            headers={'Content-Type': 'application/json'},
-        )
+        code2, _, raw2 = self._req('POST', '/v1/analyze?hands=0&face=0&max_seconds=0.5', body=b'fake-video')
         self.assertEqual(code2, 200, raw2)
         with np.load(io.BytesIO(raw2), allow_pickle=False) as npz2:
             self.assertNotIn('hands_left', npz2)
