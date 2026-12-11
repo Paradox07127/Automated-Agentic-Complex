@@ -129,14 +129,15 @@ const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase
 
 const strings = (v: unknown): string[] => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : []);
 
-/** A blacklist title pattern as a RegExp; an invalid pattern is skipped. */
-function pattern(p: string): RegExp | null {
+/** A blacklist title pattern as a RegExp; one JavaScript cannot compile matches every non-empty title, so it hides
+ *  every window with a title. */
+function pattern(p: string): RegExp {
   for (const flags of ['u', '']) {
     try {
       return new RegExp(p, flags);
     } catch { /* next */ }
   }
-  return null;
+  return /[^]/;
 }
 
 const record = (v: unknown): Record<string, unknown> =>
@@ -151,7 +152,7 @@ export function parseBlacklist(json: unknown): BlacklistRules {
     bundles: new Set(strings(o.bundle_ids)),
     names: new Set(strings(o.app_names).map(fold)),
     domains: strings(o.domains).map(fold),
-    titles: strings(o.title_patterns).map(pattern).filter((r): r is RegExp => r !== null),
+    titles: strings(o.title_patterns).map(pattern),
     allowBundles: new Set(strings(allow.bundle_ids)),
     allowNames: new Set(strings(allow.app_names).map(fold)),
     allowDomains: strings(allow.domains).map(fold),

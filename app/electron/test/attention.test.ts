@@ -90,11 +90,11 @@ test('blacklist: our own process and the Companion bundle id are always hidden',
   assert.equal(hides(rules({}), { ...w, pid: 1 }, OWN), false);
 });
 
-test('blacklist: a title pattern that does not compile is skipped while valid patterns still match', () => {
+test('blacklist: a title pattern that does not compile hides every window with a title and none without', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
-  assert.equal(hides(bl, w, OWN), false);
-  assert.equal(hides(bl, { ...w, title: '工资2026' }, OWN), true);
+  assert.equal(hides(bl, w, OWN), true);
+  assert.equal(hides(rules({ title_patterns: ['工资\\d+'] }), w, OWN), false);
   assert.equal(hides(bl, { ...w, title: '' }, OWN), false);
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
 });
