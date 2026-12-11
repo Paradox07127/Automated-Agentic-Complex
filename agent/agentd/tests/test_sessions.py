@@ -836,7 +836,10 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(card["options"], ["allow", "allow_session", "deny"])
         self.assertEqual(card["session_scope"], {"kind": "same_files", "detail": "/repo/a.txt\n/repo/b.txt"})
         self.assertEqual(broker.decide(card["request_id"], card["generation"], "allow_session"), (True, None))
-        go.touch()  # the stand-in reads its stdin again only after the go file
+        # The stand-in ends the turn once the go file exists, whether or not it was answered; the state leaves
+        # awaiting_approval only after the answer is written.
+        self.wait(lambda: session.state == "running_tool", timeout=3.0)
+        go.touch()
         reply = self.wait(lambda: [m for m in self.received(log) if m.get("id") == 100], timeout=3.0)
         self.assertEqual(reply[0]["result"], {"decision": "acceptForSession"})
         self.wait(lambda: not session.busy, timeout=3.0)
