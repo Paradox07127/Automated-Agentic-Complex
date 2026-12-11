@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
-import { v31Id } from '../../src/mock/memory-v31';
+import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { ToastHost } from '../../src/shell/toast';

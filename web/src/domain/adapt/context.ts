@@ -4,7 +4,7 @@ import i18next from '../../i18n';
 import type { AppTime, AttentionSummary, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind, ItemStatus, StepPhase } from '../states';
 import { localMidnight } from '../time';
-import { isoToMs, secToMs, secToMsOrNull } from '../units';
+import { DAY, isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
   WireAttention,
   WireBrowser,
@@ -19,8 +19,6 @@ import type {
   WireTurn,
 } from '../wire';
 import type { StepEvent, ToolItem } from '../work';
-
-const DAY_MS = 86_400_000;
 
 // ---- steps and conversation ----
 
@@ -116,7 +114,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
 
 // ---- memory ----
 
-const STALE_AFTER_MS = 30 * DAY_MS;
+const STALE_AFTER_MS = 30 * DAY;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
 
@@ -129,7 +127,7 @@ export function fromFact(w: WireFact, nowMs: number): Fact {
       at,
       line_id: u.line_id,
       how: u.mode,
-      days_ago: Math.round((localMidnight(nowMs) - localMidnight(at)) / DAY_MS),
+      days_ago: Math.round((localMidnight(nowMs) - localMidnight(at)) / DAY),
     };
   });
   const episodeRefs = w.evidence.flatMap((e) => {

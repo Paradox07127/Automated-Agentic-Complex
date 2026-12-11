@@ -14,3 +14,6 @@ export function activeRunOf(taskId: string): ActiveRun {
   if (!run) throw new Error(`no active run for ${taskId}`);
   return run;
 }
+
+/** A parameter of the page URL's hash (`#/diag?demo=…`) that picks a demo variant; real agentd never sees it. */
+export const hashParam = (name: string): string | null => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get(name);

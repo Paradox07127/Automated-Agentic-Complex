@@ -1,4 +1,5 @@
 import type { OnboardingState } from '../bridge/protocol';
+import { CHARACTERS, pick } from './fixtures';
 
 // The first-run guide.
 
@@ -9,4 +10,4 @@ export const ONBOARDING_STEPS: Array<Omit<OnboardingState['steps'][number], 'res
   { id: 4, number: '04', title: '完成' },
 ];
 
-export const ONBOARDING_PROFILE = { characterName: '示例乙' };
+export const ONBOARDING_PROFILE = { characterName: pick(CHARACTERS, 'si').name };

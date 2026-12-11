@@ -7,7 +7,7 @@ import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromFact } from '../../src/domain/adapt';
 import { NOW, WIRE_FACTS } from '../../src/mock/fixtures';
-import { v31Id } from '../../src/mock/memory-v31';
+import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';

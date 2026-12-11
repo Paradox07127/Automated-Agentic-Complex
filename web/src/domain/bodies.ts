@@ -73,7 +73,8 @@ export function paused(minutes: number) {
 /** PUT /observation/meeting. */
 export const meeting = (on: boolean) => ({ on });
 
-const RUNTIME_KEYS = [
+/** settings.py DEFAULTS keys; PUT /character/runtime refuses any other key. */
+export const RUNTIME_KEYS = [
   'backend',
   'runtime_source',
   'executable',

@@ -28,7 +28,15 @@ type ResultKey = 'connectionLost' | 'ttsUnavailable' | 'timeout' | 'badStream' |
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
-/** tts last result codes (server.py `_tts_last`) and why agentd runs text only (voice_provider.py NoVoice, main.py). */
+/** Why agentd runs text only (voice_provider.py NoVoice, main.py). */
+const NO_VOICE = {
+  'unsupported:no_model': 'noModel',
+  'unsupported:no_voice': 'noVoice',
+  'unsupported:no_api_voice': 'noApiVoice',
+  'unsupported:no_openai_voice': 'noOpenaiVoice',
+} as const satisfies Record<string, ResultKey>;
+
+/** tts last result codes (server.py `_tts_last`) and NO_VOICE. */
 const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = {
   connection_lost: 'connectionLost',
   unreachable: 'unreachable',
@@ -41,32 +49,24 @@ const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = {
   start_failed: 'startFailed',
   secret_store_unavailable: 'secretStoreUnavailable',
   base_failed: 'baseFailed',
-  'unsupported:no_model': 'noModel',
-  'unsupported:no_voice': 'noVoice',
-  'unsupported:no_api_voice': 'noApiVoice',
-  'unsupported:no_openai_voice': 'noOpenaiVoice',
+  ...NO_VOICE,
   plugin_off: 'pluginOff',
 };
 
 /** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
 const UNSUPPORTED: Readonly<Record<string, ResultKey>> = {
-  'unsupported:no_model': 'noModel',
-  'unsupported:no_voice': 'noVoice',
-  'unsupported:no_api_voice': 'noApiVoice',
-  'unsupported:no_openai_voice': 'noOpenaiVoice',
+  ...NO_VOICE,
   not_configured: 'syncNoAddress',
   'not_configured:gsv_cpp': 'gsvEngineMissing',
   'not_configured:gsv_api': 'gsvNoAddress',
   'not_configured:openai_speech': 'openaiNoAddress',
 };
 
-const unsupportedText = (reason: string): string | null => {
+/** Why a character cannot be read out, as 不支持 says it; null for a reason that is not a refusal. */
+export const voiceUnsupported = (reason: string): string | null => {
   const key = UNSUPPORTED[reason];
   return key ? resultText(key) : null;
 };
-
-/** Why a character cannot be read out, as 不支持 says it; null for a reason that is not a refusal. */
-export const voiceUnsupported = (reason: string): string | null => unsupportedText(reason);
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
   const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
@@ -129,7 +129,7 @@ export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, 
   if (v.state === 'unknown' || v.state === 'probing') return ['waiting', stateText('probing')];
   if (v.state === 'off' && v.reason === 'plugin_off') return ['stopped', resultText('pluginOff')];
   // A voice off without a reason was never set up: no service address.
-  const why = v.state === 'off' ? unsupportedText(v.reason ?? 'not_configured') : null;
+  const why = v.state === 'off' ? voiceUnsupported(v.reason ?? 'not_configured') : null;
   return ['broken', why ? i18next.t('domain:voice.unsupported', { why }) : voiceText(v.state, retryLeft, v.reason)];
 }
 
@@ -147,7 +147,7 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
   if (state === 'off') {
     if (reason === 'plugin_off') return resultText('pluginOff');
     if (!reason || reason === 'not_configured') return stateText('off');
-    const why = unsupportedText(reason);
+    const why = voiceUnsupported(reason);
     return why ? i18next.t('domain:voice.unsupported', { why }) : i18next.t('domain:voice.startFailed', { why: ttsText(reason) });
   }
   if (state === 'cold' && reason === 'base_absent') return i18next.t('domain:voice.baseAbsent');

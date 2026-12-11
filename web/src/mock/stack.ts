@@ -14,6 +14,7 @@ import {
   WIRE_INTERACTION_APPROVAL_DANGER,
   WIRE_INTERACTION_APPROVAL_AGENTD,
 } from './fixtures';
+import type { DesktopPresenceResponse } from '../bridge/agentd-routes.generated';
 import type { BridgeError, DesktopStackCard, StackPayload } from '../bridge/protocol';
 import { fromInteraction, type StackCard, type StackHistoryEntry } from '../domain';
 import { presetFor } from '../surfaces/stack/demos';
@@ -212,15 +213,17 @@ export function stackPush(query: URLSearchParams): StackPayload | { error: Bridg
   return scenario === 'offline' ? { error: OFFLINE } : stackScenario(scenario);
 }
 
+/** The fields of a presence `sessions[]` row the fake bridge does not fill in itself. */
+type SessionRow = Omit<DesktopPresenceResponse['sessions'][number], 'doing' | 'started_at' | 'activity' | 'own_app'>;
+
 /** A presence `sessions[]` row (desktop_presence.py `snapshot`, epoch seconds); `between` is a running one between tools. */
-function sessionRow(id: string, backend: string, title: string, status: string, agoS: number, tool: string | null, target: string | null, approvals: string[] = [], between = false) {
-  const activity = between ? '思考中' : ({ needs_you: '待批准', error: '出错', done: '已完成', running: '工具执行中' }[status] ?? '状态未知');
+function sessionRow(id: string, backend: string, title: string, status: string, agoS: number, tool: string | null, target: string | null, approvals: string[] = [], between = false): SessionRow {
   const state = between ? 'thinking' : ({ needs_you: 'awaiting_approval', error: 'error', done: 'done', running: 'running_tool' }[status] ?? 'running');
-  return { id, backend, title, state, updated_at: (NOW - agoS * SECOND) / 1000, tool, target, approvals, status, activity };
+  return { id, backend, title, state, updated_at: (NOW - agoS * SECOND) / 1000, tool, target, approvals, status };
 }
 
 /** The session rows a stack demo names (`sessions` in its preset), in presence's order; null keeps the shared fixtures. */
-export function stackSessions(query: URLSearchParams): { sessions: unknown[]; additional_sessions: number } | null {
+export function stackSessions(query: URLSearchParams): { sessions: SessionRow[]; additional_sessions: number } | null {
   switch (presetFor(query.get('demo')).sessions) {
     case 'one':
       return { sessions: [sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', 40, 'Bash', '跑一遍 host 单元测试')], additional_sessions: 0 };

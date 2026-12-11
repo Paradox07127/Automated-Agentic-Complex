@@ -1,31 +1,17 @@
 // Local schedules (api/sessions.py `_schedules_*`, personal/schedules.py): GET/POST /schedules, PUT/DELETE /schedules/:id, POST /schedules/:id/run.
+import schedulesFixture from '../../../protocol/C6-agentd-api/fixtures/schedules.json';
 import type { ScheduleTrigger, WireSchedule } from '../domain/schedules';
 import { NOW } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
 
 const NOW_S = NOW / 1000;
-const NEXT_S = 1793835000.0;
-const BASE_S = 1793811600.0;
+/** C6's `GET /schedules` reply; the JSON import widens trigger.kind to string. */
+const FIXTURE = schedulesFixture.schedules as WireSchedule[];
+const { next_run_at: NEXT_S, created_at: BASE_S } = schedulesFixture.schedules[0]!;
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 const INITIAL_SCHEDULES: readonly WireSchedule[] = [
-  {
-    schedule_id: 'schedule-1',
-    title: '日报',
-    instruction: '总结仓库变化',
-    trigger: { kind: 'daily', at: '18:30', weekdays: [1, 2, 3, 4, 5] },
-    enabled: true,
-    created_from: 'user',
-    conversation_id: 'conversation-1',
-    scope_id: null,
-    next_run_at: NEXT_S,
-    last_run_at: BASE_S,
-    last_job_id: 'job-1',
-    last_error: null,
-    created_at: BASE_S,
-    updated_at: BASE_S,
-    accepted_at: BASE_S,
-  },
+  ...FIXTURE,
   {
     schedule_id: 'schedule-2',
     title: '每周五整理周报',

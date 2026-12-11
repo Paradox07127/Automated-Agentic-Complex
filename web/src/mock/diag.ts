@@ -9,9 +9,11 @@ import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
   DAY,
+  hashParam,
   isoAt,
   NOW,
   seeded,
+  TODAY,
   TURN_DOTS,
   TURNS,
   WIRE_CHARACTER_STATE,
@@ -24,7 +26,7 @@ import {
   WIRE_TTS,
   WIRE_TTS_LOCAL,
 } from './fixtures';
-import { BY_CHANNEL, demoParam, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
+import { BY_CHANNEL, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
 
 const stamp = <T extends object>(block: T, at: string) => ({ ...block, updated_at: at });
@@ -178,7 +180,7 @@ export const TRACE_TURNS: WireTraceTurn[] = [
 ].sort((a, b) => isoToMs(b.started_at) - isoToMs(a.started_at));
 
 /** `demo=sparse` rows, newest first. */
-export const SPARSE_TRACE: WireTraceTurn[] = SPARSE_TURNS.map(([h, m, source, result, duration_ms], i) => ({
+const SPARSE_TRACE: WireTraceTurn[] = SPARSE_TURNS.map(([h, m, source, result, duration_ms], i) => ({
   trace_id: `sp${i}`,
   turn_id: `sp${i}`,
   source,
@@ -274,7 +276,7 @@ export const DECISIONS: WireTraceEvent[] = [
 ];
 
 /** `GET /trace/turns/{id}`: the turn's events plus the decisions on its trace, in time order; null for an unknown trace. */
-export function turnEvents(id: string, withText = false): WireTurnEvents | null {
+function turnEvents(id: string, withText = false): WireTurnEvents | null {
   const r = TRACE_TURNS.find((x) => x.trace_id === id) ?? SPARSE_TRACE.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;
@@ -284,7 +286,7 @@ export function turnEvents(id: string, withText = false): WireTurnEvents | null 
 const OBS_APP: Readonly<Record<string, string>> = { a1a1a1a1a1a1: 'Terminal', a2a2a2a2a2a2: 'Xcode', a3a3a3a3a3a3: 'Safari', a4a4a4a4a4a4: '预览' };
 
 /** `GET /diag/observations/<id>` for a recent request (capture.py `diagnostic_observation`); only an image that was seen carries a description. */
-export function observationDetail(id: string): WireObservationDetail | null {
+function observationDetail(id: string): WireObservationDetail | null {
   const r = DIAG_STATE.observation.recent.find((x) => x.request_id === id);
   if (!r) return null;
   const seen = r.mode === 'image' && r.state === 'ready';
@@ -321,7 +323,7 @@ const sumRun = (id: string, at: string, outcome: string, ms: number, backend: st
 });
 
 /** `GET /summary/runs?date=2026-10-29`, newest first; other days have none. The last hour holds the flow chart's side lanes. */
-export const SUMMARY_RUNS: WireSummaryRun[] = [
+const SUMMARY_RUNS: WireSummaryRun[] = [
   ...[2, 6, 9, 13, 17, 21, 24, 28, 31].map((m, i) => sumRun(`oi-${i}`, isoAt(14, m, 5), i === 3 ? 'failed' : 'completed', 1100 + i * 40, 'claude_agent_sdk', null, null, 'observation_interpret')),
   sumRun('mr-4', isoAt(14, 26, 8), 'committed', 5400, 'claude_agent_sdk', [isoAt(13, 40), isoAt(14, 26)], null),
   sumRun('mr-3', isoAt(11, 47), 'failed', 2000, 'codex', null, null),
@@ -343,28 +345,26 @@ const localVoice = (): WireDiagState | null => {
     'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
     'voice-openai': { ...ready, provider: 'openai-speech' as const },
     'voice-sync': ready,
-  }[demoParam() ?? ''];
+  }[hashParam('demo') ?? ''];
   return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;
 };
-/** `state=` of the page URL (`#/diag?state=…`); real agentd never sees it. */
-const demoState = () => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('state');
 
 export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (demoState() === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoParam() === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
+    handler: () => (hashParam('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashParam('demo') === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
   },
   { method: 'GET', path: '/capabilities', handler: () => ok(CAPABILITIES) },
   {
     method: 'GET',
     path: '/summary/runs',
     handler: ({ query }) => {
-      const day = query.get('date') ?? '2026-10-29';
+      const day = query.get('date') ?? TODAY;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { status: 400, body: { error: 'invalid_date' } };
       const kinds = query.get('kinds')?.split(',');
-      const all = demoParam() === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
-      return ok({ date: day, runs: day === '2026-10-29' && demoState() !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
+      const all = hashParam('demo') === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
+      return ok({ date: day, runs: day === TODAY && hashParam('state') !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
     },
   },
   {
@@ -384,9 +384,9 @@ export const routes: MockRoute[] = [
       const turnId = query.get('turn_id');
       const traceId = query.get('trace_id');
       if (since != null && !/[+-]\d{2}:\d{2}$|Z$/.test(since)) return { status: 400, body: { error: 'invalid_query' } };
-      if (demoState() === 'empty') return ok({ turns: [] });
+      if (hashParam('state') === 'empty') return ok({ turns: [] });
       const from = since != null ? isoToMs(since) : -Infinity;
-      const rows = demoParam() === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;
+      const rows = hashParam('demo') === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;
       return ok({ turns: rows.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
     },
   },
@@ -406,7 +406,7 @@ export const routes: MockRoute[] = [
       const from = since != null ? isoToMs(since) : -Infinity;
       const trace = query.get('trace_id');
       const request = query.get('request_id');
-      const events = (demoParam() === 'sparse' ? [] : DECISIONS).filter((e) => isoToMs(e.t_wall) >= from && (trace == null || e.trace_id === trace) && (request == null || e.attrs.request_id === request));
+      const events = (hashParam('demo') === 'sparse' ? [] : DECISIONS).filter((e) => isoToMs(e.t_wall) >= from && (trace == null || e.trace_id === trace) && (request == null || e.attrs.request_id === request));
       return ok({ events: events.slice(0, Number(query.get('limit') ?? 100)) });
     },
   },

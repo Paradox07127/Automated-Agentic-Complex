@@ -1,6 +1,6 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
-import { atS, CHARACTERS, DAY, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY } from './fixtures';
+import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
 import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
 import type { MockResponse, MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
@@ -10,32 +10,17 @@ import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 
 const DAY_S = DAY / 1000;
 
-const turn = (conversation_id: string, n: number, user_text: string, reply: string, started_at: number, ended_at: number): WireTurn => ({
-  id: n,
-  event_id: `evt-${n}`,
-  turn_id: `tr${n}`,
-  source: 'text',
-  character_id: CHARACTER,
-  persona_revision: '3',
-  user_text,
-  reply,
-  state: 'completed',
-  started_at,
-  ended_at,
-  conversation_id,
-});
-
 /** Turns of the history conversations; times stay inside each conversation's day. */
 const HISTORY: Record<string, WireTurn[]> = {
   [C2]: [
-    turn(C2, 198, 'HostLink 重连要多久？', '从断开到重连成功平均 2.4 s，最长一次 6.1 s。', atS(10, 42), atS(10, 43)),
-    turn(C2, 199, '断线前后 CPU 有异常吗？', '没有，断线前后 CPU 都在 12% 上下。', atS(10, 55), atS(10, 56)),
-    turn(C2, 200, '把重连日志的级别调到 debug。', '已改为 debug，下次断线会记下每次握手。', atS(11, 5), atS(11, 6)),
-    turn(C2, 201, 'HostLink 又断了，帮我看看日志。', '日志里 11:38 心跳连续 3 次超时，之后重连成功。超时阈值是 1.5 s，网络抖动时偏紧。', atS(11, 38), atS(11, 40)),
+    wireTurn(C2, 198, 'tr198', 'text', 'HostLink 重连要多久？', '从断开到重连成功平均 2.4 s，最长一次 6.1 s。', atS(10, 42), atS(10, 43)),
+    wireTurn(C2, 199, 'tr199', 'text', '断线前后 CPU 有异常吗？', '没有，断线前后 CPU 都在 12% 上下。', atS(10, 55), atS(10, 56)),
+    wireTurn(C2, 200, 'tr200', 'text', '把重连日志的级别调到 debug。', '已改为 debug，下次断线会记下每次握手。', atS(11, 5), atS(11, 6)),
+    wireTurn(C2, 201, 'tr201', 'text', 'HostLink 又断了，帮我看看日志。', '日志里 11:38 心跳连续 3 次超时，之后重连成功。超时阈值是 1.5 s，网络抖动时偏紧。', atS(11, 38), atS(11, 40)),
   ],
-  [C3]: [turn(C3, 181, '十月的开销先按类别归一下。', '好的，我先读 10 月账单，按餐饮、交通、订阅和其他四类归类。', atS(9, 10), atS(9, 12))],
-  [C4]: [turn(C4, 121, 'Metal 帧率在 120 Hz 下掉到 90 多，帮我看看。', '主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7.9 ms。', atS(16, 2) - 2 * DAY_S, atS(16, 5) - 2 * DAY_S)],
-  [C5]: [turn(C5, 61, '搬家要准备什么，列个清单。', '按「搬家前一周 / 前一天 / 当天」三段列好了，放在对话里。', atS(20, 38) - 8 * DAY_S, atS(20, 40) - 8 * DAY_S)],
+  [C3]: [wireTurn(C3, 181, 'tr181', 'text', '十月的开销先按类别归一下。', '好的，我先读 10 月账单，按餐饮、交通、订阅和其他四类归类。', atS(9, 10), atS(9, 12))],
+  [C4]: [wireTurn(C4, 121, 'tr121', 'text', 'Metal 帧率在 120 Hz 下掉到 90 多，帮我看看。', '主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7.9 ms。', atS(16, 2) - 2 * DAY_S, atS(16, 5) - 2 * DAY_S)],
+  [C5]: [wireTurn(C5, 61, 'tr61', 'text', '搬家要准备什么，列个清单。', '按「搬家前一周 / 前一天 / 当天」三段列好了，放在对话里。', atS(20, 38) - 8 * DAY_S, atS(20, 40) - 8 * DAY_S)],
 };
 
 const archived = (id: string, title: string, days: number): WireConversation => ({
@@ -84,13 +69,13 @@ const quotes = (quote: unknown, of: WireTurn[]) => {
 };
 
 /** A line agentd took: the fake bridge streams its reply on the feed. */
-export interface SaidLine {
+interface SaidLine {
   line_id: string;
   conversation_id: string;
   character_id: string;
 }
 
-export interface ChatMockHooks {
+interface ChatMockHooks {
   /** `server.character`: the character on the desktop. */
   present: () => string;
   /** Starts her reply; the returned stop cancels it and tells whether it cut the reply short. */
@@ -137,7 +122,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   let lines = 0;
   /** history.py Conversations `_create`: a new topic, selected for its owner. */
   const open = (p: Pool, character: string, title: string): WireConversation => {
-    const now = atS(14, 32, 10);
+    const now = NOW / 1000;
     const row: WireConversation = { id: `c9b8a7f6e5d4c3b2a1f0e9d8c7b6a${(0x5f9 + created++).toString(16)}`, character_id: character, title, pinned: false, archived: false, revision: 1, created_at: now, updated_at: now, turn_count: 0, active: true, preview: '' };
     p.rows.unshift(row);
     p.actives[character] = row.id;
@@ -244,7 +229,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         if (p.actives[row.character_id] !== row.id) return err(409, 'conversation_not_active');
         const n = lines++;
         const line_id = (0x7a1e5c0b9d24 + n).toString(16);
-        const started = atS(14, 32, 10) + 60 * n;
+        const started = NOW / 1000 + 60 * n;
         const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 };
         const own = (turns[row.id] ??= []);
         own.push(turn);

@@ -1,7 +1,7 @@
 import type { AvatarAction } from '../bridge/protocol';
 import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState, type WireStatePoint } from '../domain';
 import type { MockRoute } from './types';
-import { at, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
+import { at, hashParam, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
 
@@ -15,7 +15,7 @@ const EXTRA_CAUSES: WireCharacterState['causes'] = [
   { attr: 'valence', cause: 'task_failed', delta: -0.12, at: isoWithOffset(NOW - (56 - 22) * 3 * HOUR) },
 ];
 
-export const CAUSE_LIMIT = 8;
+const CAUSE_LIMIT = 8;
 
 /** `GET /character/state` with every log jump explained, newest 8 causes; `activity` is a real DOING key. */
 export const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
@@ -28,7 +28,7 @@ export const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
 export const STATE_WITH_CAUSES: CharacterState = fromCharacterState(WIRE_STATE_WITH_CAUSES);
 
 /** After DELETE /character/state: energy back to her target, mood at the baseline, no causes, nothing logged. */
-export const WIRE_STATE_FRESH: WireCharacterState = {
+const WIRE_STATE_FRESH: WireCharacterState = {
   ...WIRE_STATE_WITH_CAUSES,
   energy: 0.8,
   valence: 0.2,
@@ -68,9 +68,8 @@ export const MOTIONS: AvatarAction[] = [
 ];
 
 const ok = (body: unknown) => ({ status: 200, body });
-const hashDemo = (name: string) => new RegExp(`[?&]demo=${name}(&|$)`).test(globalThis.location?.hash ?? '');
 /** `?demo=state-none`: agentd runs without a character state. */
-const noState = () => hashDemo('state-none');
+const noState = () => hashParam('demo') === 'state-none';
 /** `?demo=sparse`: the log starts at 13:20. */
 const SPARSE_FROM = msToEpochSec(at(13, 20));
 const NO_STATE = { status: 503, body: { error: 'no_state' } };
@@ -88,7 +87,7 @@ export const routes: MockRoute[] = [
       if (!(limit >= 1 && limit <= 5000)) return { status: 400, body: { error: 'invalid_limit' } };
       // The fixture keeps a fine day and a coarse week; a range longer than a day reads the week.
       const all = since < msToEpochSec(NOW) - 25 * 3600 ? LOG.d7 : LOG.d24;
-      const rows = hashDemo('sparse') ? all.filter((p) => p.at >= SPARSE_FROM) : all;
+      const rows = hashParam('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
       return ok({ items: rows.filter((p) => p.at >= since).slice(-limit) });
     },
   },

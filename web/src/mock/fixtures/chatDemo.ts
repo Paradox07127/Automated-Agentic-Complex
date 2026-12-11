@@ -5,48 +5,32 @@ import type { WireConversation, WireTraceTurn, WireTurn } from '../../domain/wir
 import { at, atS, DAY } from './clock';
 import { isoWithOffset } from '../../domain/units';
 import type { ChatDemoSource, DemoEvent, DemoFact } from '../../pages/chat/demoTypes';
-import { C1, C2, C3, C4, CHARACTER } from './ids';
+import { C1, C2, C3, C4, CHARACTER, F1, F2, F4, F6 } from './ids';
+import { wireTurn } from './wire/chat';
+import { WIRE_FACTS } from './wire/memory';
 
 /** The sparse demo's only conversation. */
 export const S1 = 'c5a1e0f9d8c7b6a5f4e3d2c1b0a9f8e7';
 
-const FACT_TEXT: Record<string, string> = {
-  f1: '周报按项目分组',
-  f2: '在 Endfield 仓库工作，主要改 app/ 和 agent/',
-  f4: '构建习惯用 swift build -c release',
-  f6: '回答先给结论，再给细节',
-};
+const factText = (id: string) => WIRE_FACTS.find((f) => f.fact_id === id)!.text;
 
-const turn = (conversation_id: string, n: number, turn_id: string, source: string, user_text: string, reply: string, started_at: number, ended_at: number): WireTurn => ({
-  id: n,
-  event_id: `evt-${n}`,
-  turn_id,
-  source,
-  character_id: CHARACTER,
-  persona_revision: '3',
-  user_text,
-  reply,
-  state: 'completed',
-  started_at,
-  ended_at,
-  conversation_id,
-});
+const FACT_TEXT: Record<string, string> = { f1: factText(F1), f2: factText(F2), f4: factText(F4), f6: factText(F6) };
 
 /** `GET /conversations/{C1}/turns` (oldest first); turn ids match the `/trace/turns` rows, the 14:20 proactive line has none. */
 export const C1_TURNS: WireTurn[] = [
-  turn(C1, 401, 'tr8', 'text', '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。', '好，我先看这周 Endfield 仓库的提交记录，再按目录归到项目里。', atS(14, 14), atS(14, 14, 12)),
-  turn(C1, 402, 'turn-c1-p20', 'proactive', '', '第一版按日期排好了，放在 ~/Documents/周报/2026-W44 周报.md。', atS(14, 20, 31), atS(14, 20, 34)),
-  turn(C1, 403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。v2 已交付，待复核。我接着生成提交统计表。', atS(14, 25, 51), atS(14, 26)),
-  turn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。现在前台正在运行周报任务，我只读看了提交记录；要细查的话，等周报结束后可以开一个任务。', atS(14, 29, 40), atS(14, 29, 46)),
+  wireTurn(C1, 401, 'tr8', 'text', '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。', '好，我先看这周 Endfield 仓库的提交记录，再按目录归到项目里。', atS(14, 14), atS(14, 14, 12)),
+  wireTurn(C1, 402, 'turn-c1-p20', 'proactive', '', '第一版按日期排好了，放在 ~/Documents/周报/2026-W44 周报.md。', atS(14, 20, 31), atS(14, 20, 34)),
+  wireTurn(C1, 403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。v2 已交付，待复核。我接着生成提交统计表。', atS(14, 25, 51), atS(14, 26)),
+  wireTurn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。现在前台正在运行周报任务，我只读看了提交记录；要细查的话，等周报结束后可以开一个任务。', atS(14, 29, 40), atS(14, 29, 46)),
 ];
 
 export const SPARSE_CONV: WireConversation = { id: S1, character_id: CHARACTER, title: 'HostLink 早上', pinned: false, archived: false, revision: 1, created_at: atS(10, 2), updated_at: atS(11, 6), turn_count: 4, active: true, preview: '嗯，记下了：重连超时先保持 1.5 秒。' };
 
 export const SPARSE_TURNS: WireTurn[] = [
-  turn(S1, 501, 'turn-s1-1', 'text', '早，今天先排查 HostLink 的断线。', '早。昨晚 23:40 之后断过两次，日志我留着，要看的时候叫我。', atS(10, 2, 15), atS(10, 2, 18)),
-  turn(S1, 502, 'turn-s1-2', 'proactive', '', '你在 Xcode 里待了 45 分钟了，起来走两步？', atS(10, 48, 40), atS(10, 48, 42)),
-  turn(S1, 503, 'turn-s1-3', 'text', 'HostLink 重连超时现在是多少？', '1.5 秒，在 HostLink.swift 第 212 行。', atS(11, 5, 20), atS(11, 5, 23)),
-  turn(S1, 504, 'turn-s1-4', 'text', '好，先不改。', '嗯，记下了：重连超时先保持 1.5 秒。', atS(11, 6, 2), atS(11, 6, 4)),
+  wireTurn(S1, 501, 'turn-s1-1', 'text', '早，今天先排查 HostLink 的断线。', '早。昨晚 23:40 之后断过两次，日志我留着，要看的时候叫我。', atS(10, 2, 15), atS(10, 2, 18)),
+  wireTurn(S1, 502, 'turn-s1-2', 'proactive', '', '你在 Xcode 里待了 45 分钟了，起来走两步？', atS(10, 48, 40), atS(10, 48, 42)),
+  wireTurn(S1, 503, 'turn-s1-3', 'text', 'HostLink 重连超时现在是多少？', '1.5 秒，在 HostLink.swift 第 212 行。', atS(11, 5, 20), atS(11, 5, 23)),
+  wireTurn(S1, 504, 'turn-s1-4', 'text', '好，先不改。', '嗯，记下了：重连超时先保持 1.5 秒。', atS(11, 6, 2), atS(11, 6, 4)),
 ];
 
 interface Proto {
@@ -155,16 +139,16 @@ const hourly = (counts: Record<number, number>, conv: string, base: number): Wir
   Object.entries(counts).flatMap(([h, n]) =>
     Array.from({ length: n }, (_, i) => {
       const t = atS(Number(h), Math.min(58, 3 + i * 7));
-      return turn(conv, base + Number(h) * 10 + i, `turn-h-${conv.slice(0, 4)}-${h}-${i}`, 'text', '', '', t, t + 6);
+      return wireTurn(conv, base + Number(h) * 10 + i, `turn-h-${conv.slice(0, 4)}-${h}-${i}`, 'text', '', '', t, t + 6);
     }),
   );
 
 const LINES: WireTurn[] = [
-  turn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。', atS(14, 29, 40), atS(14, 29, 46)),
-  turn(C1, 403, 'tr7', 'text', '', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。', atS(14, 25, 51), atS(14, 26)),
-  turn(C2, 271, 'turn-c2-7', 'text', '', '日志里 11:38 心跳连续 3 次超时，之后重连成功。', atS(11, 40), atS(11, 40, 8)),
-  turn(C3, 181, 'turn-c3-3', 'text', '把十月的账单按类别汇总一下。', '', atS(9, 12), atS(9, 12, 6)),
-  turn(C4, 121, 'turn-c4-41', 'text', '', 'P95 降到 15.6 ms 了，主要是阴影那一趟。', atS(16, 5) - (2 * DAY) / 1000, atS(16, 5, 8) - (2 * DAY) / 1000),
+  wireTurn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。', atS(14, 29, 40), atS(14, 29, 46)),
+  wireTurn(C1, 403, 'tr7', 'text', '', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。', atS(14, 25, 51), atS(14, 26)),
+  wireTurn(C2, 271, 'turn-c2-7', 'text', '', '日志里 11:38 心跳连续 3 次超时，之后重连成功。', atS(11, 40), atS(11, 40, 8)),
+  wireTurn(C3, 181, 'turn-c3-3', 'text', '把十月的账单按类别汇总一下。', '', atS(9, 12), atS(9, 12, 6)),
+  wireTurn(C4, 121, 'turn-c4-41', 'text', '', 'P95 降到 15.6 ms 了，主要是阴影那一趟。', atS(16, 5) - (2 * DAY) / 1000, atS(16, 5, 8) - (2 * DAY) / 1000),
 ];
 
 /** Filler turns carry no text; 全部台词 shows only lines with words. */
@@ -205,10 +189,10 @@ const SCENE = `data:image/svg+xml,${encodeURIComponent(
 const HANDBOOK = 'https://yinglong.example.org/handbook/new-members?season=2026-winter';
 
 export const MEETUP_TURNS: WireTurn[] = [
-  turn(MEETUP, 601, 'turn-meet-1', 'proactive', '', '咳咳，你在吗？', atS(13, 58), atS(13, 58, 3)),
-  turn(MEETUP, 602, 'turn-meet-2', 'text', '嗯，我看到消息了。怎么了吗？', '应龙特勤队最近又有一批新队员来报到了，谈老让我抽个空去和他们见个面。\n\n特勤队刚成立时我答应过谈老，尽量对那些小辈们好一点。这回再逃，该挨她训了。\n\n你有空的话，陪我走一趟吧。', atS(13, 59), atS(13, 59, 6)),
-  turn(MEETUP, 603, 'turn-meet-3', 'text', '可以啊，最近刚好没那么忙。', `真的？还算你有良心！\n\n我把场地和安排发你看看：\n- **时间**：周三下午三点\n- **地点**：三号训练场，见下图\n- 带上 \`新队员名单\`，到了先点名\n\n![三号训练场](${SCENE})\n\n入队须知在 [这里](${HANDBOOK})。`, atS(14, 0), atS(14, 0, 9)),
-  turn(MEETUP, 604, 'turn-meet-4', 'proactive', '', '去了可不能白去啊，你得给我出点主意，该说点什么做点什么来鼓励鼓励那些年轻人。', atS(14, 2), atS(14, 2, 4)),
+  wireTurn(MEETUP, 601, 'turn-meet-1', 'proactive', '', '咳咳，你在吗？', atS(13, 58), atS(13, 58, 3)),
+  wireTurn(MEETUP, 602, 'turn-meet-2', 'text', '嗯，我看到消息了。怎么了吗？', '应龙特勤队最近又有一批新队员来报到了，谈老让我抽个空去和他们见个面。\n\n特勤队刚成立时我答应过谈老，尽量对那些小辈们好一点。这回再逃，该挨她训了。\n\n你有空的话，陪我走一趟吧。', atS(13, 59), atS(13, 59, 6)),
+  wireTurn(MEETUP, 603, 'turn-meet-3', 'text', '可以啊，最近刚好没那么忙。', `真的？还算你有良心！\n\n我把场地和安排发你看看：\n- **时间**：周三下午三点\n- **地点**：三号训练场，见下图\n- 带上 \`新队员名单\`，到了先点名\n\n![三号训练场](${SCENE})\n\n入队须知在 [这里](${HANDBOOK})。`, atS(14, 0), atS(14, 0, 9)),
+  wireTurn(MEETUP, 604, 'turn-meet-4', 'proactive', '', '去了可不能白去啊，你得给我出点主意，该说点什么做点什么来鼓励鼓励那些年轻人。', atS(14, 2), atS(14, 2, 4)),
 ];
 
 export const MEETUP_CONV: WireConversation = { id: MEETUP, character_id: CHARACTER, title: '应龙特勤队见面会', pinned: false, archived: false, revision: 1, created_at: atS(13, 58), updated_at: atS(14, 2, 4), turn_count: 4, active: false, preview: '' };
@@ -220,7 +204,7 @@ const SHIFT = 'da2e3f4a5b6c7d8e9f0a1b2c3d4e5f62';
 const OLD_PROTOCOL = 'da3e4f5a6b7c8d9e0f1a2b3c4d5e6f73';
 
 const hers = (conversation_id: string, n: number, user_text: string, reply: string, started_at: number): WireTurn => ({
-  ...turn(conversation_id, n, `turn-va-${n}`, user_text ? 'text' : 'proactive', user_text, reply, started_at, started_at + 4),
+  ...wireTurn(conversation_id, n, `turn-va-${n}`, user_text ? 'text' : 'proactive', user_text, reply, started_at, started_at + 4),
   character_id: OTHER,
 });
 

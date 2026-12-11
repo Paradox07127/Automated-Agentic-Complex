@@ -1,7 +1,7 @@
 // The prototype's memory set (prototype-v3/pages/memory.js MEM3_*) in agentd's shapes. src/mock/memory.ts serves it to
 // the memory page's own demos, so the page can be compared with the prototype side by side; no routes of its own.
 import type { WireFact, WireFactVersion } from '../domain/wire';
-import { at, DAY, NOW } from './fixtures/clock';
+import { at, DAY, NOW, TODAY } from './fixtures/clock';
 import { CHARACTER, E1, E2, E3, v31Id } from './fixtures/ids';
 
 type Kind = WireFact['kind'];
@@ -27,11 +27,8 @@ interface Seed {
   owner?: string;
 }
 
-const TODAY = '2026-10-29';
 const S = (ms: number) => ms / 1000;
 const day = (m: number, d: number, h: number, min: number) => new Date(2026, m - 1, d, h, min).getTime();
-
-export { v31Id };
 /** The chat line (agent_run ref and memory run id) a chat-sourced fact was read from. */
 const lineOf = (key: string) => `turn-${key}`;
 
@@ -164,7 +161,7 @@ const extractRun = (id: string, finished: number, ops: Op[]) => ({
   run_id: id,
   backend: 'claude_agent_sdk',
   model: 'claude-haiku-4-5',
-  character_id: 'si',
+  character_id: CHARACTER,
   started_at: S(finished) - 40,
   finished_at: S(finished),
   state: 'committed',

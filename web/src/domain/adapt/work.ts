@@ -7,7 +7,7 @@ import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '.
 import { secToMs, secToMsOrNull } from '../units';
 import type { WireApproval, WireDelivery, WireGoal, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
 import type { Approval, Artifact, Delivery, Goal, Question, Review, Session, Task, TaskVerify } from '../work';
-import { sessionName } from './names';
+import { pathParts, sessionName } from './names';
 
 /** Display name of a coding agent (`source` / `target`). */
 export const AGENT_NAME: Readonly<Record<string, string>> = {
@@ -16,8 +16,6 @@ export const AGENT_NAME: Readonly<Record<string, string>> = {
   agentd: 'Agentic Complex',
 };
 const agentName = (key: string) => AGENT_NAME[key] ?? key;
-
-const lastSegment = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path;
 
 const verification = (v: string | null): VerificationSource => (v === 'automatic_checks' ? 'auto' : 'unverified');
 
@@ -110,7 +108,7 @@ export function fromInteraction(w: WireInteraction, nowMs: number): Question {
 function fromArtifact(w: WireDelivery['artifacts'][number]): Artifact {
   return {
     artifact_id: w.artifact_id,
-    name: lastSegment(w.path),
+    name: pathParts(w.path).at(-1) ?? w.path,
     path: w.path,
     absolute_path: w.absolute_path,
     version: w.version,
@@ -125,7 +123,7 @@ export function fromDelivery(w: WireDelivery): Delivery {
   return {
     id: w.delivery_id as DeliveryId,
     task_id: w.canonical_task_id as CanonicalTaskId,
-    version: w.delivery_version ?? 1,
+    version: w.delivery_version,
     revision: w.revision,
     generation: w.generation,
     run_id: w.run_id,
@@ -197,7 +195,7 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     ...(delivery?.summary ? { summary: delivery.summary } : {}),
     ...(verify ? { verify } : {}),
     ...(ledger?.result?.delivery_id ? { delivery_id: ledger.result.delivery_id as DeliveryId } : {}),
-    run_count: row.run_count ?? (row.run_id ? 1 : 0),
+    run_count: row.run_count,
   };
 }
 

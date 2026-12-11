@@ -1,13 +1,12 @@
 // Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
 import { isoWithOffset } from '../domain/units';
 import type { WireCommitment, WireDaySegments, WireDaySession, WireState } from '../pages/overview/wire';
-import { atS, DAY, MINUTE, NOW, PRESENCE_ROLE, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { atS, DAY, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { C1, CHARACTER, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T2_LEDGER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
 
 const NOW_S = NOW / 1000;
 /** agentd's default `date` (server.py: today); the fixtures' day. */
-const TODAY = '2026-10-29';
 const ok = (body: unknown): MockResponse => ({ status: 200, body });
 const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 

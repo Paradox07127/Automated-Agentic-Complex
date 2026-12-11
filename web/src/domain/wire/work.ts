@@ -107,7 +107,7 @@ export interface WireArtifact {
 export interface WireDelivery {
   delivery_id: string;
   /** Stable per-task sequence, independent of runtime generation and receipt revision. */
-  delivery_version?: number;
+  delivery_version: number;
   canonical_task_id: string;
   run_id: string;
   task_id: string | null;
@@ -149,7 +149,7 @@ export interface WireTaskRow {
   conversation_id: string | null;
   character_id: string | null;
   generation: number;
-  run_count?: number;
+  run_count: number;
   title: string;
   state: string;
   created_at: number;

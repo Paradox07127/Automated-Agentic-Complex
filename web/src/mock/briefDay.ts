@@ -2,6 +2,7 @@
 import { appNow } from '../bridge/clock';
 import type { WireBriefError } from '../domain/wire';
 import { ITEM_ORDER, ITEMS, type BriefDay, type BriefItemId, type BriefSwitch } from '../pages/overview/briefDay';
+import { hashParam } from './fixtures';
 import type { MockRoute } from './types';
 
 const SWITCHES: BriefSwitch[] = ['scr', 'read', 'shot', 'code', 'agent', 'voice'];
@@ -132,7 +133,7 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const date = query.get('date') ?? '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      const sw = query.get('sw') ?? new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('sw');
+      const sw = query.get('sw') ?? hashParam('sw');
       const on = Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
       return { status: 200, body: build(date, on) };
     },

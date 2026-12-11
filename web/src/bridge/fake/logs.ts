@@ -3,7 +3,7 @@
 // (not_implemented), `state=loading` never answers. `logs.errors` lists demo error records of both files.
 import { isoToMs } from '../../domain';
 import { TRACE_TURNS } from '../../mock/diag';
-import { NOW } from '../../mock/fixtures';
+import { hashParam, NOW } from '../../mock/fixtures';
 import type { ErrorRecordRow, LogLevel, LogLine, LogsOps, LogSourceId, LogSourceInfo } from '../logs';
 
 const SIZES: Record<LogSourceId, [string, number]> = {
@@ -74,8 +74,6 @@ const STREAM: Array<[LogSourceId, LogLevel, string]> = [
   ['companion', 'info', 'supervisor: STATUS agentd=running'],
 ];
 
-const state = () => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('state');
-
 export function fakeLogs(still: boolean): LogsOps {
   const opened = Date.now();
   const files = new Map<LogSourceId, LogLine[]>(ORDER.map((id) => [id, []]));
@@ -105,7 +103,7 @@ export function fakeLogs(still: boolean): LogsOps {
     return { id, file: SIZES[id][0], bytes: size, mtime: size ? (files.get(id)!.at(-1)?.at ?? NOW) : null, exists: true };
   };
   const answer = async <T>(value: () => T): Promise<T> => {
-    const s = state();
+    const s = hashParam('state');
     if (s === 'loading') return new Promise<T>(() => {});
     if (s === 'error') throw Object.assign(new Error('not_implemented: logs.read'), { code: 'not_implemented', detail: 'logs.read' });
     return value();

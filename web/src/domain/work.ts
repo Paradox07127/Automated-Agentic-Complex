@@ -95,8 +95,6 @@ export interface Run {
   started_at: number;
   ended_at: number | null;
   state: RunState;
-  /** Side (read-only) run. The adapter never sets it. */
-  side?: boolean;
 }
 
 /** Live run as seen by presence + feed. */
@@ -112,8 +110,6 @@ export interface ActiveRun {
   since: number | null;
   /** Current tool name while state is running_tool. */
   tool?: string;
-  /** Tool calls so far (fallback readout when there is no plan). */
-  tools?: number;
   plan: Plan | null;
 }
 

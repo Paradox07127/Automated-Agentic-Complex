@@ -78,7 +78,6 @@ const itemsOf = (runId: string): WireRunItem[] | null => {
 
 const rowOf = (cid: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id === cid) ?? null;
 
-export { CODE_FAILED, CODE_REVIEW };
 const CODE_LEDGER: WireLedgerTask[] = [
   {
     task_id: CODE_REVIEW.slice('task:'.length),
@@ -132,6 +131,7 @@ const CODE_ROWS: WireTaskRow[] = CODE_LEDGER.map((l) => ({
   conversation_id: null,
   character_id: null,
   generation: 0,
+  run_count: 0,
   title: l.title,
   state: l.state,
   created_at: l.created_at,
@@ -361,9 +361,9 @@ export const routes: MockRoute[] = [
     handler: ({ params, body }) => {
       if (!keysAre(body, 'expected_version', 'state')) return bad('invalid_goal_update');
       const g = WIRE_GOALS.find((x) => x.goal_id === params.id);
-      if (!g) return bad('not_found', 404);
+      if (!g) return bad('unknown_goal');
       const b = obj(body);
-      if (b.expected_version !== g.revision) return bad('goal_version_changed', 409);
+      if (b.expected_version !== g.revision) return bad('goal_version_changed');
       return ok({ ...g, state: b.state, revision: g.revision + 1, updated_at: NOW_S });
     },
   },

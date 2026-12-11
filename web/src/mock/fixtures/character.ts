@@ -20,8 +20,8 @@ export const VALENCE_SPAN = 0.6;
 /** Mood baseline of her card; agentd does not send it yet, so only demos and the history chart use it. */
 const BASELINE = 0.2;
 
-/** `/character/state`. baseline, walk_scale and comment_scale are not sent; the demo adds them. */
-export const CHARACTER_STATE: CharacterState = { ...fromCharacterState(WIRE_CHARACTER_STATE), baseline: BASELINE, walk_scale: 2, comment_scale: 1.5 };
+/** `/character/state`. baseline is not sent; the demo adds it. */
+export const CHARACTER_STATE: CharacterState = { ...fromCharacterState(WIRE_CHARACTER_STATE), baseline: BASELINE };
 
 const ENERGY = WIRE_CHARACTER_STATE.energy ?? 0;
 const VALENCE = WIRE_CHARACTER_STATE.valence ?? 0;

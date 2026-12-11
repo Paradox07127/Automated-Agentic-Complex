@@ -43,5 +43,3 @@ export const KERNEL_MODELS: Partial<Record<string, WireKernelModels>> = {
     listed_at: 1796000000,
   },
 };
-
-export { SETTING_GROUPS } from '../../pages/settings/groups';

@@ -4,9 +4,6 @@ import type { NodeId, NodeStat } from '../pages/diag/flow';
 import type { WireUsage } from '../domain';
 import { at, MINUTE } from './fixtures/clock';
 
-/** `demo=` of the page URL (`#/diag?demo=…`); real agentd never sees it. */
-export const demoParam = () => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('demo');
-
 export const use = (calls: number, input: number, cache: number, out: number, cost = 0, unpriced = 0): WireUsage => ({
   calls,
   input_tokens: input,

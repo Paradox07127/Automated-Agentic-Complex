@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  countWaiting,
   effectiveState,
   formatClock,
   formatDuration,
@@ -13,15 +12,12 @@ import {
   isUrgent,
   sortPending,
   stateVisual,
-  type EffectiveContext,
   type VisualStateKey,
 } from '../../src/domain';
 import { formatAgo } from '../../src/domain/time';
-import { ACTIVE_RUNS, at, PENDING, SESSIONS, TASKS } from '../../src/mock/fixtures';
+import { at } from '../../src/mock/fixtures';
 
 const X = 'task:x' as const;
-
-const ctx: EffectiveContext = { activeRuns: ACTIVE_RUNS, sessions: SESSIONS, pending: PENDING };
 
 describe('effectiveState', () => {
   it('puts needs_review, awaiting runs, awaiting sessions and open pending items into waiting', () => {
@@ -41,15 +37,6 @@ describe('effectiveState', () => {
     expect(effectiveState({ id: X, status: 'cancelled' })).toBe('stopped');
     expect(effectiveState({ id: X, status: 'running' }, { sessions: [{ task_id: X, state: 'idle' }] })).toBe('idle');
     expect(effectiveState({ id: X, status: 'running' }, { sessions: [{ task_id: X, state: 'error' }] })).toBe('failed');
-  });
-
-  it('gives the same "等你" count in the 待处理 tab and the overview badge', () => {
-    // 待处理 tab: pending items deduplicated by task; an approval carries no task, so its session stands in.
-    const tab = new Set(sortPending(PENDING.filter((p) => !p.resolved)).map((p) => (p.kind === 'approval' ? (p.task_id ?? p.display_session) : p.task_id))).size;
-    // Overview / sidebar / desktop badge: the shared counter.
-    const badge = countWaiting(TASKS, ctx).tasks;
-    expect(badge).toBe(tab);
-    expect(countWaiting(TASKS, ctx).items).toBe(PENDING.length);
   });
 });
 

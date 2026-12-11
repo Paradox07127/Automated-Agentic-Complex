@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { kernelBreak, kernelNodes } from '../../src/features/kernel';
 import { fromRuntimePublic } from '../../src/domain';
-import { pick, RUNTIMES, SETTING_GROUPS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { pick, RUNTIMES, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { SETTING_GROUPS } from '../../src/pages/settings/groups';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { DEMO_SCHEMA } from '../../src/mock/settings';
 import { ARCHIVE, KERNEL_LABEL, RUNTIME_ERROR, runtimeBody } from '../../src/pages/settings/fields';

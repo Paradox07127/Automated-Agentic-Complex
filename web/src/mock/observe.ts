@@ -7,7 +7,7 @@ import type {
   ObservationSourcesResponse,
   ObservationStateResponse,
 } from '../bridge/agentd-routes.generated';
-import { at, atS, MINUTE } from './fixtures';
+import { at, atS, hashParam, MINUTE } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
 import type { ObsSegment, ObsShot } from '../pages/observe/model';
@@ -202,9 +202,6 @@ const BRIEFS: ObservationBriefsResponse = {
   ],
 };
 
-/** The page's `?state=` demo: the requests themselves carry no demo. */
-const demoState = () => new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('state');
-
 const briefOf = (id: string | undefined): Brief | undefined => BRIEFS.reports.find((r) => r.id === id);
 
 export const routes: MockRoute[] = [
@@ -212,7 +209,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET', path: '/observation/sources', handler: ({ query }) => {
       const kind = query.get('kind');
-      if (demoState() === 'empty') return ok({ ...SOURCES, items: [] });
+      if (hashParam('state') === 'empty') return ok({ ...SOURCES, items: [] });
       const items = kind === 'work_events' ? [WORK_SOURCE] : kind === 'raw' ? SOURCES.items : [WORK_SOURCE, ...SOURCES.items];
       const phrase = query.get('query')?.trim().toLowerCase() ?? '';
       return ok({ ...SOURCES, items: items.filter((item) => `${item.metadata.title} ${item.excerpt}`.toLowerCase().includes(phrase)) });

@@ -1,5 +1,6 @@
 import type { WireEpisode, WireFact, WireTurn } from '../domain/wire';
 import { CLEARABLE } from '../pages/observe/data';
+import { CORRECTABLE_ACTIVITIES } from '../domain/activity';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
 import { CHARACTER, E3, F1 } from './fixtures/ids';
@@ -14,7 +15,9 @@ import {
   WIRE_FACTS,
   WIRE_HISTORY,
   WIRE_MEMORY_PAUSED,
+  hashParam,
   isoAt,
+  TODAY,
 } from './fixtures';
 import { V31_FACTS, V31_RUNS, V31_SPARSE_FACTS, V31_SPARSE_RUNS, v31RunDetail } from './memory-v31';
 import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
@@ -24,9 +27,7 @@ import { cascadeChanged, factCascadeRoutes } from './factCascade';
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
 
 const NOW_S = NOW / 1000;
-const TODAY = '2026-10-29';
 const KINDS = ['fact', 'preference', 'experience', 'agreement', 'name', 'birthday'];
-const ACTIVITIES = ['editing_code', 'build_failed', 'comparing_sources', 'watching_video', 'waiting_approval', 'typing', 'away', 'unreadable', 'reading', 'meeting', 'gaming', 'switching'];
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const bad = (error: string, status = 400, extra: object = {}): MockResponse => ({ status, body: { error, ...extra } });
@@ -118,7 +119,7 @@ const HISTORY: WireTurn[] = WIRE_HISTORY.map((t, i) => (i < 2 ? { ...t, conversa
 type SetKey = 'base' | 'v31' | 'sparse';
 const setKey = (): SetKey => {
   const hash = globalThis.location?.hash ?? '';
-  return !/^#\/memory(?:[?/]|$)/.test(hash) ? 'base' : /[?&]demo=sparse(?:&|$)/.test(hash) ? 'sparse' : 'v31';
+  return !/^#\/memory(?:[?/]|$)/.test(hash) ? 'base' : hashParam('demo') === 'sparse' ? 'sparse' : 'v31';
 };
 const store: Record<SetKey, WireFact[]> = {
   base: WIRE_FACTS.map((f) => ({ ...f, evidence: f.evidence.map((ref) => (ref === TASK_RUN_REF ? `agent_run:${EXTRACT_RUN}` : ref)) })),
@@ -269,7 +270,7 @@ export const routes: MockRoute[] = [
       const limit = Number(query.get('limit') ?? '50');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) return bad('invalid_limit');
       // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
-      const paused = /[?&]demo=usage_cap(?:&|$)/.test(globalThis.location?.hash ?? '') ? 'usage_cap' : null;
+      const paused = hashParam('demo') === 'usage_cap' ? 'usage_cap' : null;
       return ok({ runs: { base: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
     },
   },
@@ -359,7 +360,7 @@ export const routes: MockRoute[] = [
       const b = obj(body);
       if ('activity' in b && b.activity === null) return ok({ activity: null, until: null, focus_id: null, cancelled_line: null });
       const minutes = b.minutes;
-      if (typeof b.activity !== 'string' || !ACTIVITIES.includes(b.activity) || !isInt(minutes) || minutes < 1 || minutes > 240) return bad('invalid_payload');
+      if (typeof b.activity !== 'string' || !CORRECTABLE_ACTIVITIES.includes(b.activity) || !isInt(minutes) || minutes < 1 || minutes > 240) return bad('invalid_payload');
       return ok({ activity: b.activity, until: isoWithOffset(NOW + minutes * MINUTE), focus_id: null, cancelled_line: null });
     },
   },

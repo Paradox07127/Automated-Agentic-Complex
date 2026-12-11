@@ -6,7 +6,7 @@ import type { MockResponse, MockRoute } from './types';
 const episode = (ref: string) => (ref.startsWith('episode:') ? ref.split('@')[0] : null);
 
 /** memory.py `tombstoned`: the other facts citing one of f's episodes, by id. */
-export const cascadeOf = (facts: WireFact[], f: WireFact) =>
+const cascadeOf = (facts: WireFact[], f: WireFact) =>
   facts
     .filter((x) => x !== f && x.evidence.some((r) => episode(r) != null && f.evidence.map(episode).includes(episode(r))))
     .sort((a, b) => (a.fact_id < b.fact_id ? -1 : 1));

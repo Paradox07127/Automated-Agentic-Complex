@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { v31Id } from '../../src/mock/memory-v31';
+import { v31Id } from '../../src/mock/fixtures/ids';
 import { added14, catOf, plateOf } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';

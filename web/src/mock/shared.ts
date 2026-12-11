@@ -1,8 +1,10 @@
 // Endpoints more than one page calls, in agentd's shapes; registered only here (mock-routes.test.ts checks
 // that no method + path is registered twice).
+import { RUNTIME_KEYS } from '../domain/bodies';
 import { isoWithOffset } from '../domain/units';
 import type { WireRuntimeSettings } from '../domain/wire';
-import { NOW, WIRE_APPROVALS, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { NOW, WIRE_APPROVALS, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { runtime } from './runtime';
 import type { MockResponse, MockRoute } from './types';
 
 const PAUSE_MAX_MIN = 1440;
@@ -10,31 +12,6 @@ const NOW_S = NOW / 1000;
 const bad = (error: string): MockResponse => ({ status: 400, body: { error } });
 const iso = (s: number | null) => (s == null ? null : isoWithOffset(s * 1000));
 const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
-
-/** settings.py DEFAULTS keys; PUT /character/runtime refuses any other key. */
-const RUNTIME_KEYS: ReadonlyArray<keyof WireRuntimeSettings> = [
-  'backend',
-  'runtime_source',
-  'executable',
-  'auth_source',
-  'provider',
-  'model',
-  'effort',
-  'max_budget_usd',
-  'scope_id',
-  'interactive_tools',
-  'history_retention',
-  'web_access',
-  'routes',
-  'acp_agent',
-  'acp_launcher',
-  'workspace_dir',
-  'reply_language',
-  'pi_tool_approval',
-  'daily_budget_usd',
-  'daily_token_cap',
-  'unpriced_usd_per_mtok',
-];
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: WIRE_APPROVALS } }) },
@@ -75,9 +52,11 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/character/runtime',
     handler: ({ body }) => {
-      const keys = Object.keys(obj(body));
-      if (body == null || typeof body !== 'object' || keys.some((k) => !RUNTIME_KEYS.includes(k as keyof WireRuntimeSettings))) return bad('invalid_runtime_settings');
-      return { status: 200, body };
+      const b = obj(body);
+      if (body == null || typeof body !== 'object' || Object.keys(b).some((k) => !RUNTIME_KEYS.includes(k as keyof WireRuntimeSettings))) return bad('invalid_runtime_settings');
+      // integration.py configure(): the executable belongs to the kernel it was picked for; the reply is the whole public().
+      const carried = 'backend' in b && b.backend !== WIRE_RUNTIME.backend ? { executable: null } : {};
+      return { status: 200, body: { ...runtime(null), ...carried, ...b } };
     },
   },
   /** ⌘K and the task page stop a role task through its job and a ledger task through `/tasks` (http.py:178-187). */

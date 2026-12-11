@@ -1,7 +1,7 @@
 // agentd's component catalog for the fake bridge (GET /components and its POSTs), and the shell's `components.list`: a bundled
 // voice engine with a newer version downloading, an engine whose install failed, and a revoked runtime.
 import type { ComponentInUse, WireComponentEntry, WireComponents } from '../bridge/components';
-import { demoParam } from './diagDemo';
+import { hashParam } from './fixtures';
 import type { MockRoute } from './types';
 
 export const COMPONENTS_IN_USE: readonly ComponentInUse[] = [
@@ -23,7 +23,7 @@ const AVAILABLE: readonly WireComponentEntry[] = [
 /** GET /components: the index read at 11:20 local, the voice engine's update at 42 % and the mocap engine's install failed.
  *  The voice demos (`demo=voice-…`) show the engine with its update offered, not downloading. */
 export function componentsBody(): WireComponents {
-  const voiceDemo = demoParam()?.startsWith('voice-') === true;
+  const voiceDemo = hashParam('demo')?.startsWith('voice-') === true;
   return {
     store: { installed: [] },
     index: { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true },

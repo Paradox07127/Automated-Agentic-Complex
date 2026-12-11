@@ -40,23 +40,9 @@ export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: Effective
   ) {
     return 'waiting';
   }
-  switch (task.status) {
-    case 'succeeded':
-    case 'accepted':
-      return 'done';
-    case 'failed':
-    case 'rejected':
-    case 'denied':
-      return 'failed';
-    case 'interrupted':
-    case 'cancelled':
-    case 'expired':
-      return 'stopped';
-    default:
-      if (session?.state === 'idle') return 'idle';
-      if (session?.state === 'error') return 'failed';
-      return 'running';
-  }
+  if (session?.state === 'idle') return 'idle';
+  if (session?.state === 'error') return 'failed';
+  return 'running';
 }
 
 /** The single "等你" count: waiting tasks and unresolved items. Sidebar, overview, tasks and desktop all use it. */

@@ -9,10 +9,8 @@ export interface CharacterState {
   energy: number | null;
   valence: number | null;
   engagement: number | null;
-  /** Not sent by agentd yet; the page hides what needs them. */
+  /** Not sent by agentd yet; the page hides what needs it. */
   baseline?: number;
-  walk_scale?: number;
-  comment_scale?: number;
   labels: { energy: string; mood: string; engagement: string };
   /** `NOW | 坐着`; the raw activity key. */
   activity: string | null;

@@ -1,14 +1,14 @@
 // Memory, episodes, attention and history as agentd sends them.
 import type { WireAttention, WireBrowser, WireEpisode, WireFact, WireTurn } from '../../../domain/wire';
-import { at, atS, DAY, isoAt, NOW } from '../clock';
+import { at, atS, DAY, isoAt, NOW, TODAY } from '../clock';
 import { CHARACTER, E1, E2, E3, E4, E5, F1, F2, F3, F4, F5, F6, F7, F8 } from '../ids';
+import { wireTurn } from './chat';
 
 const DAY_S = DAY / 1000;
 const daysAgoS = (n: number, h = 12, m = 0) => atS(h, m) - n * DAY_S;
-const TODAY = '2026-10-29';
 
 /** Episode ids (ints) of today's episodes; facts cite them as `episode:{id}@{date}`. */
-export const EPISODE_IDS = { e1: E1, e2: E2, e3: E3, e4: E4, e5: E5 } as const;
+const EPISODE_IDS = { e1: E1, e2: E2, e3: E3, e4: E4, e5: E5 } as const;
 const ep = (n: number) => `episode:${n}@${TODAY}`;
 
 const use = (line_id: string, at: number, mode: 'injected' | 'mentioned') => ({ line_id, at, mode });
@@ -211,20 +211,10 @@ export const WIRE_BROWSER: WireBrowser = {
   samples_received: 1204,
 };
 
-const hist = (n: number, source: string, user_text: string, reply: string, started_at: number, character_id = CHARACTER, conversation_id: string | null = null): WireTurn => ({
-  id: n,
-  event_id: `evt-${n}`,
-  turn_id: `turn-${n}`,
-  source,
+const hist = (n: number, source: string, user_text: string, reply: string, started_at: number, character_id = CHARACTER): WireTurn => ({
+  ...wireTurn(null, n, `turn-${n}`, source, user_text, reply, started_at, started_at + 8),
   character_id,
-  persona_revision: '3',
-  user_text,
-  reply,
-  state: 'completed',
-  started_at,
-  ended_at: started_at + 8,
   raw_reply: null,
-  conversation_id,
 });
 
 /** `GET /history` turns, newest first (`{turns, next}`). */

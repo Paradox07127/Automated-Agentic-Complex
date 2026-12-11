@@ -185,9 +185,8 @@ export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
 function avatarChild(p?: ProcessState): Health['avatar']['child'] {
   const s = p?.state;
   if (!s || s === 'stopped') return 'stopped';
-  if (s === 'running' || s === 'external' || s === 'starting' || s === 'failed') return s;
-  if (s === 'port_in_use' || s === 'portInUse') return 'port_in_use';
-  if (s === 'backoff' && typeof p?.backoff === 'number') return { backoff: p.backoff };
+  if (s === 'running' || s === 'external' || s === 'starting') return s;
+  if (s === 'portInUse') return 'port_in_use';
   const backoff = /^backoff\((\d+)\)$/.exec(s);
   if (backoff) return { backoff: Number(backoff[1]) };
   if (s.startsWith('failed(')) return 'failed';
