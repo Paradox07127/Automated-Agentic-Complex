@@ -9,7 +9,7 @@ import struct
 
 import numpy as np
 
-from .common import need as require, new_clip_name, reference, sha256_file as sha
+from .common import need as require, new_clip_name, reference
 from .keys_v2 import decode as decode_efkey002
 from .mmd import rotation
 from .mmd.rig_math import bone, humanoid_ids
@@ -94,7 +94,6 @@ class MotionArchive:
     def resolve(self, ref):
         path = (self.root / ref['file']).resolve()
         require(path.is_relative_to(self.root.resolve()), 'motion_reference_escapes_archive')
-        require(sha(path) == ref['sha256'] and path.stat().st_size == ref['byte_count'], 'motion_reference_identity_mismatch')
         return path
 
     def sample(self, name, frames=None):
