@@ -28,6 +28,7 @@ import errno
 import functools
 import hashlib
 import ipaddress
+import math
 import msvcrt
 import os
 from pathlib import Path
@@ -405,6 +406,88 @@ def connect_ipc(address):
             raise TimeoutError(f"every instance of {address} stayed busy")
         # Every instance is taken until the server makes the next one.
         _winapi.WaitNamedPipe(address, 1000)
+
+
+class _DeadlinePipe:
+    def __init__(self, handle, deadline):
+        self.handle, self.deadline = handle, deadline
+
+    def _finish(self, overlapped):
+        """One overlapped transfer finished by deadline, or cancelled and socket.timeout."""
+        remaining = self.deadline - time.monotonic()
+        if remaining > 0 and _winapi.WaitForMultipleObjects([overlapped.event], False, math.ceil(remaining * 1000)) \
+                == _winapi.WAIT_OBJECT_0:
+            overlapped.GetOverlappedResult(True)
+            return
+        overlapped.cancel()
+        overlapped.GetOverlappedResult(True)
+        raise socket.timeout()
+
+    def send(self, data):
+        self._finish(_winapi.WriteFile(self.handle, data, overlapped=True)[0])
+
+    def recv(self, size):
+        try:
+            overlapped, _ = _winapi.ReadFile(self.handle, size, overlapped=True)
+            self._finish(overlapped)
+        except BrokenPipeError:
+            return b""
+        return overlapped.getbuffer()
+
+    def close(self):
+        _winapi.CloseHandle(self.handle)
+
+
+def connect_ipc_until(address, deadline):
+    while True:
+        try:
+            handle = _winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
+                                        _winapi.OPEN_EXISTING, _winapi.FILE_FLAG_OVERLAPPED, _winapi.NULL)
+            return _DeadlinePipe(handle, deadline)
+        except OSError as error:
+            if error.winerror != _winapi.ERROR_PIPE_BUSY:
+                raise
+        # Every instance is taken until the server makes the next one.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout()
+        try:
+            _winapi.WaitNamedPipe(address, math.ceil(min(remaining, 1) * 1000))
+        except OSError:
+            pass
+
+
+def dir_lock_path(directory):
+    # A delete-on-close sibling can stay locked throughout removal of the directory.
+    return Path(directory).with_name(f".{Path(directory).name}.lock")
+
+
+def lock_dir(root, directory):
+    # Windows refuses to open a delete-on-close file another process holds: the directory is locked.
+    try:
+        lock = open_private_file(dir_lock_path(directory), os.O_CREAT | os.O_RDWR | os.O_TEMPORARY)
+    except PermissionError as error:
+        raise BlockingIOError(error.errno, "the directory is locked") from error
+    try:
+        lock_file(lock, blocking=False)
+        return lock, os.stat(directory), ()
+    except OSError:
+        os.close(lock)
+        raise
+
+
+def dir_may_be_locked(directory):
+    return True
+
+
+def clone_file(source, destination):
+    return False
+
+
+def user_app_dir(mac_dir, windows_name, local=False):
+    if local:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / windows_name
+    return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / windows_name
 
 
 def child_environment(tmp):

@@ -22,17 +22,10 @@ PLATFORM_NAME = re.compile(r'''['"`](darwin|win32|linux)['"`]''')
 AGENTD = 'agent/agentd/'
 AGENTD_PLATFORM = AGENTD + 'infra/platform/'
 OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
-# Operating-system tests per agentd source file outside infra/platform/; lower a limit when a test goes, never raise one.
+# Operating-system tests per agentd source file outside infra/platform/: only a script that runs without agentd's
+# imports keeps its own. Lower a limit when a test goes, never raise one.
 AGENTD_PLATFORM_LIMITS = {
-    'agent/agentd/character_agent/harness/pi_config.py': 2,
-    'agent/agentd/character_agent/harness/profile_cleanup.py': 2,
-    'agent/agentd/character_agent/services/kernel_login.py': 1,
     'agent/agentd/codex_hook_forward.py': 2,
-    'agent/agentd/infra/paths.py': 2,
-    'agent/agentd/motion_tool.py': 1,
-    'agent/agentd/resource_store.py': 2,
-    'agent/agentd/sessions/approval_hooks.py': 1,
-    'agent/agentd/tool_gateway/computer_use.py': 3,
 }
 
 

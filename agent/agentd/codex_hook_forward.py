@@ -18,6 +18,7 @@ import urllib.request
 
 def _tty():
     """The terminal device the agent runs in, e.g. /dev/ttys004, or None."""
+    # This hook script runs without agentd's imports, so it tests the OS itself instead of asking infra.platform.
     if os.name == "nt":  # no tty devices, os.ttyname or ps
         return None
     # Hooks get the JSON on a pipe, so the std fds are usually not the terminal; the agent's

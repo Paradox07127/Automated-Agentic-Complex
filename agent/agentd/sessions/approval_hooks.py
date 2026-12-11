@@ -1,12 +1,13 @@
 """Our approval hook group in the Claude Code settings: the one tools/install_hooks.py writes on PermissionRequest.
 
-Standard library only: tools/install_hooks.py runs it with the user's Python.
+Standard library and infra.platform only: tools/install_hooks.py runs it with the user's Python.
 """
 import re
 import shlex
-import sys
 
-WINDOWS = sys.platform == "win32"
+from infra.platform import HOOK_SHELL
+
+WINDOWS = HOOK_SHELL == "powershell"
 PS_QUOTES = "'‘’‚‛"  # PowerShell ends a single-quoted string at any of these
 APPROVAL_EVENT = "PermissionRequest"
 

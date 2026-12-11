@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import ctypes as C
 import errno
 import fcntl
+import functools
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 
@@ -142,6 +144,93 @@ def connect_ipc(address):
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(address)
     return _SocketConnection(sock)
+
+
+class _DeadlineSocket:
+    def __init__(self, sock, deadline):
+        self.sock, self.deadline = sock, deadline
+
+    def _wait(self):
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout()
+        self.sock.settimeout(remaining)
+
+    def send(self, data):
+        self._wait()
+        self.sock.sendall(data)
+
+    def recv(self, size):
+        self._wait()
+        return self.sock.recv(size)
+
+    def close(self):
+        self.sock.close()
+
+
+def connect_ipc_until(address, deadline):
+    connection = _DeadlineSocket(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM), deadline)
+    try:
+        connection._wait()
+        connection.sock.connect(address)
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def private_ipc_endpoint(path):
+    info = os.lstat(path)
+    return stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
+
+
+def dir_lock_path(directory):
+    return Path(directory) / ".session.lock"
+
+
+def lock_dir(root, directory):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    descriptors = []
+    try:
+        descriptors.append(os.open(root, flags))
+        for name in Path(directory).relative_to(root).parts:
+            descriptors.append(os.open(name, flags, dir_fd=descriptors[-1]))
+        lock = os.open(".session.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=descriptors[-1])
+        descriptors.append(lock)
+        lock_file(lock, blocking=False)
+        while len(descriptors) > 3:
+            os.close(descriptors.pop(0))
+        return lock, os.fstat(descriptors[1]), tuple(descriptors[:2])
+    except OSError:
+        for descriptor in descriptors: os.close(descriptor)
+        raise
+
+
+def dir_may_be_locked(directory):
+    return dir_lock_path(directory).exists()
+
+
+@functools.cache
+def _clonefile():
+    clone = C.CDLL(None, use_errno=True).clonefile
+    clone.argtypes = [C.c_char_p, C.c_char_p, C.c_int]
+    clone.restype = C.c_int
+    return clone
+
+
+def clone_file(source, destination):
+    if sys.platform != "darwin":
+        return False
+    if _clonefile()(os.fsencode(source), os.fsencode(destination), 0) == 0:
+        return True
+    error = C.get_errno()
+    if error not in {errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}:
+        raise OSError(error, os.strerror(error), str(destination))
+    return False
+
+
+def user_app_dir(mac_dir, windows_name, local=False):
+    return Path(mac_dir).expanduser()
 
 
 connect_tcp = socket.create_connection

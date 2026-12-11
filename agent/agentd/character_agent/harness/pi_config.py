@@ -4,9 +4,8 @@ import os
 from pathlib import Path
 import re
 import shutil
-import sys
 
-from infra.platform import child_environment, make_private_dir
+from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_private_dir
 from infra.urls import api_url_problem, is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import POLICY
@@ -25,9 +24,7 @@ def resolve_pi_runtime(site=None):
     """
     if site is not None:
         root = Path(site).resolve()
-        # The official Windows zip keeps node.exe at its root.
-        node = root / "node" / "node.exe" if sys.platform == "win32" else root / "node" / "bin" / "node"
-        return str(node), str(root / "pi-runtime")
+        return str(root / "node" / NODE_EXE), str(root / "pi-runtime")
     for parent in Path(__file__).resolve().parents:
         if (parent / "agent" / "agentd").is_dir() and (parent / ".local" / "pi-runtime" / "node_modules").is_dir():
             return shutil.which("node") or "", str(parent / ".local" / "pi-runtime")
@@ -120,8 +117,7 @@ def pi_runner_environment(state_dir):
     # Pi's own tools run the user's programs; on Windows it looks for Git Bash and PowerShell under ProgramFiles.
     if os.environ.get("PATH"):
         env["PATH"] = os.environ["PATH"]
-    if sys.platform == "win32":
-        env.update({key: os.environ[key] for key in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(key)})
+    env.update({key: os.environ[key] for key in PROGRAM_DIR_VARS if os.environ.get(key)})
     for key in ("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
         if os.environ.get(key):
             env[key] = os.environ[key]

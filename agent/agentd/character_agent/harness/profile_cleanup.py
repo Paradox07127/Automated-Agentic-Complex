@@ -9,11 +9,10 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
-import sys
 import time
 
 from infra import paths
-from infra.platform import lock_file, open_private_file
+from infra.platform import dir_lock_path, dir_may_be_locked, lock_dir
 
 SQLITE_NAME = re.compile(r'state_[0-9]+\.sqlite')
 RUNNER_BACKENDS = ('codex', 'pi', 'claude', 'acp')
@@ -44,35 +43,8 @@ def lock_runner_actor(actor):
     runner = actor.parents[2]
     if runner.parts[-2:] != OWNED_RUNNER or actor.parent.parent.name not in RUNNER_BACKENDS:
         return None
-    if sys.platform == 'win32':
-        # A delete-on-close sibling can stay locked throughout removal of the actor.
-        lock_path = actor.with_name(f'.{actor.name}.lock')
-        if not _inside(actor, runner) or not _inside(lock_path, runner): return None
-        # Windows refuses to open a delete-on-close file another process holds: the actor is locked.
-        try: lock = open_private_file(lock_path, os.O_CREAT | os.O_RDWR | os.O_TEMPORARY)
-        except PermissionError as error: raise BlockingIOError(error.errno, 'runner actor is locked') from error
-        try:
-            lock_file(lock, blocking=False)
-            return _ActorLease(lock, actor.stat())
-        except OSError:
-            os.close(lock)
-            raise
-    if not _inside(actor / '.session.lock', runner): return None
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    descriptors = []
-    try:
-        descriptors.append(os.open(runner, flags))
-        for name in (actor.parent.parent.name, 'jobs', actor.name):
-            descriptors.append(os.open(name, flags, dir_fd=descriptors[-1]))
-        lock = os.open('.session.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=descriptors[-1])
-        descriptors.append(lock)
-        lock_file(lock, blocking=False)
-        os.close(descriptors.pop(0))
-        os.close(descriptors.pop(0))
-        return _ActorLease(lock, os.fstat(descriptors[1]), tuple(descriptors[:2]))
-    except OSError:
-        for descriptor in descriptors: os.close(descriptor)
-        raise
+    if not _inside(actor, runner) or not _inside(dir_lock_path(actor), runner): return None
+    return _ActorLease(*lock_dir(runner, actor))
 
 
 def release_runner_actor(lease):
@@ -114,7 +86,7 @@ def runner_indexes(runner):
         lease = None
         try:
             actor = _job_actor(directory, runner)
-            if actor is not None and (sys.platform == 'win32' or (actor / '.session.lock').exists()):
+            if actor is not None and dir_may_be_locked(actor):
                 try: lease = lock_runner_actor(actor)
                 except (BlockingIOError, FileNotFoundError): continue
                 if lease is None: continue

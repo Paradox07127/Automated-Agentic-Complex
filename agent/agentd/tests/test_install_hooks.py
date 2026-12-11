@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -442,8 +441,12 @@ class WindowsFormTest(InstallerCase):
     def test_the_token_file_defaults_to_the_shells_agentd_state_dir(self):
         local = self.root / "Local"
         argv = ["--claude-settings", str(self.settings), "--url", URL, "--hook-script", str(self.script)]
-        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}), contextlib.redirect_stdout(io.StringIO()), \
-                mock.patch("infra.paths.os", SimpleNamespace(name="nt", environ=os.environ)):  # app_state_dir reads os.name
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            if sys.platform != "win32":  # Windows' user_app_dir for a local folder
+                stack.enter_context(mock.patch("infra.paths.user_app_dir", lambda mac_dir, windows_name, local=False:
+                                               Path(os.environ["LOCALAPPDATA"]) / windows_name))
             self.assertEqual(install_hooks.main(argv), 0)
         token = os.path.join(str(local), "Agentic Complex", "agentd", "hook.token")
         command = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]

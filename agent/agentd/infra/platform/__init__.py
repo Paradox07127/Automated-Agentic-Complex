@@ -1,4 +1,4 @@
-"""Operating-system specific operations; posix.py and windows.py each implement every name below.
+r"""Operating-system specific operations; posix.py and windows.py each implement every name below.
 
 lock_file(file, blocking=True)     exclusive lock on an open file (descriptor or object with fileno()); without blocking,
                                    BlockingIOError when another open file holds it. Closing the file releases it.
@@ -33,6 +33,26 @@ interrupt_socket(sock)             makes a recv waiting on sock in another threa
 connect_ipc(address)               a blocking connection to that address with write(data), readline(limit) and close();
                                    one thread may wait in readline while others write. On Windows, TimeoutError when
                                    every pipe instance stays busy for PIPE_BUSY_WAIT_S.
+connect_ipc_until(address, deadline)
+                                   a connection to a unix socket path, or on Windows a named pipe name, with send(data),
+                                   recv(size) and close(); recv returns b"" when the other end closes. Connecting and
+                                   each call raise socket.timeout once time.monotonic() reaches deadline.
+private_ipc_endpoint(path)         whether path is an IPC endpoint only the current user serves: a unix socket the
+                                   current user owns (os.lstat's errors pass through); on Windows windows_pipe_name(path),
+                                   a pipe's own DACL being what keeps other users out.
+dir_lock_path(directory)           the file lock_dir locks directory with: .session.lock inside it on POSIX; on Windows a
+                                   delete-on-close sibling .<name>.lock, which stays locked while the directory is removed.
+lock_dir(root, directory)          locks directory, below root, without blocking: (lock fd, directory's os.stat result,
+                                   dir fds); BlockingIOError when another open file holds the lock. On POSIX it opens
+                                   each directory from root down without following a symlink, and the dir fds are those
+                                   of directory's parent and directory; none on Windows. Closing the fds releases it.
+dir_may_be_locked(directory)       whether another process can hold directory's lock: on POSIX when dir_lock_path(directory)
+                                   exists; always on Windows, whose lock file exists only while it is held.
+clone_file(source, destination)    makes the new destination an APFS clone of source, sharing its data extents: True when
+                                   done, False when the file system cannot clone (always off macOS); OSError otherwise.
+user_app_dir(mac_dir, windows_name, local=False)
+                                   an app's per-user folder: mac_dir, ~ expanded, on macOS; on Windows windows_name under
+                                   %APPDATA%, or with local under %LOCALAPPDATA%, which does not roam with the profile.
 secret_store(directory)            the current user's credential store with put(name, value), get(name) and
                                    delete(name), failing with ModelError("secret_store_unavailable"): the login keychain
                                    on macOS, DPAPI-protected files under directory on Windows; elsewhere that error.
@@ -53,6 +73,14 @@ MUSIC_TOOL                         the file name of the program the motion impor
 LZFSE_LIB                          the file name of the LZFSE decoder library keys_v2 reads codec 1 action keys with,
                                    shipped beside fbx-motion: lzfse-decode.dll on Windows, liblzfse-decode.dylib on macOS.
 COMPONENT_PLATFORM                 the C11 platform of components this machine runs: macos-arm64, windows-x64, or None.
+NODE_EXE                           where an official Node.js distribution keeps its executable, relative to its root:
+                                   node.exe on Windows, whose zip keeps it at the root; bin/node elsewhere.
+PROGRAM_DIR_VARS                   the environment variables naming where programs are installed: ProgramFiles and
+                                   ProgramFiles(x86) on Windows; none elsewhere.
+HOOK_SHELL                         the shell agentd's Claude Code hook command is written for: powershell on Windows, where
+                                   its paths match in any case and either separator; sh elsewhere.
+PIPE_PREFIX                        \\.\pipe\, how a local named pipe's name starts.
+windows_pipe_name(path)            whether path is a local named pipe name \\.\pipe\<name>; string work, on every platform.
 long_path(path)                    the str to open path's files by: on Windows windows_long_path(path), which opens
                                    past MAX_PATH without the system's long-path switch; elsewhere path unchanged.
 plain_path(path)                   the str of path without that prefix, for what leaves agentd (another process's
@@ -78,6 +106,10 @@ LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.
 AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+NODE_EXE = "node.exe" if sys.platform == "win32" else "bin/node"
+PROGRAM_DIR_VARS = ("ProgramFiles", "ProgramFiles(x86)") if sys.platform == "win32" else ()
+HOOK_SHELL = "powershell" if sys.platform == "win32" else "sh"
+PIPE_PREFIX = "\\\\.\\pipe\\"
 
 
 def windows_long_path(path):
@@ -98,28 +130,37 @@ def windows_plain_path(path):
     return text[4:] if text.startswith("\\\\?\\") else text
 
 
+def windows_pipe_name(path):
+    name = path[len(PIPE_PREFIX):]
+    return (path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX and bool(name) and "\\" not in name and "\0" not in path
+            and len(path) <= 256)
+
+
 if sys.platform == "win32":
     long_path, plain_path = windows_long_path, windows_plain_path
     def command_line(cmd): return cmd
+    private_ipc_endpoint = windows_pipe_name
 else:
     def long_path(path): return os.fspath(path)
     def plain_path(path): return os.fspath(path)
     def command_line(cmd): return shlex.split(cmd)
 
 if sys.platform == "win32":
-    from infra.platform.windows import (child_environment, connect_ipc, connect_tcp, interrupt_socket,
-                                        launch_desktop_app, lock_file, make_private_dir, make_private_tree,
-                                        new_group_options, on_stop_signals, open_private_file, owned_by_current_user,
-                                        private_mode, read_ac_power, release_group, secret_store, serve_ipc,
-                                        set_private_mode, signal_group, stop_own_group, store_app_folders,
-                                        sync_directory, track_group, unlock_file, watch_parent)
+    from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
+                                        dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app,
+                                        lock_dir, lock_file, make_private_dir, make_private_tree, new_group_options,
+                                        on_stop_signals, open_private_file, owned_by_current_user, private_mode,
+                                        read_ac_power, release_group, secret_store, serve_ipc, set_private_mode,
+                                        signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
+                                        unlock_file, user_app_dir, watch_parent)
 else:
-    from infra.platform.posix import (child_environment, connect_ipc, connect_tcp, interrupt_socket, launch_desktop_app,
+    from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
+                                      dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app, lock_dir,
                                       lock_file, make_private_dir, make_private_tree, new_group_options,
-                                      on_stop_signals, open_private_file, owned_by_current_user, private_mode,
-                                      read_ac_power, release_group, secret_store, serve_ipc, set_private_mode,
-                                      signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
-                                      unlock_file, watch_parent)
+                                      on_stop_signals, open_private_file, owned_by_current_user, private_ipc_endpoint,
+                                      private_mode, read_ac_power, release_group, secret_store, serve_ipc,
+                                      set_private_mode, signal_group, stop_own_group, store_app_folders, sync_directory,
+                                      track_group, unlock_file, user_app_dir, watch_parent)
 
 _ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
 
@@ -131,8 +172,10 @@ def on_ac_power(clock=time.monotonic):
     return _ac_power[0]
 
 
-__all__ = ["child_environment", "command_line", "connect_ipc", "connect_tcp", "interrupt_socket", "launch_desktop_app",
+__all__ = ["child_environment", "clone_file", "command_line", "connect_ipc", "connect_ipc_until", "connect_tcp",
+           "dir_lock_path", "dir_may_be_locked", "interrupt_socket", "launch_desktop_app", "lock_dir",
            "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
-           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_mode", "read_ac_power",
+           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_ipc_endpoint",
+           "private_mode", "read_ac_power",
            "release_group", "secret_store", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
-           "sync_directory", "track_group", "unlock_file", "watch_parent"]
+           "sync_directory", "track_group", "unlock_file", "user_app_dir", "watch_parent"]

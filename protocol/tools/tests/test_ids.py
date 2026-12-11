@@ -3,11 +3,13 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 IDS = ROOT / "protocol" / "ids.json"
 PATHS = ROOT / "agent" / "agentd" / "infra" / "paths.py"
+sys.path.append(str(ROOT / "agent" / "agentd"))  # paths.py imports infra.platform
 
 
 def value(ids, key):

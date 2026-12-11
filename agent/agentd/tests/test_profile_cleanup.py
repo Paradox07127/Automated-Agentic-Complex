@@ -9,7 +9,6 @@ import sys
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -18,6 +17,7 @@ from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSess
 from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors, runner_indexes
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
+from infra.platform import lock_file, open_private_file
 from support import enable_plugins
 from test_character_agent_transport import FAKE_RUNNER
 
@@ -159,10 +159,15 @@ class RunnerCleanupTests(unittest.TestCase):
             return popen(*args, **kwargs)
         with ExitStack() as stack:
             if sys.platform != 'win32':
-                windows_os = SimpleNamespace(**{**vars(os), 'O_TEMPORARY': 0})
-                del windows_os.O_DIRECTORY, windows_os.O_NOFOLLOW
-                stack.enter_context(patch('character_agent.harness.profile_cleanup.os', windows_os))
-                stack.enter_context(patch.object(sys, 'platform', 'win32'))
+                # Windows' lock, a sibling file and no dir fds, without its delete-on-close.
+                def lock_path(directory): return directory.with_name(f'.{directory.name}.lock')
+                def lock_dir(root, directory):
+                    lock = open_private_file(lock_path(directory), os.O_CREAT | os.O_RDWR)
+                    lock_file(lock, blocking=False)
+                    return lock, os.stat(directory), ()
+                for name, value in (('dir_lock_path', lock_path), ('lock_dir', lock_dir),
+                                    ('dir_may_be_locked', lambda directory: True)):
+                    stack.enter_context(patch(f'character_agent.harness.profile_cleanup.{name}', value))
             stack.enter_context(patch.object(subprocess, 'Popen', side_effect=launch))
             try:
                 self.assertEqual(session.probe()['type'], 'ready')

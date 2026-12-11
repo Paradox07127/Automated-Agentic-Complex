@@ -26,6 +26,7 @@ from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS,
                                        check_endpoint, endpoint_path, mcp_result)
 from daemon.main import parse_args
+from infra.platform import windows_pipe_name
 from sessions.lifecycle import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
 from tools import computer_use_mcp
@@ -109,8 +110,8 @@ class ComputerControlGrantTest(unittest.TestCase):
                 reply = {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET}}
             self.connection.recv.return_value = json.dumps(reply).encode() + b"\n"
         self.connection.sendall.side_effect = send
-        for replacement in (patch("tool_gateway.computer_use.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
-                            patch("tool_gateway.computer_use.socket.socket", return_value=self.connection)):
+        for replacement in (patch("infra.platform.posix.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
+                            patch("infra.platform.posix.socket.socket", return_value=self.connection)):
             replacement.start()
             self.addCleanup(replacement.stop)
 
@@ -315,13 +316,18 @@ class McpInitializeTest(unittest.TestCase):
 
 class EndpointNameTest(unittest.TestCase):
     def test_windows_endpoint_is_a_named_pipe_name_and_nothing_else(self):
-        check_endpoint("\\\\.\\pipe\\agentic-complex-0123abcd-control", "win32")
-        check_endpoint("\\\\.\\PIPE\\x", "win32")
+        self.assertTrue(windows_pipe_name("\\\\.\\pipe\\agentic-complex-0123abcd-control"))
+        self.assertTrue(windows_pipe_name("\\\\.\\PIPE\\x"))
         for name in ("", "C:\\Users\\me\\run\\computer-control.sock", "/tmp/cc/desktop.sock", "\\\\.\\pipe\\",
                      "\\\\.\\pipe\\a\\b", "\\\\server\\pipe\\x", "\\\\?\\pipe\\x", "\\\\.\\pipe\\" + "x" * 248, "\\\\.\\pipe\\a\0b"):
-            with self.subTest(name=name), self.assertRaises(ComputerUseError) as error:
-                check_endpoint(name, "win32")
-            self.assertEqual(error.exception.code, "bridge_unavailable")
+            with self.subTest(name=name):
+                self.assertFalse(windows_pipe_name(name))
+
+    def test_an_endpoint_of_another_kind_is_bridge_unavailable(self):
+        with patch("tool_gateway.computer_use.private_ipc_endpoint", return_value=False), \
+                self.assertRaises(ComputerUseError) as error:
+            check_endpoint("\\\\.\\pipe\\x")
+        self.assertEqual(error.exception.code, "bridge_unavailable")
 
 
 class Pipe:

@@ -4,6 +4,8 @@ codex_hook_forward.py runs inside user hooks on its own and keeps its own copies
 import os
 from pathlib import Path
 
+from infra.platform import user_app_dir
+
 # Each entry point keeps its own state-dir default.
 STATE_DIR_DEFAULT = "agentd-state"  # server.py --state-dir, relative to the working directory
 APP_STATE_DIR = "~/Library/Application Support/AgenticComplex/agentd"  # tools/install_hooks.py --token-file
@@ -34,8 +36,7 @@ RUNNER = "runner"
 FILES = "files"
 WORKSPACE_DB = "character-workspace.sqlite"  # in FILES
 
-TTS_TOKEN_FILE = (Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "Agentic Complex"
-                  if os.name == "nt" else COMPANION_SUPPORT_DIR) / TTS_TOKEN
+TTS_TOKEN_FILE = user_app_dir(COMPANION_SUPPORT_DIR, "Agentic Complex") / TTS_TOKEN
 
 LEDGER_ROOT = os.path.expanduser("~/.claude/harness/events")
 CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "settings.json")
@@ -70,6 +71,4 @@ def local_support_dir(state_dir):
 
 def app_state_dir():
     """The shell's default agentd state dir: APP_STATE_DIR on macOS, %LOCALAPPDATA%\\Agentic Complex\\agentd on Windows."""
-    if os.name != "nt":
-        return Path(APP_STATE_DIR).expanduser()
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Agentic Complex" / "agentd"
+    return user_app_dir(APP_STATE_DIR, Path("Agentic Complex", "agentd"), local=True)
