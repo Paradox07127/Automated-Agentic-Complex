@@ -109,14 +109,18 @@ export interface ServiceOptions {
   remote?: (host: string, script: string, action: RemoteAction, signal?: AbortSignal) => Promise<RemoteReply>;
   /** Default the shell's own; tests give the other. */
   platform?: ShellPlatform;
-  /** Multiplies every delay; tests shorten them. */
+  /** Multiplies every delay but the listen deadline; tests shorten them. */
   timeScale?: number;
+  /** Multiplies the listen deadline alone, for the test that waits it out: a process starting slowly under load must not
+   *  outlast a deadline the backoff tests shortened. */
+  listenTimeScale?: number;
 }
 
 export class ServiceSupervisor {
   readonly id: ServiceId;
   private readonly options: ServiceOptions;
   private readonly scale: number;
+  private readonly listenScale: number;
   private readonly platform: ShellPlatform;
   private current: Config;
   private readonly backoff = new Backoff(seconds);
@@ -140,6 +144,7 @@ export class ServiceSupervisor {
     this.id = options.id;
     this.options = options;
     this.scale = options.timeScale ?? 1;
+    this.listenScale = options.listenTimeScale ?? 1;
     this.platform = options.platform ?? shellPlatform();
     this.current = options.config;
   }
@@ -348,7 +353,7 @@ export class ServiceSupervisor {
   /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running;
    *  past SERVICE_TIMING.listenDeadline it stops the process and fails. */
   private runningOnceListening(url: string, port: number): void {
-    const launched = this.generation, deadline = performance.now() + SERVICE_TIMING.listenDeadline * 1000 * this.scale;
+    const launched = this.generation, deadline = performance.now() + SERVICE_TIMING.listenDeadline * 1000 * this.listenScale;
     const poll = async () => {
       if (launched !== this.generation) return;
       if (await urlListens(url, port)) {
