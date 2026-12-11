@@ -115,7 +115,10 @@ def main():
                                         "sidecar": engine.sidecar_alive(), "queue": 0})
             if not self._authorized():
                 return self._error(401, "unauthorized", "missing or invalid token")
-            if url.path in ("/set_gpt_weights", "/set_sovits_weights"):
+            if url.path == "/set_sovits_weights":
+                # One voice name covers both weights here; /set_gpt_weights switches it, so api_v2 clients may send any path.
+                return self._json(200, {"voice": engine.voice})
+            if url.path == "/set_gpt_weights":
                 q = parse_qs(url.query)
                 want = (q.get("weights_path") or q.get("voice") or [""])[0]
                 if not want:
