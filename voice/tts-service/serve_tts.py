@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse,Response,StreamingResponse
 from pydantic import BaseModel,Field,field_validator
 from gsv_shared import REPO,ROOT
 from tts_runtime import LexiconInstalled,Runtime
-from model_residency import GpuAdmission,GpuBudgetUnavailable,ModelResidency,MAX_MODELS
+from model_residency import GpuAdmission,GpuBudgetUnavailable,ModelResidency
 from segment_meta import TOKEN_HOP_SAMPLES,C2Stream,clause_fields
 from cues import CueStream,MfaClient,load_vowel_map
 from auth import TokenAuth,load_token
@@ -171,7 +171,7 @@ def send_fragment(cues,runtime,post,sr,chunk,elapsed):
     if post=='fix':chunk=postprocess.segment(chunk,sr,cues.stream.segments+1==runtime.split_texts)
     cues.fragment(chunk.astype('<i2',copy=False).tobytes(),len(chunk),meta,max(0,len(chunk)-TOKEN_HOP_SAMPLES*meta['semantic_tokens']),elapsed)
 @app.get('/health')
-def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':registry(),'loaded':loaded_key,'resident_models':list(resident),'cache_max_models':MAX_MODELS,'timing_kind':'20ms_rms_envelope','exact_phoneme_timing':False,'true_token_streaming':False}
+def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':registry(),'loaded':loaded_key,'resident_models':list(resident)}
 @app.get('/references')
 def references(character:str,language:str,model_profile:str|None=None):
     entry=find_entry(character,language,model_profile)
@@ -244,9 +244,9 @@ def speech_stream(request:SpeechRequest):
             with gpu():
                 load_entry(entry);artifact_id=uuid.uuid4().hex;runtime=loaded
                 fragment=lambda sr,chunk,elapsed:send_fragment(cues,runtime,post,sr,chunk,elapsed)
-                result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id,**parameters(entry,request))
+                runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id,**parameters(entry,request))
                 if runtime.segments.ready:raise ValueError('Recorded text segments without audio')
-            cues.complete(result)
+            cues.complete()
         except Exception as exc:
             traceback.print_exc()
             if not cancelled.is_set():cues.end_cancelled('error',message=str(exc))

@@ -51,7 +51,7 @@ class SendFragmentTest(unittest.TestCase):
         raw=[voiced(1920*n+TAIL,v,seed=i) for i,(n,v) in enumerate(zip(tokens,voiced_samples))]
         pcm=[np.round(y*32768).astype(np.int16) for y in raw]
         for chunk in pcm:self.namespace['send_fragment'](cues,Runtime(),post,SR,chunk,0.)
-        cues.complete({});return pcm,lines
+        cues.complete();return pcm,lines
 
     def test_fix_trims_only_the_last_segment_and_cues_stay_inside_the_sent_audio(self):
         pcm,lines=self.run_stream([12,12,12],[23040,23040,4800],'fix')

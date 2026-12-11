@@ -147,7 +147,7 @@ class CueStream:
             finally:done.set()
         self.mfa.submit({'lang':self.lang,'phones':meta['phones'],'word2ph':meta['word2ph'],'norm_text':meta['norm_text'],'parts':meta.get('parts'),
                          'pcm_base64':base64.b64encode(pcm[:2*segment['speech_samples']]).decode('ascii')},reply)
-    def complete(self,result):
+    def complete(self):
         """Waits until WAIT_SECONDS after the first call for the outstanding MFA requests, then ends the stream; later replies are dropped."""
         if self.deadline is None:self.deadline=time.monotonic()+self.WAIT_SECONDS
         for done in self.pending:done.wait(max(0.,self.deadline-time.monotonic()))
@@ -155,7 +155,7 @@ class CueStream:
             self.closed=True
             timed_out=[{'segment_index':i,'error':'mfa_timeout'} for i in range(self.stream.segments) if self.mfa is not None and i not in self.answered]
             warnings=sorted(self.warnings+timed_out,key=lambda w:w['segment_index'])
-            return self.stream.complete(cues_complete=not timed_out,result={**result,'cue_warnings':warnings})
+            return self.stream.complete(cues_complete=not timed_out,result={'cue_warnings':warnings})
     def end_cancelled(self,reason,**extra):
         with self.stream.lock:
             self.closed=True
