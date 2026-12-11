@@ -97,7 +97,6 @@ class Route:
     action: str | None = None  # the Handler method that answers an api.handler route; it gets the pattern's groups
     summary: str = ""
     response: str | None = None
-    request: str | None = None
     no_body: tuple = ()  # templates (or the literal path) agentd answers without reading a body
     plugin: str | None = field(init=False, default=None)
     shared_plugins: tuple = field(init=False, default=())
@@ -241,10 +240,9 @@ REGISTRY = (
     Route("GET", "/schedules", UI, "read", ("main",),
           owner=SERVER, action="_schedules_get", summary="Local scheduled tasks", response="schedules.json"),
     Route("POST", "/schedules", UI, "write", ("main",),
-          owner=SERVER, action="_schedules_post", summary="Create a user schedule", request="schedules-create.json"),
+          owner=SERVER, action="_schedules_post", summary="Create a user schedule"),
     Route("PUT", re.compile(r"^/schedules/([^/]{1,64})$"), UI, "write", ("main",),
-          templates=("/schedules/:schedule_id",), owner=SERVER, action="_schedule_put", summary="Edit or enable a schedule",
-          request="schedules-update.json"),
+          templates=("/schedules/:schedule_id",), owner=SERVER, action="_schedule_put", summary="Edit or enable a schedule"),
     Route("DELETE", re.compile(r"^/schedules/([^/]{1,64})$"), UI, "write", ("main",),
           templates=("/schedules/:schedule_id",), owner=SERVER, action="_schedule_delete", summary="Delete a schedule and its runs"),
     Route("POST", re.compile(r"^/schedules/([^/]{1,64})/run$"), UI, "write", ("main",),
@@ -395,10 +393,10 @@ REGISTRY = (
           owner=SERVER, action="_say_post", summary="User text or voice turn"),
     Route("POST", "/say/look/preview", UI, "write", ("main",),
           owner=SERVER, action="_say_look_preview", summary="Masked context items an error card may show her",
-          request="look-preview-request.json", response="look-preview.json"),
+          response="look-preview.json"),
     Route("POST", "/say/look", UI, "write", ("main",),
           owner=SERVER, action="_say_look", summary="She explains an error from the items the user kept and picks fixes",
-          request="look-request.json", response="look.json"),
+          response="look.json"),
     Route("POST", "/speech/cancel", UI, "host_only", (),
           owner=SERVER, action="_speech_cancel", summary="Cancel one speech"),
     Route("POST", "/speech/playback", UI, "host_only", (),
@@ -432,7 +430,7 @@ REGISTRY = (
     Route("POST", "/character", UI, "host_only", (),
           owner=SERVER, action="_character", summary="Switch character"),
     Route("POST", "/user/coarse", UI, "host_only", (),
-          owner=SERVER, action="_user_coarse", summary="Content-free host heartbeat", request="user-coarse-full.json"),
+          owner=SERVER, action="_user_coarse", summary="Content-free host heartbeat"),
     Route("POST", "/context/attention", UI, "host_only", (),
           owner=SERVER, action="_attention_beat", summary="Attention heartbeat"),
     Route("POST", "/context/events", UI, "host_only", (),
@@ -440,8 +438,7 @@ REGISTRY = (
     Route("POST", "/context/panel", UI, "host_only", (),
           owner=SERVER, action="_context_panel", summary="A panel of the shell's opened or closed on a screen side of her"),
     Route("POST", "/context/timeline", UI, "host_only", (),
-          owner=SERVER, action="_timeline_post", summary="Timeline record batch",
-          request="context-timeline.json"),
+          owner=SERVER, action="_timeline_post", summary="Timeline record batch"),
     Route("GET", "/context/timeline/summaries", UI, "read", ("main",),
           owner=SERVER, action="_timeline_summaries_get", summary="List or search 10-minute timeline summaries"),
     Route("POST", "/sessions", UI, "write", ("main",),
@@ -568,8 +565,7 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Sign the saved kernel out of its in-app login"),
     Route("POST", INTERACTION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss", "/agent/interactions/:interaction_id/continue"),
-          owner=AGENT_HTTP, summary="Answer, dismiss or continue an agent question or approval",
-          request="approval-answer.schema.json"),
+          owner=AGENT_HTTP, summary="Answer, dismiss or continue an agent question or approval"),
     Route("POST", "/agent/goals", UI, "write", ("main",),
           owner=AGENT_HTTP, summary="Create a background goal"),
     Route("POST", GOAL_PATH, UI, "write", ("main",), templates=("/agent/goals/:goal_id",),
@@ -604,8 +600,7 @@ REGISTRY = (
     Route("PUT", "/behavior/capabilities", UI, "host_only", (),
           owner=SERVER, action="_capabilities_put", summary="Character process behavior capabilities"),
     Route("PUT", "/behavior/motion_prefs", UI, "host_only", (),
-          owner=SERVER, action="_motion_prefs_put", summary="The current character's action switches, motion overrides and framing",
-          request="behavior-motion-prefs.json"),
+          owner=SERVER, action="_motion_prefs_put", summary="The current character's action switches, motion overrides and framing"),
     Route("PUT", "/behavior/switches", UI, "native_only", (),
           owner=SERVER, action="_switches_put", summary="Behavior switches"),
     Route("PUT", "/settings/live", UI, "native_only", (),
@@ -663,9 +658,3 @@ REGISTRY = (
 def reads_no_body(route, path):
     """True when path, which route matched, is one of the route's no_body templates."""
     return any(re.fullmatch(re.sub(r":[A-Za-z_]\w*", "[^/]+", t), path) for t in route.no_body)
-
-
-def owns(owner, path):
-    """True when a route of owner, of any method, takes path."""
-    return any(r.path == path if isinstance(r.path, str) else r.path.fullmatch(path)
-               for r in REGISTRY if r.owner == owner)

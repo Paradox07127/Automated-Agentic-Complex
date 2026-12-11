@@ -1,11 +1,10 @@
 """UI-token inspection of actual continuous observations and their analysis."""
 from urllib.parse import parse_qs,urlparse
 
-from route_registry import OBSERVATION_HTTP,OBSERVATION_SOURCE_PATH,owns
+from route_registry import OBSERVATION_SOURCE_PATH
 
 
 def route(h, method, path):
-    if not owns(OBSERVATION_HTTP,path): return False
     # ['sources', source id, 'changes'|'image'|None]
     source=path.split('/')[2:]+[None] if OBSERVATION_SOURCE_PATH.fullmatch(path) else None
     s=h.server

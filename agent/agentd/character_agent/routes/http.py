@@ -6,10 +6,10 @@ from character_agent.services.workspace import WorkspaceError, _check_spec_for_p
 from character_agent.services.deliveries import DeliveryError
 from character_agent.integration import KernelNotReady
 from infra.secrets import ModelError
-from route_registry import (AGENT_HTTP, CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
+from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
                             CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
                             INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
-                            RUN_ITEMS_PATH, SCOPE_REVOKE_PATH, owns)
+                            RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 
 def _guard(server):
@@ -48,8 +48,6 @@ def snapshot_part(server, part):
 
 
 def route(handler, method, path):
-    if not owns(AGENT_HTTP, path):
-        return False
     task, scope = CHARACTER_TASK_PATH.fullmatch(path), SCOPE_REVOKE_PATH.fullmatch(path)
     memory_run = MEMORY_RUN_PATH.fullmatch(path)
     goal = GOAL_PATH.fullmatch(path)

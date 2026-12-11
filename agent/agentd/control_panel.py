@@ -3,8 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, say_text
 from personal import conversation_deletion
-from route_registry import (CONTROL_PANEL, CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH,
-                            OWN_SESSION_PATH, owns)
+from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
 
 def conversations_snapshot(server, character=None):
@@ -29,7 +28,6 @@ def conversations_snapshot(server, character=None):
 
 
 def route(h, method, path):
-    if not owns(CONTROL_PANEL, path): return False
     session = OWN_SESSION_PATH.fullmatch(path)
     # ['conversations', conversation id, action or None]
     conversation = path.split('/')[1:] + [None] if any(p.fullmatch(path) for p in (

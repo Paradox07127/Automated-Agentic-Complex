@@ -1621,12 +1621,14 @@ class ScopedCancelTests(unittest.TestCase):
         self.fail('condition not reached')
 
     def request(self, path, body, method='POST'):
-        from control_panel import route as control_route
-        from character_agent.routes.http import route
+        from importlib import import_module
+        from route_registry import REGISTRY
+        owner = next(r.owner for r in REGISTRY if r.method == method and (
+            r.path == path if isinstance(r.path, str) else r.path.fullmatch(path)))
         h = SimpleNamespace(server=self.server, path=path, body=lambda: body,
                             json=lambda status, value: result.append((status, value)))
         result = []
-        if not control_route(h, method, path) and not route(h, method, path): return 404, {'error': 'not_found'}
+        if not import_module(owner).route(h, method, path): return 404, {'error': 'not_found'}
         return result[0]
 
     def job(self, conversation, running=True):

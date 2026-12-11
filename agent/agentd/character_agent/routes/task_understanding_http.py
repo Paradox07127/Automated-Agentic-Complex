@@ -1,5 +1,5 @@
 """Authenticated inspection/correction of provisional task context."""
-from route_registry import TASK_UNDERSTANDING_PATH, UNDERSTANDING_HTTP, owns
+from route_registry import TASK_UNDERSTANDING_PATH
 
 
 def snapshot(server):
@@ -14,7 +14,6 @@ def snapshot(server):
 
 
 def route(handler, method, path):
-    if not owns(UNDERSTANDING_HTTP, path): return False
     server = handler.server
     def reply(code, body):
         handler.json(code, body)

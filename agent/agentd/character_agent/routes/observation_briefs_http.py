@@ -1,9 +1,8 @@
 """UI-authenticated backend contract for the future observation frontend."""
-from route_registry import BRIEFS_HTTP, BRIEF_PATH, owns
+from route_registry import BRIEF_PATH
 
 
 def route(handler, method, path):
-    if not owns(BRIEFS_HTTP, path): return False
     match = BRIEF_PATH.fullmatch(path)
     server = handler.server
     def reply(code, body):

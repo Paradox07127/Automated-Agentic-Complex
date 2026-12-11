@@ -4,7 +4,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from personal.worklog import work_row_allowed
-from route_registry import MEMORY_TASK_PATH, WORKLOG_HTTP, owns
+from route_registry import MEMORY_TASK_PATH
 from sessions.registry import APPS
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
@@ -40,8 +40,6 @@ def _day(row):
 
 
 def route(handler, method, path):
-    if not owns(WORKLOG_HTTP, path):
-        return False
     task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
 
