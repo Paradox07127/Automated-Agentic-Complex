@@ -316,6 +316,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # _mouth_lock makes (see _apply_window_ops); guarded by _write_lock
         self._window_ops = []
         self._voiced = None  # (turn_id, utterance_id, interrupt_policy) of the latest line or announcement voiced
+        # _begin_utterance's read and write of _voiced; not _turn_lock, which _cut holds while it takes _announce_lock
+        self._voiced_lock = threading.Lock()
         self._played_turn = None  # turn_id of the latest speech the renderer reported started
         self.egress = None  # the EgressPolicy every model call shares; its redactions feed the diagnostics
         self.usage = None  # UsageMeter every model call records into; None shows null in /diag/state
@@ -337,6 +339,11 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.tts_credentials = {}  # service id (voice_provider.SERVICES) -> its TtsCredential; main() builds them
         self.gsv_variant = "v5turbo"  # the built-in engine's base model, agentd's --gsv-variant
         self.tts_urls = {}  # service id -> its --<service>-url, None when not given; empty while the voice plug-in is off
+        self.voice_speed = None  # VoiceSpeed for GET /capabilities' voice_slow; main() builds it for the local engine
+        self.motion = None  # Performer, once main() builds it; None drops a line's motion markers
+        self.mocap = None  # MocapService while the motion capture plug-in is on
+        self.session_logs = None  # SessionLogs: the coding-session log tailer main() builds
+        self.spatial_thread = None  # the thread running spatial's poll, once main() starts it
         self._line_cancel = threading.Event()
         self._live_lines = set()  # cancel events of lines still waiting or streaming
         self._side_lines = set()  # cancel events of side lines (input while the foreground run works), until they end

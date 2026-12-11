@@ -218,7 +218,7 @@ class TurnsMixin:
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None):
         """A proactive line; unlike /say it cuts nothing, so callers check busy() first (see claim_line).
         It continues the trace its gate and judge decisions opened under line_id, if there is one.
-        recheck: () -> bool, asked once before the first clause is voiced; False cancels the line.
+        recheck: () -> bool, asked once before its first clause is voiced or its first text shown; False cancels the line.
         reason: why it is said, on each of its /feed line items. source "ritual" or "tap": a tap's line (see tap),
         which neither the gate nor /feedback counts. material: observed text for this line's live context only, never
         its text, which the trace keeps and history and the mouth's turns keep as _kept.
@@ -241,6 +241,11 @@ class TurnsMixin:
                                      *((decided["trace_id"], decided["last"]) if decided else ()), gift=gift)
             if conversation_id is not None:
                 trace["conversation_id"] = conversation_id
+            else:
+                try:
+                    trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
+                except sqlite3.Error:
+                    trace["conversation_id"] = None  # a store error must not refuse the line
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(cancel)  # live from now, not from when its thread first runs (see claim_line)
@@ -372,6 +377,7 @@ class TurnsMixin:
             with self._announce_lock:
                 self._reported_tasks.discard(line_id)
                 self._reports_marker = None  # the next tick reports it again
+                self._reports_retry_at = 0.0
 
     def _prepare_streamed(self, prepare, line_id, text, cancel, source, trace, reason):
         """prepare() on a thread of its own: (its reply, None) when it ends before its run's final answer begins,
@@ -552,6 +558,9 @@ class TurnsMixin:
                 if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
                         or self._stale(cancel, generation):
                     return
+                if shown is None and text.strip() and recheck is not None and not recheck():
+                    cancel.set()  # stale from here: nothing shown, the row and /feed end cancelled
+                    return
                 if shown is None and text.strip():
                     shown = 0
                     self._text_line(line_id, generation, trace["trace_id"])
@@ -598,7 +607,7 @@ class TurnsMixin:
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
                     if len(markers.motions) > performed:
-                        motion = getattr(self, "motion", None)  # None: no performer, the marker is dropped
+                        motion = self.motion  # None: no performer, the marker is dropped
                         driver = None if motion is None else effective(self)["motion"]["driver"]
                         if driver in ("generated", "game"):
                             play = motion.start if driver == "generated" and motion_service_available(self) else motion.gesture

@@ -27,7 +27,7 @@ def models(provider="anthropic", has_key=True, error=None, chatgpt=None, llm_url
 
 
 def server(**overrides):
-    fields = dict(models=models(), mouth=object(),
+    fields = dict(models=models(), mouth=object(), character_agent=None, voice_speed=None,
                   speech=object(), muted=False, _speech_failed=None, _tts_last=None, voice=voice(None),
                   consent=consent({"window_text": True, "page_text": False, "screenshots": False}))
     fields.update(overrides)
@@ -132,9 +132,6 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(item(snapshot, "share_page_text"), ("configured", None))
 
     def test_missing_attributes_are_unknown(self):
-        snapshot = collect(NS())
-        for name in ("generation", "mouth", "voice"):
-            self.assertEqual(item(snapshot, name), ("unknown", "not_running"), name)
         unset = collect(server(models=None))
         self.assertEqual(item(unset, "generation"), ("unknown", "not_running"))
 

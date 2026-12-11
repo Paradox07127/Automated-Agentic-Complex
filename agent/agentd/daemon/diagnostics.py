@@ -55,10 +55,7 @@ class DiagnosticsMixin:
 
     def _diag_check(self):
         """A state item on /diag/stream when some block's data changed since the last one."""
-        try:
-            state = self.diag_state()
-        except Exception:  # a failed snapshot must not stop the registry ticks
-            return
+        state = self.diag_state()
         changed = tuple(block["updated_at"] for block in state.values())
         if changed != self._diag_sent:
             self._diag_sent = changed
@@ -179,7 +176,7 @@ class DiagnosticsMixin:
     def _diag_budget(self):
         # capture.budget.today() and usage.today(); a meter without today() shows null.
         screenshots = getattr(getattr(self.capture, "budget", None), "today", None)
-        model = getattr(getattr(self, "usage", None), "today", None)
+        model = getattr(self.usage, "today", None)
         return {"screenshots": screenshots() if screenshots else None, "model": model() if model else None,
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 

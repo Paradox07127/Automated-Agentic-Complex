@@ -197,19 +197,31 @@ class CharacterSwitchMixin:
             if done is not None:
                 self.character_generation = done["character_generation"]
                 self._committed = committed
+                self.switch = None
+        # Written: the switch is committed, so a step failing from here is logged and the commit still answers 200.
         # Keep ticks paused until the new chooser is installed and the old foreground runtime is detached.
         try:
             self.retire_foreground()
         except Exception as error:
             LOG.error("character switch to %s: retiring foreground failed: %s", cid, exception_detail(error))
         if self.character_agent is not None:
-            self.character_agent.character_switched()
-        self.spatial.use_motion(chooser, reactions=reactions)
-        self.registry.feed_again()
+            try:
+                self.character_agent.character_switched()
+            except Exception as error:
+                LOG.error("character switch to %s: character agent switch failed: %s", cid, exception_detail(error))
+        try:
+            self.spatial.use_motion(chooser, reactions=reactions)
+        except Exception as error:
+            LOG.error("character switch to %s: motion chooser failed: %s", cid, exception_detail(error))
+        try:
+            self.registry.feed_again()
+        except Exception as error:
+            LOG.error("character switch to %s: feed replay failed: %s", cid, exception_detail(error))
         if motion_service_available(self):  # her first generated motion would otherwise fit her retarget in its budget
-            self.motion.prewarm(effective(self, cid)["motion"]["driver"])
-        if done is not None:
-            self.switch = None
+            try:
+                self.motion.prewarm(effective(self, cid)["motion"]["driver"])
+            except Exception as error:
+                LOG.error("character switch to %s: motion prewarm failed: %s", cid, exception_detail(error))
         return done
 
     def _follow_voice(self):

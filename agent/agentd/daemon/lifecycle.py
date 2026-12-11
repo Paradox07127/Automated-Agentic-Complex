@@ -135,13 +135,13 @@ class LifecycleMixin:
             self.shutdown()
             if self.state is not None:
                 self.state.flush()
-            if getattr(self, "session_logs", None) is not None:
+            if self.session_logs is not None:
                 self.session_logs.stop()
                 self.session_logs.join(2.0)
             # The spatial poll reads attention: it ends before attention closes.
             self._stopped.set()
             self.spatial.wake()
-            if getattr(self, "spatial_thread", None) is not None:
+            if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
             if self.attention is not None:
                 self.attention.close()  # writes the open spans' durations it batches
@@ -280,9 +280,9 @@ class LifecycleMixin:
                 truncate_logs(self.state_dir, logs)
             if self.capture is not None:
                 self.capture.clear()
-            if getattr(self, "mocap", None) is not None:
+            if self.mocap is not None:
                 self.mocap.store.clear()
-            if getattr(self, "motion", None) is not None:
+            if self.motion is not None:
                 self.motion.clear_library()
             if self.mouth is not None:
                 self.mouth.history.clear()

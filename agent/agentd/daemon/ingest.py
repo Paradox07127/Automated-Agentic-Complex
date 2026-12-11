@@ -60,7 +60,7 @@ class IngestMixin:
         if self.behavior is not None:
             for kind in ended:
                 self.behavior.event(kind)
-        signals = getattr(self, "signals", None)
+        signals = self.signals
         # The coding-session consent, pause and blacklist hold both a signal and a thought naming the session.
         allowed = self._signals_allowed(event.to_dict())
         handled = signals is not None and allowed and signals.on_transition(was, row, event)
@@ -85,7 +85,7 @@ class IngestMixin:
         if logged and (self.resetting or self.closing or self.own_session(event)):
             return False
         titled = self.registry.title_generation  # before the check, so a revocation in between drops the title
-        logs = getattr(self, "session_logs", None)
+        logs = self.session_logs
         if logged and logs is not None and not logs.running:  # stopped while this event was on its way
             return False
         named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
@@ -102,7 +102,7 @@ class IngestMixin:
         """Whether the blacklist hides a logged event's session by its title: the name /rename gave it, else its kept
         title, else this prompt; a session hidden by its prompt, which is not kept, stays hidden while the logs are
         read."""
-        logs = getattr(self, "session_logs", None)
+        logs = self.session_logs
         if logs is not None and logs.hidden(event.source, event.session_id):
             return True
         if self.attention is None:
@@ -171,7 +171,7 @@ class IngestMixin:
         meta = {"title": None} if self.agent_meta is None else \
             self.agent_meta.session(event.source, event.session_id, body.get("transcript_path"), body.get("session_title"))
         session = {**event.to_dict(), "title": meta["title"]}
-        signals = getattr(self, "signals", None)
+        signals = self.signals
         if signals is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
         if attention is None or self.observation_paused() \

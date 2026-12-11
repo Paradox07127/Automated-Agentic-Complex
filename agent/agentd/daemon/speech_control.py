@@ -223,10 +223,11 @@ class SpeechControlMixin:
 
     def _begin_utterance(self, turn_id, generation, trace_id, policy):
         """A new utterance on the relay; the one before it ends by its own policy."""
-        before = self._voiced
-        utterance_id = self.speech.begin_utterance(turn_id, generation, trace_id, policy)
-        self._voiced = (turn_id, utterance_id, policy)
-        self._dropped(before)
+        with self._voiced_lock:
+            before = self._voiced
+            utterance_id = self.speech.begin_utterance(turn_id, generation, trace_id, policy)
+            self._voiced = (turn_id, utterance_id, policy)
+            self._dropped(before)
         return utterance_id
 
     def _cancel_speech(self, reason, immediate=False):

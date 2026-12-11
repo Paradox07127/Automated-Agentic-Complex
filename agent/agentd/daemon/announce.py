@@ -51,7 +51,8 @@ HEADLINES = {
 
 class AnnounceMixin:
     _schedules = None  # schedules_store()'s store, kept so its next due time outlives a tick
-    _reports_marker = None  # the jobs and schedules _schedules_due last reported with nothing left untold
+    _reports_marker = None  # the jobs and schedules _schedules_due last reported on
+    _reports_retry_at = 0.0  # time.monotonic() when a report held back by then is tried again with nothing changed
 
     def reply_language_code(self):
         """The code of the language fixed text is in: the reply language the user picked, else the display language
@@ -101,7 +102,8 @@ class AnnounceMixin:
                 self.capture.tick()
             if self._diag_clients and now_mono - checked >= DIAG_EVERY:
                 checked = now_mono
-                self._diag_check()
+                with FAILURES("diag_check"):
+                    self._diag_check()
             if now_mono - ritual_checked >= RITUAL_EVERY:
                 ritual_checked = now_mono
                 with FAILURES("ritual_check"):
@@ -150,14 +152,15 @@ class AnnounceMixin:
                                             or commitments.next_due() <= commitments.clock())
 
     def _schedules_waiting(self):
-        """None when _schedules_due has nothing to do: no schedule is due, and neither the jobs nor the schedules
-        changed since it last left no report untold; else the marker to pass it."""
+        """None when _schedules_due has nothing to do: no schedule is due, neither the jobs nor the schedules changed
+        since it last ran, and no report it left untold is due to be tried again; else the marker to pass it."""
         controller, store = self.character_agent, self.schedules_store()
         if controller is None or controller.jobs is None or store is None:
             return ()  # _schedules_due returns at once
         marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
                   store.revision)
-        if store.next_due() <= store.clock() or marker != self._reports_marker:
+        if store.next_due() <= store.clock() or marker != self._reports_marker \
+                or time.monotonic() >= self._reports_retry_at:
             return marker
         return None
 
@@ -199,7 +202,7 @@ class AnnounceMixin:
             raise
 
     def _schedules_due(self, marker=None):
-        """marker: _schedules_waiting()'s, kept when no report is left untold; with one, only a due schedule is
+        """marker: _schedules_waiting()'s, kept until the jobs or schedules change; with one, only a due schedule is
         claimed."""
         controller = self.character_agent
         if self.resetting or self.closing or controller is None or controller.jobs is None:
@@ -212,9 +215,10 @@ class AnnounceMixin:
             with FAILURES("submit_schedule"):  # each failed submission is recorded; other schedules still run
                 self._submit_schedule(store, run)
         # Kept before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced).
-        self._reports_marker = marker
+        self._reports_marker, self._reports_retry_at = marker, float("inf")
         if any([self._schedule_reports(store), self._job_reports(store)]):
-            self._reports_marker = None
+            # Held back (quiet, hidden, another character's): the gate's state changes without a marker of its own.
+            self._reports_retry_at = time.monotonic() + RITUAL_EVERY
 
     def _schedules_session_done(self, announcement):
         if self.resetting or self.closing:

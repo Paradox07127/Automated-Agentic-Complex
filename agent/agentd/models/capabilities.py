@@ -3,8 +3,6 @@ an ask with list_devices runs (VoiceSpeed)."""
 from infra import plugins
 from infra.localtime import wall
 
-MISSING = object()
-
 
 def _item(state, reason=None):
     return {"state": state, "reason": reason}
@@ -56,24 +54,19 @@ def collect(server, list_devices=False):
     """GET /capabilities body: {"items": {name: {"state", "reason"}}, "plugins", "voice_slow", "at"}; voice_slow is
     whether the local voice engine would be slow here, None while unknown or without one. Reads only server's existing
     state; list_devices lets voice_slow list the devices once if no ask did yet."""
-    unknown = _item("unknown", "not_running")
-    models = getattr(server, "models", None)
-    mouth = getattr(server, "mouth", MISSING)
+    models = server.models
     items = {
-        "generation": unknown if models is None else generation(models),
-        "mouth": unknown if mouth is MISSING else _item("unavailable", "no_llm") if mouth is None else _item("ready"),
-        "voice": voice(server) if all(hasattr(server, name) for name in ("speech", "muted", "_speech_failed", "_tts_last", "voice"))
-        else unknown,
+        "generation": _item("unknown", "not_running") if models is None else generation(models),
+        "mouth": _item("unavailable", "no_llm") if server.mouth is None else _item("ready"),
+        "voice": voice(server),
     }
-    personal = getattr(server, "character_agent", None)
+    personal = server.character_agent
     if personal is not None:
         items["personal_agent"] = personal.capability()
         items["generation"] = dict(items["personal_agent"])
-    consent = getattr(server, "consent", None)
-    if consent is not None:
-        for kind, on in consent.snapshot()[0].items():
-            items["share_" + kind] = _item("configured") if on else _item("unavailable", "off")
-    speed = getattr(server, "voice_speed", None)
+    for kind, on in server.consent.snapshot()[0].items():
+        items["share_" + kind] = _item("configured") if on else _item("unavailable", "off")
+    speed = server.voice_speed
     voice_slow = None if speed is None else speed.slow(list_now=list_devices)
     at = wall()
     return {"items": items, "plugins": plugins.resolved.copy(), "voice_slow": voice_slow, "at": at}
