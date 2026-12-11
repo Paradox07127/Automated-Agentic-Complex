@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type StreamEvent } from '../../bridge';
 import { useRuntimePublic } from '../../data/runtime';
+import { toolsAfter } from '../../data/runTools';
 import type { ActiveRun, Plan, StepStatus } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
@@ -68,16 +69,8 @@ function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtSt
         if (!d) return;
         setPlans((p) => ((p[d.run_id]?.revision ?? -1) > d.revision ? p : { ...p, [d.run_id]: planOf(d) }));
         setLost(false);
-      } else if (e.event === 'agent_item') {
-        const d = parseJson<{ run_id?: string; kind?: string; name?: string | null; status?: string }>(e.data);
-        if (!d || d.kind !== 'tool_call' || !d.run_id) return;
-        const run = d.run_id;
-        // agentd sends an item as started, then delta, then completed.
-        setTools((t) => {
-          const { [run]: _, ...rest } = t;
-          return d.status !== 'completed' && d.name ? { ...rest, [run]: d.name } : rest;
-        });
-      } else if (RELOAD_ON.has(e.event) || (e.event === 'session' && parseJson<{ kind?: string }>(e.data)?.kind === 'state')) again.current();
+      } else if (e.event === 'agent_item') setTools((t) => toolsAfter(t, e.data));
+      else if (RELOAD_ON.has(e.event) || (e.event === 'session' && parseJson<{ kind?: string }>(e.data)?.kind === 'state')) again.current();
     };
     return getBridge().feed.subscribe(
       onFeed,

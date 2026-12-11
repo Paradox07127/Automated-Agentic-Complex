@@ -872,3 +872,28 @@ describe('tasks: a decided approval moves the selection', () => {
     await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-selected')).toBe('true'));
   });
 });
+
+describe('tasks: a running task names its current tool from the live feed', () => {
+  it('a tool started on the run shows 工具执行中 │ <name> on its card, and the card goes back once the tool completes', async () => {
+    pluginsOn('personal_agent', 'coding_sessions');
+    let emit: (e: StreamEvent) => void = () => {};
+    const { bridge } = install();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+      emit = on;
+      return () => {};
+    });
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const desk = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
+    await waitFor(() => expect(Object.keys(desk.result.current.view?.activeRuns ?? {}).length).toBeGreaterThan(0));
+    const runs = desk.result.current.view!.activeRuns;
+    const taskId = desk.result.current.cards.find((c) => c.status === 'tool' && runs[c.taskId])!.taskId;
+    const run = runs[taskId]!;
+    const card = () => desk.result.current.cards.find((c) => c.taskId === taskId);
+    const item = (status: string) => emit({ event: 'agent_item', id: '1', data: JSON.stringify({ run_id: run.run_id, item_id: 'i1', kind: 'tool_call', name: 'Bash', status }) });
+    act(() => item('started'));
+    await waitFor(() => expect(card()?.stateText).toBe('工具执行中 │ Bash'));
+    act(() => item('completed'));
+    await waitFor(() => expect(card()?.stateText).toBe('进行中'));
+  });
+});

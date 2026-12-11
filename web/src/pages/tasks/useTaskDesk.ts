@@ -39,14 +39,14 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
     ]);
   }, [queryClient, key]);
   const selectedRun = useRef<(runId: string) => boolean>(() => false);
-  const plans = useTasksFeed((what) => (what === 'base' ? reload() : queryClient.invalidateQueries({ queryKey: ['task-extras'] })), (runId) => selectedRun.current(runId));
+  const { plans, tools } = useTasksFeed((what) => (what === 'base' ? reload() : queryClient.invalidateQueries({ queryKey: ['task-extras'] })), (runId) => selectedRun.current(runId));
   useEffect(() => {
     // Task events can arrive while another page owns the window. Read again after reconnecting the feed.
     if (live && queryClient.getQueryData(key)) void reload();
   }, [key, live, queryClient, reload]);
   const listData = loading ? undefined : state === 'empty' ? EMPTY_LIST : list.data;
   const pendData = loading ? undefined : state === 'empty' ? NO_PENDING : pend.data;
-  const data = useMemo(() => (listData || pendData ? withPlans(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans) : null), [listData, pendData, plans]);
+  const data = useMemo(() => (listData || pendData ? withPlans(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
   // A receipt's reply carries the delivery's next revision; put it where the next decision reads it, unless a newer or redacted copy is there.
   const patchDelivery = useCallback(
     (d: Delivery) => {

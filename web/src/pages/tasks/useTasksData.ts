@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
+import { toolsAfter } from '../../data/runTools';
 import { loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -259,7 +260,13 @@ const IN_RUN_PHASES: ReadonlySet<string> = new Set(['capabilities_checked', 'fir
 type FeedChange = 'base' | 'extras';
 
 /** Subscribes to `/feed`: plans by run id, `base` when a row may change, `extras` when an item of a run of the selected task arrives. */
-export function watchTasksFeed(onPlan: (runId: string, plan: Plan) => void, onChange: (what: FeedChange) => void, isSelectedRun: (runId: string) => boolean): () => void {
+/** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it. */
+export function watchTasksFeed(
+  onPlan: (runId: string, plan: Plan) => void,
+  onChange: (what: FeedChange) => void,
+  isSelectedRun: (runId: string) => boolean,
+  onTools: (next: (tools: Readonly<Record<string, string>>) => Record<string, string>) => void = () => {},
+): () => void {
   const phases = new Map<string, string>();
   return getBridge().feed.subscribe(
     (e) => {
@@ -283,11 +290,15 @@ export function watchTasksFeed(onPlan: (runId: string, plan: Plan) => void, onCh
           onChange('base');
         }
       } else if (e.event === 'agent_item') {
+        onTools((t) => toolsAfter(t, e.data));
         const runId = parseRecord(e.data)?.run_id;
         if (typeof runId === 'string' && isSelectedRun(runId)) onChange('extras');
       }
     },
-    () => onChange('base'),
+    () => {
+      onTools(() => ({}));
+      onChange('base');
+    },
   );
 }
 
@@ -300,8 +311,9 @@ function parseRecord(data: string): Record<string, unknown> | null {
 }
 
 /** Live plans by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. */
-export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelectedRun: (runId: string) => boolean): Record<string, Plan> {
+export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, Plan>; tools: Record<string, string> } {
   const [plans, setPlans] = useState<Record<string, Plan>>({});
+  const [tools, setTools] = useState<Record<string, string>>({});
   const latest = useRef(onChange);
   latest.current = onChange;
   const selected = useRef(isSelectedRun);
@@ -337,6 +349,7 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
       (runId, plan) => setPlans((p) => ((p[runId]?.revision ?? -1) > plan.revision ? p : { ...p, [runId]: plan })),
       schedule,
       (runId) => selected.current(runId),
+      setTools,
     );
     return () => {
       live = false;
@@ -344,5 +357,5 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
       off();
     };
   }, []);
-  return plans;
+  return { plans, tools };
 }

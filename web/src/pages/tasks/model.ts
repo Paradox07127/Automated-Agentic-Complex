@@ -124,12 +124,18 @@ export function pendingOf(view: Pick<TasksView, 'pending' | 'sessions'>, taskId:
 }
 
 /** Feed plans laid onto the snapshot: each task whose run has a plan gets its steps, and its live run the plan. */
-export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>): TasksBase {
-  if (Object.keys(plans).length === 0) return base;
+export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>, tools: Readonly<Record<string, string>>): TasksBase {
+  if (Object.keys(plans).length === 0 && Object.keys(tools).length === 0) return base;
   const tasks = base.tasks.map((t) => {
     const plan = t.run_id ? plans[t.run_id] : undefined;
     return plan ? { ...t, steps: plan.steps, steps_done: plan.steps.filter((s) => s.status === 'completed').length, steps_total: plan.steps.length } : t;
   });
-  const activeRuns = Object.fromEntries(Object.entries(base.activeRuns).map(([id, r]) => [id, plans[r.run_id] ? { ...r, plan: plans[r.run_id] ?? null } : r]));
+  const activeRuns = Object.fromEntries(
+    Object.entries(base.activeRuns).map(([id, r]) => {
+      const plan = plans[r.run_id];
+      const tool = tools[r.run_id];
+      return [id, { ...r, ...(plan ? { plan } : {}), ...(tool ? { tool } : {}) }];
+    }),
+  );
   return { ...base, tasks, activeRuns };
 }
