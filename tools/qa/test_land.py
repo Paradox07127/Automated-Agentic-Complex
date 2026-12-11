@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 QA = Path(__file__).resolve().parent
@@ -25,7 +27,7 @@ checkout, ctl = Path(opt('--checkout')), Path(os.environ['LAND_STUB_CTL'])
 git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True).stdout.strip()
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
-    f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
+    f.write(json.dumps(dict(argv=a, head=head, first=os.environ.get('AAC_LOCK_FIRST'))) + '\\n')
 print('STUB-SUITE: 3 tests, 0 failed')
 moves = int((ctl / 'move').read_text()) if (ctl / 'move').exists() else 0
 if moves:
@@ -111,9 +113,32 @@ class LandTest(unittest.TestCase):
         moved = self.git(self.main, 'rev-parse', 'main^')
         self.assertEqual(first['head'], self.work)
         self.assertNotEqual(second['head'], self.work)
+        self.assertEqual((first['first'], second['first']), (None, 'gate'))
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), second['head'])
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', moved), 'moved 1')
         self.assertIn(f'LANDED {moved[:12]}..{second["head"][:12]}', result.stdout)
+
+    def test_no_merge_while_another_landing_holds_the_land_lock(self):
+        locks = self.main / '.local/cache'
+        holder = subprocess.Popen([sys.executable, '-I', str(QA.parent / 'platform/fifo_lock.py'), 'run', 'land', 'other',
+                                   sys.executable, '-c', 'import time; time.sleep(60)'],
+                                  env=dict(os.environ, AAC_LOCK_DIR=str(locks)), start_new_session=True)
+        # A zombie still counts as a live ticket holder: kill its group and reap it.
+        release = lambda: (os.killpg(holder.pid, signal.SIGKILL), holder.wait())
+        self.addCleanup(lambda: holder.poll() is None and release())
+        while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
+            time.sleep(0.05)
+        land = subprocess.Popen([sys.executable, '-I', str(LAND), '--checkout', str(self.wt)], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, env=dict(os.environ, LAND_STUB_CTL=str(self.ctl)))
+        lines = []
+        while not lines or 'lock land:' not in lines[-1]:
+            lines.append(land.stdout.readline())
+            self.assertTrue(lines[-1], ''.join(lines))
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        release()
+        out, _ = land.communicate(timeout=30)
+        self.assertEqual(land.returncode, 0, out)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
 
     def test_main_moving_in_every_round_gives_up_with_exit_3(self):
         (self.ctl / 'move').write_text('5')

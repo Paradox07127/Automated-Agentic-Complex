@@ -25,7 +25,7 @@ import subprocess
 import sys
 import time
 
-SLOTS = {'gate': 2}
+SLOTS = {'gate': 2, 'win-gate': 2}
 POLL_S = 1
 STOP_S = 30
 TICKET = re.compile(r'\d{20}-\d+')

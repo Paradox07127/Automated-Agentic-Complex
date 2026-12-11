@@ -25,7 +25,8 @@ the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER tes
 which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
 A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
 group and fails. A suite with modules starts them longest first by the seconds of its last run (see module_seconds).
-Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout, and a suite
+Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout (a win-*
+profile one of the two `win-gate` slots: its suites run on the Windows host), and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
 `private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
 """
@@ -699,8 +700,9 @@ def checkout_lock(repo, profile):
                 print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders(name, directory))}',
                       flush=True)
         return told_once
+    slots = 'win-gate' if profile.startswith('win-') else 'gate'
     with fifo_lock.held(own, label, directory, tell(own)) as mine, \
-            fifo_lock.held('gate', label, directory, tell('gate')) as queued:
+            fifo_lock.held(slots, label, directory, tell(slots)) as queued:
         yield mine + queued
 
 

@@ -216,8 +216,10 @@ class CheckoutLock(unittest.TestCase):
                                       parse='exit', line={'pass': 'HOLD ok', 'fail': 'HOLD fail'}),
                          'build': dict(run=['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"',
                                             '_', '{repo}/../../..'], cwd=gate.PRIVATE_CWD + 'b',
-                                       parse='exit', line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})},
-              'profiles': {'dev': {'phases': [{'lanes': [['hold']]}]}, 'build': {'phases': [{'lanes': [['build']]}]}}}
+                                       parse='exit', line={'pass': 'BUILD ok', 'fail': 'BUILD fail'}),
+                         'quick': dict(run=['true'], parse='exit', line={'pass': 'QUICK ok', 'fail': 'QUICK fail'})},
+              'profiles': {'dev': {'phases': [{'lanes': [['hold']]}]}, 'build': {'phases': [{'lanes': [['build']]}]},
+                           'win-ci': {'phases': [{'lanes': [['quick']]}]}}}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -278,6 +280,17 @@ class CheckoutLock(unittest.TestCase):
         timing = json.loads((logs / 'gate-receipt.json').read_text())['timing']
         self.assertGreaterEqual(timing['queue_s'], round(held, 1))
         self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
+
+    def test_a_win_profile_run_takes_no_gate_slot(self):
+        runs = [self.start(), self.start(tree='y')]
+        self.until(lambda: self.count() == 2)
+        out = self.start('win-ci', tree='z').communicate(timeout=120)[0]
+        self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
+        self.assertNotIn('GATE QUEUE', out)
+        (self.root / 'release').touch()
+        for run in runs:
+            out = run.communicate(timeout=120)[0]
+            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
 
     def test_a_second_run_of_one_checkout_waits_for_the_first_with_a_gate_slot_free(self):
         first = self.start()
