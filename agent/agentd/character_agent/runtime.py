@@ -10,6 +10,7 @@ import uuid
 
 from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
+from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError
 from brain.language import localized
 
@@ -800,15 +801,20 @@ class PersonalAgentRuntime:
             from character_agent.harness.transport import classify_failure
             failure = (sdk_result or {}).get('failure') or getattr(error, 'failure', None) or classify_failure(code)
             memory_state = state
-            if task_id is not None and self.tasks is not None:
-                task = self.tasks.get(task_id)
-                if task and task["state"] in ("running", "waiting_user", "returned", "verifying"):
-                    target = "interrupted" if cancelled_now and active.get('interrupted') else \
-                        "cancelled" if task["state"] in ("running", "waiting_user") and cancelled_now else \
-                        "interrupted" if cancelled_now or task["state"] in ("returned", "waiting_user") else "failed"
-                    self.tasks.transition(task_id, target, result={"reason": code, "run_id": run_id})
+            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController.
+            # _cancel_job), and only the one that finds it unended moves its task.
+            with self.store.lock:
+                stored = self.store.get(run_id) if begun else None
+                if task_id is not None and self.tasks is not None and (not begun or stored and stored["state"] not in TERMINAL):
+                    task = self.tasks.get(task_id)
+                    if task and task["state"] in ("running", "waiting_user", "returned", "verifying"):
+                        target = "interrupted" if cancelled_now and active.get('interrupted') else \
+                            "cancelled" if task["state"] in ("running", "waiting_user") and cancelled_now else \
+                            "interrupted" if cancelled_now or task["state"] in ("returned", "waiting_user") else "failed"
+                        self.tasks.transition(task_id, target, result={"reason": code, "run_id": run_id})
+                if begun:
+                    self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})
             if begun:
-                self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})
                 save_checkpoint()
                 # RunStore.event rejects the failure fields; only the live event carries them.
                 seq = self.store.event(run_id, state, {'task_id': task_id, 'error': code})

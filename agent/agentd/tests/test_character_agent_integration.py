@@ -2081,7 +2081,8 @@ class ScopedCancelTests(unittest.TestCase):
         card = self.c.interactions.list()[0]
         self.server.memory.correct(fact, '更正资料')
         self.server._memories_changed([fact])
-        self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'waiting_user')
+        # Its card is up before the job is marked waiting.
+        self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
         self.c.session_factory_override = lambda definitions: FakeSession(chat)
         answered = self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['核查']})
         self.assertEqual(answered['answer'], {'answers': {'q': ['核查']}})
@@ -2179,7 +2180,7 @@ class ScopedCancelTests(unittest.TestCase):
         run = self.c.store.get(dependent['run_id'])
         self.assertEqual(run['result']['error'], 'memory_changed')
         self.assertEqual(self.server.tasks.get(run['task_id'])['state'], 'interrupted')
-        self.assertEqual(self.c.jobs.store.get(other['job_id'])['state'], 'waiting_user')
+        self.wait(lambda: self.c.jobs.store.get(other['job_id'])['state'] == 'waiting_user')
         self.assertEqual([r['run_id'] for r in self.c.interactions.list()], [other['run_id']])
 
     def test_cancellation_reason_before_runner_callback(self):

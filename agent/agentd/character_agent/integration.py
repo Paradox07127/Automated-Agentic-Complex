@@ -433,12 +433,15 @@ class CharacterAgentController:
         job = self.jobs.store.get(ident, private=True)
         interrupted = job['state'] == 'interrupted'
         reason = job['result']['reason'] if interrupted else 'user_cancelled_task'
-        run = self.store.get(job['run_id'])
-        if run and run['state'] == 'waiting_user':
-            self.store.finish(run['run_id'], job['state'], task_id=run['task_id'], dependencies=run['dependencies'],
-                result={'error': reason})
-            if run['task_id']: self.server.tasks.transition(run['task_id'], job['state'])
-            self.interactions.invalidate(run_ids={run['run_id']})
+        # Under the store's lock: its runtime can be ending the same suspended run at once.
+        with self.store.lock:
+            run = self.store.get(job['run_id'])
+            if run and run['state'] == 'waiting_user':
+                self.store.finish(run['run_id'], job['state'], task_id=run['task_id'], dependencies=run['dependencies'],
+                    result={'error': reason})
+                if run['task_id']: self.server.tasks.transition(run['task_id'], job['state'])
+        if run:
+            self.interactions.invalidate(run_ids={run['run_id']})  # a card can be up before its run is suspended
         elif run is None and (job['payload'] or {}).get('resume_run_id'):
             original = self.store.get(job['payload']['resume_run_id'])
             if original and original['state'] == 'waiting_user' and original['task_id']:
