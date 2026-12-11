@@ -648,7 +648,7 @@ class SessionManager:
             ledger.db.close()
         except sqlite3.Error as e:  # no runs.sqlite yet means no receipts to forget
             log.warning("own session %s receipts not forgotten: %s", session_id, e)
-        self.broker.cancel_session(session.target, session_id)
+        self.cancel_cards(session)
         if backend is not None: backend.stop()
         return 200, {"deleted": True}
 
@@ -914,12 +914,16 @@ class SessionManager:
         with self.lock:  # message() cannot put a successor in between
             if self.closed or session.backend is not backend:
                 return  # a replaced process; the cards open now are its successor's
-            # Its open cards can no longer be answered.
-            self.broker.cancel_session(session.target, session.session_id)
+            self.cancel_cards(session)  # they can no longer be answered
             if session.busy and isinstance(tail, str) and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.add_line(session, "error", tail)
         self.turn_ended(session, "failed", tail if isinstance(tail, str) and tail else None, backend=backend)
+
+    def cancel_cards(self, session):
+        # A Claude hook opens cards under the CLI's own session id; Codex cards are opened under the own id.
+        for sid in {session.session_id, session.native_id} - {None}:
+            self.broker.cancel_session(session.target, sid)
 
     def reap(self, now=None):
         now = time.monotonic() if now is None else now

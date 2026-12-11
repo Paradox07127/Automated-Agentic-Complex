@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -978,6 +979,17 @@ class LatestAnnouncementTest(unittest.TestCase):
         for _ in range(3):
             self.server._announce_due()
         self.assertEqual(self.spoken(), ["claude 的会话出错了"])
+
+    def test_exit_of_claude_cancels_the_card_its_hook_opened(self):
+        write = {"tool_name": "Write", "tool_input": {"file_path": "x.txt", "content": "hi"}}
+        asking = threading.Thread(target=self.hook, args=("PermissionRequest",), kwargs=write)
+        asking.start()
+        [card] = self.wait(self.server.broker.pending)
+        backend = self.session.backend = types.SimpleNamespace(stderr_tail=lambda: "", proc=None, stop=lambda timeout=None: None)
+        self.server.sessions.exited(self.session, backend)
+        self.assertEqual(self.server.broker.decide(card["request_id"], card["generation"], "allow"),
+                         (False, "cancelled"))
+        asking.join(5)
 
     def test_a_ledger_line_naming_the_native_session_shares_the_own_sessions_slot(self):
         self.relay.playing = True
