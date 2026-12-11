@@ -136,8 +136,7 @@ describe('onboarding page', () => {
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
     expect(guide().textContent).toContain('示例乙 已就绪');
     expect(guide().textContent).toContain('已配置');
-    expect(bar().queryByRole('button', { name: '打开主窗口' })).toBeNull();
-    expect(bar().queryByRole('button', { name: '开始对话' })).toBeNull();
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '完成' })]);
     press('完成');
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
@@ -232,6 +231,7 @@ describe('onboarding page', () => {
     fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
     await within(guide()).findByText('连接失败：模型未响应');
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
+    expect(bar().getByRole('button', { name: '下一步' }).getAttribute('title')).toBe('连接测试没通过，或点击「稍后配置」');
   });
 
   it('picking a ChatGPT model saves it without auto-testing and frees 下一步; a 测试 result belongs to that model', async () => {

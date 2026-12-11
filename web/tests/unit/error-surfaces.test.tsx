@@ -41,20 +41,18 @@ describe('preview failure', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
-  for (const mode of ['overview'] as const) {
-    it(`${mode}: an inline notice with the table reason and the code, whose 重试 shows again`, async () => {
-      const show = vi.fn((_: PreviewPlacement) => Promise.reject({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' }));
-      window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide: async () => {} } } };
-      render(<Stage {...base} mode={mode} characterId="si" />);
-      await waitFor(() => expect(notices().length).toBeGreaterThan(0));
-      const box = notices()[0]!;
-      expect(box.hasAttribute('data-inline')).toBe(true);
-      expect(box.textContent).toContain(row('preview_first_frame_timeout').user_reason);
-      expect(box.textContent).toContain('代码 preview_first_frame_timeout');
-      await act(async () => fireEvent.click(within(box).getByRole('button', { name: '重试' })));
-      await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-    });
-  }
+  it('overview: an inline notice with the table reason and the code, whose 重试 shows again', async () => {
+    const show = vi.fn((_: PreviewPlacement) => Promise.reject({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' }));
+    window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide: async () => {} } } };
+    render(<Stage {...base} mode="overview" characterId="si" />);
+    await waitFor(() => expect(notices().length).toBeGreaterThan(0));
+    const box = notices()[0]!;
+    expect(box.hasAttribute('data-inline')).toBe(true);
+    expect(box.textContent).toContain(row('preview_first_frame_timeout').user_reason);
+    expect(box.textContent).toContain('代码 preview_first_frame_timeout');
+    await act(async () => fireEvent.click(within(box).getByRole('button', { name: '重试' })));
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+  });
 });
 
 describe('switch failure', () => {

@@ -138,7 +138,14 @@ describe('今天: timeline', () => {
   });
 
   it('the episode detail deletes after a confirm and excludes its main app through /blacklist', async () => {
-    const spy = vi.spyOn(getBridge().agentd, 'request');
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    // the writes are answered here so the mock modules keep the episode and the blacklist for the next case
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
+      if (method === 'DELETE') return Promise.resolve({ status: 200, body: { deleted: 1, facts: 0 } });
+      if (method === 'POST' && path === '/blacklist') return Promise.resolve({ status: 200, body: { added: true, deleted: { events: 0, context: 0, observations: 0 } } });
+      return read(method as 'GET', path, body);
+    }) as typeof bridge.agentd.request);
     const sent = (method: string, prefix: string) => spy.mock.calls.filter(([m, p]) => m === method && p.startsWith(prefix));
     mount(`&ep=${E3}`);
     const sheet = await screen.findByRole('dialog', undefined, { timeout: 3000 });

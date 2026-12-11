@@ -45,6 +45,11 @@ function mount(search = '') {
 
 const projects = () => [...document.querySelectorAll('[data-project]')].map((r) => r.getAttribute('data-project'));
 const tab = (name: string) => screen.findByRole('tab', { name: new RegExp(`^${name}`) }, { timeout: 3000 });
+/** Waits for a toast pushed after this call; the shell's toast queue is module state, so an earlier case's toast may still show. */
+const toastSince = (text: string) => {
+  const old = new Set(screen.queryAllByText(text));
+  return () => waitFor(() => expect(screen.getAllByText(text).some((e) => !old.has(e))).toBe(true));
+};
 
 describe('记忆页', () => {
   it('opens on 档案; the tabs are 档案, 项目 and 回顾, and 管线 in 开发者模式', async () => {
@@ -209,8 +214,9 @@ describe('记忆页', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     fireEvent.change(box, { target: { value: '回答先给结论，再给理由' } });
     await waitFor(() => expect(reply).not.toBeNull());
+    const saved = toastSince('已更新记忆，后续对话将按新内容生效');
     await act(async () => reply?.({ status: 200, body: { version: 2 } }));
-    await screen.findByText('已更新记忆，后续对话将按新内容生效');
+    await saved();
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论，再给理由');
   });
 
@@ -268,7 +274,11 @@ describe('记忆页', () => {
   });
 
   it('修改 that also deletes other memories asks first and saves only after 仍然修改', async () => {
-    const spy = vi.spyOn(getBridge().agentd, 'request');
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    // the PATCH is answered here so the mock module keeps the cascaded rows for the next case
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string) =>
+      method === 'PATCH' ? Promise.resolve({ status: 200, body: { version: 2 } }) : read(method as 'GET', path)) as typeof bridge.agentd.request);
     const id = v31Id('a3');
     mount(`&view=about&sel=${id}`);
     const detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
@@ -279,8 +289,9 @@ describe('记忆页', () => {
     const ask = await screen.findByRole('alertdialog', { name: /^修改该条目将同步删除另外 \d+ 条记忆$/ });
     expect([...ask.querySelectorAll('li')].map((li) => li.textContent)).toContain('构建习惯用 swift build -c release');
     expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([]);
+    const saved = toastSince('已更新记忆，后续对话将按新内容生效');
     fireEvent.click(within(ask).getByRole('button', { name: '仍然修改' }));
-    await screen.findByText('已更新记忆，后续对话将按新内容生效');
+    await saved();
     expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, expect.objectContaining({ text: '在 Endfield 仓库开发角色应用', cascade: expect.arrayContaining([v31Id('c3')]) })]]);
   });
 });

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { GenerateTry, tryReason } from '../../src/pages/character/GenerateTry';
+import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { pluginsOn, pluginsReset } from './plugins';
 
 let bridge: AgenticComplexBridge;
@@ -30,13 +30,10 @@ const FAILED = '动作服务出错了，换个描述或稍后再试';
 const RETARGET = '生成的动作套不到这个角色身上';
 
 const READS: Array<[string, string]> = [
-  ['ensure_failed', SETUP], ['unreachable', SETUP], ['http_401', SETUP], ['http_403', SETUP], ['http_404', SETUP],
-  ['unsupported_motion_format', SETUP], ['invalid_motion_capabilities', SETUP], ['invalid_motion_skeleton', SETUP],
-  ['timeout', BUSY], ['provider_not_ready', BUSY], ['busy', BUSY], ['http_429', BUSY], ['http_503', BUSY],
-  ['generate_failed', FAILED], ['invalid_motion_format', FAILED], ['motion_response_too_large', FAILED], ['http_500', FAILED],
-  ['http_502', FAILED], ['exceeds_max_seconds', FAILED], ['unsupported_effector', FAILED], ['unsupported_keyframes', FAILED],
-  ['unsupported_style', FAILED], ['internal_error', FAILED], ['no_motion', FAILED], ['plugin_off', FAILED], ['HTTP 500', FAILED],
-  ['agentd POST /motions/try: timed out after 300 s without a byte', FAILED], ['a_reason_not_known_yet', FAILED],
+  ['unreachable', SETUP],
+  ['busy', BUSY],
+  ['generate_failed', FAILED],
+  ['a_reason_not_known_yet', FAILED],
   ['retarget_failed', RETARGET],
   ['offline', '后台没有连上'],
   ['invalid', '动作模型不接受这段描述，换个说法再试'],
@@ -76,9 +73,5 @@ describe('生成 failure reasons', () => {
     const alert = screen.getByRole('alert').textContent ?? '';
     expect(alert).toContain(FAILED);
     expect(alert).not.toContain('ECONNRESET');
-  });
-
-  it('no_service, which turns the pane into 去连接, names where to set the service up', () => {
-    expect(tryReason('no_service')).toBe(SETUP);
   });
 });

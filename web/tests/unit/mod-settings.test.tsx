@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
   window.location.hash = '';
   vi.restoreAllMocks();
 });
@@ -97,11 +98,6 @@ describe('角色页 · 模组设置', () => {
     await Promise.all(read.mock.results.map((r) => r.value));
     expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
     expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
-  });
-
-  it('names its tab 模组, without a count', async () => {
-    await wear('imported_field');
-    expect(screen.getByRole('tab', { name: '模组' }).textContent).toBe('模组');
   });
 
   it('sends the appearance\'s whole set once per step', async () => {
@@ -323,7 +319,6 @@ describe('角色页 · 模组设置的状态行', () => {
     expect(into).toHaveBeenCalledTimes(1);
     expect(into.mock.contexts[0]).toBe(within(mods()).getByRole('group', { name: '颜色' }));
     expect(chips[3]!.getAttribute('aria-current')).toBe('true');
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });
 

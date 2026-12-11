@@ -44,8 +44,8 @@ const row = (name: string) => within(screen.getByRole('list', { name: '表情' }
 
 describe('表情', () => {
   it('names each emotion pose in Chinese with its size and take, and keeps an unknown key as it is', () => {
-    expect(['happym', 'surprisedlb', 'seriousa', 'sleepy', 'happysquinta', 'afraids', 'thinkpelicathink01'].map(expressionLabel)).toEqual(
-      ['开心·中', '惊讶·强 B', '严肃', '困倦', '眯眼笑', '害怕·轻', 'thinkpelicathink01']);
+    expect(['happym', 'surprisedlb', 'seriousa', 'sleepy', 'happysquinta', 'afraids', 'thinksi01'].map(expressionLabel)).toEqual(
+      ['开心·中', '惊讶·强 B', '严肃', '困倦', '眯眼笑', '害怕·轻', 'thinksi01']);
   });
 
   it('an empty key and a key named like an Object member stay as they are', () => {

@@ -572,7 +572,7 @@ describe('MMD page · whose it is', () => {
   });
 });
 
-describe('MMD page · minor review findings', () => {
+describe('MMD page · 失败与未接入', () => {
   it('says the bridge’s failure of a retry, not the reason of the read before it', () => {
     render(<Library data={{ ok: false, reason: 'bad_zip', detail: '' }} error="not_implemented" onRetry={() => {}} current="si" sel={undefined} onPick={() => {}} />);
     expect(screen.getByRole('alert').textContent).toContain('读取 MMD 舞蹈库失败：当前版本暂不支持');
@@ -729,8 +729,6 @@ describe('MMD page · 视频复刻', () => {
 });
 
 describe('MMD desk playback and setlist races', () => {
-  let bridge: AgenticComplexBridge;
-
   type Runtime = Awaited<ReturnType<AgenticComplexBridge['app']['runtime']>>;
 
   const baked = (id: string, title: string): MmdEntry => ({
@@ -743,15 +741,8 @@ describe('MMD desk playback and setlist races', () => {
   ];
 
   beforeEach(() => {
-    bridge = createFakeBridge({ surface: 'main', still: true });
-    window.agenticComplex = bridge;
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [baked('mmd_a', '舞蹈甲'), baked('mmd_b', '舞蹈乙')] });
     vi.spyOn(bridge.avatar, 'actions').mockResolvedValue(ACTIONS);
-  });
-  afterEach(() => {
-    cleanup();
-    delete window.agenticComplex;
-    vi.restoreAllMocks();
   });
 
   /** The MMD page; `runtime` sends a new runtime snapshot (her process, the switch, the current character). */
@@ -782,8 +773,7 @@ describe('MMD desk playback and setlist races', () => {
     };
   }
 
-  const click = (el: Element) => act(async () => void fireEvent.click(el));
-  const desk = (name: '桌面播放' | '停止桌面播放') => within(screen.getByRole('group', { name: '桌面演出' })).queryByRole('button', { name }) as HTMLButtonElement | null;
+  const desk = (name: '桌面播放' | '停止桌面播放') => within(deck()).queryByRole('button', { name }) as HTMLButtonElement | null;
 
   /** Loops mmd_a on the desktop, as 循环 then 桌面播放 do. */
   async function loopA() {

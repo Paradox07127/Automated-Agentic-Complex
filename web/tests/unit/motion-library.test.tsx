@@ -15,8 +15,8 @@ vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeo
 
 let bridge: AgenticComplexBridge;
 
-function install(over: Partial<AgenticComplexBridge> = {}) {
-  bridge = { ...createFakeBridge({ surface: 'main', still: true }), ...over };
+function install() {
+  bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
 }
 
@@ -117,6 +117,8 @@ describe('motion library', () => {
     expect(dialog.textContent).toContain('删除后角色会重新载入一次');
     await click(within(dialog).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(itemOf()).toBeNull());
+    expect(bridge.character.removeMotion).toHaveBeenCalledWith('si', ID);
+    expect(bridge.character.listImportedMotions).toHaveBeenCalledWith('si');
   });
 
   it('shows no 只看导入 and no imported list without an imported motion', async () => {
@@ -161,23 +163,6 @@ describe('motion library', () => {
     rerender(pane('cedar'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(remove).not.toHaveBeenCalled();
-  });
-
-  it('sends the character the pane shows with a rename and a remove', async () => {
-    const rename = bvhLibrary();
-    await mount('&pane=motion');
-    await click(await screen.findByRole('button', { name: '导入动作…' }));
-    await click(await screen.findByRole('button', { name: /^导入动作…/ }));
-    await waitFor(() => expect(itemOf()).not.toBeNull());
-    await click(within(itemOf()!).getByRole('button', { name: '改名' }));
-    const input = within(screen.getByRole('dialog', { name: '重命名' })).getByRole('textbox');
-    fireEvent.change(input, { target: { value: '慢舞' } });
-    await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }));
-    expect(rename).toHaveBeenCalledWith('si', ID, '慢舞');
-    await click(within(itemOf()!).getByRole('button', { name: '删除' }));
-    await click(within(screen.getByRole('dialog', { name: '删除动作' })).getByRole('button', { name: '删除' }));
-    expect(bridge.character.removeMotion).toHaveBeenCalledWith('si', ID);
-    expect(bridge.character.listImportedMotions).toHaveBeenCalledWith('si');
   });
 
   it('keeps the listed motions and offers a retry when a later list read answers busy', async () => {

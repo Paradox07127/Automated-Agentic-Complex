@@ -113,6 +113,16 @@ describe('overview reads', () => {
     expect(s.kernel?.runtime.id).toBe('codex');
   });
 
+  it('reads the current activity from /diag/state context and shows it in Chinese', async () => {
+    const diag = (activity: string | null) => [{ method: 'GET' as const, path: '/diag/state', handler: () => ({ status: 200, body: { context: { activity: activity && { activity, confidence: 0.9, corrected: false, until: null, mode: 'rule', state: 'stable' } } } }) }];
+    serve(diag('watching_video'));
+    expect((await loadOverview(null, false)).activity).toBe('看视频');
+    vi.restoreAllMocks();
+    serve(diag('juggling'));
+    const s = await loadOverview(null, false);
+    expect(s.activity).toBe('其他活动');
+  });
+
   it('a side read that fails or cannot be read blanks only its region', async () => {
     serve([{ method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: {} }) }]);
     const s = withRuntime(await loadOverview('ov2-lane-error', false), runtimeOf(WIRE_RUNTIME));

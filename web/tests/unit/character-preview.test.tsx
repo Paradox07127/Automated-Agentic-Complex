@@ -11,7 +11,7 @@ import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { previewLookChanged, useLivePreview } from '../../src/features/character/usePreview';
 import { MODAL_ROOT_ID } from '../../src/ui';
 
-function Probe({ action, blocked = false, character = 'birch', request }: { action?: string; blocked?: boolean; character?: string; request?: number }) {
+function Probe({ action, blocked = false, character = 'si', request }: { action?: string; blocked?: boolean; character?: string; request?: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(el, { character, action, blocked, request });
   return <><div ref={setEl} data-testid="stage" data-live={preview.phase === 'live' || undefined} data-progress={preview.progress ?? undefined} />
@@ -232,7 +232,7 @@ describe('useLivePreview', () => {
     const bridge = window.agenticComplex!;
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, modSettings: { ...bridge.avatar.modSettings, set } } };
     const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, name: '隐藏' }, { value: 1, name: '显示' }] }];
-    const { findByRole } = render(<><Probe /><ModSettings character="birch" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>);
+    const { findByRole } = render(<><Probe /><ModSettings character="si" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>);
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const coat = await findByRole('switch', { name: '外套' });
     expect(coat.getAttribute('aria-checked')).toBe('true');

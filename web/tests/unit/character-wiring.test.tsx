@@ -1,14 +1,17 @@
 // Character wiring: agentd method, path and body per call, and what the page shows of agentd's shapes.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import errors from '../../../protocol/errors/errors.json';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { CHARACTER_LOOKS, NOW, STATE_LOG } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES, WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
 import { failure, HISTORY_LIMIT, readHistory, readRunningTasks, readState, resetState } from '../../src/pages/character/api';
+import { MotionTable } from '../../src/pages/character/MotionTable';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
+import { groupMotions, useMotions } from '../../src/pages/character/useMotions';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import type { CharacterState } from '../../src/domain';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -143,6 +146,29 @@ const toggle = (name: string) => screen.getByRole('switch', { name });
 const isOn = (g: HTMLElement) => g.getAttribute('aria-checked') === 'true';
 const flip = (g: HTMLElement) => fireEvent.click(g);
 
+/** The character motion table with its save logic. */
+function Motions({ toast }: { toast: (m: string) => void }) {
+  const m = useMotions({ character: 'si', actions: MOTIONS, toast });
+  return (
+    <MotionTable
+      groups={groupMotions(MOTIONS)}
+      value={m.value}
+      changed={m.changed}
+      sel=""
+      onSel={() => {}}
+      onToggle={m.toggle}
+      hours={null}
+      offline={false}
+      lock={false}
+      sparse={false}
+      saving={m.saving}
+      onUndo={m.undo}
+      onSave={m.save}
+      dev
+    />
+  );
+}
+
 describe('motions (avatar.actions shape)', () => {
   it('lists every section in words in one table, locks required ones and marks missing assets', () => {
     const { container } = render(<Op />, { wrapper: WithQuery });
@@ -205,6 +231,23 @@ describe('motions (avatar.actions shape)', () => {
     expect(said[1]).toContain('角色渲染程序没有完成这项操作（代码 table_locked）');
     expect(said[0]).not.toContain('queue_full');
   });
+
+  it('an adjusted reason the page does not know names the renderer and keeps the code', async () => {
+    const toast = vi.fn();
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'host_policy_x' }] });
+    render(<Motions toast={toast} />);
+    const nod = screen.getByRole('switch', { name: '点头附和' });
+    expect(nod.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(nod);
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(String(toast.mock.calls[0]?.[0])).toContain('角色渲染程序没有完成这项操作（代码 host_policy_x）');
+  });
+
+  it('a name cut by the column keeps its full text as the tooltip', () => {
+    render(<Motions toast={vi.fn()} />);
+    expect(screen.getByText('点头附和').getAttribute('title')).toBe('点头附和');
+  });
 });
 
 const stageProps: StageProps = {
@@ -220,6 +263,7 @@ const stageProps: StageProps = {
 };
 
 const CEDAR = { id: 'cedar', name: '示例丙', en: 'CEDAR', active: false };
+const ERROR_ROW = Object.fromEntries(errors.errors.map((e) => [e.code, e]));
 
 describe('switching', () => {
   function Harness() {
@@ -297,18 +341,21 @@ describe('switching', () => {
     expect(alert.textContent).toContain('代码 bundle_mismatch');
     expect(alert.textContent).not.toMatch(/角色渲染|Bundle hash/);
   });
-});
 
-describe('offline overlay', () => {
-  it('says the backoff seconds without a made-up countdown', () => {
-    render(<Stage {...stageProps} offline backoff={8} />);
-    expect(screen.getByRole('status').textContent).toContain('将在 8 秒后重试');
-    expect(screen.queryByRole('timer')).toBeNull();
+  it.each(['pack_frame_missing', 'switch_timeout'])('says the renderer code %s from the shared code table', async (code) => {
+    vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: false, stage: 'avatar', reason: code });
+    render(<Harness />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
+    expect((await screen.findByRole('alert')).textContent).toContain(ERROR_ROW[code]!.user_reason);
   });
 
-  it('leaves out the backoff when the shell gives none', () => {
-    render(<Stage {...stageProps} offline />);
-    expect(screen.getByRole('status').textContent).not.toContain('退避');
-    expect(screen.getByRole('button', { name: '重启角色进程' })).toBeTruthy();
+  it('puts an unknown code at prepare down to the backend, not the renderer, with its code', async () => {
+    vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: false, stage: 'prepare', reason: 'quota_exceeded' });
+    render(<Harness />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('后台服务没有完成这项操作');
+    expect(alert.textContent).toContain('代码 quota_exceeded');
+    expect(alert.textContent).not.toContain('角色渲染进程未返回原因');
   });
 });

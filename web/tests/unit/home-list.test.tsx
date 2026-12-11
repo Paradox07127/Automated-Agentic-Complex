@@ -230,7 +230,6 @@ describe('home right list keys', () => {
       const b = key(list, name);
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
-      expect(b.querySelector('[data-stub="PowerMark"]'), name).toBeNull();
       expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('感知'));
     }
     for (const name of ['档案', '外观', '能力']) expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);

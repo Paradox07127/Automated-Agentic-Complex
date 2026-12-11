@@ -1,4 +1,4 @@
-// skins-15w: 外观的「导入」页签的黄色键调 character.importOutfit，进度卡跟着导入走；导入完「刚导入」横幅落在模组设置或外观最上面；导入的外观在外观页签的行上删除。
+// 外观的「导入」页签的黄色键调 character.importOutfit，进度卡跟着导入走；导入完「刚导入」横幅落在模组设置或外观最上面；导入的外观在外观页签的行上删除。
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

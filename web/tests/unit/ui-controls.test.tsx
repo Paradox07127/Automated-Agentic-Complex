@@ -357,6 +357,36 @@ describe('Slider', () => {
     expect(onChange).toHaveBeenLastCalledWith(200);
   });
 
+  it('keeps a typed value between steps instead of rounding it', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Slider label="大小" value={100} min={50} max={200} step={5} unit="%" onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /大小：100%/ }));
+    const box = screen.getByRole('spinbutton');
+    fireEvent.change(box, { target: { value: '137' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith(137);
+    rerender(<Slider label="大小" value={137} min={50} max={200} step={5} unit="%" onChange={onChange} />);
+    expect(screen.getByRole('slider', { name: '大小' }).getAttribute('aria-valuenow')).toBe('137');
+  });
+
+  it('moves one step on an arrow and ten steps on Shift+arrow, clamped to the range', () => {
+    const onChange = vi.fn();
+    render(<Slider label="大小" value={100} min={50} max={200} step={5} onChange={onChange} />);
+    const s = screen.getByRole('slider', { name: '大小' });
+    fireEvent.keyDown(s, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith(105);
+    fireEvent.keyDown(s, { key: 'ArrowRight', shiftKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(150);
+    fireEvent.keyDown(s, { key: 'ArrowLeft', shiftKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(50);
+  });
+
+  it('opens the readout box with a digit typed on the slider', () => {
+    render(<Slider label="大小" value={100} min={50} max={200} step={5} />);
+    fireEvent.keyDown(screen.getByRole('slider', { name: '大小' }), { key: '1' });
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('1');
+  });
+
   it('names the typing box with its range in the interface language', async () => {
     await act(() => i18n.changeLanguage('en'));
     try {

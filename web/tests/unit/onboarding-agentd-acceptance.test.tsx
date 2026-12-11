@@ -42,7 +42,6 @@ function openGuide({ diag, models, restart = false }: { diag?: Reads; models?: R
   }) as AgenticComplexBridge['agentd']['request'];
   window.agenticComplex = {
     ...fake,
-    app: { ...fake.app, onRuntime: () => { denied('app.onRuntime'); return () => {}; } },
     agentd: { ...fake.agentd, request, connection: async () => { throw denied('agentd.connection'); } },
     settings: { ...fake.settings, save: async (changes) => ({ ...await fake.settings.save(changes), restart: restart ? 'backend' : 'none' }) },
   };

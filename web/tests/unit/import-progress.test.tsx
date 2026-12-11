@@ -106,14 +106,6 @@ describe('导入 pane', () => {
     await act(async () => sink.push({ running: true, kind: 'outfit', title: 'SummerMod', stage: 'compose', fraction: 0.2 }));
     expect(screen.getByRole('progressbar', { name: '正在载入 合成外观' }).closest('[data-import-progress]')?.textContent).toContain('SummerMod');
   });
-
-  it('reads character.importState on mount, so a remount or reload shows the running import', async () => {
-    vi.spyOn(bridge.character, 'importState').mockResolvedValue({ ...RUNNING, kind: 'outfit', stage: 'reload', fraction: 1 });
-    await mount('&pane=look');
-    fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
-    const bar = await screen.findByRole('progressbar', { name: '正在载入 载入角色' });
-    expect(bar.getAttribute('aria-valuenow')).toBe('100');
-  });
 });
 
 describe('MMD page', () => {

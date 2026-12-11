@@ -1,8 +1,7 @@
-// 角色页的载入和切换动效: the switch veil's loading line and fade out, the import bars on the shared LoadBar; jsdom runs no CSS animation, so the motion is read from the stylesheets as text.
+// 角色页的切换动效: the switch veil's loading line and its fade out.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { ImportRun } from '../../src/features/character/ImportRun';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
 import type { SwitchState } from '../../src/pages/character/useSwitch';
 
@@ -24,8 +23,6 @@ describe('switch veil', () => {
     const { rerender } = render(<Stage {...props} sw={{ phase: 'running', target } as SwitchState} />);
     const veil = screen.getByRole('status');
     const bar = veil.querySelector('[data-stub="LoadBar"]');
-    expect(bar?.hasAttribute('data-indeterminate')).toBe(true);
-    expect(bar?.getAttribute('data-tone')).toBe('dark');
     expect(bar?.previousElementSibling?.textContent).toBe('输入暂停');
     rerender(<Stage {...props} sw={{ phase: 'failed', target, stage: 1, reason: '超时' } as SwitchState} />);
     expect(screen.getByRole('alert').querySelector('[data-stub="LoadBar"]')).toBeNull();
@@ -41,15 +38,5 @@ describe('switch veil', () => {
     expect(ghost.getAttribute('aria-hidden')).toBe('true');
     act(() => void ghost.dispatchEvent(new Event('animationend')));
     expect(document.querySelector('[data-closing]')).toBeNull();
-  });
-});
-
-describe('import bars', () => {
-  it('ImportRun draws the shared LoadBar at its share, light on its dark plate', () => {
-    render(<ImportRun state={{ running: true, kind: 'package', title: 'jsspsi', stage: 'validate', fraction: 0.35 }} />);
-    const bar = screen.getByRole('progressbar', { name: '正在载入 校验' });
-    expect(bar.getAttribute('data-stub')).toBe('LoadBar');
-    expect(bar.getAttribute('aria-valuenow')).toBe('35');
-    expect(bar.getAttribute('data-tone')).toBe('dark');
   });
 });

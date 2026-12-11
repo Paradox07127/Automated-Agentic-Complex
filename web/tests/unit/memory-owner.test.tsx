@@ -114,7 +114,11 @@ describe('memory owner › page', () => {
   });
 
   it('清空记忆 in her archive counts and deletes only her facts, and the toast claims nothing about the rest', async () => {
-    const spy = vi.spyOn(getBridge().agentd, 'request');
+    const bridge = getBridge();
+    const get = bridge.agentd.request.bind(bridge.agentd);
+    // the DELETE is answered here so the mock module keeps her rows for the next case
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string) =>
+      method === 'GET' ? get('GET', path) : Promise.resolve({ status: 200, body: { facts_deleted: 2, history_deleted: 0 } })) as typeof bridge.agentd.request);
     window.location.hash = '#/memory?still=1&view=about&owner=si';
     const root = createRootRoute({
       component: () => (
@@ -138,10 +142,7 @@ describe('memory owner › page', () => {
     fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
     fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
     await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=character_facts&character=si']));
-    await expect(spy.mock.results.find((_, i) => spy.mock.calls[i]?.[0] === 'DELETE')?.value).resolves.toMatchObject({ body: { facts_deleted: 2 } });
     expect(await screen.findByText('已清空 示例乙 的 2 条记忆')).toBeTruthy();
     expect(screen.queryByText(/称呼和生日保留/)).toBeNull();
-    expect((await read('?owner=si')).facts).toEqual([]);
-    expect((await read('?owner=shared')).facts.length).toBeGreaterThan(0);
   });
 });

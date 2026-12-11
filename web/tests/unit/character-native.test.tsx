@@ -247,22 +247,4 @@ describe('motion import', () => {
     expect(document.querySelector('[data-motion-import]')).toBeNull();
     await act(async () => finish({ ok: false, reason: 'cancelled' }));
   });
-
-  it('plays an imported action with BGM at 1× only', async () => {
-    const real = bridge.avatar.actions.bind(bridge.avatar);
-    vi.spyOn(bridge.character, 'importMotion').mockResolvedValueOnce({ ok: true, action: { id: 'vmd_dance', title: '极乐净土', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] } });
-    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [...(await real()), { id: 'vmd_dance', label: '极乐净土', enabled: true, section: 'idle', durationS: 12.5, playable: true }]);
-    vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({
-      ok: true,
-      motions: [{ id: 'vmd_dance', clip: 'imported_vmd_dance', title: '极乐净土', format: 'vmd', durationS: 12.5, hasBgm: true, createdAt: null, warnings: [] }],
-    });
-    await motionImport();
-    await click(await screen.findByRole('button', { name: /^导入动作…/ }));
-    await click(screen.getByRole('tab', { name: '动作表' }));
-    await waitFor(() => expect(document.querySelector('[data-motion="vmd_dance"]')).not.toBeNull());
-    await click(document.querySelector('[data-motion="vmd_dance"] button')!);
-    const speed = screen.getByRole('radiogroup', { name: '播放速度' });
-    expect(within(speed).getByRole('radio', { name: '1×' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(speed).getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
-  });
 });

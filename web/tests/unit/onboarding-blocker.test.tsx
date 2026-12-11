@@ -71,15 +71,6 @@ describe('onboarding blocker', () => {
     await waitFor(() => expect(next().getAttribute('title')).toBe('还没填 API Key 或登录账号，或点击「稍后配置」'));
     expect(document.querySelector('[data-row="chatModel"]')?.textContent).not.toContain('还没选模型');
   });
-
-  it('a failed 测试 says 连接测试没通过', async () => {
-    install({ key: true, model: 'deepseek-flash', testOk: false });
-    mount();
-    await toStep(2);
-    fireEvent.click(await within(guide()).findByRole('button', { name: '测试' }));
-    await within(guide()).findByText('连接失败：模型未响应');
-    expect(next().getAttribute('title')).toBe('连接测试没通过，或点击「稍后配置」');
-  });
 });
 
 describe('onboarding jumps', () => {

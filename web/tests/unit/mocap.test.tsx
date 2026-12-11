@@ -60,7 +60,7 @@ describe('视频动捕', () => {
   it('with 视频动捕 off, directs user to plugin toggle instead of showing capture controls', async () => {
     pluginsReset();
     mocapService('url');
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await click(await screen.findByRole('button', { name: /去开启/ }));
     expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_capture');
     expect(screen.queryByRole('button', { name: '选择视频…' })).toBeNull();
@@ -68,7 +68,7 @@ describe('视频动捕', () => {
 
   it('when mocap service is off, directs user to svc_mocap settings', async () => {
     mocapService('off');
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await click(await screen.findByRole('button', { name: /去连接/ }));
     expect(window.location.hash).toContain('/settings?group=services&item=svc_mocap');
   });
@@ -78,7 +78,7 @@ describe('视频动捕', () => {
     const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
     const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(true);
 
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await pickVideo('dance.mp4');
     expect(bridge.files.pickFile).toHaveBeenCalledWith({ purpose: 'mocap_video' });
     expect(screen.queryByRole('switch', { name: '表情与眼神' })).toBeNull();
@@ -110,7 +110,7 @@ describe('视频动捕', () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
     vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(false);
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await pickVideo('dance.mp4');
     await click(screen.getByRole('button', { name: /开始提取/ }));
     const result = await screen.findByRole('group', { name: '提取的动作' });
@@ -121,7 +121,7 @@ describe('视频动捕', () => {
   it('drops the result once another video, engine or option is picked: it belongs to what it was made from', async () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await pickVideo('a.mp4');
     await click(screen.getByRole('button', { name: /开始提取/ }));
     await screen.findByRole('group', { name: '提取的动作' });
@@ -136,7 +136,7 @@ describe('视频动捕', () => {
 
   it('keeps 表情与眼神 for 实时跟跳, whose poses carry the face', async () => {
     mocapService('url');
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('radiogroup', { name: '视频来源' });
     expect(screen.getByRole('switch', { name: '表情与眼神' })).toBeTruthy();
   });
@@ -145,7 +145,7 @@ describe('视频动捕', () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: false, reason: 'offline' });
 
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await pickVideo('clip.mp4');
     await click(screen.getByRole('button', { name: /开始提取/ }));
 
@@ -155,7 +155,7 @@ describe('视频动捕', () => {
 
   it('offers only 实时跟跳 and 本地视频 as video sources', async () => {
     mocapService('url');
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
     expect(within(srcGroup).getAllByRole('radio').map((r) => r.textContent)).toEqual(['实时跟跳', '本地视频']);
   });
@@ -192,7 +192,7 @@ describe('视频动捕', () => {
     } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,QUFBQQ==');
 
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     expect(listSources).toHaveBeenCalled();
 
@@ -219,7 +219,7 @@ describe('视频动捕', () => {
     const { getUserMedia } = liveStubs();
     const details = await bridge.avatar.details();
     vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: false });
-    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     const start = screen.getByRole('button', { name: /开始实时跟跳/ });
     await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'));
@@ -229,7 +229,7 @@ describe('视频动捕', () => {
     view.unmount();
 
     vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: null });
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
     expect(getUserMedia).toHaveBeenCalledTimes(1);
@@ -238,7 +238,7 @@ describe('视频动捕', () => {
   it('keeps 开始实时跟跳 off while the capture is asked for, and stops a stream that comes back after the follow ended', async () => {
     mocapService('url');
     const { streams, getUserMedia } = liveStubs();
-    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     const start = screen.getByRole('button', { name: /开始实时跟跳/ });
     await click(start);
@@ -257,7 +257,7 @@ describe('视频动捕', () => {
     const { getUserMedia } = liveStubs();
     const startLive = vi.spyOn(bridge.mocap, 'startLive');
     const stopLive = vi.mocked(bridge.mocap.stopLive);
-    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
     expect(startLive).toHaveBeenCalledTimes(1);
@@ -275,7 +275,7 @@ describe('视频动捕', () => {
   it('a pump of a stopped follow sends nothing more after 停止 then 开始', async () => {
     mocapService('url');
     const { streams, frames, pushes, pushFrame } = liveStubs();
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
     await act(async () => streams[0]!.resolve());
@@ -299,7 +299,7 @@ describe('视频动捕', () => {
     clock.t = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => clock.t);
     const { streams, frames, pushFrame } = liveStubs({ encodeMs: 40, rpcMs: 10 });
-    render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
     await act(async () => streams[0]!.resolve());
@@ -317,15 +317,15 @@ describe('视频动捕', () => {
   it('shows no stats row once the follow stopped by hiding the tab', async () => {
     mocapService('url');
     const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });
-    const view = render(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
     await act(async () => streams[0]!.resolve());
     await act(async () => frames.splice(0).forEach((f) => f()));
     await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
     await screen.findByRole('status', { name: '实时动捕状态' });
-    view.rerender(<MocapTry character="pelica" toast={toast} hidden />);
-    view.rerender(<MocapTry character="pelica" toast={toast} hidden={false} />);
+    view.rerender(<MocapTry character="voice_a" toast={toast} hidden />);
+    view.rerender(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: /开始实时跟跳/ });
     expect(screen.queryByRole('status', { name: '实时动捕状态' })).toBeNull();
   });

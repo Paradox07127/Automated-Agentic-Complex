@@ -1,4 +1,4 @@
-// skins-09w: 角色页「服装分层」每层一行 显示 | 隐藏，调 avatar.setLayers；「全部显示」一次显示全部；导入的外观在外观行里标 MOD。
+// 角色页「服装分层」每层一行 显示 | 隐藏，调 avatar.setLayers；「全部显示」一次显示全部；导入的外观在外观行里标 MOD。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
