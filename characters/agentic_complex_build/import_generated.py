@@ -11,7 +11,7 @@ from .mmd.retarget import SIDES
 from .mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
 
 KIND = 'generated-soma-retargeted-linear-samples'
-DEFAULT_MODEL = 'Kimodo-SOMA-RP-v1.2'
+DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
 LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 BLEND_FRAMES = 3  # frames before and after a lock blended with the free trajectory
 FPS = 30

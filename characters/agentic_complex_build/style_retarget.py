@@ -1,7 +1,7 @@
-"""Reference-pose calibration and per-kind IK corrections for Kimodo SOMA-30 motion on a character's native rig.
+"""Reference-pose calibration and per-kind IK corrections for generated SOMA-30 motion on a character's native rig.
 
 The bone-direction calibration carries SOMA's neutral posture (forward spine and neck, flat feet) onto the rig. The
-reference-pose calibration instead maps Kimodo's mean standing pose onto the character's own idle clip.
+reference-pose calibration instead maps the motion model's mean standing pose onto the character's own idle clip.
 
     python3 -m agentic_complex_build.style_retarget stand --skeleton skeleton.json --npz idle_s0.npz [...] --out stand.json
 """
@@ -19,9 +19,9 @@ from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.rig_math import basis, bone, twist_angle, unit, units
 
-STAND_SCHEMA = 'endfield-kimodo-stand-reference/v2'
-STAND_FILE = 'kimodo_stand_reference.json'
-# Metres; Kimodo services on different devices report neutral joints a few 1e-8 apart.
+STAND_SCHEMA = 'endfield-soma-stand-reference/v2'
+STAND_FILE = 'stand_reference.json'
+# Metres; motion services on different devices report neutral joints a few 1e-8 apart.
 NEUTRAL_TOLERANCE = 1e-5
 # A reference clip's median ankle spread over hip-joint distance; outside it the idle is a posed (feet together) stance.
 REFERENCE_STANCE = (1.0, 2.0)
@@ -141,7 +141,7 @@ def hip_frame(rig, world):
 
 
 def stand_reference(skeleton_doc, npz_paths):
-    """Kimodo's mean standing pose: every SOMA joint's heading-normalised global rotation and the body basis."""
+    """The motion model's mean standing pose: every SOMA joint's heading-normalised global rotation and the body basis."""
     sk = import_generated.check_skeleton(skeleton_doc); si = {n: i for i, n in enumerate(sk['names'])}
     neutral = np.array(sk['neutral_joints'], float); lat = neutral[si['RightLeg']]-neutral[si['LeftLeg']]; lat[1] = 0
     xs, Rs = [], []
@@ -595,7 +595,7 @@ def anime_shape(rig, Q, T, stand, fps, twist=()):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
-    stand = sub.add_parser('stand', help="write Kimodo's mean standing pose")
+    stand = sub.add_parser('stand', help="write the motion model's mean standing pose")
     stand.add_argument('--skeleton', type=Path, required=True)
     stand.add_argument('--npz', type=Path, nargs='+', required=True, help='standing samples, slot 0 of each')
     stand.add_argument('--out', type=Path, required=True)
