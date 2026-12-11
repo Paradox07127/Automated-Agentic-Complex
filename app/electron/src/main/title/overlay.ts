@@ -20,6 +20,7 @@ export interface TitleOverlayOptions {
   names(id: string): { name: string; en: string };
   /** config.json `switch_title`. */
   enabled(): boolean;
+  log(line: string): void;
 }
 
 /** The least time the title stays once it has shown, so a quick switch does not flash it. */
@@ -109,7 +110,9 @@ export class TitleOverlay {
     });
     // Destroying a window rejects its pending load.
     void win.loadURL(`${this.o.url}?${new URLSearchParams({ name, ...(en ? { en } : {}) }).toString()}`).catch((e: unknown) => {
-      if (!win.isDestroyed()) throw e;
+      if (win.isDestroyed()) return;
+      this.o.log(`TITLE load failed: ${String(e)}`);
+      if (this.win === win) this.stop();
     });
   }
 

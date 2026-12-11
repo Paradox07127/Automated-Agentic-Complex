@@ -657,6 +657,7 @@ const titleOverlay = config && new TitleOverlay({
   names: (id) => (config.characterCatalog ? titleNames(config.characterCatalog, id) : null)
     ?? { name: config.characters.find((c) => c.id === id)?.name ?? id, en: '' },
   enabled: () => readObject(configPath).switch_title !== false,
+  log: (line) => appendLog(config!.supportDir, 'companion', line),
 });
 if (switcher) {
   switcher.onChange = (view) => {
@@ -882,7 +883,8 @@ const observation = agentdClient === null ? null : (() => {
     paused: () => attention?.pauseIntake(),
   });
 })();
-const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream');
+const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream',
+  (line) => appendLog(config!.supportDir, 'companion', `DIAG ${line}`));
 const diagSource = diagStream && new SharedSource((emit) => diagStream.start((e) => emit({ event: e.event, id: e.id ?? null, data: e.data })),
   () => diagStream.stop());
 
@@ -1228,7 +1230,11 @@ function opsContext(surface: Surface): OpsContext {
       weather: () => weather?.saved(),
       ...savedRender,
     },
-    settingsChanges, settingsChanged: (keys) => settingsChanges.changed(keys),
+    settingsChanges, settingsChanged: (keys) => {
+      settingsChanges.changed(keys);
+      // With the setting off the close-up polls nothing, so turning it on must start it.
+      if (keys.includes('render_camera_auto_closeup')) camera?.closeup.refresh();
+    },
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
     adjustCamera: camera ? () => camera.camera.begin() : null,

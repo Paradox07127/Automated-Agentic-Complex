@@ -65,6 +65,7 @@ function setup() {
     names: (id) => ({ a: { name: '佩丽卡', en: 'Perlica' }, b: { name: '管理员', en: '' } } as Record<string, { name: string; en: string }>)[id]
       ?? { name: id, en: '' },
     enabled: () => state.on,
+    log: () => {},
   });
   sw.onChange = (v) => title.view(v);
   /** Switches to `id` and lets the avatar answer `reply`. */
@@ -237,13 +238,37 @@ test('a title closed while its page loads leaves no unhandled rejection', async 
     const destroy = win.destroy;
     win.destroy = () => { destroy(); fail(new Error('ERR_FAILED (-2) loading')); };
     const title = new TitleOverlay({ url: 'agentic-complex-ui://app/stack.html#/title', makeWindow: () => w.win,
-      toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), screen: () => MAIN.frame, names: (id) => ({ name: id, en: '' }), enabled: () => true });
+      toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), screen: () => MAIN.frame, names: (id) => ({ name: id, en: '' }), enabled: () => true,
+      log: () => {} });
     const view = { current: 'b', shown: 'b', agentd: 'b', failure: null };
     title.view({ ...view, pending: 'a', switching: false });
     title.view({ ...view, pending: null, switching: true });
     title.stop();
     await settle(20);
     assert.equal(w.calls.at(-1), 'destroy');
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('a page that fails to load is logged and its title closed, with no unhandled rejection', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (e: unknown) => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const w = fakeWindow(0);
+    (w.win as unknown as { loadURL: () => Promise<void> }).loadURL = () => Promise.reject(new Error('ERR_FILE_NOT_FOUND (-6)'));
+    const lines: string[] = [];
+    const title = new TitleOverlay({ url: 'agentic-complex-ui://app/stack.html#/title', makeWindow: () => w.win,
+      toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), screen: () => MAIN.frame, names: (id) => ({ name: id, en: '' }),
+      enabled: () => true, log: (line) => lines.push(line) });
+    const view = { current: 'b', shown: 'b', agentd: 'b', failure: null };
+    title.view({ ...view, pending: 'a', switching: false });
+    title.view({ ...view, pending: null, switching: true });
+    await settle(20);
+    assert.equal(w.calls.at(-1), 'destroy');
+    assert.match(lines.join('\n'), /ERR_FILE_NOT_FOUND/);
     assert.deepEqual(unhandled, []);
   } finally {
     process.off('unhandledRejection', onUnhandled);

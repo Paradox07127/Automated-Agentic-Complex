@@ -5,6 +5,7 @@ import { i18n } from '../../common/i18n.ts';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
 import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
+import { stayInPlace } from '../../common/settings.ts';
 import { mainRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
 import type { AvatarCamera } from '../camera/gesture.ts';
@@ -113,7 +114,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       recent: o.recent?.rows() ?? [],
       configError: characters ? null : i18n.t('menus:shell.configError'),
       quiet: (observation?.quietUntil() ?? null) !== null,
-      freeRoam: saved.stay_mode !== 'stay' && saved.framing !== 'bust',
+      freeRoam: !stayInPlace(saved),
       bust: saved.framing === 'bust',
       characters: characters ?? [],
       currentCharacter: current(),
