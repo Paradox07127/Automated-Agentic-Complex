@@ -16,8 +16,6 @@ export interface LiveTailProps extends MessageMenuProps {
   roleName: string;
   /** Her head picture beside her live replies; without it the first character of `roleName`. */
   headUrl?: string | undefined;
-  /** Her character id; not drawn, the head comes from `headUrl`. */
-  roleId?: string | null;
   frontTitle: string | null;
   /** The feed lost events while a reply was coming in. */
   incomplete: boolean;
@@ -50,7 +48,7 @@ function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | u
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, ...menu }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, ...menu }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common']);
   const dev = useDevMode();
   return (

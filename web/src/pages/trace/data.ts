@@ -1,4 +1,4 @@
-// 对话轮次's reads beside the turn rows (chat/useTurnData.ts): one turn's events with their text, its run items, the
+// 对话轮次's reads beside the turn rows (chat/useTurnData.ts): the exact row a link names, one turn's events with their text, its run items, the
 // conversation titles; and the words the list and the detail share.
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
@@ -11,6 +11,16 @@ import type { TraceEvent } from '../chat/turnTrace';
 
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
 export type TextEvent = TraceEvent & { text?: Record<string, unknown> };
+
+/** A saved link can name a turn outside the recent list. Ask the store for that exact row. */
+export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
+  return useQuery({
+    queryKey: ['trace-exact', by, id],
+    queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?${by}=${encodeURIComponent(id ?? '')}&limit=1`)).turns[0] ?? null,
+    enabled: enabled && id != null,
+    staleTime: 5_000,
+  });
+}
 
 export function useTurnEvents(row: WireTraceTurn | null, src: ChatDemoSource | null) {
   return useQuery({

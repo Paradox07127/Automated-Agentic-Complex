@@ -180,13 +180,20 @@ export function createChatActions(d: ChatDeps) {
         d.reload.tasks();
       }),
 
-    newConversation: (character = d.character) =>
-      attempt(i18next.t('chat:actions.newFailed'), async () => {
+    /** `forTab`: a tab's menu, which switches to that tab as it calls this. */
+    newConversation: (forTab?: string) => {
+      const character = forTab ?? d.character;
+      const from = d.shown();
+      return attempt(i18next.t('chat:actions.newFailed'), async () => {
         const row = await post<WireConversation>('/conversations', character ? conversationCreate(character) : {});
-        d.select(row.id);
-        d.editTitle(row.id);
+        // The user opened another topic or tab meanwhile: the new row waits in its list.
+        if (forTab != null || d.shown() === from) {
+          d.select(row.id);
+          d.editTitle(row.id);
+        }
         d.reload.list();
-      }),
+      });
+    },
 
     pin: (c: Conversation) =>
       attempt(c.pinned ? i18next.t('chat:actions.unpinFailed') : i18next.t('chat:actions.pinFailed'), async () => {
@@ -211,7 +218,7 @@ export function createChatActions(d: ChatDeps) {
     archive: (c: Conversation) =>
       attempt(i18next.t('chat:actions.archiveFailed'), async () => {
         const row = await put<WireConversation>(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: true }));
-        if (d.conv?.id === c.id) d.select(null);
+        if (d.shown() === c.id) d.select(null);
         d.reload.list();
         const undo = () =>
           void attempt(i18next.t('chat:actions.undoFailed'), async () => {
@@ -224,7 +231,7 @@ export function createChatActions(d: ChatDeps) {
     remove: (c: Conversation) =>
       attempt(i18next.t('chat:actions.deleteFailed'), async () => {
         await del(`/conversations/${seg(c.id)}`, conversationDelete(c));
-        if (d.conv?.id === c.id) d.select(null);
+        if (d.shown() === c.id) d.select(null);
         d.reload.list();
         d.push(i18next.t('chat:actions.deleted', { title: c.title }));
       }),

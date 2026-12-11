@@ -6,8 +6,8 @@ export const demos: Demo[] = [
   { name: 'default', params: {} },
   { name: 'full', params: { demo: 'full' } }, // 后端未提供的字段也画出：判断、缓存与费用、动作时长、观察窗口、新增记忆
   { name: 'sparse', params: { demo: 'sparse' } }, // 数据少：一段对话、四轮
-  { name: 'turn', params: { turn: 'tr7' } }, // 轮次详情打开
-  { name: 'full-turn', params: { demo: 'full', turn: 'tr7' } }, // 轮次详情打开，含后端未提供的字段
+  { name: 'turn', params: { turn: 'tr7' } }, // 链接指向的一轮：标记并滚动到它
+  { name: 'full-turn', params: { demo: 'full', turn: 'tr7' } }, // 链接指向的一轮，含后端未提供的字段
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
   { name: 'loading', params: { state: 'loading' } }, // 加载
   { name: 'empty', params: { state: 'empty' } }, // 没有对话：新建对话

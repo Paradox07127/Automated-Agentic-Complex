@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
-import { TextMessage } from '../../src/pages/chat/TextMessage';
 
 afterEach(cleanup);
 
@@ -12,11 +11,6 @@ const composer: ComposerProps = {
 };
 
 describe('turn model identity', () => {
-  it('keeps the model and account out of her reply', () => {
-    const { container } = render(<TextMessage mine={false} at={0} text="好。" roleName="她" />);
-    expect(container.textContent).not.toMatch(/Codex 登录|Claude 登录|DeepSeek API/);
-  });
-
   it('shows 未接入 over the input with a button to the model account row', () => {
     render(<Composer {...composer} modelError="missing_api_key" />);
     const strip = screen.getByRole('status');

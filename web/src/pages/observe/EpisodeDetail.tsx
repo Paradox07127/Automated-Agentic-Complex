@@ -13,12 +13,14 @@ export interface EpisodeDetailProps {
   now: number;
   onMemory: (factId: string) => void;
   onExclude: (app: string) => void;
+  /** Why 排除 is off, else null. */
+  excludeOff?: string | null;
   onDelete: () => void;
   onEvidence: () => void;
 }
 
 /** 02 选中片段（板）：时间段与时长、标题和摘要、使用的应用、生成的记忆（→ 记忆页）、[排除 应用] [删除片段]。 */
-export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory, onExclude, onDelete, onEvidence }: EpisodeDetailProps) {
+export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory, onExclude, excludeOff, onDelete, onEvidence }: EpisodeDetailProps) {
   const { t } = useTranslation('observe');
   if (!e) {
     return (
@@ -71,7 +73,7 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
           </div>
           <div className={s.detAct}>
             {main && main !== '<hidden>' && (
-              <Btn size="sm" variant="secondary" onClick={() => onExclude(main)}>
+              <Btn size="sm" variant="secondary" disabled={excludeOff != null} disabledReason={excludeOff ?? undefined} onClick={() => onExclude(main)}>
                 {t('episode.exclude', { app: main })}
               </Btn>
             )}

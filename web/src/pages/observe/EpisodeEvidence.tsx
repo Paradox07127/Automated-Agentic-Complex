@@ -1,4 +1,4 @@
-// 从记忆页 EpisodeEvidence 复制：GET /episodes/{id}/evidence 的依据行和运行回执，只在抽屉打开时读。
+// 片段出处：GET /episodes/{id}/evidence 的依据行和运行回执，只在抽屉打开时读。
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';

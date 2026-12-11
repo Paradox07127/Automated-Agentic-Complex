@@ -16,7 +16,7 @@ function value(name: string): string {
 }
 
 describe('agentd daemon/constants.py', () => {
-  it('CLEARABLE is the set the observe page offers to clear (and the mock accepts)', () => {
+  it('CLEARABLE is the set the pipeline page offers to clear (and the mock accepts)', () => {
     const tuple = value('CLEARABLE');
     expect(tuple).toMatch(/^\(\s*"[^"]+"(\s*,\s*"[^"]+")*\s*,?\s*\)$/);
     const kinds = [...tuple.matchAll(/"([^"]+)"/g)].map((k) => k[1]);

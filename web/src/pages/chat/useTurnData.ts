@@ -36,16 +36,6 @@ export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
   });
 }
 
-/** A saved link can name a turn outside the recent list. Ask the store for that exact row. */
-export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
-  return useQuery({
-    queryKey: ['trace-exact', by, id],
-    queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?${by}=${encodeURIComponent(id ?? '')}&limit=1`)).turns[0] ?? null,
-    enabled: enabled && id != null,
-    staleTime: 5_000,
-  });
-}
-
 type TurnFact = Pick<Fact, 'id' | 'text'> & { uses: ReadonlyArray<Pick<FactUse, 'line_id' | 'how'>> };
 
 function byTurn(facts: ReadonlyArray<TurnFact>): Map<string, TiMem[]> {

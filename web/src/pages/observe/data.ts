@@ -1,16 +1,14 @@
-// 观察页读的接口，按 agentd 发来的样子；逻辑从记忆页「她看到的」复制过来，不 import memory 目录。
+// 流水线页、片段抽屉和观察简报共用的观察读取，按 agentd 发来的样子；不 import memory 目录。
 import { useMemo } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { callErrorText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type BlacklistField, type Fact, type WireBlacklist, type WireDiagState } from '../../domain';
+import { activityLabel, isoToMs, secToMs, type BlacklistField, type Fact, type WireDiagState } from '../../domain';
 
 export const KEY = {
   task: ['observe', 'task'],
-  attention: ['observe', 'attention'],
-  browser: ['observe', 'browser'],
 } as const;
 
 export const pageNow = appNow;
@@ -41,11 +39,6 @@ export interface WireTaskUnderstanding {
 }
 
 export const readTask = () => get<WireTaskUnderstanding>('/task-understanding');
-
-export function dayStart(day: string): number {
-  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
-  return new Date(y, m - 1, d).getTime();
-}
 
 /** The `ep` URL value: `{id}`, or `{id}@{YYYY-MM-DD}` when it came from a fact's evidence. */
 export function parseEp(ep: string | null): { id: string; date: string | null } | null {
@@ -135,9 +128,6 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
   };
 }
 
-/** `observation.paused_until` as epoch ms. */
-export const pausedUntilOf = (w: Partial<WireDiagState> | undefined): number | null => isoToMsOrNull(w?.observation?.paused_until);
-
 export interface TaskGuess {
   id: string;
   revision: number;
@@ -168,23 +158,11 @@ export interface ExRule {
   value: string;
 }
 
-const KIND_OF: Record<BlacklistField, ExKind> = {
-  bundle_ids: 'app',
-  app_names: 'app',
-  domains: 'site',
-  title_patterns: 'title',
-};
 export const FIELD_OF: Record<ExKind, BlacklistField> = {
   app: 'app_names',
   site: 'domains',
   title: 'title_patterns',
 };
-
-export function rulesOf(b: WireBlacklist | undefined): ExRule[] {
-  if (!b) return [];
-  const fields: BlacklistField[] = ['app_names', 'bundle_ids', 'domains', 'title_patterns'];
-  return fields.flatMap((field) => (b[field] ?? []).map((value) => ({ field, kind: KIND_OF[field], value })));
-}
 
 export const ruleLabel = (r: ExRule) => (r.kind === 'title' ? i18next.t('observe:rule.title', { value: r.value }) : r.value);
 

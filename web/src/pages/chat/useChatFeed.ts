@@ -34,7 +34,7 @@ export interface LiveReply {
   note?: string;
 }
 
-/** The end of this conversation's latest run (`agent_run` with a terminal phase). */
+/** The end of this conversation's latest run (`agent_run` with a terminal phase), until the next line or run starts. */
 export interface RunEnd {
   run_id: string;
   phase: string;
@@ -124,6 +124,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
           }
           if (!phase || !run || d.work_kind === 'semantic') return;
           if (mine && d.work_kind !== 'background' && TERMINAL.has(phase)) setRunEnd({ run_id: run, phase, outcome: str(d.outcome) });
+          if (mine && d.work_kind !== 'background' && phase === 'running') setRunEnd(null);
           if (TERMINAL.has(phase) || phase === 'running' || phase === 'waiting_user') on.current.tasks();
           return;
         }
@@ -160,6 +161,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
 
   const add = useCallback((r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => {
     pendingSends.current.add(r.line_id);
+    setRunEnd(null);
     setReplies((rs) => [...rs, { ...r, text: '', items: '', final: r.note != null, error: null, cancelled: false }]);
   }, []);
 

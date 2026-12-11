@@ -28,8 +28,13 @@ export function useBriefs() {
         (e) => {
           if (e.event !== 'observation_brief') return;
           void qc.invalidateQueries({ queryKey: LIST });
-          // An invalidated, dismissed or deleted report's text must not stay on screen; `deleted` names no id.
-          const { id } = JSON.parse(e.data) as { id?: string };
+          // An invalidated, dismissed or deleted report's text must not stay on screen; `deleted` names no id, nor does bad data.
+          let id: string | undefined;
+          try {
+            ({ id } = JSON.parse(e.data) as { id?: string });
+          } catch {
+            id = undefined;
+          }
           void qc.resetQueries({ queryKey: id ? ['observe', 'brief', id] : ['observe', 'brief'] });
         },
         () => void qc.invalidateQueries({ queryKey: LIST }),

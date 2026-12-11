@@ -1,4 +1,4 @@
-// 观察页的写操作：暂停（/observation/paused）、按时间段清除（DELETE /observation）、删除片段、排除名单（/blacklist）、更正推断、清除本轮上下文。
+// 流水线页和片段抽屉的观察写操作：暂停（/observation/paused）、按时间段清除（DELETE /observation）、删除片段、排除名单（/blacklist）、更正推断、清除本轮上下文。
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
