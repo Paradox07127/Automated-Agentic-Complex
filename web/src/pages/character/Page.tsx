@@ -440,7 +440,10 @@ export function CharacterPage() {
             <ErrBar
               message={t('page.stateFailed', { reason: cs.error ? failure(cs.error).text : t('features:character.rendererNoResponse') })}
               {...(readAt != null ? { staleAt: readAt } : {})}
-              onRetry={() => void cs.refetch().then(() => fb.toast(t('page.rereading')))}
+              onRetry={() => {
+                fb.toast(t('page.rereading'));
+                void cs.refetch();
+              }}
             />
           )}
           {disconnected && (
@@ -449,7 +452,16 @@ export function CharacterPage() {
               mode="block"
               title={t('page.agentd')}
               reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}
-              action={{ label: t('common:actions.restartBackgroundService'), onClick: () => void getBridge().supervisor.restart('agentd').then(() => fb.toast(t('page.reconnecting'))) }}
+              action={{
+                label: t('common:actions.restartBackgroundService'),
+                onClick: () =>
+                  void getBridge()
+                    .supervisor.restart('agentd')
+                    .then(
+                      () => fb.toast(t('page.reconnecting')),
+                      (e: unknown) => fb.toast(t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }), { severity: 'danger' }),
+                    ),
+              }}
             >
               {null}
             </PowerState>

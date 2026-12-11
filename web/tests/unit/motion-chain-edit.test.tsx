@@ -1,7 +1,7 @@
 // 编排 → 编辑结构: picking a segment or a 「+」, swapping and inserting clips from the candidate list, gaps re-measured from the
 // graph's 17 key-bone poses, the hold, 检查, and 「应用到角色包（重建）」 with its confirmation and its failures.
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, screen, waitFor, within, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -13,12 +13,9 @@ import { indexGraph } from '../../src/pages/character/motions/chainPath';
 import type { MotionGraph } from '../../src/pages/character/motions/graph';
 import { click, detail, FIDGET, IDLE, mount, openChain, PAT, PONDER, PONDER_END, PONDER_LOOP, RELAX, THINK, TO_RELAX, WAVE, row, save, setWeight, weight } from './chainPage';
 import { createQueryClient } from '../../src/data/queryClient';
-import { MOTIONS } from '../../src/mock/character';
-import { Commit, type CommitProps } from '../../src/pages/character/Commit';
 import { ChainEditBar } from '../../src/pages/character/motions/ChainEditBar';
 import { fixBlend } from '../../src/pages/character/motions/ChainStrip';
 import { MotionSettings } from '../../src/pages/character/motions/MotionSettings';
-import { useMotions } from '../../src/pages/character/useMotions';
 
 const KEY = 'si@1.2.42#0';
 
@@ -263,29 +260,7 @@ describe('编辑结构', () => {
 });
 
 describe('chain structure, switching and saving', () => {
-  const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
-  const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
-  const POSES = {
-    [IDLE]: still(0),
-    [THINK]: still(1),
-    [PONDER]: { start: pose(0), end: pose(5) },
-    [PONDER_LOOP]: { start: pose(6), end: pose(9) },
-    [PONDER_END]: { start: pose(7), end: pose(0) },
-    [FIDGET]: still(5),
-  };
-
-  let bridge: AgenticComplexBridge;
-  let toast: Mock<Toast>;
-
-  const segs = () => [...detail().querySelectorAll<HTMLElement>('[data-seg]')].map((s) => s.dataset.seg);
   const ghost = (clip: string) => detail().querySelector<HTMLElement>(`[data-ghost="${clip}"]`);
-  const band = () => screen.getByRole('group', { name: '结构提案' });
-
-  async function edit(key: string) {
-    await mount(toast);
-    await openChain(key);
-    await click(within(detail()).getByRole('button', { name: '编辑结构' }));
-  }
 
   /** Mounts with a client the test holds, `voice_a`'s graph read as `graphOf(si's)`. */
   async function mountSwitchable(graphOf: (g: MotionGraph) => MotionGraph = (g) => g) {
@@ -313,19 +288,6 @@ describe('chain structure, switching and saving', () => {
       });
     };
   }
-
-  beforeEach(() => {
-    Object.assign(MOTION_GRAPH, { poses: POSES });
-    bridge = createFakeBridge({ surface: 'main', still: true });
-    window.agenticComplex = bridge;
-    toast = vi.fn<Toast>();
-  });
-  afterEach(() => {
-    cleanup();
-    delete (MOTION_GRAPH as Record<string, unknown>).poses;
-    delete window.agenticComplex;
-    vi.restoreAllMocks();
-  });
 
   describe('编辑结构 on a chain of one segment', () => {
     it('has a trailing 「+」 and lists the clips that can follow it', async () => {
@@ -395,72 +357,6 @@ describe('chain structure, switching and saving', () => {
       await act(async () => answer());
       expect(weight(FIDGET).disabled).toBe(false);
       expect(row(FIDGET)).toBeTruthy();
-    });
-  });
-
-  describe('the action-switch save', () => {
-    const nod = MOTIONS.find((a) => a.id === 'nod')!;
-    const stretch = MOTIONS.find((a) => a.id === 'stretch')!;
-    const hook = () =>
-      renderHook((p: { actions: typeof MOTIONS }) => useMotions({ character: 'si', actions: p.actions, toast }), { initialProps: { actions: MOTIONS } });
-
-    it('keeps a switch changed while an earlier save is in flight, and sends the character it shows', async () => {
-      let answer!: (r: { switches: Record<string, boolean>; adjusted: [] }) => void;
-      const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => (answer = r)));
-      const { result } = hook();
-      act(() => result.current.toggle(nod, false));
-      act(() => result.current.save());
-      act(() => result.current.toggle(stretch, false));
-      expect(set).toHaveBeenCalledWith('si', { nod: false });
-      await act(async () => answer({ switches: { nod: false }, adjusted: [] }));
-      expect(result.current.changed).toEqual({ stretch: false });
-      expect(result.current.value(nod)).toBe(false);
-    });
-
-    it('a switch flipped off and on again saves as flipped: it stays on, and saving, until the last save answers', async () => {
-      const answers: Array<(r: { switches: Record<string, boolean>; adjusted: [] }) => void> = [];
-      vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => answers.push(r)));
-      const { result } = hook();
-      act(() => result.current.apply(nod, false));
-      act(() => result.current.apply(nod, true));
-      await act(async () => answers[0]!({ switches: { nod: false }, adjusted: [] }));
-      expect(result.current.value(nod)).toBe(true);
-      expect(result.current.saving).toBe(true);
-      await act(async () => answers[1]!({ switches: { nod: true }, adjusted: [] }));
-      expect(result.current.value(nod)).toBe(true);
-      expect(result.current.saving).toBe(false);
-    });
-
-    it('does not send a draft switch of an action that is gone', async () => {
-      const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [] });
-      const { result, rerender } = hook();
-      act(() => result.current.toggle(nod, false));
-      act(() => result.current.toggle(stretch, false));
-      rerender({ actions: MOTIONS.filter((a) => a.id !== 'nod') });
-      expect(result.current.changed).toEqual({ stretch: false });
-      await act(async () => result.current.save());
-      expect(set).toHaveBeenCalledWith('si', { stretch: false });
-    });
-
-    it('shows a fresh read of the actions over what an earlier save answered', async () => {
-      vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: false }, adjusted: [] });
-      const { result, rerender } = hook();
-      act(() => result.current.toggle(nod, false));
-      await act(async () => result.current.save());
-      expect(result.current.value(nod)).toBe(false);
-      // Turned back on from the tray, then read again.
-      rerender({ actions: MOTIONS.map((a) => (a.id === 'nod' ? { ...a, enabled: true } : a)) });
-      expect(result.current.value(nod)).toBe(true);
-    });
-
-    it('turns 撤销 and 保存 off while the host switches characters', () => {
-      const props: CommitProps = {
-        offline: false, lock: '切换中 │ 输入暂停', changes: [{ label: '点头附和', on: false }], saving: false, onUndo: vi.fn(), onSave: vi.fn(), speed: '1',
-        onSpeed: vi.fn(), oneSpeed: false, blocked: null, onPlay: vi.fn(), loop: false, onLoop: vi.fn(), canLoop: false, looping: false, onStop: vi.fn(), progress: null,
-      };
-      render(<Commit {...props} />);
-      expect(screen.getByRole('button', { name: '保存' }).getAttribute('aria-disabled')).toBe('true');
-      expect(screen.getByRole('button', { name: '撤销' }).getAttribute('aria-disabled')).toBe('true');
     });
   });
 

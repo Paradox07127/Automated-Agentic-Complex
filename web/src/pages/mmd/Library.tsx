@@ -80,7 +80,7 @@ function Lead({ state }: { state: MmdState['state'] }) {
 }
 
 /** 读取失败：失败灯和原因，下面「重试」。 */
-export function LibraryError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function LibraryError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   return (
     <div className={styles.err} role="alert">

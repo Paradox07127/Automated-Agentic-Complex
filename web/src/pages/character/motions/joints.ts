@@ -5,9 +5,9 @@ import { poseGap, proposedSegs, withJoints } from './chainEdit';
 import { chainPath, type GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
 
-export const MATCH_CM = 8;
-export const HARD_CM = 40;
-export const CAP = 12;
+const MATCH_CM = 8;
+const HARD_CM = 40;
+const CAP = 12;
 
 /** The flags' words, in the display language. */
 export const hardText = () => i18next.t('motions:joints.hard');

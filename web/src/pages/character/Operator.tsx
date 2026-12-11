@@ -21,7 +21,7 @@ import { MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
 import { Rail, type RailItem } from './Rail';
-import { failed, firstPick, PANEL, useSceneReport, type SceneReport } from './operatorScene';
+import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
 import { GO, go } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
@@ -219,7 +219,8 @@ export function Operator(p: OperatorProps) {
   const overview = mode === 'overview';
   // Only 总览 has 只看模型 (a detail pane has nothing but the panel to hide).
   const isBare = bare && pane === 'overview';
-  const panel = pane === 'overview' || manage ? undefined : PANEL[pane];
+  // Every detail pane takes the same panel width.
+  const panel = overview ? undefined : 'wide';
   const voice = useVoiceBinding(p.current, overview);
   const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;

@@ -49,7 +49,7 @@ type Run =
 const REASONS = ['no_service', 'offline', 'invalid_handle', 'capture_unavailable', 'retarget_failed', 'plugin_off'] as const;
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
-export function mocapReason(reason: string): string {
+function mocapReason(reason: string): string {
   return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other', { reason });
 }
 

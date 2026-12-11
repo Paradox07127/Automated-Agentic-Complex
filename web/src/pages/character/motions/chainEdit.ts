@@ -22,7 +22,7 @@ export function poseGap(g: MotionGraph, ix: GraphIndex, from: string, to: string
 }
 
 /** The chain's clips once the proposal's replace and insert edits on it are applied in order. */
-export function proposedClips(key: string, clips: string[], edits: ChainEdit[]): string[] {
+function proposedClips(key: string, clips: string[], edits: ChainEdit[]): string[] {
   const out = [...clips];
   for (const e of edits) {
     if (e.op === 'replace' && e.chain === key) out[e.index] = e.clip;

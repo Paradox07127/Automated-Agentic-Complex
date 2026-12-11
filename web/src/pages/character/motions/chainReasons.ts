@@ -1,4 +1,4 @@
-// motion_tool `chain` problem reasons (C9) and `avatar.motionChain.apply` refusals, in Chinese.
+// motion_tool `chain` problem reasons and `avatar.motionChain.apply` refusals, in Chinese.
 import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
 import { shortName } from './graph';

@@ -46,8 +46,13 @@ export function ExpressionList(p: ExpressionListProps) {
 
   const pick = (id: string) => {
     const next = p.playing === id ? null : id;
+    const was = p.playing;
     p.onPlaying(next);
-    getBridge().avatar.preview.facial(next).catch(failed(t(next ? 'expressions.play' : 'expressions.stop'), p.toast));
+    getBridge().avatar.preview.facial(next).catch((e: unknown) => {
+      // The row lights only while the face holds it.
+      p.onPlaying(was);
+      failed(t(next ? 'expressions.play' : 'expressions.stop'), p.toast)(e);
+    });
   };
 
   const word = q.trim().toLowerCase();

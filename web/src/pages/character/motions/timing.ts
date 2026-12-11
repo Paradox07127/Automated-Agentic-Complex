@@ -1,7 +1,7 @@
 // Times on the 编排 page: the idle axis of the loop map (square-root, so 20 s and 10 m both fit) and a chain's running time.
 import type { GraphSeg } from './graph';
 
-export const AXIS_MAX = 600;
+const AXIS_MAX = 600;
 export const TICKS = [0, 30, 60, 120, 240, 480, 600];
 
 /** Where `s` seconds idle sits on the axis, 0–1. */

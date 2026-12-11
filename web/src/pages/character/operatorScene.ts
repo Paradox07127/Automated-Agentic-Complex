@@ -3,22 +3,12 @@ import type { AvatarAction } from '../../bridge';
 import i18next from '../../i18n';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../features/character/feedback';
-import type { Pane } from './Operator';
 
 /** What the page under the scene lays the room out by: the stage's action bar and the compact layout. */
 export interface SceneReport {
   deck: boolean;
   compact: boolean;
 }
-
-/** Detail panel width per view: one width for every section. */
-export const PANEL: Record<Exclude<Pane, 'overview' | 'manage'>, 'wide'> = {
-  motion: 'wide',
-  chain: 'wide',
-  look: 'wide',
-  import: 'wide',
-  voice: 'wide',
-};
 
 /** First motion worth showing: not required, playable, present. */
 export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';

@@ -5,6 +5,7 @@ import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Icon, IconBtn, Pill } from '../../ui';
 import { DeskTag } from './DeskTag';
+import { headState } from './HeadStrip';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
 
@@ -151,7 +152,8 @@ export function Manage(p: ManageProps) {
       )}
       <ul className={styles.rows} aria-label={t('packages.list')}>
         {p.roster.map((c) => {
-          const on = c.id === p.current;
+          const head = headState(c, p, t);
+          const on = head.on;
           const face = c.damaged ? (
             <span className={styles.face} data-bad="">
               <Icon name="warn" size={20} />
@@ -195,9 +197,8 @@ export function Manage(p: ManageProps) {
                 type="button"
                 className={styles.who}
                 data-target={p.pending === c.id || undefined}
-                disabled={c.damaged || p.pending != null || (((p.offline && p.current !== '') || p.importing) && !on)}
-                title={c.damaged ? t('heads.damaged') : p.pending != null ? t('heads.switching') : on ? t('heads.current', { name: c.name })
-                  : p.offline && p.current !== '' ? t('shared.notRunning') : p.importing ? t('heads.importing') : t('heads.switchTo', { name: c.name })}
+                disabled={head.disabled}
+                title={head.title}
                 onClick={() => !on && p.onPick(c)}
               >
                 {face}

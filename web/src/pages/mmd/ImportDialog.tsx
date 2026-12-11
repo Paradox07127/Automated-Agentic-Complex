@@ -9,7 +9,7 @@ import dialog from '../../ui/Dialog.module.css';
 import styles from './ImportDialog.module.css';
 
 /** motion_tool's longest motion. */
-export const MAX_SECONDS = 360;
+const MAX_SECONDS = 360;
 const NONE = 'none';
 
 /** motion_tool's title rule: 1–64 characters once trimmed. */
@@ -22,7 +22,7 @@ const titleOk = (t: string) => {
 const PART = ` ${String.fromCodePoint(0xb7)} `;
 
 /** Each dance's title: the song's, and the body's label after it when the project has more than one. */
-export const itemTitle = (song: string, scan: MmdScan, body: number) => (scan.bodies.length === 1 ? song.trim() : `${song.trim()}${PART}${scan.bodies[body]!.label}`);
+const itemTitle = (song: string, scan: MmdScan, body: number) => (scan.bodies.length === 1 ? song.trim() : `${song.trim()}${PART}${scan.bodies[body]!.label}`);
 
 /** The offset field: empty is none, else a finite number of seconds; undefined when it does not read. */
 const offsetOf = (text: string): number | null | undefined => {

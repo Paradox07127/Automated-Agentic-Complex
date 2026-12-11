@@ -19,11 +19,11 @@ import { bandText, chainPath, indexGraph, type GapBand } from './chainPath';
 import { previewChain } from './chainPreview';
 import { CommitBar } from './CommitBar';
 import { EventGrid } from './EventGrid';
-import { chainGroups, readGraph, shortName, type ChainRow } from './graph';
+import { chainGroups, DEFAULT_CROSSFADE_S, readGraph, shortName, type ChainRow } from './graph';
 import { ghosts, hardText, junctions, type Junction } from './joints';
 import { LoopMap, stanceWord, tierName, type Lane } from './LoopMap';
 import { MAX_ENTRIES, PoolRows } from './PoolRows';
-import { asWeight, packEntries, poolsOf, type Pool } from './pools';
+import { asWeight, packEntries, poolsOf, POSTURE, type Pool } from './pools';
 import { Counts, Outside, PoolProposals } from './Proposals';
 import { useChainEdit } from './useChainEdit';
 import { useMotionDraft } from './useMotionDraft';
@@ -49,7 +49,6 @@ const adjustedText = (r: MotionOverrideAdjusted['reason']) =>
   r === 'unknown_chain' ? i18next.t('motions:shared.noChain') : r === 'required' ? i18next.t('motions:shared.required') : i18next.t(`motions:settings.adjusted.${r}`);
 const GROUPS_FAIL: Record<string, string> = labelTable(['not_current', 'motion_graph_missing'] as const, (id) => i18next.t(`motions:settings.groupsFail.${id}`));
 const STANDBY: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'boss'] as const, (id) => i18next.t(`motions:settings.standby.${id}`));
-const POSTURE: Record<string, string> = labelTable(['sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:posture.${id}`));
 const BANDS: GapBand[] = [1, 2, 3, 4, 0];
 const NO_JOINTS: Junction[] = [];
 const tierNo = (p: Pool) => Number(/\d+$/.exec(p.key)?.[0] ?? 0);
@@ -196,7 +195,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
     const segs = g.chains[key];
     if (!segs) return previewClip(key);
     const path = chainPath(ix, key, segs);
-    const blends = path.segs.slice(1).map((s) => blendIn(s.seg.clip) ?? s.joint?.blend ?? g.crossfade_s ?? 0.25);
+    const blends = path.segs.slice(1).map((s) => blendIn(s.seg.clip) ?? s.joint?.blend ?? g.crossfade_s ?? DEFAULT_CROSSFADE_S);
     preview(labelOf(key), path.segs.map((s) => s.seg.clip), blends);
   };
 
@@ -219,7 +218,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
         key={key}
         row={openRow}
         path={path}
-        crossfade={g.crossfade_s ?? 0.25}
+        crossfade={g.crossfade_s ?? DEFAULT_CROSSFADE_S}
         blendIn={blendIn}
         adjusted={adjusted.blend_in}
         joints={ce.editing ? junctions(g, ix, key, ce.edits) : jointsOf(key)}

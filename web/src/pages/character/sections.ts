@@ -48,9 +48,6 @@ export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as con
 /** Option rows drawn as a dropdown whatever their option count: 画面增强's three labels do not fit segments at 900 px. */
 export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa']);
 
-/** Option rows with numeric values drawn as a slider that snaps to the options; `percent` reads the value ×100. */
-export const OPTION_SLIDERS: Readonly<Record<string, { format?: 'percent' }>> = {};
-
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 
@@ -73,9 +70,6 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'beh.stay': bust,
 };
-
-/** Drawn only in 开发者模式, each with the DEV mark. */
-export const DEV_ONLY_ROWS: ReadonlySet<string> = new Set();
 
 const DESC_ROWS = ['beh.sit', 'beh.depth', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 

@@ -32,7 +32,7 @@ export interface CharKeysProps extends Omit<HeadStripProps, 'listRef'> {
 }
 
 /** Whether a head can be picked now and what its tooltip says: no switch while one runs, an import runs or she is not running. */
-function headState(c: CharacterEntry, p: Omit<HeadStripProps, 'listRef'>, t: TFunction<'character'>) {
+export function headState(c: CharacterEntry, p: Omit<HeadStripProps, 'listRef'>, t: TFunction<'character'>) {
   const on = c.id === p.current;
   const choosing = p.current === '';
   return {

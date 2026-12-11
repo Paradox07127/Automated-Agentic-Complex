@@ -26,16 +26,12 @@ export interface GraphUse {
   no_repeat?: number;
 }
 
-/** game: the pack's own frames; imported: added by a motion import; generated: a generated motion. */
-export type ClipOrigin = 'game' | 'imported' | 'generated';
-
 export interface GraphClip {
   name: string;
   group: string;
   length_s?: number;
   loop?: boolean;
   uses: GraphUse[];
-  origin?: ClipOrigin;
   stance?: { start?: string; end?: string };
   /** The pose families its first and last frames match. */
   family?: { start?: string; end?: string };
@@ -84,6 +80,9 @@ export interface MotionGraph {
   /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
   package_key?: string;
 }
+
+/** The blend in seconds of a pack that names no `crossfade_s`. */
+export const DEFAULT_CROSSFADE_S = 0.25;
 
 /** GET /characters/:id/motion-graph; null when the installed pack has none (404 motion_graph_missing). */
 export async function readGraph(character: string): Promise<MotionGraph | null> {

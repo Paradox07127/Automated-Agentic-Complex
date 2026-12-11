@@ -1,9 +1,8 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Diamond, MicroLabel } from '../../../ui/game';
-import { labelTable } from '../../../features/labelTable';
-import i18next from '../../../i18n';
 import type { Lane } from './LoopMap';
+import { POSTURE } from './pools';
 import styles from './Events.module.css';
 
 export interface EventGridProps {
@@ -12,8 +11,6 @@ export interface EventGridProps {
   sel: string | null;
   onSel: (key: string) => void;
 }
-
-const POSTURE: Record<string, string> = labelTable(['sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:posture.${id}`));
 
 /** 事件反应：事件池按图里的分组排成格，每格是事件 key、姿态、条数，已改黄菱形、有会硬切的链红点；点格选这个池。 */
 export function EventGrid({ cells, groupTitle, sel, onSel }: EventGridProps) {

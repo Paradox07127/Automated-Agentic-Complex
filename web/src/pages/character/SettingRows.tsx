@@ -2,16 +2,15 @@
 import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
-import { isDevMode, useDevMode } from '../../shell/devMode';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../features/character/feedback';
-import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
+import { Btn, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
-  DEV_ONLY_ROWS, type CharTab } from './sections';
+import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
+  type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -34,7 +33,7 @@ export interface SettingRowsProps {
 }
 
 const visible = (n: Native, id: string) =>
-  n.rows[id]?.group === '@character' && !HIDDEN_ROWS.has(id) && (!DEV_ONLY_ROWS.has(id) || isDevMode()) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
+  n.rows[id]?.group === '@character' && !HIDDEN_ROWS.has(id) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
 
 /** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
 function onOff(r: SchemaRow): { on: string; off: string } | null {
@@ -79,8 +78,6 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
-  // Re-renders when 开发者模式 flips; visible() reads it.
-  useDevMode();
   const row = (id: string) => {
     const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
@@ -106,10 +103,9 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={
-            (DEV_ONLY_ROWS.has(id) || waits) && (
+            waits && (
               <span className={styles.marks}>
-                {DEV_ONLY_ROWS.has(id) && <DevMark />}
-                {waits && <EffectTag target="character" pending />}
+                <EffectTag target="character" pending />
               </span>
             )
           }
@@ -122,7 +118,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
               {DROPDOWN_ROWS.has(id) ? (
                 <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
               ) : (
-                gameControl(r, value, off, save, OPTION_SLIDERS[id])
+                gameControl(r, value, off, save)
               )}
             </>
           }

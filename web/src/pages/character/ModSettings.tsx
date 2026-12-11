@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingAdjusted, type ModSettingValues } from '../../bridge';
 import { ErrBar, Icon, SecHead, SRow, Switch } from '../../ui';
 import { Diamond, Stepper, WhiteCapsule } from '../../ui/game';
-import { useAppTheme } from './CharacterSettings';
+import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import i18next from '../../i18n';

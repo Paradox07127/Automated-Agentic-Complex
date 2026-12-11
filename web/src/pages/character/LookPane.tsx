@@ -4,7 +4,7 @@ import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportSt
 import { AgentdCallError } from '../../bridge/agentd';
 import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, LoadBar, MicroLabel } from '../../ui/game';
-import { useAppTheme } from './CharacterSettings';
+import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import { outfitImportWarning } from '../../features/character/labels';

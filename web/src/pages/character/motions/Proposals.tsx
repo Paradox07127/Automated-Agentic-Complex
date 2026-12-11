@@ -11,7 +11,7 @@ import { shortName } from './graph';
 import styles from './Groups.module.css';
 
 /** Why a pool does not take a clip (agentd's `rejected`); other reasons show as they come. */
-export const REFUSED: Record<string, string> = labelTable(['unknown_clip', 'excluded_family', 'no_return', 'stance_mismatch'] as const, (id) =>
+const REFUSED: Record<string, string> = labelTable(['unknown_clip', 'excluded_family', 'no_return', 'stance_mismatch'] as const, (id) =>
   i18next.t(`motions:groups.refused.${id}`),
 );
 /** Why no pool takes a clip (agentd's `excluded`): the pack plays it, a rule of groups.json, or only a chain reaches it. */

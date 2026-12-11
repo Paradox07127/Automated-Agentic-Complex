@@ -8,7 +8,7 @@ import { shortName, type ChainRow } from './graph';
 import type { Junction } from './joints';
 import styles from './Detail.module.css';
 
-export const NOTE_MAX = 500;
+const NOTE_MAX = 500;
 
 export interface ChainDetailProps {
   row: ChainRow;

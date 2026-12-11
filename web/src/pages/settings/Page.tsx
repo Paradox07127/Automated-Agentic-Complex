@@ -10,7 +10,6 @@ import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
-import { isDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
@@ -39,7 +38,7 @@ import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
 import { LeaveGuard } from './LeaveGuard';
 import { useSettingsData } from './useSettingsData';
-import { DEV_ONLY_ROWS, SHOWN_WHEN } from '../character/sections';
+import { SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
 
 const GROUPS: Record<GroupId, ComponentType> = {
@@ -237,7 +236,7 @@ function SettingsBody() {
   };
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()
-    ? searchSettings(q).filter((r) => !((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
+    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
     : null;
   const view = results ? 'search' : group;

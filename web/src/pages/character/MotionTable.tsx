@@ -345,7 +345,7 @@ export function MotionTable(p: MotionTableProps) {
       </div>
       {!p.externalCommit && (
         <div className={styles.save}>
-          <SaveNote offline={p.offline} n={n} sparse={p.sparse} />
+          <SaveNote offline={p.offline} n={n} />
           {!p.offline && n > 0 && (
             <>
               <span className={styles.sp} />

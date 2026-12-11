@@ -10,11 +10,10 @@ export interface SaveNoteProps {
   offline: boolean;
   /** Unsaved switches. */
   n: number;
-  sparse: boolean;
 }
 
 /** Where the switch drafts stand: read-only, n changed, or none. */
-export function SaveNote({ offline, n, sparse }: SaveNoteProps) {
+export function SaveNote({ offline, n }: SaveNoteProps) {
   const { t } = useTranslation('character');
   if (offline)
     return (
@@ -31,7 +30,7 @@ export function SaveNote({ offline, n, sparse }: SaveNoteProps) {
         </span>
       </>
     );
-  return sparse ? <span className={styles.cap}>{t('commit.sparse')}</span> : null;
+  return null;
 }
 
 export interface CommitProps {
@@ -79,7 +78,7 @@ export function Commit(p: CommitProps) {
   const off = p.blocked != null;
   const right = p.offline ? (
     <span className={styles.ro} data-theme="dark">
-      <SaveNote offline n={n} sparse={false} />
+      <SaveNote offline n={n} />
     </span>
   ) : n > 0 ? (
     <>

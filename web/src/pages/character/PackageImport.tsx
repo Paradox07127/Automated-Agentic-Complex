@@ -32,7 +32,7 @@ const importsNote = ({ outfits, motions }: { outfits: number; motions: number })
 const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
 /** 覆盖 at first: on for a newer package only. */
-export const initialReplace = (candidates: PackageCandidate[]): Record<number, boolean> =>
+const initialReplace = (candidates: PackageCandidate[]): Record<number, boolean> =>
   Object.fromEntries(candidates.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer']));
 
 /** The install request: each new package, and each installed one where 覆盖 is on. */

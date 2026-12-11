@@ -7,7 +7,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
 import { previewVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
 import { speechGain, toBuffer } from '../../domain/pcm';
-import { voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
+import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../features/character/feedback';
 import i18next from '../../i18n';
@@ -16,7 +16,7 @@ import { navigate } from '../../shell/nav';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { SaveNote } from './Commit';
-import { useAppTheme } from './CharacterSettings';
+import { useAppTheme } from './useAppTheme';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
 import { voiceLanguage, voiceLines } from './voiceLines';
@@ -57,13 +57,14 @@ const langName = (id: string) => (LANGS.some((l) => l === id) ? i18next.t(`chara
 const diffs = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).filter((k) => a[k] !== b[k]).length;
 
 /** A preview's or the service's `reason` as the user reads it (the voice test's wording). */
-export function voiceFailure(reason: string | null): string {
+function voiceFailure(reason: string | null): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return i18next.t('character:voice.failure.badToken');
   if (status) return i18next.t('character:voice.failure.status', { status });
   const known = ['unreachable', 'bad_stream', 'timeout', 'no_voice', 'no_tts'] as const;
   const code = known.find((k) => k === reason);
-  return i18next.t(code ? `character:voice.failure.${code}` : 'character:voice.failure.other');
+  if (code) return i18next.t(`character:voice.failure.${code}`);
+  return reason ? (voiceUnsupported(reason) ?? ttsText(reason)) : i18next.t('character:voice.failure.other');
 }
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? null;
@@ -306,6 +307,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     const k = clipKey(line);
     const hit = clips[k];
     if (hit) {
+      asked.current++;
+      setBusy(null);
       player.play(id, hit.pcm, hit.rate, gain);
       return;
     }
@@ -331,11 +334,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     );
   };
 
-  const playReference = (ref: string) =>
-    readVoiceReference(character, prof?.id ?? '', ref).then(
-      (r) => live.current && player.play('ref', r.pcm_base64, r.sample_rate),
+  const playReference = (ref: string) => {
+    const n = ++asked.current;
+    setBusy(null);
+    return readVoiceReference(character, prof?.id ?? '', ref).then(
+      (r) => live.current && n === asked.current && player.play('ref', r.pcm_base64, r.sample_rate),
       (e: unknown) => toast(t('voice.refFailed', { error: e instanceof Error ? e.message : String(e) }), { severity: 'danger' }),
     );
+  };
 
   const drop = () => {
     setDraft(null);
@@ -706,7 +712,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       {tab === 'log' ? log : cfg}
       {changed > 0 && (
         <div className={styles.save} role="group" aria-label={t('voice.changes')}>
-          <SaveNote offline={false} n={changed} sparse={false} />
+          <SaveNote offline={false} n={changed} />
           <span className={styles.sp} />
           <Btn variant="text" disabled={saving} onClick={drop}>
             {t('common:actions.undo')}

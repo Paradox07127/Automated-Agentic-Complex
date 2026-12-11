@@ -48,11 +48,17 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     setRead(null);
     getBridge()
       .character.getPlaylist(character)
-      .then((l) => {
-        if (!live) return;
-        setSaved(l);
-        setRead(character);
-      }, failed('readFailed', toast));
+      .then(
+        (l) => {
+          if (!live) return;
+          setSaved(l);
+          setRead(character);
+        },
+        (e: unknown) => {
+          if (!live) return;
+          failed('readFailed', toast)(e);
+        },
+      );
     return () => {
       live = false;
     };
