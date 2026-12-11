@@ -674,7 +674,8 @@
     "allDefault": "すべてデフォルト値です",
     "changes": "ボイスの変更",
     "synthesis": "音声合成",
-    "toSetup": "設定へ"
+    "toSetup": "設定へ",
+    "pluginOff": "音声をオンにすると、声の試聴と調整ができます。"
   },
   "profile": {
     "code": "コードネーム",

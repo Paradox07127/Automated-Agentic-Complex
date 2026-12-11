@@ -13,6 +13,7 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { SaveNote } from './Commit';
@@ -180,7 +181,8 @@ function usePcmPlayer() {
 /** 声线 in the detail panel: its two tabs over her voice, read from agentd, on the interface config.json's voiceProvider picks.
  *  `tab=cfg` in the page URL opens on 声线. */
 export function VoicePane({ character, toast }: VoicePaneProps) {
-  const { t } = useTranslation(['character', 'common']);
+  const { t } = useTranslation(['character', 'common', 'plugins']);
+  const plugins = usePlugins();
   const [tab, setTab] = useState<VoiceTab>(() => (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'cfg' ? 'cfg' : 'log'));
   const key = ['character', 'voice', character];
   const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' });
@@ -242,7 +244,11 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
         { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'tune' },
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
-      {body}
+      {plugins.voice ? body : (
+        <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'speak', item: 'plugins.voice' }) }}>
+          {body}
+        </PowerState>
+      )}
     </Panel>
   );
 }

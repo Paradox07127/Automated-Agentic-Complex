@@ -11,6 +11,7 @@ import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { setPlugins } from '../../src/shell/plugins';
 
 const noop = () => {};
 
@@ -284,6 +285,17 @@ describe('声线 without a service', () => {
     } finally {
       window.location.hash = '';
     }
+  });
+
+  it('covers the pane with 已关闭 语音 and its switch when the voice plug-in is off, the rows greyed and inert', async () => {
+    setPlugins({ 'plugins.voice': false });
+    onTestFinished(() => setPlugins({}));
+    await open();
+    const board = await screen.findByRole('status', { name: '语音' });
+    expect(within(board).getByText('已关闭')).toBeTruthy();
+    expect(within(board).getByRole('button', { name: '前往开启' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: '语音记录', hidden: true }).closest('[inert]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('可发声');
   });
 
   it('says she has no voice, with no button', async () => {

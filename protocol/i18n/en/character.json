@@ -694,7 +694,8 @@
     "allDefault": "Everything is at default",
     "changes": "Voice changes",
     "synthesis": "Voice Synthesis",
-    "toSetup": "Go to Setup"
+    "toSetup": "Go to Setup",
+    "pluginOff": "Turn on Voice to preview and adjust voice styles."
   },
   "profile": {
     "code": "Code Name",

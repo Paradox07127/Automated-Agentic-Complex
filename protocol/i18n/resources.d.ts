@@ -1299,7 +1299,8 @@ export interface Resources {
       "allDefault": "当前均为默认值",
       "changes": "声线改动",
       "synthesis": "语音合成",
-      "toSetup": "前往配置"
+      "toSetup": "前往配置",
+      "pluginOff": "打开语音后才能试听和调整声线。"
     },
     "profile": {
       "code": "代号",
