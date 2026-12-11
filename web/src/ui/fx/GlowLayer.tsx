@@ -14,16 +14,14 @@ export interface GlowLayerProps {
   tone?: FxTone;
   /** 不透明度，默认 1（游戏左光晕 0.6、右光晕 0.35） */
   opacity?: number;
-  /** 光层外扩 px，默认 0 */
-  spread?: number;
   /** data-g 键，给 useGameClip 驱动 */
   g?: string;
   /** 被照亮的内容 */
   children?: ReactNode;
 }
 
-export function GlowLayer({ w, h, sprite, tone = 'white', opacity = 1, spread = 0, g, children }: GlowLayerProps) {
-  const style = { width: w, height: h, '--glow-c': toneVar(tone), '--glow-spread': `${-spread}px` } as CSSProperties;
+export function GlowLayer({ w, h, sprite, tone = 'white', opacity = 1, g, children }: GlowLayerProps) {
+  const style = { width: w, height: h, '--glow-c': toneVar(tone) } as CSSProperties;
   const glow = { opacity, ...(sprite ? { '--glow-src': artUrl(sprite) } : {}) } as CSSProperties;
   return (
     <span className={styles.root} style={style} data-stub="GlowLayer">

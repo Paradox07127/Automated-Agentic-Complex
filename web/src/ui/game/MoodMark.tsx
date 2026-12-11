@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import i18next from '../../i18n';
-import type { MoodKey } from '../../surfaces/desktop/tags/presence';
 import styles from './MoodMark.module.css';
 
-export type { MoodKey };
+/** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
+export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
 
 /** 每种表情的一个词：悬停提示和读屏名称 */
 const MOOD_KEY = {

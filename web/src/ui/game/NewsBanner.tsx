@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
+import { fxCalm } from '../fx/motion';
 import { Icon } from '../Icon';
 import { Diamond } from './Marks';
 import { Slab, unit, type Pt } from './Slab';
@@ -22,7 +23,7 @@ export interface NewsBannerProps {
   /** 在舞台上的位置和大小 */
   box: Box;
   items: readonly NewsItem[];
-  /** 不自动翻（截图、减少动效） */
+  /** 不自动翻（截图）；减少动效时也不自动翻 */
   still?: boolean;
   /** 未读总数 */
   count?: number;
@@ -57,7 +58,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
     };
   }, [press]);
   useEffect(() => {
-    if (still || held || items.length < 2) return;
+    if (still || fxCalm() || held || items.length < 2) return;
     const t = window.setInterval(() => setI((v) => v + 1), NEWS_MS);
     return () => window.clearInterval(t);
   }, [still, held, items.length, turned]);

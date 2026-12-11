@@ -6,7 +6,7 @@
 
 .glow {
   position: absolute;
-  inset: var(--glow-spread);
+  inset: 0;
   pointer-events: none;
   mix-blend-mode: plus-lighter;
   background: radial-gradient(closest-side, var(--glow-c), transparent);

@@ -869,10 +869,10 @@
     "btn": 1
   },
   "src/ui/fx/MaskSweep.module.css": {
-    "color": 5
+    "color": 1
   },
   "src/ui/fx/RadialFill.module.css": {
-    "color": 3
+    "color": 2
   },
   "src/ui/fx/Stage3D.module.css": {
     "space": 1
@@ -906,7 +906,7 @@
     "space": 5
   },
   "src/ui/game/DarkRow.tsx": {
-    "btn": 2
+    "btn": 1
   },
   "src/ui/game/DeviceRow.module.css": {
     "fontPx": 1,
@@ -940,8 +940,8 @@
   },
   "src/ui/game/GameTabs.module.css": {
     "fontPx": 1,
-    "color": 18,
-    "space": 3
+    "color": 17,
+    "space": 2
   },
   "src/ui/game/GameTabs.tsx": {
     "btn": 3
@@ -988,7 +988,7 @@
     "space": 1
   },
   "src/ui/game/RailCell.module.css": {
-    "fontPx": 2
+    "fontPx": 1
   },
   "src/ui/game/RailCell.tsx": {
     "btn": 1
@@ -1046,8 +1046,7 @@
     "color": 19
   },
   "src/ui/game/WatchKey.module.css": {
-    "color": 3,
-    "space": 2
+    "color": 2
   },
   "src/ui/game/WatchKey.tsx": {
     "btn": 1
@@ -1062,7 +1061,7 @@
     "btn": 1
   },
   "src/ui/game/YellowKey.module.css": {
-    "color": 16,
-    "space": 4
+    "color": 12,
+    "space": 3
   }
 }

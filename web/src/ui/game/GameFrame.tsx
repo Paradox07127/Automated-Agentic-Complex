@@ -16,8 +16,6 @@ export interface GameFrameProps {
   micro?: string;
   /** monitor 右下的微型英文（条码前） */
   foot?: string;
-  /** media 左上的小牌，默认 REC */
-  tag?: string;
   /** 默认 monitor */
   variant?: 'monitor' | 'media' | 'chart';
   /** 读屏名称（有了就是一个 region） */
@@ -27,7 +25,7 @@ export interface GameFrameProps {
   children?: ReactNode;
 }
 
-export function GameFrame({ title, micro, foot, tag = 'REC', variant = 'monitor', label, compact, children }: GameFrameProps) {
+export function GameFrame({ title, micro, foot, variant = 'monitor', label, compact, children }: GameFrameProps) {
   const own = { className: styles.frame, 'data-stub': 'GameFrame', 'data-variant': variant, 'data-compact': compact || undefined, role: label ? 'region' : undefined, 'aria-label': label };
   if (variant === 'chart')
     return (
@@ -48,7 +46,7 @@ export function GameFrame({ title, micro, foot, tag = 'REC', variant = 'monitor'
         <i className={styles.tickR} aria-hidden="true" />
         <span className={styles.mediaMark} aria-hidden="true">
           {micro && <MicroLabel>{micro}</MicroLabel>}
-          <span className={styles.rec}>{tag}</span>
+          <span className={styles.rec}>REC</span>
         </span>
         <span className={styles.mediaCode}>
           <Barcode width={40} height={8} />

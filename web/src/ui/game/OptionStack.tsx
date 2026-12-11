@@ -25,12 +25,8 @@ export interface OptionStackProps {
   side?: 'left' | 'right';
   /** 紧凑款：只留图标的圆键 */
   compact?: boolean;
-  /** 键盘落在哪一行（同悬停的样子） */
-  hot?: string;
   /** 列尾的一行状态（「免打扰到 15:30」） */
   note?: ReactNode;
-  /** 读屏名称 */
-  label?: string;
   onPick: (id: string) => void;
   /** 点做不了的行（例如跳到设置里打开它）；不给时这种行点了没反应 */
   onPickOff?: (id: string) => void;
@@ -43,7 +39,7 @@ export interface OptionStackProps {
   onLeft?: () => void;
 }
 
-export function OptionStack({ items, side = 'right', compact, hot, note, label, onPick, onPickOff, onPressStart, onPressEnd, leaving, onLeft }: OptionStackProps) {
+export function OptionStack({ items, side = 'right', compact, note, onPick, onPickOff, onPressStart, onPressEnd, leaving, onLeft }: OptionStackProps) {
   const pressed = useRef<string | null>(null);
   /** The last press ended off its row: the click it still gets (the row holds the pointer) picks nothing. */
   const releasedOff = useRef(false);
@@ -76,7 +72,7 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
     if (id != null) onPressEnd?.(id, how);
   };
   return (
-    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group" aria-label={label}
+    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group"
       style={{ '--n': items.length } as CSSProperties}>
       {items.map((it, i) => (
         <button
@@ -84,7 +80,6 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
           type="button"
           className={styles.opt}
           style={{ '--i': i, '--o': items.length - 1 - i } as CSSProperties}
-          data-hot={hot === it.id || undefined}
           data-off={it.off ? (onPickOff ? 'go' : '') : undefined}
           data-live={it.live || undefined}
           aria-label={it.label}

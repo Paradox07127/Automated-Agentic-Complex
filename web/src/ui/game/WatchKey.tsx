@@ -22,11 +22,11 @@ export const placeAt = (b: Box): { style: CSSProperties; 'data-placed'?: '' } =>
     : { style: { left: b.left, top: b.top, width: b.width, height: b.height }, 'data-placed': '' };
 
 /** button_bg01's square, traced from the sprite's alpha edge, in a unit box. */
-export const SQUARE: readonly Pt[] = [[0.074, 0.061], [0.034, 0.115], [0.034, 0.899], [0.047, 0.932], [0.095, 0.959], [0.865, 0.966], [0.926, 0.946], [0.946, 0.892], [0.946, 0.142], [0.939, 0.101], [0.905, 0.061]];
+const SQUARE: readonly Pt[] = [[0.074, 0.061], [0.034, 0.115], [0.034, 0.899], [0.047, 0.932], [0.095, 0.959], [0.865, 0.966], [0.926, 0.946], [0.946, 0.892], [0.946, 0.142], [0.939, 0.101], [0.905, 0.061]];
 
 /** keyboard_btn's Highlighted clip on a key: forward on pointer or focus in, back on out. Pressed is Normal in the
  *  game: a press drops the key to rest at once, and it rises again on release. */
-export function useKeyHover<T extends HTMLElement>() {
+function useKeyHover<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const clip = useGameClip(gameClips.keyboardBtnHover, ref);
   const on = () => void clip.play();
@@ -34,7 +34,7 @@ export function useKeyHover<T extends HTMLElement>() {
   return { ref, onPointerEnter: on, onPointerLeave: off, onFocus: on, onBlur: off, onPointerDown: () => clip.rest(), onPointerUp: on };
 }
 
-/** 手表方键：表盘上立起的浅色键，图标在上、名字在下；悬停抬起变白，按下回位。开关键按下时脚下一条黄带、右上一个小黑块，状态词写在黄带上。 */
+/** 手表方键：表盘上立起的浅色键，图标在上、名字在下；悬停抬起变白，按下回位。 */
 export interface WatchKeyProps {
   /** 在舞台上的位置和大小 */
   box: Box;
@@ -44,22 +44,16 @@ export interface WatchKeyProps {
   mid?: readonly [number, number];
   /** 左侧大键：图标和名字大一号、面上有等高线 */
   big?: boolean;
-  /** 紧凑款（菜单栏弹窗的四键）：图标缩到 16、行距收紧，副行（热键、档位）在矮键里不被裁 */
-  compact?: boolean;
   icon: IconName;
   /** 页面名或动作名 */
   title: string;
   /** 快捷键，按住 ⌘ / Ctrl 时出现在右上角 */
   hotkey?: string | undefined;
-  /** 名字下的一行小字：开关的状态（「到 15:30」）或热键 */
-  sub?: ReactNode;
-  /** 开关键：给了就是开关，true 时脚下黄带 */
-  pressed?: boolean;
   /** 这台机器上做不了的原因；给了键就禁用 */
   off?: string | undefined;
   /** 能力关着：键画暗、照样能点（去开关那一行）；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
-  /** 名字后的小标（PowerMark compact：能力关着、键照样能点）；键上放不下状态词，只画图标 */
+  /** 名字后的小标（PowerMark：能力关着、键照样能点） */
   mark?: ReactNode;
   /** 右上角的红点；字是它的读屏说明（如「3 条待确认」） */
   dot?: string | undefined;
@@ -79,7 +73,7 @@ const KEY_DEPTH = 24;
 const SHIFT_BIG = [1.85, 1.2] as const;
 const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub, pressed, off, dormant, mark, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant, mark, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useKeyHover<HTMLButtonElement>();
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -90,9 +84,7 @@ export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub
         type="button"
         className={styles.key}
         data-big={big || undefined}
-        data-compact={compact || undefined}
         aria-label={title}
-        aria-pressed={pressed}
         aria-description={dormant}
         title={off ?? dormant}
         disabled={!!off}
@@ -102,10 +94,9 @@ export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub
         {...hover}
       >
         <Slab pts={pts ?? unit(SQUARE, box.width, box.height)} w={box.width} h={box.height} depth={KEY_DEPTH} tone="light" contour={big} shift={big ? SHIFT_BIG : SHIFT_SQUARE} g="face">
-          {pressed && <span className={styles.band} aria-hidden="true" />}
-          <span className={styles.face} style={pressed ? { left: mx, bottom: 7 } : { left: mx, top: my }} data-on={pressed || undefined} aria-hidden="true">
+          <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
-              <Icon name={icon} size={compact ? 16 : pressed ? 20 : 32} />
+              <Icon name={icon} size={32} />
             </span>
             {mark == null ? (
               <span className={styles.name} data-g="label">
@@ -119,7 +110,6 @@ export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub
                 {mark}
               </span>
             )}
-            {sub != null && <span className={styles.sub}>{sub}</span>}
           </span>
           {dot && <span className={styles.dot} role="img" aria-label={dot} title={dot} />}
           {hotkey && (

@@ -11,8 +11,6 @@ export interface RailCellProps {
   /** 名字 */
   label: string;
   icon: IconName;
-  /** 顶带下右侧的微型英文（画在伪元素里，不进按钮的文字） */
-  micro?: string;
   /** 当前分区：aria-current=page */
   current?: boolean;
   /** 有待处理的事（未保存的改动）：右上角一个橙色菱形，读屏读「有改动」 */
@@ -20,7 +18,7 @@ export interface RailCellProps {
   onClick?: () => void;
 }
 
-export function RailCell({ label, icon, micro, current = false, mark = false, onClick }: RailCellProps) {
+export function RailCell({ label, icon, current = false, mark = false, onClick }: RailCellProps) {
   const { t } = useTranslation('game');
   const ref = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -37,7 +35,7 @@ export function RailCell({ label, icon, micro, current = false, mark = false, on
       <span className={styles.plate} aria-hidden="true" />
       <span className={styles.light} aria-hidden="true" />
       <span className={styles.sel} data-g="plate" aria-hidden="true" />
-      <span className={styles.band} data-micro={micro} data-g={current ? 'deco' : undefined} aria-hidden="true" />
+      <span className={styles.band} data-g={current ? 'deco' : undefined} aria-hidden="true" />
       <span className={styles.ic} data-g={current ? 'icon' : undefined}>
         <Icon name={icon} size={20} />
       </span>

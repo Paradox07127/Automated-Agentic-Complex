@@ -8,13 +8,12 @@ const LOOK: GameTab[] = [
 ];
 
 export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
-  { name: 'look', props: { label: '外观页签', value: 'mod', tabs: LOOK, tail: 'Agentic Complex / Appearance' } },
+  { name: 'look', props: { label: '外观页签', value: 'mod', tabs: LOOK } },
   {
     name: 'motion-changed',
     props: {
       label: '动作页签',
       value: 'motions',
-      tail: 'Agentic Complex / Motion',
       tabs: [
         { id: 'motions', label: '动作表', icon: 'play', micro: 'MOTIONS' },
         { id: 'chain', label: '编排', icon: 'hub', micro: 'CHAIN', changed: true },

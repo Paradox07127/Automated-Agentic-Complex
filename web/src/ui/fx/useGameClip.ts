@@ -38,9 +38,12 @@ function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
 export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, opts: GameClipOptions = {}): GameClipControls {
   const anims = useRef<Animation[]>([]);
   const done = useRef<Promise<void>>(Promise.resolve());
+  // The caller paused or rested it: showing the document again must not resume it.
+  const held = useRef(false);
 
   const controls = useMemo(() => {
     const run = (rate: 1 | -1): Promise<void> => {
+      held.current = false;
       const root = rootRef.current;
       if (!root) return done.current;
       const calm = fxCalm();
@@ -63,12 +66,14 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
       play: () => run(1),
       reverse: () => run(-1),
       rest: () => {
+        held.current = true;
         for (const a of anims.current) {
           a.pause();
           a.currentTime = 0;
         }
       },
       pause: () => {
+        held.current = true;
         for (const a of anims.current) a.pause();
       },
       settle: () => {
@@ -97,7 +102,7 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     const sync = () => {
       for (const a of anims.current) {
         if (document.hidden) a.pause();
-        else if (a.playState === 'paused') a.play();
+        else if (!held.current && a.playState === 'paused') a.play();
       }
     };
     document.addEventListener('visibilitychange', sync);

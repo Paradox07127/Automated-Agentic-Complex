@@ -274,13 +274,6 @@
   background: rgb(72 72 72 / 50%);
 }
 
-.tail {
-  align-self: flex-end;
-  margin: var(--ef-sp-4) 66px 0 0;
-  color: #262626;
-  line-height: 0;
-}
-
 @container (max-width: 560px) {
   .bar {
     height: 38px;

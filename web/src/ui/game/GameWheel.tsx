@@ -29,7 +29,7 @@ export interface GameWheelCenter {
   desc: string;
 }
 
-/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的阴影上一块暗盘、外环带缺口、扇区细框、刻度菱点；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），名字变强调色，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了就再转入一次），下一层的中心、Esc、Backspace 回上一层（`onBack`）。按住拖选（按住超过 250 ms 松开 = 选指针所在的格，在中心松开 = 取消；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下），短按松开 = 轮盘留着、再点一格执行；外壳转来的右键按住（`press`）松开在格上就执行那格，不到 250 ms、没离开过中心就留着，其余关；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
+/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的阴影上一块暗盘、外环带缺口、扇区细框、刻度菱点；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），名字变强调色，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了就再转入一次），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
 export interface GameWheelProps {
   items: readonly (GameWheelItem | null)[];
   /** 中心空闲时：AGENTIC COMPLEX / 她的名字 / 待命 */
@@ -38,8 +38,6 @@ export interface GameWheelProps {
   origin?: { x: number; y: number };
   /** 外层定位框的大小，靠边平移用；默认窗口大小 */
   bounds?: { width: number; height: number };
-  /** 由按下打开、键还按着：松开时按按住的时长决定是执行还是留着 */
-  held?: boolean;
   /** 外壳转来的、打开这个轮盘的那次右键按住：坐标同 clientX/Y，`up` 带按下到松开的毫秒数 */
   press?: WheelPress;
   /** 读屏名称，默认「快捷轮盘」 */
@@ -82,7 +80,7 @@ type Sel = number | 'cancel' | null;
 export type WheelPress = { phase: 'move'; x: number; y: number } | { phase: 'up'; x: number; y: number; ms: number };
 
 /** A forwarded release: the slot under it runs; a short press that never left the centre keeps the wheel; anything else closes. */
-export function wheelRelease(sel: Sel, ms: number, left: boolean): 'run' | 'stay' | 'close' {
+function wheelRelease(sel: Sel, ms: number, left: boolean): 'run' | 'stay' | 'close' {
   if (typeof sel === 'number') return 'run';
   return ms < TAP_MS && !left ? 'stay' : 'close';
 }
@@ -100,7 +98,7 @@ export function wheelCentre(o: { x: number; y: number }, bounds: { width: number
   return { x: clamp(o.x, EXTENT, bounds.width - EXTENT), y: clamp(o.y, EXTENT, bounds.height - EXTENT - HELP) };
 }
 
-export function GameWheel({ items, center, origin, bounds, held = false, press, label: given, level, onRun, onBack, onClose }: GameWheelProps) {
+export function GameWheel({ items, center, origin, bounds, press, label: given, level, onRun, onBack, onClose }: GameWheelProps) {
   const { t } = useTranslation(['game', 'common']);
   const label = given ?? t('wheel.label');
   const root = useRef<HTMLDivElement>(null);
@@ -111,11 +109,11 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
   const c = origin ? wheelCentre(origin, box) : null;
   const moved = !!(origin && c && (c.x !== origin.x || c.y !== origin.y));
   // Live values the window listeners read.
-  // `left`: the forwarded press has been outside the centre; `released`: its release, or the window's, was taken;
+  // `left`: the forwarded press has been outside the centre; `released`: its release was taken;
   // `rest`: the slot the forwarded press last moved onto, and `resting` its timer; `opener`: the slot whose rest opened
   // this level, which neither picks nor rests again until the pointer leaves it.
   const live = useRef({
-    sel, held, opened: 0, settled: !moved, left: false, released: false, rest: null as Sel, opener: null as Sel,
+    sel, settled: !moved, left: false, released: false, rest: null as Sel, opener: null as Sel,
     resting: undefined as ReturnType<typeof setTimeout> | undefined, origin, items, onRun, onBack, onClose,
   });
   live.current = { ...live.current, sel, items, onRun, onBack, onClose, origin };
@@ -134,7 +132,6 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
   runRef.current = run;
 
   useLayoutEffect(() => {
-    live.current.opened = performance.now();
     root.current?.focus({ preventScroll: true });
   }, []);
 
@@ -187,7 +184,6 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
     }
     clearTimeout(l.resting);
     l.released = true;
-    l.held = false;
     if (s !== null && s === l.opener) return;
     const then = wheelRelease(s, press.ms, l.left);
     if (then === 'run') runRef.current(s as number);
@@ -210,19 +206,7 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
       }
       setSel(pick(e));
     };
-    const onUp = (e: PointerEvent) => {
-      const l = live.current;
-      if (!l.held || l.released) return;
-      l.held = false;
-      l.released = true;
-      // A short press leaves the wheel open for a second, separate pick.
-      if (performance.now() - l.opened <= TAP_MS) return;
-      const s = pick(e);
-      if (s === 'cancel') l.onClose();
-      else if (typeof s === 'number') runRef.current(s);
-    };
     const onDown = (e: PointerEvent) => {
-      if (live.current.held) return;
       if (e.button === 2) {
         live.current.onClose();
         return;
@@ -234,12 +218,10 @@ export function GameWheel({ items, center, origin, bounds, held = false, press, 
     };
     const noMenu = (e: Event) => e.preventDefault();
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('contextmenu', noMenu);
     return () => {
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('contextmenu', noMenu);
     };

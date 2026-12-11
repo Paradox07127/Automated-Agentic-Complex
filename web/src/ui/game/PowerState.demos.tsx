@@ -4,7 +4,6 @@ import type { PowerStateProps, PowerMarkProps } from './PowerState';
 export const PowerMarkDemos: Array<{ name: string; props: PowerMarkProps }> = [
   { name: 'unlinked', props: { state: 'unlinked', reason: '无响应' } },
   { name: 'off', props: { state: 'off' } },
-  { name: 'off-compact', props: { state: 'off', compact: true } },
 ];
 
 const THREAD = (

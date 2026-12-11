@@ -152,47 +152,6 @@
   opacity: 0.75;
 }
 
-/* Block (the popover's 打开主窗口): the key fills its row, the words lean left, the key hint sits at the right end. */
-.key[data-block] {
-  display: flex;
-  width: 100%;
-}
-
-.key[data-block] .face {
-  --yk-row: 44px;
-
-  width: 100%;
-  padding-right: var(--ef-sp-12);
-}
-
-.key[data-block] .txt {
-  flex: 1;
-  text-align: left;
-}
-
-.hint {
-  position: relative;
-  z-index: 1;
-  padding: 3px var(--ef-sp-6);
-  background: rgb(26 26 26 / 12%);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-}
-
-/* White key (停止): the same build in white. */
-.key[data-tone='white'] {
-  --yk-face-top: #fff;
-  --yk-face-low: #e4e4e4;
-  --yk-ring: var(--yk-top);
-}
-
-.key[data-tone='white'] :is(.face, .tall) {
-  background: linear-gradient(180deg, var(--yk-top), var(--yk-low));
-}
-
-.key[data-tone='white'] .ki {
-  color: #fff;
-}
-
 /* Busy (保存中): a hatch runs over the face. */
 .key[aria-busy='true'] {
   cursor: progress;

@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../Icon';
 import { MicroLabel } from './Marks';
 import styles from './YellowKey.module.css';
 
-/** 黄色主键：游戏黄色确认胶囊（黄外圈、深色细线、带等高线纹的黄面、右下投影），图标在深色圆里；一屏只放一个。竖向款（动作条的方键）是同样做法的圆角矩形，图标和微型英文在上、字在下。白色款同形（「停止」）；忙时斜纹滚动、不接点击。 */
+/** 黄色主键：游戏黄色确认胶囊（黄外圈、深色细线、带等高线纹的黄面、右下投影），图标在深色圆里；一屏只放一个。竖向款（动作条的方键）是同样做法的圆角矩形，图标和微型英文在上、字在下。忙时斜纹滚动、不接点击。 */
 export interface YellowKeyProps {
   /** 字 */
   label: string;
@@ -13,32 +13,24 @@ export interface YellowKeyProps {
   micro?: string;
   /** 竖向款：默认 96 × 76，页面可用 `--yk-w` / `--yk-h` 改 */
   vertical?: boolean;
-  /** white：白色款，占主键的位置（循环播放时的「停止」） */
-  tone?: 'yellow' | 'white';
   /** 进行中（保存中）：斜纹滚过键面，点了不触发 */
   busy?: boolean;
   /** 禁用：灰底斜纹 */
   disabled?: boolean;
   /** 禁用原因（悬停提示） */
   disabledReason?: string;
-  /** 占满一行（菜单栏弹窗「打开主窗口」）：字靠左，右端放 hint */
-  block?: boolean;
-  /** 右端的键位小牌（「⌘0」） */
-  hint?: string;
   /** 打开时就落焦点（菜单栏弹窗的「打开主窗口」） */
   autoFocus?: boolean;
   ref?: Ref<HTMLButtonElement>;
   onClick?: () => void;
 }
 
-export function YellowKey({ label, icon = 'play', micro, vertical, tone = 'yellow', busy, disabled, disabledReason, block, hint, autoFocus, ref, onClick }: YellowKeyProps) {
+export function YellowKey({ label, icon = 'play', micro, vertical, busy, disabled, disabledReason, autoFocus, ref, onClick }: YellowKeyProps) {
   const own = {
     ref,
     type: 'button' as const,
     className: styles.key,
     'data-stub': 'YellowKey',
-    'data-tone': tone,
-    'data-block': block || undefined,
     'aria-busy': busy || undefined,
     disabled,
     autoFocus,
@@ -69,7 +61,6 @@ export function YellowKey({ label, icon = 'play', micro, vertical, tone = 'yello
           {micro && <MicroLabel>{micro}</MicroLabel>}
           <span>{label}</span>
         </span>
-        {hint && <span className={styles.hint}>{hint}</span>}
       </span>
     </button>
   );

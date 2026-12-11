@@ -32,7 +32,7 @@ export const ActionBarDemos: Array<{ name: string; props: ActionBarProps }> = [
   },
   {
     name: 'looping',
-    props: { label: '播放', micro: 'Play', looping: true, left: <YellowKey label="停止" icon="stop" micro="Desktop" tone="white" />, right: <WhiteCapsule label="撤销" icon="refresh" /> },
+    props: { label: '播放', micro: 'Play', looping: true, left: <YellowKey label="停止" icon="stop" micro="Desktop" />, right: <WhiteCapsule label="撤销" icon="refresh" /> },
   },
   { name: 'left-only', props: { label: '拍照', micro: 'Photo', left: <WhiteCapsule label="存一张" icon="eye" /> } },
 ];

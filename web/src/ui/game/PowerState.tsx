@@ -132,18 +132,10 @@ export interface PowerMarkProps {
   state: PowerStateProps['state'];
   /** 悬停提示（「无响应」） */
   reason?: string;
-  /** 只画图标（挤在小按钮里）：状态词进读屏名和悬停提示 */
-  compact?: boolean;
 }
 
-export function PowerMark({ state, reason, compact }: PowerMarkProps) {
+export function PowerMark({ state, reason }: PowerMarkProps) {
   const { t } = useTranslation('common');
-  if (compact)
-    return (
-      <span className={styles.tag} data-stub="PowerMark" data-state={state} role="img" aria-label={t(WORD[state])} title={reason ?? t(WORD[state])}>
-        {glyph(state, 16)}
-      </span>
-    );
   return (
     <span className={styles.tag} data-stub="PowerMark" data-state={state} title={reason}>
       {glyph(state, 16)}

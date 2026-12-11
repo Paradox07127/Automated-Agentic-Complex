@@ -392,6 +392,22 @@ describe('home banner turning', () => {
     act(() => vi.advanceTimersByTime(1));
     expect(banner().getAttribute('aria-label')).toMatch(/^交付：/);
   });
+
+  it('does not turn by itself under reduced motion', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-reduce-motion', '');
+    try {
+      const items = [
+        { kind: '提醒', title: '交房租', at: '09:00', go: () => undefined },
+        { kind: '交付', title: '周报', at: '10:00', go: () => undefined },
+      ];
+      render(<NewsBanner box={{ width: 300, height: 80 }} items={items} />);
+      act(() => vi.advanceTimersByTime(6000));
+      expect(screen.getByRole('button', { name: /^(提醒|交付)：/ }).getAttribute('aria-label')).toMatch(/^提醒：/);
+    } finally {
+      document.documentElement.removeAttribute('data-reduce-motion');
+    }
+  });
 });
 
 describe('home quit', () => {

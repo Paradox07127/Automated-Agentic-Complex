@@ -167,19 +167,6 @@
   box-shadow: 0 0 0 2px var(--rc-white);
 }
 
-/* The micro label: same type as MicroLabel, drawn as generated content so the button's text stays its name. */
-.band::after {
-  content: attr(data-micro);
-  position: absolute;
-  top: 9px;
-  right: 4px;
-  font: 600 9px / 1 var(--ef-font-num);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0.45;
-}
-
 .ic {
   display: grid;
   place-items: center;

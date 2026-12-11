@@ -137,15 +137,15 @@
 }
 
 /* Hovered or keyed: the frame and white ink, switched at once as the game's Animator.Play does. */
-.opt:is(:hover, [data-hot], :focus-visible):not([data-off='']) {
+.opt:is(:hover, :focus-visible):not([data-off='']) {
   color: var(--os-hot);
 }
 
-.opt:is(:hover, [data-hot], :focus-visible):not([data-off=''])::after {
+.opt:is(:hover, :focus-visible):not([data-off=''])::after {
   border-color: var(--os-sel);
 }
 
-.opt:is(:hover, [data-hot], :focus-visible):not([data-off='']) .ico {
+.opt:is(:hover, :focus-visible):not([data-off='']) .ico {
   color: var(--os-hot);
 }
 

@@ -26,8 +26,6 @@ export interface GameTabsProps {
   value: string;
   /** 读屏名称 */
   label: string;
-  /** 白线右端上方的微型英文 */
-  tail?: string;
   /** 切换 */
   onChange?: (id: string) => void;
 }
@@ -62,7 +60,7 @@ function closeTab(plate: Element): Animation | null {
 }
 
 /** Which tabs stay in the bar: in order while they fit, the current one always; the rest go to the 「+N」 menu. */
-export function fitTabs(widths: number[], avail: number, gap: number, more: number, sel: number): boolean[] {
+function fitTabs(widths: number[], avail: number, gap: number, more: number, sel: number): boolean[] {
   const all = widths.reduce((a, w) => a + w, 0) + gap * Math.max(0, widths.length - 1);
   if (all <= avail) return widths.map(() => true);
   const room = avail - more - gap;
@@ -78,7 +76,7 @@ export function fitTabs(widths: number[], avail: number, gap: number, more: numb
   return keep;
 }
 
-export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) {
+export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -257,11 +255,6 @@ export function GameTabs({ tabs, value, label, tail, onChange }: GameTabsProps) 
         </div>
       </div>
       <div className={styles.line} aria-hidden="true" />
-      {tail && (
-        <span className={styles.tail}>
-          <MicroLabel>{tail}</MicroLabel>
-        </span>
-      )}
       {tabs.some((t) => t.changed) && (
         <span id={`${id}-chg`} hidden>
           {tr('hasChanges')}

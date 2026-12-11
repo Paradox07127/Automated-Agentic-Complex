@@ -13,6 +13,6 @@ export const DiamondDemos: Array<{ name: string; props: DiamondProps }> = [
 ];
 
 export const BarcodeDemos: Array<{ name: string; props: BarcodeProps }> = [
-  { name: 'row-end', props: { width: 34, height: 9, label: 'AGENTIC' } },
+  { name: 'row-end', props: { width: 34, height: 9 } },
   { name: 'wide', props: { width: 64, height: 14 } },
 ];

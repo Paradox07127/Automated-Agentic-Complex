@@ -30,17 +30,15 @@ export function Diamond({ tone = 'orange', size = 9 }: DiamondProps) {
 /** Bar widths in px, bar then gap, repeating; a fixed pattern so every barcode reads the same. */
 const BARS = [1, 2, 2, 1, 1, 1, 3, 2, 1, 1, 2, 1, 1, 3, 1, 1, 3, 1, 1, 2, 1, 1, 2, 1, 3, 2];
 
-/** 竖条码装饰：1–3 px 的竖条，可带一行微型英文；颜色随文字色。 */
+/** 竖条码装饰：1–3 px 的竖条；颜色随文字色。 */
 export interface BarcodeProps {
   /** 宽 px，默认 34 */
   width?: number;
   /** 条高 px，默认 10 */
   height?: number;
-  /** 条码下面的微型英文 */
-  label?: string;
 }
 
-export function Barcode({ width = 34, height = 10, label }: BarcodeProps) {
+export function Barcode({ width = 34, height = 10 }: BarcodeProps) {
   const rects: Array<[number, number]> = [];
   for (let x = 0, i = 0; x < width; i += 2) {
     const w = BARS[i % BARS.length] ?? 1;
@@ -54,7 +52,6 @@ export function Barcode({ width = 34, height = 10, label }: BarcodeProps) {
           <rect key={x} x={x} y={0} width={w} height={height} />
         ))}
       </svg>
-      {label && <span className={styles.micro}>{label}</span>}
     </span>
   );
 }

@@ -30,9 +30,8 @@ export const DarkRowDemos: Array<{ name: string; props: DarkRowProps }> = [
   { name: 'hollow', props: { title: '夏装', sub: '导入的外观', mark: 'hollow', onPress: () => undefined } },
   { name: 'warn', props: { title: '角色未运行', sub: '退避 8 秒后重试', mark: 'warn' } },
   { name: 'ok', props: { title: '已导入「挥手」', mark: 'ok' } },
-  { name: 'reset-lead', props: { title: '亮度', sub: '默认：1.0', mark: 'changed', leadAction: { label: '恢复「亮度」的默认', title: '恢复这一行的默认', onPress: () => undefined } } },
-  { name: 'custom-lead', props: { title: '外套', lead: '01', state: 'busy', focused: true, end: <GameSeg label="外套" value="on" options={SHOWN} /> } },
+  { name: 'custom-lead', props: { title: '外套', lead: '01', state: 'busy', end: <GameSeg label="外套" value="on" options={SHOWN} /> } },
   { name: 'compact', props: { title: '开口说话', sub: '说话时', compact: true, onPress: () => undefined } },
   { name: 'new', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, onPress: () => undefined, end: '还有 2 项' } },
-  { name: 'sub-first', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, subFirst: true, leadWidth: 28, onPress: () => undefined } },
+  { name: 'sub-first', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, subFirst: true, onPress: () => undefined } },
 ];

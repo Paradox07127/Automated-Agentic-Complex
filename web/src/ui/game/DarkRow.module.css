@@ -9,8 +9,6 @@
   /* Pressed lightens the plate once more (the capsule cell's ColorTint, 100 ms linear). */
   --dr-row-press: var(--dr-row-sel);
   --dr-lead: color-mix(in srgb, color-mix(in srgb, var(--ef-g-label) 92%, var(--dr-black)) 94%, transparent);
-  /* The ↺ lead pressed: the yellow at the close orb's pressed multiplier .478. */
-  --dr-lead-press: color-mix(in srgb, var(--ef-accent) 47.8%, var(--dr-black));
   --dr-miss: color-mix(in srgb, var(--ef-danger-vivid) 60%, var(--dr-ink));
   --dr-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-ink) 8%, transparent) 4px 5px);
   --dr-hatch-miss: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-miss) 28%, transparent) 4px 5.5px);
@@ -86,7 +84,7 @@ button.hit:focus-visible {
   display: grid;
   flex: none;
   place-items: center;
-  width: var(--dr-lead-w, 52px);
+  width: 52px;
   background: var(--dr-lead);
   color: var(--dr-ink);
 }
@@ -118,86 +116,6 @@ button.hit:focus-visible {
   color: var(--ef-accent);
 }
 
-/* The lead as its own button (↺): a cut-corner key in a thin yellow frame (dialog icon_playaduio), its shadow to the lower right; hovered the plate fills yellow and the arrow turns back, pressed the plate darkens. */
-button.lead {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
-button.lead:disabled {
-  cursor: default;
-}
-
-.key {
-  display: block;
-  overflow: visible;
-  filter: drop-shadow(2px 2px 0 color-mix(in srgb, var(--dr-black) 55%, transparent));
-}
-
-.ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ef-accent) 70%, transparent);
-  stroke-width: 1;
-  transition: stroke var(--ef-dur-g-btn) linear;
-}
-
-.plate {
-  fill: color-mix(in srgb, var(--dr-black) 50%, transparent);
-  transition: fill var(--ef-dur-g-btn) linear;
-}
-
-.arrow {
-  fill: none;
-  stroke: var(--ef-accent);
-  stroke-width: 3;
-}
-
-.arrow path {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-button.lead:hover:not(:disabled) .ring {
-  stroke: var(--ef-accent);
-}
-
-button.lead:hover:not(:disabled) .plate {
-  fill: var(--ef-accent);
-}
-
-button.lead:hover:not(:disabled) .arrow {
-  stroke: var(--ef-on-accent);
-}
-
-button.lead:hover:not(:disabled) .arrow path {
-  transform: rotate(-40deg);
-}
-
-button.lead:active:not(:disabled) .plate {
-  fill: var(--dr-lead-press);
-}
-
-button.lead:disabled .key {
-  filter: none;
-}
-
-button.lead:disabled .ring {
-  stroke: color-mix(in srgb, var(--dr-ink) 25%, transparent);
-}
-
-button.lead:disabled .arrow {
-  stroke: color-mix(in srgb, var(--dr-ink) 40%, transparent);
-}
-
-button.lead:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
 /* Failed: a red left edge. */
 .row[data-state='fail'] {
   box-shadow:
@@ -226,21 +144,6 @@ button.lead:focus-visible {
   left: 14px;
   height: 2px;
   background: linear-gradient(90deg, var(--ef-accent) 0 55%, color-mix(in srgb, var(--dr-ink) 20%, transparent) 55%);
-}
-
-/* The row the keys act on: a thin yellow frame and a small triangle outside its right edge. */
-.row[data-focused] {
-  outline: 1px solid color-mix(in srgb, var(--ef-accent) 75%, transparent);
-  outline-offset: -1px;
-}
-
-.row[data-focused]::after {
-  content: '';
-  position: absolute;
-  top: calc(50% - 4px);
-  right: -9px;
-  border: 4px solid transparent;
-  border-right-color: var(--ef-accent);
 }
 
 .row[data-selected] .lead {
@@ -331,17 +234,12 @@ button.lead:focus-visible {
 }
 
 .row[data-compact] .lead {
-  width: var(--dr-lead-w, 34px);
+  width: 34px;
 }
 
 .row[data-compact] .glyph {
   width: 14px;
   height: 14px;
-}
-
-.row[data-compact] .key {
-  width: 24px;
-  height: 24px;
 }
 
 .row[data-compact] .body {
@@ -353,14 +251,11 @@ button.lead:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row,
-  .ring,
-  .plate,
-  .arrow path {
+  .row {
     transition: none;
   }
 }
 
-:global(.still) :is(.row, .ring, .plate, .arrow path) {
+:global(.still) .row {
   transition: none;
 }

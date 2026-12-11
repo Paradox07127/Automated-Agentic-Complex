@@ -27,7 +27,7 @@ function roundPath(pts: readonly Pt[], r: number): string {
 export const unit = (pts: readonly Pt[], w: number, h: number): Pt[] => pts.map(([u, v]) => [u * w, v * h]);
 
 /** Light keys, dark glass plates, the yellow bar slots. */
-export type Tone = 'light' | 'dark' | 'yellow';
+type Tone = 'light' | 'dark' | 'yellow';
 
 export interface SlabProps {
   /** Outline in the slab's own px, inside `w`×`h`. */

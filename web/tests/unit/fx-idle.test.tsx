@@ -178,6 +178,30 @@ describe('useGameClip', () => {
     expect(loops.every((a) => a.playState === 'running')).toBe(true);
   });
 
+  it('keeps a loop its caller paused when the document is hidden and shown again', async () => {
+    function Watch({ on }: { on: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      return (
+        <div ref={ref}>
+          <WatchSample />
+          <Sway root={ref} on={on} />
+        </div>
+      );
+    }
+    const { rerender } = render(<Watch on />);
+    await settle();
+    const loops = [...live];
+    expect(loops.length).toBeGreaterThan(0);
+    rerender(<Watch on={false} />);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(loops.every((a) => a.playState === 'paused')).toBe(true);
+    rerender(<Watch on />);
+    expect(loops.every((a) => a.playState === 'running')).toBe(true);
+  });
+
   it('drives every data-g node a track names and plays hover backwards on reverse', async () => {
     let controls: ReturnType<typeof useGameClip> | undefined;
     function Hover() {

@@ -220,12 +220,12 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
     expect([...container.querySelectorAll('[data-stub="WhiteCapsule"]')].map((b) => b.getAttribute('data-tone'))).toEqual(['accent', 'plain']);
   });
 
-  it('RailCell: the current cell is aria-current=page; its micro label stays out of the name', () => {
+  it('RailCell: the current cell is aria-current=page', () => {
     const go = vi.fn();
     render(
       <>
-        <RailCell label="动作" icon="play" micro="Mot" current />
-        <RailCell label="外观" icon="look" micro="Look" onClick={go} />
+        <RailCell label="动作" icon="play" current />
+        <RailCell label="外观" icon="look" onClick={go} />
       </>,
     );
     expect(screen.getByRole('button', { name: '动作' }).getAttribute('aria-current')).toBe('page');
@@ -246,7 +246,7 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
       <>
         <MicroLabel>AGENTIC</MicroLabel>
         <Diamond />
-        <Barcode label="AGENTIC" />
+        <Barcode />
         <TrainingRoom />
       </>,
     );
@@ -310,24 +310,15 @@ describe('variants the pages asked for', () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it('DarkRow: no row draws a barcode; the lead takes custom content and a press of its own', () => {
-    const reset = vi.fn();
-    const pick = vi.fn();
+  it('DarkRow: no row draws a barcode; the lead takes custom content', () => {
     const { container } = render(
       <>
         <DarkRow title="导入完成" mark="ok" compact />
-        <DarkRow title="外套" lead={<span>01</span>} state="busy" focused />
-        <DarkRow title="亮度" mark="changed" leadAction={{ label: '恢复「亮度」的默认', title: '恢复这一行的默认', onPress: reset }} onPress={pick} />
+        <DarkRow title="外套" lead={<span>01</span>} state="busy" />
       </>,
     );
     expect(container.querySelector('[data-stub="Barcode"]')).toBeNull();
     expect(screen.getByText('01')).toBeTruthy();
-    const lead = screen.getByRole('button', { name: '恢复「亮度」的默认' });
-    expect(lead.getAttribute('title')).toBe('恢复这一行的默认');
-    fireEvent.click(lead);
-    expect(reset).toHaveBeenCalledTimes(1);
-    expect(pick).not.toHaveBeenCalled();
-    expect(lead.contains(screen.getByRole('button', { name: /亮度，已改/ }))).toBe(false);
   });
 
   it('ActionBar: the progress line runs in the left part only; looping draws the running hatch there', () => {

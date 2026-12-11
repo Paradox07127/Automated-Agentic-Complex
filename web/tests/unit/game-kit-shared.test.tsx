@@ -30,7 +30,7 @@ function wheel(props: Partial<Parameters<typeof GameWheel>[0]> = {}) {
 }
 
 const key = (el: Element, k: string, shiftKey = false) => act(() => void fireEvent.keyDown(el, { key: k, shiftKey }));
-const pointer = (type: 'pointerMove' | 'pointerUp' | 'pointerDown', x: number, y: number, button = 0) =>
+const pointer = (type: 'pointerMove' | 'pointerDown', x: number, y: number, button = 0) =>
   act(() => void fireEvent[type](window, { clientX: x, clientY: y, button }));
 const selected = () => document.querySelector('[role="menuitem"][data-sel]')?.getAttribute('aria-label') ?? null;
 
@@ -70,38 +70,19 @@ describe('GameWheel keyboard', () => {
 });
 
 describe('GameWheel pointer', () => {
-  it('held: pointing selects by angle at any distance; release after 200 ms runs the slot under the pointer', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const { onRun, onClose } = wheel({ held: true });
+  it('pointing selects by angle at any distance; in the centre it reads cancel', () => {
+    const { menu } = wheel();
     pointer('pointerMove', 0, -60);
     expect(selected()).toBe('1 对话页');
     pointer('pointerMove', 400, 0);
     expect(selected()).toBe('3 免打扰');
-    now.mockReturnValue(1350);
-    pointer('pointerUp', 400, 0);
-    expect(onRun).toHaveBeenCalledWith('quiet', 2);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('held: releasing in the centre cancels', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const { onRun, onClose, menu } = wheel({ held: true });
     pointer('pointerMove', 10, 8);
     expect(menu.textContent).toContain('取消');
     expect(document.querySelector('[role="menuitem"][data-sel]')).toBeNull();
-    now.mockReturnValue(1400);
-    pointer('pointerUp', 10, 8);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onRun).not.toHaveBeenCalled();
   });
 
-  it('a short press leaves the wheel open; the next click runs a slot, a click in the centre or a right press closes', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const { onRun, onClose } = wheel({ held: true });
-    now.mockReturnValue(1120);
-    pointer('pointerUp', 0, -80);
-    expect(onRun).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
+  it('a click runs a slot, a click in the centre or a right press closes', () => {
+    const { onRun, onClose } = wheel();
     pointer('pointerDown', 70, 70);
     expect(onRun).toHaveBeenLastCalledWith('pass', 3);
     pointer('pointerDown', 0, 0);
@@ -161,16 +142,6 @@ describe('GameWheel forwarded press', () => {
     send({ phase: 'up', x: 70, y: 70, ms: 400 });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onRun).not.toHaveBeenCalled();
-  });
-
-  it('a release runs once: the window\'s own pointer up after it does nothing more', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const onRun = vi.fn();
-    const view = render(<GameWheel items={ITEMS} center={CENTER} held onRun={onRun} onClose={vi.fn()} />);
-    act(() => void view.rerender(<GameWheel items={ITEMS} center={CENTER} held onRun={onRun} onClose={vi.fn()} press={{ phase: 'up', x: 400, y: 0, ms: 400 }} />));
-    now.mockReturnValue(1400);
-    pointer('pointerUp', 400, 0);
-    expect(onRun).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -83,12 +83,6 @@
   translate: -50% -50%;
 }
 
-/* On: the content sits on the band at the foot. */
-.face[data-on] {
-  gap: var(--ef-sp-4);
-  translate: -50% 0;
-}
-
 .icon {
   display: inline-flex;
   color: var(--ef-g-icon);
@@ -113,48 +107,8 @@
   --ps-c: var(--ef-g-label);
 }
 
-.sub {
-  padding: 1px var(--ef-sp-4);
-  color: var(--ef-g-label);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  white-space: nowrap;
-}
-
-.key:not([aria-pressed='true']) .sub {
-  background: color-mix(in srgb, #000 9%, transparent);
-}
-
-/* On (a toggle that is on): watchfactory_bg's light strip in yellow along the foot, a small dark block top right. */
-.band {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  left: 4px;
-  height: 20px;
-  background: var(--ef-g-yellow);
-}
-
-.band::after {
-  content: '';
-  position: absolute;
-  top: calc(-100% - 14px);
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  background: var(--ef-g-icon);
-}
-
 .key[data-big] .face {
   gap: var(--ef-sp-6);
-}
-
-/* Compact (the menu bar popover's four keys): icon, name and sub fit a 58 px key, the sub a 66 px face. */
-.key[data-compact] .face {
-  gap: var(--ef-sp-2);
-}
-
-.key[data-compact] .sub {
-  padding: 1px var(--ef-sp-2);
 }
 
 /* The game's RedDot by the top right corner, drawn as the top icons' dot. */

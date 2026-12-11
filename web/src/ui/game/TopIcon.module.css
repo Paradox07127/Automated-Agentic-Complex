@@ -65,18 +65,3 @@
 .top:hover .bar {
   background: var(--ef-g-watch-ink);
 }
-
-.dot {
-  position: absolute;
-  top: var(--ef-sp-2);
-  right: var(--ef-sp-4);
-  display: inline-flex;
-}
-
-.still {
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--ef-g-watch-band);
-  background: var(--ef-g-reddot);
-  rotate: 45deg;
-}

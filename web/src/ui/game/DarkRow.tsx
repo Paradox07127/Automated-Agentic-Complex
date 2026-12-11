@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
@@ -8,16 +8,6 @@ import styles from './DarkRow.module.css';
 
 /** 左格状态：可播 ▶、缺资源 ⊘、由行为自动触发、已改（可恢复默认）↺、空心菱形（未选的选项）、出错 ⚠（橙色左边，状态行和失败行）、完成 ✓（黄）、新的待处理（红点橙菱形，橙色左边）。 */
 export type DarkRowMark = 'play' | 'missing' | 'auto' | 'changed' | 'hollow' | 'warn' | 'ok' | 'new';
-
-/** 左格自己的按钮（设定行的 ↺ 恢复默认）：细黄框里的切角键，悬停填黄，按下沉进右下的影子。 */
-export interface DarkRowLeadAction {
-  /** 读屏名称 */
-  label: string;
-  /** 悬停提示 */
-  title?: string;
-  disabled?: boolean;
-  onPress: () => void;
-}
 
 /** ▶ 深色行（游戏档案页语音行）：左格放状态，主体是名字和副行，右侧槽放控件；悬停变亮，选中左缘 4 px 黄、左格变黄带呼吸框。紧凑款左格 34（925）。 */
 export interface DarkRowProps {
@@ -29,18 +19,12 @@ export interface DarkRowProps {
   mark?: DarkRowMark;
   /** 左格里放这个代替 mark 的图形（序号、CHG 菱形）；mark 仍定左格的底色 */
   lead?: ReactNode;
-  /** 左格单独可点（不在 onPress 的按钮里） */
-  leadAction?: DarkRowLeadAction;
   /** busy：应用中，一道黄光扫过、左格下一小段进度；fail：没改成，左缘红 */
   state?: 'busy' | 'fail';
-  /** 键盘正落在这一行：细黄框，右缘外一个小三角 */
-  focused?: boolean;
   /** 紧凑款：左格 34、矮一号 */
   compact?: boolean;
   /** 副行（种类，如「批准」）放在名字上面，读屏也先读它 */
   subFirst?: boolean;
-  /** 左格宽（px）；不给是 52，紧凑款 34 */
-  leadWidth?: number;
   /** 选中（正在预览、正在穿） */
   selected?: boolean;
   /** 右侧槽：开关、步进器等控件，不在按下区域里 */
@@ -96,22 +80,15 @@ function Breath() {
   return <i ref={ref} className={styles.frame} data-g="root" />;
 }
 
-export function DarkRow({ title, sub, mark = 'play', lead, leadAction, state, focused, compact, subFirst, leadWidth, selected = false, end, onPress }: DarkRowProps) {
+export function DarkRow({ title, sub, mark = 'play', lead, state, compact, subFirst, selected = false, end, onPress }: DarkRowProps) {
   const { t } = useTranslation(['game', 'common']);
   const say = mark in SAY ? t(SAY[mark as keyof typeof SAY]) : '';
-  const face = (
-    <>
-      {selected && <Breath />}
-      {lead ?? <Glyph mark={mark} />}
-    </>
-  );
   const inner = (
     <>
-      {!leadAction && (
-        <span className={styles.lead} aria-hidden="true">
-          {face}
-        </span>
-      )}
+      <span className={styles.lead} aria-hidden="true">
+        {selected && <Breath />}
+        {lead ?? <Glyph mark={mark} />}
+      </span>
       <span className={styles.body}>
         {subFirst && sub != null && <span className={styles.sub}>{sub}</span>}
         <span className={styles.title}>{title}</span>
@@ -127,22 +104,8 @@ export function DarkRow({ title, sub, mark = 'play', lead, leadAction, state, fo
       data-mark={mark}
       data-selected={selected || undefined}
       data-state={state}
-      data-focused={focused || undefined}
       data-compact={compact || undefined}
-      style={leadWidth != null ? ({ '--dr-lead-w': `${leadWidth}px` } as CSSProperties) : undefined}
     >
-      {leadAction && (
-        <button type="button" className={styles.lead} aria-label={leadAction.label} title={leadAction.title} disabled={leadAction.disabled} onClick={leadAction.onPress}>
-          <svg className={styles.key} viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
-            <path className={styles.ring} d="M6.5.5h25v25l-6 6h-25v-25z" />
-            <path className={styles.plate} d="M7.5 3H29v21.5L24.5 29H3V7.5z" />
-            <g className={styles.arrow} transform="translate(7.6 7.6) scale(.7)">
-              <path d="M7.5 8.5A7 7 0 1 1 5 13.5" />
-              <path d="M4 4.5v5h5" />
-            </g>
-          </svg>
-        </button>
-      )}
       {onPress ? (
         <button type="button" className={styles.hit} aria-pressed={selected} onClick={onPress}>
           {inner}

@@ -1,6 +1,7 @@
 // What the 状态签 and 任务轨 read from agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import { sessionName } from '../../../domain';
 import i18next from '../../../i18n';
+import type { MoodKey } from '../../../ui/game/MoodMark';
 import { stackQuery } from '../../stack/stackQuery';
 import { presenceSessions } from '../../stack/sessions';
 import type { Bar } from '../comm/commReducer';
@@ -170,9 +171,6 @@ export function readPresence(raw: unknown): PresenceView {
 export function nextPresence(last: unknown, raw: unknown): unknown {
   return obj(raw)?.offline === true ? { ...obj(last), offline: true } : raw;
 }
-
-/** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
-export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
 
 /** `role.body.mood` values that have a face of their own. */
 const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
