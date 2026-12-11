@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.paths import TTS_TOKEN_FILE as DEFAULT_FILE  # noqa: E402
 from infra.paths import app_state_dir
-from infra.secrets import system_store
+from infra.platform import secret_store as system_store
 from voice.credential import TtsCredential  # noqa: E402
 
 

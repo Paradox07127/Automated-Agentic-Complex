@@ -21,10 +21,12 @@ Differences from POSIX:
 import _winapi
 import asyncio
 from asyncio import windows_events, windows_utils
+import base64
 import ctypes
 from ctypes import wintypes
 import errno
 import functools
+import hashlib
 import ipaddress
 import msvcrt
 import os
@@ -37,6 +39,8 @@ import subprocess
 import threading
 import time
 import winreg
+
+from infra.secrets import ModelError
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -52,6 +56,7 @@ PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER = 0x8, 255, 65
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 TCP_NOSYNRETRIES = 9  # ws2ipdef.h
 STDIN_POLL_S = 0.1
+PIPE_BUSY_WAIT_S = 30.0
 KEEP = ("SystemRoot", "SYSTEMDRIVE", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC")
 
 
@@ -82,6 +87,10 @@ class _PowerStatus(ctypes.Structure):
     _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
                 ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", wintypes.DWORD),
                 ("BatteryFullLifeTime", wintypes.DWORD)]
+
+
+class _Blob(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
 
 
 def _declare(function, restype, *argtypes):
@@ -384,6 +393,7 @@ def interrupt_socket(sock):
 
 
 def connect_ipc(address):
+    deadline = time.monotonic() + PIPE_BUSY_WAIT_S
     while True:
         try:
             return _PipeConnection(_winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0,
@@ -392,6 +402,8 @@ def connect_ipc(address):
         except OSError as error:
             if error.winerror != _winapi.ERROR_PIPE_BUSY:
                 raise
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"every instance of {address} stayed busy")
         # Every instance is taken until the server makes the next one.
         _winapi.WaitNamedPipe(address, 1000)
 
@@ -475,3 +487,57 @@ def watch_parent(pid, stop, *, hard=True):
 
     threading.Thread(target=parent_exit, daemon=True).start()
     threading.Thread(target=stdin_eof, daemon=True).start()
+
+
+class DPAPI:
+    def __init__(self, directory):
+        self.directory = Path(directory) / "credentials"
+        crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+        self.protect, self.unprotect = crypt.CryptProtectData, crypt.CryptUnprotectData
+        for function in (self.protect, self.unprotect):
+            _declare(function, ctypes.c_int, ctypes.POINTER(_Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                     ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(_Blob))
+
+    def _crypt(self, function, value):
+        buffer = ctypes.create_string_buffer(value)
+        source = _Blob(len(value), ctypes.cast(buffer, ctypes.c_void_p))
+        result = _Blob()
+        # CRYPTPROTECT_UI_FORBIDDEN, current user (no CRYPTPROTECT_LOCAL_MACHINE).
+        if not function(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
+            raise ModelError("secret_store_unavailable") from ctypes.WinError(ctypes.get_last_error())
+        try:
+            return ctypes.string_at(result.data, result.size)
+        finally:
+            _kernel32.LocalFree(result.data)
+
+    def _path(self, name):
+        return self.directory / hashlib.sha256(name.encode()).hexdigest()
+
+    def put(self, name, value):
+        from infra.tokens import write_secret  # infra.tokens imports infra.platform
+        protected = self._crypt(self.protect, value)
+        try:
+            make_private_dir(self.directory)
+            write_secret(self._path(name), base64.b64encode(protected).decode("ascii"))
+        except (OSError, SystemExit) as error:
+            raise ModelError("secret_store_unavailable") from error
+
+    def get(self, name):
+        from infra.tokens import read_token
+        try:
+            protected = base64.b64decode(read_token(self._path(name)), validate=True)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, SystemExit) as error:
+            raise ModelError("secret_store_unavailable") from error
+        return self._crypt(self.unprotect, protected)
+
+    def delete(self, name):
+        try:
+            self._path(name).unlink(missing_ok=True)
+        except OSError as error:
+            raise ModelError("secret_store_unavailable") from error
+
+
+def secret_store(directory):
+    return DPAPI(directory)

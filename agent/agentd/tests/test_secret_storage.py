@@ -106,18 +106,32 @@ class CredentialStorageTest(unittest.TestCase):
         handler._json.assert_called_once_with(400, {"error": "secret_store_unavailable"})
         self.assert_private("dummy-private-failed")
 
-    def test_failed_delete_can_be_retried(self):
+    def test_failed_delete_after_the_commit_leaves_only_an_unreferenced_entry(self):
         from infra.secrets import ModelError
         settings = ModelSettings(self.state, self.store)
         settings.save({"provider": "openai", "api_key": "dummy-private-key"})
         motion = MotionSettings(self.state, self.store)
         service = {"backend": "generated"}
         motion.update({**service, "token": "dummy-private-motion"})
-        with patch.object(self.store, "delete", side_effect=ModelError("secret_store_unavailable")):
-            with self.assertRaisesRegex(ModelError, "secret_store_unavailable"):
-                settings.save({"provider": "openai", "clear_key": True})
-            with self.assertRaisesRegex(ModelError, "secret_store_unavailable"):
-                motion.update({**service, "token": ""})
-        ModelSettings(self.state, self.store).save({"provider": "openai", "clear_key": True})
-        MotionSettings(self.state, self.store).update({**service, "token": ""})
-        self.assertFalse(self.store._values)
+        stored = dict(self.store._values)
+        with patch.object(self.store, "delete", side_effect=ModelError("secret_store_unavailable")), \
+                self.assertLogs("infra.secrets", "WARNING"):
+            settings.save({"provider": "openai", "clear_key": True})
+            motion.update({**service, "token": ""})
+        self.assertEqual(self.store._values, stored)
+        for saved in (settings, ModelSettings(self.state, self.store)):
+            with self.assertRaisesRegex(ModelError, "sign_in_required"):
+                saved.connection()
+        self.assertIsNone(motion.token())
+        self.assertIsNone(MotionSettings(self.state, self.store).token())
+
+    def test_a_failed_commit_keeps_the_old_credential(self):
+        from infra.secrets import ModelError, setting_secret
+        self.store.put("key-old", b"dummy-private-old")
+        for error in (ModelError("settings_write_failed"), TypeError("bad field")):
+            with self.subTest(error=type(error).__name__):
+                self.store._values = {"key-old": b"dummy-private-old"}
+                with self.assertRaises(type(error)):
+                    with setting_secret(self.store, "key-old", "key-", b"dummy-private-new"):
+                        raise error
+                self.assertEqual(self.store._values, {"key-old": b"dummy-private-old"})

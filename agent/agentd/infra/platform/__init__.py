@@ -31,7 +31,11 @@ interrupt_socket(sock)             makes a recv waiting on sock in another threa
                                    Windows, where shutdown leaves such a recv waiting, closing the handle, after which
                                    that recv raises OSError.
 connect_ipc(address)               a blocking connection to that address with write(data), readline(limit) and close();
-                                   one thread may wait in readline while others write.
+                                   one thread may wait in readline while others write. On Windows, TimeoutError when
+                                   every pipe instance stays busy for PIPE_BUSY_WAIT_S.
+secret_store(directory)            the current user's credential store with put(name, value), get(name) and
+                                   delete(name), failing with ModelError("secret_store_unavailable"): the login keychain
+                                   on macOS, DPAPI-protected files under directory on Windows; elsewhere that error.
 child_environment(tmp)             the platform part of a runner's allowlisted environment, its temporary dir set to tmp.
 watch_parent(pid, stop)            for a process whose parent pid supervises it: os._exit(0) at once when pid has
                                    already exited. Later, from a daemon thread: on POSIX os._exit(0) once pid exits,
@@ -100,16 +104,16 @@ if sys.platform == "win32":
     from infra.platform.windows import (child_environment, connect_ipc, connect_tcp, interrupt_socket,
                                         launch_desktop_app, lock_file, make_private_dir, make_private_tree,
                                         new_group_options, on_stop_signals, open_private_file, owned_by_current_user,
-                                        private_mode, read_ac_power, release_group, serve_ipc, set_private_mode,
-                                        signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
-                                        unlock_file, watch_parent)
+                                        private_mode, read_ac_power, release_group, secret_store, serve_ipc,
+                                        set_private_mode, signal_group, stop_own_group, store_app_folders,
+                                        sync_directory, track_group, unlock_file, watch_parent)
 else:
     from infra.platform.posix import (child_environment, connect_ipc, connect_tcp, interrupt_socket, launch_desktop_app,
                                       lock_file, make_private_dir, make_private_tree, new_group_options,
                                       on_stop_signals, open_private_file, owned_by_current_user, private_mode,
-                                      read_ac_power, release_group, serve_ipc, set_private_mode, signal_group,
-                                      stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
-                                      watch_parent)
+                                      read_ac_power, release_group, secret_store, serve_ipc, set_private_mode,
+                                      signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
+                                      unlock_file, watch_parent)
 
 _ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
 
@@ -124,5 +128,5 @@ def on_ac_power(clock=time.monotonic):
 __all__ = ["child_environment", "command_line", "connect_ipc", "connect_tcp", "interrupt_socket", "launch_desktop_app",
            "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
            "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_mode", "read_ac_power",
-           "release_group", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
+           "release_group", "secret_store", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
            "sync_directory", "track_group", "unlock_file", "watch_parent"]

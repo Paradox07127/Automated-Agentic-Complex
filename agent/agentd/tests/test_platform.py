@@ -160,6 +160,34 @@ class ConnectTests(unittest.TestCase):
                 with connect_tcp(("localhost", port), 5) as sock:
                     self.assertEqual(sock.getpeername()[:2], ("127.0.0.1", port))
 
+    @unittest.skipUnless(sys.platform == "win32", "named pipes")
+    def test_a_pipe_that_stays_busy_times_out(self):
+        import _winapi
+        import infra.platform.windows as windows
+        busy = OSError(None, "All pipe instances are busy", None, _winapi.ERROR_PIPE_BUSY)
+        with unittest.mock.patch.object(windows, "PIPE_BUSY_WAIT_S", 0.05), \
+                unittest.mock.patch.object(windows._winapi, "CreateFile", side_effect=busy), \
+                unittest.mock.patch.object(windows._winapi, "WaitNamedPipe") as wait:
+            with self.assertRaises(TimeoutError):
+                windows.connect_ipc(r"\\.\pipe\agentd-test-busy")
+        self.assertTrue(wait.called)
+
+    @unittest.skipUnless(sys.platform == "win32", "named pipes")
+    def test_a_second_client_of_a_taken_single_instance_pipe_fails_within_the_bound(self):
+        import _winapi
+        from infra.platform import connect_ipc
+        import infra.platform.windows as windows
+        address = rf"\\.\pipe\agentd-test-{os.getpid()}-{time.monotonic_ns()}"
+        server = _winapi.CreateNamedPipe(address, _winapi.PIPE_ACCESS_DUPLEX | _winapi.FILE_FLAG_OVERLAPPED,
+                                         _winapi.PIPE_WAIT, 1, 65536, 65536, 0, _winapi.NULL)
+        self.addCleanup(_winapi.CloseHandle, server)
+        first = connect_ipc(address)
+        self.addCleanup(first.close)
+        start = time.monotonic()
+        with self.assertRaises(OSError):
+            connect_ipc(address)
+        self.assertLess(time.monotonic() - start, windows.PIPE_BUSY_WAIT_S + 5)
+
 
 class MachineWordTests(unittest.TestCase):
     """The prompts name the machine she runs on: a Mac on macOS, a computer on Windows."""

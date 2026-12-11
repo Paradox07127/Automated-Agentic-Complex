@@ -23,7 +23,7 @@ class NativeSecretsTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin", "requires Security.framework")
     def test_keychain(self):
-        from infra.secrets import Keychain
+        from infra.platform.posix import Keychain
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         store = Keychain("Agentic Complex test " + uuid.uuid4().hex)
@@ -43,7 +43,7 @@ class NativeSecretsTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "requires current-user DPAPI")
     def test_dpapi(self):
-        from infra.secrets import DPAPI
+        from infra.platform.windows import DPAPI
         with tempfile.TemporaryDirectory() as tmp:
             store = DPAPI(Path(tmp))
             store.put("disk", b"dummy-private-dpapi")

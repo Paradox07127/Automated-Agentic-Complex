@@ -434,7 +434,7 @@ def main(secret_store=None):
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
     make_private_tree(state_dir)
-    from infra.secrets import system_store
+    from infra.platform import secret_store as system_store
     from voice.credential import TtsCredential
     if secret_store is None:
         secret_store = system_store(state_dir)
