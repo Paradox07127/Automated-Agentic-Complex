@@ -78,6 +78,13 @@ describe('a link into the chat', () => {
     expect(within(topics()).getByText('协议核心的交接').closest('[data-topic]')!.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('?conv= of another character reads no turns of the shown character\'s topic while it finds the owner', async () => {
+    bridge();
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    await mount(`&conv=${HANDOVER}`, '不急。看完告诉我一声就行。');
+    expect(request.mock.calls.map(([m, p]) => `${m} ${String(p)}`).filter((c) => /^GET \/conversations\/[^/]+\/turns/.test(c))).toEqual([`GET /conversations/${HANDOVER}/turns`]);
+  });
+
   it('?turn= marks that reply and rests the stream on it, not at the bottom', async () => {
     const mark = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return { top: this.hasAttribute('data-sel') ? 500 : 0 } as DOMRect;

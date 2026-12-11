@@ -64,11 +64,13 @@ export function ChatPage() {
   const list = state === 'empty' ? [] : (convs.data?.conversations ?? []);
   const archived = convs.data?.archived ?? [];
   const found = picked ? [...list, ...archived].find((c) => c.id === picked) : undefined;
-  const current = found ?? list.find((c) => c.active) ?? list[0] ?? null;
-  const conv = current?.id ?? null;
-  const history = current?.archived ?? false;
   // A link names a topic of another character: her tab opens.
   const holder = useConvOwner(picked, charList.map((c) => c.id).filter((id) => id !== character), picked != null && convs.data != null && found == null);
+  // While the link's owner is looked up, or her tab is opening, this character's own topic is neither shown nor read.
+  const seeking = picked != null && found == null && (holder.fetchStatus === 'fetching' || (holder.data != null && holder.data !== character));
+  const current = found ?? (seeking ? null : (list.find((c) => c.active) ?? list[0] ?? null));
+  const conv = current?.id ?? null;
+  const history = current?.archived ?? false;
   useEffect(() => {
     if (holder.data && holder.data !== character) setPickedChar(holder.data);
   }, [holder.data]);
