@@ -221,11 +221,6 @@
     "gift": "Give Gift",
     "giftDesc": "See the Operator's motion for receiving a gift",
     "receipt": {
-      "hidden": "Operator hidden for 30 minutes │ Back at {{time}}",
-      "hiddenKey": "Operator hidden for 30 minutes │ Back at {{time}} │ {{key}} to show",
-      "passOff": "Click-through off everywhere",
-      "passOn": "Temporary click-through on",
-      "passOnKey": "Temporary click-through on │ {{key}} to turn off",
       "quietOn": "Do Not Disturb on │ Ends at {{time}}",
       "quietEnd": "Do Not Disturb ended",
       "roamOff": "Free Roam off",

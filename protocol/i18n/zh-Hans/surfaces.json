@@ -214,11 +214,6 @@
     "gift": "送礼物",
     "giftDesc": "看角色收礼的动作",
     "receipt": {
-      "hidden": "角色已隐藏 30 分钟 │ {{time}} 恢复",
-      "hiddenKey": "角色已隐藏 30 分钟 │ {{time}} 恢复 │ {{key}} 显示",
-      "passOff": "已关闭全部点穿",
-      "passOn": "已开启临时鼠标穿透",
-      "passOnKey": "已开启临时鼠标穿透 │ {{key}} 关闭",
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
       "quietEnd": "免打扰已结束",
       "roamOff": "已关闭自由活动",
