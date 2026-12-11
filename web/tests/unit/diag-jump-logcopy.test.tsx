@@ -65,7 +65,7 @@ describe('诊断 jumps to where a problem is fixed', () => {
   });
 
   it('a failed service row on 总览 and on 进程 opens its row in 设置 › 服务', async () => {
-    const sup = { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, tts: { state: 'failed(exit 1)', pid: null } };
+    const sup = { agentd: { state: 'running' as const, pid: 1 }, avatar: { state: 'running' as const, pid: 2 }, tts: { state: 'failed(exit 1)' as const, pid: null } };
     install({ sup });
     mount('');
     fireEvent.click(within(await row('tts')).getByRole('button', { name: '前往设置' }));

@@ -38,7 +38,9 @@ def _ts_str(text):
 
 
 def _ts_type(value, path, loose, indent):
-    """The TS type agentd/tests/test_c6_fixtures.py `mismatches` accepts for `value` at `path`."""
+    """The TS type agentd/tests/test_c6_fixtures.py `mismatches` accepts for `value` at `path`.
+
+    A string at a `literal` path types as its own value, so per-item samples make a discriminated union."""
     # "[" escaped as in the test: fnmatch reads the "[]" of two lists as one character class
     nullable = any(fnmatch(path, p.replace("[", "[[]")) for p in loose["nullable"])
     if value is None:
@@ -48,9 +50,9 @@ def _ts_type(value, path, loose, indent):
     elif isinstance(value, (int, float)):
         text = "number"
     elif isinstance(value, str):
-        text = "string"
+        text = _ts_str(value) if path in loose["literal"] else "string"
     elif isinstance(value, list):
-        item = _ts_type(value[0], path + "[]", loose, indent) if value else "unknown"
+        item = " | ".join(dict.fromkeys(_ts_type(v, path + "[]", loose, indent) for v in value)) or "unknown"
         text = item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
     elif path in loose["free_keys"]:
         key, sample = next(iter(value.items()), ("", None))
@@ -80,7 +82,7 @@ def _ts_responses():
             continue
         if r.response not in names:
             names[r.response] = "".join(w.capitalize() for w in re.split(r"[^A-Za-z0-9]+", r.response[:-5])) + "Response"
-            loose = {k: fields[k].get(r.response, []) for k in ("nullable", "free_keys")}
+            loose = {k: fields[k].get(r.response, []) for k in ("nullable", "free_keys", "literal")}
             body = _ts_type(json.loads((FIXTURES / r.response).read_text(encoding="utf-8")), "", loose, "")
             out += ["", f"/** protocol/C6-agentd-api/fixtures/{r.response} */",
                     f"export interface {names[r.response]} {body}" if body.startswith("{") else

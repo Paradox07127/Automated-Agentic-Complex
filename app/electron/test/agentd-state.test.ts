@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
 import {
@@ -7,8 +8,8 @@ import {
 } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
 import { portOwners } from '../src/main/agentd/supervisor.ts';
-import { RuntimeCoordinator, runtimeJson } from '../src/common/runtime.ts';
-import { processState } from '../src/main/ops/supervisor.ts';
+import { RuntimeCoordinator, runtimeJson, type SlotState } from '../src/common/runtime.ts';
+import { processState, slotText } from '../src/main/ops/supervisor.ts';
 import { lsofPids, netstatListeners, portOwnersCommand, pythonFlags } from '../src/main/platform/index.ts';
 
 const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
@@ -77,6 +78,20 @@ test('desktop.onState\'s agentd pip carries each state and the backoff seconds',
     { kind: 'failed', reason: '缺 agentd 组件' }] as ChildState[]).map((s) => processState(s, undefined));
   assert.deepEqual(pips.map((p) => p.state), ['stopped', 'starting', 'running', 'backoff(4)', 'portInUse', 'failed(缺 agentd 组件)']);
   assert.deepEqual(pips.map((p) => p.backoff), [null, null, null, 4, null, null]);
+});
+
+test('every state slotText writes is one web/src/bridge/protocol.ts ProcessStateText names', () => {
+  const source = readFileSync(new URL('../../../web/src/bridge/protocol.ts', import.meta.url), 'utf8');
+  const union = /export type ProcessStateText = (.+);/.exec(source)?.[1];
+  assert.ok(union, 'protocol.ts declares ProcessStateText on one line');
+  const pattern = new RegExp(`^(?:${union.split(' | ').map((t) => t.slice(1, -1)
+    .replace(/[()]/g, '\\$&').replace('${number}', '\\d+(?:\\.\\d+)?').replace('${string}', '.*')).join('|')})$`, 's');
+  const states: Record<SlotState['kind'], SlotState> = {
+    stopped: { kind: 'stopped' }, starting: { kind: 'starting' }, running: { kind: 'running' }, portInUse: { kind: 'portInUse' },
+    backoff: { kind: 'backoff', seconds: 4 }, failed: { kind: 'failed', reason: '缺 agentd 组件' }, external: { kind: 'external' },
+  };
+  for (const state of Object.values(states)) assert.match(slotText(state), pattern);
+  assert.doesNotMatch('port_in_use', pattern);
 });
 
 test('supervisor.state and app.runtime carry a backoff or failure\'s code and detail, null for none', () => {

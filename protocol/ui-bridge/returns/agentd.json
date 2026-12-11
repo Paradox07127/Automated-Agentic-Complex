@@ -87,6 +87,45 @@
                 "group": "base",
                 "active": true,
                 "hub": true
+              },
+              {
+                "type": "base",
+                "key": "relax",
+                "group": "base",
+                "active": true
+              },
+              {
+                "type": "tier",
+                "key": "idle.t1",
+                "group": "idle",
+                "via": "idle_tiers",
+                "weight": 1,
+                "stance": "stand",
+                "active": true
+              },
+              {
+                "type": "event",
+                "key": "headpat",
+                "group": "touch",
+                "via": "events",
+                "weight": 1,
+                "active": true
+              },
+              {
+                "type": "event",
+                "key": "click.single",
+                "group": "click",
+                "via": "motion_library",
+                "active": false,
+                "reason": "click.single draws from the events pool only"
+              },
+              {
+                "type": "action",
+                "key": "wave",
+                "name": "Wave",
+                "section": "react",
+                "active": false,
+                "reason": "manual action panel"
               }
             ],
             "chains": []
@@ -109,6 +148,22 @@
                 "group": "session.thinking",
                 "via": "events",
                 "weight": 1,
+                "active": true
+              },
+              {
+                "type": "activity",
+                "key": "think",
+                "group": "session.thinking",
+                "via": "activities",
+                "active": true,
+                "moods": [
+                  "calm"
+                ]
+              },
+              {
+                "type": "base",
+                "key": "relax",
+                "group": "base",
                 "active": true
               }
             ],
@@ -135,9 +190,27 @@
               "loop": false
             },
             {
+              "clip": "A_clip_birch_dialog_state_think_loop",
+              "length_s": 2,
+              "loop": true,
+              "hold_range_s": [
+                2,
+                2
+              ],
+              "note": "loops 2 s",
+              "blend_in_s": 0.25
+            },
+            {
+              "clip": "A_clip_birch_dialog_state_think_end",
+              "length_s": 1.1,
+              "loop": false,
+              "blend_in_s": 0.25
+            },
+            {
               "clip": "A_clip_birch_idle_loop",
               "length_s": 4,
               "loop": true,
+              "note": "stand loop, plays on",
               "blend_in_s": 0.25
             }
           ]
@@ -150,7 +223,8 @@
       }
     },
     "nullable": [
-      "body.groups[].parent"
+      "body.groups[].parent",
+      "body.edges[].gap"
     ],
     "free_keys": [
       "body.chains",

@@ -106,8 +106,11 @@ export type AppActionName =
 
 export type SupervisorTarget = 'agentd' | 'avatar';
 
+/** As app/electron/src/main/ops/supervisor.ts `slotText` writes it; app/electron/test/agentd-state.test.ts reads this line. */
+export type ProcessStateText = 'stopped' | 'starting' | 'running' | 'portInUse' | 'external' | `backoff(${number})` | `failed(${string})`;
+
 export interface ProcessState {
-  state: string;
+  state: ProcessStateText;
   pid: number | null;
   /** Seconds before the restart while `state` is `backoff(N)`, else null. */
   backoff?: number | null;

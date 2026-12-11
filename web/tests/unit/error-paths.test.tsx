@@ -51,7 +51,7 @@ describe('package import', () => {
 });
 
 describe('diag process rows', () => {
-  const sup = (avatar: ProcessState & { code?: string; detail?: string }) => ({ agentd: { state: 'running', pid: 1 }, avatar });
+  const sup = (avatar: ProcessState & { code?: string; detail?: string }) => ({ agentd: { state: 'running' as const, pid: 1 }, avatar });
 
   it('says why the renderer restarts, from the code the shell reports beside the state', () => {
     const [, avatar] = processesOf(sup({ state: 'backoff(4)', pid: null, backoff: 4, code: 'pack_frame_missing', detail: 'error: pack_frame_missing: no frame.bin' }), 'connected');

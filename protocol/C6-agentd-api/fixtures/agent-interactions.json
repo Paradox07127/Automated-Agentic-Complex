@@ -10,7 +10,7 @@
         "character_id": "voice_a",
         "job_id": "fedcba9876543210fedcba9876543210",
         "preview": null,
-        "questions": [{"id": "scope", "options": [{"label": "包含"}], "question": "包含外部会话吗？"}],
+        "questions": [{"id": "scope", "options": [{"label": "包含"}, {"label": "不包含", "description": "只看本对话"}], "question": "包含外部会话吗？"}],
         "scope_id": "scope-1",
         "user_text": "整理本周提交"
       },

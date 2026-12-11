@@ -104,7 +104,8 @@
     "history.json": ["turns[].turn_id", "turns[].persona_revision", "turns[].ended_at", "turns[].raw_reply",
                      "turns[].conversation_id", "next"],
     "tasks.json": ["tasks[].verify_cmd", "tasks[].session_id", "tasks[].result", "tasks[].requested_by"],
-    "schedules.json": ["schedules[].conversation_id", "schedules[].next_run_at", "schedules[].last_run_at", "schedules[].last_job_id"],
+    "schedules.json": ["schedules[].conversation_id", "schedules[].next_run_at", "schedules[].last_run_at", "schedules[].last_job_id",
+                       "schedules[].accepted_at", "schedules[].trigger.target", "schedules[].trigger.project"],
     "commitments.json": ["commitments[].created_line", "commitments[].delivered_line", "commitments[].repeat",
                          "commitments[].trigger", "commitments[].due_at", "commitments[].seen_at"],
     "observation-state.json": ["processing_character_id", "error", "interpreted_at", "last_batch", "last_batch.oldest_observed_at",
@@ -126,5 +127,8 @@
     "observation-sources.json": ["items[].metadata"],
     "character-runtime.json": ["pi_session.builtin_tools_unavailable", "product_login.accounts"],
     "motion-groups.json": ["pools"]
+  },
+  "literal": {
+    "schedules.json": ["schedules[].trigger.kind", "schedules[].trigger.target"]
   }
 }

@@ -23,14 +23,21 @@ function fnmatch(name: string, pattern: string): boolean {
   return new RegExp(`^(?:${source})$`, 's').test(name);
 }
 
-/** Differences in key sets (objects layer by layer, arrays by their first item) and JSON types. */
+/** Differences in key sets (objects layer by layer) and JSON types; each real array item may match any fixture item. */
 export function mismatches(fixture: unknown, real: unknown, nullable: readonly string[], freeKeys: readonly string[], path = ''): string[] {
   const name = path || '$';
   // "[" escaped: fnmatch reads "[]" as a set, so "turns[].id" would never match.
   if ((fixture === null || real === null) && nullable.some((p) => fnmatch(path, p.replaceAll('[', '[[]')))) return [];
   if (kind(fixture) !== kind(real)) return [`${name}: fixture ${kind(fixture)}, agentd ${kind(real)}`];
   if (Array.isArray(fixture) && Array.isArray(real)) {
-    return fixture.length > 0 && real.length > 0 ? mismatches(fixture[0], real[0], nullable, freeKeys, `${path}[]`) : [];
+    if (fixture.length === 0) return [];
+    const itemPath = `${path}[]`;
+    return real.flatMap((item, index) => {
+      const problems = fixture
+        .map((sample) => mismatches(sample, item, nullable, freeKeys, itemPath))
+        .reduce((best, found) => (found.length < best.length ? found : best));
+      return problems.map((problem) => problem.replace(itemPath, `${path}[${index}]`));
+    });
   }
   if (kind(fixture) !== 'object') return [];
   const f = fixture as Record<string, unknown>;

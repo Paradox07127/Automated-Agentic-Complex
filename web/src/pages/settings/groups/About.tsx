@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AppActionName, type AppInfo, type ProcessState } from '../../../bridge';
+import { getBridge, type AppActionName, type AppInfo } from '../../../bridge';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -20,20 +20,20 @@ export function AboutGroup() {
   const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [agentd, setAgentd] = useState<ProcessState | null>(null);
+  const [agentd, setAgentd] = useState<{ running: boolean; pid: number | null } | null>(null);
   useEffect(() => {
     let live = true;
     // A failed read leaves the plate at「—」and the row at not running.
     void bridge.app.info().then((i) => live && setInfo(i), () => {});
-    void bridge.supervisor.state().then((s) => live && setAgentd(s.agentd), () => {});
+    void bridge.supervisor.state().then((s) => live && setAgentd({ running: s.agentd.state === 'running', pid: s.agentd.pid }), () => {});
     // A restart from this page changes the PID.
-    const off = bridge.app.onRuntime((s) => setAgentd(s.processes.agentd));
+    const off = bridge.app.onRuntime((s) => setAgentd({ running: s.processes.agentd.state === 'running', pid: s.processes.agentd.pid }));
     return () => {
       live = false;
       off();
     };
   }, [bridge]);
-  const running = !agentdOff && agentd?.state === 'running';
+  const running = !agentdOff && agentd?.running === true;
   const act = (name: AppActionName, done: string, unsupported: string) => () =>
     void bridge.app.action(name).then(
       () => model.notify({ message: done }),

@@ -1,4 +1,4 @@
-// `avatar.motionChain.*` types: a structure proposal for C9 `motion_tool.py chain`, re-exported through motionOverrides.ts.
+// `avatar.motionChain.*` types: a structure proposal for agentd's `motion_tool.py chain` command, re-exported through motionOverrides.ts.
 
 /** One edit, applied in order. `index` counts segments from 0 and is ≥ 1; null in `set` removes the field; `hold` only on a loop. */
 export type ChainEdit =

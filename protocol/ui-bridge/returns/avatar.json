@@ -78,6 +78,31 @@
         "missingReason": null,
         "playable": true,
         "defaultEnabled": true
+      },
+      {
+        "id": "nod",
+        "label": "Nod",
+        "enabled": true,
+        "section": "talk",
+        "trigger": "approval",
+        "durationS": 1.2,
+        "isNew": false,
+        "missingReason": null,
+        "playable": true,
+        "defaultEnabled": true
+      },
+      {
+        "id": "think",
+        "label": "Think",
+        "enabled": false,
+        "section": "react",
+        "trigger": "waiting",
+        "durationS": 3,
+        "isNew": false,
+        "missingReason": "think_02 missing",
+        "playable": false,
+        "defaultEnabled": true,
+        "missing": true
       }
     ]
   },
@@ -148,6 +173,24 @@
             "id": "coat",
             "name": "外套",
             "visible": true
+          }
+        ]
+      },
+      {
+        "id": "voice_a",
+        "name": "Voice A",
+        "en": "VOICE A",
+        "version": "1.0.0",
+        "active": false,
+        "voice": true,
+        "stage": true,
+        "bytes": 1048576,
+        "appearances": [
+          {
+            "id": "default",
+            "name": "Default",
+            "desc": "Default appearance",
+            "kind": "original"
           }
         ]
       }

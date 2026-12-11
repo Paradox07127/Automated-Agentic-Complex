@@ -368,7 +368,11 @@ export interface AgentSnapshotResponse {
         character_id: string | null;
         job_id: string | null;
         preview: unknown;
-        questions: Array<{ id: string; options: Array<{ label: string }>; question: string }>;
+        questions: Array<{
+          id: string;
+          options: Array<{ label: string } | { label: string; description: string }>;
+          question: string;
+        }>;
         scope_id: string | null;
         user_text: string;
       } | null;
@@ -965,6 +969,20 @@ export interface DesktopPresenceResponse {
     status: string;
     activity: string;
     doing: string;
+  } | {
+    id: string;
+    backend: string;
+    title: string;
+    state: string;
+    updated_at: number;
+    started_at: unknown;
+    tool: string | null;
+    target: string | null;
+    own_app: boolean;
+    approvals: unknown[];
+    status: string;
+    activity: string;
+    doing: string;
   }>;
   additional_sessions: number;
   pending: {
@@ -1217,7 +1235,7 @@ export interface SchedulesResponse {
     schedule_id: string;
     title: string;
     instruction: string;
-    trigger: { kind: string; at: string; weekdays: number[] };
+    trigger: { kind: 'daily'; at: string; weekdays: number[] };
     enabled: boolean;
     created_from: string;
     conversation_id: string | null;
@@ -1228,7 +1246,55 @@ export interface SchedulesResponse {
     last_error: null;
     created_at: number;
     updated_at: number;
-    accepted_at: number;
+    accepted_at: number | null;
+  } | {
+    schedule_id: string;
+    title: string;
+    instruction: string;
+    trigger: { kind: 'weekly'; weekday: number; at: string };
+    enabled: boolean;
+    created_from: string;
+    conversation_id: string | null;
+    scope_id: null;
+    next_run_at: number | null;
+    last_run_at: number | null;
+    last_job_id: string | null;
+    last_error: null;
+    created_at: number;
+    updated_at: number;
+    accepted_at: number | null;
+  } | {
+    schedule_id: string;
+    title: string;
+    instruction: string;
+    trigger: { kind: 'session_done'; target: 'claude' | null; project: string | null };
+    enabled: boolean;
+    created_from: string;
+    conversation_id: string | null;
+    scope_id: null;
+    next_run_at: number | null;
+    last_run_at: number | null;
+    last_job_id: string | null;
+    last_error: null;
+    created_at: number;
+    updated_at: number;
+    accepted_at: number | null;
+  } | {
+    schedule_id: string;
+    title: string;
+    instruction: string;
+    trigger: { kind: 'session_done'; target: 'codex' | null; project: string | null };
+    enabled: boolean;
+    created_from: string;
+    conversation_id: string | null;
+    scope_id: null;
+    next_run_at: number | null;
+    last_run_at: number | null;
+    last_job_id: string | null;
+    last_error: null;
+    created_at: number;
+    updated_at: number;
+    accepted_at: number | null;
   }>;
 }
 
@@ -1294,6 +1360,24 @@ export interface TraceEventsResponse {
     kind: string;
     t_wall: string;
     t_mono_ms: number;
+    status: string;
+    attrs: Record<string, unknown>;
+  } | {
+    v: number;
+    event_id: string;
+    trace_id: string;
+    turn_id: string | null;
+    turn_generation: number | null;
+    span_id: string;
+    parent_span_id: string | null;
+    causation_id: string | null;
+    producer: string;
+    producer_epoch: number;
+    seq: number;
+    kind: string;
+    t_wall: string;
+    t_mono_ms: number;
+    duration_ms: number;
     status: string;
     attrs: Record<string, unknown>;
   }>;
@@ -1419,7 +1503,7 @@ export interface CharacterRuntimeResponse {
   ready: boolean;
   error: unknown;
   auto_selected: boolean;
-  available_backends: Array<{ id: string; title: string; available: boolean; reason: string | null }>;
+  available_backends: Array<{ id: string; title: string; available: boolean; reason: string | null } | { id: string; title: string; available: boolean; reason: unknown }>;
   installed_runtimes: Array<{
     backend: string;
     runtime_source: string;
@@ -1785,9 +1869,59 @@ export interface AgentInteractionsResponse {
       character_id: string | null;
       job_id: string | null;
       preview: unknown;
-      questions: Array<{ id: string; options: Array<{ label: string }>; question: string }>;
+      questions: Array<{
+        id: string;
+        options: Array<{ label: string } | { label: string; description: string }>;
+        question: string;
+      }>;
       scope_id: string | null;
       user_text: string;
+    } | null;
+    answer: unknown;
+    created_at: number;
+    expires_at: number;
+    conversation_id: string | null;
+    generation: number;
+  } | {
+    request_id: string;
+    run_id: string;
+    kind: string;
+    state: string;
+    revision: number;
+    data: {
+      questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
+      preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
+      preview_text: string;
+      dangerous: boolean;
+      danger_rule: null;
+      approval_answers: string[];
+      character_id: string | null;
+      scope_id: unknown;
+      user_text: string;
+      job_id: unknown;
+    } | null;
+    answer: unknown;
+    created_at: number;
+    expires_at: number;
+    conversation_id: string | null;
+    generation: number;
+  } | {
+    request_id: string;
+    run_id: string;
+    kind: string;
+    state: string;
+    revision: number;
+    data: {
+      questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
+      preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
+      preview_text: string;
+      dangerous: boolean;
+      danger_rule: string;
+      approval_answers: string[];
+      character_id: string | null;
+      scope_id: unknown;
+      user_text: string;
+      job_id: unknown;
     } | null;
     answer: unknown;
     created_at: number;

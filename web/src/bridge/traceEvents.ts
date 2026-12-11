@@ -1,7 +1,7 @@
-// `GET /trace/events` (C6, T1): every trace's events in a time range, in agentd's stored order, a page at a time.
+// `GET /trace/events` (C6): every trace's events in a time range, in agentd's stored order, a page at a time.
 import { get } from './agentd';
 
-/** A T1 event; its text values are `{len, head}` only. */
+/** A trace event (agentd traces/trace_format.py); its text values are `{len, head}` only. */
 export interface TraceEvent {
   v: number;
   event_id: string;

@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getBridge, type DesktopState, type ProcessState, type RuntimeProcess, type RuntimeSnapshot } from '../../../bridge';
+import { getBridge, type DesktopState, type ProcessState, type ProcessStateText, type RuntimeProcess, type RuntimeSnapshot } from '../../../bridge';
 import { setRunningPlugins } from '../../../shell/plugins';
 
-/** The `state` words desktop.onState sends, to ProcessState names. */
-const NATIVE_STATE: Record<string, string> = { port_in_use: 'portInUse' };
-
 function pip(p: RuntimeProcess): ProcessState {
-  const state = p.state === 'backoff' ? `backoff(${p.backoff})` : p.state === 'failed' ? `failed(${p.reason})` : (NATIVE_STATE[p.state] ?? p.state);
+  const state: ProcessStateText =
+    p.state === 'backoff' ? `backoff(${p.backoff ?? 0})` : p.state === 'failed' ? `failed(${p.reason})` : p.state === 'port_in_use' ? 'portInUse' : p.state;
   return { state, pid: p.pid, backoff: p.backoff };
 }
 

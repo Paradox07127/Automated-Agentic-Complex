@@ -3,10 +3,7 @@ import i18next, { intlLocale } from '../i18n';
 import { formatClock } from './time';
 import { secToMsOrNull } from './units';
 
-export type ScheduleTrigger =
-  | { kind: 'daily'; at: string; weekdays: number[] }
-  | { kind: 'weekly'; weekday: number; at: string }
-  | { kind: 'session_done'; target: 'claude' | 'codex' | null; project: string | null };
+export type ScheduleTrigger = SchedulesResponse['schedules'][number]['trigger'];
 
 export interface Schedule {
   schedule_id: string;
@@ -25,9 +22,7 @@ export interface Schedule {
   last_error: string | null;
 }
 
-export type WireSchedule = Omit<SchedulesResponse['schedules'][number], 'trigger' | 'scope_id' | 'last_error' | 'accepted_at'> & {
-  trigger: ScheduleTrigger;
-  accepted_at: number | null;
+export type WireSchedule = Omit<SchedulesResponse['schedules'][number], 'scope_id' | 'last_error'> & {
   scope_id?: string | null;
   last_error?: string | null;
 };

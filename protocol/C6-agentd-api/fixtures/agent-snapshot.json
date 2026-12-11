@@ -12,7 +12,7 @@
     "requests": [{
       "request_id": "0123456789abcdef0123456789abcdef", "run_id": "run-8d03", "kind": "question", "state": "pending", "revision": 1,
       "data": {"character_id": "voice_a", "job_id": "fedcba9876543210fedcba9876543210", "preview": null,
-               "questions": [{"id": "scope", "options": [{"label": "包含"}], "question": "包含外部会话吗？"}],
+               "questions": [{"id": "scope", "options": [{"label": "包含"}, {"label": "不包含", "description": "只看本对话"}], "question": "包含外部会话吗？"}],
                "scope_id": "scope-1", "user_text": "整理本周提交"},
       "answer": null, "created_at": 1793503662.4, "expires_at": 0.0,
       "conversation_id": "0123456789abcdef0123456789abcdef", "generation": 0
