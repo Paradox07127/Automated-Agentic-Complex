@@ -115,7 +115,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
 
-角色库、美术和 `content_overrides` 这些键见[开发与发行 · 发行配置](development.md#发行配置)。
+角色库和美术这些键见[开发与发行 · 发行配置](development.md#发行配置)。
 
 ### Electron 运行时
 
@@ -219,9 +219,8 @@ agentd 的组件商店把从目录下载的组件装在本地支持目录的 `co
 
 目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。
 
-`tools/release/component_index.py` 产出压缩包和目录，不上传任何东西：
+`tools/release/component_index.py` 写出目录，不上传任何东西：
 
 | 子命令 | 做什么 |
 |---|---|
-| `pack <组件目录> --out <目录>`，可加 `--kind`、`--title`、`--description`、`--publisher` | 用 C11 检查 `component.json`，核对 `payload/` 的树哈希、文件数和字节数，遇到链接或特殊文件就拒绝；写出 `<id>-<版本>-<平台>.tar.gz`（一个顶层目录，成员顺序、时间和属主固定，同样输入得到同样字节），标准输出一行不含 `url` 的目录条目 JSON |
 | `index --entry <JSON 文件>... --base-url <https URL> --out <目录>` | 每个条目的 `url` 是 base URL 加压缩包名；按 agentd 的规则逐条检查，按 id、再按版本排序，写出 `components-index.json` |

@@ -53,21 +53,6 @@ def sources_moved(before,after):
     return {k:v for k,v in before.items() if k!='main'}!={k:v for k,v in after.items() if k!='main'}
 
 
-def check_no_imported_appearance(catalog):
-    """Refuses a release library whose catalog names a package with a user overlay (user/<id>/<version>/, where an import
-    writes) or a kind=imported appearance: a user's mod never ships."""
-    if str(ROOT/'agent/agentd') not in sys.path:sys.path.insert(0,str(ROOT/'agent/agentd'))
-    from character_library import Library,read_json
-    found=[]
-    for package in Library(catalog.parent,catalog.name).packages():
-        if package.has_overlay():found.append(package.id+': user overlay')
-        if not package.render_enabled:continue
-        bundle=package.resolve(package.native_ref).parent
-        pack=read_json(bundle/package.native_entry['presentation']['file'])
-        found+=[package.id+'/'+a['id'] for a in pack.get('appearances',[]) if a.get('kind')=='imported']
-    if found:raise ValueError('release_contains_imported_appearance: '+', '.join(found))
-
-
 # The pages the app loads; the web-build gate suite checks its build with check_web too.
 WEB_PAGES=('main.html','stack.html')
 
@@ -196,7 +181,7 @@ def build_lzfse_lib(root,directory):
 
 def build(args,root=ROOT):
     from harness_runtime import lock_hashes, prepare, validate_runtime
-    profile_path=getattr(args,'profile',None) or default_profile(root)
+    profile_path=default_profile(root)
     profile_bytes=profile_path.read_bytes();profile=json.loads(profile_bytes)
     if profile['schema']!='endfield-release-config/v1':raise ValueError('Unsupported release profile')
     notary=None if getattr(args,'skip_notarization',False) else profile.get('notary_keychain_profile')
@@ -204,8 +189,6 @@ def build(args,root=ROOT):
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
     if art is not None and not (art/'art-manifest.json').is_file():raise ValueError('UI art missing: '+str(art)+'. Render it with tools/release/render_ui_art.py.')
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
-    # {path in a component's staged content: repo-relative source} copied over the staged content before signing.
-    overrides=[x for relative,source in profile.get('content_overrides',{}).items() for x in ('--content-override',relative+'='+str(root/source))]
     identity=signing_identity(root);signing=os.environ|dict(AAC_SIGN_IDENTITY=identity)
     if notary and not developer_id(identity):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
@@ -266,9 +249,8 @@ def build(args,root=ROOT):
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
         '--library',str(library),'--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),*(['--ui-art',str(art)] if art else []),*overrides,
+        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),*(['--ui-art',str(art)] if art else []),
         '--build-version',build_version]
-    if args.port is not None:command+=['--port',str(args.port)]
     # The packager signs the component payloads with sign_bundle.sh.
     subprocess.run(command,check=True,env=signing)
     if json.loads((output/'source-manifest.json').read_text())['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)
@@ -325,12 +307,10 @@ if __name__=='__main__':
     for name in ['output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
     p.add_argument('--skip-notarization',action='store_true',help='Sign but do not notarize: for an app run on this Mac only')
     p.add_argument('--channel',choices=['stable','beta'],default='stable',help='The update channel: a beta build updates from beta and regular releases')
-    p.add_argument('--profile',type=Path,help='Release config; default: the local profile when present, else app/packaging/release.json')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
-    p.add_argument('--port',type=int)
     p.add_argument('--build-version');p.add_argument('--check',action='store_true')
     p.add_argument('--gate-receipt',type=Path,help='Gate receipt to release on; default: the newest valid one in .local/gate-receipts')
     args=p.parse_args()
-    if args.print_profile:print(args.profile.resolve() if args.profile else default_profile());raise SystemExit(0)
+    if args.print_profile:print(default_profile());raise SystemExit(0)
     try:sys.exit(build(args))
     except (ValueError,OSError,subprocess.CalledProcessError) as e:print('release: '+str(e),file=sys.stderr);raise SystemExit(2)

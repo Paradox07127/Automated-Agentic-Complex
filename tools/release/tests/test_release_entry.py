@@ -16,14 +16,12 @@ from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import gate_receipt
 import harness_runtime
-import local_paths
 import notarize
 import package_windows
 import publish_github
 import release
 from release import release_guard,source_state,sources_moved
 from source_fingerprint import shipping_path
-from character_library import container
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -55,9 +53,8 @@ class CanonicalReleaseTests(unittest.TestCase):
             local.write_text('{}')
             self.assertEqual(release.default_profile(root),local)
         script=Path(__file__).resolve().parents[1]/'release.py'
-        for extra,expected in [([],release.default_profile()),(['--profile','app/packaging/release.json'],Path('app/packaging/release.json').resolve())]:
-            result=subprocess.run([sys.executable,'-I',str(script),'--print-profile',*extra],capture_output=True,text=True)
-            self.assertEqual((result.returncode,result.stdout),(0,str(expected)+'\n'),result.stderr)
+        result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True)
+        self.assertEqual((result.returncode,result.stdout),(0,str(release.default_profile())+'\n'),result.stderr)
 
     def test_the_release_profile_variable_names_the_profile_of_every_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,29 +67,9 @@ class CanonicalReleaseTests(unittest.TestCase):
             result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True,env=dict(os.environ,AAC_RELEASE_PROFILE=str(electron)))
             self.assertEqual((result.returncode,result.stdout),(0,str(electron)+'\n'),result.stderr)
 
-    def test_a_profile_the_fingerprint_does_not_use_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root)
-            doc=json.loads((root/'app/packaging/release.json').read_text());doc.update(app_version='9.9.9')
-            profile=root/'electron.json';profile.write_text(json.dumps(doc))
-            with self.assertRaisesRegex(ValueError,'set AAC_RELEASE_PROFILE='+re.escape(str(profile))+'$'):
-                self.build(root,self.args(profile=profile))
-            with mock.patch.dict('os.environ',{'AAC_RELEASE_PROFILE':str(profile)}),self.assertRaisesRegex(AssertionError,'before the gate receipt'):
-                gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-                self.build(root,self.args(profile=profile))
-
     def test_staging_imports_guard_in_isolated_python_used_by_release_entry(self):
         script=Path(__file__).resolve().parents[1]/'package_app.py'
         subprocess.run([sys.executable,'-I','-c','import runpy,sys;runpy.run_path(sys.argv[1])',str(script)],check=True,capture_output=True)
-
-    def test_same_shell_profile_cannot_release_other_gated_content(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);output=root/'out/release'
-            gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            doc=json.loads((root/'app/packaging/release.json').read_text());doc['ui_art']=None
-            profile=root/'public.json';profile.write_text(json.dumps(doc))
-            with self.assertRaisesRegex(ValueError,'AAC_RELEASE_PROFILE'):
-                self.build(root,self.args(profile=profile,output=output),run=self.packaging(output,'PASS'))
 
     def repo(self,root):
         self.git(root,'init','-b','main');self.git(root,'config','user.name','Fixture');self.git(root,'config','user.email','fixture@example.invalid')
@@ -157,7 +134,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             runner_sha256=gate_receipt.runner_digest(root))
         receipt.update(fields);return receipt
     def args(self,**fields):
-        values=dict(channel='stable',skip_notarization=False,output=None,port=None,build_version='1',check=False,
+        values=dict(channel='stable',skip_notarization=False,output=None,build_version='1',check=False,
             harness_runtime=None,python_runtime=Path('/runtime'),gate_receipt=None)
         values.update(fields);return argparse.Namespace(**values)
     def build(self,root,args,run=None):
@@ -253,7 +230,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             root=Path(tmp);self.release_repo(root)
             for name in [*release.source_fingerprint.EXTRA_FILES,*harness_runtime.LOCKS]:
                 path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
-            for name in ('release.py','source_fingerprint.py','gate_receipt.py','local_paths.py','harness_runtime.py'):
+            for name in ('release.py','source_fingerprint.py','gate_receipt.py','harness_runtime.py'):
                 shutil.copyfile(Path(release.__file__).with_name(name),root/'tools/release'/name)
             self.git(root,'add','.');self.git(root,'commit','-m','release check fixture')
             command=[sys.executable,'-I',str(root/'tools/release/release.py'),'--check']
@@ -330,7 +307,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv,0 if smoke_result=='PASS' else 1)
         return run
     def profile_release(self,root,ui_art,build_version='1',**fields):
-        """Runs a full stubbed release on a --profile whose ui_art and fields are given; returns the package_app.py argv."""
+        """Runs a full stubbed release on a profile whose ui_art and fields are given; returns the package_app.py argv."""
         doc=json.loads((root/'app/packaging/release.json').read_text());doc['ui_art']=ui_art;doc.update(fields)
         return self.release_command(root,doc,build_version)
     def release_command(self,root,doc,build_version='1'):
@@ -341,7 +318,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             commands.append(argv);return package(argv,**k)
         with mock.patch.dict(os.environ,{'AAC_RELEASE_PROFILE':str(profile)}),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,profile=profile,build_version=build_version),run=run)
+            self.build(root,self.args(output=output,build_version=build_version),run=run)
         return next(argv for argv in commands if len(argv)>2 and 'package_app.py' in argv[2])
     def test_profile_with_null_ui_art_ships_without_art_or_icon(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -367,16 +344,6 @@ class CanonicalReleaseTests(unittest.TestCase):
             command=self.profile_release(root,'.local/art')
             # check_output answers '/bin' for the resolver; the checkout has no agent/.venv.
             self.assertEqual(command[0],'/bin')
-    def test_profile_content_overrides_reach_the_packager_with_sources_in_the_checkout(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root)
-            overrides={'agentd/agentd/brain/override.json':'local/agentd-override.json','renderer/Resources/local-override.json':'local/override.json'}
-            (root/'local').mkdir()
-            for source in overrides.values():(root/source).write_text('{}')
-            command=self.profile_release(root,'.local/art',content_overrides=overrides)
-            self.assertEqual([command[i+1] for i,x in enumerate(command) if x=='--content-override'],
-                ['agentd/agentd/brain/override.json='+str(root/'local/agentd-override.json'),
-                 'renderer/Resources/local-override.json='+str(root/'local/override.json')])
     def test_failed_artifact_smoke_stops_the_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
@@ -401,7 +368,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         with mock.patch.dict('os.environ',{'AAC_SIGN_IDENTITY':identity,'AAC_RELEASE_PROFILE':str(profile)}),\
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,profile=profile,skip_notarization=skip,channel=channel),run=run)
+            self.build(root,self.args(output=output,skip_notarization=skip,channel=channel),run=run)
         return commands,json.loads((output/'release-receipt.json').read_text())
     def test_a_release_builds_the_main_process_and_helper_and_stages_the_locked_electron(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -648,57 +615,3 @@ class PrepareVpkTests(unittest.TestCase):
             root=Path(tmp)/'checkout';cache=Path(tmp)/'cache';self.lock(root,b'sdk archive')
             with self.assertRaisesRegex(ValueError,'^dotnet_sdk_hash_mismatch: https://example.invalid/'):self.prepare(root,cache,b'other bytes')
             self.assertEqual(sorted(p.name for p in cache.rglob('*')),['home'])
-
-
-class LocalPathTests(unittest.TestCase):
-    def library(self,root,files):
-        for name,data in files.items():
-            path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data if isinstance(data,bytes) else json.dumps(data).encode())
-        return root
-
-    def test_json_values_with_a_local_path_are_found_by_file_and_key(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=self.library(Path(tmp),{'current.json':dict(schema='x'),
-                'packages/a/source.json':dict(draws=[dict(stages=[dict(source_spirv='/Users/someone/shaders/A/v.spv',source_spirv_sha256='0'*64)])],
-                    commands=[['tool','/private/tmp/work/in.bin']],note='kept/relative/path',root='/Volumes/disk/x',dir='C:/x/Users/y'),
-                'packages/a/other.json':dict(path='/var/folders/x',when='/tmp/y',plain='/opt/homebrew/bin/tool')})
-            self.assertEqual(local_paths.find(root),[
-                dict(file='packages/a/other.json',key='path',value='/var/folders/x'),
-                dict(file='packages/a/other.json',key='when',value='/tmp/y'),
-                dict(file='packages/a/source.json',key='draws/0/stages/0/source_spirv',value='/Users/someone/shaders/A/v.spv'),
-                dict(file='packages/a/source.json',key='commands/0/1',value='/private/tmp/work/in.bin'),
-                dict(file='packages/a/source.json',key='root',value='/Volumes/disk/x'),
-                dict(file='packages/a/source.json',key='dir',value='C:/x/Users/y'),
-                dict(file='packages/a/source.json',key=None,value='/Users/ in the bytes')])
-
-    def test_a_binary_naming_a_user_folder_is_found(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=self.library(Path(tmp),{'packages/a/program.air':b'\x00\x01built from /Users/someone/x.metal\x00','packages/a/image.png':b'\x89PNG /private/ is not a user folder'})
-            self.assertEqual(local_paths.find(root),[dict(file='packages/a/program.air',key=None,value='/Users/ in the bytes')])
-
-    def test_the_entries_of_a_package_file_are_searched_by_their_names(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);(root/'packages/a').mkdir(parents=True)
-            container.write(root/'packages/a/1.0.0.acchar',{'source/manifest.json':json.dumps(dict(root='/Volumes/disk/x')).encode(),
-                                                            'programs/v.air':b'\x00built from /Users/someone/x.metal'})
-            self.assertEqual(local_paths.find(root),[
-                dict(file='packages/a/1.0.0.acchar/programs/v.air',key=None,value='/Users/ in the bytes'),
-                dict(file='packages/a/1.0.0.acchar/source/manifest.json',key='root',value='/Volumes/disk/x')])
-
-    def test_a_clean_library_passes_the_command(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=self.library(Path(tmp),{'current.json':dict(schema='x',file='packages/a/p.json'),'packages/a/p.json':dict(source_spirv='CharacterNPR/v.spv'),
-                                         'packages/a/blob.bin':b'\x00bytes'})
-            self.assertEqual(local_paths.find(root),[])
-            with mock.patch('sys.stdout',new_callable=io.StringIO) as out:self.assertEqual(local_paths.main([str(root)]),0)
-            self.assertEqual(out.getvalue(),'0 local absolute paths in '+str(root)+'\n')
-
-    def test_the_command_lists_each_hit_and_fails(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=self.library(Path(tmp),{'packages/a/p.json':dict(rows=[dict(json_path='/tmp/a.json')]),'packages/a/x.air':b'/Users/a'})
-            with mock.patch('sys.stdout',new_callable=io.StringIO) as out:self.assertEqual(local_paths.main([str(root)]),1)
-            self.assertEqual(out.getvalue().splitlines(),['packages/a/p.json\trows/0/json_path\t/tmp/a.json','packages/a/x.air\t-\t/Users/ in the bytes',
-                                                          '2 local absolute paths in '+str(root)])
-            with self.assertRaisesRegex(ValueError,r'release library holds 2 local absolute paths: packages/a/p.json rows/0/json_path, packages/a/x.air'):
-                local_paths.require_none(root)
-

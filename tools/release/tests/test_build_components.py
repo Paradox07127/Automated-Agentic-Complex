@@ -22,11 +22,6 @@ from harness_runtime import inventory_tree, normalized, python_pins
 from test_harness_runtime import prepared_fixture
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'agent/agentd/tests'))
-from test_character_library import fixture as character_fixture, imported_overlay
-from character_library import Library, Package
-from support import pack
-LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
 FAKE_PYTHON = '#!/bin/sh\ncase "$*" in *python_version*) printf "3.12.99\\n";; *) exec "' + sys.executable + '" "$@";; esac\n'
 # voice/gsv/build_mac.sh's interface: it writes OUT_DIR/gsv_server. This one also counts its runs beside itself.
 FAKE_GSV_BUILD = ('#!/bin/bash\nset -e\necho built >> "$(dirname "$0")/builds"\n'
@@ -115,9 +110,9 @@ class BuildComponentsTests(unittest.TestCase):
         manifest['files'] = inventory_tree(self.prepared)
         path.write_text(json.dumps(manifest))
 
-    def stage_components(self, library=LIBRARY):
+    def stage_components(self):
         return build_components.stage_components(self.stage, python=self.python,
-            harness_runtime=self.prepared, web_dist=self.web, ui_art=self.art, library=library,
+            harness_runtime=self.prepared, web_dist=self.web, ui_art=self.art,
             build_version='20261106.1', fbx_tool=self.fbx_tool, lzfse_lib=self.lzfse_lib)
 
     def files(self, root):
@@ -128,7 +123,7 @@ class BuildComponentsTests(unittest.TestCase):
         with patch.object(component_manifest, '_tree', side_effect=AssertionError('stage computed a tree hash')), \
                 patch.object(component_manifest, 'write_component', side_effect=AssertionError('stage wrote a manifest')):
             components = self.stage_components()
-        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture'}
+        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui'}
         self.assertEqual({entry['id'] for entry in components}, ids)
         self.assertEqual({path.name for path in self.stage.iterdir()}, ids)
         self.assertEqual(list(self.stage.rglob('component.json')), [])
@@ -142,9 +137,9 @@ class BuildComponentsTests(unittest.TestCase):
                        'fbx_tool': 'tools/fbx-motion', 'lzfse_lib': 'tools/liblzfse-decode.dylib'},
             # app/electron/src/main/components.ts reads these two.
             'voice.gsv': {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'},
-            'web-ui': {'index': 'ui/main.html'}, 'characters.fixture': {}}
+            'web-ui': {'index': 'ui/main.html'}}
         versions = {'runtime.python': '3.12.99', 'harness.pi': '1.4.0', 'agentd': '20261106.1', 'voice.gsv': '0.1.3',
-                    'web-ui': '20261106.1', 'characters.fixture': '1.0.0'}
+                    'web-ui': '20261106.1'}
         for id, entry in specs.items():
             with self.subTest(component=id):
                 payload = self.stage / id / 'payload'
@@ -186,8 +181,6 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((ui / 'ui/main.html').read_bytes(), (self.web / 'main.html').read_bytes())
         self.assertEqual((ui / 'ui/art/brand/AppIcon.icns').read_bytes(), b'icon')
         self.assertEqual((ui / 'ui-bridge/routes.json').read_bytes(), (ROOT / 'protocol/ui-bridge/routes.json').read_bytes())
-        self.assertEqual(self.files(self.stage / 'characters.fixture/payload'),
-                         {'fixture-1.0.0.acchar': Library(LIBRARY).package('fixture').path.read_bytes()})
 
     def test_voice_gsv_holds_the_built_server_the_text_sidecar_and_the_licenses(self):
         self.stage_components()
@@ -276,9 +269,9 @@ class BuildComponentsTests(unittest.TestCase):
     def test_the_windows_release_content_checks_name_their_encoding(self):
         # package_windows.py runs with -I, so PYTHONUTF8 is ignored and an unnamed encoding is the host's code page.
         probe = ('import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import build_components; '
-                 'build_components.check_no_imported_appearance(Path(sys.argv[2])); build_components.stage_content(Path(sys.argv[3]))')
+                 'build_components.stage_content(Path(sys.argv[2]))')
         run = subprocess.run([sys.executable, '-I', '-X', 'warn_default_encoding', '-W', 'error::EncodingWarning', '-c', probe,
-                              str(Path(build_components.__file__).parent), str(LIBRARY / 'current.json'), str(self.root / 'content')],
+                              str(Path(build_components.__file__).parent), str(self.root / 'content')],
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
 
@@ -441,65 +434,6 @@ class BuildComponentsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'agentd.*agentd_launcher.py'):
                     build_components.write_manifests(self.stage, [component])
                 self.assertFalse((payload.parent / 'component.json').exists())
-
-    def test_content_overrides_replace_and_add_files_inside_their_component(self):
-        payload = self.stage / 'agentd/payload'; (payload / 'agentd/brain').mkdir(parents=True)
-        (payload / 'agentd/brain/table.json').write_text('stub')
-        table = self.root / 'table.json'; table.write_text('local table')
-        hints = self.root / 'hints.json'; hints.write_text('local hints')
-        applied = build_components.apply_content_overrides(dict(agentd=payload), {
-            'agentd/agentd/brain/table.json': table, 'agentd/content/efmi-slot-hints.json': hints})
-        self.assertEqual(applied, [('agentd', 'agentd/brain/table.json'), ('agentd', 'content/efmi-slot-hints.json')])
-        self.assertEqual(self.files(payload), {'agentd/brain/table.json': b'local table',
-                                               'content/efmi-slot-hints.json': b'local hints'})
-
-    def test_a_content_override_outside_its_component_is_refused(self):
-        payload = self.stage / 'agentd/payload'; payload.mkdir(parents=True)
-        source = self.root / 'source.json'; source.write_text('{}')
-        for relative in ('agentd/../web-ui/payload/x.json', 'agentd/../../escaped.json', 'agentd/', 'agentd', 'web-ui/x.json',
-                         '../agentd/x.json'):
-            with self.subTest(relative=relative), self.assertRaisesRegex(ValueError, 'content_override_outside_component'):
-                build_components.apply_content_overrides(dict(agentd=payload), {relative: source})
-        self.assertEqual([p for name in ('x.json', 'escaped.json') for p in self.root.rglob(name)], [])
-
-    def test_release_content_applies_its_overrides_and_refuses_a_library_with_local_paths(self):
-        payload = self.stage / 'agentd/payload'; payload.mkdir(parents=True)
-        hints = self.root / 'hints.json'; hints.write_text('local hints')
-        overrides = {'agentd/content/efmi-slot-hints.json': hints}
-        library = self.root / 'library'; shutil.copytree(LIBRARY, library)
-        self.assertEqual(build_components.stage_release_content(dict(agentd=payload), overrides, library),
-                         [('agentd', 'content/efmi-slot-hints.json')])
-        (library / 'notes.txt').write_text('built in /Users/someone/library')
-        with self.assertRaisesRegex(ValueError, 'release library holds 1 local absolute paths: notes.txt'):
-            build_components.stage_release_content(dict(agentd=payload), overrides, library)
-
-    def test_a_package_with_a_user_overlay_is_refused_for_release(self):
-        library = self.installed('aaa')
-        library.publish_overlay('aaa', imported_overlay(library.package('aaa'), self.root / 'overlay', 'mine'))
-        with self.assertRaisesRegex(ValueError, r'^release_contains_imported_appearance: aaa: user overlay, aaa/mine$'):
-            build_components.stage_release_content({}, {}, library.root)
-
-    def installed(self, *ids):
-        """A library under root holding the fixture package of each of ids."""
-        library = Library(self.root / 'library')
-        for id in ids:
-            character_fixture(self.root / 'sources' / id, id)
-            library.install(pack(self.root / 'sources' / id))
-        return library
-
-    def test_a_character_payload_is_one_package_file_its_overlay_merged_in(self):
-        library = self.installed('aaa')
-        lore = {'budget_tokens': 100, 'entries': []}
-        (self.root / 'overlay/persona').mkdir(parents=True)
-        (self.root / 'overlay/persona/lore.json').write_text(json.dumps(lore))
-        package = library.publish_overlay('aaa', self.root / 'overlay')
-        payload = self.root / 'payload'
-        staged = build_components.stage_character(package, payload)
-        self.assertEqual([path.name for path in payload.iterdir()], ['aaa-1.0.0.acchar'])
-        self.assertEqual(build_components.payload_package(payload), staged)
-        staged = Package(staged)
-        self.assertEqual((staged.id, staged.version, staged.has_overlay(), staged.files()), ('aaa', '1.0.0', False, package.files()))
-        self.assertEqual(json.loads(staged.root.joinpath('persona/lore.json').read_bytes()), lore)
 
 
 if __name__ == '__main__': unittest.main()

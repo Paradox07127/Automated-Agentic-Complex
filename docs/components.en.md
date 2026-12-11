@@ -113,7 +113,7 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 | `product_name` | `"Agentic Complex"` | `productName` of `Resources/app/package.json`, plus `CFBundleName` and `CFBundleDisplayName`. The app directory stays `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
 
-The character library, art and `content_overrides` keys are in [development and releases · release profile](development.en.md#release-profile).
+The character library and art keys are in [development and releases · release profile](development.en.md#release-profile).
 
 ### Electron runtime
 
@@ -217,9 +217,8 @@ agentd's component store installs components downloaded from the catalog under `
 
 The catalog is `components-index.json` at `--component-index <url>`, downloaded over HTTPS; each component archive is checked against the catalog's `sha256`.
 
-`tools/release/component_index.py` produces the archives and the catalog; it uploads nothing:
+`tools/release/component_index.py` writes the catalog; it uploads nothing:
 
 | Subcommand | What it does |
 |---|---|
-| `pack <component dir> --out <dir>`, optionally with `--kind`, `--title`, `--description`, `--publisher` | Checks `component.json` with C11 and the tree hash, file count and size of `payload/`, and refuses links and special files. Writes `<id>-<version>-<platform>.tar.gz` (one top directory; fixed member order, times and owners, so the same input gives the same bytes) and prints one line of the catalog entry's JSON without `url` |
 | `index --entry <JSON file>... --base-url <https URL> --out <dir>` | Sets each entry's `url` to the base URL plus the archive name, checks each entry by agentd's rules, sorts them by id, then version, and writes `components-index.json` |

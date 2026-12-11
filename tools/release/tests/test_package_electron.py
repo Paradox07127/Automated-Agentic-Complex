@@ -66,7 +66,7 @@ class ElectronHostStageTests(unittest.TestCase):
         self.assertEqual(os.readlink(framework / 'Electron Framework'), 'Versions/Current/Electron Framework')
         helpers = {p.name: plistlib.loads((p / 'Contents/Info.plist').read_bytes())['CFBundleIdentifier']
                    for p in (contents / 'Frameworks').glob('*.app')}
-        self.assertEqual(helpers, {name + '.app': self.args.id + suffix for name, suffix in ELECTRON_HELPERS.items()})
+        self.assertEqual(helpers, {name + '.app': package_app.build_components.DEFAULT_ID + suffix for name, suffix in ELECTRON_HELPERS.items()})
         self.assertFalse((contents / 'XPCServices').exists())
         receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
         self.assertEqual(receipt['companion_sha256'], package_app.digest(contents / 'MacOS/AgenticComplex'))
@@ -96,7 +96,7 @@ class ElectronHostStageTests(unittest.TestCase):
         self.assertEqual({key: info[key] for key in ['CFBundleIdentifier', 'CFBundleName', 'CFBundleDisplayName', 'CFBundleExecutable',
                 'CFBundleIconFile', 'CFBundlePackageType', 'CFBundleShortVersionString', 'CFBundleVersion', 'LSMinimumSystemVersion',
                 'LSUIElement', 'AgenticComplexBuildFingerprint']},
-            dict(CFBundleIdentifier=self.args.id, CFBundleName='Agentic Complex', CFBundleDisplayName='Agentic Complex',
+            dict(CFBundleIdentifier=package_app.build_components.DEFAULT_ID, CFBundleName='Agentic Complex', CFBundleDisplayName='Agentic Complex',
                  CFBundleExecutable='AgenticComplex', CFBundleIconFile='AppIcon', CFBundlePackageType='APPL',
                  CFBundleShortVersionString='0.3.0', CFBundleVersion=self.args.build_version, LSMinimumSystemVersion='15.0',
                  LSUIElement=True, AgenticComplexBuildFingerprint=source['fingerprint']))

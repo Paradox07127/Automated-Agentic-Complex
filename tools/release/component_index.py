@@ -1,25 +1,15 @@
 #!/usr/bin/env python3
-"""Pack C11 component directories into archives agentd's component store installs, and write the
-components-index.json that lists them.
+"""Write the components-index.json that lists the archives agentd's component store installs.
 
-  pack <component dir> --out <dir>      <id>-<version>-<platform>.tar.gz; its index entry without url on stdout
   index --entry <json> ... --base-url <https url> --out <dir>
                                         components-index.json
 """
 import argparse
 from datetime import datetime, timezone
-import gzip
-import hashlib
 import json
-import os
 from pathlib import Path
 import re
-import stat
 import sys
-import tarfile
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from component_manifest import EXCLUDED, _tree, c11
 
 # agentd/components/index.py's rules, which this tool cannot import; tests/test_component_index.py keeps them equal.
 SCHEMA = "endfield-component-index/v1"
@@ -35,77 +25,6 @@ INDEX = "components-index.json"
 
 def archive_name(doc):
     return f"{doc['id']}-{doc['version']}-{doc['platform']}.tar.gz"
-
-
-def _members(component):
-    """(archive path below the top, file path) of component.json, payload/ and what payload/ holds, in UTF-8 byte
-    order; ValueError for a symlink or anything but a regular file or directory, which the store's unpack refuses."""
-    found = [("component.json", component / "component.json"), ("payload", component / "payload")]
-    for directory, dirnames, filenames in os.walk(component / "payload", followlinks=False):
-        dirnames[:] = [name for name in dirnames if name not in EXCLUDED]
-        for name in dirnames + filenames:
-            path = Path(directory, name)
-            relative = path.relative_to(component).as_posix()
-            if name not in EXCLUDED and relative != "payload/component.json":
-                found.append((relative, path))
-    for relative, path in found:
-        mode = path.lstat().st_mode
-        if stat.S_ISLNK(mode):
-            raise ValueError(f"{relative} is a symlink; the component store accepts no links")
-        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
-            raise ValueError(f"{relative} is not a regular file or directory")
-        if "\\" in relative:
-            raise ValueError(f"{relative} has a backslash in its name")
-    return sorted(found, key=lambda item: item[0].encode("utf-8"))
-
-
-def _info(name, path):
-    """A TarInfo with fixed time and owners; 0755 for directories and executables, else 0644."""
-    info = tarfile.TarInfo(name)
-    mode = path.lstat().st_mode
-    info.type = tarfile.DIRTYPE if stat.S_ISDIR(mode) else tarfile.REGTYPE
-    info.mode = 0o755 if stat.S_ISDIR(mode) or mode & 0o111 else 0o644
-    info.size = 0 if stat.S_ISDIR(mode) else path.lstat().st_size
-    info.mtime, info.uid, info.gid, info.uname, info.gname = 0, 0, 0, "", ""
-    return info
-
-
-def pack(component, out, kind=None, title=None, description=None, publisher=None):
-    """Writes component's archive into out and returns its index entry without url."""
-    component = Path(component).resolve()
-    try:
-        doc = json.loads((component / "component.json").read_bytes())
-    except (OSError, ValueError) as error:
-        raise ValueError(f"{component / 'component.json'}: {error}") from None
-    if error := c11.check_component(doc):
-        raise ValueError(error)
-    if not (component / "payload").is_dir():
-        raise ValueError(f"{component / 'payload'} is not a directory")
-    members = _members(component)
-    if _tree(component / "payload") != (doc["tree_sha256"], doc["files"], doc["bytes"]):
-        raise ValueError("payload/ does not match component.json's tree_sha256, files and bytes")
-    name = archive_name(doc)
-    top = name.removesuffix(".tar.gz")
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    partial = out / (name + ".partial")
-    with open(partial, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed, \
-            tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
-        archive.addfile(_info(top, component))
-        for relative, path in members:
-            info = _info(f"{top}/{relative}", path)
-            if info.isdir():
-                archive.addfile(info)
-            else:
-                with open(path, "rb") as stream:
-                    archive.addfile(info, stream)
-    os.replace(partial, out / name)
-    data = (out / name).read_bytes()
-    entry = {"id": doc["id"], "version": doc["version"], "platform": doc["platform"]}
-    for key, value in (("kind", kind), ("title", title), ("description", description), ("publisher", publisher)):
-        if value is not None:
-            entry[key] = value
-    return {**entry, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "requires": doc["requires"]}
 
 
 def _check(doc):
@@ -159,24 +78,14 @@ def index(entries, base_url, out):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("pack", help="archive a C11 component directory and print its index entry")
-    command.add_argument("component", type=Path, help="a directory holding component.json and payload/")
-    command.add_argument("--out", type=Path, required=True, help="where the archive is written")
-    command.add_argument("--kind", choices=KINDS)
-    for name in TEXT_FIELDS:
-        command.add_argument(f"--{name}")
     command = commands.add_parser("index", help="write components-index.json")
     command.add_argument("--entry", type=Path, action="extend", nargs="+", required=True,
-                         help="a JSON file holding one entry pack printed")
+                         help="a JSON file holding one entry without url")
     command.add_argument("--base-url", required=True, help="the https URL the archives are published under")
     command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "pack":
-            print(json.dumps(pack(args.component, args.out, args.kind, args.title, args.description, args.publisher),
-                             ensure_ascii=False))
-        else:
-            index(args.entry, args.base_url, args.out)
+        index(args.entry, args.base_url, args.out)
     except (OSError, ValueError) as error:
         sys.exit(f"{args.command}: {error}")
 

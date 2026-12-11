@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Stage a self-contained Agentic Complex.app with every component and a selectable character library, which may be empty.
+"""Stage a self-contained Agentic Complex.app with every component; the character library, which may be empty, gives only
+distribution.json's default character.
 
-Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries, and a validated seed library.
+Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries.
 Never writes to the installed app, primary checkout or user configuration.
 App signing and hardware smoke follow staging and are recorded separately.
 """
@@ -18,7 +19,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, Package, write_json
+from character_library import Library, write_json
 from resource_store import digest
 from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
@@ -114,8 +115,8 @@ def stage(args):
     library = Library(args.library.resolve())
     catalog = library.snapshot()
     out.mkdir(parents=True)
-    identity = args.id or build_components.DEFAULT_ID
-    port = args.port or build_components.DEFAULT_PORT
+    identity = build_components.DEFAULT_ID
+    port = build_components.DEFAULT_PORT
     product_name = getattr(args, 'product_name', None) or 'Agentic Complex'
     app_version = getattr(args, 'app_version', None) or build_components.DEFAULT_APP_VERSION
     app = out / 'Agentic Complex.app'
@@ -125,11 +126,9 @@ def stage(args):
         component_stage = Path(temporary)
         components = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
-            ui_art=getattr(args, 'ui_art', None), library=args.library, build_version=args.build_version,
+            ui_art=getattr(args, 'ui_art', None), build_version=args.build_version,
             fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib)
         strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
-        packages = [Package(build_components.payload_package(component_stage / component['id'] / 'payload'))
-                    for component in components if component['id'].startswith('characters.')]
         host = component_stage / 'host/payload'; host_resources = host / 'Resources'
         host_paths = stage_electron_host(host, args.electron_app, args.electron_dir, args.helper, identity,
                                          product_name, app_version)
@@ -151,12 +150,6 @@ def stage(args):
             shutil.copy2(args.host.resolve(), renderer / 'MacOS/AgenticComplexMetalAvatar')
             strip_local_symbols(renderer / 'MacOS/AgenticComplexMetalAvatar')
             renderer_paths = ['MacOS/AgenticComplexMetalAvatar']
-        payloads = {component['id']: component_stage / component['id'] / 'payload' for component in components}
-        placed = dict(host=host_paths, **(dict(renderer=renderer_paths) if renderer else {}))
-        overrides = dict(item.split('=', 1) for item in getattr(args, 'content_override', None) or [])
-        for component, relative in build_components.stage_release_content(dict(payloads, host=host, **(dict(renderer=renderer) if renderer else {})),
-                                                                           overrides, args.library):
-            if component in placed and relative not in placed[component]: placed[component].append(relative)
         baseline = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         sources, fingerprint = source_fingerprint.compute(ROOT)
         write_json(out / 'source-manifest.json', dict(schema='endfield-release-source/v1', baseline=baseline, files=sources, fingerprint=fingerprint))
@@ -196,8 +189,6 @@ def stage(args):
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
             baseline=baseline, app=app.name, distribution_id=identity, layout='portable', port=port, single_app=True,
-            characters=[dict(id=p.id, version=p.document['version'],
-                portrait='portrait' in p.components.get('ui', {}), voice_enabled=p.voice_enabled) for p in packages],
             companion_sha256=digest(macos / 'AgenticComplex'), host_sha256=digest(macos / 'AgenticComplexMetalAvatar') if renderer else None,
             ui_sha256=component_manifest.tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,
             self_contained_runtime=True, personal_agent_runtime=harness_receipt,
@@ -215,12 +206,8 @@ if __name__ == '__main__':
     parser.add_argument('--helper', type=Path, required=True, help='The built ac-helper')
     parser.add_argument('--product-name', help='The app name; default Agentic Complex')
     parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
-    parser.add_argument('--id')
-    parser.add_argument('--port', type=int)
     parser.add_argument('--build-version', required=True)
     parser.add_argument('--ui-art', type=Path, help='UI art directory with art-manifest.json')
-    parser.add_argument('--content-override', action='append', metavar='COMPONENT/PATH=SOURCE',
-                        help='Copy SOURCE to PATH in the staged component COMPONENT before signing; repeatable')
     args = parser.parse_args()
     release_guard(ROOT)
     stage(args)

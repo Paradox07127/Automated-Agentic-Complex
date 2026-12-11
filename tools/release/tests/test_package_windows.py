@@ -86,7 +86,7 @@ class PackageWindowsTests(unittest.TestCase):
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
                     lzfse_lib=self.lzfse_lib, output=self.output,
-                    build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile, port=None, id=None,
+                    build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile,
                     product_name=None, app_version=None)
         args.update(changes)
         order, self.icon = [], None
@@ -196,7 +196,7 @@ class PackageWindowsTests(unittest.TestCase):
         resources = self.output / 'Agentic Complex/resources'
         lock = json.loads((resources / 'composition.lock.json').read_text())
         self.assertEqual((lock['platform'], lock['edition'], lock['host']['id']), ('windows-x64', 'portable', 'host'))
-        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture', 'renderer'}
+        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'renderer'}
         self.assertEqual({ref['id'] for ref in lock['components']}, ids)
         manifests = {path.parent.name: json.loads(path.read_text()) for path in (resources / 'components').glob('*/component.json')}
         self.assertEqual(set(manifests), ids | {'host'})
@@ -241,11 +241,11 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertFalse(list(self.output.glob('.components*')))
 
     def test_distribution_names_the_portable_layout_and_the_build(self):
-        self.stage(port=48820)
+        self.stage()
         distribution = json.loads((self.output / 'Agentic Complex/resources/distribution.json').read_text())
         catalog = json.loads((LIBRARY / 'current.json').read_text())
         self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion',
-                                            layout='portable', port=48820, buildVersion='20261121.1',
+                                            layout='portable', port=48800, buildVersion='20261121.1',
                                             defaultCharacter=catalog.get('default_character')))
 
     def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
@@ -281,18 +281,7 @@ class PackageWindowsTests(unittest.TestCase):
         (self.web / at_limit).unlink(); (self.web / (at_limit + 'b')).write_text('web')
         with self.assertRaisesRegex(ValueError, f'^package_path_too_long: 1 over 192, longest {prefix}a+b$'): self.stage()
 
-    def test_the_profiles_guard_override_ships_its_exact_bytes(self):
-        guard = self.root / 'override.json'
-        guard.write_text(json.dumps(dict(n=7, hashes=['0123456789abcdef', 'fedcba9876543210', '00000000000000ff'])))
-        # A renderer override names the macOS renderer payload's path; the Windows package leaves it out.
-        mac_only = self.root / 'mac-only.json'; mac_only.write_text('{}')
-        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1', content_overrides={
-            'agentd/agentd/brain/override.json': str(guard), 'renderer/Resources/mac-only.json': str(mac_only)})))
-        self.stage()
-        package = self.output / 'Agentic Complex'
-        self.assertEqual((package / 'resources/components/agentd/payload/agentd/brain/override.json').read_bytes(), guard.read_bytes())
-        self.assertFalse([f for f in self.files(package) if f.lower().endswith('mac-only.json')])
-        shutil.rmtree(self.output)
+    def test_a_profile_of_another_schema_is_refused(self):
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')))
         with self.assertRaisesRegex(ValueError, 'Unsupported release profile'): self.stage()
         self.assertFalse(self.output.exists())
@@ -370,8 +359,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(sum(row['files'] for row in top.values()), len(files))
         self.assertEqual(top['resources']['files'], len([f for f in files if f.startswith('resources/')]))
         components = {row['id']: row for row in found['components']}
-        self.assertEqual(set(components), {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'characters.fixture',
-                                           'renderer', 'host'})
+        self.assertEqual(set(components), {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui', 'renderer', 'host'})
         # host's are its placed paths (the exe, the runtime's files and resources\app) and its component.json.
         host = [f for f in files if '/' not in f and f != 'big copy.bin']
         host += [f for f in files if f.startswith(('bin/ac-helper.exe', 'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'locales/',

@@ -192,7 +192,6 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 - `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
 - The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `art-manifest.json`.
-- `content_overrides` (`{path inside the component: repository-relative source file}`) places source files into their components before signing; a path may not leave its component directory.
 
 ### Preparing the harness runtime
 

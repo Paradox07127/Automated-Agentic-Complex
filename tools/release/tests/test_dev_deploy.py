@@ -50,12 +50,10 @@ class DevDeployTests(unittest.TestCase):
         fbx_tool = self.root / 'fbx-motion'; fbx_tool.write_text('#!/bin/sh\n'); fbx_tool.chmod(0o755)
         lzfse_lib = self.root / 'liblzfse-decode.dylib'; lzfse_lib.write_bytes(b'library')
         args = SimpleNamespace(output=self.root / 'out', library=Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library',
-            id=None, port=None, python=python, **electron_fields(self, binaries),
+            python=python, **electron_fields(self, binaries),
             harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='1', web_dist=self.web, ui_art=self.art, fbx_tool=fbx_tool,
-            lzfse_lib=lzfse_lib,
-            content_override=[relative + '=' + str(package_app.ROOT / source) for relative, source in
-                              json.loads(dev_deploy.default_profile().read_text()).get('content_overrides', {}).items()])
+            lzfse_lib=lzfse_lib)
         with contextlib.redirect_stdout(io.StringIO()), patch.object(package_app, 'sign_payload', create=True):
             package_app.stage(args)
         resources = args.output / 'Agentic Complex.app/Contents/Resources'

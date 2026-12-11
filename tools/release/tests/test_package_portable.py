@@ -18,8 +18,7 @@ import component_manifest
 import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_gsv
-from test_package_app import character_fixture, electron_fields, synthetic_fbx_tool, synthetic_lzfse_lib
-from support import pack
+from test_package_app import electron_fields, synthetic_fbx_tool, synthetic_lzfse_lib
 
 
 class PortableComponentStageTests(unittest.TestCase):
@@ -41,23 +40,17 @@ class PortableComponentStageTests(unittest.TestCase):
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
         (art / 'art-manifest.json').write_text(json.dumps(dict(files=[
             dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])))
-        library = self.root / 'library'
-        installed = package_app.Library(library)
-        for id in ['aaa', 'fixture']:
-            character_fixture(self.root / 'sources' / id, id)
-            installed.install(pack(self.root / 'sources' / id))
-        self.catalog = installed.publish(installed.packages(), default='fixture')
+        # The app ships no characters: an empty directory is a library without characters.
+        library = self.root / 'library'; library.mkdir()
         self.args = SimpleNamespace(output=self.root / 'out',
             library=library,
-            id='local.agenticcomplex.components-test', port=19123,
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
             fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'
-        self.character_ids = {'characters.' + row['id'] for row in self.catalog['characters']}
-        self.payload_ids = {'runtime.python', 'agentd', 'voice.gsv', 'web-ui', 'harness.pi'} | self.character_ids
+        self.payload_ids = {'runtime.python', 'agentd', 'voice.gsv', 'web-ui', 'harness.pi'}
 
     def test_stage_ignores_developer_site_packages(self):
         site = self.root / 'developer-site'
@@ -70,12 +63,9 @@ class PortableComponentStageTests(unittest.TestCase):
 
     def test_an_empty_library_stages_no_character_and_an_empty_seed(self):
         (self.args.python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n')
-        self.args.library = self.root / 'empty'; self.args.library.mkdir()
         stage(self.args)
         lock = json.loads((self.resources / 'composition.lock.json').read_text())
         self.assertFalse([ref['id'] for ref in lock['components'] if ref['id'].startswith('characters.')])
-        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
-        self.assertEqual(receipt['characters'], [])
         distribution = json.loads((self.resources / 'distribution.json').read_text())
         self.assertIsNone(distribution['defaultCharacter'])
         python = self.components / 'runtime.python'
@@ -132,26 +122,6 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertEqual(info['AgenticComplexBuildFingerprint'], source['fingerprint'])
         self.assertTrue(info['NSSpeechRecognitionUsageDescription'])
         self.assertFalse((self.resources / 'characters').exists())
-
-    def test_content_overrides_land_in_their_components_before_signing_and_placement(self):
-        local = self.root / 'local'; local.mkdir()
-        resource = local / 'local-override.json'; resource.write_text('{"schema": "local"}')
-        hints = local / 'efmi-slot-hints.json'; hints.write_text('{}')
-        self.args.content_override = ['agentd/content/efmi-slot-hints.json=' + str(hints),
-                                      'renderer/Resources/local-override.json=' + str(resource)]
-        signed = []
-        self.sign.side_effect = lambda payload: signed.append({p.name: p.read_bytes() for p in payload.rglob('*.json')})
-        stage(self.args)
-        service = self.components / 'agentd/payload'
-        self.assertEqual((service / 'content/efmi-slot-hints.json').read_bytes(), b'{}')
-        self.assertTrue(any(files.get('efmi-slot-hints.json') == b'{}' for files in signed))
-        self.assertEqual((self.resources / 'local-override.json').read_bytes(), resource.read_bytes())
-        placed = list(json.loads((self.components / 'renderer/component.json').read_text())['placed'])
-        self.assertEqual(placed[:2], ['MacOS/AgenticComplexMetalAvatar', 'Resources/local-override.json'])
-        self.args.output = self.root / 'escaping'
-        self.args.content_override = ['renderer/../host/payload/x.json=' + str(hints)]
-        with self.assertRaisesRegex(ValueError, 'content_override_outside_component'):
-            stage(self.args)
 
     def test_agentd_names_the_fbx_tool_it_ships(self):
         stage(self.args)

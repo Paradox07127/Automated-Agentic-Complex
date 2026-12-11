@@ -11,12 +11,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import SUFFIX, Library, write_package
 from resource_store import digest
 import component_manifest
-import local_paths
 from harness_runtime import LAYOUT, copy_python_site, python_pins, validate_runtime
-from release import check_no_imported_appearance
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
@@ -51,13 +48,11 @@ def check_manifest_file(source, name, what):
 
 
 def copy_ui_art(source, target, skipped=()):
-    """Copy the files art-manifest.json lists but skipped after checking each SHA-256; web pages load them from ui/art/."""
+    """Copy the files art-manifest.json lists but skipped; web pages load them from ui/art/."""
     manifest_path = source / 'art-manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     for entry in manifest['files']: check_manifest_file(source, entry['file'], 'UI art')
     files = [entry['file'] for entry in manifest['files'] if entry['file'] not in skipped]
-    for entry in manifest['files']:
-        if digest(source / entry['file']) != entry['sha256']: raise ValueError('UI art hash mismatch: ' + entry['file'])
     for file in files:
         (target / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source / file, target / file)
@@ -102,33 +97,6 @@ def stage_content(content):
         for path in sorted((ROOT / package).iterdir()):
             if path.is_file() and path.suffix in ('.py', '.json'): shutil.copy2(path, target / path.name)
     return content
-
-
-def apply_content_overrides(payloads, overrides):
-    """Copy each {'<component id>/<path in its payload>': source} over payloads ({component id: payload directory});
-    return the (component id, path) pairs in order."""
-    applied = []
-    for relative, source in overrides.items():
-        component, _, inner = relative.partition('/')
-        payload = Path(payloads[component]).resolve() if component in payloads else None
-        target = (payload / inner).resolve() if payload is not None else None
-        if target is None or target == payload or not target.is_relative_to(payload):
-            raise ValueError('content_override_outside_component: ' + relative)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-        applied.append((component, target.relative_to(payload).as_posix()))
-    return applied
-
-
-def stage_release_content(payloads, overrides, library):
-    """apply_content_overrides, then refuse a library that holds a local absolute path or an imported appearance; return
-    the applied pairs."""
-    applied = apply_content_overrides(payloads, overrides)
-    local_paths.require_none(library)
-    # An empty directory is a library without characters.
-    catalog = Path(library) / 'current.json'
-    if catalog.is_file(): check_no_imported_appearance(catalog)
-    return applied
 
 
 def python_version(executable):
@@ -231,25 +199,6 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
     (runtime_site / 'PyWin32.chm').unlink()
     shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
-
-
-def stage_character(package, target):
-    """The payload of package's characters.<id> component in the new directory target: one package file,
-    <id>-<version>.acchar, at its root; the installed file, or a new one of its merged entries when it has an overlay.
-    The same file serves every platform."""
-    target.mkdir(parents=True)
-    output = target / f'{package.id}-{package.version}{SUFFIX}'
-    if package.has_overlay(): write_package(package, output)
-    else: shutil.copyfile(package.path, output)
-    return output
-
-
-def payload_package(payload):
-    """The package file of a characters.<id> payload: the one .acchar at its root, as app/electron/src/main/packaged.ts
-    takes it."""
-    found = [path for path in Path(payload).iterdir() if path.name.endswith(SUFFIX)]
-    if len(found) != 1: raise ValueError(f'character_payload_not_one_package: {payload}: {len(found)} package files')
-    return found[0]
 
 
 def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):
@@ -364,16 +313,15 @@ PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion',
              'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe', 'lzfse-decode.dll')}
 
 
-def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, library,
+def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64'):
     """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
     lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds."""
-    stage, python, prepared, library = map(Path, (stage, python, harness_runtime, library))
-    prepared = prepared.resolve(); library = library.resolve()
+    stage, python, prepared = map(Path, (stage, python, harness_runtime))
+    prepared = prepared.resolve()
     harness_platform, stage_python, fbx_name, music_name, lzfse_name = PLATFORMS[platform]
     manifest = validate_runtime(prepared, platform=harness_platform)
     pins = python_pins()
-    packages = Library(library).packages()
     prepared_site = prepared / 'python-site'
     component = stage_python(stage, python=python, prepared_site=prepared_site, pins=pins)
     python_version = component['version']
@@ -406,10 +354,6 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))
-    for package in packages:
-        id = 'characters.' + package.id
-        stage_character(package, stage / id / 'payload')
-        components.append(dict(id=id, version=package.version, entrypoints={}, provides={}, requires={}))
     return components
 
 

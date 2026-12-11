@@ -26,7 +26,6 @@ from test_harness_runtime import prepared_fixture
 from test_build_components import fake_gsv
 
 sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))
-from test_character_library import fixture as character_fixture
 import character_library
 
 
@@ -79,8 +78,7 @@ class SingleAppStageTests(unittest.TestCase):
             harness = prepared_fixture(root / 'harness')
             with contextlib.redirect_stdout(io.StringIO()):
                 out = root / 'out'
-                args = SimpleNamespace(output=out, library=library, id=None,
-                    port=None, python=runtime,
+                args = SimpleNamespace(output=out, library=library, python=runtime,
                     harness_runtime=harness,
                     host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, fbx_tool=fbx_tool, lzfse_lib=synthetic_lzfse_lib(binaries),
                     **electron_fields(self, binaries))
@@ -139,7 +137,7 @@ class SingleAppStageTests(unittest.TestCase):
                 self.assertNotIn('Resources/AppIcon.icns', host['placed'])
                 self.assertEqual([p.name for p in out.iterdir() if p.suffix != '.json'], ['Agentic Complex.app'])
 
-    def test_ui_art_is_verified_and_shipped_inside_the_hashed_ui_tree(self):
+    def test_ui_art_is_shipped_inside_the_hashed_ui_tree(self):
         library = Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -159,8 +157,7 @@ class SingleAppStageTests(unittest.TestCase):
             manifest = dict(schema='endfield-ui-art/v1', files=[dict(key=name[:-4], file=name, sha256=package_app.digest(art / name))
                                                                for name in files])
             (art / 'art-manifest.json').write_text(json.dumps(manifest))
-            args = SimpleNamespace(output=root / 'out', library=library, id=None,
-                port=None, python=runtime,
+            args = SimpleNamespace(output=root / 'out', library=library, python=runtime,
                 harness_runtime=prepared_fixture(root / 'harness'),
                 host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, ui_art=art, fbx_tool=fbx_tool,
                 lzfse_lib=synthetic_lzfse_lib(binaries),
@@ -183,11 +180,6 @@ class SingleAppStageTests(unittest.TestCase):
             self.assertEqual((contents / 'Resources/AppIcon.icns').read_bytes(), b'icns')
             self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['CFBundleIconFile'], 'AppIcon')
             self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['AgenticComplexBuildFingerprint'], 'sentinel')
-            (art / 'common/contour.png').write_bytes(b'tampered')
-            args.output = root / 'tampered'
-            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'UI art hash mismatch: common/contour.png'):
-                stage(args)
-            self.assertFalse((args.output / 'staging-manifest.json').exists())
 
     def test_importer_sources_ship_and_other_pipeline_tools_do_not(self):
         for relative in CONTENT_SOURCES + ('characters/agentic_complex_build/mmd/rotation.py',

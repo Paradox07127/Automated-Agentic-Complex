@@ -71,11 +71,8 @@ def stage_web(target, web_dist, ui_art):
 
 
 def stage_agentd(runtime):
-    """Stage agentd into runtime/agentd with the profile's overrides of the agentd component's agentd/ files."""
+    """Stage agentd into runtime/agentd."""
     build_components.stage_agentd(runtime / 'agentd')
-    overrides = json.loads(default_profile(ROOT).read_text()).get('content_overrides', {})
-    build_components.apply_content_overrides(dict(agentd=runtime), {relative: ROOT / source for relative, source in overrides.items()
-                                                                    if relative.startswith('agentd/agentd/')})
 
 
 def deploy(part, base=BASE, web_dist=None, ui_art=None, now=None):

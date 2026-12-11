@@ -4,7 +4,7 @@ Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
 (efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, lzfse-decode.dll, the web build, the prepared harness runtime, a CPython 3.12 base prefix,
-a character library, vpk, the release profile whose content_overrides apply and, optionally, the UI art (as release.py's ui_art: the pages' art and the
+a character library, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). `vpk pack` turns the directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no
 signing. Prints one JSON line, the receipt.
 """
@@ -212,9 +212,9 @@ def check_runtime_python(python):
 
 
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          fbx_tool, music_tool, lzfse_lib, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
+          fbx_tool, music_tool, lzfse_lib, output, build_version, vpk, profile, product_name=None, app_version=None,
           ui_art=None, channel='stable'):
-    """Write output/Agentic Complex/ with the release profile's content overrides, vpk pack it into output/releases/ and
+    """Write output/Agentic Complex/, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
     contents(), the release version and files."""
     output = Path(output).resolve()
@@ -223,10 +223,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     version = release_version(app_version, build_version)
     settings = json.loads(Path(profile).read_text(encoding='utf-8'))
     if settings['schema'] != 'endfield-release-config/v1': raise ValueError('Unsupported release profile')
-    # Host and renderer overrides name macOS payload paths.
-    overrides = {relative: ROOT / source for relative, source in settings.get('content_overrides', {}).items()
-                 if relative.partition('/')[0] not in ('host', 'renderer')}
-    identity = id or build_components.DEFAULT_ID
     library = Path(library).resolve()
     catalog = Library(library).snapshot()
     output.mkdir(parents=True)
@@ -235,10 +231,8 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     component_stage = output / '.components'; component_stage.mkdir()
     try:
         components = build_components.stage_components(component_stage, python=python,
-            harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, library=library, build_version=build_version,
+            harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
             fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, platform=PLATFORM)
-        build_components.stage_release_content({component['id']: component_stage / component['id'] / 'payload' for component in components},
-                                               overrides, library)
         host = component_stage / 'host/payload'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
@@ -266,8 +260,8 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                 destination = package / placed
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(source / 'payload' / relative, destination)
-        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable',
-            port or build_components.DEFAULT_PORT, build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(build_components.DEFAULT_ID, 'portable',
+            build_components.DEFAULT_PORT, build_version, catalog))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
             [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
@@ -309,12 +303,10 @@ if __name__ == '__main__':
                       ('lzfse-lib', 'lzfse-decode.dll, which characters\\agentic_complex_build\\motion_import\\native\\build_lzfse.bat builds'),
                       ('vpk', "vpk.exe, Velopack's packer, at app/packaging/velopack.lock.json's version"),
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
-                      ('profile', "The release config whose content_overrides apply, as release.py's --profile")]:
+                      ('profile', "The release config, as release.py's profile")]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
     parser.add_argument('--ui-art', type=Path, help='The UI art: art-manifest.json, the files it lists and ' + ICON_SOURCE)
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')
-    parser.add_argument('--port', type=int)
-    parser.add_argument('--id')
     parser.add_argument('--product-name')
     parser.add_argument('--app-version')
     parser.add_argument('--channel', choices=['stable', 'beta'], default='stable', help='The update channel: a beta build updates from beta and regular releases')
