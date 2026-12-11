@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, del, isConflict, post, put, seg } from '../../bridge/agentd';
+import { del, isConflict, post, put, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   conversationCancel,
@@ -17,7 +17,6 @@ import {
   type Task,
   type WireConversation,
 } from '../../domain';
-import { codeText } from '../../domain/errorText';
 import { answer } from '../../features/approval/decide';
 import type { TaskAction } from '../../features/task';
 import i18next from '../../i18n';
@@ -29,7 +28,7 @@ import { sendOpened } from '../tasks/deliveryCalls';
 import type { TasksLocal, TasksView } from '../tasks/model';
 import type { SendOptions } from './Composer';
 import { bringOut, createDeliver } from './deliver';
-import { reasonOf } from './reasons';
+import { kernelReasonOf, reasonOf } from './reasons';
 import { clock, type ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
 
@@ -111,11 +110,11 @@ export function createChatActions(d: ChatDeps) {
       d.reload.tasks();
     }
   };
-  const attempt = async (what: string, fn: () => Promise<void>) => {
+  const attempt = async (what: string, fn: () => Promise<void>, why: (e: unknown) => string = reasonOf) => {
     try {
       await fn();
     } catch (e) {
-      failed(e, what);
+      failed(e, what, why(e));
     }
   };
 
@@ -148,14 +147,13 @@ export function createChatActions(d: ChatDeps) {
         const txt = Object.values(answers).flat().join(' │ ');
         d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
         d.setAnswered((m) => ({ ...m, [q.id]: txt }));
-        // An unready kernel (503 with its runtime) gets the code's own sentence, which says where to fix it; reasonOf keeps the short line for a job start.
         const onResume = (go: () => Promise<void>) =>
           go().then(
             () => {
               d.push(i18next.t('chat:actions.resumed'));
               d.reload.tasks();
             },
-            (e: unknown) => failed(e, i18next.t('chat:actions.resumeFailed'), (e instanceof AgentdCallError && e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null && codeText(e.code)) || reasonOf(e)),
+            (e: unknown) => failed(e, i18next.t('chat:actions.resumeFailed'), kernelReasonOf(e)),
           );
         d.push(i18next.t('chat:question.answeredWith', { answer: txt }), resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void onResume(resume) } } : undefined);
         d.reload.tasks();
@@ -178,7 +176,7 @@ export function createChatActions(d: ChatDeps) {
         await post('/agent/jobs', { title, text });
         d.push(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
         d.reload.tasks();
-      }),
+      }, kernelReasonOf),
 
     /** `forTab`: a tab's menu, which switches to that tab as it calls this. */
     newConversation: (forTab?: string) => {

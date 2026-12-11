@@ -50,3 +50,7 @@ export function reasonOf(e: unknown): string {
   if (e.code !== 'busy' && isConflict(e)) return conflictText();
   return reason(e.code) ?? codeText(e.code) ?? i18next.t('chat:reasons.refused');
 }
+
+/** For a job start or a 继续: an unready kernel (503 with its runtime) gets the code's own sentence, which says where to fix it. */
+export const kernelReasonOf = (e: unknown): string =>
+  (e instanceof AgentdCallError && e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null && codeText(e.code)) || reasonOf(e);
