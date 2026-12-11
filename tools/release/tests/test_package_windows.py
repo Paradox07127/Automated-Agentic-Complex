@@ -75,6 +75,7 @@ class PackageWindowsTests(unittest.TestCase):
             (self.renderer / name).write_text('renderer ' + name)
         self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx')
         self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music')
+        self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse')
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')))
@@ -83,7 +84,8 @@ class PackageWindowsTests(unittest.TestCase):
     def stage(self, **changes):
         args = dict(library=LIBRARY, python=self.python, harness_runtime=self.prepared,
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
-                    helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool, output=self.output,
+                    helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
+                    lzfse_lib=self.lzfse_lib, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile, port=None, id=None,
                     product_name=None, app_version=None)
         args.update(changes)
@@ -208,6 +210,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(entries['harness.pi'], {'node': 'node/node.exe'})
         self.assertEqual(entries['agentd']['fbx_tool'], 'tools/fbx-motion.exe')
         self.assertEqual(entries['agentd']['music_tool'], 'tools/music-decode.exe')
+        self.assertEqual(entries['agentd']['lzfse_lib'], 'tools/lzfse-decode.dll')
         self.assertEqual(entries['host'], {'executable': 'Agentic Complex.exe'})
         self.assertEqual(entries['renderer'], {'executable': 'efw.exe'})
         self.assertEqual(manifests['agentd']['requires'], {'runtime.python': '3.12.10'})
@@ -232,6 +235,8 @@ class PackageWindowsTests(unittest.TestCase):
             for relative in manifests[id]['entrypoints'].values(): self.assertTrue((payload / relative).is_file(), relative)
         self.assertEqual((resources / 'components/agentd/payload/tools/fbx-motion.exe').read_text(), 'fbx')
         self.assertEqual((resources / 'components/agentd/payload/tools/music-decode.exe').read_text(), 'music')
+        self.assertEqual((resources / 'components/agentd/payload/tools/lzfse-decode.dll').read_text(), 'lzfse')
+        self.assertTrue((resources / 'components/agentd/payload/licenses/lzfse').is_file())
         self.assertEqual((resources / 'components/harness.pi/payload/node/node.exe').read_bytes(), b'synthetic executable')
         self.assertFalse(list(self.output.glob('.components*')))
 

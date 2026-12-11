@@ -25,7 +25,7 @@ import sys
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import Library, PackageError, read_json, write_json
-from infra.platform import MUSIC_TOOL, lock_file
+from infra.platform import LZFSE_LIB, MUSIC_TOOL, lock_file
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
 # The host refuses a character with more action rows, or more motion media tracks, than these.
@@ -85,12 +85,14 @@ def dev_music_tool(characters):
 @functools.cache
 def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build.
-    Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does, and on Windows the music-decode
-    tool prepare_music runs, unless AAC_MUSIC_TOOL already does."""
+    Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does, on Windows the music-decode
+    tool prepare_music runs, unless AAC_MUSIC_TOOL already does, and in the app the LZFSE decoder library keys_v2 reads
+    codec 1 keys with, unless AAC_LZFSE_LIB already does (a checkout's keys_v2 builds its own)."""
     content = AGENTD.parent / "content"
     if (content / "import_vmd.py").is_file():
         os.environ.setdefault("AAC_FBX_TOOL", str(AGENTD.parent / ("tools/fbx-motion.exe" if sys.platform == "win32" else "tools/fbx-motion")))
         if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(AGENTD.parent / "tools" / MUSIC_TOOL))
+        os.environ.setdefault("AAC_LZFSE_LIB", str(AGENTD.parent / "tools" / LZFSE_LIB))
         sys.path[:0] = [str(AGENTD.parent), str(content)]
         return "content"
     characters = AGENTD.parents[1] / "characters"

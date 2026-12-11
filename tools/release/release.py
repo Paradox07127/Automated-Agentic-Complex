@@ -187,6 +187,13 @@ def build_fbx_tool(root,directory):
     return tool
 
 
+def build_lzfse_lib(root,directory):
+    """Builds the LZFSE decoder library keys_v2 loads from the vendored decoder into directory; returns its path."""
+    library=Path(directory)/'liblzfse-decode.dylib'
+    subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build_lzfse.sh'),str(library)],check=True)
+    return library
+
+
 def build(args,root=ROOT):
     from harness_runtime import lock_hashes, prepare, validate_runtime
     profile_path=getattr(args,'profile',None) or default_profile(root)
@@ -247,7 +254,7 @@ def build(args,root=ROOT):
     for package in [helper]+([renderer] if renderer.is_dir() else []):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
     tools=tempfile.TemporaryDirectory(prefix='endfield-fbx-')
-    fbx_tool=build_fbx_tool(root,tools.name)
+    fbx_tool=build_fbx_tool(root,tools.name);lzfse_lib=build_lzfse_lib(root,tools.name)
     def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True).strip())
     import electron_runtime
     electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root)
@@ -259,7 +266,7 @@ def build(args,root=ROOT):
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
         '--library',str(library),'--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),*(['--ui-art',str(art)] if art else []),*overrides,
+        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),*(['--ui-art',str(art)] if art else []),*overrides,
         '--build-version',build_version]
     if args.port is not None:command+=['--port',str(args.port)]
     # The packager signs the component payloads with sign_bundle.sh.

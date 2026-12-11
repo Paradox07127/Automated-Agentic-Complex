@@ -20,6 +20,7 @@ from release import check_no_imported_appearance
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
+LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
 # The release's distribution id, agentd port and app version when the packager is given none.
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
@@ -263,6 +264,13 @@ def stage_music_tool(music_tool, service, name='music-decode.exe'):
     shutil.copy2(music_tool, service / 'tools' / name)
 
 
+def stage_lzfse_lib(lzfse_lib, service, name):
+    """Copy the LZFSE decoder library keys_v2 loads to service/tools/<name>, beside fbx-motion, and LZFSE's license to
+    service/licenses/lzfse."""
+    shutil.copy2(lzfse_lib, service / 'tools' / name)
+    shutil.copy2(LZFSE_LICENSE, service / 'licenses/lzfse')
+
+
 def gsv_build(script, command, platform, files):
     """The directory holding files as voice/gsv/<script> (run by command, its output directory last) builds them, kept in
     GSV_CACHE under the sha256 of lock.json (which pins every patch) and of the script: it runs again only when one of them
@@ -350,18 +358,19 @@ def stage_gsv(payload, platform, python_version):
                 provides={}, requires={'runtime.python': python_version})
 
 
-# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name and the music-decode
-# file name (macOS decodes music with its own afconvert).
-PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None),
-             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe')}
+# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name, the music-decode
+# file name (macOS decodes music with its own afconvert) and the LZFSE decoder library's file name.
+PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None, 'liblzfse-decode.dylib'),
+             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe', 'lzfse-decode.dll')}
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, library,
-                     build_version, fbx_tool, music_tool=None, platform='macos-arm64'):
-    """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode."""
+                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64'):
+    """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
+    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds."""
     stage, python, prepared, library = map(Path, (stage, python, harness_runtime, library))
     prepared = prepared.resolve(); library = library.resolve()
-    harness_platform, stage_python, fbx_name, music_name = PLATFORMS[platform]
+    harness_platform, stage_python, fbx_name, music_name, lzfse_name = PLATFORMS[platform]
     manifest = validate_runtime(prepared, platform=harness_platform)
     pins = python_pins()
     packages = Library(library).packages()
@@ -384,12 +393,14 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
     stage_content(service / 'content')
     stage_fbx_tool(fbx_tool, service, fbx_name)
     if music_name: stage_music_tool(music_tool, service, music_name)
+    stage_lzfse_lib(lzfse_lib, service, lzfse_name)
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
                      'install_hooks': 'agentd/tools/install_hooks.py',
-                     'fbx_tool': 'tools/' + fbx_name, **({'music_tool': 'tools/' + music_name} if music_name else {})},
+                     'fbx_tool': 'tools/' + fbx_name, 'lzfse_lib': 'tools/' + lzfse_name,
+                     **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())

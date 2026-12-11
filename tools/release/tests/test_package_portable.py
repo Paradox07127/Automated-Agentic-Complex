@@ -18,7 +18,7 @@ import component_manifest
 import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_gsv
-from test_package_app import character_fixture, electron_fields, synthetic_fbx_tool
+from test_package_app import character_fixture, electron_fields, synthetic_fbx_tool, synthetic_lzfse_lib
 from support import pack
 
 
@@ -52,7 +52,7 @@ class PortableComponentStageTests(unittest.TestCase):
             id='local.agenticcomplex.components-test', port=19123,
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
-            fbx_tool=synthetic_fbx_tool(binaries), **electron_fields(self, binaries))
+            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'
@@ -161,6 +161,9 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertTrue(os.access(payload / 'tools/fbx-motion', os.X_OK))
         self.assertEqual((payload / 'tools/fbx-motion').read_bytes(), self.args.fbx_tool.read_bytes())
         self.assertTrue((payload / 'licenses/ufbx').is_file())
+        self.assertEqual(doc['entrypoints']['lzfse_lib'], 'tools/liblzfse-decode.dylib')
+        self.assertEqual((payload / 'tools/liblzfse-decode.dylib').read_bytes(), self.args.lzfse_lib.read_bytes())
+        self.assertTrue((payload / 'licenses/lzfse').is_file())
 
     def test_voice_gsv_ships_its_server_signed_with_its_payload_and_the_sidecar_beside_it(self):
         signed = []

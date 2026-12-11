@@ -1,4 +1,5 @@
 import contextlib
+import ctypes
 import hashlib
 import importlib.util
 import io
@@ -33,6 +34,12 @@ def synthetic_fbx_tool(directory):
     tool = Path(directory) / 'fbx-motion'
     tool.write_text('#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n'); tool.chmod(0o755)
     return tool
+
+
+def synthetic_lzfse_lib(directory):
+    library = Path(directory) / 'liblzfse-decode.dylib'
+    library.write_bytes(b'synthetic library')
+    return library
 
 
 def electron_fields(test, directory):
@@ -75,7 +82,7 @@ class SingleAppStageTests(unittest.TestCase):
                 args = SimpleNamespace(output=out, library=library, id=None,
                     port=None, python=runtime,
                     harness_runtime=harness,
-                    host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, fbx_tool=fbx_tool,
+                    host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, fbx_tool=fbx_tool, lzfse_lib=synthetic_lzfse_lib(binaries),
                     **electron_fields(self, binaries))
                 stage(args)
                 app = out / 'Agentic Complex.app'
@@ -156,6 +163,7 @@ class SingleAppStageTests(unittest.TestCase):
                 port=None, python=runtime,
                 harness_runtime=prepared_fixture(root / 'harness'),
                 host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, ui_art=art, fbx_tool=fbx_tool,
+                lzfse_lib=synthetic_lzfse_lib(binaries),
                 **electron_fields(self, binaries))
             with contextlib.redirect_stdout(io.StringIO()), \
                  patch.object(source_fingerprint, 'compute', return_value=({'x': 'y'}, 'sentinel')) as compute:
@@ -228,9 +236,10 @@ class SingleAppStageTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout.splitlines()[-1], 'ok')
 
-    def test_fbx_and_music_tool_sources_ship_and_enter_the_fingerprint(self):
+    def test_native_tool_sources_ship_and_enter_the_fingerprint(self):
         files = source_fingerprint.source_files(package_app.ROOT)
-        for name in ('build.sh', 'fbx_motion.c', 'ufbx.c', 'ufbx.h', 'build_music.bat', 'music_decode.cpp'):
+        for name in ('build.sh', 'fbx_motion.c', 'ufbx.c', 'ufbx.h', 'build_music.bat', 'music_decode.cpp', 'build_lzfse.sh',
+                     'build_lzfse.bat', 'lzfse/lzfse_decode.c', 'lzfse/LICENSE'):
             relative = 'characters/agentic_complex_build/motion_import/native/' + name
             self.assertTrue(shipping_path(relative), relative)
             self.assertIn(relative, files)
@@ -244,6 +253,15 @@ class SingleAppStageTests(unittest.TestCase):
             self.assertTrue(os.access(tool, os.X_OK))
             self.assertEqual((service / 'licenses/ufbx').read_bytes(), (package_app.ROOT /
                 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE').read_bytes())
+
+    def test_stage_lzfse_lib_copies_the_library_and_the_lzfse_license(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = Path(tmp) / 'payload'; service.mkdir()
+            build_components.stage_fbx_tool(synthetic_fbx_tool(tmp), service)
+            build_components.stage_lzfse_lib(synthetic_lzfse_lib(tmp), service, 'liblzfse-decode.dylib')
+            self.assertEqual((service / 'tools/liblzfse-decode.dylib').read_bytes(), b'synthetic library')
+            self.assertEqual((service / 'licenses/lzfse').read_bytes(), (package_app.ROOT /
+                'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE').read_bytes())
 
     def test_motion_tool_names_the_shipped_or_the_dev_fbx_tool(self):
         sys.path.insert(0, str(package_app.ROOT / 'agent/agentd'))
@@ -265,6 +283,26 @@ class SingleAppStageTests(unittest.TestCase):
                 motion_tool.importer.cache_clear()
                 motion_tool.importer()
                 self.assertEqual(os.environ['AAC_FBX_TOOL'], '/elsewhere/fbx-motion')
+
+    def test_motion_tool_names_the_shipped_lzfse_lib_and_a_checkout_builds_its_own(self):
+        sys.path.insert(0, str(package_app.ROOT / 'agent/agentd'))
+        sys.path.insert(0, str(package_app.ROOT / 'characters'))
+        import motion_tool
+        from agentic_complex_build import keys_v2
+        self.assertTrue(ctypes.CDLL(str(keys_v2.dev_library())).lzfse_decode_buffer)
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('')
+            for agentd, expected in ((motion_tool.AGENTD, None), (app / 'agentd', str(app / 'tools/liblzfse-decode.dylib'))):
+                with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
+                        patch.object(motion_tool, 'AGENTD', agentd):
+                    os.environ.pop('AAC_LZFSE_LIB', None)
+                    motion_tool.importer.cache_clear()
+                    motion_tool.importer()
+                    self.assertEqual(os.environ.get('AAC_LZFSE_LIB'), expected)
+            with patch.dict(os.environ, {'AAC_LZFSE_LIB': '/elsewhere/liblzfse-decode.dylib'}), patch.object(sys, 'path', list(sys.path)):
+                motion_tool.importer.cache_clear()
+                motion_tool.importer()
+                self.assertEqual(os.environ['AAC_LZFSE_LIB'], '/elsewhere/liblzfse-decode.dylib')
 
 
 ELECTRON_ID = 'com.github.Electron'

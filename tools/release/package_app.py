@@ -126,7 +126,7 @@ def stage(args):
         components = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
             ui_art=getattr(args, 'ui_art', None), library=args.library, build_version=args.build_version,
-            fbx_tool=args.fbx_tool)
+            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib)
         strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
         packages = [Package(build_components.payload_package(component_stage / component['id'] / 'payload'))
                     for component in components if component['id'].startswith('characters.')]
@@ -207,7 +207,7 @@ def stage(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ['library', 'python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool']:
+    for key in ['library', 'python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'lzfse-lib']:
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--host', type=Path, help='The built metal-avatar-host; without it the app has no renderer component')
     parser.add_argument('--electron-app', type=Path, required=True, help='The locked Electron.app')

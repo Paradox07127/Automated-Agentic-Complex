@@ -18,13 +18,20 @@ Layout (little endian):
     explicit -> f32 time[count] + f32[count]; kinds 4-6 are kinds 1-3 followed by
     f32 tangent[count-1], the bit-exact EFKEY001 tangents of each segment
 
+Codec 1 is written with macOS libcompression and read on every platform with the vendored LZFSE decoder
+(motion_import/native/lzfse) as a shared library: the one AAC_LZFSE_LIB names (the app's), else dev_library().
+
 Usage: python3 -I keys_v2.py --check <dir> [--lzfse]
 """
 from collections import Counter
 import ctypes
+import functools
+import hashlib
 import json
+import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 
 import numpy as np
@@ -38,17 +45,24 @@ CONST, UNIFORM, SPARSE, EXPLICIT = range(4)
 TANGENTS = 3
 RAW, LZFSE = 0, 1
 _LZFSE_ALGORITHM = 0x801
+NATIVE = Path(__file__).resolve().parent / 'motion_import' / 'native'
+# Hashed in this order; the build scripts are part of the library's identity.
+LZFSE_SOURCES = ('build_lzfse.sh', 'build_lzfse.bat', *('lzfse/' + name for name in (
+    'lzfse.h', 'lzfse_decode.c', 'lzfse_decode_base.c', 'lzfse_fse.c', 'lzfse_fse.h', 'lzfse_internal.h', 'lzfse_tunables.h',
+    'lzvn_decode_base.c', 'lzvn_decode_base.h')))
+# MSVC on Windows, clang on macOS: the systems' own toolchains.
+LZFSE_LIB = 'lzfse-decode.dll' if sys.platform == 'win32' else 'liblzfse-decode.dylib'
 
 
 def _libcompression():
+    """macOS libcompression, the LZFSE encoder; None elsewhere."""
     try:
         lib = ctypes.CDLL('/usr/lib/libcompression.dylib')
     except OSError:
         return None
-    for name in ['compression_encode_buffer', 'compression_decode_buffer']:
-        function = getattr(lib, name)
-        function.restype = ctypes.c_size_t
-        function.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
+    lib.compression_encode_buffer.restype = ctypes.c_size_t
+    lib.compression_encode_buffer.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
+                                              ctypes.c_void_p, ctypes.c_int]
     return lib
 
 
@@ -56,6 +70,7 @@ _LIB = _libcompression()
 
 
 def lzfse_available():
+    """Whether encode can write codec 1."""
     return _LIB is not None
 
 
@@ -63,6 +78,42 @@ def _lzfse(function, data, capacity):
     source = ctypes.create_string_buffer(bytes(data), len(data))
     target = ctypes.create_string_buffer(capacity)
     size = function(target, capacity, source, len(data), None, _LZFSE_ALGORITHM)
+    return target.raw[:size]
+
+
+@functools.cache
+def _lzfse_decoder(path):
+    """lzfse_decode_buffer of the LZFSE decoder library motion_import/native/build_lzfse.sh or .bat builds; OSError, which
+    no caller takes for a bad payload, when it does not load."""
+    function = ctypes.CDLL(path).lzfse_decode_buffer
+    function.restype = ctypes.c_size_t
+    function.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+    return function
+
+
+def dev_library():
+    """A checkout's LZFSE decoder library: characters/.build/lzfse/<first 16 hex of the sha256 over LZFSE_SOURCES>/LZFSE_LIB,
+    built there first when missing; OSError with the build's output when that fails."""
+    sha = hashlib.sha256()
+    for name in LZFSE_SOURCES: sha.update((NATIVE / name).read_bytes())
+    library = NATIVE.parents[2] / '.build' / 'lzfse' / sha.hexdigest()[:16] / LZFSE_LIB
+    if not library.exists():
+        library.parent.mkdir(parents=True, exist_ok=True)
+        partial = library.with_name(f'partial-{os.getpid()}-{LZFSE_LIB}')
+        script = ['cmd', '/d', '/c', 'call', str(NATIVE / 'build_lzfse.bat')] if sys.platform == 'win32' else ['bash', str(NATIVE / 'build_lzfse.sh')]
+        built = subprocess.run([*script, str(partial)], stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace')
+        if built.returncode: raise OSError('building the LZFSE decoder failed: ' + (built.stdout + built.stderr).strip())
+        # Another process may have built it first, and Windows cannot replace a DLL it has loaded.
+        if library.exists(): partial.unlink()
+        else: os.replace(partial, library)
+    return library
+
+
+def _lzfse_decode(data, capacity):
+    path = os.environ.get('AAC_LZFSE_LIB') or str(dev_library())
+    source = ctypes.create_string_buffer(bytes(data), len(data))
+    target = ctypes.create_string_buffer(capacity)
+    size = _lzfse_decoder(path)(target, capacity, source, len(data), None)
     return target.raw[:size]
 
 
@@ -163,8 +214,7 @@ def decode(efkey002):
     if codec == RAW:
         payload = efkey002[end:]
     else:
-        _need(lzfse_available(), 'LZFSE is unavailable')
-        payload = _lzfse(_LIB.compression_decode_buffer, efkey002[end:], raw_bytes+1)
+        payload = _lzfse_decode(efkey002[end:], raw_bytes+1)
     _need(len(payload) == raw_bytes, 'payload size disagrees with the header')
     fr, out, size = float(rate), [MAGIC1], 0
     for index in range(count):

@@ -48,10 +48,12 @@ class DevDeployTests(unittest.TestCase):
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True); (python / 'lib/python3.12').mkdir(parents=True)
         (python / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (python / 'bin/python3').chmod(0o755)
         fbx_tool = self.root / 'fbx-motion'; fbx_tool.write_text('#!/bin/sh\n'); fbx_tool.chmod(0o755)
+        lzfse_lib = self.root / 'liblzfse-decode.dylib'; lzfse_lib.write_bytes(b'library')
         args = SimpleNamespace(output=self.root / 'out', library=Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library',
             id=None, port=None, python=python, **electron_fields(self, binaries),
             harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='1', web_dist=self.web, ui_art=self.art, fbx_tool=fbx_tool,
+            lzfse_lib=lzfse_lib,
             content_override=[relative + '=' + str(package_app.ROOT / source) for relative, source in
                               json.loads(dev_deploy.default_profile().read_text()).get('content_overrides', {}).items()])
         with contextlib.redirect_stdout(io.StringIO()), patch.object(package_app, 'sign_payload', create=True):

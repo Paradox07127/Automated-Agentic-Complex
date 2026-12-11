@@ -48,6 +48,8 @@ THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这
 MUSIC_TOOL                         the file name of the program the motion importer decodes imported music with, shipped
                                    beside fbx-motion: music-decode.exe (Media Foundation) on Windows; None on macOS,
                                    where it runs the system's afconvert.
+LZFSE_LIB                          the file name of the LZFSE decoder library keys_v2 reads codec 1 action keys with,
+                                   shipped beside fbx-motion: lzfse-decode.dll on Windows, liblzfse-decode.dylib on macOS.
 COMPONENT_PLATFORM                 the C11 platform of components this machine runs: macos-arm64, windows-x64, or None.
 long_path(path)                    the str to open path's files by: on Windows windows_long_path(path), which opens
                                    past MAX_PATH without the system's long-path switch; elsewhere path unchanged.
@@ -69,6 +71,7 @@ import time
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
+LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.dylib"
 AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))

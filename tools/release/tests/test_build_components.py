@@ -96,6 +96,7 @@ class BuildComponentsTests(unittest.TestCase):
         (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[
             dict(file='brand/AppIcon.icns', sha256=hashlib.sha256(icon.read_bytes()).hexdigest())])))
         self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n'); self.fbx_tool.chmod(0o755)
+        self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
         self.gsv = fake_gsv(self, self.root)
         self.update_prepared_manifest()
 
@@ -117,7 +118,7 @@ class BuildComponentsTests(unittest.TestCase):
     def stage_components(self, library=LIBRARY):
         return build_components.stage_components(self.stage, python=self.python,
             harness_runtime=self.prepared, web_dist=self.web, ui_art=self.art, library=library,
-            build_version='20261106.1', fbx_tool=self.fbx_tool)
+            build_version='20261106.1', fbx_tool=self.fbx_tool, lzfse_lib=self.lzfse_lib)
 
     def files(self, root):
         return {path.relative_to(root).as_posix(): path.read_bytes()
@@ -137,8 +138,8 @@ class BuildComponentsTests(unittest.TestCase):
             'harness.pi': {'node': 'node/bin/node'},
             'agentd': {'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                       'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
-                      'install_hooks': 'agentd/tools/install_hooks.py',
-                      'fbx_tool': 'tools/fbx-motion'},
+                       'install_hooks': 'agentd/tools/install_hooks.py',
+                       'fbx_tool': 'tools/fbx-motion', 'lzfse_lib': 'tools/liblzfse-decode.dylib'},
             # app/electron/src/main/components.ts reads these two.
             'voice.gsv': {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'},
             'web-ui': {'index': 'ui/main.html'}, 'characters.fixture': {}}
@@ -173,8 +174,10 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((service / 'tools/fbx-motion').read_bytes(), self.fbx_tool.read_bytes())
         self.assertTrue((service / 'tools/fbx-motion').stat().st_mode & 0o111)
         # macOS decodes imported music with its own afconvert: no music-decode.
-        self.assertEqual([p.name for p in (service / 'tools').iterdir()], ['fbx-motion'])
+        self.assertEqual(sorted(p.name for p in (service / 'tools').iterdir()), ['fbx-motion', 'liblzfse-decode.dylib'])
+        self.assertEqual((service / 'tools/liblzfse-decode.dylib').read_bytes(), b'library')
         self.assertEqual((service / 'licenses/ufbx').read_bytes(), build_components.UFBX_LICENSE.read_bytes())
+        self.assertEqual((service / 'licenses/lzfse').read_bytes(), build_components.LZFSE_LICENSE.read_bytes())
         self.assertEqual((service / 'agentd_launcher.py').read_bytes(), (ROOT / 'app/Resources/agentd_launcher.py').read_bytes())
         self.assertTrue((service / 'content/mmd/rotation.py').is_file())
         self.assertFalse((service / 'agentd/tests').exists())
