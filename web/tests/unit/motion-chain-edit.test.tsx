@@ -207,6 +207,24 @@ describe('编辑结构', () => {
     expect(within(band()).queryByRole('alert')).toBeNull();
   });
 
+  it('says the shell\'s reason for a failed rebuild, and keeps a crash\'s stderr off the page', async () => {
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'failed', detail: '角色渲染进程已断开' });
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await edit(PONDER);
+    await click(seg(PONDER_END));
+    await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
+    await click(within(band()).getByRole('button', { name: '应用到角色包（重建）' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '重建' }));
+    expect(within(band()).getByRole('alert').textContent).toContain('角色渲染进程已断开');
+    apply.mockRejectedValueOnce({ code: 'internal', detail: 'Traceback (most recent call last): KeyError' });
+    await click(within(band()).getByRole('button', { name: '应用到角色包（重建）' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '重建' }));
+    const alert = within(band()).getByRole('alert').textContent;
+    expect(alert).toContain('这项操作没有完成');
+    expect(alert).not.toContain('Traceback');
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ code: 'internal' }));
+  });
+
   it('applies no edit against a pack that changed since the edit was made, and says so', async () => {
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     const real = bridge.agentd.request.bind(bridge.agentd);

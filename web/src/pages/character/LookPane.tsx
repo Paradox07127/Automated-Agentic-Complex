@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
-import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
+import { Btn, Dialog, ErrBar, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, LoadBar, MicroLabel } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
@@ -33,6 +33,8 @@ export interface LookPaneProps {
   mods: ModSettingRow[] | undefined;
   /** The switch table changed on disk since install (agentd's 409): no appearance has a 模组设置 tab. */
   modsUnreadable: boolean;
+  /** The switch table could not be read for another reason: 模组设置 says only that. */
+  modsFailed: boolean;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
@@ -54,20 +56,23 @@ const changedOnDisk = (e: unknown) => e instanceof AgentdCallError && e.status =
 
 /**
  * The mod switches of `character`'s appearances that have any, read once per character from the first time `on`; `reload` reads them again (after an import).
- * `unreadable` is true while the last read met a table changed on disk.
+ * `unreadable` is true while the last read met a table changed on disk; `failed` while the last read failed otherwise, until a read lands.
  */
-export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; reload: () => Promise<ModLooks> } {
+export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; failed: boolean; reload: () => Promise<ModLooks> } {
   const [read, setRead] = useState<{ character: string; looks: ModLooks; unreadable: boolean }>();
+  // A failed read sets no `read`, so the next time `on` reads again.
+  const [failedOf, setFailedOf] = useState<string | null>(null);
   // Only the latest read lands; an older one finishing later does not replace it.
   const last = useRef(0);
   const have = read?.character === character;
+  const missed = (e: unknown) => (changedOnDisk(e) ? setRead({ character, looks: NONE, unreadable: true }) : setFailedOf(character));
   useEffect(() => {
     if (!on || !character || have) return;
     let live = true;
     const n = ++last.current;
     switchesOf(character).then(
       (looks) => live && n === last.current && setRead({ character, looks, unreadable: false }),
-      (e: unknown) => live && n === last.current && changedOnDisk(e) && setRead({ character, looks: NONE, unreadable: true }),
+      (e: unknown) => live && n === last.current && missed(e),
     );
     return () => {
       live = false;
@@ -81,12 +86,12 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
         return looks;
       },
       (e: unknown) => {
-        if (n === last.current && changedOnDisk(e)) setRead({ character, looks: NONE, unreadable: true });
+        if (n === last.current) missed(e);
         throw e;
       },
     );
   };
-  return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, reload };
+  return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: !have && failedOf === character, reload };
 }
 
 /** outfit_tool's stages, then the shell's reload. */
@@ -211,7 +216,12 @@ export function LookPane(p: LookPaneProps) {
                             <i className={styles.bc} aria-hidden="true" />
                             {imported && (
                               <span className={styles.del}>
-                                <Btn size="sm" disabled={outfitBusy || importing.running} onClick={() => setRemoveLook(l)}>
+                                <Btn
+                                  size="sm"
+                                  disabled={outfitBusy || importing.running}
+                                  disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')}
+                                  onClick={() => setRemoveLook(l)}
+                                >
                                   {removing ? t('look.deleting') : t('look.delete')}
                                 </Btn>
                               </span>
@@ -257,6 +267,7 @@ export function LookPane(p: LookPaneProps) {
           <ModSettings character={p.character} appearance={p.appearances.find((l) => l.id === p.lookId) ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
+      {p.tab === 'mod' && !p.mods && p.modsFailed && <ErrBar message={t('look.modsFailed')} />}
       {p.tab === 'import' && (
         <>
           <SecHead title={t('look.importMod')} />

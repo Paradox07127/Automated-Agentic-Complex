@@ -68,7 +68,7 @@ export function ImportPane(p: ImportPaneProps) {
         <section className={styles.mgrp} aria-label={t('common:nav.motions')}>
           <SecHead title={t('common:nav.motions')} right={<span className={styles.fm}>{FORMATS}</span>} />
           <div className={styles.ikey}>
-            <YellowKey label={motionImport.running ? t('importPane.running') : t('importPane.start')} icon="upload" busy={busy} disabled={busy} onClick={motionImport.run} />
+            <YellowKey label={motionImport.running ? t('importPane.running') : t('importPane.start')} icon="upload" busy={busy} disabled={busy} disabledReason={t('heads.importing')} onClick={motionImport.run} />
             <span className={styles.ikTx}>
               <b>{t('importPane.hint')}</b>
               <span>{t('importPane.drop')}</span>

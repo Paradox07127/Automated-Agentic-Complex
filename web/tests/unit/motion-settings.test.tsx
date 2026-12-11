@@ -1,7 +1,7 @@
 // 角色页「动作 → 编排」: idle tiers on the loop map, event pools in a grid, the picked pool's chains with their weights, all saved
 // through avatar.motionOverrides.set from the one commit bar.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -186,6 +186,22 @@ describe('编排', () => {
     expect(screen.getByRole('button', { name: '保存' })).toBeTruthy();
   });
 
+  it('says the shell\'s reason when the settings cannot be read, and keeps a raw error off the page', async () => {
+    const get = vi.spyOn(bridge.avatar.motionOverrides, 'get').mockRejectedValueOnce({ code: 'failed', detail: '后台服务未连接' });
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MotionSettings character="si" switching={false} offline={false} toast={toast} />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain('读取动作设置失败：后台服务未连接');
+    get.mockRejectedValueOnce({ code: 'invalid_args', detail: 'character of 1–64 bytes' });
+    await click(within(screen.getByRole('alert')).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('读取动作设置失败：这项操作没有完成'));
+    expect(screen.getByRole('alert').textContent).not.toContain('bytes');
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ code: 'invalid_args' }));
+  });
+
   it('keeps 保存 off while the host switches characters, and sends the character it shows', async () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     const page = (switching: boolean) => (
@@ -223,7 +239,7 @@ describe('编排', () => {
     await mount(toast);
     await setWeight(FIDGET, '4');
     await save();
-    expect(toast).toHaveBeenLastCalledWith('上次保存未生效：当前版本暂不支持', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('已保存，角色暂未应用', { severity: 'warning' });
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(weight(FIDGET).value).toBe('4');
   });

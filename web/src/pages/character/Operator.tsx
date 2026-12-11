@@ -224,7 +224,9 @@ export function Operator(p: OperatorProps) {
   const voice = useVoiceBinding(p.current, overview);
   const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
-  const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
+  // A failed read keeps 模组设置, which then says so.
+  const modTab = mods != null || modTable.failed;
+  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
@@ -264,7 +266,7 @@ export function Operator(p: OperatorProps) {
       ? [
           { id: 'look', label: t('operator.tab.outfits'), icon: 'look' },
           ...(layers.length > 0 ? [{ id: 'show', label: t('operator.tab.show'), icon: 'eye' as const }] : []),
-          ...(mods ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'tune' as const }] : []),
+          ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'tune' as const }] : []),
         ]
       : [
           { id: 'motion', label: t('common:nav.motionList'), icon: 'play' },
@@ -319,15 +321,9 @@ export function Operator(p: OperatorProps) {
         setPreviewAction(a && a.playable !== false && !a.missing ? { character: p.current, id, request: ++previewRequest.current } : undefined);
       }}
       onToggle={dev ? m.toggle : m.apply}
-      hours={null}
       offline={p.offline}
       lock={switching}
-      sparse={false}
-      saving={m.saving}
-      onUndo={m.undo}
-      onSave={m.save}
       {...(p.library ? { imported: p.library.byId } : {})}
-      externalCommit
       dev={dev}
       onImport={() => openImport('motion')}
     />
@@ -385,6 +381,7 @@ export function Operator(p: OperatorProps) {
               onShowAll={showAll}
               mods={mods}
               modsUnreadable={modTable.unreadable}
+              modsFailed={modTable.failed}
               ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
               outfit={{
                 ...outfit,

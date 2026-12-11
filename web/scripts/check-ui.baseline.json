@@ -111,9 +111,9 @@
     "btn": 2
   },
   "src/pages/character/MotionTable.module.css": {
-    "fontPx": 11,
+    "fontPx": 10,
     "color": 1,
-    "space": 25
+    "space": 24
   },
   "src/pages/character/MotionTable.tools.css": {
     "fontPx": 2,

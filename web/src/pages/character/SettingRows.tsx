@@ -9,6 +9,7 @@ import { Btn, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from 
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { SetSection } from '../settings/SetSection';
+import { shellFailure } from './labels';
 import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
   type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
@@ -161,7 +162,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   };
 
   const adjustCamera = () =>
-    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { severity: 'danger' }));
+    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellFailure(e) }), { severity: 'danger' }));
 
   const section = (key: string, title: string, ids: string[], first?: ReactNode) => {
     if (ids.length === 0 && !first) return null;

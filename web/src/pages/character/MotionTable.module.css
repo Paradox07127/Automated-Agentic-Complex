@@ -2,7 +2,7 @@
 @import './MotionTable.tools.css';
 
 .mt {
-  /* Row columns inside the dark row's body: name with its trigger, barcode, duration, today's plays where counted. */
+  /* Row columns inside the dark row's body: name with its trigger, barcode, duration. */
   --cells: minmax(0, 1fr) 64px 56px;
   /* The dark row after its body, plus the list's 12 px scrollbar: end padding 4 + 12, 必需 56, gap 10, switch 120, scrollbar 12. */
   --row-end: 214px;
@@ -12,10 +12,6 @@
   flex-direction: column;
   min-height: 0;
   color: var(--ef-text-1);
-}
-
-.mt[data-count] {
-  --cells: minmax(0, 1fr) 64px 56px 32px;
 }
 
 /* Column titles over the rows, past the row's lead cell. */
@@ -43,12 +39,11 @@
   padding-left: 70px;
 }
 
-.duH,
-.ctH {
+.duH {
   text-align: right;
 }
 
-/* Name and trigger, barcode, duration (and today's plays) inside the dark row's body. */
+/* Name and trigger, barcode, duration inside the dark row's body. */
 .cells {
   display: grid;
   flex: 1;
@@ -175,8 +170,7 @@
   color: var(--dr-miss, var(--ef-danger));
 }
 
-.du,
-.ct {
+.du {
   font: 600 15px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -186,14 +180,6 @@
   margin-left: 1px;
   font-size: 12px;
   opacity: 0.6;
-}
-
-.ct {
-  font-size: 13px;
-}
-
-.ct[data-zero] {
-  opacity: 0.5;
 }
 
 /* After the body: 必需 in a fixed slot, then the switch, so every row's columns line up. */
@@ -234,32 +220,10 @@
   color: var(--ef-text-2);
 }
 
-.save {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  min-height: 52px;
-  padding: var(--ef-sp-8) 0 var(--ef-sp-8) 2px;
-  border-top: 1px solid var(--ef-line);
-  background: var(--ef-bg-base);
-  font-size: var(--ef-fs-body);
-}
-
-.sp {
-  flex: 1;
-}
-
 @container page (max-width: 760px) {
   .list {
     flex: none;
     overflow: visible;
-  }
-
-  .save {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
   }
 }
 

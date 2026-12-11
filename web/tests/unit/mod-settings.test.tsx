@@ -289,14 +289,44 @@ describe('角色页 · 模组设置的状态行', () => {
     expect(sync()).toBe('设置与实时显示一致');
     fireEvent.click(arrow('裙长', '下一个'));
     expect(sync()).toBe('正在应用「裙长」…');
-    // The row being applied says so; every control waits.
+    // The row being applied says so.
     expect(row('skirt').hasAttribute('data-busy')).toBe(true);
     expect(row('skirt').textContent).toContain('应用中');
-    expect(arrow('配色', '下一个').disabled).toBe(true);
     await act(async () => reply.resolve({ values: { skirt: 1, color: 0 }, adjusted: [] }));
     expect(sync()).toBe('设置与实时显示一致');
     fireEvent.click(arrow('配色', '下一个'));
     await waitFor(() => expect(sync()).toBe('上次修改未生效，已恢复原值'));
+  });
+
+  it('runs every change asked while one is applied, in order, once it answers', async () => {
+    const reply = deferred<SetReply>();
+    const set = vi.spyOn(bridge.avatar.modSettings, 'set').mockReturnValueOnce(reply.promise);
+    await wear('imported_summer');
+    fireEvent.click(arrow('裙长', '下一个'));
+    fireEvent.click(arrow('配色', '下一个'));
+    row('color').focus();
+    fireEvent.keyDown(row('color'), { key: 'ArrowRight' });
+    expect(set).toHaveBeenCalledTimes(1);
+    await act(async () => reply.resolve({ values: { skirt: 1, color: 0 }, adjusted: [] }));
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(3));
+    expect(set.mock.calls.map(([a]) => [a.values.skirt, a.values.color])).toEqual([
+      [1, 0],
+      [1, 1],
+      [1, 2],
+    ]);
+    await settled('color', () => expect(shown('配色')).toBe('白'));
+  });
+
+  it('steps from where the queued changes leave a row when its arrows are clicked while one is applied', async () => {
+    const reply = deferred<SetReply>();
+    const set = vi.spyOn(bridge.avatar.modSettings, 'set').mockReturnValueOnce(reply.promise);
+    await wear('imported_summer');
+    fireEvent.click(arrow('配色', '下一个'));
+    fireEvent.click(arrow('配色', '下一个'));
+    fireEvent.click(arrow('配色', '上一个'));
+    await act(async () => reply.resolve({ values: { skirt: 0, color: 1 }, adjusted: [] }));
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(3));
+    expect(set.mock.calls.map(([a]) => a.values.color)).toEqual([1, 2, 1]);
   });
 
   it('全部恢复默认 sends every switch on its default in one set, and is off while all are', async () => {
@@ -388,5 +418,17 @@ describe('角色页 · 模组设置表读不了', () => {
     await waitFor(() => expect(within(looks).getAllByText('无法读取设置表：安装后的文件已被修改')).toHaveLength(2));
     expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
     expect(within(looks).getByRole('button', { name: /日常/ }).textContent).not.toContain('设置表');
+  });
+
+  it('keeps the 模组 tab with only a read-failed bar when agentd fails otherwise', async () => {
+    vi.spyOn(bridge.agentd, 'request').mockRejectedValue(new AgentdCallError(500, 'http_500', undefined, null, 'Traceback boom'));
+    await bridge.avatar.setAppearance('imported_field');
+    render(<Op />, { wrapper: WithQuery });
+    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
+    const bar = await screen.findByRole('alert');
+    expect(bar.textContent).toContain('读取模组设置失败');
+    expect(bar.textContent).not.toContain('boom');
+    expect(within(bar).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
   });
 });

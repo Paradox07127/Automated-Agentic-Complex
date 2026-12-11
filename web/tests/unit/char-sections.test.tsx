@@ -1,7 +1,10 @@
 // 行为 and 画面 placement table (sections.ts) and the shared row list (SettingRows).
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEMO_SCHEMA, demoNative } from '../../src/mock/settings';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { demoNative } from '../../src/mock/settings';
 import { CHAR_SECTIONS, HIDDEN_ROWS, placedTab, tabOf } from '../../src/pages/character/sections';
 import { SettingRows } from '../../src/pages/character/SettingRows';
 import type { CharTab } from '../../src/pages/character/sections';
@@ -15,6 +18,14 @@ const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRo
 
 const shown = (text: string) => screen.queryAllByText(text).length > 0;
 
+/** The @character row ids of app/electron/src/common/settings.ts: its registry rows grouped @character, then CHARACTER_ROWS. */
+function shellCharacterRows(): string[] {
+  const src = readFileSync(resolve(__dirname, '../../../app/electron/src/common/settings.ts'), 'utf8');
+  const from = src.indexOf('const CHARACTER_ROWS');
+  const table = src.slice(from, src.indexOf('];', from));
+  return [...src.matchAll(/\['([\w.]+)', '@character', '\w+'\]/g), ...table.matchAll(/\['([\w.]+)', '\w+'\]/g)].map((m) => m[1]!);
+}
+
 describe('sections', () => {
   it('has no repeated row or section id', () => {
     const rows = CHAR_SECTIONS.flatMap((s) => s.rows);
@@ -22,8 +33,10 @@ describe('sections', () => {
     expect(new Set(CHAR_SECTIONS.map((s) => s.id)).size).toBe(CHAR_SECTIONS.length);
   });
 
-  it('places every @character row of the demo schema in 行为 or 画面, except the hidden ones', () => {
-    for (const r of DEMO_SCHEMA.filter((r) => r.group === '@character' && !HIDDEN_ROWS.has(r.id))) expect(placedTab(r.id) !== null, r.id).toBe(true);
+  it('places every @character row of the shell\'s schema in 行为 or 画面, except the hidden ones', () => {
+    const ids = shellCharacterRows();
+    expect(ids.length).toBeGreaterThan(40);
+    for (const id of ids.filter((id) => !HIDDEN_ROWS.has(id))) expect(placedTab(id) !== null, id).toBe(true);
     for (const id of HIDDEN_ROWS) expect(placedTab(id), id).toBeNull();
   });
 
@@ -256,5 +269,17 @@ describe('SettingRows', () => {
     expect(set).toHaveBeenLastCalledWith('scn.mode', 'off', undefined);
     fireEvent.click(within(on).getByRole('button', { name: '恢复「展示台」默认值' }));
     expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
+  });
+
+  it('says why 调整镜头 failed in words, without the shell\'s code', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    // A refusal reaches the page as the shim's Error: `code: detail` with both fields on it.
+    vi.spyOn(bridge.app, 'action').mockRejectedValue(Object.assign(new Error('not_implemented: adjust_camera'), { code: 'not_implemented', detail: 'adjust_camera' }));
+    const toast = vi.fn();
+    draw(await demoNative(null), 'render', { toast });
+    fireEvent.click(screen.getByRole('button', { name: '调整镜头' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('调整镜头未完成：当前版本暂不支持', { severity: 'danger' }));
+    delete window.agenticComplex;
   });
 });

@@ -356,6 +356,17 @@ describe('角色页 · 删除导入的外观', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /^示例外观/ })).toBeNull());
   });
 
+  it('says why 删除… is off while an import runs', async () => {
+    const bridge = use(true);
+    vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise(() => {}));
+    const { show } = await mount();
+    fireEvent.click(await key());
+    show('look');
+    const del = (await look('夏装')).getByRole('button', { name: '删除…' });
+    expect(del.getAttribute('aria-disabled') ?? String((del as HTMLButtonElement).disabled)).toBe('true');
+    expect(del.title).toBe('导入中');
+  });
+
   it('cancel keeps the appearance', async () => {
     const bridge = use(true);
     await bridge.character.importOutfit();

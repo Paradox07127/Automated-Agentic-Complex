@@ -53,6 +53,16 @@ interface Change {
   at: string | null;
 }
 
+/** What a press or a click does, on the values of the render it runs in. */
+interface Acts {
+  pick: (s: ModSettingRow, v: number) => void;
+  reset: (title: string, rows: ModSettingRow[], at: string | null) => void;
+  flip: (s: ModSettingRow) => void;
+  step: (s: ModSettingRow, by: -1 | 1) => void;
+  turn: (s: ModSettingRow) => void;
+  send: (c: Change) => void;
+}
+
 /** How the preview stands and 全部恢复默认, the category chips, then one heading per category over its rows; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
 export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
@@ -74,6 +84,18 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const theme = useAppTheme();
   const root = useRef<HTMLDivElement>(null);
   const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  // A press or click while a change is applied waits here, tagged with the appearance it was made on; each runs in order once the one before answers.
+  const sending = useRef(false);
+  const queue = useRef<Array<{ of: string; act: (a: Acts) => void }>>([]);
+  const acts = useRef<Acts | null>(null);
+  const place = `${character}\n${appearance.id}`;
+
+  useEffect(() => {
+    while (!sending.current && queue.current.length > 0) {
+      const q = queue.current.shift()!;
+      if (q.of === place && acts.current) q.act(acts.current);
+    }
+  });
 
   useEffect(() => {
     let live = true;
@@ -96,12 +118,13 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     };
   }, [character, reads]);
 
+  acts.current = null;
   if (stored?.character !== character || settings.length === 0) return null;
   const value = (s: ModSettingRow) => stored.values[id]?.[s.id] ?? s.default;
   const mark = marks?.appearance === id ? marks : undefined;
   const before = prev?.appearance === id ? prev.values : {};
   const failedRead = unread?.character === character ? unread.why : null;
-  const off = ro != null || run != null || failedRead != null;
+  const off = ro != null || failedRead != null;
   const put = (values: ModSettingValues) => setStored((x) => (x && x.character === character ? { ...x, values: { ...x.values, [id]: values } } : x));
 
   /** Sends the whole set with `c.values` applied; a failure puts the old values back and bars where `c.at` says. */
@@ -114,6 +137,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     put(next);
     setMarks({ appearance: id, notes: {}, fail: null });
     setRun({ ids: moved.map((x) => x.id), what: c.what });
+    sending.current = true;
     getBridge()
       .avatar.modSettings.set({ character, appearance: id, values: next })
       .then(
@@ -129,7 +153,10 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(why(e)) } });
         },
       )
-      .finally(() => setRun(null));
+      .finally(() => {
+        sending.current = false;
+        setRun(null);
+      });
   };
   const pick = (s: ModSettingRow, v: number) => {
     const was = value(s);
@@ -159,6 +186,14 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     const x = two ? { value: by < 0 ? two.on : two.off } : s.values[s.values.findIndex((y) => y.value === value(s)) + by];
     if (x && x.value !== value(s) && !off) pick(s, x.value);
   };
+  /** 显示 ↔ 隐藏. */
+  const turn = (s: ModSettingRow) => step(s, value(s) === shownValue(s)?.on ? 1 : -1);
+  acts.current = off ? null : { pick, reset, flip, step, turn, send };
+  /** Runs `act` now, or after the change being applied answers. */
+  const later = (act: (a: Acts) => void) => {
+    if (sending.current) queue.current.push({ of: place, act });
+    else if (acts.current) act(acts.current);
+  };
 
   const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
   const moved = (s: ModSettingRow) => value(s) !== s.default;
@@ -174,10 +209,10 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const all = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-mod-setting]') ?? []);
       all[all.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
-    } else if (onRow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) step(s, e.key === 'ArrowLeft' ? -1 : 1);
-    else if (onRow && e.key === ' ' && shownValue(s)) step(s, value(s) === shownValue(s)?.on ? 1 : -1);
+    } else if (onRow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) later((a) => a.step(s, e.key === 'ArrowLeft' ? -1 : 1));
+    else if (onRow && e.key === ' ' && shownValue(s)) later((a) => a.turn(s));
     else if (onRow && e.key === 'Enter') row.querySelector<HTMLElement>('[aria-haspopup]')?.click();
-    else if (e.key === 'x' || e.key === 'X') flip(s);
+    else if (e.key === 'x' || e.key === 'X') later((a) => a.flip(s));
     else return;
     e.preventDefault();
   };
@@ -186,7 +221,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     const two = shownValue(s);
     if (two)
       return (
-        <Switch label={s.name} checked={value(s) === two.on} disabled={off} onChange={(on) => pick(s, on ? two.on : two.off)} />
+        <Switch label={s.name} checked={value(s) === two.on} disabled={off} onChange={(on) => later((a) => a.pick(s, on ? two.on : two.off))} />
       );
     return (
       <Stepper
@@ -196,7 +231,11 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         value={String(value(s))}
         defaultValue={String(s.default)}
         disabled={off}
-        onChange={(v) => pick(s, Number(v))}
+        onChange={(v) => {
+          // An arrow is one step from what the queue leaves, not from what is on screen now.
+          const by = s.values.findIndex((y) => String(y.value) === v) - s.values.findIndex((y) => y.value === value(s));
+          later((a) => (by === 1 || by === -1 ? a.step(s, by) : a.pick(s, Number(v))));
+        }}
       />
     );
   };
@@ -208,7 +247,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           ROLLBACK
         </span>
         <span role="alert">{mark.fail.text}</span>
-        <WhiteCapsule label={t('mods.retry')} icon="refresh" disabled={off} onClick={() => mark.fail && send(mark.fail)} />
+        <WhiteCapsule label={t('mods.retry')} icon="refresh" disabled={off} onClick={() => mark.fail && later((a) => a.send(mark.fail!))} />
       </div>
     ) : null;
 
@@ -222,7 +261,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           <i aria-hidden="true" />
           {sync}
         </span>
-        <WhiteCapsule label={t('mods.resetAll')} icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : t('mods.atDefault')} onClick={() => reset(t('mods.allSwitches'), settings, null)} />
+        <WhiteCapsule label={t('mods.resetAll')} icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))} />
       </div>
       {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
       {failBar(null)}
@@ -260,7 +299,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
             aria-label={g.title}
             data-mod-group={g.category}
           >
-            <SecHead title={g.title} right={<WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : t('mods.atDefault')} onClick={() => reset(g.title, g.rows, `group:${g.category}`)} />} />
+            <SecHead title={g.title} right={<WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))} />} />
             {failBar(`group:${g.category}`)}
             {g.rows.map((s) => {
               const note = mark?.notes[s.id];
@@ -297,7 +336,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                       control={
                         <>
                           {was !== undefined && was !== value(s) && !busy && (
-                            <button type="button" className={styles.flip} disabled={off} onClick={() => flip(s)}>
+                            <button type="button" className={styles.flip} disabled={off} onClick={() => later((a) => a.flip(s))}>
                               <Icon name="sync" size={12} />
                               {t('mods.compare', { value: nameOf(s, was) })}
                               <kbd aria-hidden="true">X</kbd>

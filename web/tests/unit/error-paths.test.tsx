@@ -1,7 +1,7 @@
 // Each failure path reads the shared code table (protocol/errors/errors.json): the package check, the diag process rows
 // and the first-run toasts say its reason, keep the code and detail, and blame no part a code did not name.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import errors from '../../../protocol/errors/errors.json';
 import type { PackageCandidate } from '../../src/bridge';
@@ -10,7 +10,7 @@ import type { ProcessState } from '../../src/bridge/protocol';
 import { codeText } from '../../src/domain/errorText';
 import { processesOf } from '../../src/pages/diag/status';
 import { ProcRow } from '../../src/pages/diag/ProcRow';
-import { PackageDialog } from '../../src/pages/character/PackageImport';
+import { usePackageImport } from '../../src/pages/character/PackageImport';
 import { useOnboarding } from '../../src/pages/onboarding/useOnboarding';
 import { toast as pushToast } from '../../src/shell/toast';
 
@@ -38,10 +38,24 @@ describe('errorText: codes the shared table covers', () => {
 });
 
 describe('package import', () => {
-  it('shows a check failure inline: the table reason and next step, the code and the tool detail under 详情', () => {
+  function Flow() {
+    const flow = usePackageImport(noop, noop);
+    return (
+      <>
+        <button type="button" onClick={() => flow.start()}>
+          开始
+        </button>
+        {flow.node}
+      </>
+    );
+  }
+
+  it('shows a check failure inline: the table reason and next step, the code and the tool detail under 详情', async () => {
     const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'file_length_mismatch: runtime/frame.bin length differs' }];
-    render(<PackageDialog candidates={candidates} onInstall={noop} onCancel={noop} />);
-    const item = document.querySelector('[data-package="0"]') as HTMLElement;
+    vi.spyOn(window.agenticComplex!.character, 'importPackage').mockResolvedValue({ ok: true, token: 't1', candidates } as never);
+    render(<Flow />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const item = within(await screen.findByRole('dialog')).getByRole('listitem');
     expect(item.textContent).toContain(row('file_length_mismatch').user_reason);
     expect(item.textContent).toContain(row('file_length_mismatch').user_next);
     expect(item.textContent).toContain('代码 file_length_mismatch');

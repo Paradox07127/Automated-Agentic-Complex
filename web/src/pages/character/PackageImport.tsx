@@ -36,18 +36,18 @@ const initialReplace = (candidates: PackageCandidate[]): Record<number, boolean>
   Object.fromEntries(candidates.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer']));
 
 /** The install request: each new package, and each installed one where 覆盖 is on. */
-export const installItems = (candidates: PackageCandidate[], replace: Record<number, boolean>): Item[] =>
+const installItems = (candidates: PackageCandidate[], replace: Record<number, boolean>): Item[] =>
   candidates.flatMap((c): Item[] => ('error' in c ? [] : c.relation === 'new' ? [{ index: c.index, replace: false }]
     : replaceable(c) && replace[c.index] ? [{ index: c.index, replace: true }] : []));
 
-export interface PackageDialogProps {
+interface PackageDialogProps {
   candidates: PackageCandidate[];
   onInstall: (items: Item[]) => void;
   onCancel: () => void;
 }
 
 /** The check's packages, one per row: the name, the installed version → this one, and 覆盖 where the id is installed. */
-export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialogProps) {
+function PackageDialog({ candidates, onInstall, onCancel }: PackageDialogProps) {
   const { t } = useTranslation(['character', 'common']);
   const [replace, setReplace] = useState(() => initialReplace(candidates));
   const items = installItems(candidates, replace);

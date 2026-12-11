@@ -1,6 +1,5 @@
 {
   "shared": {
-    "notSupported": "このバージョンでは未対応です",
     "rendererNoResponse": "オペレーターの描画プロセスが応答しません",
     "processNotRunning": "オペレータープロセスが実行されていません",
     "switching": "オペレーター切り替え中",
@@ -56,6 +55,7 @@
     "saving": "保存中",
     "savedSkipped_other": "保存しました │ {{count}} 件は反映されていません",
     "saveFailedToast": "モーション設定を保存できませんでした：{{reason}}",
+    "storedNotApplied": "保存しました。オペレーターにはまだ反映されていません",
     "playing": "デスクトップで「{{name}}」を再生中",
     "playFailed": "再生できませんでした：{{reason}}",
     "previewing": "「{{name}}」をプレビュー中",
@@ -283,8 +283,7 @@
     "busy": "オペレーターの切り替えまたは別のインポートが完了していません。しばらくしてから再試行してください",
     "validate_failed": "再ビルドしたオペレーターパックが描画プログラムの検証を通らなかったため、元のパックは変更されていません",
     "invalid_args": "提案のパラメーター形式が無効です",
-    "not_implemented": "このバージョンではモーションチェーンの構造変更に対応していません",
-    "incomplete": "完了できませんでした：{{reason}}"
+    "not_implemented": "このバージョンではモーションチェーンの構造変更に対応していません"
   },
   "chainEdit": {
     "stale": "編集後にオペレーターパックが変更されました。現在の変更を破棄してから編集し直してください",

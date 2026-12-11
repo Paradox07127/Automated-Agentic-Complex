@@ -1,6 +1,7 @@
 // motion_tool `chain` problem reasons and `avatar.motionChain.apply` refusals, in Chinese.
 import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
+import { shellFailure } from '../labels';
 import { shortName } from './graph';
 
 const REASON_CODES = [
@@ -57,5 +58,5 @@ export function chainFailure(e: unknown): { text: string; problems: ChainProblem
       // Not JSON: an unreadable proposal's detail is plain text.
     }
   }
-  return { text: failureOf(code) ?? i18next.t('motions:failures.incomplete', { reason: detail || code || i18next.t('motions:shared.rendererNoResponse') }), problems };
+  return { text: failureOf(code) ?? shellFailure(e), problems };
 }

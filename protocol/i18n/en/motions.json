@@ -1,6 +1,5 @@
 {
   "shared": {
-    "notSupported": "Not supported in this version",
     "rendererNoResponse": "The Operator renderer is not responding",
     "processNotRunning": "The Operator process isn’t running",
     "switching": "Switching Operator",
@@ -58,6 +57,7 @@
     "savedSkipped_one": "Saved │ {{count}} change not applied",
     "savedSkipped_other": "Saved │ {{count}} changes not applied",
     "saveFailedToast": "Couldn’t save the motion settings: {{reason}}",
+    "storedNotApplied": "Saved; the Operator hasn’t applied it yet",
     "playing": "Playing “{{name}}” on the desktop",
     "playFailed": "Couldn’t play: {{reason}}",
     "previewing": "Previewing “{{name}}”",
@@ -296,8 +296,7 @@
     "busy": "An Operator switch or another import is still in progress. Try again later.",
     "validate_failed": "The rebuilt Operator pack didn’t pass the renderer’s checks; the original pack is unchanged",
     "invalid_args": "The proposal’s parameters have an invalid format",
-    "not_implemented": "Changing a motion chain’s structure isn’t supported in this version",
-    "incomplete": "Couldn’t finish: {{reason}}"
+    "not_implemented": "Changing a motion chain’s structure isn’t supported in this version"
   },
   "chainEdit": {
     "stale": "The Operator pack changed after editing. Discard the current changes and edit again.",

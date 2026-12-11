@@ -386,7 +386,6 @@
     },
     "unsaved": "未保存",
     "missing": "リソース不足",
-    "playsToday": "今日の再生回数",
     "required": "必須",
     "all": "すべてのモーション",
     "search": "検索",
@@ -399,7 +398,6 @@
     "col": {
       "name": "名前",
       "length": "長さ",
-      "today": "今日",
       "switch": "ON/OFF"
     },
     "none": {
@@ -423,6 +421,7 @@
     "label": "オペレーターの外見",
     "import": "外見をインポート…",
     "unreadable": "設定テーブルを読み込めません：インストール後にファイルが変更されています",
+    "modsFailed": "MOD設定を読み込めませんでした",
     "deleting": "削除中…",
     "delete": "削除…",
     "layers": "衣装レイヤー",
@@ -552,7 +551,7 @@
     "keep": "残す",
     "switched": "{{name}} に切り替えました",
     "restarting": "オペレータープロセスを再起動中…",
-    "restartFailed": "オペレータープロセスを再起動できませんでした：オペレーターの描画プロセスが応答しません",
+    "restartFailed": "オペレーターを再起動できませんでした：{{reason}}",
     "removeFailed": "アンインストールが完了しませんでした：{{reason}}",
     "removedUnclean": "{{name}} をアンインストールしましたが、整理が完了しませんでした",
     "removed": "{{name}} をアンインストールしました",

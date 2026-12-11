@@ -12,6 +12,7 @@ import { Btn, CharacterArt, Empty, ErrBar, Icon, Menu, Spinner, Switch } from '.
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
+import { shellFailure } from './labels';
 import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { MmdPage } from '../mmd/Page';
@@ -216,7 +217,7 @@ export function CharacterPage() {
       .supervisor.restart('avatar')
       .then(
         () => fb.toast(t('page.restarting')),
-        () => fb.toast(t('page.restartFailed'), { severity: 'danger' }),
+        (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
       );
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);

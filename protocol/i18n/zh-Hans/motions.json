@@ -1,6 +1,5 @@
 {
   "shared": {
-    "notSupported": "当前版本暂不支持",
     "rendererNoResponse": "角色渲染进程无响应",
     "processNotRunning": "角色进程未运行",
     "switching": "角色切换中",
@@ -56,6 +55,7 @@
     "saving": "正在保存",
     "savedSkipped_other": "已保存 │ {{count}} 项未生效",
     "saveFailedToast": "动作设置保存失败：{{reason}}",
+    "storedNotApplied": "已保存，角色暂未应用",
     "playing": "正在桌面端播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
     "previewing": "正在预览播放「{{name}}」",
@@ -283,8 +283,7 @@
     "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
     "validate_failed": "重建后的角色包未通过渲染器校验，原角色包未作修改",
     "invalid_args": "提案参数格式无效",
-    "not_implemented": "当前版本暂不支持修改动作链结构",
-    "incomplete": "操作未完成：{{reason}}"
+    "not_implemented": "当前版本暂不支持修改动作链结构"
   },
   "chainEdit": {
     "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",

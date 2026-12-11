@@ -8,7 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharKeys, HeadStrip } from '../../src/pages/character/HeadStrip';
 import { Manage, type ManageProps } from '../../src/pages/character/Manage';
-import { installItems, PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
+import { usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Stage } from '../../src/pages/character/Stage';
 import { setNavRouter } from '../../src/shell/nav';
@@ -42,11 +42,9 @@ afterEach(() => {
 const row = (i: number) => document.querySelector(`[data-package="${i}"]`) as HTMLElement;
 const replace = (i: number) => within(row(i)).queryByRole('switch');
 
-describe('PackageDialog', () => {
-  it('installs a new package as is, replaces a newer one, leaves older and same-version ones off with the reason, and skips the rest', () => {
-    const install = vi.fn();
-    render(<PackageDialog candidates={CANDIDATES} onInstall={install} onCancel={noop} />);
-    const dialog = screen.getByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+describe('the import confirm', () => {
+  it('installs a new package as is, replaces a newer one, leaves older and same-version ones off with the reason, and skips the rest', async () => {
+    const { dialog, installed } = await confirm(CANDIDATES);
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(6);
     expect(replace(0)).toBeNull();
     expect(row(0).textContent).toContain('新角色');
@@ -62,21 +60,17 @@ describe('PackageDialog', () => {
     expect(replace(5)).toBeNull();
     expect(row(5).textContent).toContain('notes.acchar');
     expect(row(5).textContent).toContain('缺少 character.json');
-    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
-    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 1, replace: true }]);
+    // The new one and the newer one.
+    expect(within(dialog).getByRole('button', { name: '导入 2 个' })).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较旧' }));
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较新' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
-    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }]);
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
+    expect(installed()).toEqual([{ index: 0, replace: false }, { index: 2, replace: true }]);
   });
 
-  it('never asks to install the same package again', () => {
-    expect(installItems([CANDIDATES[4]!], { 4: true })).toEqual([]);
-  });
-
-  it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', () => {
+  it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', async () => {
     const imported = (i: number, outfits: number, motions: number) => ({ ...CANDIDATES[i]!, installedImports: { outfits, motions } }) as PackageCandidate;
-    render(<PackageDialog candidates={[imported(1, 2, 1), imported(2, 0, 3), imported(3, 0, 0)]} onInstall={noop} onCancel={noop} />);
+    await confirm([imported(1, 2, 1), imported(2, 0, 3), imported(3, 0, 0)]);
     expect(row(1).textContent).toContain('你导入的 2 套服装、1 个动作会装到新版本上');
     expect(row(2).textContent).toContain('比已装版本旧');
     expect(row(2).textContent).not.toContain('你导入的');
@@ -88,8 +82,8 @@ describe('PackageDialog', () => {
     expect(row(1).textContent).not.toContain('你导入的');
   });
 
-  it('has nothing to import when every package is installed or unreadable', () => {
-    render(<PackageDialog candidates={CANDIDATES.slice(4)} onInstall={noop} onCancel={noop} />);
+  it('has nothing to import when every package is installed or unreadable', async () => {
+    await confirm(CANDIDATES.slice(4));
     expect(screen.getByRole('button', { name: /^导入 \d+ 个$/ }).getAttribute('aria-disabled')).toBe('true');
   });
 });
@@ -114,6 +108,15 @@ function answer(candidates: PackageCandidate[], results: unknown[]) {
 
 /** The request of each `character.importPackage` call; the op's declared form takes none. */
 const requests = (spy: ReturnType<typeof answer>) => (spy.mock.calls as unknown[][]).map((c) => c[0]);
+
+/** The import flow's confirm for a check that found `candidates`; `installed()` is the last install request's items. */
+async function confirm(candidates: PackageCandidate[]) {
+  const calls = answer(candidates, []);
+  render(<Harness toast={noop} onInstalled={noop} />);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+  const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+  return { dialog, installed: () => (requests(calls).at(-1) as { items?: unknown }).items };
+}
 
 describe('usePackageImport', () => {
   it('installs a single new package without asking and sums it up', async () => {

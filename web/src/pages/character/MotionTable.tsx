@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { Btn, FilterChips, Icon, IconBtn, SecHead, Switch } from '../../ui';
 import { DarkRow, Diamond, type DarkRowMark } from '../../ui/game';
-import { SaveNote } from './Commit';
 import { useCompact } from './compact';
 import { motionFormatLabel } from '../../features/character/labels';
 import { SECTIONS } from './labels';
@@ -31,17 +30,9 @@ export interface MotionTableProps {
   reveal?: string;
   onSel: (id: string) => void;
   onToggle: (a: AvatarAction, on: boolean) => void;
-  /** Today's plays by motion id; null where nobody counts them. */
-  hours: Record<string, number[]> | null;
   offline: boolean;
   /** A switch is running: input pauses. */
   lock: boolean;
-  sparse: boolean;
-  saving: boolean;
-  onUndo: () => void;
-  onSave: () => void;
-  /** The page already has a fixed save bar. */
-  externalCommit?: boolean;
   /** Imported motions by action id: their rows carry the format tag. */
   imported?: Record<string, ImportedMotionEntry>;
   /** 开发者模式: the whole table; else each present motion's name, ▶ and switch only. */
@@ -51,7 +42,6 @@ export interface MotionTableProps {
 }
 
 const NO_IMPORTS: Record<string, ImportedMotionEntry> = {};
-const sum = (v: number[] | undefined) => (v ?? []).reduce((a, b) => a + b, 0);
 
 function Lock() {
   return (
@@ -69,8 +59,6 @@ interface LineProps {
   checked: boolean;
   /** An unsaved switch. */
   changed: boolean;
-  /** Today's plays; null where nobody counts them. */
-  count: number | null;
   /** The imported motion's format tag. */
   format: string | null;
   lockReason: string | null;
@@ -80,7 +68,7 @@ interface LineProps {
 }
 
 /** One motion row; memo, so a new selection or switch draws only the rows it changes. */
-const Line = memo(function Line({ a, dev, selected, checked, changed, count, format, lockReason, compact, onPick, onToggle }: LineProps) {
+const Line = memo(function Line({ a, dev, selected, checked, changed, format, lockReason, compact, onPick, onToggle }: LineProps) {
   const { t } = useTranslation('character');
   const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
   // A motion she cannot go without has no switch, only the switch's room: why is the row's tip.
@@ -143,11 +131,6 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, count, for
                     '—'
                   )}
                 </span>
-                {count != null && (
-                  <span className={styles.ct} title={t('motionTable.playsToday')} data-zero={count === 0 || undefined}>
-                    {a.missing ? '' : count}
-                  </span>
-                )}
               </span>
             ) : (
               <span className={styles.one}>
@@ -207,7 +190,6 @@ export function MotionTable(p: MotionTableProps) {
   // Off by itself once the last imported row is gone, and stays off when one comes again.
   if (onlyImpOn && impN === 0) setOnlyImp(false);
   const onlyImp = onlyImpOn && impN > 0;
-  const n = Object.keys(p.changed).length;
   const here = at ?? p.groups.find((g) => g.rows.some((r) => r.a.id === p.sel))?.key ?? p.groups[0]?.key;
   const pick = useCallback((id: string) => {
     setAt(null);
@@ -238,7 +220,6 @@ export function MotionTable(p: MotionTableProps) {
         selected={p.sel === a.id}
         checked={p.value(a)}
         changed={a.id in p.changed}
-        count={p.hours ? sum(p.hours[a.id]) : null}
         format={imp ? motionFormatLabel(imp.format) : null}
         lockReason={(p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : a.missing ? t('motionTable.missing') : a.requiredReason) ?? null}
         compact={compact}
@@ -280,7 +261,7 @@ export function MotionTable(p: MotionTableProps) {
   }
 
   return (
-    <div className={styles.mt} data-count={p.hours ? '' : undefined} data-motions="">
+    <div className={styles.mt} data-motions="">
       <div className={styles.bar}>
         <span className={styles.q}>
           <span className={styles.qi} aria-hidden="true">
@@ -326,7 +307,6 @@ export function MotionTable(p: MotionTableProps) {
           <span>{t('motionTable.col.name')}</span>
           <span />
           <span className={styles.duH}>{t('motionTable.col.length')}</span>
-          {p.hours && <span className={styles.ctH}>{t('motionTable.col.today')}</span>}
         </span>
         <span className={styles.colsEnd}>{t('motionTable.col.switch')}</span>
       </div>
@@ -344,22 +324,6 @@ export function MotionTable(p: MotionTableProps) {
           );
         })}
       </div>
-      {!p.externalCommit && (
-        <div className={styles.save}>
-          <SaveNote offline={p.offline} n={n} />
-          {!p.offline && n > 0 && (
-            <>
-              <span className={styles.sp} />
-              <Btn variant="text" onClick={p.onUndo}>
-                {t('common:actions.undo')}
-              </Btn>
-              <Btn variant="primary" loading={p.saving} onClick={p.onSave}>
-                {t('common:actions.save')}
-              </Btn>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

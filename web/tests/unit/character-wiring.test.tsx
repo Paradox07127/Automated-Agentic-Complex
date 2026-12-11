@@ -7,7 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { CHARACTER_LOOKS, NOW, STATE_LOG } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES, WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
-import { failure, HISTORY_LIMIT, readHistory, readRunningTasks, readState, resetState } from '../../src/pages/character/api';
+import { failure, readHistory, readRunningTasks, readState, resetState } from '../../src/pages/character/api';
 import { MotionTable } from '../../src/pages/character/MotionTable';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
@@ -62,7 +62,7 @@ describe('character state reads', () => {
   it('reads GET /character/state/history since 24 h or 7 days ago, in epoch seconds, at agentd\'s row limit', async () => {
     const spy = install();
     const day = await readHistory('24h', NOW);
-    expect(spy).toHaveBeenLastCalledWith('GET', `/character/state/history?since=${NOW_S - 86400}&limit=${HISTORY_LIMIT}`, undefined);
+    expect(spy).toHaveBeenLastCalledWith('GET', `/character/state/history?since=${NOW_S - 86400}&limit=5000`, undefined);
     expect(day).toEqual(STATE_LOG.d24);
     expect(day.at(-1)?.cause).toBe('user_spoke');
     const week = await readHistory('7d', NOW);
@@ -146,26 +146,16 @@ const toggle = (name: string) => screen.getByRole('switch', { name });
 const isOn = (g: HTMLElement) => g.getAttribute('aria-checked') === 'true';
 const flip = (g: HTMLElement) => fireEvent.click(g);
 
-/** The character motion table with its save logic. */
+/** The character motion table with its save logic; 保存 stands in for the page's commit bar. */
 function Motions({ toast }: { toast: (m: string) => void }) {
   const m = useMotions({ character: 'si', actions: MOTIONS, toast });
   return (
-    <MotionTable
-      groups={groupMotions(MOTIONS)}
-      value={m.value}
-      changed={m.changed}
-      sel=""
-      onSel={() => {}}
-      onToggle={m.toggle}
-      hours={null}
-      offline={false}
-      lock={false}
-      sparse={false}
-      saving={m.saving}
-      onUndo={m.undo}
-      onSave={m.save}
-      dev
-    />
+    <>
+      <MotionTable groups={groupMotions(MOTIONS)} value={m.value} changed={m.changed} sel="" onSel={() => {}} onToggle={m.toggle} offline={false} lock={false} dev />
+      <button type="button" onClick={m.save}>
+        保存
+      </button>
+    </>
   );
 }
 

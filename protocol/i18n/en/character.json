@@ -396,7 +396,6 @@
     },
     "unsaved": "Unsaved",
     "missing": "Missing Files",
-    "playsToday": "Plays today",
     "required": "Required",
     "all": "All motions",
     "search": "Search",
@@ -409,7 +408,6 @@
     "col": {
       "name": "Name",
       "length": "Length",
-      "today": "Today",
       "switch": "On/Off"
     },
     "none": {
@@ -435,6 +433,7 @@
     "label": "Operator appearance",
     "import": "Import Appearance…",
     "unreadable": "Can’t read the settings table: the installed files have been changed",
+    "modsFailed": "Couldn’t read the mod settings",
     "deleting": "Deleting…",
     "delete": "Delete…",
     "layers": "Outfit Layers",
@@ -567,7 +566,7 @@
     "keep": "Keep",
     "switched": "Switched to {{name}}",
     "restarting": "Restarting the Operator process…",
-    "restartFailed": "Couldn’t restart the Operator process: the Operator renderer is not responding",
+    "restartFailed": "Couldn’t restart the Operator: {{reason}}",
     "removeFailed": "Uninstall didn’t finish: {{reason}}",
     "removedUnclean": "Uninstalled {{name}}, but cleanup didn’t finish",
     "removed": "Uninstalled {{name}}",

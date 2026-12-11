@@ -1013,7 +1013,6 @@ export interface Resources {
       },
       "unsaved": "未保存",
       "missing": "缺少资源",
-      "playsToday": "今日播放次数",
       "required": "必需",
       "all": "全部动作",
       "search": "搜索动作",
@@ -1026,7 +1025,6 @@ export interface Resources {
       "col": {
         "name": "名称",
         "length": "时长",
-        "today": "今日",
         "switch": "开关"
       },
       "none": {
@@ -1050,6 +1048,7 @@ export interface Resources {
       "label": "角色外观",
       "import": "导入外观…",
       "unreadable": "无法读取设置表：安装后的文件已被修改",
+      "modsFailed": "读取模组设置失败",
       "deleting": "删除中…",
       "delete": "删除…",
       "layers": "服装分层",
@@ -1179,7 +1178,7 @@ export interface Resources {
       "keep": "保留",
       "switched": "已切换到 {{name}}",
       "restarting": "正在重启角色进程…",
-      "restartFailed": "未能重启角色进程：角色渲染进程无响应",
+      "restartFailed": "未能重启角色：{{reason}}",
       "removeFailed": "卸载未完成：{{reason}}",
       "removedUnclean": "已卸载 {{name}}，清理未完成",
       "removed": "已卸载 {{name}}",
@@ -4723,7 +4722,6 @@ export interface Resources {
   };
   "motions": {
     "shared": {
-      "notSupported": "当前版本暂不支持",
       "rendererNoResponse": "角色渲染进程无响应",
       "processNotRunning": "角色进程未运行",
       "switching": "角色切换中",
@@ -4779,6 +4777,7 @@ export interface Resources {
       "saving": "正在保存",
       "savedSkipped_other": "已保存 │ {{count}} 项未生效",
       "saveFailedToast": "动作设置保存失败：{{reason}}",
+      "storedNotApplied": "已保存，角色暂未应用",
       "playing": "正在桌面端播放「{{name}}」",
       "playFailed": "播放失败：{{reason}}",
       "previewing": "正在预览播放「{{name}}」",
@@ -5006,8 +5005,7 @@ export interface Resources {
       "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
       "validate_failed": "重建后的角色包未通过渲染器校验，原角色包未作修改",
       "invalid_args": "提案参数格式无效",
-      "not_implemented": "当前版本暂不支持修改动作链结构",
-      "incomplete": "操作未完成：{{reason}}"
+      "not_implemented": "当前版本暂不支持修改动作链结构"
     },
     "chainEdit": {
       "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",

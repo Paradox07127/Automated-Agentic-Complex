@@ -148,6 +148,18 @@ describe('motion library', () => {
     expect((screen.getByRole('button', { name: '删除' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('says why 导入动作… is off while an import runs', () => {
+    render(
+      <ImportPane
+        motionImport={{ running: false, note: null, run: () => {} }}
+        offline={false}
+        lock={false}
+        importing={{ running: true, kind: 'outfit', title: null, stage: null, fraction: 0 }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /导入动作/ }).title).toBe('导入中');
+  });
+
   it('closes an open delete dialog when the character changes, so it cannot delete on the new one', async () => {
     const remove = vi.fn();
     const pane = (character: string) => (

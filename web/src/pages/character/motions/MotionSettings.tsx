@@ -8,6 +8,7 @@ import { motionGroups } from '../../../bridge/motionGroups';
 import { ErrBar, Skel } from '../../../ui';
 import { GameSeg, MicroLabel } from '../../../ui/game';
 import { failure } from '../api';
+import { shellFailure } from '../labels';
 import type { Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
@@ -42,7 +43,6 @@ type Kind = MotionOverrideAdjusted['kind'];
 type Mode = 'idle' | 'event';
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
-const hostText = (e: unknown) => i18next.t(codeOf(e) === 'not_implemented' ? 'motions:shared.notSupported' : 'motions:shared.rendererNoResponse');
 /** Why a save was refused, by code. */
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (r: MotionOverrideAdjusted['reason']) =>
@@ -98,7 +98,7 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
         {t('settings.noGraph')}
       </div>
     );
-  if (ov.isError) return <ErrBar message={t('settings.readOverridesFailed', { reason: hostText(ov.error) })} onRetry={() => void ov.refetch()} />;
+  if (ov.isError) return <ErrBar message={t('settings.readOverridesFailed', { reason: shellFailure(ov.error) })} onRetry={() => void ov.refetch()} />;
   const stored = ov.data;
   if (!g || !ix || !stored) return <Skel rows={6} label={t('settings.loading')} />;
 
@@ -155,9 +155,9 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
           toast(n > 0 ? t('settings.savedSkipped', { count: n }) : t('common:status.saved'), n > 0 ? { severity: 'warning' } : undefined);
         },
         (e: unknown) => {
-          if (codeOf(e) !== 'stored_not_applied') return toast(t('settings.saveFailedToast', { reason: SAVE_FAILED[codeOf(e) ?? ''] ?? hostText(e) }), { severity: 'danger' });
+          if (codeOf(e) !== 'stored_not_applied') return toast(t('settings.saveFailedToast', { reason: SAVE_FAILED[codeOf(e) ?? ''] ?? shellFailure(e) }), { severity: 'danger' });
           landed([]);
-          toast(t('pool.adjusted', { reason: t('shared.notSupported') }), { severity: 'warning' });
+          toast(t('settings.storedNotApplied'), { severity: 'warning' });
         },
       )
       .finally(() => setSaving(false));

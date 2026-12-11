@@ -304,14 +304,21 @@ describe('character · availability and refetches', () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
     const push = pushes(bridge);
-    vi.spyOn(bridge.supervisor, 'restart').mockRejectedValue({ code: 'failed', detail: 'no supervisor' });
+    const restart = vi.spyOn(bridge.supervisor, 'restart').mockRejectedValue({ code: 'failed', detail: '没有数据目录（配置出错）' });
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(pushToast).mockClear();
     await mount();
     await screen.findByText('示例乙');
     await push({ state: 'stopped' });
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
-    await waitFor(() => expect(pushToast).toHaveBeenCalledWith('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }));
+    // The shell's own sentence for the refusal.
+    await waitFor(() => expect(pushToast).toHaveBeenCalledWith('未能重启角色：没有数据目录（配置出错）', { severity: 'danger' }));
     expect(pushToast).not.toHaveBeenCalledWith('正在重启角色进程…');
+    // A raw error goes to the log only; the toast says it in general words.
+    restart.mockRejectedValue({ code: 'invalid_args', detail: 'supervisor target' });
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
+    await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：这项操作没有完成', { severity: 'danger' }));
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: 'supervisor target' }));
   });
 
   it('shows the overview activity only of the character it shows', async () => {
@@ -825,6 +832,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           onShowAll={noop}
           mods={undefined}
           modsUnreadable={false}
+          modsFailed={false}
           ro={null}
           outfit={outfit}
           importing={importing}
@@ -872,6 +880,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           onShowAll={noop}
           mods={undefined}
           modsUnreadable={false}
+          modsFailed={false}
           ro={null}
           outfit={outfit}
           importing={idle}
@@ -1001,13 +1010,8 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
         sel: '',
         onSel: noop,
         onToggle: noop,
-        hours: null,
         offline: false,
         lock: false,
-        sparse: false,
-        saving: false,
-        onUndo: noop,
-        onSave: noop,
         imported,
         dev: true,
       };

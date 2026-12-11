@@ -386,7 +386,6 @@
     },
     "unsaved": "未保存",
     "missing": "缺少资源",
-    "playsToday": "今日播放次数",
     "required": "必需",
     "all": "全部动作",
     "search": "搜索动作",
@@ -399,7 +398,6 @@
     "col": {
       "name": "名称",
       "length": "时长",
-      "today": "今日",
       "switch": "开关"
     },
     "none": {
@@ -423,6 +421,7 @@
     "label": "角色外观",
     "import": "导入外观…",
     "unreadable": "无法读取设置表：安装后的文件已被修改",
+    "modsFailed": "读取模组设置失败",
     "deleting": "删除中…",
     "delete": "删除…",
     "layers": "服装分层",
@@ -552,7 +551,7 @@
     "keep": "保留",
     "switched": "已切换到 {{name}}",
     "restarting": "正在重启角色进程…",
-    "restartFailed": "未能重启角色进程：角色渲染进程无响应",
+    "restartFailed": "未能重启角色：{{reason}}",
     "removeFailed": "卸载未完成：{{reason}}",
     "removedUnclean": "已卸载 {{name}}，清理未完成",
     "removed": "已卸载 {{name}}",
