@@ -360,7 +360,8 @@
       "failed": {
         "download": "Download failed: {{reason}}",
         "retry": "Retry failed: {{reason}}",
-        "import": "Import failed: {{reason}}"
+        "import": "Import failed: {{reason}}",
+        "cancel": "Couldn’t cancel the download: {{reason}}"
       },
       "importFolder": "Import from Folder",
       "label": "Voice: {{title}}",

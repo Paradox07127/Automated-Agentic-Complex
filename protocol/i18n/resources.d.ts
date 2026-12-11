@@ -8764,7 +8764,8 @@ export interface Resources {
         "failed": {
           "download": "下载失败：{{reason}}",
           "retry": "重试失败：{{reason}}",
-          "import": "导入失败：{{reason}}"
+          "import": "导入失败：{{reason}}",
+          "cancel": "取消下载失败：{{reason}}"
         },
         "importFolder": "从文件夹导入",
         "label": "语音：{{title}}",

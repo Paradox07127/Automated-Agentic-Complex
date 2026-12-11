@@ -105,6 +105,9 @@ export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 /** Downloads the TTS base model again after a failure (main and stack). */
 export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
 
+/** Stops the TTS base model's download; it reads as not downloaded again (main and stack). */
+export const cancelVoiceBase = () => post<WireVoiceBase>('/voice/base/cancel');
+
 /** Copies the TTS base model's files from a picked folder, checked like a download (main and stack). */
 export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBase>('/voice/base/import', { folder });
 

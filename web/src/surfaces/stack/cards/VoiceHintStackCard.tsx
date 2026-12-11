@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
+import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import { formatElapsed } from '../../../domain';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
@@ -21,7 +21,7 @@ export interface VoiceHintStackCardProps {
 
 export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; what: 'download' | 'retry' | 'import'; text: string }>({ state: 'idle' });
+  const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; what: 'download' | 'retry' | 'import' | 'cancel'; text: string }>({ state: 'idle' });
   const denied = card.phase === 'mic_denied';
   const failed = card.phase === 'download_failed';
   const ask = card.phase === 'download_ask';
@@ -49,6 +49,13 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     importVoiceBase(folder).then(
       () => setRetry({ state: 'idle' }),
       (e: unknown) => setRetry({ state: 'failed', what: 'import', text: e instanceof Error ? e.message : String(e) }),
+    );
+  };
+  const onCancel = () => {
+    setRetry({ state: 'busy' });
+    cancelVoiceBase().then(
+      () => setRetry({ state: 'idle' }),
+      (e: unknown) => setRetry({ state: 'failed', what: 'cancel', text: e instanceof Error ? e.message : String(e) }),
     );
   };
   const importBtn = base && (
@@ -81,6 +88,10 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
                 {t('stack.voice.later')}
               </Btn>
             </>
+          ) : base && card.phase === 'downloading' ? (
+            <Btn variant="secondary" size="sm" loading={retry.state === 'busy'} onClick={onCancel}>
+              {t('common:actions.cancel')}
+            </Btn>
           ) : (
             failed && (
               <>

@@ -349,7 +349,8 @@
       "failed": {
         "download": "ダウンロード失敗：{{reason}}",
         "retry": "再試行失敗：{{reason}}",
-        "import": "インポート失敗：{{reason}}"
+        "import": "インポート失敗：{{reason}}",
+        "cancel": "ダウンロードの取り消しに失敗：{{reason}}"
       },
       "importFolder": "フォルダからインポート",
       "label": "ボイス：{{title}}",
