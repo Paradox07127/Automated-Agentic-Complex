@@ -24,7 +24,7 @@ REMOTE_PRODUCERS = ("companion", "avatar")
 REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
                           "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
                           "ui.ack", "ui.first_text", "trace.dropped"})
-# the motion lane's inputs a replay rebuilds Spatial from (see tools/motion_replay.py)
+# the motion lane's inputs, kept past the daily cap so trace_events shows what Spatial decided from
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
                            "motion.clock", "motion.prefs", "motion.return", "motion.panel", "user.typing",
                            "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",

@@ -92,8 +92,8 @@ FLY_AFTER = 150.0  # seconds the focus session has been busy without a break bef
 FLY_LONGEST = 90.0  # seconds a fly lasts at most; one per busy run
 SLEEP_AFTER = 600.0  # seconds the user is away before she sleeps: a short absence is a coffee, not the end of the day
 SLEEP_AFTER_TIRED = 300.0  # the same while her energy is under TIRED
-NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence or a quiet desk is enough for her to sleep
-QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk; any input inside it ends a rest
+NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence is enough for her to sleep
+QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk
 
 
 def _clamp(value):
@@ -107,15 +107,13 @@ def energy_now(state, now):
     return energy_target(time.localtime(now).tm_hour)
 
 
-def sleep_cause(now, away_s, idle_s, energy):
+def sleep_cause(now, away_s, energy):
     """Why she sleeps now, absence or night, or None: the user away SLEEP_AFTER (SLEEP_AFTER_TIRED while energy is under
-    TIRED), or a NIGHT_HOURS hour with the user away or no input for QUIET. away_s: seconds the user has been away, None
-    while there; idle_s: seconds since the last input, None unknown."""
+    TIRED), or a NIGHT_HOURS hour with the user away. away_s: seconds user_now has had the user away, None otherwise."""
     if away_s is not None and away_s >= (SLEEP_AFTER_TIRED if energy < TIRED else SLEEP_AFTER):
         return "absence"
     hour = time.localtime(now).tm_hour
-    if (hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]) and (away_s is not None or idle_s is not None
-                                                              and idle_s >= QUIET):
+    if (hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]) and away_s is not None:
         return "night"
     return None
 
@@ -275,8 +273,7 @@ class Routine:
             if pick is None and (busy or facts.get("focus") or facts.get("own_job")):
                 pick = "think", "session_busy" if busy else "focus" if facts.get("focus") else "own_job"
             if pick is None and not needs and state not in ATTEND:
-                cause = sleep_cause(now, facts["presence_s"] if facts["presence"] == "afk" else None, None,
-                                    self._energy(now))
+                cause = sleep_cause(now, facts["presence_s"] if facts["presence"] == "afk" else None, self._energy(now))
                 pick = cause and ("sleep", cause)
             held = self._held
             if held is not None and (pick is None or pick[0] != held["name"]):

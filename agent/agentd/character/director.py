@@ -14,7 +14,7 @@ from typing import Protocol
 
 import c1
 from character.interactions import preset
-from character.routine import ACTS, QUIET, Routine, energy_now, sleep_cause
+from character.routine import ACTS, Routine
 from observation.body_state import BodyState, settled
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
@@ -35,7 +35,7 @@ RENEWED = ("accompany", "sit", "listen", "attend_session")
 TARGET_GONE = c1.PHASE_REASONS["blocked"] + ("covered",)
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
 AFTER_DROP_STAND = 30.0  # seconds after the user's drag of her ends in which no seated behavior starts
-STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
+STILL = ("typing", "gaming", "switching")  # ActivityContext activities with no focus walk
 TICK_TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top")
 EYES = ("eyes", "head")
 # random tick type -> (channels, exit); hold_window_edge also takes the hand of its side
@@ -249,6 +249,8 @@ class Director:
         self._one_shot = None  # {name, mood, cause} while a one-shot shows
         self._fidget_owed = False  # the renderer rejected the library motion of her last fidget: the next trigger is the pack's
         self._spell = None  # {name: think or relax, until} while a session works
+        self._asleep = False  # the last poll's hard schedule was sleep
+        self._meeting = False  # the last poll's facts had the user in a meeting or sharing their screen
 
     def set_interaction(self, interaction_preset):
         """The preset of the random tick, wandering and focus walks from now on; False when it is already the one."""
@@ -404,9 +406,9 @@ class Director:
         # a level above the hard schedule starts no guard or fly; one that holds goes on
         hard = None if facts is None else self._spell_of(
             self.routine.hard(now, facts, seated, self.port.offers, start=above == "routine"), now)
-        if hard is None and self.resting(s, now):
-            hard = ("sleep", "rest")
-        rest = self._posture(s, now) if hard is not None and hard[0] == "sleep" else None
+        self._asleep = hard is not None and hard[0] == "sleep"
+        self._meeting = facts is not None and facts["meeting"]
+        rest = self._posture(s, now)
         event = self._event(s, seated)
         if event is None:
             self._latched.pop(("sent", "row"), None)
@@ -647,7 +649,7 @@ class Director:
         if (hint is None or capabilities is None or kind not in capabilities
                 or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
                 or self.port.stage() != "normal" or self.port.body_taken() or _speech(s)
-                or s.get("activity") in ("switching", "meeting", "gaming")
+                or self._meeting or s.get("activity") in ("switching", "gaming")
                 or self._plan is not None and self._plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
                        and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
@@ -720,13 +722,8 @@ class Director:
         return None
 
     def resting(self, s, now):
-        """No session at work or waiting, no speech or typing, no input for QUIET, and sleep_cause holds for user_now's
-        absence and the input's quiet, as in her hard schedule."""
-        idle, absence = s.get("idle_s"), s.get("absence")
-        if s["session"] is not None and s["state"] in ACCOMPANY + ATTEND or _speech(s) or s["typing"] \
-                or idle is not None and idle < QUIET:
-            return False
-        return sleep_cause(now, absence and now - absence["since"], idle, energy_now(self.state, now)) is not None
+        """Her hard schedule slept at the last poll, and no speech or typing holds."""
+        return self._asleep and not _speech(s) and not s["typing"]
 
     def typing(self, s, now):
         """The user starts typing: one short glance of her eyes and head at the focus window, which the renderer runs as
@@ -741,7 +738,7 @@ class Director:
         """Her routine's level only: a nod over her upper body (the acknowledge intent's clip, BodyPort.gesture) each
         time her nod need is full (Routine.urge_nod); none over a meeting or while a one-shot of hers or a one-shot
         perform on her base layer shows."""
-        if s.get("activity") == "meeting" or self._one_shot is not None or self.port.performing() \
+        if self._meeting or self._one_shot is not None or self.port.performing() \
                 or not self.routine.urge_nod():
             return
         self.port.gesture("acknowledge")
@@ -877,7 +874,7 @@ class Director:
     def _pick(self, s, now, source, event, prefer=None):
         """A random tick's behavior among the types allowed now; prefer: a type to keep when it still can be.
         Switching or meeting: none this round; reading: observe the focus window when it can be."""
-        if s.get("activity") in ("switching", "meeting"):
+        if self._meeting or s.get("activity") == "switching":
             return None
         choices = self._choices(s, now)
         kinds = [kind for kind in TICK_TYPES if choices[kind]]
@@ -952,7 +949,7 @@ class Director:
                 self.port.cancel(record, "expired", "_follow_routine")
             self.routine.end(now, plan["name"])
             self._plan = None
-        if paused or s.get("activity") in ("switching", "meeting") or self.port.performing():
+        if paused or self._meeting or s.get("activity") == "switching" or self.port.performing():
             return  # a one-shot perform ends by itself and changes port.active, which the next _moment sees
         working = s["session"] is not None and s["state"] in ACCOMPANY
         moment = self._moment(s, working, seated, present, now)
@@ -1022,7 +1019,7 @@ class Director:
             run["moved"] = self._settled is not None and window_id != self._settled
             self._settled = window_id
         target = {"kind": "window", "window_id": window_id, "side": None}
-        if not run["moved"] or s["fullscreen"] or s.get("activity") in STILL \
+        if not run["moved"] or s["fullscreen"] or self._meeting or s.get("activity") in STILL \
                 or not self._free(s, now, "short_walk", target):
             return
         run["moved"] = False

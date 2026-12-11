@@ -180,6 +180,20 @@ class SpatialCase(unittest.TestCase):
         """Her real routine from now on, drawing from seed."""
         self.spatial.director.routine = Routine(state=state, rng=random.Random(seed))
 
+    def user_now(self, **over):
+        """The Director's activity layer on, its facts the server's situation() over s: user_now has the user away
+        while s has an absence, the focus state is s's state; over (self.user_over) on top."""
+        self.user_over = over
+
+        def facts():
+            absence = self.s.get("absence")
+            away = {"presence": "afk", "presence_s": self.now - absence["since"]} if absence else {}
+            return {"focus_state": self.s["state"], "busy_since": None, "tool_since": None, "pending": 0,
+                    "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
+                    "meeting": False, "fullscreen": False, "typing": False, **away, **self.user_over}
+        self.spatial.director.facts = facts
+        self.spatial.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+
     def shape(self, messages=None):
         return [(m["type"], m["target"], (m["trigger"]["source"], m["trigger"]["event"]), m["replaces"])
                 for m in (self.sent if messages is None else messages)]
@@ -844,10 +858,13 @@ class FocusWalkTest(SpatialCase):
 
     def test_no_focus_walk_while_hidden_fullscreen_typing_or_busy(self):
         for over in ({"window_id": None}, {"window_id": 202, "fullscreen": True}, {"window_id": 202, "typing": True},
-                     *({"window_id": 202, "activity": a} for a in ("meeting", "gaming", "switching"))):
+                     {"window_id": 202, "meeting": True},
+                     *({"window_id": 202, "activity": a} for a in ("gaming", "switching"))):
             with self.subTest(over=over):
                 self.setUp()
-                self.stay(30, **over)
+                if "meeting" in over:  # user_now's meeting, as the server's situation() carries it
+                    self.user_now(meeting=True)
+                self.stay(30, **{k: v for k, v in over.items() if k != "meeting"})
                 self.assertEqual(self.walks(), [])
 
 
@@ -919,9 +936,13 @@ class ActivityTest(SpatialCase):
         for activity in ("switching", "meeting"):
             with self.subTest(activity=activity):
                 self.setUp()
-                self.s["activity"] = activity
+                if activity == "meeting":  # user_now's meeting, as the server's situation() carries it
+                    self.user_now(meeting=True)
+                else:
+                    self.s["activity"] = activity
                 self.do("idle")
                 self.assertEqual(self.sent, [])
+                self.user_over = {}
                 self.step(ROUND, activity=None)  # the next round ticks as usual
                 self.assertEqual([m["trigger"]["source"] for m in self.sent], ["tick"])
                 self.assertValid()
@@ -1065,7 +1086,11 @@ class VariantTest(SpatialCase):
 
 
 class PostureTest(SpatialCase):
-    """A quiet desk lets her rest; input, speech or a session ends it."""
+    """user_now's absence lets her rest; the user's return, typing, speech or a session ends it."""
+
+    def setUp(self):
+        super().setUp()
+        self.user_now()
 
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]
@@ -1099,22 +1124,22 @@ class PostureTest(SpatialCase):
                          (None, {"source": "user", "event": "rest"}, 1, ["full_body", "contact"], False))
         self.assertValid()
 
-    def test_rest_at_2330_after_5_min_quiet(self):
+    def test_rest_at_2330_as_soon_as_the_user_is_away(self):
         for hour, rests in ((23, True), (14, False)):
             with self.subTest(hour=hour):
                 self.setUp()
                 self.now = local(hour) + 1800
                 self.step(0, idle_s=0.0)
-                self.step(spatial.QUIET - 1, idle_s=spatial.QUIET - 1)
-                self.assertEqual(self.sits(), [])
-                self.step(1, idle_s=spatial.QUIET)
+                self.step(spatial.QUIET, idle_s=spatial.QUIET)
+                self.assertEqual(self.sits(), [], "a quiet desk is not an absence")
+                self.step(1, idle_s=spatial.QUIET + 1, **self.away())
                 self.assertEqual([m["trigger"]["event"] for m in self.sits()], ["rest"] if rests else [])
                 if rests:  # the checker wants at least one message
                     self.assertValid()
 
     def test_rest_ends_on_input_speech_or_session(self):
         # condition None: the typing accompany replaces it (it ends on user_typing)
-        for wake, condition in (({"idle_s": 0.4}, "user_typing"), ({"absence": None}, "user_typing"),
+        for wake, condition in (({"absence": None}, "user_typing"),
                                 ({"typing": True}, None), ({"user_speaking": True}, "speech_start"),
                                 ({"session": "codex:A", "state": "thinking"}, "session_state")):
             with self.subTest(wake=wake):
@@ -1301,6 +1326,7 @@ class AdmitTest(SpatialCase):
 
     def test_offstage_renews_a_running_sit(self):
         self.now = local(14)
+        self.user_now()
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
         self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
         [sit] = self.sent
@@ -4646,6 +4672,7 @@ class ExitingSitTest(SpatialCase):
 
     def test_a_posture_refused_busy_while_she_stands_up_goes_out_after_the_sit_s_receipt(self):
         self.now = local(14)
+        self.user_now()
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
         self.step(routine.SLEEP_AFTER - 8, idle_s=routine.SLEEP_AFTER)
         sit = self.exiting()

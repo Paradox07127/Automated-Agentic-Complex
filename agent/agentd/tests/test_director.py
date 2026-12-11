@@ -939,17 +939,21 @@ class OffstageRowTest(DirectedCase):
 
 
 class NightRestTest(DirectedCase):
-    """At night a quiet desk is a rest: on the quiet stage after the walk to the edge, and only where she can sit."""
+    """At night user_now's absence is a rest: on the quiet stage after the walk to the edge, and only where she can sit."""
 
     def setUp(self):
         super().setUp()
         self.now = local(1)
 
+    def away(self):
+        self.directed(presence="afk", presence_s=200.0)
+
     def test_on_the_quiet_stage_she_rests_after_the_walk_to_the_edge(self):
         self.step(0, idle_s=10.0)
         self.enter("quiet")
+        self.away()
         for _ in range(3):
-            self.step(1, idle_s=director.QUIET + 55)
+            self.step(1, idle_s=200.0)
         [walk] = self.sent
         self.assertEqual((walk["type"], walk["target"]), ("short_walk", director.EDGE))
         self.receipt(walk["behavior_id"], "completed")
@@ -959,8 +963,9 @@ class NightRestTest(DirectedCase):
 
     def test_no_rest_sit_where_the_body_state_has_no_floor_seat(self):
         self.spatial.body_state.update(body(floor_seat=False))
+        self.away()
         for _ in range(3):
-            self.step(1, idle_s=director.QUIET + 55)
+            self.step(1, idle_s=200.0)
         self.assertEqual([m for m in self.sent if m["type"] == "sit"], [])
 
 
@@ -981,6 +986,33 @@ class SleepTest(DirectedCase):
         self.step(1, session="codex:A", state="awaiting_input", needs_user=True,
                   absence={"id": "1-1", "since": self.now - away})
         self.assertNotEqual(self.registry.activity, "sleep")
+
+    def rest_sits(self):
+        return [m for m in self.sent if (m["type"], m["trigger"]["event"]) == ("sit", "rest")]
+
+    def test_at_night_a_present_user_without_input_does_not_put_her_to_rest(self):
+        self.now = local(1)
+        self.directed()  # user_now: present, as over a video, a call or a fullscreen game
+        for _ in range(3):
+            self.step(1, idle_s=routine.QUIET + 55)
+        self.assertNotEqual(self.registry.activity, "sleep")
+        self.assertEqual(self.rest_sits(), [])
+
+    def test_at_night_she_rests_as_soon_as_her_routine_sleeps_for_the_absence(self):
+        self.now = local(1)
+        away = 183.0  # user_now's absence starts at the last input and shows once HID idle passes AWAY_AFTER
+        self.directed(presence="afk", presence_s=away)
+        self.step(1, idle_s=away, absence={"id": "1-1", "since": self.now - away})
+        self.assertEqual(self.registry.activity, "sleep")
+        self.assertEqual(len(self.rest_sits()), 1)
+
+    def test_an_absence_user_now_no_longer_vouches_for_does_not_put_her_to_rest(self):
+        self.now = local(14)
+        away = routine.SLEEP_AFTER + 100
+        self.directed(presence="unknown", presence_s=away)  # the beats stopped: presence is unknown, the absence stays
+        self.step(1, idle_s=away, absence={"id": "1-1", "since": self.now - away})
+        self.assertNotEqual(self.registry.activity, "sleep")
+        self.assertEqual(self.rest_sits(), [])
 
 
 class RoutineRefusalTest(unittest.TestCase):
@@ -1345,10 +1377,13 @@ class TypingNodTest(DirectedCase):
             self.enter("quiet")
             return {"activity": "meeting"}
 
+        def in_a_call():  # user_now's meeting, as the server's situation() carries it
+            self.directed(meeting=True)
+            return {}
+
         cases = [("speaking", lambda: {"speaking": True}), ("voicing", lambda: {"voicing": True}),
                  ("user_speaking", lambda: {"user_speaking": True}), ("hidden", hidden),
-                 ("fullscreen", lambda: {"fullscreen": True}), ("meeting", meeting),
-                 ("meeting_activity", lambda: {"activity": "meeting"})]
+                 ("fullscreen", lambda: {"fullscreen": True}), ("meeting", meeting), ("in_a_call", in_a_call)]
         for case, arrange in cases:
             with self.subTest(case=case):
                 self.setUp()

@@ -46,7 +46,7 @@ class ContextMixin:
             self._presence = (presence, now)
         # An absence began at the last input.
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
-        jobs = getattr(getattr(self, "character_agent", None), "jobs", None)  # none without a character agent or its jobs
+        jobs = getattr(self.character_agent, "jobs", None)  # none without a character agent or its jobs
         # the state her body shows, as spatial_situation() gives it; the Director takes the need of the user and
         # fullscreen from spatial_situation()
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
@@ -200,7 +200,7 @@ class ContextMixin:
 
     def _interpreted(self, now):
         """The continuous interpreter's fresh tasks for assemble(); none without its service or its consent."""
-        service = getattr(getattr(self, "character_agent", None), "observations", None)
+        service = getattr(self.character_agent, "observations", None)
         if not service:
             return []
         return activity.interpreted(service.understanding(), service.get, now)

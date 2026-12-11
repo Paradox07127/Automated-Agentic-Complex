@@ -11,7 +11,8 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import QUIET, SEATED, Director, _key, _spec, _speech
+from character.director import SEATED, Director, _key, _spec, _speech
+from character.routine import QUIET
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id

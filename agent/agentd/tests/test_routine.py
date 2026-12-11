@@ -463,6 +463,11 @@ class DayTest(unittest.TestCase):
         made.begin()
         return made
 
+    def user_now(self, sp, **over):
+        """sp's Director gets the server's situation() as facts(**over) and a Behavior to publish to."""
+        sp.director.facts = lambda: facts(**over)
+        sp.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+
     def test_she_sits_about_half_the_day(self):
         sp = self.spatial(random.Random(21))
         # the user's day: coding with sessions at work, reading, a video in the afternoon, some typing
@@ -602,12 +607,15 @@ class DayTest(unittest.TestCase):
                 self.assertFalse([row for row in sp.running() if row["type"] == "climb_window_top"])
 
     def test_the_no_interrupt_zone_holds(self):
-        for over, banned in (({"fullscreen": True}, set(KINDS) - {"idle"}), ({"activity": "meeting"}, set(KINDS)),
+        for over, banned in (({"fullscreen": True}, set(KINDS) - {"idle"}), ({"meeting": True}, set(KINDS)),
                              ({"activity": "switching"}, set(KINDS)),
                              ({"typing": True}, {"short_walk", "climb_window_top"})):
             with self.subTest(over=over):
                 sp = self.spatial(random.Random(3))
-                self.s.update(over)
+                if "meeting" in over:  # user_now's meeting comes with the server's situation()
+                    self.user_now(sp, meeting=True)
+                else:
+                    self.s.update(over)
                 for _ in range(720):
                     self.now += 5.0
                     sp.poll()
@@ -623,10 +631,11 @@ class DayTest(unittest.TestCase):
             sits |= {b["behavior_id"] for b in sp.running() if b["type"] == "sit" and b["trigger"]["source"] == "tick"}
         self.assertTrue(sits)
 
-    def test_night_quiet_is_a_rest_and_no_routine(self):
+    def test_night_absence_is_a_rest_and_no_routine(self):
         sp = self.spatial(random.Random(3))
+        self.user_now(sp, presence="afk", presence_s=200.0)
         self.now = local(23, 30)
-        self.s.update(activity="unknown", idle_s=spatial.QUIET)
+        self.s.update(activity="away", idle_s=200.0)
         for _ in range(120):
             self.now += 5.0
             sp.poll()
