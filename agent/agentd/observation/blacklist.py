@@ -17,6 +17,7 @@ ALLOW_FIELDS = ("bundle_ids", "app_names", "domains")  # the lists of "allow"
 MODES = ("allow", "deny")
 WINDOW_KEYS = ("app", "bundle_id", "pid", "window_id", "title", "url_host", "category")
 TITLE_MAX = 256
+ANY_TITLE = re.compile(r"[\s\S]")  # matches every non-empty title
 # A host name alone, in any case and with its root dot, or a bracketed IPv6 address; normal_host() is its normal form.
 HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?|\[[0-9A-Fa-f:.]+\]")
 # Never observe the control panel itself, even with an old or customized blacklist.json; on Windows its app_id is the
@@ -81,10 +82,12 @@ class Blacklist:
                     try:
                         titles.append(re.compile(p))
                     except re.error as error:
+                        # Fail closed as the shell does: a rule that cannot be read hides every window with a title.
+                        titles.append(ANY_TITLE)
                         if self.errors is not None:
                             self.errors.record("blacklist_pattern_invalid",
                                                f"blacklist.json title pattern invalid: {error}",
-                                               detail=f"{self.path}: {error}")
+                                               detail=f"title rule {p!r} in {self.path}: {error}")
                 rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
                          "bundles": set(data.get("bundle_ids", [])),
                          "names": {n.casefold() for n in data.get("app_names", [])},

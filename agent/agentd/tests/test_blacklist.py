@@ -305,13 +305,15 @@ class BlacklistTest(unittest.TestCase):
         self.records = getattr(self, "records", [])
         return Blacklist(self.path, ErrorLog(lambda line: self.records.append(json.loads(line))))
 
-    def test_invalid_title_regex_pattern_is_skipped_and_recorded(self):
+    def test_a_title_rule_that_does_not_compile_hides_every_window_with_a_title_and_is_recorded(self):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
         bl = self.recording()
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
-        self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+        self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+        self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": ""}))
         [record] = self.errors()
         self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_pattern_invalid"))
+        self.assertIn("[unclosed", record["detail"])
         self.assertIn(str(self.path), record["detail"])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):

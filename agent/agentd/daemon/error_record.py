@@ -13,7 +13,8 @@ Codes (every `code` a record carries):
 - `speech_failed`: the TTS gave a turn's speech no audio, once per turn; `message` `<reason> from <host>`.
 - `tts_token_missing`: agentd starts with a TTS URL but no saved token.
 - `permission_denied`: the shell reports a missing system grant; `message` names the grant.
-- `blacklist_pattern_invalid`, `blacklist_unreadable`: blacklist.json has a bad title pattern, or cannot be read.
+- `blacklist_pattern_invalid`, `blacklist_unreadable`: blacklist.json has a bad title pattern (every titled window is
+  hidden until it is fixed), or cannot be read.
 CODES lists them all but a route's own reply code.
 """
 from datetime import datetime, timezone

@@ -3105,8 +3105,8 @@ export interface Resources {
       "next": "在设置的「交流」页填好语音服务的令牌"
     },
     "blacklist_pattern_invalid": {
-      "reason": "排除名单里有一条窗口标题规则写法不对，已被跳过",
-      "next": "在设置的「感知」页改正这条规则"
+      "reason": "排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口",
+      "next": "在设置的「感知」页改正这条规则，出错的是哪一条写在错误详情里"
     },
     "blacklist_unreadable": {
       "reason": "排除名单读不出来，修好之前角色看不到任何窗口",

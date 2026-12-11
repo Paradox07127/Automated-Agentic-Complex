@@ -284,8 +284,8 @@
     "next": "Enter the voice service token in Settings › Communication"
   },
   "blacklist_pattern_invalid": {
-    "reason": "A window-title rule in the exclude list is written wrongly and was skipped",
-    "next": "Fix this rule in Settings › Awareness"
+    "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, she sees no window that has a title",
+    "next": "Fix this rule in Settings › Awareness; the error details name the rule"
   },
   "blacklist_unreadable": {
     "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",

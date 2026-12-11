@@ -94,7 +94,7 @@
     {"code": "http_5xx", "component": "agentd", "user_reason": "后台服务处理这项请求时出错", "user_next": "稍后重试；反复出现时重启后台服务", "severity": "error", "actions": ["restart_backend", "copy_diagnostics"]},
     {"code": "speech_failed", "component": "agentd", "user_reason": "这句回复没有合成出声音", "user_next": "重新测试语音服务；仍不行时到设置里检查语音合成", "severity": "error", "actions": ["retest_voice", "open_voice_settings"]},
     {"code": "tts_token_missing", "component": "agentd", "user_reason": "语音服务填了地址，但还没有填令牌", "user_next": "在设置的「交流」页填好语音服务的令牌", "severity": "error", "actions": ["open_voice_settings"]},
-    {"code": "blacklist_pattern_invalid", "component": "agentd", "user_reason": "排除名单里有一条窗口标题规则写法不对，已被跳过", "user_next": "在设置的「感知」页改正这条规则", "severity": "warning", "actions": ["open_exclude_list"]},
+    {"code": "blacklist_pattern_invalid", "component": "agentd", "user_reason": "排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口", "user_next": "在设置的「感知」页改正这条规则，出错的是哪一条写在错误详情里", "severity": "warning", "actions": ["open_exclude_list"]},
     {"code": "blacklist_unreadable", "component": "agentd", "user_reason": "排除名单读不出来，修好之前角色看不到任何窗口", "user_next": "在设置的「感知」页重新保存排除名单", "severity": "error", "actions": ["open_exclude_list"]},
     {"code": "timeout", "component": "agentd", "user_reason": "这次请求等了太久仍无响应，已经超时", "user_next": "再试一次；反复出现时测试一下模型连接", "severity": "error", "actions": ["retest_model"]},
     {"code": "auth_expired", "component": "agentd", "user_reason": "对话用的模型账号登录已过期", "user_next": "在设置的「内核」页重新登录后再试", "severity": "error", "actions": ["open_kernel", "retest_model"]},
