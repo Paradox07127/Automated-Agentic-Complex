@@ -27,6 +27,8 @@ export const SERVICE_TIMING = {
   stop: 4,
   /** Between checks whether a local command's or a tunnel's port listens. */
   listenPoll: 0.5,
+  /** From launch until the port must listen, as agentd's own start; past it the process is stopped and the service fails. */
+  listenDeadline: 90,
   /** A remote `ensure`, which may cold-start the service; agentd's own ensure waits as long. */
   ensure: 200,
   /** A remote `stop` or `status`. */
@@ -343,13 +345,20 @@ export class ServiceSupervisor {
     this.runningOnceListening(r.url, port);
   }
 
-  /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running. */
+  /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running;
+   *  past SERVICE_TIMING.listenDeadline it stops the process and fails. */
   private runningOnceListening(url: string, port: number): void {
-    const launched = this.generation;
+    const launched = this.generation, deadline = performance.now() + SERVICE_TIMING.listenDeadline * 1000 * this.scale;
     const poll = async () => {
       if (launched !== this.generation) return;
-      if (!(await urlListens(url, port))) return this.after(SERVICE_TIMING.listenPoll, () => void poll());
-      if (launched === this.generation) this.setState({ kind: 'running' });
+      if (await urlListens(url, port)) {
+        if (launched === this.generation) this.setState({ kind: 'running' });
+        return;
+      }
+      if (launched !== this.generation) return;
+      if (performance.now() < deadline) return void this.after(SERVICE_TIMING.listenPoll, () => void poll());
+      await this.stopNow('listen_deadline');
+      this.setState({ kind: 'failed', reason: i18n.t('appMain:services.notListening', { port, seconds: SERVICE_TIMING.listenDeadline }) });
     };
     void poll();
   }

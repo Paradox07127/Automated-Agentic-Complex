@@ -206,7 +206,8 @@
     "confirmLocal": "保存すると、コマンド {{command}} がこのPCで実行されます。保存しますか？",
     "confirmLocalIn": "保存すると、コマンド {{command}} がこのPCの {{cwd}} で実行されます。保存しますか？",
     "portInUse": "ポート {{port}} は使用中です",
-    "cwdMissing": "作業フォルダが存在しません：{{cwd}}"
+    "cwdMissing": "作業フォルダが存在しません：{{cwd}}",
+    "notListening": "{{seconds}} 秒以内にポート {{port}} で待ち受けが始まりませんでした"
   },
   "settings": {
     "configUnreadable": "config.json を読み込めないため、保存していません",

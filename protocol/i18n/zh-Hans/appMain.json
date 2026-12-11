@@ -206,7 +206,8 @@
     "confirmLocal": "保存后，命令 {{command}} 会在这台电脑上执行。确定保存？",
     "confirmLocalIn": "保存后，命令 {{command}} 会在这台电脑上的 {{cwd}} 里执行。确定保存？",
     "portInUse": "端口 {{port}} 被占用",
-    "cwdMissing": "工作目录不存在 {{cwd}}"
+    "cwdMissing": "工作目录不存在 {{cwd}}",
+    "notListening": "{{seconds}} 秒内端口 {{port}} 没有开始监听"
   },
   "settings": {
     "configUnreadable": "config.json 读不了，没有保存",

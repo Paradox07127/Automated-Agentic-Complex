@@ -329,7 +329,8 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
   const s = setup({ mode: 'crash' });
   const port = await freePort();
   const config = s.write({ url: `http://127.0.0.1:${port}` });
-  const tunnel = supervisor({ config, watcherScript: s.watcher, timeScale: 0.001, onStatus: s.onStatus });
+  // Scaled so the 90 s listen deadline outlasts a node start and the 300 s crash window holds the five crashes.
+  const tunnel = supervisor({ config, watcherScript: s.watcher, timeScale: 0.01, onStatus: s.onStatus });
   try {
     tunnel.start();
     assert.ok(await until(20, () => tunnel.state.kind === 'failed'), s.seen.join('\n'));
@@ -406,7 +407,8 @@ test('a port held by this user\'s ssh is external, checked again after 60 s, the
   const s = setup({ tts: { url: `http://127.0.0.1:${port}` } });
   const uid = process.getuid?.();
   let checks = 0;
-  const tunnel = supervisor({ config: s.config, watcherScript: s.watcher, timeScale: 0.002,
+  // Scaled so the 90 s listen deadline outlasts a node start.
+  const tunnel = supervisor({ config: s.config, watcherScript: s.watcher, timeScale: 0.01,
     listeners: async () => { checks += 1; return [{ pid: 1, uid, command: 'ssh' }]; }, onStatus: s.onStatus });
   try {
     tunnel.start();
@@ -683,11 +685,29 @@ test('local runs the command under parent_watch.py in its cwd, starting until it
   }
 });
 
+test('a local command whose port does not listen within 90 s is stopped and fails naming the port and the time', async () => {
+  const s = setup({ mode: 'stay' });
+  const port = await freePort();
+  // 90 s scaled to 180 ms.
+  const service = supervisor({ config: s.write({ mode: 'local', url: `http://127.0.0.1:${port}`, command: ['srv'] }),
+    watcherScript: s.watcher, timeScale: 0.002, onStatus: s.onStatus });
+  try {
+    service.start();
+    assert.ok(await until(10, () => service.state.kind === 'failed'), s.seen.join('\n'));
+    assert.deepEqual(s.seen, ['starting', 'stopped', `failed(90 秒内端口 ${port} 没有开始监听)`]);
+    assert.equal(s.launches().length, 1);
+  } finally {
+    await service.stop();
+    await s.cleanup();
+  }
+});
+
 test('a local command that exits restarts with the backoff; a taken port or a missing cwd starts nothing', async () => {
   const s = setup({ mode: 'crash' });
   const port = await freePort();
+  // Scaled so the 90 s listen deadline outlasts a node start and the 300 s crash window holds the five crashes.
   const service = supervisor({ config: s.write({ mode: 'local', url: `http://127.0.0.1:${port}`, command: ['srv'] }),
-    watcherScript: s.watcher, timeScale: 0.001, onStatus: s.onStatus });
+    watcherScript: s.watcher, timeScale: 0.01, onStatus: s.onStatus });
   try {
     service.start();
     assert.ok(await until(20, () => service.state.kind === 'failed'), s.seen.join('\n'));

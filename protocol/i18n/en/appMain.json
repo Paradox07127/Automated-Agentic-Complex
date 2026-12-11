@@ -206,7 +206,8 @@
     "confirmLocal": "Once saved, the command {{command}} runs on this computer. Save?",
     "confirmLocalIn": "Once saved, the command {{command}} runs on this computer in {{cwd}}. Save?",
     "portInUse": "Port {{port}} is in use",
-    "cwdMissing": "Working folder doesn’t exist: {{cwd}}"
+    "cwdMissing": "Working folder doesn’t exist: {{cwd}}",
+    "notListening": "Port {{port}} didn’t start listening within {{seconds}} s"
   },
   "settings": {
     "configUnreadable": "Can’t read config.json; nothing was saved",
