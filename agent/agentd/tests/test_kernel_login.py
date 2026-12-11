@@ -16,7 +16,7 @@ from character_agent.services.kernel_login import KernelLogin
 
 FAKE_ACP = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 
-# One script plays both CLIs. `mode` beside it: ok, deny or hang. "signed" in the profile directory is the login.
+# One script plays both CLIs. `mode` beside it: ok, slow_exit, deny or hang. "signed" in the profile directory is the login.
 FAKE_CLI = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +39,10 @@ if args == ["auth", "login", "--claudeai"]:
     print("If the browser didn't open, visit: https://claude.ai/oauth/authorize?x", flush=True)
     if mode == "hang":
         time.sleep(60)
+    if mode == "slow_exit":  # the output ends before the process does
+        os.close(1); os.close(2)
+        time.sleep(0.5)
+        mode = "ok"
     if mode == "ok":
         open(signed, "w").close()
     sys.exit(0 if mode == "ok" else 1)
@@ -112,6 +116,12 @@ class KernelLoginTest(unittest.TestCase):
                          {"signed_in": True, "email": "c@example.com", "plan": "max"})
         self.assertEqual(self.login.logout("claude", str(self.cli))["accounts"], {})
         self.assertFalse(self.login.signed_in("claude", str(self.cli), True))
+
+    def test_a_cli_that_exits_after_its_output_ends_is_still_signed_in(self):
+        self.mode("slow_exit")
+        self.login.start("claude", str(self.cli))
+        self.assertIsNone(self.finished()["error"])
+        self.assertTrue(self.login.signed_in("claude", str(self.cli), True))
 
     def test_a_denied_sign_in_reports_why_and_stays_signed_out(self):
         self.mode("deny")

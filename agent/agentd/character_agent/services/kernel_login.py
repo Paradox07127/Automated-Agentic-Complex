@@ -16,6 +16,7 @@ from fsutil import atomic_write_json, read_json
 from infra.platform import make_private_dir, new_group_options, release_group, signal_group, track_group
 
 TIMEOUT = 300  # seconds a sign-in waits for the browser
+EXIT_WAIT = 5  # seconds a sign-in CLI has to exit by itself once its output ends
 STATUS_SECONDS = 60  # how long a probed sign-in state holds
 DEEPSEEK_POLL = deepseek.DEEPSEEK_POLL  # seconds between sign-in probes while the DeepSeek desktop client is open
 # Codex otherwise writes its tokens to CODEX_HOME/auth.json; "keyring" fails instead of falling back to the file.
@@ -215,9 +216,13 @@ class KernelLogin:
         lines = _lines(proc)
         try:
             _next(lines, lambda line: line is None, TIMEOUT, raw=True)
+            try:
+                code = proc.wait(EXIT_WAIT)  # killed before it exits, a signed-in CLI would read as denied
+            except subprocess.TimeoutExpired:
+                code = None
         finally:
             _stop({"proc": proc})
-        if proc.wait() != 0:
+        if code != 0:
             raise LoginFailed("login_denied")
 
     def logout(self, backend, cli=None, *, agent=None):
@@ -259,7 +264,7 @@ def _stop(attempt):
     if proc.poll() is None:
         try:
             signal_group(proc, force=True)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):  # Darwin's EPERM: only exiting members are left
             pass
     proc.wait()
     release_group(proc)
