@@ -21,6 +21,8 @@ export interface WireCommitment {
     | null;
   /** When its card was first on screen since it last came due; null: not yet. */
   seen_at: number | null;
+  /** When the user completed, cancelled or snoozed what last came due; null: not yet. */
+  handled_at: number | null;
 }
 
 /** server.py:3178-3194 GET /agent/snapshot: each part is that route's body, null when it answered 503. */

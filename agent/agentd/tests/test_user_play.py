@@ -27,6 +27,7 @@ class UserPlayTest(SpatialCase):
     def sit(self):
         """Her rest on a quiet desk the user left, running."""
         self.now = local(14)
+        self.user_now()
         self.step(0, idle_s=0.0, absence={"id": "1-1", "since": self.now})
         self.step(routine.SLEEP_AFTER, idle_s=routine.SLEEP_AFTER)
         [sit] = self.sits()
