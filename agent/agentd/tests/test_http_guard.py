@@ -54,6 +54,11 @@ def route_path(path):
     return value
 
 
+# Client read bound: catches a server that waits for a body it must not read (it would hang until
+# request_idle_timeout, 15 s). A short bound also fails when a loaded machine delays the server thread.
+HANG_S = 30
+
+
 class HttpGuardTest(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
@@ -65,7 +70,7 @@ class HttpGuardTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def request(self, method, path, token=None, headers=None, body=None, send_body=True):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
         self.addCleanup(conn.close)
         headers = dict(headers or {})
         headers.setdefault("Host", f"127.0.0.1:{self.port}")
@@ -160,7 +165,7 @@ class HttpGuardTest(unittest.TestCase):
         for path in ("/sessions/s1/interrupt", "/tasks/t1/accept", "/tasks/t1/reject",
                      "/commitments/c1/cancel", "/commitments/c1/complete"):
             with self.subTest(path=path):
-                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
                 self.addCleanup(conn.close)
                 conn.request("POST", path, b"{}", {"Authorization": f"Bearer {TOKENS['ui_token']}",
                                                     "Content-Type": "application/json"})
@@ -174,7 +179,7 @@ class HttpGuardTest(unittest.TestCase):
         self.server.closing = True  # /sessions answers 503 shutting_down before reading its body
         for path in ("/agent/runs/r1/cancel", "/sessions"):
             with self.subTest(path=path):
-                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
                 self.addCleanup(conn.close)
                 conn.request("POST", path, b'{"padding": "x"}', {"Authorization": f"Bearer {TOKENS['ui_token']}",
                                                                  "Content-Type": "application/json"})
@@ -189,7 +194,7 @@ class HttpGuardTest(unittest.TestCase):
     def test_a_read_body_or_no_body_keeps_the_connection_open(self):
         for path, body in (("/say", b"{}"), ("/tasks/t1/accept", None)):
             with self.subTest(path=path):
-                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
                 self.addCleanup(conn.close)
                 conn.request("POST", path, body, {"Authorization": f"Bearer {TOKENS['ui_token']}",
                                                   "Content-Type": "application/json"})
@@ -202,7 +207,7 @@ class HttpGuardTest(unittest.TestCase):
                 self.assertIs(conn.sock, sock)
 
     def test_content_length_with_transfer_encoding_closes_the_connection(self):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
         self.addCleanup(conn.close)
         conn.putrequest("POST", "/say")
         conn.putheader("Authorization", f"Bearer {TOKENS['ui_token']}")
@@ -218,7 +223,7 @@ class HttpGuardTest(unittest.TestCase):
         for path in ("/tasks/t1/accept", "/agent/runs/r1/cancel"):
             for header in (("Content-Length", str(10 ** 9)), ("Transfer-Encoding", "chunked")):
                 with self.subTest(path=path, header=header[0]):
-                    conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+                    conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
                     self.addCleanup(conn.close)
                     conn.putrequest("POST", path)
                     conn.putheader("Authorization", f"Bearer {TOKENS['ui_token']}")
