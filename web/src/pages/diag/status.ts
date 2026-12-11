@@ -173,7 +173,7 @@ const CAP_ORDER = ['generation', 'mouth', 'voice'];
 export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   [
     'missing_api_key', 'sign_in_required', 'plan_usage_not_enabled', 'secret_store_unavailable', 'credential_permissions', 'settings_unreadable',
-    'no_tts', 'no_llm', 'tts_unavailable', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
+    'no_tts', 'no_llm', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
     'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing', 'runtime_version_not_verified',
     'runtime_protocol_unavailable', 'sdk_protocol_unavailable', 'sdk_policy_capability_missing', 'sdk_effort_capability_missing',
     'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',

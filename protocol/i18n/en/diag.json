@@ -168,7 +168,6 @@
       "settings_unreadable": "Can’t read the settings file",
       "no_tts": "No voice synthesis set up; showing text only",
       "no_llm": "The Operator’s runtime isn’t ready",
-      "tts_unavailable": "TTS service unavailable",
       "unreachable": "Can’t connect to the TTS service",
       "bad_stream": "TTS sent a broken audio stream",
       "empty_stream": "TTS sent no audio",

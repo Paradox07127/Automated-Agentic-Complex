@@ -1997,7 +1997,6 @@ export interface Resources {
         "settings_unreadable": "无法读取配置文件",
         "no_tts": "未配置语音合成，当前仅展示文字",
         "no_llm": "角色运行环境未就绪",
-        "tts_unavailable": "TTS 服务不可用",
         "unreachable": "无法连接 TTS 服务",
         "bad_stream": "TTS 返回的音频流损坏",
         "empty_stream": "TTS 未返回音频",
@@ -2657,7 +2656,6 @@ export interface Resources {
       },
       "result": {
         "connectionLost": "连接断开",
-        "ttsUnavailable": "服务不可用",
         "timeout": "响应超时",
         "badStream": "音频流损坏",
         "emptyStream": "未返回音频",

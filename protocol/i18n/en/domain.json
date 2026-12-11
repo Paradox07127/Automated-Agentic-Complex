@@ -177,7 +177,6 @@
     },
     "result": {
       "connectionLost": "Connection lost",
-      "ttsUnavailable": "Service unavailable",
       "timeout": "Response timed out",
       "badStream": "Audio stream damaged",
       "emptyStream": "No audio returned",

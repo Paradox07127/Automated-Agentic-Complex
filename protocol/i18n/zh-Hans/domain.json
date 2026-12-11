@@ -177,7 +177,6 @@
     },
     "result": {
       "connectionLost": "连接断开",
-      "ttsUnavailable": "服务不可用",
       "timeout": "响应超时",
       "badStream": "音频流损坏",
       "emptyStream": "未返回音频",

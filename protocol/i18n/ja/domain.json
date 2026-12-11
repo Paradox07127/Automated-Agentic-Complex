@@ -177,7 +177,6 @@
     },
     "result": {
       "connectionLost": "接続が切れました",
-      "ttsUnavailable": "サービス利用不可",
       "timeout": "応答タイムアウト",
       "badStream": "音声ストリームの破損",
       "emptyStream": "音声が返されませんでした",

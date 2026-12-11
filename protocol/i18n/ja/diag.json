@@ -167,7 +167,6 @@
       "settings_unreadable": "設定ファイルを読み込めません",
       "no_tts": "音声合成が未設定のため、テキストのみ表示しています",
       "no_llm": "オペレーターの実行環境が準備できていません",
-      "tts_unavailable": "TTS サービス使用不可",
       "unreachable": "TTS サービスに接続できません",
       "bad_stream": "TTS から届いた音声ストリームが壊れています",
       "empty_stream": "TTS から音声が届きません",

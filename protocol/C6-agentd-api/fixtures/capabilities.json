@@ -16,7 +16,7 @@
   "items": {
     "generation": {"state": "unavailable", "reason": "missing_api_key"},
     "mouth": {"state": "ready", "reason": null},
-    "voice": {"state": "degraded", "reason": "tts_unavailable"},
+    "voice": {"state": "degraded", "reason": "unreachable"},
     "personal_agent": {"state": "configured", "reason": null},
     "share_window_text": {"state": "unavailable", "reason": "off"},
     "share_page_text": {"state": "unavailable", "reason": "off"},
