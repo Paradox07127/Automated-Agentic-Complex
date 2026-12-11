@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react';
 import { getBridge } from '../../../bridge';
 
 /** A size within this many px of the last one sent is not reported, so sub-pixel layout jitter does not resize the panel. */
-export const CONTENT_SIZE_STEP = 2;
+const CONTENT_SIZE_STEP = 2;
 
 /** Reports the element's size as the panel's content size whenever it changes; native sizes the panel to it. */
 export function useContentSize(ref: RefObject<HTMLElement | null>) {

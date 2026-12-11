@@ -2,7 +2,7 @@ import type { StreamEvent, Unsubscribe } from '../../../bridge';
 
 // Scripted `/feed` events for screenshots (the bubble plays `reply` for `#/bubble?demo=speech|hidden`); `still=1` delivers them all at once.
 
-export const COMM_DEMOS = ['reply', 'proactive', 'side', 'error', 'subtitle', 'long', 'stack'] as const;
+const COMM_DEMOS = ['reply', 'proactive', 'side', 'error', 'subtitle', 'long', 'stack'] as const;
 export type CommDemo = (typeof COMM_DEMOS)[number];
 
 type Line = Record<string, unknown>;

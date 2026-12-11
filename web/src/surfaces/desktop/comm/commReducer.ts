@@ -6,7 +6,7 @@ import { NEXT } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
 /** `reason` of a proactive, ritual or tap `line` (proactive.py `line_reason`, rituals_glue.py `tap`). */
-export interface LineReason {
+interface LineReason {
   code: string;
   minutes?: number;
   away_min?: number;
@@ -51,8 +51,6 @@ export interface Bar {
   /** ms left in the current timed phase; total is that phase's whole time. */
   left: number;
   total: number;
-  /** Count of main lines this panel has shown, for the eyebrow. */
-  seq: number;
   /** The line's `speak` and the first `utterance_id` it carried; absent on a thinking bar. */
   speak?: boolean;
   utterance?: string | null;
@@ -62,7 +60,6 @@ export interface CommState {
   bars: Bar[];
   /** line_id of the foreground run's line until its final. */
   run: string | null;
-  seq: number;
   /** Lines closed before their final: their later deltas are dropped, and the id is forgotten at the final. */
   closed: readonly string[];
 }
@@ -82,7 +79,7 @@ export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
 export const THINKING_MAX_MS = 120_000;
-export const MAX_BARS = 2;
+const MAX_BARS = 2;
 
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
@@ -92,7 +89,7 @@ const ENDED = {
   [NO_REPLY]: 'surfaces:agentd.noResponse',
 } as const;
 
-export const INITIAL: CommState = { bars: [], run: null, seq: 0, closed: [] };
+export const INITIAL: CommState = { bars: [], run: null, closed: [] };
 
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
@@ -178,19 +175,17 @@ function onLine(s: CommState, e: LineEvent): CommState {
   }
   if (!e.delta && !(e.final && e.error)) return { ...s, run };
   const kind = e.lane === 'side' || (e.lane === 'character' && s.run !== null) ? 'side' : 'main';
-  const seq = kind === 'main' ? s.seq + 1 : s.seq;
-  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, pinned: false, held: false, left: 0, total: 0, seq,
+  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, pinned: false, held: false, left: 0, total: 0,
     speak: e.speak, utterance: e.utterance }, e);
   if (!fresh) return { ...s, run };
-  return { ...s, bars: add(s.bars, fresh), run, seq };
+  return { ...s, bars: add(s.bars, fresh), run };
 }
 
 function onAccepted(s: CommState, id: string, side: boolean): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
-  const seq = kind === 'main' ? s.seq + 1 : s.seq;
-  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, pinned: false, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS, seq };
-  return { ...s, bars: add(s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh), seq };
+  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, pinned: false, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS };
+  return { ...s, bars: add(s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
 const open = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';

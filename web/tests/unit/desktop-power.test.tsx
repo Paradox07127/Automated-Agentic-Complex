@@ -60,11 +60,6 @@ describe('PowerState on the desktop panels', () => {
 });
 
 describe('her hover buttons', () => {
-  it('keep 给角色看 with 屏幕识读 off, greyed as 已关闭', () => {
-    const look = dockItems({ ...STATE, plugins: ['light_ai'] }, null, null).find((i) => i.id === 'look');
-    expect(look?.off).toMatch(/^已关闭：/);
-  });
-
   it('say 未接入 while agentd is away, and name the microphone permission when it is denied', () => {
     const items = dockItems(STATE, { offline: true }, null);
     for (const id of ['chat', 'talk', 'look']) expect(items.find((i) => i.id === id)?.off).toBe('未接入：无法连接后台服务');

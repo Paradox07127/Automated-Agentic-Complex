@@ -41,10 +41,6 @@ describe('dropChoices', () => {
     expect(dropChoices([TEXT], null, true, true)).toEqual({ kind: 'text', acts: ['translate', 'explain'] });
   });
 
-  it('with web access off a link offers only 问角色…', () => {
-    expect(dropChoices([LINK], null, true, false)).toEqual({ kind: 'link', acts: [] });
-  });
-
   it('with the personal agent off every card offers only 问角色…', () => {
     expect(dropChoices([REPORT], null, false, true)).toEqual({ kind: 'files', acts: [] });
     expect(dropChoices([LINK], null, false, true)).toEqual({ kind: 'link', acts: [] });

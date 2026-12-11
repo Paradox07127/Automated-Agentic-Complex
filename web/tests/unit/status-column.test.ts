@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bar, Phase } from '../../src/surfaces/desktop/comm/commReducer';
-import { AMBIENT_MAX, CHIP_DONE_MS, columnOf, PRIMARY_MAX, type ColumnInput } from '../../src/surfaces/desktop/tags/presence';
+import { CHIP_DONE_MS, columnOf, type ColumnInput } from '../../src/surfaces/desktop/tags/presence';
 
 // The status column's pure part: her face, the primary marks in order and the state row.
 
@@ -9,7 +9,7 @@ const NOW = SAMPLED * 1000;
 const role = (state: string, extra: Record<string, unknown> = {}) => ({ state, run_id: 'r1', since: SAMPLED - 300, doing: `正在 ${state}`, ...extra });
 const presenceOf = (extra: Record<string, unknown> = {}) => ({ sampled_at: SAMPLED, proactive_speech: true, thought: null, role: role('idle'), ...extra });
 const barOf = (phase: Phase): Bar => ({
-  id: 'l1', kind: 'main', text: phase === 'thinking' ? '' : '好的。', phase, reason: null, error: null, pinned: false, held: false, left: 4000, total: 4000, seq: 1,
+  id: 'l1', kind: 'main', text: phase === 'thinking' ? '' : '好的。', phase, reason: null, error: null, pinned: false, held: false, left: 4000, total: 4000,
 });
 const col = (raw: unknown, input: ColumnInput = {}, bar: Bar | null = null, now = NOW) => columnOf(raw, bar, now, input);
 const primary = (raw: unknown, input: ColumnInput = {}, bar: Bar | null = null) => col(raw, input, bar).primary.map((m) => m.kind);
@@ -24,7 +24,6 @@ describe('columnOf: primary marks', () => {
   it('takes waiting, error, reminder, unread and the ritual in that order, three at most', () => {
     const raw = presenceOf({ pending: { ...TWO_APPROVALS, ...ONE_REMINDER }, sessions: [ERROR_SESSION], ritual: { kind: 'report', since: SAMPLED } });
     expect(primary(raw, { unread: 2 })).toEqual(['waiting', 'error', 'reminder']);
-    expect(PRIMARY_MAX).toBe(3);
     expect(primary(presenceOf({ pending: ONE_REMINDER, ritual: { kind: 'morning', since: SAMPLED } }), { unread: 2 })).toEqual(['reminder', 'unread', 'ritual']);
     expect(col(presenceOf({ ritual: { kind: 'birthday', since: SAMPLED } })).primary[0]).toMatchObject({ kind: 'ritual', ritual: 'birthday' });
   });
@@ -94,7 +93,6 @@ describe('columnOf: state row', () => {
       focus: { until: SAMPLED + 600, minutes: 25 },
       agent: { state: 'done', since: SAMPLED, count: 1 },
     });
-    expect(AMBIENT_MAX).toBe(4);
     expect(ambient(raw, { listening: true })).toEqual(['listening', 'working', 'watching', 'focus']);
     expect(ambient(raw)).toEqual(['working', 'watching', 'focus', 'background']);
     expect(ambient({ ...raw, role: role('idle', { background_runs: 2 }), observation: { paused: true } })).toEqual(['focus', 'background', 'done']);

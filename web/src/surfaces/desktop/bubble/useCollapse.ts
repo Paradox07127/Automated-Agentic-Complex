@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sayMs } from './sayTime';
 
 /** A line or thought paused past its time gets at least this long once resumed. */
-export const RESUME_MS = 1500;
+const RESUME_MS = 1500;
 
 export interface CollapseTarget {
   key: string;

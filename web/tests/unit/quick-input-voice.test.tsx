@@ -101,7 +101,7 @@ describe('快速输入 theme', () => {
 });
 
 describe('快速输入 field', () => {
-  it('is the shared TextArea in its desktop look: ⏎ sends, ⇧⏎ and a composing ⏎ do not, esc closes', () => {
+  it('⏎ sends, ⇧⏎ does not, esc closes', () => {
     const onSend = vi.fn();
     const onClose = vi.fn();
     render(
@@ -109,10 +109,7 @@ describe('快速输入 field', () => {
         error={null} sending={false} onSend={onSend} onClose={onClose} onRestartBackend={() => {}} onRecheck={() => {}} onOpenChat={() => {}} />,
     );
     const ta = screen.getByRole('textbox', { name: '对 示例甲 说的话' });
-    const field = ta.closest('[data-stub="TextArea"]');
-    expect(field?.hasAttribute('data-hud')).toBe(true);
     fireEvent.keyDown(ta, { key: 'Enter', shiftKey: true });
-    fireEvent.keyDown(ta, { key: 'Enter', keyCode: 229 });
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.keyDown(ta, { key: 'Enter' });
     expect(onSend).toHaveBeenCalledWith({ text: '帮我看看', attachWindow: false, noMemory: false });

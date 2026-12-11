@@ -11,7 +11,7 @@ function pip(p: RuntimeProcess): ProcessState {
 }
 
 /** `tts`: the voice state from `app.runtime`; absent without one. */
-export type ShownDesktopState = DesktopState & { tts?: RuntimeSnapshot['tts']['state'] };
+type ShownDesktopState = DesktopState & { tts?: RuntimeSnapshot['tts']['state'] };
 
 /** The snapshot carries ids only; the name is the one desktop.onState lists for that id, else the id, as native does. */
 function withRuntime(s: DesktopState, r: RuntimeSnapshot): ShownDesktopState {

@@ -12,7 +12,7 @@ import bubble from './Bubble.module.css';
 import styles from './CommWindow.module.css';
 
 /** With her last line ended, nothing typed and no pointer on it, the window closes after this long. */
-export const IDLE_MS = 30_000;
+const IDLE_MS = 30_000;
 
 const live = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';
 

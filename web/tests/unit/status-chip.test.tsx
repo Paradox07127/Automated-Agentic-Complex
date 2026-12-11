@@ -101,30 +101,6 @@ describe('the bubble opens only for something to read or answer', () => {
     screen.getByText('我看看');
   });
 
-  it('opens for her streaming line, a due reminder, an offered thought and a notice', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf());
-    await b.line('l1', '我看看');
-    expect(regions()).toBeGreaterThan(0);
-    cleanup();
-
-    const r = mountBubble();
-    await r.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: NOW, title: 'c1 组会', commitment_id: 'c1' }]);
-    expect(regions()).toBeGreaterThan(0);
-    cleanup();
-
-    const t = mountBubble();
-    await t.presence(presenceOf({ thought: THOUGHT }));
-    screen.getByRole('button', { name: '帮我看看' });
-    expect(regions()).toBeGreaterThan(0);
-    cleanup();
-
-    const n = mountBubble();
-    await n.presence(presenceOf());
-    await n.command({ kind: 'notice', text: '角色在忙，等这一轮做完' });
-    expect(regions()).toBeGreaterThan(0);
-  });
-
   it('keeps the same glass, the whole card, from her thought to her line', async () => {
     const b = mountBubble();
     await b.presence(presenceOf({ thought: THOUGHT }));

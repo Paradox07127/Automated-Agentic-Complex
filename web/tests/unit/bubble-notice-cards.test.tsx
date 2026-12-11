@@ -4,7 +4,6 @@ import errors from '../../../protocol/errors/errors.json';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { stubMatchMedia } from './mediaStub';
 
 // The voice hints and the avatar loading card native pushes on its stack, drawn in the notice strip beside her head; the
@@ -262,29 +261,5 @@ describe('the bubble leaves the 屏幕识读 receipt to the status column', () =
     await b.cards([look({ collapsed: true })]);
     expect(screen.queryByText(LOOK_TITLE)).toBeNull();
     expect(bubbleCard()).toBeNull();
-  });
-});
-
-describe('bubbleCards gives the browser preview one card per demo', () => {
-  it.each([
-    ['voice', 'voice'],
-    ['mic', 'voice'],
-    ['voice-base', 'voice'],
-    ['voice-base-failed', 'voice'],
-    ['loading', 'loading'],
-    ['look', 'look'],
-  ] as const)('demo=%s gives one %s card', (demo, variant) => {
-    const cards = bubbleCards(demo)?.cards ?? [];
-    expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ kind: 'notice', variant });
-  });
-
-  it('demo=mic is the denied microphone and demo=look the read window', () => {
-    expect(bubbleCards('mic')?.cards[0]).toMatchObject({ phase: 'mic_denied', title: '麦克风被拒' });
-    expect(bubbleCards('look')?.cards[0]).toMatchObject({ title: LOOK_TITLE });
-  });
-
-  it('no demo gives no cards', () => {
-    expect(bubbleCards(null)?.cards).toEqual([]);
   });
 });

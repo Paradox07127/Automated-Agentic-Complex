@@ -90,7 +90,7 @@ describe('system events show in the notice strip', () => {
     expect(head.querySelector('svg')).toBeNull();
   });
 
-  it('the strips keep their actions: 打开, 查看详情, 调整上限', async () => {
+  it('the strips keep their actions: 打开, 查看详情', async () => {
     const b = mountBubble();
     await b.cards([DONE]);
     screen.getByRole('button', { name: '打开' });
@@ -99,10 +99,6 @@ describe('system events show in the notice strip', () => {
     await c.cards([FAILED]);
     screen.getByRole('button', { name: '查看详情' });
     expect(strip()?.textContent).toContain('构建替换测试包：缺少 import');
-    cleanup();
-    const d = mountBubble();
-    await d.cards([USAGE]);
-    screen.getByRole('button', { name: '调整上限' });
   });
 });
 

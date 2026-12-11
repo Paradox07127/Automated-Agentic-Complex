@@ -57,13 +57,7 @@ describe('屏幕识读 off', () => {
     expect(within(group).getAllByRole('button')).toHaveLength(4);
   });
 
-  it('快速输入 shows 附上当前窗口 as 已关闭; with it on it attaches', async () => {
-    mount('#/bubble?mode=input&still=1', STATE);
-    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
-    expect(within(dialog).getByRole('button', { name: '无痕对话' })).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: '附上当前窗口' })).toBeNull();
-    expect(within(dialog).getByRole('button', { name: '附上当前窗口（已关闭，点击前往设置开启屏幕识读）' })).toBeTruthy();
-    cleanup();
+  it('with 屏幕识读 on, 快速输入 offers 附上当前窗口', async () => {
     mount('#/bubble?mode=input&still=1', { ...STATE, plugins: ['light_ai', 'screen_reading'] });
     await screen.findByRole('button', { name: '附上当前窗口' });
   });

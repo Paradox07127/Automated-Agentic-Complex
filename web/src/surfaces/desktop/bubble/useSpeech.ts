@@ -4,9 +4,9 @@ import type { Bar, CommAction } from '../comm/commReducer';
 import { useComm } from '../comm/useComm';
 
 /** A voiced line stays this long after her voice ended. */
-export const AFTER_VOICE_MS = 1000;
+const AFTER_VOICE_MS = 1000;
 /** A voiced line without an ended this long after it finished, or after her voice last started, goes by its words alone. */
-export const VOICE_MAX_MS = 60_000;
+const VOICE_MAX_MS = 60_000;
 
 type Playback = NonNullable<DesktopState['playback']>;
 

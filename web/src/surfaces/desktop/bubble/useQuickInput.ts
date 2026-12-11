@@ -22,7 +22,7 @@ const KEEP = 6;
 
 /** Her finished line or thought as the log keeps it when no reducer bar carries it. */
 export const saidBar = (id: string, text: string): Bar => ({
-  id, kind: 'main', text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0,
+  id, kind: 'main', text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0,
 });
 
 /**

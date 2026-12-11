@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../ui/Icon';
+import type { CollapseTimer } from './useCollapse';
 import styles from './HeadBubble.module.css';
 
 /** The four things the bubble says, in one shape. */
@@ -37,7 +38,7 @@ export interface HeadBubbleProps {
   /** The one action a result or an error always shows (打开, 查看详情). */
   one?: ReactNode;
   /** The time line along the bottom: ms left of `total`; it pauses with `paused`. */
-  timer?: { key: string; ms: number; total: number; paused: boolean } | null;
+  timer?: CollapseTimer | null;
   /** Her voice plays: a wave takes the time line's place. */
   speaking?: boolean;
   /** The pointer is on the card or its actions, by the mouse or native's pointer: the actions and ✕ show. */

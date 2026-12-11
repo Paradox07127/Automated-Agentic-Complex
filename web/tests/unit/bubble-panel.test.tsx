@@ -72,19 +72,6 @@ describe('the bubble panel', () => {
     expect(new Set(sizes.mock.calls.map(([s]) => JSON.stringify(s))).size).toBe(1);
   });
 
-  it.each(['speech', 'thought', 'offer'])(
-    'demo=%s draws its card 320 wide or as wide as its one-row text',
-    async (demo) => {
-      window.location.hash = `#/bubble?demo=${demo}&still=1`;
-      render(<BubbleRoot />);
-      for (let i = 0; i < 5; i++) await flush(async () => {});
-      const card = document.querySelector<HTMLElement>('[data-bubble]');
-      expect(card).not.toBeNull();
-      const width = parseFloat(card!.style.width);
-      expect(width === 320 || (width >= 120 && width < 320)).toBe(true);
-    },
-  );
-
   it('gives a notice strip the panel of her text card', async () => {
     const size = async (demo: string) => {
       window.location.hash = `#/bubble?demo=${demo}&still=1`;

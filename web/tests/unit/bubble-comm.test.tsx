@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, DesktopCommand, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { stubMatchMedia } from './mediaStub';
 
 // 通讯窗 (快速输入 in the bubble panel): one panel size while open, a sent line stays in its log with her answers, three
@@ -24,6 +23,19 @@ afterEach(() => {
 const SAMPLED = 1_800_000_000;
 /** The fake shell's current character. */
 const NAME = '示例乙';
+
+/** A `Bash` approval fetched just now, waiting on the user. */
+function approvalCard(): StackPayload['cards'][number] {
+  const now = Date.now();
+  return {
+    id: 'a1', kind: 'approval', at: now, session: 'terminal', task_id: null,
+    item: {
+      id: 'a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex', since: now, generation: 1, approval_kind: 'tool', agent: 'codex',
+      display_session: 's1', session_id: 's1', tool: 'Bash', cmd: 'swift build', cwd: '~/x', dangerous: false, options: ['allow', 'deny'],
+      session_scope: null, dispatch: null, status: 'pending', window_s: 55, seconds_left: 48, fetched_at: now,
+    },
+  };
+}
 
 /** BubbleRoot on the fake bridge, with cards, `/feed` and commands pushed by the test. */
 function mountBubble() {
@@ -138,7 +150,7 @@ describe('the 通讯窗', () => {
   });
 
   it('draws neither an approval nor a reminder while it is open; once closed they show', async () => {
-    const approval = bubbleCards('confirm')!.cards[0]!;
+    const approval = approvalCard();
     const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;
     const b = mountBubble();
     await b.open();

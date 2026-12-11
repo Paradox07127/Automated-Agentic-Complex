@@ -16,7 +16,7 @@ export function sayFailure(r: Extract<SayResult, { ok: false }>): string {
 }
 
 /** 想法: her latest thought, once per thought, with her offer (sent as the user's 好 through `desktop.say`). */
-export function Thought({ thought: shown, composing }: { thought: PresenceThought; composing: boolean }) {
+export function Thought({ thought: shown }: { thought: PresenceThought }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [offer, setOffer] = useState<{ id: string; state: Offer } | null>(null);
   const sent = offer?.id === shown.id ? offer.state : 'idle';
@@ -44,7 +44,7 @@ export function Thought({ thought: shown, composing }: { thought: PresenceThough
       <div className={styles.row}>
         <p className={styles.text}>{shown.text}</p>
       </div>
-      {!composing && offered && (
+      {offered && (
         <div className={styles.btns}>
           {sent === 'sent' ? (
             <span className={styles.note}>{t('bubble.sentToOperator')}</span>

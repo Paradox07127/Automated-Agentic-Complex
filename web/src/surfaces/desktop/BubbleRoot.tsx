@@ -23,10 +23,13 @@ import { DropCard } from './bubble/DropCard';
 import { bubbleCards, bubbleLine, bubblePresence, commLog } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, type NoticeTone } from './bubble/NoticeStrip';
+import { pickShown, type Shown } from './bubble/rank';
 import { Reminder } from './bubble/Reminder';
+import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { Thought } from './bubble/Thought';
 import { useBubbleCards } from './bubble/useBubbleCards';
+import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
 import { usePast, type PastRow } from './bubble/usePast';
 import { saidBar, useQuickInput } from './bubble/useQuickInput';
@@ -34,6 +37,7 @@ import { useSpeech } from './bubble/useSpeech';
 import { asksFeedback, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useAnchor } from './hooks/useAnchor';
+import { NOTICE_MS, useCommands } from './hooks/useCommands';
 import { useContentSize } from './hooks/useContentSize';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
@@ -45,26 +49,14 @@ import styles from './BubbleRoot.module.css';
 
 /** Docked for these, she is not on screen to point at: her line shows as a subtitle under the menu bar. */
 const SUBTITLE: DockReason[] = ['hidden', 'fullscreen', 'offscreen', 'stale'];
-/** How long native's `notice` line and a 屏幕识读 receipt stay. */
-const NOTICE_MS = 4000;
 /** How long a result's strip stays. */
 const DONE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
 const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
-/** The ids of the thoughts already shown, newest last: the page is made anew each time native wakes the bubble. */
-const SHOWN_THOUGHTS = 'ef.bubble.shownThoughts';
-const KEEP_THOUGHTS = 32;
 /** 气泡透明度 without a setting. */
 const BUBBLE_ALPHA = 0.9;
 
-/** The card's standard width, and its side padding: a final text that fits one row of 288 px gets its own width, 120 at least. */
-const CARD_W = 320;
-const CARD_PAD_X = 16;
-const CARD_MIN_W = 120;
-/** With a time in the kind row, its word and time need this much. */
-const CARD_MIN_W_TIMED = 160;
-const BODY_FONT = '15px "HarmonyOS Sans SC", "PingFang SC", system-ui, sans-serif';
 /** `.root`'s padding: room for the tail, ✕ on the card's corner (6 px out) and a notice strip's (11 px out). */
 const PAD_X = 16;
 const PAD_TOP = 22;
@@ -80,41 +72,13 @@ const PANEL_W = CARD_W + 2 * PAD_X;
 /** The 通讯窗's width; its panel has PAD_X all round. */
 const COMM_W = 420;
 
-function shownThoughts(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SHOWN_THOUGHTS) ?? '[]');
-    return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function keepShownThought(id: string): void {
-  localStorage.setItem(SHOWN_THOUGHTS, JSON.stringify([...shownThoughts().filter((x) => x !== id), id].slice(-KEEP_THOUGHTS)));
-}
-
-/** The text of native's last `notice` command, for `NOTICE_MS`; `expandStack` unfolds a folded approval; `again` is what the
- *  status chip's 未读 opened, until it goes. */
-function useCommands(): { notice: { n: number; text: string } | null; unfold: number; again: UnreadItem | null; setAgain: (item: UnreadItem | null) => void } {
-  const [notice, setNotice] = useState<{ n: number; text: string } | null>(null);
-  const [unfold, setUnfold] = useState(0);
-  const [again, setAgain] = useState<UnreadItem | null>(null);
-  const sent = useRef(0);
-  useEffect(
-    () =>
-      getBridge().desktop.onCommand((c) => {
-        if (c.kind === 'notice') setNotice({ n: (sent.current += 1), text: c.text });
-        else if (c.kind === 'expandStack') setUnfold((n) => n + 1);
-        else if (c.kind === 'reopen') setAgain(c.item);
-      }),
-    [],
-  );
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [notice]);
-  return { notice, unfold, again, setAgain };
+/** The panel's fixed size in `mode`. */
+function panelSize(mode: Mode): CSSProperties {
+  return {
+    width: mode === 'comm' ? COMM_W + 2 * PAD_X : PANEL_W,
+    height: (mode === 'comm' ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[mode] + (mode === 'text' || mode === 'stack' ? ACTS_H : 0),
+    '--card-max': `${CARD_MAX_H[mode]}px`,
+  } as CSSProperties;
 }
 
 /** The card edge the tail leaves from, toward her: the edge facing her side of the panel, else the side her head is on. */
@@ -252,14 +216,9 @@ export function BubbleRoot() {
     [hint && `card:${hint.id}`, 7],
   ];
   const queue = ranked.filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0])).sort((a, b) => a[1] - b[1]);
-  // What shows stays until it goes, unless something ranked above it arrives (or rises above the rank it waited at).
-  const showing = useRef<string | null>(null);
-  const waited = useRef(new Map<string, number>());
-  const held = queue.find(([k]) => k === showing.current);
-  const jump = held != null && queue.some(([k, r]) => r < held[1] && r < (waited.current.get(k) ?? Infinity));
-  const pick = (held && !jump ? held : queue[0])?.[0] ?? null;
-  showing.current = pick;
-  waited.current = new Map(queue.filter(([k]) => k !== pick));
+  const showing = useRef<Shown>({ pick: null, waited: new Map() });
+  showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
+  const { pick } = showing.current;
 
   // Her lines and thoughts stack while she goes on: what a newer one took the place of stays above it, two rows deep.
   const drawsHers = pick != null && !commOpen && !confirm && !docked;
@@ -306,7 +265,7 @@ export function BubbleRoot() {
   } else if (again && pick.startsWith('again:')) {
     const reopened = saidBar(again.id, again.text);
     main = again.kind === 'thought'
-      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} composing={input.open != null} />
+      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} />
       : <Speech bar={reopened} name="" onOpen={() => input.expand(reopened)} />;
     text = again.text;
     replyTo = { kind: again.kind, id: again.id };
@@ -396,7 +355,7 @@ export function BubbleRoot() {
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
     if (bar.phase === 'linger' && asksFeedback(bar.reason)) own = { kind: 'line', id: bar.id, text: bar.text };
   } else if (thought && pick === `thought:${thought.id}`) {
-    main = <Thought thought={thought} composing={input.open != null} />;
+    main = <Thought thought={thought} />;
     text = thought.text;
     replyTo = { kind: 'thought', id: thought.id };
     vote = voteOn(thought.id);
@@ -493,20 +452,7 @@ export function BubbleRoot() {
   const close = onClose && <CloseAct onClose={onClose} />;
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
   const textKey = pick ?? 'none';
-  // The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320; what joins it later
-  // (a side answer under her line) widens it.
-  const tier = useRef({ key: '', width: CARD_W });
-  if (said && (tier.current.key !== textKey || (wide && tier.current.width < CARD_W))) {
-    let width = CARD_W;
-    const ctx = wide || text.includes('\n') ? null : document.createElement('canvas').getContext('2d');
-    if (ctx) {
-      ctx.font = BODY_FONT;
-      // 2 px over: the page draws a run a fraction wider than canvas measures it, and a 1 px short box wraps the last word.
-      const w = Math.ceil(ctx.measureText(text).width) + 2;
-      if (w <= CARD_W - 2 * CARD_PAD_X) width = Math.max(time ? CARD_MIN_W_TIMED : CARD_MIN_W, w + 2 * CARD_PAD_X);
-    }
-    tier.current = { key: textKey, width };
-  }
+  const cardWidth = useCardWidth(said, textKey, text, wide, Boolean(time));
 
   let body: ReactNode = null;
   let mode: Mode = 'text';
@@ -574,7 +520,7 @@ export function BubbleRoot() {
         kind={said ? kind : 'notice'}
         time={said ? time : undefined}
         tail={tail}
-        width={said ? tier.current.width : CARD_W}
+        width={said ? cardWidth : CARD_W}
         textKey={textKey}
         acts={said ? acts : null}
         close={said ? close : null}
@@ -611,13 +557,7 @@ export function BubbleRoot() {
   const subtitled = docked && bar && !commOpen && !quiet;
   // Only her line alone runs free in the subtitle; an approval under it keeps its size.
   const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
-  const sizing = sized
-    ? ({
-        width: sized === 'comm' ? COMM_W + 2 * PAD_X : PANEL_W,
-        height: (sized === 'comm' ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[sized] + (sized === 'text' || sized === 'stack' ? ACTS_H : 0),
-        '--card-max': `${CARD_MAX_H[sized]}px`,
-      } as CSSProperties)
-    : undefined;
+  const sizing = sized ? panelSize(sized) : undefined;
   const alpha = { '--bubble-a': String(state?.bubbleOpacity ?? BUBBLE_ALPHA) } as CSSProperties;
 
   return (

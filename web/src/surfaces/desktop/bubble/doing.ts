@@ -6,7 +6,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
-export interface Doing {
+interface Doing {
   text: string;
   /** Epoch seconds her run began; null while she is idle. */
   since: number | null;

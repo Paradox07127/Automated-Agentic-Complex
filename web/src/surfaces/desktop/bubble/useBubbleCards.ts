@@ -14,11 +14,11 @@ import { why } from './why';
 export type ReminderCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'reminder' };
 type DropCard = Extract<StackCard, { variant: 'drop' }>;
 export type VoiceCard = Extract<StackCard, { variant: 'voice' }>;
-export type LoadingCard = Extract<StackCard, { variant: 'loading' }>;
+type LoadingCard = Extract<StackCard, { variant: 'loading' }>;
 type LookCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'look' };
-export type DoneCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'done' };
+type DoneCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'done' };
 type UsageCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'usage' };
-export type ErrorCard = Extract<StackCard, { kind: 'error' }>;
+type ErrorCard = Extract<StackCard, { kind: 'error' }>;
 
 const isReminder = (c: StackCard): c is ReminderCard => c.kind === 'notice' && c.variant === 'reminder' && !c.collapsed;
 const isDrop = (c: StackCard): c is DropCard => c.kind === 'notice' && c.variant === 'drop';
@@ -65,7 +65,7 @@ async function askAbout(card: DropCard, scope: DropScope | null) {
 }
 
 /** 拖给角色 as the bubble shows it: the drop, its choices, the one on its way out and why the last did not go. */
-export interface DropOffer {
+interface DropOffer {
   card: DropCard;
   scope: DropScope | null;
   kind: DropKind;

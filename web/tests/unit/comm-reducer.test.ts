@@ -51,7 +51,7 @@ describe('comm reducer', () => {
   it('streams, lingers for the clamped time, fades, then is idle', () => {
     let s = run(INITIAL, ev('a', '你好'), ev('a', '，世界'));
     expect(s.bars).toHaveLength(1);
-    expect(s.bars[0]).toMatchObject({ phase: 'streaming', text: '你好，世界', kind: 'main', seq: 1 });
+    expect(s.bars[0]).toMatchObject({ phase: 'streaming', text: '你好，世界', kind: 'main' });
     s = tick(s, 60_000);
     expect(s.bars[0]?.phase).toBe('streaming');
     s = run(s, ev('a', '', { final: true }));
@@ -103,7 +103,7 @@ describe('comm reducer', () => {
 
   it('a new main line replaces a lingering one but stacks under a pinned one', () => {
     let s = run(INITIAL, ev('a', '一', { final: true }), ev('b', '二'));
-    expect(s.bars.map((b) => [b.id, b.seq])).toEqual([['b', 2]]);
+    expect(s.bars.map((b) => b.id)).toEqual(['b']);
     s = commReducer(s, { type: 'pin', id: 'b', pinned: true });
     s = run(s, ev('c', '三'));
     expect(s.bars.map((b) => b.id)).toEqual(['b', 'c']);
@@ -173,7 +173,7 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
   it('an accepted turn shows an empty thinking bar', () => {
     const s = accept(INITIAL, 't');
     expect(s.bars).toHaveLength(1);
-    expect(s.bars[0]).toMatchObject({ id: 't', kind: 'main', phase: 'thinking', text: '', seq: 1 });
+    expect(s.bars[0]).toMatchObject({ id: 't', kind: 'main', phase: 'thinking', text: '' });
   });
 
   it('the first word turns the same bar into a streaming one', () => {
@@ -181,7 +181,7 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
     expect(s.bars[0]?.phase).toBe('thinking');
     s = run(s, ev('t', '好的'));
     expect(s.bars).toHaveLength(1);
-    expect(s.bars[0]).toMatchObject({ id: 't', phase: 'streaming', text: '好的', seq: 1 });
+    expect(s.bars[0]).toMatchObject({ id: 't', phase: 'streaming', text: '好的' });
   });
 
   it('an empty final removes it, an error final shows the error, and a late accept of a finished line is ignored', () => {
@@ -226,7 +226,7 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
   it('a line without an accepted turn streams as before', () => {
     const s = run(INITIAL, ev('a', '你好'));
     expect(s.bars).toHaveLength(1);
-    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '你好', kind: 'main', seq: 1 });
+    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '你好', kind: 'main' });
   });
 });
 
