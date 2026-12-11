@@ -1,7 +1,7 @@
 // CharacterArt: the host's head / portrait when it has a URL, the page's placeholder without one or once the image fails.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CharacterArt, markArt } from '../../src/ui';
+import { CharacterArt } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -34,7 +34,7 @@ describe('CharacterArt', () => {
   });
 });
 
-describe('markArt', () => {
+describe('the art mark set when CharacterArt loads', () => {
   const probes: { src: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -54,21 +54,25 @@ describe('markArt', () => {
         }
       },
     );
+  const load = async () => {
+    vi.resetModules();
+    await import('../../src/ui/CharacterArt');
+  };
 
-  it('marks the page only once the bundled emblem loads', () => {
+  it('marks the page only once the bundled emblem loads', async () => {
     vi.stubEnv('VITE_EF_ART', '1');
     stubImage();
-    markArt();
+    await load();
     expect(probes.map((p) => p.src)).toEqual(['art/brand/emblem.png']);
     expect(document.documentElement.dataset.art).toBeUndefined();
     probes[0]?.onload?.();
     expect(document.documentElement.dataset.art).toBe('');
   });
 
-  it('leaves the page unmarked in an app built without art', () => {
+  it('leaves the page unmarked in an app built without art', async () => {
     vi.stubEnv('VITE_EF_ART', '1');
     stubImage();
-    markArt();
+    await load();
     probes[0]?.onerror?.();
     expect(document.documentElement.dataset.art).toBeUndefined();
   });

@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Btn, Field, IconBtn, RadioDot, RadioDotGroup, Row, SearchField, Slider, SRow, Switch, Tabs } from '../../src/ui';
 import i18n from '../../src/i18n';
-import { mouseOnlyHint } from '../../src/ui/Btn';
 import { Select } from '../../src/ui/Select';
 import { FilterChips } from '../../src/ui/FilterChips';
 import { KV } from '../../src/ui/KV';
@@ -48,7 +47,7 @@ describe('Btn', () => {
     const b = screen.getByRole('button', { name: '批准' });
     expect(fireEvent.keyDown(b, { key: 'Enter' })).toBe(false);
     expect(fireEvent.keyUp(b, { key: ' ' })).toBe(false);
-    expect(screen.getByRole('status').textContent).toBe(mouseOnlyHint());
+    expect(screen.getByRole('status').textContent).toBe('仅限鼠标点击');
     expect(fireEvent.keyDown(b, { key: 'a' })).toBe(true);
   });
 

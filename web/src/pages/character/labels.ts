@@ -14,7 +14,7 @@ export const SECTIONS: Record<string, { name: string; note: string }> = labelTab
 export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing', 'last_in_section'] as const, (id) => i18next.t(`features:character.adjusted.${id}`));
 
 /** outfit_tool's reason codes (IMPORT_REASONS and its own) for an EFMI mod it did not import or an appearance it did not remove. */
-export const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
+const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   [
     'unsupported_mod', 'merged_skeleton', 'unsafe_path', 'unmapped_component', 'bone_out_of_range', 'missing_channel', 'texture_mismatch',
     'nothing_to_import', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
@@ -27,7 +27,7 @@ export const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
 );
 
 /** Said for an outfit_tool code this page has no words for. */
-export const outfitImportUnknown = (): string => i18next.t('features:character.outfitImportUnknown');
+const outfitImportUnknown = (): string => i18next.t('features:character.outfitImportUnknown');
 
 /** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
  *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */

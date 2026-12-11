@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import '../i18n';
 import { formatClock } from '../domain';
-import { InfoTip, SkelShapes } from '../ui';
+import { SkelShapes } from '../ui';
 import { ShapeGlyph } from './StateMark';
 import styles from './ChartState.module.css';
 
@@ -21,16 +21,11 @@ export interface ChartStateProps {
   onRetry?: () => void;
   /** 骨架高度 px，和正常态一致 */
   height?: number;
-  /** 图依赖的后端字段编号：接原生桥时还没有数据，图换成「—」加 ⓘ「后台暂不提供」；假桥照常画 mock 数据 */
-  need?: number;
   /** 图本体；出错和断开时仍渲染（旧数据） */
   children: ReactNode;
 }
 
-/** No native bridge injected: the data comes from the fake bridge's mocks. */
-const isMock = () => typeof window !== 'undefined' && window.agenticComplex == null;
-
-export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need, children }: ChartStateProps) {
+export function ChartState({ state, emptyText, stoppedAt, onRetry, height, children }: ChartStateProps) {
   const { t } = useTranslation(['charts', 'common']);
   const tag = stoppedAt != null && (
     <>
@@ -38,16 +33,6 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
       <Trans t={t} i18nKey="state.dataAt" values={{ time: formatClock(stoppedAt) }} components={{ num: <span className={styles.num} /> }} />
     </>
   );
-  if (need != null && !isMock()) {
-    return (
-      <div data-stub="ChartState" data-state="missing" className={styles.root}>
-        <p className={styles.missing}>
-          <span className={styles.num}>—</span>
-          <InfoTip>{t('state.unsupported')}</InfoTip>
-        </p>
-      </div>
-    );
-  }
   return (
     <div data-stub="ChartState" data-state={state} className={styles.root} aria-busy={state === 'loading' || undefined}>
       {state === 'loading' && (

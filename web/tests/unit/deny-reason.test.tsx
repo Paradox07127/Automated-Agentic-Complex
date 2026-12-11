@@ -46,12 +46,9 @@ describe('deny with a reason', () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  it('dispatch, paper and compact cards offer no reason', () => {
-    const { unmount } = render(<ApprovalCard approval={dispatch} onDecide={() => {}} />);
+  it('a dispatch card offers no reason', () => {
+    render(<ApprovalCard approval={dispatch} onDecide={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
-    expect(screen.queryByRole('textbox', { name: '拒绝理由' })).toBeNull();
-    unmount();
-    render(<ApprovalCard approval={tool} paper={{ top: true }} onDecide={() => {}} />);
     expect(screen.queryByRole('textbox', { name: '拒绝理由' })).toBeNull();
   });
 

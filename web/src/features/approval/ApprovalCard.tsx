@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome, type CardAction } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, Fraction, Menu, useCountdown, type MenuItem } from '../../ui';
-import { Fold } from '../../ui/Fold';
+import { Btn, Fraction, useCountdown, type MenuItem } from '../../ui';
 import { labelTable } from '../labelTable';
 import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
 import { CmdBlock } from './CmdBlock';
@@ -19,7 +18,7 @@ export function ruleLine(rule: string): string {
   return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
 }
 
-/** 审批卡：主窗口和桌面共用；直角面板，按钮在卡内的 DecisionBar，依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
+/** 审批卡（主窗口）：直角面板，按钮在卡内的 DecisionBar，依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
 export interface ApprovalCardProps {
   /** 审批数据；没有时从 view 读（桌面栈的角色审批） */
   approval?: Approval;
@@ -27,8 +26,6 @@ export interface ApprovalCardProps {
   view?: ApprovalView;
   /** ⋯ 菜单里一项的动作 */
   onExtra?: (action: CardAction) => void;
-  /** 主窗口填满容器 / 桌面宽 360，默认 main */
-  surface?: 'main' | 'desk';
   /** 叠放计数「1/3」 */
   position?: { index: number; total: number };
   /** 差异预览默认展开 */
@@ -45,10 +42,6 @@ export interface ApprovalCardProps {
   onOpenSession?: () => void;
   /** 时间线 ↗：在诊断的对话轮次里打开这张卡所在的那一轮 */
   onOpenTimeline?: () => void;
-  /** 桌面浮窗栈的白纸卡：胶带、右上倒计时、目录和链接收进折叠段、卡内底行放拒绝 / 批准胶囊；top 为假时批准降为次要按钮 */
-  paper?: { top: boolean };
-  /** 白纸卡的紧凑版（浮窗栈收起时的顶卡）：只有倒计时、标题和拒绝 / 批准 */
-  compact?: boolean;
   /** 决定已发出、还没回复：批准、拒绝和本对话都允许都不再响应 */
   busy?: boolean;
 }
@@ -97,7 +90,7 @@ export function TimeLeft({ secondsLeft }: { secondsLeft: number | null }) {
   );
 }
 
-export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, busy = false }: ApprovalCardProps) {
+export function ApprovalCard({ approval: given, view, onExtra, position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
   const approval: Fields = given ?? fieldsOf(view!);
   const left = useCountdown(approval.seconds_left, outcome == null);
@@ -110,7 +103,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   const [mode, setMode] = useState(dispatch?.mode);
   const danger = approval.dangerous;
   // The command box shows the command the title repeats: the tool name takes the title's place and leaves the meta line.
-  const boxed = !!approval.cmd && !(paper && compact);
+  const boxed = !!approval.cmd;
   const expired = outcome == null && left != null && left <= 0;
   const shown: ApprovalOutcome | null = outcome ?? (expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null);
   const live = shown == null;
@@ -206,7 +199,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
   );
   const body = (
     <>
-      {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} paper={paper != null} />}
+      {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
       {approval.content_preview && <DiffPreview preview={approval.content_preview} defaultOpen={previewOpen} />}
       {dispatchMeta}
     </>
@@ -266,99 +259,11 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     </div>
   );
 
-  // Enter or Space on a dangerous 批准 shows the same hint as Enter on the card.
-  const onPaperKey = (e: KeyboardEvent<HTMLElement>) => {
-    onKeyDown(e);
-    if (live && danger && (e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('[data-approve]')) setHint(true);
-  };
-
-  if (paper) {
-    return (
-      <div className={styles.wrap} data-surface={surface}>
-        <article
-          data-stub="ApprovalCard"
-          data-theme="light"
-          className={styles.paper}
-          data-surface={surface}
-          data-dangerous={danger || undefined}
-          data-outcome={shown?.kind}
-          data-compact={compact || undefined}
-          tabIndex={0}
-          aria-label={t('approval.cardLabel', { title: approval.title })}
-          onKeyDown={onPaperKey}
-        >
-          <header className={styles.pHead}>
-            <span className={styles.pLeft} aria-hidden="true">
-              <span className={styles.pArt} data-art-slot="paper-tape" aria-hidden="true" />
-            </span>
-            {live && <TimeLeft secondsLeft={left} />}
-            {position && (
-              <span className={`${styles.pCount} num`}>
-                {position.index}/{position.total}
-              </span>
-            )}
-          </header>
-          {!compact && (
-            <p className={styles.pSrc}>
-              {approval.tool && !boxed && (
-                <span className={styles.kv}>
-                  <b aria-hidden="true">Tool</b>
-                  <code>{approval.tool}</code>
-                </span>
-              )}
-              <span className={styles.source} title={sourceTip}>{approval.source}</span>
-            </p>
-          )}
-          <h3 className={styles.pTitle}>{title}</h3>
-          {!compact && (
-            <>
-              {rule}
-              {body}
-              {preview}
-              <Fold id={`approval-${approval.id}`} label={t('common:actions.details')} summary={approval.cwd ?? undefined}>
-                {links}
-                {live && <p className={styles.meta}>{t('approval.hoverNoPause')}</p>}
-                {scopeBox}
-              </Fold>
-            </>
-          )}
-          {receipt}
-          {live && danger && hint && (
-            <p className={styles.pHint} role="alert">
-              {t('approval.mouseOnly', { action: t('common:actions.approve') })}
-            </p>
-          )}
-          {!compact && covers}
-          {live && (
-            <div className={styles.pFoot}>
-              {more.length > 0 && <Menu label={t('shared.moreActions')} icon="more" items={more} align="right" />}
-              <Btn variant="secondary" size="lg" tail="close" loading={busy} onClick={deny}>
-                {t('common:actions.deny')}
-              </Btn>
-              {!danger && approval.scope_ok && (
-                <Btn variant="secondary" size="lg" loading={busy} onClick={() => decide(true)}>
-                  {t('common:actions.allowForThisChat')}
-                </Btn>
-              )}
-              <span data-approve="" className={styles.approve}>
-                <Btn variant={danger ? 'danger' : paper.top ? 'primary' : 'secondary'} size="lg" tail="check" mouseOnly={danger} loading={busy} onClick={allow}>
-                  {approve.name}
-                  {approve.tail}
-                </Btn>
-              </span>
-            </div>
-          )}
-        </article>
-      </div>
-    );
-  }
-
   return (
-    <div className={styles.wrap} data-surface={surface}>
+    <div className={styles.wrap}>
       <article
         data-stub="ApprovalCard"
         className={styles.card}
-        data-surface={surface}
         data-dangerous={danger || undefined}
         data-outcome={shown?.kind}
         tabIndex={0}

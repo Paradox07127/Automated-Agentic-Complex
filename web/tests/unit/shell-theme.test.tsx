@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseDemo } from '../../src/shell/demo';
-import { useSystemTheme, type AppearanceFeed, type ThemeName } from '../../src/shell/useSystemTheme';
+import { useSystemTheme } from '../../src/shell/useSystemTheme';
 import { stubMatchMedia } from './mediaStub';
 
 const LIGHT = '(prefers-color-scheme: light)';
@@ -33,22 +33,6 @@ describe('useSystemTheme', () => {
     expect(theme()).toBe('dark');
     rerender({ p: null });
     expect(theme()).toBe('light');
-  });
-
-  it('takes a native appearance feed and unsubscribes on unmount', () => {
-    let push: ((t: ThemeName) => void) | null = null;
-    const feed: AppearanceFeed = (cb) => {
-      push = cb;
-      return () => {
-        push = null;
-      };
-    };
-    const { unmount } = renderHook(() => useSystemTheme(null, feed));
-    expect(theme()).toBe('dark');
-    act(() => push?.('light'));
-    expect(theme()).toBe('light');
-    unmount();
-    expect(push).toBeNull();
   });
 });
 

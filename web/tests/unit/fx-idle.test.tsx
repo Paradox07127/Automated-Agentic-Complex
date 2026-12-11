@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { uiCatalog } from '../fixtures/catalog/catalog';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { useGameClip } from '../../src/ui';
-import { WatchSample } from '../../src/ui/fx/samples';
 import { Sway } from '../../src/pages/home/watchMotion';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
@@ -44,12 +43,10 @@ class FakeAnimation {
 }
 
 const live = new Set<FakeAnimation>();
-let visible = true;
-const FX = ['GameClip', 'Stage3D', 'GlowLayer', 'RadialFill', 'MaskSweep', 'Breath'];
+const FX = ['Stage3D', 'GlowLayer', 'RadialFill', 'MaskSweep'];
 
 beforeEach(() => {
   live.clear();
-  visible = true;
   Object.assign(Element.prototype, {
     animate(this: Element, _kf: Keyframe[], opts: KeyframeAnimationOptions) {
       const a = new FakeAnimation(opts.iterations ?? 1, live);
@@ -58,35 +55,26 @@ beforeEach(() => {
     },
   });
   Object.assign(document, { getAnimations: () => [...live] });
-  vi.stubGlobal(
-    'IntersectionObserver',
-    class {
-      private readonly cb: IntersectionObserverCallback;
-      constructor(cb: IntersectionObserverCallback) {
-        this.cb = cb;
-      }
-      observe(target: Element) {
-        this.cb([{ target, isIntersecting: visible } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
-      }
-      disconnect() {}
-    },
-  );
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
   delete (Element.prototype as Partial<Element>).animate;
   delete (document as Partial<Document>).getAnimations;
   document.documentElement.classList.remove('still');
 });
+
+/** One node for each data-g key the clip drives. */
+function ClipNodes({ clip }: { clip: GameClip }) {
+  return [...new Set(clip.tracks.map((t) => t.key))].map((k) => <span key={k} data-g={k} />);
+}
 
 function WatchSampleForTest({ clip }: { clip: GameClip }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(clip, ref, { autoplay: true });
   return (
     <div ref={ref}>
-      <WatchSample />
+      <ClipNodes clip={clip} />
     </div>
   );
 }
@@ -108,24 +96,14 @@ function mountAllDemos() {
 }
 
 describe('fx kit at rest', () => {
-  it('leaves no infinite animation once the entrances end; only the visible Breath dots loop', async () => {
-    const { container } = mountAllDemos();
+  it('leaves no infinite animation once the entrances end', async () => {
+    mountAllDemos();
     await settle();
     expect(live.size).toBeGreaterThan(0);
     finishEntrances();
     await settle();
     const infinite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations === Infinity);
     expect(infinite).toEqual([]);
-    const dots = container.querySelectorAll('[data-stub="Breath"]');
-    expect(dots.length).toBeGreaterThan(0);
-    for (const d of dots) expect(d.hasAttribute('data-live')).toBe(true);
-  });
-
-  it('keeps Breath still while it is off screen', async () => {
-    visible = false;
-    const { container } = mountAllDemos();
-    await settle();
-    for (const d of container.querySelectorAll('[data-stub="Breath"]')) expect(d.hasAttribute('data-live')).toBe(false);
   });
 });
 
@@ -162,7 +140,7 @@ describe('useGameClip', () => {
       const ref = useRef<HTMLDivElement>(null);
       return (
         <div ref={ref}>
-          <WatchSample />
+          <ClipNodes clip={gameClips.watchLoop} />
           <Sway root={ref} on={on} />
         </div>
       );
@@ -183,7 +161,7 @@ describe('useGameClip', () => {
       const ref = useRef<HTMLDivElement>(null);
       return (
         <div ref={ref}>
-          <WatchSample />
+          <ClipNodes clip={gameClips.watchLoop} />
           <Sway root={ref} on={on} />
         </div>
       );

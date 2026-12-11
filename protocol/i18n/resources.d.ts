@@ -1319,8 +1319,7 @@ export interface Resources {
     },
     "state": {
       "dataAt": "<num>{{time}}</num> 的数据",
-      "failed": "读取失败",
-      "unsupported": "后台暂不提供"
+      "failed": "读取失败"
     },
     "table": {
       "viewChart": "以图查看",
@@ -3309,7 +3308,6 @@ export interface Resources {
         "workspace_write": "可改工作区"
       },
       "dangerSuffix": "（危险操作）",
-      "hoverNoPause": "悬停不暂停倒计时",
       "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
       "bar": {
         "reasonLabel": "{{action}}理由",

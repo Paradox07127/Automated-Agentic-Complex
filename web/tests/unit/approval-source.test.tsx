@@ -31,30 +31,20 @@ describe('approval source line', () => {
     }
   });
 
-  it('the paper card does the same', () => {
-    const { container } = render(<ApprovalCard approval={pick(APPROVALS, A1)} paper={{ top: true }} />);
-    const line = [...container.querySelectorAll('p span')].find((s) => s.textContent?.startsWith('Claude Code')) as HTMLElement;
-    expect(line.textContent).toBe('Claude Code │ app');
-    expect(line.title).toContain(S_5E10);
-  });
-
   it('a card with a command box takes its tool as the title and leaves it off the meta line; a card without keeps both', () => {
     const boxed = pick(APPROVALS, A1);
     const plain = { ...pick(APPROVALS, A2), cmd: undefined };
     expect(boxed.cmd).toBeTruthy();
-    for (const paper of [undefined, { top: true }]) {
-      const a = render(<ApprovalCard approval={boxed} paper={paper} />);
-      const title = a.container.querySelector('h3')!.textContent!;
-      expect(title).toContain(boxed.tool);
-      expect(title).not.toContain(boxed.cmd!.slice(0, 10));
-      expect([...a.container.querySelectorAll('p code')].map((c) => c.textContent)).not.toContain(boxed.tool);
-      expect(a.container.querySelector('article')!.getAttribute('aria-label')).toContain(boxed.title);
-      a.unmount();
-      const b = render(<ApprovalCard approval={plain} paper={paper} />);
-      expect(b.container.querySelector('h3')!.textContent).toContain(plain.title);
-      expect([...b.container.querySelectorAll('p code')].map((c) => c.textContent)).toContain(plain.tool);
-      b.unmount();
-    }
+    const a = render(<ApprovalCard approval={boxed} />);
+    const title = a.container.querySelector('h3')!.textContent!;
+    expect(title).toContain(boxed.tool);
+    expect(title).not.toContain(boxed.cmd!.slice(0, 10));
+    expect([...a.container.querySelectorAll('p code')].map((c) => c.textContent)).not.toContain(boxed.tool);
+    expect(a.container.querySelector('article')!.getAttribute('aria-label')).toContain(boxed.title);
+    a.unmount();
+    const b = render(<ApprovalCard approval={plain} />);
+    expect(b.container.querySelector('h3')!.textContent).toContain(plain.title);
+    expect([...b.container.querySelectorAll('p code')].map((c) => c.textContent)).toContain(plain.tool);
   });
 });
 
@@ -69,14 +59,12 @@ const dispatchCard = (over: Partial<NonNullable<Approval['dispatch']>> = {}): Ap
 });
 
 describe('what a grant or a dispatch covers', () => {
-  it('a session grant says what later calls it lets through, on the main and the paper card', () => {
+  it('a session grant says what later calls it lets through', () => {
     const edits = { ...pick(APPROVALS, A2), session_scope: { kind: 'all_edits', detail: 'Bash(npm test)' } };
-    for (const paper of [undefined, { top: true }]) {
-      const { container, unmount } = render(<ApprovalCard approval={edits} paper={paper} />);
-      expect(container.textContent).toContain('工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed');
-      expect(container.textContent).toContain('Bash(npm test)');
-      unmount();
-    }
+    const main = render(<ApprovalCard approval={edits} />);
+    expect(main.container.textContent).toContain('工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed');
+    expect(main.container.textContent).toContain('Bash(npm test)');
+    main.unmount();
     const { container } = render(<ApprovalCard approval={{ ...edits, session_scope: { kind: 'same_files', detail: 'a.swift\nb.swift' } }} />);
     expect(container.textContent).toContain('a.swift、b.swift');
   });

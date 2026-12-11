@@ -11,7 +11,8 @@ import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
 import type { Toast } from '../../src/shell/feedback';
 import { OUTFIT_IMPORT_REASONS } from '../../src/domain/outfitReasons.generated';
-import { OUTFIT_IMPORT_REASON, outfitImportReason, outfitImportUnknown, outfitImportWarning } from '../../src/pages/character/labels';
+import i18n from '../../src/i18n';
+import { outfitImportReason, outfitImportWarning } from '../../src/pages/character/labels';
 
 const noop = () => {};
 
@@ -386,7 +387,7 @@ describe('角色页 · 删除导入的外观', () => {
     await onLook(toast);
     fireEvent.click((await look('示例外观')).getByRole('button', { name: '删除…' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(`删除外观没有完成：${OUTFIT_IMPORT_REASON.busy}`, { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(`删除外观没有完成：${outfitImportReason('busy', undefined)}`, { severity: 'danger' }));
     expect((await look('示例外观')).getByRole('button', { name: '删除…' }).getAttribute('aria-disabled')).toBeNull();
   });
 
@@ -433,7 +434,7 @@ describe('导入外观 · 要留意的地方', () => {
 
 describe('导入外观 · 失败原因', () => {
   it('has words of its own for every code of protocol/outfit/import-reasons.json', () => {
-    expect(OUTFIT_IMPORT_REASONS.filter((code) => !(code in OUTFIT_IMPORT_REASON))).toEqual([]);
+    expect(OUTFIT_IMPORT_REASONS.filter((code) => outfitImportReason(code, undefined) !== i18n.t(`features:character.outfitImport.${code}`))).toEqual([]);
   });
 
   it('names the mod file or section a prefixed detail carries', () => {
@@ -446,7 +447,7 @@ describe('导入外观 · 失败原因', () => {
     expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:shapekey_default:2')).toBe(
       '模组默认启用了形态键，当前版本暂不支持；请更换模组或等待后续版本支持',
     );
-    expect(outfitImportReason('unsupported_mod', 'summer: unsupported_mod:nothing_to_import')).toBe(OUTFIT_IMPORT_REASON.nothing_to_import);
+    expect(outfitImportReason('unsupported_mod', 'summer: unsupported_mod:nothing_to_import')).toBe(outfitImportReason('nothing_to_import', undefined));
     expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:Sub/c.ini:ResourceTex')).toBe(
       '模组中「Sub/c.ini」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试',
     );
@@ -457,9 +458,9 @@ describe('导入外观 · 失败原因', () => {
   });
 
   it('falls back to the code words, then to words of its own for a code it does not know', () => {
-    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:new_kind:X')).toBe(OUTFIT_IMPORT_REASON.unsupported_geometry);
-    expect(outfitImportReason('missing_channel', undefined)).toBe(OUTFIT_IMPORT_REASON.missing_channel);
+    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:new_kind:X')).toBe(outfitImportReason('unsupported_geometry', undefined));
+    expect(outfitImportReason('missing_channel', undefined)).toBe('模组缺少当前角色模型所需的数据通道，文件可能不完整；请重新下载或更换模组');
     expect(outfitImportReason('internal', 'unknown_character: si')).toBe('unknown_character: si');
-    expect(outfitImportReason('no_such_code', 'no_such_code:x')).toBe(outfitImportUnknown());
+    expect(outfitImportReason('no_such_code', 'no_such_code:x')).toBe('导入器返回了当前版本尚未适配的错误代码；请更换模组或等待后续版本支持');
   });
 });

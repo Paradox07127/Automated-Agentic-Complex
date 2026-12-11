@@ -1,4 +1,4 @@
-/* Region placeholders: a skeleton (Skel shapes) at the reserved height, one left-aligned line for empty and failed, a time tag over stale data. */
+/* Region placeholders: a skeleton (Skel shapes) at the reserved height, Empty's inline row when empty, one left-aligned line when failed, a time tag over stale data. */
 .region {
   position: relative;
   display: flex;
@@ -38,22 +38,13 @@
   color: var(--ef-text-1);
 }
 
-.empty,
 .fail {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
   min-height: 28px;
-  color: var(--ef-text-2);
-  font: var(--ef-t-text);
-}
-
-.empty > svg {
-  flex: none;
-}
-
-.fail {
   color: var(--ef-text-1);
+  font: var(--ef-t-text);
 }
 
 .sq {

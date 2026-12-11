@@ -4,7 +4,7 @@ import zh from '../../../protocol/i18n/zh-Hans/features.json';
 import { dangerRuleText } from '../../src/features/approval';
 import { BEHAVIOR, doing, PLAY_REFUSED, stateWord } from '../../src/features/character/labels';
 import { CAUSE_LABELS } from '../../src/features/character/tables';
-import { ADJUSTED, OUTFIT_IMPORT_REASON, outfitImportWarning, SECTIONS } from '../../src/pages/character/labels';
+import { ADJUSTED, outfitImportReason, outfitImportWarning, SECTIONS } from '../../src/pages/character/labels';
 import { SWITCH_STAGE_LABELS } from '../../src/pages/character/switchStages';
 import { BEAT_SOURCE, CAUSE_SHORT, CAUSES } from '../../src/pages/diag/stateLabels';
 import { MMD_IGNORED_REASON } from '../../src/pages/mmd/labels';
@@ -24,7 +24,6 @@ function labels(): Array<[string, string]> {
   table('BEHAVIOR', BEHAVIOR);
   table('BEAT_SOURCE', BEAT_SOURCE);
   table('MMD_IGNORED_REASON', MMD_IGNORED_REASON);
-  table('OUTFIT_IMPORT_REASON', OUTFIT_IMPORT_REASON);
   table('PLAY_REFUSED', PLAY_REFUSED);
   table('ADJUSTED', ADJUSTED);
   table('SWITCH_STAGE_LABELS', SWITCH_STAGE_LABELS);
@@ -35,6 +34,7 @@ function labels(): Array<[string, string]> {
     Object.keys(codes).forEach((code) => out.push([`stateWord.${attr}.${code}`, stateWord(attr as keyof typeof zh.character.state, code)]));
   }
   Object.keys(zh.approval.dangerRule).forEach((id) => out.push([`dangerRuleText.${id}`, dangerRuleText(id)]));
+  Object.keys(zh.character.outfitImport).forEach((id) => out.push([`outfitImportReason.${id}`, outfitImportReason(id, undefined)]));
   Object.keys(zh.character.importStage).forEach((id) => out.push([`importStageLabel.${id}`, importStageLabel(id)]));
   Object.keys(zh.character.outfitWarning).filter((id) => id !== 'shader_patch_ignored_files').forEach((id) => out.push([`outfitImportWarning.${id}`, outfitImportWarning(`${id}:a.ini:b.dds`)]));
   return out;

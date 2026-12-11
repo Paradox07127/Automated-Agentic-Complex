@@ -78,7 +78,6 @@
       "workspace_write": "ワークスペースを変更可"
     },
     "dangerSuffix": "（危険な操作）",
-    "hoverNoPause": "ホバーしてもカウントダウンは止まりません",
     "mouseOnly": "危険な操作はマウスで「{{action}}」をクリックしてください",
     "bar": {
       "reasonLabel": "{{action}}の理由",

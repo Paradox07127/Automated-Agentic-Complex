@@ -1,7 +1,7 @@
 // ui/game: the character area's shared game pieces — keyboard, selected states, the stepper's default tick and its list threshold.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ActionBar, Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TitleBar, TrainingRoom, WhiteCapsule, YellowKey } from '../../src/ui/game';
+import { ActionBar, Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TrainingRoom, WhiteCapsule, YellowKey } from '../../src/ui/game';
 
 afterEach(cleanup);
 
@@ -74,23 +74,6 @@ describe('DarkRow', () => {
     expect(screen.getByText('，缺资源')).toBeTruthy();
     render(<DarkRow title="被拖起" mark="missing" onPress={() => undefined} />);
     expect(screen.getByRole('button', { name: /被拖起.*缺资源/ }).getAttribute('aria-pressed')).toBe('false');
-  });
-});
-
-describe('TitleBar', () => {
-  it('heads the group with its count and 已改 n; no 已改 at 0', () => {
-    const { rerender } = render(<TitleBar title="衣服" micro="Clothing" count={3} changed={2} />);
-    expect(screen.getByRole('heading', { name: '衣服' })).toBeTruthy();
-    expect(screen.getByText('已改 2')).toBeTruthy();
-    rerender(<TitleBar title="衣服" count={3} changed={0} />);
-    expect(screen.queryByText(/已改/)).toBeNull();
-  });
-
-  it('countAccent marks the count for the accent colour; a plain count is not marked', () => {
-    const { rerender } = render(<TitleBar title="舞曲库" count={6} countAccent />);
-    expect(screen.getByText('6').hasAttribute('data-accent')).toBe(true);
-    rerender(<TitleBar title="舞曲库" count={6} />);
-    expect(screen.getByText('6').hasAttribute('data-accent')).toBe(false);
   });
 });
 
@@ -267,13 +250,6 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
 });
 
 describe('variants the pages asked for', () => {
-  it('TitleBar: a fraction count, a one-line note and its own word for 已改', () => {
-    const { container } = render(<TitleBar title="说话" count={2} total={5} note="批准之后点头" changed={1} changedLabel="隐藏" />);
-    expect(container.querySelector('[data-total]')?.textContent).toBe('2/5');
-    expect(screen.getByText('批准之后点头')).toBeTruthy();
-    expect(screen.getByText('隐藏 1')).toBeTruthy();
-  });
-
   it('GameSeg: an option carries its own title and icon, the default option is marked', () => {
     render(
       <GameSeg

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChartBox, useChart } from '../../src/charts';
-import { Missing, PageIssues, Region, RegionFail, type RegionSource } from '../../src/ui';
+import { Missing, PageIssues, Region, type RegionSource } from '../../src/ui';
 
 afterEach(() => {
   cleanup();
@@ -77,6 +77,7 @@ describe('Region: the eight placeholder states', () => {
       </Region>,
     );
     expect(region(container).dataset.state).toBe('empty');
+    expect(region(container).querySelector('[data-stub="Empty"][data-inline]')).not.toBeNull();
     expect(region(container).textContent).toBe('今天还没有会话新对话');
     expect(region(container).style.minHeight).toBe('');
     cleanup();
@@ -87,24 +88,6 @@ describe('Region: the eight placeholder states', () => {
     );
     expect(screen.getByRole('status').textContent).toBe('尚无会话');
     expect(screen.queryByText(/暂无/)).toBeNull();
-  });
-
-  it('部分失败: the rest shows as usual and the failed part writes its reason in place', () => {
-    const retry = vi.fn();
-    render(
-      <Region q={ok()} what="会话">
-        {(d) => (
-          <>
-            {list(d)}
-            <RegionFail what="步骤" reason="接口不可用" onRetry={retry} />
-          </>
-        )}
-      </Region>,
-    );
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('alert').textContent).toBe('无法读取步骤：接口不可用 │ 重试');
-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    expect(retry).toHaveBeenCalledOnce();
   });
 
   it('出错，有旧数据: data at full opacity with a 14:31 的数据 tag; without a page the reason stays next to it', () => {

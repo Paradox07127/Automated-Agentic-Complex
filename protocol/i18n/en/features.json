@@ -78,7 +78,6 @@
       "workspace_write": "Can edit workspace"
     },
     "dangerSuffix": " (dangerous)",
-    "hoverNoPause": "Hovering does not pause the countdown",
     "mouseOnly": "Dangerous actions need a mouse click on “{{action}}”",
     "bar": {
       "reasonLabel": "Reason to {{action}}",

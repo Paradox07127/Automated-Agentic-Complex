@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../domain';
-import { Icon } from './Icon';
+import { Empty } from './Empty';
 import { useBannerAt, usePageIssue } from './PageIssues';
 import { SkelShapes } from './Skel';
 import { Spinner } from './Spinner';
@@ -54,8 +54,8 @@ interface RegionFailProps {
   onRetry?: (() => void) | undefined;
 }
 
-/** 就地写的失败行「没有读到X：原因 · [重试]」；区块整体没数据时用它，部分读取失败时放在失败的那一块里。 */
-export function RegionFail({ what, reason, onRetry }: RegionFailProps) {
+/** 就地写的失败行「没有读到X：原因 · [重试]」：区块整体没数据时用它。 */
+function RegionFail({ what, reason, onRetry }: RegionFailProps) {
   const { t } = useTranslation('ui');
   return (
     <p role="alert" className={styles.fail} data-region-fail="">
@@ -109,11 +109,7 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
     case 'empty':
       return (
         <div className={styles.region} data-stub="Region" data-state="empty">
-          <p role="status" className={styles.empty}>
-            <Icon name="grid" size={14} />
-            <span>{empty?.text ?? t('region.empty', { what })}</span>
-            {empty?.action}
-          </p>
+          <Empty inline icon="grid" title={empty?.text ?? t('region.empty', { what })} action={empty?.action} />
         </div>
       );
     default: {

@@ -1,5 +1,5 @@
 /** Game colours of the effect kit, each a `--ef-*` token. */
-export type FxTone = 'yellow' | 'ring-yellow' | 'lemon' | 'techline' | 'cyan' | 'white' | 'ring' | 'reddot';
+export type FxTone = 'yellow' | 'ring-yellow' | 'lemon' | 'techline' | 'cyan' | 'white' | 'ring';
 
 const TOKEN: Record<FxTone, string> = {
   yellow: 'g-yellow',
@@ -9,7 +9,6 @@ const TOKEN: Record<FxTone, string> = {
   cyan: 'g-cyan',
   white: 'g-btn-hover',
   ring: 'g-ring-3',
-  reddot: 'g-reddot',
 };
 
 export function toneVar(tone: FxTone): string {

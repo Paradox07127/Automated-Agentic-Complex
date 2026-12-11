@@ -8,8 +8,7 @@
   },
   "state": {
     "dataAt": "<num>{{time}}</num> 的数据",
-    "failed": "读取失败",
-    "unsupported": "后台暂不提供"
+    "failed": "读取失败"
   },
   "table": {
     "viewChart": "以图查看",

@@ -1,6 +1,5 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChartState } from '../../src/charts';
 import type { Message } from '../../src/domain';
 import { FACTS, MESSAGES, NOW, pick, QUESTIONS, TOOL_ITEMS, TURNS } from '../../src/mock/fixtures';
 import { stackScenario } from '../../src/mock/stack';
@@ -10,7 +9,6 @@ import { C1, Q1, T1 } from '../../src/mock/fixtures/ids';
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  delete window.agenticComplex;
 });
 
 const c1 = MESSAGES[C1] ?? [];
@@ -57,27 +55,6 @@ describe('chat replies point at their trace turn', () => {
       const before = c1.slice(0, c1.indexOf(m)).filter((x): x is Extract<Message, { kind: 'me' }> => x.kind === 'me').at(-1);
       if (before) expect(t.started_at, m.turn_id).toBeGreaterThanOrEqual(before.at);
     }
-  });
-});
-
-describe('ChartState need', () => {
-  it('draws the mock chart without a dev note; with the native bridge shows — and 后台暂不提供', () => {
-    render(
-      <ChartState state="ok" emptyText="" need={15}>
-        图
-      </ChartState>,
-    );
-    expect(screen.getByText('图')).toBeTruthy();
-    expect(screen.queryByText(/需新增/)).toBeNull();
-    cleanup();
-    window.agenticComplex = {} as NonNullable<typeof window.agenticComplex>;
-    render(
-      <ChartState state="ok" emptyText="" need={15}>
-        图
-      </ChartState>,
-    );
-    expect(screen.queryByText(/需新增/)).toBeNull();
-    expect(screen.getByText('后台暂不提供')).toBeTruthy();
   });
 });
 

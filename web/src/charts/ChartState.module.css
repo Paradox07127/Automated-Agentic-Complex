@@ -49,12 +49,3 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-
-.missing {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  min-height: 28px;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}

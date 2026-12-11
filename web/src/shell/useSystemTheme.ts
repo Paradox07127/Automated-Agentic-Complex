@@ -1,9 +1,6 @@
 import { useEffect } from 'react';
 
-export type ThemeName = 'dark' | 'light';
-
-/** A native appearance event source: calls back on every change, returns its unsubscribe. */
-export type AppearanceFeed = (cb: (theme: ThemeName) => void) => () => void;
+type ThemeName = 'dark' | 'light';
 
 const SYSTEM_LIGHT = '(prefers-color-scheme: light)';
 
@@ -16,9 +13,9 @@ export function applyInitialTheme() {
 
 /**
  * `<html data-theme>` for main and stack: URL `theme=light|dark` wins (screenshots), else the system appearance,
- * followed while open. `native` is for a bridge appearance event once protocol.ts has one; its pushes override the media query.
+ * followed while open.
  */
-export function useSystemTheme(param: string | null, native?: AppearanceFeed) {
+export function useSystemTheme(param: string | null) {
   useEffect(() => {
     const set = (t: ThemeName) => {
       document.documentElement.dataset.theme = t;
@@ -31,10 +28,6 @@ export function useSystemTheme(param: string | null, native?: AppearanceFeed) {
     const follow = () => set(mq.matches ? 'light' : 'dark');
     follow();
     mq.addEventListener('change', follow);
-    const off = native?.(set);
-    return () => {
-      mq.removeEventListener('change', follow);
-      off?.();
-    };
-  }, [param, native]);
+    return () => mq.removeEventListener('change', follow);
+  }, [param]);
 }

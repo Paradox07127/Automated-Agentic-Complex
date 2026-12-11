@@ -61,7 +61,7 @@ type Variant = NonNullable<BtnProps['variant']>;
 
 // danger has the round slot but no default glyph: only a real delete passes tail="del".
 const TAIL: Partial<Record<Variant, IconName | null>> = { primary: 'check', secondary: 'chev', danger: null };
-export const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
+const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
 export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);

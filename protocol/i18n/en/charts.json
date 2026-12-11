@@ -8,8 +8,7 @@
   },
   "state": {
     "dataAt": "data from <num>{{time}}</num>",
-    "failed": "Couldn't load",
-    "unsupported": "Not available from the background service yet"
+    "failed": "Couldn't load"
   },
   "table": {
     "viewChart": "View as Chart",

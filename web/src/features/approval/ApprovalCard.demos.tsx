@@ -4,10 +4,9 @@ import type { ApprovalCardProps } from './ApprovalCard';
 
 export const ApprovalCardDemos: Array<{ name: string; props: ApprovalCardProps }> = [
   { name: 'normal', props: { approval: pick(APPROVALS, A2), position: { index: 2, total: 3 }, previewOpen: true } },
-  { name: 'danger', props: { approval: pick(APPROVALS, A1), surface: 'desk' } },
-  { name: 'danger-main', props: { approval: pick(APPROVALS, A1) } },
+  { name: 'danger', props: { approval: pick(APPROVALS, A1) } },
   { name: 'approved', props: { approval: pick(APPROVALS, A3), outcome: { kind: 'approved', at: NOW } } },
-  { name: 'urgent', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 8 }, surface: 'desk', position: { index: 1, total: 3 } } },
+  { name: 'urgent', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 8 }, position: { index: 1, total: 3 } } },
   { name: 'expired', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 0 } } },
   {
     name: 'long-cmd',
@@ -16,7 +15,6 @@ export const ApprovalCardDemos: Array<{ name: string; props: ApprovalCardProps }
         ...pick(APPROVALS, A3),
         cmd: 'swift test --filter HostLinkTests --parallel --num-workers 4 --skip-build -Xswiftc -warnings-as-errors --enable-code-coverage && xcrun llvm-cov report .build/debug/CompanionPackageTests.xctest/Contents/MacOS/CompanionPackageTests -instr-profile .build/debug/codecov/default.profdata',
       },
-      surface: 'desk',
     },
   },
   { name: 'elsewhere', props: { approval: pick(APPROVALS, A2), outcome: { kind: 'elsewhere', at: NOW - 40_000 } } },

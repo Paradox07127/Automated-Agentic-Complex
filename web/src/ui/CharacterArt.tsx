@@ -7,7 +7,7 @@ function artEnabled(): boolean {
 }
 
 /** Page CSS shows its common/ decorations only under html[data-art]; an app built without art never gets it. */
-export function markArt(): void {
+function markArt(): void {
   if (!artEnabled()) return;
   const probe = new Image();
   probe.onload = () => {

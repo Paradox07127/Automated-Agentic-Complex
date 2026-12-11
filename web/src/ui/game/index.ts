@@ -27,7 +27,6 @@ export * from './StatusLamp';
 export * from './StatusMark';
 export * from './StatusRow';
 export * from './Stepper';
-export * from './TitleBar';
 export * from './TopIcon';
 export * from './TrainingRoom';
 export * from './WatchKey';

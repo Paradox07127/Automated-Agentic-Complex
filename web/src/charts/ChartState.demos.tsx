@@ -8,5 +8,4 @@ export const ChartStateDemos: Array<{ name: string; props: ChartStateProps }> = 
   { name: 'empty', props: { state: 'empty', emptyText: '今天还没有活动 │ 派发一个任务后这里会出现运行条', children: '图本体' } },
   { name: 'error', props: { state: 'error', emptyText: '今天还没有活动', stoppedAt: STOP, onRetry: () => undefined, children: '图本体（旧数据）' } },
   { name: 'disconnected', props: { state: 'disconnected', emptyText: '今天还没有活动', stoppedAt: STOP, children: '图本体（旧数据）' } },
-  { name: 'need', props: { state: 'ok', emptyText: '今天还没有活动', need: 16, children: '图本体（mock 数据）' } },
 ];

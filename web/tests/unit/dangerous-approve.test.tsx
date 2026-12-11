@@ -24,7 +24,7 @@ const approveButton = () => screen.getByRole('button', { name: /批准/ });
 describe('ApprovalCard: 确认批准', () => {
   it('turns the first click into 确认批准 and decides on the second', () => {
     const onDecide = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A1)} surface="desk" paper={{ top: true }} onDecide={onDecide} />);
+    render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={onDecide} />);
     fireEvent.click(approveButton());
     expect(onDecide).not.toHaveBeenCalled();
     expect(approveButton().textContent).toContain('确认批准');
@@ -36,7 +36,7 @@ describe('ApprovalCard: 确认批准', () => {
   it('falls back to 批准 after the window, so a late click starts over', () => {
     vi.useFakeTimers();
     const onDecide = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A1)} surface="desk" paper={{ top: true }} onDecide={onDecide} />);
+    render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={onDecide} />);
     fireEvent.click(approveButton());
     act(() => void vi.advanceTimersByTime(CONFIRM_MS + 1));
     expect(approveButton().textContent).not.toContain('确认');
@@ -45,19 +45,11 @@ describe('ApprovalCard: 确认批准', () => {
     expect(approveButton().textContent).toContain('确认批准');
   });
 
-  it('decides a safe approval on one click, and the main window card confirms a dangerous one the same way', () => {
+  it('decides a safe approval on one click', () => {
     const onDecide = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A3)} surface="desk" paper={{ top: true }} onDecide={onDecide} />);
+    render(<ApprovalCard approval={pick(APPROVALS, A3)} onDecide={onDecide} />);
     fireEvent.click(approveButton());
     expect(onDecide).toHaveBeenCalledTimes(1);
-    cleanup();
-    const main = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={main} />);
-    fireEvent.click(approveButton());
-    expect(main).not.toHaveBeenCalled();
-    expect(approveButton().textContent).toContain('确认批准');
-    fireEvent.click(approveButton());
-    expect(main).toHaveBeenCalledTimes(1);
   });
 });
 
