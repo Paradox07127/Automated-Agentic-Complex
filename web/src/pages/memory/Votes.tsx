@@ -224,7 +224,7 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
           </div>
         </>
       ) : (
-        <div className={styles.opts} role="group" aria-label={t('votes.actions')}>
+        <div className={styles.opts} role="group" aria-label={t('votes.actions')} data-primary-each>
           <Btn variant="primary" onClick={() => onDecide('keep')}>
             {t('votes.keep')}
           </Btn>

@@ -16,7 +16,7 @@ export function collectErrors(page: Page): string[] {
 
 // Style rules: visible Chinese text >= 12px; other text >= 11px, or >= 9px for decorative English inside aria-hidden;
 // drop shadows only on controls, popups and marked depth frames, cast down and right with no edge above;
-// yellow fill counts primary buttons only, <= 1 per view.
+// yellow fill counts primary buttons only, <= 1 per view and <= 1 per card marked data-primary-each.
 
 /** Popups: the only places a blurred inset shadow may sit. */
 const POPUP = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-overlay]';
@@ -104,8 +104,14 @@ export function audit(page: Page, perView = true, faded = false): Promise<string
     // Selected nav blocks and tabs are not counted: only yellow primary buttons are.
     const modals = document.querySelectorAll('[aria-modal="true"]');
     const view = modals.length > 0 ? modals[modals.length - 1]! : document.body;
+    // A repeated decision card marked `data-primary-each` has its own primary; the rest of the view still has at most one.
     const primary = [...view.querySelectorAll('[data-stub="Btn"][data-variant="primary"]')].filter(seen);
-    if (primary.length > 1) hits.push(`primary x${primary.length}: ${primary.map(name).join(' / ')}`);
+    const groups = new Map<Element | null, Element[]>();
+    for (const b of primary) {
+      const scope = b.closest('[data-primary-each]');
+      groups.set(scope, [...(groups.get(scope) ?? []), b]);
+    }
+    for (const g of groups.values()) if (g.length > 1) hits.push(`primary x${g.length}: ${g.map(name).join(' / ')}`);
     return hits;
   }, [CASTS, POPUP, perView, faded] as const);
 }
