@@ -258,9 +258,11 @@ class SingleAppStageTests(unittest.TestCase):
                 with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
                         patch.object(motion_tool, 'AGENTD', agentd):
                     os.environ.pop('AAC_FBX_TOOL', None)
+                    motion_tool.importer.cache_clear()
                     motion_tool.importer()
                     self.assertEqual(os.environ['AAC_FBX_TOOL'], str(expected))
             with patch.dict(os.environ, {'AAC_FBX_TOOL': '/elsewhere/fbx-motion'}), patch.object(sys, 'path', list(sys.path)):
+                motion_tool.importer.cache_clear()
                 motion_tool.importer()
                 self.assertEqual(os.environ['AAC_FBX_TOOL'], '/elsewhere/fbx-motion')
 
