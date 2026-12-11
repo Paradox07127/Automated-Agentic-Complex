@@ -23,7 +23,8 @@ export function avatarHovered(s: { hit: boolean; age: number | null; hidden: boo
 /** Seconds of rest near her before the buttons open (crossing her at a normal pace takes less), and seconds off before they go. */
 export const HOVER_DWELL = 0.30;
 export const HOVER_GRACE = 0.60;
-/** Her capsules grown this far start the rest, and this far keep the buttons: the 12 px between is the hysteresis. */
+/** Her capsules grown this far start the rest, and this far keep the buttons: the 12 pt between is the hysteresis. The
+ *  distances here are points. */
 export const ENTER_GROW = 12;
 export const KEEP_GROW = 24;
 /** The buttons' card counts this far round, where each row's hit area reaches. */
@@ -66,6 +67,8 @@ export interface DockSample {
   blocked: boolean;
   /** 说话 is recording: the buttons stay. */
   held: boolean;
+  /** The placement units per point at the pointer; 1 when left out. */
+  unit?: number;
 }
 
 export const dockOpen = (s: DockState): boolean => s.phase === 'open' || s.phase === 'leaving';
@@ -74,17 +77,17 @@ const maxX = (r: Rect) => r.x + r.w;
 const maxY = (r: Rect) => r.y + r.h;
 const within = (p: Point, r: Rect, pad = 0) => p.x >= r.x - pad && p.x <= maxX(r) + pad && p.y >= r.y - pad && p.y <= maxY(r) + pad;
 
-/** Which side of her box the card is on. */
-function sideOf(body: Rect, dock: Rect): 'left' | 'right' | 'above' {
-  if (dock.x >= maxX(body) - CORRIDOR_OVERLAP) return 'right';
-  if (maxX(dock) <= body.x + CORRIDOR_OVERLAP) return 'left';
+/** Which side of her box the card is on; `unit` is the placement units per point. */
+function sideOf(body: Rect, dock: Rect, unit: number): 'left' | 'right' | 'above' {
+  if (dock.x >= maxX(body) - CORRIDOR_OVERLAP * unit) return 'right';
+  if (maxX(dock) <= body.x + CORRIDOR_OVERLAP * unit) return 'left';
   return 'above';
 }
 
 /** The rect from just inside her box to the card's near edge, as wide (or high) as the card. */
-export function dockCorridor(body: Rect, dock: Rect): Rect {
-  const o = CORRIDOR_OVERLAP;
-  switch (sideOf(body, dock)) {
+export function dockCorridor(body: Rect, dock: Rect, unit = 1): Rect {
+  const o = CORRIDOR_OVERLAP * unit;
+  switch (sideOf(body, dock, unit)) {
     case 'right': return { x: maxX(body) - o, y: dock.y, w: dock.x - maxX(body) + o, h: dock.h };
     case 'left': return { x: maxX(dock), y: dock.y, w: body.x + o - maxX(dock), h: dock.h };
     default: return { x: dock.x, y: maxY(body) - o, w: dock.w, h: dock.y - maxY(body) + o };
@@ -92,9 +95,9 @@ export function dockCorridor(body: Rect, dock: Rect): Rect {
 }
 
 /** The exit point and the card's near edge, `AIM_BUFFER` longer at each end. */
-export function aimTriangle(exit: Point, body: Rect, dock: Rect): [Point, Point, Point] {
-  const b = AIM_BUFFER;
-  switch (sideOf(body, dock)) {
+export function aimTriangle(exit: Point, body: Rect, dock: Rect, unit = 1): [Point, Point, Point] {
+  const b = AIM_BUFFER * unit;
+  switch (sideOf(body, dock, unit)) {
     case 'right': return [exit, { x: dock.x, y: dock.y - b }, { x: dock.x, y: maxY(dock) + b }];
     case 'left': return [exit, { x: maxX(dock), y: dock.y - b }, { x: maxX(dock), y: maxY(dock) + b }];
     default: return [exit, { x: dock.x - b, y: dock.y }, { x: maxX(dock) + b, y: dock.y }];
@@ -124,9 +127,9 @@ export function dockStep(s: DockState, x: DockSample, now: number): DockState {
       return now - s.since >= HOVER_DWELL ? { ...base, phase: 'open', exit: x.p, aimEnded: false } : base;
     default: {
       if (x.keep) return { ...base, phase: 'open', exit: x.p, aimEnded: false };
-      const { body, dock } = x;
-      const near = !!dock && (within(x.p, dock, DOCK_PAD) || (!!body && within(x.p, dockCorridor(body, dock))));
-      const inAim = !s.aimEnded && !!dock && !!body && !!s.exit && inTriangle(x.p, aimTriangle(s.exit, body, dock));
+      const { body, dock } = x, u = x.unit ?? 1;
+      const near = !!dock && (within(x.p, dock, DOCK_PAD * u) || (!!body && within(x.p, dockCorridor(body, dock, u))));
+      const inAim = !s.aimEnded && !!dock && !!body && !!s.exit && inTriangle(x.p, aimTriangle(s.exit, body, dock, u));
       const aimEnded = s.aimEnded || (inAim && !near && now - base.movedAt >= AIM_REST);
       const inside = x.held || near || (inAim && !aimEnded);
       if (inside) return { ...base, phase: 'open', aimEnded };

@@ -52,17 +52,19 @@ export function clamp(origin: Point, size: { w: number; h: number }, visibleFram
   return { x: Math.max(vf.x, Math.min(origin.x, vf.x + vf.w - size.w)), y: Math.max(vf.y, Math.min(origin.y, vf.y + vf.h - size.h)) };
 }
 
-/** Bottom-right of the main screen's visible frame, MARGIN from its right and bottom edges. */
-export function defaultOrigin(size: { w: number; h: number }, screens: ScreenInfo[]): Point | null {
+/** Bottom-right of the main screen's visible frame, MARGIN points from its right and bottom edges; `unit` is the main
+ *  screen's placement units per point. */
+export function defaultOrigin(size: { w: number; h: number }, screens: ScreenInfo[], unit = 1): Point | null {
   const main = screens[0];
   if (main === undefined) return null;
   const vf = main.visibleFrame;
-  return clamp({ x: vf.x + vf.w - MARGIN - size.w, y: vf.y + MARGIN }, size, vf);
+  return clamp({ x: vf.x + vf.w - MARGIN * unit - size.w, y: vf.y + MARGIN * unit }, size, vf);
 }
 
-/** The fullscreen viewport's default anchor on a screen: 200 in from its right, on its visible bottom. */
-export function defaultAnchor(visibleFrame: Rect): Point {
-  return { x: visibleFrame.x + visibleFrame.w - 200, y: visibleFrame.y };
+/** The fullscreen viewport's default anchor on a screen: 200 pt in from its right, on its visible bottom; `unit` is the
+ *  screen's placement units per point. */
+export function defaultAnchor(visibleFrame: Rect, unit = 1): Point {
+  return { x: visibleFrame.x + visibleFrame.w - 200 * unit, y: visibleFrame.y };
 }
 
 /** What the files name the display of a `ScreenInfo.id` by (PlacementSpace.displayKey); null for one they cannot name now,
@@ -99,12 +101,12 @@ export function withPosition(positions: Positions, character: string, frame: Rec
   return { ...positions, [character]: { ...positions[character], [String(name)]: { x: frame.x, y: frame.y } } };
 }
 
-/** The record for the window's display clamped onto that screen, else the default. */
-export function windowTarget(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[], key: DisplayKey): Point | null {
+/** The record for the window's display clamped onto that screen, else the default; `unit` as defaultOrigin's. */
+export function windowTarget(positions: Positions, character: string, frame: Rect, screens: ScreenInfo[], key: DisplayKey, unit = 1): Point | null {
   const screen = screenFor(frame, screens), name = screen && key(screen.id);
   const origin = name === null ? undefined : positions[character]?.[String(name)];
   if (screen !== null && origin !== undefined) return clamp(origin, frame, screen.visibleFrame);
-  return defaultOrigin(frame, screens);
+  return defaultOrigin(frame, screens, unit);
 }
 
 /** `state[key][character]` of state.json's per-character saves. */

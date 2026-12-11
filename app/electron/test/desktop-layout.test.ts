@@ -771,5 +771,6 @@ test('placementToCss and anchorPayload scale toHead and room into CSS px on HiDP
   const { placements: p } = layout(r(600, 100, 200, 400));
   const a = anchorPayload('bubble', p.bubble!, 'settled', r(700, 500, 0, 0), [main], () => 2);
   assert.deepEqual(a.toHead, { dx: -129, dy: -50 });
-  assert.deepEqual(a.room, { width: 748, height: 471 });
+  // The layout's 8 pt edge is 16 placement units here.
+  assert.deepEqual(a.room, { width: 740, height: 463 });
 });

@@ -20,7 +20,7 @@ import { type Bust, CHEST, type CmdMode, type PanelKind } from '../../common/des
 import { parseSay, say } from '../../common/desktop-say.ts';
 import type { MenuAnnouncement } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
-import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
+import { type AvatarPlacement, boxContains, type Point, type Rect, type ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
@@ -108,7 +108,7 @@ const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 /** The panels' user offsets, in the support dir. */
 const OFFSETS_FILE = 'desktop-offsets.json';
-/** Her box shorter than this (placement units) keeps only the buttons' keys. */
+/** Her box shorter than this (points) keeps only the buttons' keys. */
 const COMPACT_HEIGHT = 200;
 
 /** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on (`split`: a column each side, at the
@@ -546,11 +546,12 @@ export class DesktopAssembly {
   private hoverTick(): void {
     if (this.o.systemPaused?.() || (this.o.avatarHidden() && !dockOpen(this.dock))) return;
     const h = this.o.hover(), s = this.o.sample(), placed = this.follow.placedCard('dock');
-    const within = (grow: number) => (h.within ? h.within(grow) : h.hovered);
+    const p = this.o.mouse(), unit = this.unitAt(p);
+    const within = (grow: number) => (h.within ? h.within(grow * unit) : h.hovered);
     const blocked = !h.present || !h.hints || s.dragging || this.moving || this.follow.cmdMode === 'ring';
     const was = dockOpen(this.dock);
-    this.dock = dockStep(this.dock, { p: this.o.mouse(), enter: within(ENTER_GROW), keep: within(KEEP_GROW), body: s.body,
-      dock: placed?.card ?? null, blocked, held: this.talking }, performance.now() / 1000);
+    this.dock = dockStep(this.dock, { p, enter: within(ENTER_GROW), keep: within(KEEP_GROW), body: s.body,
+      dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
     if (JSON.stringify(this.dockView()) !== this.dockSent) this.pushState();
     this.heardWalks();
@@ -559,7 +560,14 @@ export class DesktopAssembly {
 
   private dockView(): DockView {
     const side = this.follow.placedCard('dock')?.side, body = this.o.sample().body;
-    return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right', compact: !!body && body.h < COMPACT_HEIGHT };
+    return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right',
+      compact: !!body && body.h < COMPACT_HEIGHT * this.unitAt({ x: body.x + body.w / 2, y: body.y }) };
+  }
+
+  /** Placement units per point on the display under `p`, else on the main one. */
+  private unitAt(p: Point): number {
+    const screens = this.o.screens(), on = screens.find((s) => boxContains(s.frame, p)) ?? screens[0];
+    return on ? placementScale(on.frame, this.o.toDip) : 1;
   }
 
   private syncPresenceDemand(): void {
@@ -651,7 +659,8 @@ export class DesktopAssembly {
     const s = this.o.sample();
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
-      screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale),
+      // C3's scale leaves out the display's: her render is 540 × 780 points at scale 1.
+      screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale * this.unitAt(s.placement)),
       figure: this.o.figure(), visual: s.visual, head: s.head ?? null,
     }, this.o.mouse());
     this.reportComm();

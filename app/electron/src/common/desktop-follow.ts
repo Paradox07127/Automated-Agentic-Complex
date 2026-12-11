@@ -76,7 +76,8 @@ const FACE_SLACK = 4;
 const ANCHOR_SETTLE = 0.15;
 /** The console waits this long for its page to report its own size. */
 export const CONSOLE_SIZE_WAIT = 0.3;
-/** A drop with its top-left this close to the panel's default slot's takes the slot. */
+/** In points, as are the dead zones' floors and `FACE_SLACK`: a drop with its top-left this close to the panel's default slot's
+ *  takes the slot. */
 export const SNAP_DISTANCE = 12;
 /** A drop further than this from her box pins the panel to the screen. */
 export const PIN_DISTANCE = 400;
@@ -95,11 +96,12 @@ const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a
   && Math.abs(a.h - b.h) < TOLERANCE;
 const sameAnchor = (a: AnchorPayload | undefined, b: AnchorPayload) => !!a && JSON.stringify(a) === JSON.stringify(b);
 
-/** The dead zone's radius for her box of `height`. */
-export function followRadius(height: number): number { return Math.max(48, 0.12 * height); }
+/** The dead zone's radius for her box of `height`, on a display of `unit` placement units a point. */
+export function followRadius(height: number, unit = 1): number { return Math.max(48 * unit, 0.12 * height); }
 
-/** The radius of the dead zone around her head capsule the bubble and chip follow, for her box of `height`. */
-export function headRadius(height: number): number { return Math.max(16, 0.04 * height); }
+/** The radius of the dead zone around her head capsule the bubble and chip follow, for her box of `height`, on a display of
+ *  `unit` placement units a point. */
+export function headRadius(height: number, unit = 1): number { return Math.max(16 * unit, 0.04 * height); }
 
 /** How far two rects overlap: the shorter side of their overlap; 0 without one. */
 function depth(a: Rect, b: Rect): number {
@@ -146,7 +148,7 @@ export class DesktopFollow {
   private readonly command: (c: DesktopCommand) => void;
   private readonly panels: Partial<Record<PanelKind, FollowPanel>>;
   private readonly log: (line: string) => void;
-  private tracker = new AnchorTracker();
+  private readonly tracker: AnchorTracker;
   private memory: LayoutMemory = {};
   private glideUntil: number | null = null;
   private followed: Rect | null = null;
@@ -157,6 +159,8 @@ export class DesktopFollow {
   private faceTarget: Rect | null = null;
   private faceAt = 0;
   private scale = 1;
+  /** Placement units per point on the display the layout goes by, for this step. */
+  private unit = 1;
   /** Her bust framing; null for her full figure. */
   bust: Bust | null = null;
   private faceSince: number | null = null;
@@ -205,6 +209,7 @@ export class DesktopFollow {
     this.consoleCommand = consoleCommand;
     this.offsets = offsets;
     this.pixelsPerDip = pixelsPerDip;
+    this.tracker = new AnchorTracker(pixelsPerDip);
   }
 
   /** While a panel shows, or the command layer or the console is open. */
@@ -236,7 +241,7 @@ export class DesktopFollow {
     if (wheel) {
       const c = wheel.centre, screen = wheel.screens.find((x) => contains(x.frame, c.x, c.y)) ?? wheel.screens[0];
       const ratio = screen ? this.pixelsPerDip(screen) : 1;
-      const f = this.wheel = wheelFrame(c, WHEEL_PANEL * ratio, wheel.screens);
+      const f = this.wheel = wheelFrame(c, WHEEL_PANEL * ratio, wheel.screens, ratio);
       if (wheel.at) at = { x: Math.round((c.x - f.x) / ratio), y: Math.round((maxY(f) - c.y) / ratio) };
     }
     this.lastOpen = { kind: 'open', mode, ...(prefill === undefined ? {} : { prefill }), ...(at ? { at } : {}) };
@@ -367,6 +372,7 @@ export class DesktopFollow {
     const lastHead = this.followed && this.head(this.followed);
     const home = layoutScreen({ body: this.followed, head: lastHead, screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, mouse, requests: [] }, lastHead);
+    this.unit = home ? this.pixelsPerDip(home) : 1;
     for (const kind of KINDS) {
       const f = this.applied[kind], on = (f && screens.find((s) => contains(s.frame, midX(f), midY(f)))) || home;
       this.ratios[kind] = on ? this.pixelsPerDip(on) : 1;
@@ -396,12 +402,12 @@ export class DesktopFollow {
     }
     // The bubble, chip and dock hold on her anchor; her capsules push only the command layer.
     const capsules = this.capsules;
-    const colliding = capsules ? this.attached(shown).some((p) => p.kind === 'cmd' && overlaps(p.card, keepOut(capsules))) : false;
+    const colliding = capsules ? this.attached(shown).some((p) => p.kind === 'cmd' && overlaps(p.card, keepOut(capsules, this.unit))) : false;
     this.collidingSince = colliding ? this.collidingSince ?? now : null;
     const onFace = snapshot.settledBody ? (() => {
       const box = snapshot.settledBody;
-      const face = keepOutOf('bubble', box, this.face ? headTop(this.face) : this.head(box), this.scale, this.bust, this.face);
-      return this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK);
+      const face = keepOutOf('bubble', box, this.face ? headTop(this.face) : this.head(box), this.scale, this.bust, this.face, this.unit);
+      return this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK * this.unit);
     })() : false;
     this.faceSince = onFace ? this.faceSince ?? now : null;
     if (!sameRect(snapshot.settledBody, this.anchorBox)) {
@@ -434,7 +440,7 @@ export class DesktopFollow {
     else if (!this.face || !this.faceTarget || docked || next === 'dragging') this.face = this.faceTarget = liveHead;
     else if (!frozen && !snapshot.stalled) {
       const t = this.faceTarget;
-      if (Math.hypot(midX(liveHead) - midX(t), midY(liveHead) - midY(t)) > headRadius(this.followed.h)) this.faceTarget = liveHead;
+      if (Math.hypot(midX(liveHead) - midX(t), midY(liveHead) - midY(t)) > headRadius(this.followed.h, this.unit)) this.faceTarget = liveHead;
       const to = this.faceTarget, f = this.face, a = 1 - Math.exp(-Math.max(0, now - this.faceAt) / HEAD_EASE);
       this.face = shift(f, to) < TOLERANCE ? to
         : { x: f.x + (to.x - f.x) * a, y: f.y + (to.y - f.y) * a, w: f.w + (to.w - f.w) * a, h: f.h + (to.h - f.h) * a };
@@ -450,7 +456,7 @@ export class DesktopFollow {
     const input: LayoutInput = {
       body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
-      face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving',
+      face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving', pixelsPerDip: this.pixelsPerDip,
       requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind), visible: true,
         pixelsPerCss: this.ratios[kind] ?? 1,
         userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
@@ -548,17 +554,17 @@ export class DesktopFollow {
     const live = this.live;
     if (!live) return;
     delete this.pins[kind];
-    const slot = this.defaultSlot(kind, live);
-    if (slot && Math.hypot(frame.x - slot.x, maxY(frame) - maxY(slot)) <= SNAP_DISTANCE) {
+    const slot = this.defaultSlot(kind, live), u = this.unit;
+    if (slot && Math.hypot(frame.x - slot.x, maxY(frame) - maxY(slot)) <= SNAP_DISTANCE * u) {
       this.offsets.clear(kind);
-    } else if (distance(frame, live) > PIN_DISTANCE) {
+    } else if (distance(frame, live) > PIN_DISTANCE * u) {
       this.offsets.clear(kind);
       this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, screen: this.lastInput?.screen ?? null };
     } else {
       const face = kind === 'bubble' || kind === 'chip' ? this.face : null;
       const head = face ? headTop(face) : this.head(live);
-      const o = userOffset(frame, keepOutOf(kind, live, head, this.scale, this.bust, face), head);
-      o.gap = Math.min(o.gap, MAX_USER_GAP);
+      const o = userOffset(frame, keepOutOf(kind, live, head, this.scale, this.bust, face, u), head);
+      o.gap = Math.min(o.gap, MAX_USER_GAP * u);
       this.offsets.set(kind, o);
       this.sides[kind] = o.side;
     }
@@ -694,12 +700,12 @@ export class DesktopFollow {
     return { left: i.left * r, right: i.right * r, top: i.top * r, bottom: i.bottom * r };
   }
 
-  /** `kind`'s content size in placement units; one within `SIZE_STEP` of the size it was placed for keeps that. */
+  /** `kind`'s content size in placement units; one within `SIZE_STEP` CSS px of the size it was placed for keeps that. */
   private size(kind: PanelKind): { w: number; h: number } {
     const page = this.panels[kind]?.contentSize ?? { w: 0, h: 0 }, r = this.ratios[kind] ?? 1;
     const size = { w: page.w * r, h: page.h * r };
     const a = this.placedSize[kind];
-    return a && Math.abs(a.w - size.w) < SIZE_STEP && Math.abs(a.h - size.h) < SIZE_STEP ? a : size;
+    return a && Math.abs(a.w - size.w) < SIZE_STEP * r && Math.abs(a.h - size.h) < SIZE_STEP * r ? a : size;
   }
 
   /** The shown panels beside her, not pinned, docked, cornered or under the menu bar, with their frames and cards. */
@@ -716,19 +722,19 @@ export class DesktopFollow {
    *  `box` is short of the bubble's or the command layer's reach (plus `GAP` beside her for the bubble). */
   private leavesDeadZone(box: Rect, shown: PanelKind[], screens: ScreenInfo[], now: number): boolean {
     if (!this.followed || shown.length === 0) return true;
-    if (shift(box, this.followed) > followRadius(box.h)) return true;
+    if (shift(box, this.followed) > followRadius(box.h, this.unit)) return true;
     const head = this.head(box);
     if (this.faceSince !== null && now - this.faceSince >= COLLISION_HOLD) return true;
     if (this.collidingSince !== null && now - this.collidingSince >= COLLISION_HOLD) return true;
     const screen = screens.find((s) => head.x >= s.frame.x && head.x < maxX(s.frame) && head.y >= s.frame.y && head.y < maxY(s.frame));
     if (!screen) return false;
-    const v = inset(screen.visibleFrame, EDGE);
+    const u = this.unit, v = inset(screen.visibleFrame, EDGE * u);
     for (const p of this.attached(shown)) {
       if (p.kind !== 'bubble' && p.kind !== 'cmd') continue;
-      const k = keepOutOf(p.kind, box, head, this.scale, this.bust);
+      const k = keepOutOf(p.kind, box, head, this.scale, this.bust, null, u);
       const i = this.insets(p.kind);
-      const reachIn = GAP - (p.side === 'left' ? i.right : p.side === 'above' ? i.bottom : p.side === 'below' ? i.top : i.left);
-      const w = reachIn + p.frame.w + (p.kind === 'cmd' ? 0 : GAP), h = reachIn + p.frame.h;
+      const reachIn = GAP * u - (p.side === 'left' ? i.right : p.side === 'above' ? i.bottom : p.side === 'below' ? i.top : i.left);
+      const w = reachIn + p.frame.w + (p.kind === 'cmd' ? 0 : GAP * u), h = reachIn + p.frame.h;
       if (p.side === 'right' && maxX(v) - maxX(k) < w) return true;
       if (p.side === 'left' && k.x - v.x < w) return true;
       if (p.side === 'above' && maxY(v) - maxY(k) < h) return true;
@@ -744,12 +750,12 @@ export class DesktopFollow {
     const followed = this.followed;
     if (!followed) return false;
     if (this.collidingSince !== null && now - this.collidingSince >= COLLISION_HOLD) return true;
-    const far = 2 * followRadius(followed.h);
+    const far = 2 * followRadius(followed.h, this.unit);
     const paced = step.dx * this.lastStep.dx + step.dy * this.lastStep.dy > 0;
     const capsules = this.capsules;
-    const ahead = paced && capsules ? keepOut(offset(capsules, step.dx, step.dy)) : null;
+    const ahead = paced && capsules ? keepOut(offset(capsules, step.dx, step.dy), this.unit) : null;
     const next = offset(live, step.dx, step.dy);
-    const face = paced ? keepOutOf('bubble', next, this.head(next), this.scale, this.bust) : null;
+    const face = paced ? keepOutOf('bubble', next, this.head(next), this.scale, this.bust, null, this.unit) : null;
     for (const p of this.attached(shown)) {
       const k = p.kind === 'bubble' ? face : p.kind === 'cmd' ? ahead : null;
       if (k && overlaps(p.card, k)) return true;

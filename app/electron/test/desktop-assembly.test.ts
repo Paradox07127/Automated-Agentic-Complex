@@ -375,6 +375,20 @@ test('on a 200 % display the page\'s reported size is the window\'s size in DIPs
   h.done();
 });
 
+test('on a 200 % display her box under 200 pt keeps only the hover buttons\' keys', () => {
+  // 300 physical pixels are 150 pt.
+  const h = setup(['--no-attention'], {
+    body: { x: 600, y: 100, w: 200, h: 300 },
+    toDip: (f) => ({ x: f.x / 2, y: (1964 - f.y - f.h) / 2, width: f.w / 2, height: f.h / 2 }),
+    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 3024, h: 1964 }, visibleFrame: { x: 0, y: 0, w: 3024, h: 1914 } }],
+  });
+  h.desktop.start();
+  const states = h.watchState() as { dock: { compact: boolean } }[];
+  h.desktop.pushState();
+  assert.equal(states.at(-1)?.dock.compact, true);
+  h.done();
+});
+
 /** The bubble page showing its confirm card, as BubbleRoot reports it. */
 const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => unknown }) => {
   h.call('/bubble', 'window.setContentSize', [{ width: 380, height: 200 }]);

@@ -9,7 +9,7 @@ const PRIORITY: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'i
 export interface KeepClearRect { kind: KeepClearKind; frame: Rect }
 export type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
 
-/** Seconds and points. A pass-through rect becomes a `control` target on a press in it or a `controlHover` hover, and stays
+/** Seconds and points (times `unit`, the placement units per point, where a call takes one). A pass-through rect becomes a `control` target on a press in it or a `controlHover` hover, and stays
  *  one `controlKeep`; a press off her within `near` of her body counts toward `near_clicks`. */
 export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32,
   controlHover: 1, controlKeep: 10, near: 120 } as const;
@@ -18,8 +18,9 @@ export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
 
 /** FNV-1a 64 of the hit kinds and frames on a 32 pt grid, so a few points of jitter keep the id. */
-export function keepClearId(hits: KeepClearRect[]): string {
-  const keys = hits.map((h) => `${[h.frame.x, h.frame.y, h.frame.w, h.frame.h].map((v) => String(round(v / KEEP_CLEAR.idGrid))).join(',')}:${h.kind}`)
+export function keepClearId(hits: KeepClearRect[], unit = 1): string {
+  const grid = KEEP_CLEAR.idGrid * unit;
+  const keys = hits.map((h) => `${[h.frame.x, h.frame.y, h.frame.w, h.frame.h].map((v) => String(round(v / grid))).join(',')}:${h.kind}`)
     .sort();
   return `kc-${fnv1a64(keys.join(';'))}`;
 }
@@ -39,10 +40,10 @@ export class KeepClearState {
   private outstanding = false;
 
   /** `body` is her standing rect when the renderer sent one, else her capsules' bounds, null without any; `keyIdle` the
-   *  seconds since the last key press. */
-  update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number): KeepClearOutput | null {
+   *  seconds since the last key press; `unit` the placement units per point where she stands. */
+  update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number, unit = 1): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
-    const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin), body) !== null);
+    const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin * unit), body) !== null);
     if (hits.length === 0) {
       this.runSince = null;
       if (!this.outstanding) return null;
@@ -54,7 +55,7 @@ export class KeepClearState {
     this.runSince = since;
     const urgent = hits.some((h) => h.kind === 'dialog' || h.kind === 'banner');
     if (now - since < KEEP_CLEAR.settle || (!urgent && (keyIdle < KEEP_CLEAR.typingPause || now < this.cooldownUntil))) return null;
-    const id = keepClearId(hits);
+    const id = keepClearId(hits, unit);
     if (this.sentIds.includes(id)) return null;
     const ordered = [...hits].sort((a, b) => rank(a.kind) - rank(b.kind));
     const others = valid.filter((r) => !hits.includes(r)).sort((a, b) => gap(a.frame, body!) - gap(b.frame, body!));
@@ -97,19 +98,21 @@ export const NEAR_CLICKS = { cell: 50, window: 600, minPresses: 3, maxCells: 64 
 
 /** The user's work area near her, 50 pt cells pressed at least 3 times in 600 s. */
 export class NearClickCells {
-  /** Oldest press first, by each cell's latest press. */
-  private cells: { x: number; y: number; presses: number[] }[] = [];
+  /** Oldest press first, by each cell's latest press; `size` is the cell's side in placement units. */
+  private cells: { x: number; y: number; size: number; presses: number[] }[] = [];
 
-  record(p: { x: number; y: number }, now: number): void {
-    const x = Math.floor(p.x / NEAR_CLICKS.cell), y = Math.floor(p.y / NEAR_CLICKS.cell);
-    const presses = (this.cells.find((c) => c.x === x && c.y === y)?.presses ?? []).filter((t) => now - t < NEAR_CLICKS.window);
-    this.cells = [...this.cells.filter((c) => c.x !== x || c.y !== y), { x, y, presses: [...presses, now] }];
+  /** `unit`: the placement units per point at `p`. */
+  record(p: { x: number; y: number }, now: number, unit = 1): void {
+    const size = NEAR_CLICKS.cell * unit, x = Math.floor(p.x / size), y = Math.floor(p.y / size);
+    const same = (c: { x: number; y: number; size: number }) => c.x === x && c.y === y && c.size === size;
+    const presses = (this.cells.find(same)?.presses ?? []).filter((t) => now - t < NEAR_CLICKS.window);
+    this.cells = [...this.cells.filter((c) => !same(c)), { x, y, size, presses: [...presses, now] }];
     if (this.cells.length > NEAR_CLICKS.maxCells) this.cells.splice(0, this.cells.length - NEAR_CLICKS.maxCells);
   }
 
   rects(now: number): Rect[] {
     return this.cells.filter((c) => c.presses.filter((t) => now - t < NEAR_CLICKS.window).length >= NEAR_CLICKS.minPresses)
-      .map((c) => ({ x: c.x * NEAR_CLICKS.cell, y: c.y * NEAR_CLICKS.cell, w: NEAR_CLICKS.cell, h: NEAR_CLICKS.cell }));
+      .map((c) => ({ x: c.x * c.size, y: c.y * c.size, w: c.size, h: c.size }));
   }
 }
 
@@ -117,8 +120,9 @@ export class NearClickCells {
 export class NearClickCount {
   private presses: number[] = [];
 
-  click(ts: number, p: { x: number; y: number }, bounds: Rect | null, hit: boolean): void {
-    if (hit || bounds === null || gap({ ...p, w: 0, h: 0 }, bounds) > KEEP_CLEAR.near) return;
+  /** `unit`: the placement units per point at `p`. */
+  click(ts: number, p: { x: number; y: number }, bounds: Rect | null, hit: boolean, unit = 1): void {
+    if (hit || bounds === null || gap({ ...p, w: 0, h: 0 }, bounds) > KEEP_CLEAR.near * unit) return;
     this.presses = [...this.presses.filter((t) => ts - t < 10), ts];
   }
 

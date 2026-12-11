@@ -42,15 +42,15 @@ export function othersFocus(focus: Focus | null, ownPids: readonly number[]): Fo
 /** One read: `buttons` is `ax.dialog_buttons` of the focus's app, `reflex` AttentionSampler.reflex (C3 global points). */
 export interface FeedReading { focus: Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
 
-/** In C3 global points. */
-export function feedRects(r: FeedReading, mainHeight: number, y: HelperY): KeepClearRect[] {
+/** In C3 global points; `unit` is the helper's units per point at the focus. */
+export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit = 1): KeepClearRect[] {
   const out: KeepClearRect[] = [];
   const at = (b: HelperRect) => fromHelper(b, mainHeight, y);
   const f = r.focus;
   if (f?.editable) {
-    if (f.frame.width <= FEED.fieldMax.w && f.frame.height <= FEED.fieldMax.h) out.push({ kind: 'text_input', frame: at(f.frame) });
+    if (f.frame.width <= FEED.fieldMax.w * unit && f.frame.height <= FEED.fieldMax.h * unit) out.push({ kind: 'text_input', frame: at(f.frame) });
     if (f.caret) {
-      const c = at(f.caret), g = FEED.caretGrow;
+      const c = at(f.caret), g = { w: FEED.caretGrow.w * unit, h: FEED.caretGrow.h * unit };
       out.push({ kind: 'caret', frame: { x: c.x - g.w, y: c.y - g.h, w: c.w + 2 * g.w, h: c.h + 2 * g.h } });
     }
   }

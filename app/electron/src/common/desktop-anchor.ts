@@ -45,6 +45,7 @@ interface Extents { lo: number; hi: number; top: number }
 type Posture = 'standing' | 'seated' | 'lying';
 
 export const SETTLE = 0.3;
+/** In points, as are `FOLLOW_STEP` and `walkStep`'s floor. */
 export const DEAD_ZONE = 1.5;
 export const SWAY_SETTLE = 1;
 export const FOLLOW_STEP = 24;
@@ -81,7 +82,8 @@ function column(p: Rect, extents: Extents[]): Rect {
   return { x: midX(p) + lo * s, y: p.y, w: (hi - lo) * s, h: median(extents.map((e) => e.top)) * s };
 }
 
-export function walkStep(height: number): number { return Math.max(12, 0.03 * height); }
+/** On a display of `unit` placement units a point. */
+export function walkStep(height: number, unit = 1): number { return Math.max(12 * unit, 0.03 * height); }
 
 /** The largest edge shift between two boxes. */
 export function shift(a: Rect, b: Rect): number {
@@ -124,6 +126,14 @@ export class AnchorTracker {
   private posture: Posture = 'standing';
   private nextPosture: { posture: Posture; since: number } | null = null;
   private liveHead: Rect | null = null;
+  private readonly pixelsPerDip: (screen: ScreenInfo) => number;
+  /** Placement units per point on the display under her feet, for this update. */
+  private unit = 1;
+
+  /** `pixelsPerDip` is a display's placement units per point. */
+  constructor(pixelsPerDip: (screen: ScreenInfo) => number = () => 1) {
+    this.pixelsPerDip = pixelsPerDip;
+  }
 
   private setSettled(b: Rect | null): void {
     this.settled = b;
@@ -133,6 +143,9 @@ export class AnchorTracker {
   update(input: AnchorInput): AnchorSnapshot {
     const now = input.now;
     const sample = input.body && input.bodyAt !== null && now - input.bodyAt <= FRESH ? input.body : null;
+    const feet = input.placement ?? input.body;
+    const under = (feet && input.screens.find((s) => contains(s.frame, midX(feet), feet.y))) ?? input.screens[0];
+    this.unit = under ? this.pixelsPerDip(under) : 1;
     if (sample) {
       this.lastFreshAt = now;
       this.liveHead = input.head ?? null;
@@ -213,7 +226,7 @@ export class AnchorTracker {
     } else if (sample && this.placement && this.box) {
       const from = this.grounded?.body ?? this.boxBody;
       if (from) {
-        const step = walkStep(from.h);
+        const step = walkStep(from.h, this.unit);
         const lifted = sample.y - from.y > step && maxY(sample) - maxY(from) > step;
         if (!this.grounded && lifted && this.motion === 'settled') {
           this.grounded = { box: this.box, body: from };
@@ -270,7 +283,7 @@ export class AnchorTracker {
         this.setSettled(b);
         break;
       case 'settled':
-        if (rootShift(b, this.walkFrom ?? settled) > walkStep(settled.h)) {
+        if (rootShift(b, this.walkFrom ?? settled) > walkStep(settled.h, this.unit)) {
           this.motion = 'moving';
           this.stillCenter = center;
           this.stillSince = now;
@@ -279,17 +292,17 @@ export class AnchorTracker {
         }
         break;
       case 'moving':
-        if (Math.hypot(center.x - this.swayCenter.x, center.y - this.swayCenter.y) > walkStep(settled.h)) {
+        if (Math.hypot(center.x - this.swayCenter.x, center.y - this.swayCenter.y) > walkStep(settled.h, this.unit)) {
           this.swayCenter = center;
           this.swaySince = now;
         }
-        if (Math.hypot(center.x - this.stillCenter.x, center.y - this.stillCenter.y) > DEAD_ZONE) {
+        if (Math.hypot(center.x - this.stillCenter.x, center.y - this.stillCenter.y) > DEAD_ZONE * this.unit) {
           this.stillCenter = center;
           this.stillSince = now;
         }
         if (now - this.stillSince >= SETTLE || now - this.swaySince >= SWAY_SETTLE) {
           this.motion = 'settled';
-          if (shift(b, settled) >= FOLLOW_STEP) this.setSettled(b);
+          if (shift(b, settled) >= FOLLOW_STEP * this.unit) this.setSettled(b);
           this.walkFrom = b;
         }
         break;

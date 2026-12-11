@@ -94,6 +94,8 @@ export interface LayoutInput {
   face?: Rect | null;
   /** She walks: the bubble and chip keep the side they are on while it holds them. */
   holdSides?: boolean;
+  /** A display's placement units per point, which the distances below in points are multiplied by; 1 when left out. */
+  pixelsPerDip?: (screen: ScreenInfo) => number;
 }
 
 /** The bust framing: her face runs from `face[0]` to `face[1]` of her box's height from its bottom, as her pipeline report has it. */
@@ -132,9 +134,9 @@ const midX = (r: Rect) => r.x + r.w / 2;
 const midY = (r: Rect) => r.y + r.h / 2;
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
-/** Rule 1: the body grown by `KEEP_OUT_MARGIN`. */
-export function keepOut(body: Rect): Rect {
-  return inset(body, -KEEP_OUT_MARGIN);
+/** Rule 1: the body grown by `KEEP_OUT_MARGIN`; `unit` is the placement units per point. */
+export function keepOut(body: Rect, unit = 1): Rect {
+  return inset(body, -KEEP_OUT_MARGIN * unit);
 }
 
 /** Her `TORSO` and `FACE` on `body`, with her head top `head`. In a `bust` her face is the reported share and her torso runs from
@@ -151,17 +153,19 @@ export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): 
  *  bust's wider face, over the body's; with her head capsule's disc `face`, at least that disc grown by `KEEP_OUT_MARGIN`, from
  *  the body's bottom to the disc's top. The dock's is her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms,
  *  skirt and hair. */
-export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null, face: Rect | null = null): Rect {
+export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null, face: Rect | null = null,
+  unit = 1): Rect {
+  const m = KEEP_OUT_MARGIN * unit;
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
-    return inset(union(t, f), -KEEP_OUT_MARGIN);
+    return inset(union(t, f), -m);
   }
-  const k = keepOut(body);
+  const k = keepOut(body, unit);
   if (kind !== 'bubble' && kind !== 'chip') return k;
   const a = Math.max(FACE_HALF_WIDTH * scale, bust ? torsoAndFace(body, head, bust).face.w / 2 : 0);
   if (!face) return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
-  const fa = Math.max(a, face.w / 2 + KEEP_OUT_MARGIN), y = Math.min(k.y, face.y - KEEP_OUT_MARGIN);
-  return { x: midX(face) - fa, y, w: 2 * fa, h: maxY(face) + KEEP_OUT_MARGIN - y };
+  const fa = Math.max(a, face.w / 2 + m), y = Math.min(k.y, face.y - m);
+  return { x: midX(face) - fa, y, w: 2 * fa, h: maxY(face) + m - y };
 }
 
 /** The top of `face`, as a rect of no size. */
@@ -195,10 +199,11 @@ export function layoutScreen(input: LayoutInput, head: Rect | null): ScreenInfo 
 
 const KINDS: PanelKind[] = ['bubble', 'dock', 'chip', 'cmd', 'console'];
 
-/** The wheel's panel, `size` a side, centred on `at` and moved inward onto the visible frame of the screen `at` is on. */
-export function wheelFrame(at: Point, size: number, screens: ScreenInfo[]): Rect {
+/** The wheel's panel, `size` a side, centred on `at` and moved inward onto the visible frame of the screen `at` is on, which
+ *  has `unit` placement units a point. */
+export function wheelFrame(at: Point, size: number, screens: ScreenInfo[], unit = 1): Rect {
   const s = screens.find((x) => boxContains(x.frame, at)) ?? screens[0];
-  const v = s ? inset(s.visibleFrame, EDGE) : { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size };
+  const v = s ? inset(s.visibleFrame, EDGE * unit) : { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size };
   const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
   return { x: clamp(at.x - size / 2, v.x, maxX(v) - size), y: clamp(at.y - size / 2, v.y, maxY(v) - size), w: size, h: size };
 }
@@ -236,6 +241,8 @@ class Pass {
   readonly head: Rect | null;
   memory: LayoutMemory;
   readonly screen: ScreenInfo;
+  /** The screen's placement units per point. */
+  readonly u: number;
   readonly v: Rect;
   readonly docked: DockReason | null;
   readonly out: Partial<Record<PanelKind, PanelPlacement>> = {};
@@ -245,7 +252,8 @@ class Pass {
     this.head = head;
     this.memory = memory;
     this.screen = screen;
-    this.v = inset(screen.visibleFrame, EDGE);
+    this.u = input.pixelsPerDip?.(screen) ?? 1;
+    this.v = inset(screen.visibleFrame, EDGE * this.u);
     this.docked = input.docked ?? (input.body === null ? 'hidden' : null);
   }
 
@@ -265,7 +273,7 @@ class Pass {
       return this.dockedPlacement(r, this.docked ?? 'hidden');
     }
     const face = r.kind === 'bubble' || r.kind === 'chip' ? this.input.face ?? null : null;
-    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1, this.input.bust ?? null, face);
+    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1, this.input.bust ?? null, face, this.u);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
       return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null, far: true };
@@ -278,11 +286,11 @@ class Pass {
     }
     if (r.kind === 'dock') return this.dock(r, k, body, head);
     if (r.kind === 'chip') return this.chip(r, k, head);
-    if (r.kind === 'bubble') return this.column(r, k, (s) => Pass.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0));
+    if (r.kind === 'bubble') return this.column(r, k, (s) => this.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0));
     const v = this.v;
     const roomier: PanelSide = maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
     const beside = (s: PanelSide, top = maxY(head)): Candidate =>
-      ({ side: s, frame: (slack) => Pass.beside(s, r.size, r.cardInsets, k, v, top, s === 'below' ? midX(body) : midX(head), slack) });
+      ({ side: s, frame: (slack) => this.beside(s, r.size, r.cardInsets, k, v, top, s === 'below' ? midX(body) : midX(head), slack) });
     const mode = r.mode ?? 'input';
     let candidates: Candidate[] = [beside('below'), beside(roomier), beside('above')];
     const others = [this.out.bubble?.frame, this.out.dock?.frame].filter((x): x is Rect => !!x);
@@ -303,7 +311,7 @@ class Pass {
     const current = mem.side;
     let wanted: PanelPlacement | null = null;
     for (const c of candidates) {
-      const f = c.frame(current === null || c.side === current ? 0 : HYSTERESIS);
+      const f = c.frame(current === null || c.side === current ? 0 : HYSTERESIS * this.u);
       if (f) {
         wanted = this.placed(f, c.side, r);
         break;
@@ -341,11 +349,11 @@ class Pass {
    *  wanted for `SIDE_DELAY`, or at once when it cannot hold the panel at all. Above or below her only when neither does.
    *  The bubble's side fits only with room for the chip under it too; while she walks the side it is on holds. */
   column(r: PanelRequest, k: Rect, frame: (s: PanelSide) => Rect | null): PanelPlacement {
-    const now = this.input.now ?? 0, v = this.v;
-    const reach = (s: PanelSide) => GAP + r.size.w - near(r.cardInsets, s);
+    const now = this.input.now ?? 0, v = this.v, gap = GAP * this.u;
+    const reach = (s: PanelSide) => gap + r.size.w - near(r.cardInsets, s);
     const room: Record<string, number> = { left: k.x - v.x, right: maxX(v) - maxX(k) };
     const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && x.visible && !x.pin && !x.userOffset) : undefined;
-    const fits = (s: PanelSide) => room[s]! >= reach(s) + GAP && (!chip || Pass.beside(s, chip.size, chip.cardInsets, k, v, 0, 0, 0) !== null);
+    const fits = (s: PanelSide) => room[s]! >= reach(s) + gap && (!chip || this.beside(s, chip.size, chip.cardInsets, k, v, 0, 0, 0) !== null);
     const roomier: PanelSide = room.right! >= room.left! ? 'right' : 'left';
     const other: PanelSide = roomier === 'left' ? 'right' : 'left';
     let mem: PanelMemory = this.memory.bubble ?? { side: null, candidate: null, since: 0, hiddenAt: null };
@@ -360,7 +368,7 @@ class Pass {
       const o: PanelSide = s === 'left' ? 'right' : 'left';
       if (fits(s)) {
         mem = { ...mem, candidate: null };
-      } else if (fits(o) && room[o]! >= room[s]! + HYSTERESIS && frame(o) !== null) {
+      } else if (fits(o) && room[o]! >= room[s]! + HYSTERESIS * this.u && frame(o) !== null) {
         if (mem.candidate !== o) mem = { ...mem, candidate: o, since: now };
         const held = frame(s);
         if (now - mem.since < SIDE_DELAY && room[s]! >= reach(s) && held) {
@@ -393,7 +401,7 @@ class Pass {
   dock(r: PanelRequest, k: Rect, body: Rect, head: Rect): PanelPlacement {
     const v = this.v, i = r.cardInsets;
     const top = midY(torsoAndFace(body, head, this.input.bust ?? null).torso) + (r.size.h - i.top - i.bottom) / 2;
-    const at = (s: PanelSide) => Pass.beside(s, r.size, i, k, v, top, midX(body), 0);
+    const at = (s: PanelSide) => this.beside(s, r.size, i, k, v, top, midX(body), 0);
     const left = at('left'), right = at('right');
     const side: PanelSide = left && right ? 'split' : left ? 'left' : right ? 'right' : 'above';
     const f = left && right ? { ...left, w: maxX(right) - left.x } : left ?? right ?? at('above');
@@ -408,7 +416,7 @@ class Pass {
   chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const by = this.out.bubble, i = r.cardInsets;
     if (by && by.docked === null && (by.side === 'left' || by.side === 'right')) {
-      const f = Pass.beside(by.side, r.size, i, k, this.v, maxY(head), midX(head), 0);
+      const f = this.beside(by.side, r.size, i, k, this.v, maxY(head), midX(head), 0);
       const b = this.input.requests.find((x) => x.kind === 'bubble');
       const card = cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame);
       const y = card.y - (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) + i.top - r.size.h;
@@ -416,7 +424,7 @@ class Pass {
       return this.above(r, k, head);
     }
     if (by && by.docked === null) return this.above(r, k, head);
-    const p = this.column(r, k, (s) => Pass.beside(s, r.size, i, k, this.v, maxY(head), midX(head), 0));
+    const p = this.column(r, k, (s) => this.beside(s, r.size, i, k, this.v, maxY(head), midX(head), 0));
     return p.side === 'left' || p.side === 'right' ? p : this.above(r, k, head);
   }
 
@@ -427,14 +435,14 @@ class Pass {
     const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
     const b = this.input.requests.find((x) => x.kind === 'bubble');
     const bubbleCard = by && by.docked === null ? cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame) : null;
-    let y = maxY(k) + GAP - i.bottom;
+    let y = maxY(k) + GAP * this.u - i.bottom;
     if (bubbleCard && by!.side === 'above') {
       y = Math.max(y, maxY(bubbleCard) + (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) - i.bottom);
     }
     const covers = (f: Rect) => overlaps(cardIn(i, f), k) || (bubbleCard !== null && overlaps(cardIn(i, f), bubbleCard));
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
     if (!covers(f)) return this.placed(f, 'above', r);
-    const under = Pass.beside('below', r.size, i, k, v, 0, midX(head), 0);
+    const under = this.beside('below', r.size, i, k, v, 0, midX(head), 0);
     return under && !covers(under) ? this.placed(under, 'below', r) : this.noRoom(r);
   }
 
@@ -451,7 +459,7 @@ class Pass {
       dock = b.side === 'left' ? { ...dock, w } : { ...dock, x: maxX(dock) - w, w };
     }
     if (!overlaps(cardIn(r.cardInsets, b.frame), dock)) return;
-    const y = Math.min(maxY(dock) + GAP - r.cardInsets.bottom, maxY(this.v) - b.frame.h);
+    const y = Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - b.frame.h);
     this.out.bubble = this.placed({ ...b.frame, y }, b.side, r);
   }
 
@@ -479,12 +487,12 @@ class Pass {
   consoleFrame(r: PanelRequest): Rect {
     const item = r.statusItem ?? null;
     const s = (item && this.input.screens.find((x) => boxContains(x.frame, { x: midX(item), y: midY(item) }))) || this.screen;
-    const v = inset(s.visibleFrame, EDGE);
+    const u = this.input.pixelsPerDip?.(s) ?? 1, v = inset(s.visibleFrame, EDGE * u);
     const { w, h } = r.size;
     const x = Math.max(Math.min(item ? maxX(item) : maxX(v), maxX(v)) - w, v.x);
     // A button in a taskbar at the bottom (Windows) has the card stand on the taskbar instead.
-    if (item && midY(item) < midY(s.frame)) return { x, y: Math.max(maxY(item), s.visibleFrame.y) + CONSOLE_LIFT, w, h };
-    return { x, y: (item ? item.y : maxY(s.visibleFrame)) - CONSOLE_DROP - h, w, h };
+    if (item && midY(item) < midY(s.frame)) return { x, y: Math.max(maxY(item), s.visibleFrame.y) + CONSOLE_LIFT * u, w, h };
+    return { x, y: (item ? item.y : maxY(s.visibleFrame)) - CONSOLE_DROP * u - h, w, h };
   }
 
   /** Rules 3–5 when docked: the bubble becomes the subtitle bar under the menu bar when she is hidden, fullscreen, offscreen
@@ -514,23 +522,23 @@ class Pass {
     const { w, h } = size, v = this.v;
     const tr = { x: maxX(v) - w, y: maxY(v) - h, w, h }, tl = { x: v.x, y: maxY(v) - h, w, h }, br = { x: maxX(v) - w, y: v.y, w, h };
     const console = this.input.requests.find((x) => x.kind === 'console' && x.visible);
-    const avoid = [this.input.body && keepOut(this.input.body), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
+    const avoid = [this.input.body && keepOut(this.input.body, this.u), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
       .filter((x): x is Rect => !!x);
     return [tr, tl].find((f) => !avoid.some((a) => overlaps(f, a))) ?? br;
   }
 
   placed(f: Rect, side: PanelSide, r: PanelRequest): PanelPlacement {
     const head = this.headOf(r.kind);
-    const far = head ? Pass.distance(midX(head), midY(head), cardIn(r.cardInsets, f)) > FAR_DISTANCE : false;
+    const far = head ? Pass.distance(midX(head), midY(head), cardIn(r.cardInsets, f)) > FAR_DISTANCE * this.u : false;
     return { frame: f, side, docked: null, far };
   }
 
   /** A frame of `size` whose card stands `GAP` out from one side of the keep-out `k`: beside it with the card's top at
    *  `top`, or above / below it with the card centred on `mx`; the free axis is clamped into `v`. Null unless the side has
    *  the frame's room plus `slack`. */
-  static beside(side: PanelSide, size: { w: number; h: number }, i: CardInsets, k: Rect, v: Rect, top: number, mx: number,
+  beside(side: PanelSide, size: { w: number; h: number }, i: CardInsets, k: Rect, v: Rect, top: number, mx: number,
     slack: number): Rect | null {
-    const { w, h } = size, g = GAP;
+    const { w, h } = size, g = GAP * this.u;
     if (w > v.w || h > v.h) return null;
     const y = Math.min(Math.max(top + i.top - h, v.y), maxY(v) - h);
     const x = Math.min(Math.max(mx - (w - i.left - i.right) / 2 - i.left, v.x), maxX(v) - w);
@@ -583,7 +591,7 @@ export function anchorPayload(kind: PanelKind, p: PanelPlacement, state: FollowS
   const f = p.frame;
   const screen = screens.find((s) => boxContains(s.frame, { x: midX(f), y: midY(f) })) ?? screens[0];
   const k = screen ? pixelsPerDip(screen) : 1;
-  const v = screen ? placementToCss(inset(screen.visibleFrame, EDGE), k) : null;
+  const v = screen ? placementToCss(inset(screen.visibleFrame, EDGE * k), k) : null;
   const toHead = head ? { dx: Math.round((midX(head) - midX(f)) / k), dy: Math.round((midY(f) - midY(head)) / k) } : null;
   return { panel: kind, state, side: p.side, docked: p.docked, far: p.far, toHead,
     room: { width: v ? Math.round(v.w) : 0, height: v ? Math.round(v.h) : 0 } };
