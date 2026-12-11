@@ -201,13 +201,13 @@ const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a
 /** The installed packages' sizes. */
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 
-/** `character.importPackage`. A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
+/** `character.importPackage`. A check: as if the folder held a new character with a long name, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
  *  an install reports as Electron does and leaves the fake roster as it is. */
 function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
   const folder = '/Users/demo/Downloads/角色';
   const none = { outfits: 0, motions: 0 };
   const candidates: PackageCandidate[] = [
-    { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁',
+    { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
       incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none },
     { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
       installedImports: { outfits: 2, motions: 1 } },
@@ -229,7 +229,7 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
     const step = (c: PackageCandidate) => ('error' in c ? c.error : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : null);
     const todo = candidates.filter((c) => step(c) === null);
-    for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 600, () => null);
+    for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 1500, () => null);
     const results: PackageOutcome[] = candidates.map((c) => {
       const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
       const reason = step(c);

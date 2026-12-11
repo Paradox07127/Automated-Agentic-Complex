@@ -26,6 +26,8 @@ test('1024: a long package name in the import progress ends in an ellipsis and t
   await page.setViewportSize({ width: 1024, height: 700 });
   const guide = await open(page);
   await guide.getByRole('button', { name: '导入角色包 导入' }).click();
+  // The fake check finds five packages; the new one with the long name installs first.
+  await page.getByRole('dialog').getByRole('button', { name: '导入 2 个' }).click();
   const run = guide.getByRole('status', { name: '导入进度' });
   await expect(run).toBeVisible();
   const fit = await run.evaluate((e) => {
