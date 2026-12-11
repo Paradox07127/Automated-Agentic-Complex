@@ -227,7 +227,9 @@ class TaskLedger:
             self._event(task_id, "resumed", now, {"previous_state": task["state"]})
             self._event(task_id, "running", now, None)
             self.db.commit()
-            return self._get(task_id)
+            resumed = self._get(task_id)
+        self._notify(resumed)
+        return resumed
 
     def get(self, task_id):
         with self.lock:

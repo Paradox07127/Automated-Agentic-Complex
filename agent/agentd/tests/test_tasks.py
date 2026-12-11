@@ -273,8 +273,11 @@ class TaskLedgerTest(unittest.TestCase):
         ledger.transition("c-1", "running")
         ledger.transition("c-1", "interrupted")
         Recording.states.clear()
+        notified = []
+        ledger.on_change = notified.append
         row = ledger.resume_character("c-1")
         self.assertEqual((row["state"], Recording.states), ("running", ["running"]))
+        self.assertEqual([task["state"] for task in notified], ["running"])
         self.assertEqual([kind for _, kind in self.events("c-1")][-2:], ["resumed", "running"])
 
     def test_resume_character_distinguishes_running_from_non_resumable_states(self):
