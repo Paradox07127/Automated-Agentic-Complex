@@ -766,8 +766,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                     db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at)"
                                " VALUES (?, ?, ?, ?)",
                                (key, request, json.dumps(receipt["answer"], ensure_ascii=False), time.time()))
-                    db.execute("DELETE FROM idempotency_receipts WHERE rowid NOT IN"
-                               " (SELECT rowid FROM idempotency_receipts ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
+                    # length(request) = 64: an HTTP receipt; character-reminder receipts (sha256:…) are not pruned here.
+                    db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64 AND rowid NOT IN"
+                               " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
+                               " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
         receipt["done"].wait()
         self._json(*(receipt["answer"] or (500, {"error": "internal"})))
 

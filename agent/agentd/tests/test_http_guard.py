@@ -17,6 +17,8 @@ from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from daemon.constants import RECEIPTS_KEPT  # noqa: E402
+from infra.store import open_store  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
 ROUTES = tuple((r.method, r.path, r.tokens) for r in REGISTRY)
@@ -274,6 +276,29 @@ class StartupModesTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o644)
             self.assertEqual(stat.S_IMODE(root.stat().st_mode), 0o700)
             self.assertEqual([path.lstat().st_mode for path in (link, dir_link)], links)
+
+
+class ReceiptPruneTest(unittest.TestCase):
+    def test_pruning_http_receipts_keeps_a_deleted_reminders_tombstone(self):
+        enable_plugins(self)
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
+        db = open_store(Path(tmp.name) / "agentd.sqlite")
+        tombstone = ("character-reminder:run-1", "sha256:" + "0" * 64, json.dumps({"id": "r1", "deleted": True}), 0.0)
+        with db:
+            db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)", tombstone)
+        server = AgentdServer(("127.0.0.1", 0), "h" * 32, "u" * 32)
+        server.load_receipts(db)
+        thread = serve_in_thread(server)
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(2), db.close()))
+        for n in range(RECEIPTS_KEPT + 1):
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            conn.request("POST", "/say", body=b'{"text": ""}', headers={
+                "Authorization": f"Bearer {'u' * 32}", "Content-Type": "application/json", "Idempotency-Key": f"k-{n}"})
+            self.assertEqual(conn.getresponse().status, 400)
+            conn.close()
+        rows = db.execute("SELECT key FROM idempotency_receipts WHERE key LIKE 'character-reminder:%'").fetchall()
+        self.assertEqual(rows, [(tombstone[0],)])
 
 
 if __name__ == "__main__":
