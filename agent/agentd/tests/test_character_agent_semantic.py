@@ -49,7 +49,8 @@ class SemanticTests(unittest.TestCase):
         session=FakeSession(script); self.sessions.append(session); return session
 
     def tearDown(self):
-        self.c.close(); self.c.store.close(); self.c.workspace.close(); self.server.server_close(); self.db.close(); self.tmp.cleanup()
+        # server_close cancels the closing turns, which still write to the run store and the workspace.
+        self.server.server_close(); self.c.close(); self.c.store.close(); self.c.workspace.close(); self.db.close(); self.tmp.cleanup()
 
     def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one'):
         return self.server.history.record(turn_id=ident,source='text',character_id='aster',persona_revision='v1',
