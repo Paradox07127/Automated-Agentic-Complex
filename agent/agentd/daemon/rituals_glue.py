@@ -127,8 +127,6 @@ class RitualsGlueMixin:
             gift["count"] += 1
             if "action_id" in body:
                 gift["action_ids"].append(body["action_id"])
-            self.feed.publish("gift", {"gift_id": gift["gift_id"], "state": "queued", "count": gift["count"],
-                                       "line_id": None})
             gift_id = gift["gift_id"]
         self._gift_due()
         return 202, {"gift_id": gift_id}
@@ -147,10 +145,7 @@ class RitualsGlueMixin:
                     if self.mouth is None or lane is None:
                         scripted = self._scripted_line("gift")
                         if scripted is None:
-                            gift = self._gift_pending
                             self._gift_pending = None
-                            self.feed.publish("gift", {"gift_id": gift["gift_id"], "state": "failed",
-                                                       "count": gift["count"], "line_id": None, "reason": "no_llm"})
                             return
                     gift = self._gift_pending
                     one, many = localized(GIFT_TEXT, self.reply_language_code())

@@ -102,13 +102,11 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertEqual(self.tap(), "你好。")
 
     def test_gift_answers_with_the_same_line_id_as_the_bubble(self):
-        status, gift = self.request("POST", "/interaction/gift", {})
-        self.assertEqual(status, 202)
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
-        states = [i["data"] for i in self.server.feed.since(0) if i["event"] == "gift"]
-        self.assertEqual([g["state"] for g in states], ["queued", "answered"])
-        self.assertEqual(states[-1]["gift_id"], gift["gift_id"])
-        self.assertEqual(self.delivered(states[-1]["line_id"]), "Thank you.")
+        self.assertEqual(self.request("POST", "/interaction/gift", {})[0], 202)
+        self.assertTrue(support.wait_for(lambda: any(i["event"] == "line" and i["data"]["final"]
+                                                     for i in self.server.feed.since(0)), timeout=2.0))
+        [line_id] = {i["data"]["line_id"] for i in self.server.feed.since(0) if i["event"] == "line"}
+        self.assertEqual(self.delivered(line_id), "Thank you.")
         self.assertEqual(self.server.mouth.calls, [])
 
     def test_eligible_welcome_back_uses_the_card(self):
@@ -139,7 +137,6 @@ class ScriptedLinesTest(unittest.TestCase):
 
     def test_offline_gift_without_scripted_line_fails_instead_of_staying_queued(self):
         self.card = {}
-        status, gift = self.request("POST", "/interaction/gift", {})
-        self.assertEqual(status, 202)
-        states = [i["data"] for i in self.server.feed.since(0) if i["event"] == "gift"]
-        self.assertEqual([(g["state"], g.get("reason")) for g in states], [("queued", None), ("failed", "no_llm")])
+        self.assertEqual(self.request("POST", "/interaction/gift", {})[0], 202)
+        self.assertIsNone(self.server._gift_pending)
+        self.assertFalse(any(i["event"] == "line" for i in self.server.feed.since(0)))

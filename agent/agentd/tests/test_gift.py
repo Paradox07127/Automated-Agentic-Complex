@@ -58,26 +58,13 @@ class GiftTest(unittest.TestCase):
                 history = self.server.history = History(db)
                 conversation = history.conversations.active
                 trace = self.server.trace = TraceStore(db, 1)
-                conn, response = test_server.FeedServerCase.open_feed(self)
-                try:
-                    status, body = self.gift({"action_id": "receive_gift"})
-                    self.assertEqual(status, 202)
-                    self.assertEqual(set(body), {"gift_id"})
-                    self.assertRegex(body["gift_id"], r"^[0-9a-f]+$")
-                    events = []
-                    while not events or events[-1]["event"] != "gift" \
-                            or json.loads(events[-1]["data"])["state"] != "answered":
-                        events.append(test_server.FeedServerCase.next_event(self, response))
-                    until(self, lambda: not self.server._live_lines, timeout=2)
-                finally:
-                    conn.close()
-                gifts = [json.loads(item["data"]) for item in events if item["event"] == "gift"]
-                self.assertEqual([g["state"] for g in gifts], ["queued", "answered"])
-                line_id = gifts[-1]["line_id"]
-                self.assertEqual(self.feed("gift"), [
-                    {"gift_id": body["gift_id"], "state": "queued", "count": 1, "line_id": None},
-                    {"gift_id": body["gift_id"], "state": "answered", "count": 1, "line_id": line_id}])
-                self.assertEqual({line["line_id"] for line in self.feed("line")}, {line_id})
+                status, body = self.gift({"action_id": "receive_gift"})
+                self.assertEqual(status, 202)
+                self.assertEqual(set(body), {"gift_id"})
+                self.assertRegex(body["gift_id"], r"^[0-9a-f]+$")
+                until(self, lambda: any(line["final"] for line in self.feed("line")) and not self.server._live_lines,
+                      timeout=2)
+                [line_id] = {line["line_id"] for line in self.feed("line")}
                 self.assertEqual(sum(line["final"] for line in self.feed("line")), 1)
                 [turn] = history.conversations.turns(conversation)["turns"]
                 self.assertEqual((turn["turn_id"], turn["source"], turn["user_text"], turn["reply"], turn["state"]),
@@ -118,19 +105,16 @@ class GiftTest(unittest.TestCase):
         self.assertEqual(status, 202)
         self.assertFalse(cancel.is_set())
         self.assertEqual((self.server.turn_generation, self.server.speech.calls), (generation, calls))
-        self.assertEqual(self.feed("gift"), [
-            {"gift_id": gift["gift_id"], "state": "queued", "count": 1, "line_id": None}])
         release.set()
         until(self, lambda: len(self.rows) == 2 and not self.server._live_lines, timeout=2)
-        self.assertEqual([(row["turn_id"], row["source"], row["state"]) for row in self.rows],
-                         [(current["line_id"], "text", "completed"),
-                          (self.feed("gift")[-1]["line_id"], "gift", "completed")])
+        self.assertEqual([(row["source"], row["state"]) for row in self.rows], [("text", "completed"), ("gift", "completed")])
+        self.assertEqual(self.rows[0]["turn_id"], current["line_id"])
         lines = self.feed("line")
         end = next(i for i, line in enumerate(lines) if line["line_id"] == current["line_id"] and line["final"])
         self.assertTrue(all(line["line_id"] != current["line_id"] for line in lines[end + 1:]))
         self.assertEqual(self.server.speech.calls, calls + [
             ("speak", current["line_id"], "谢谢你的礼物。"),
-            ("speak", self.feed("gift")[-1]["line_id"], "谢谢你的礼物。")])
+            ("speak", self.rows[1]["turn_id"], "谢谢你的礼物。")])
 
     def test_three_waiting_gifts_merge_into_one_answer(self):
         self.server.speech.playing = True
@@ -140,15 +124,11 @@ class GiftTest(unittest.TestCase):
             self.assertEqual(status, 202)
             ids.append(body["gift_id"])
         self.assertEqual(len(set(ids)), 1)
-        self.assertEqual([g["count"] for g in self.feed("gift")], [1, 2, 3])
-        self.assertTrue(all(g["line_id"] is None and g["state"] == "queued" for g in self.feed("gift")))
         self.assertEqual((self.rows, self.server.mouth.calls, self.server.speech.calls), ([], [], []))
         self.server.speech.playing = False
         until(self, lambda: len(self.rows) == 1 and not self.server._live_lines, timeout=2)
         self.assertEqual((self.rows[0]["source"], self.rows[0]["user_text"]), ("gift", "（送了你 3 份礼物）"))
         self.assertEqual(len(self.server.mouth.calls), 1)
-        self.assertEqual(self.feed("gift")[-1],
-                         {"gift_id": ids[0], "state": "answered", "count": 3, "line_id": self.rows[0]["turn_id"]})
 
     def test_switch_and_reset_hold_gifts_until_the_tick_can_answer(self):
         for field, value in (("switch", {"expires_at": time.time() + 30}), ("resetting", True)):
@@ -159,11 +139,9 @@ class GiftTest(unittest.TestCase):
                 self.assertEqual(status, 202)
                 time.sleep(0.03)
                 self.assertEqual(len(self.rows), before)
-                self.assertEqual(self.feed("gift")[-1]["state"], "queued")
                 setattr(self.server, field, None if field == "switch" else False)
                 until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=2)
-                self.assertEqual((self.feed("gift")[-1]["gift_id"], self.feed("gift")[-1]["state"]),
-                                 (gift["gift_id"], "answered"))
+                self.assertEqual(self.rows[-1]["source"], "gift")
 
     def test_invalid_body_is_rejected_without_queuing(self):
         for body in (None, [], "gift", 1, {"action_id": "a" * 65}, {"action_id": "礼" * 22},
@@ -172,7 +150,7 @@ class GiftTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.request("POST", "/interaction/gift", body),
                                  (400, {"error": "invalid_payload"}))
-        self.assertEqual((self.feed("gift"), self.rows), ([], []))
+        self.assertEqual((self.server._gift_pending, self.rows), (None, []))
 
     def test_action_id_accepts_64_bytes_and_empty_strings(self):
         self.server.speech.playing = True

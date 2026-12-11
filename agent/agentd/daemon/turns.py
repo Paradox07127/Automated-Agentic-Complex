@@ -693,8 +693,6 @@ class TurnsMixin:
             self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
             if shown is not None and state == "completed":
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
-            if source == "gift" and state == "completed":
-                self.feed.publish("gift", {**trace["gift"], "state": "answered", "line_id": line_id})
             if utterance is None and words and not error and not self._stale(cancel, generation):
                 if source == "proactive":
                     self._proactive_voiced(line_id, words, reason)  # a line nobody hears counts once it is all shown

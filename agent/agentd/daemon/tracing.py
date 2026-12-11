@@ -86,8 +86,7 @@ class TracingMixin:
             self._turn_trace = trace
         attrs = {"source": source} if voice_timing is None else {"source": source, "voice_timing": voice_timing}
         if gift is not None:
-            trace["gift"] = {"gift_id": gift["gift_id"], "count": gift["count"]}
-            attrs.update(trace["gift"], action_ids=gift["action_ids"])
+            attrs.update(gift_id=gift["gift_id"], count=gift["count"], action_ids=gift["action_ids"])
         self._step(trace, "input.received", trace["span"], attrs=attrs, texts={"text": text})
         return trace
 
