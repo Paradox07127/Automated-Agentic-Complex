@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Motion service: keeps an ARDY (default) or Kimodo backend loaded and returns one generated SOMA-30 motion per request.
 
-GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once; a lazily loaded text
-encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
+GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once, no body; a lazily
+loaded text encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
 Generations run one at a time on one worker thread; one more may wait, further requests get 503.
 usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off (kimodo only)] [--mmap-vocab on|off]
@@ -236,13 +236,11 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None):
             return False
 
         def _warm(self):
-            """202 at once; loading: the backend's text encoder was not loaded and loads now on a thread."""
+            """202 at once with no body; a backend with a lazy text encoder loads it on a thread."""
             warm = getattr(worker.backend, 'warm_text', None)
-            if warm is None:
-                return self._json(202, {'loading': False})
-            loading = not worker.backend.text_status()['loaded']
-            threading.Thread(target=warm, name='text-warm', daemon=True).start()
-            self._json(202, {'loading': loading})
+            if warm is not None:
+                threading.Thread(target=warm, name='text-warm', daemon=True).start()
+            self._send(202, b'')
 
         def do_GET(self):
             if not self._authorized():

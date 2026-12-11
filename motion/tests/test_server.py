@@ -359,7 +359,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/warm', token=None, raw=b'')[0], 401)
         self.assertEqual(self.call('/v1/warm', token='wrong', raw=b'')[0], 401)
         status, _, body = self.call('/v1/warm', raw=b'')
-        self.assertEqual((status, json.loads(body)), (202, {'loading': True}))
+        self.assertEqual((status, body), (202, b''))
         gate.set()
         for _ in range(250):
             if self.backend.text.loaded:
@@ -367,12 +367,12 @@ class ServerTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual((self.backend.text.loaded, FakeQwen.loads), (True, 1))
         status, _, body = self.call('/v1/warm', {})
-        self.assertEqual((status, json.loads(body)), (202, {'loading': False}))
+        self.assertEqual((status, body), (202, b''))
 
     def test_warm_without_a_lazy_text_encoder_is_a_no_op(self):
         self.start(FakeBackend())
         status, _, body = self.call('/v1/warm', raw=b'')
-        self.assertEqual((status, json.loads(body)), (202, {'loading': False}))
+        self.assertEqual((status, body), (202, b''))
 
 
 class FakeQwen:

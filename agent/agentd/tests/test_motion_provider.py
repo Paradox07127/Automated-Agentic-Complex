@@ -104,13 +104,11 @@ class ProviderTest(unittest.TestCase):
         self.client.generate(self.url, self.token, "A person waves", 3, constraints=hand)
         self.assertEqual(len(self.requests), 1)
 
-    def test_warm_posts_and_an_older_service_without_it_is_no_error(self):
-        self.state["warm"] = {"loading": True}
+    def test_warm_posts_and_reports_a_refusal(self):
+        self.state["warm"] = b""
         self.assertIsNone(self.client.warm(self.url, self.token, 1.0))
         with self.assertRaisesRegex(ServiceError, "http_401"):
             self.client.warm(self.url, "wrong-token", 1.0)
-        del self.state["warm"]
-        self.assertIsNone(self.client.warm(self.url, self.token, 1.0))
         self.assertEqual(self.requests, [])
 
     def test_malformed_capabilities_are_refused(self):
