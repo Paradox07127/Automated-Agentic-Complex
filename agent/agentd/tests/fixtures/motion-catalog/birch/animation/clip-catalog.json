@@ -2,215 +2,215 @@
  "schema": "endfield-clip-catalog-v1",
  "clips": [
   {
-   "name": "A_clip_birch_dialog_single_chesthugging3_talk",
+   "name": "clip_explain_hands_m",
    "length": 2.4666667
   },
   {
-   "name": "A_clip_birch_dialog_single_fly",
+   "name": "clip_levitate_a",
    "length": 7.33333349
   },
   {
-   "name": "A_clip_birch_dialog_single_play",
+   "name": "clip_idle_w",
    "length": 16.583334
   },
   {
-   "name": "A_clip_birch_dialog_single_tsundere",
+   "name": "clip_arms_crossed_b",
    "length": 3.5666666
   },
   {
-   "name": "A_clip_birch_dialog_single_wave",
+   "name": "clip_wave_c",
    "length": 4.16666651
   },
   {
-   "name": "A_clip_birch_dialog_state_adjust_loop",
+   "name": "clip_adjust_clothes_a",
    "length": 6.9333334
   },
   {
-   "name": "A_clip_birch_dialog_state_censure_start",
+   "name": "clip_react_c",
    "length": 13.333333
   },
   {
-   "name": "A_clip_birch_dialog_state_chesthugging1_start",
+   "name": "clip_arms_crossed_a_v2",
    "length": 1.9
   },
   {
-   "name": "A_clip_birch_dialog_state_chesthugging3_derived_tail_start",
+   "name": "clip_idle_x",
    "length": 1.41666663
   },
   {
-   "name": "A_clip_birch_dialog_state_chesthugging3_start",
+   "name": "clip_think_i",
    "length": 1.41666663
   },
   {
-   "name": "A_clip_birch_dialog_state_cough_start",
+   "name": "clip_cough_a",
    "length": 2.2
   },
   {
-   "name": "A_clip_birch_dialog_state_dignified_start",
+   "name": "clip_dignified_a",
    "length": 3.33333325
   },
   {
-   "name": "A_clip_birch_dialog_state_flyspell_loop",
+   "name": "clip_cast_spell_a",
    "length": 6.65
   },
   {
-   "name": "A_clip_birch_dialog_state_halfraise_start",
+   "name": "clip_raise_hand_a",
    "length": 2.0
   },
   {
-   "name": "A_clip_birch_dialog_state_holdarm_start",
+   "name": "clip_hold_arm_a",
    "length": 2.1
   },
   {
-   "name": "A_clip_birch_dialog_state_idle_loop",
+   "name": "clip_idle_y",
    "length": 2.0
   },
   {
-   "name": "A_clip_birch_dialog_state_muse_start",
+   "name": "clip_think_h",
    "length": 3.76666665
   },
   {
-   "name": "A_clip_birch_dialog_state_play02_loop",
+   "name": "clip_fiddle_a",
    "length": 2.51666665
   },
   {
-   "name": "A_clip_birch_dialog_state_point_loop",
+   "name": "clip_react_b",
    "length": 2.36666656
   },
   {
-   "name": "A_clip_birch_dialog_state_point_start",
+   "name": "clip_point_forward_a",
    "length": 3.13333344
   },
   {
-   "name": "A_clip_birch_dialog_state_sit2_start",
+   "name": "clip_scroll_a",
    "length": 5.116667
   },
   {
-   "name": "A_clip_birch_dialog_state_spell_start",
+   "name": "clip_cast_spell_b",
    "length": 2.16666675
   },
   {
-   "name": "A_clip_birch_dialog_state_surprise_start",
+   "name": "clip_surprise_a_v2",
    "length": 1.6
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_nod",
+   "name": "clip_nod_a_v2",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_shake",
+   "name": "clip_shake_head_a_v2",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_talkhands",
+   "name": "clip_explain_hands_a_v2",
    "length": 4.58333349
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_talklefthand1",
+   "name": "clip_explain_hands_b_v2",
    "length": 2.83333325
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_talklefthand2",
+   "name": "clip_explain_hands_c_v2",
    "length": 5.7166667
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_talkrighthand1",
+   "name": "clip_explain_hands_d_v2",
    "length": 2.83333325
   },
   {
-   "name": "A_clip_birch_dialog_virtual_single_idle_talkrighthand2",
+   "name": "clip_explain_hands_e_v2",
    "length": 5.733333
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_akimbo1_start",
+   "name": "clip_hands_on_hips_a_v2",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_akimboleft_start",
+   "name": "clip_hands_on_hips_b_v2",
    "length": 1.93333328
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_akimboright_start",
+   "name": "clip_hands_on_hips_c",
    "length": 1.38333333
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_earphone_start",
+   "name": "clip_listen_earphone_a_v2",
    "length": 1.41666663
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_scratchhead_start",
+   "name": "clip_scratch_head_a_v2",
    "length": 2.0666666
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_think1_start",
+   "name": "clip_think_b_v2",
    "length": 1.7
   },
   {
-   "name": "A_clip_birch_interact_call",
+   "name": "clip_answer_call_a",
    "length": 7.83333349
   },
   {
-   "name": "A_clip_birch_interact_camera_01",
+   "name": "clip_touch_c",
    "length": 5.83333349
   },
   {
-   "name": "A_clip_birch_interact_sit_sp",
+   "name": "clip_idle_ag",
    "length": 16.666666
   },
   {
-   "name": "A_clip_birch_dialog_virtual_state_introduction_start",
+   "name": "clip_introduce_a_v2",
    "length": 1.36666667
   },
   {
-   "name": "A_clip_birch_gacha",
+   "name": "clip_react_d",
    "length": 11.416667
   },
   {
-   "name": "A_clip_birch_ui_overview_equip_loop_01",
+   "name": "clip_idle_z",
    "length": 2.5
   },
   {
-   "name": "A_clip_birch_ui_overview_skill_loop_01",
+   "name": "clip_idle_aa",
    "length": 2.48333335
   },
   {
-   "name": "A_clip_birch_ui_overview_to_equip_01",
+   "name": "clip_pose_h",
    "length": 3.4666667
   },
   {
-   "name": "A_clip_birch_ui_overview_to_skill_01",
+   "name": "clip_pose_i",
    "length": 4.16666651
   },
   {
-   "name": "A_clip_birch_ui_overview_to_upgrade_01",
+   "name": "clip_pose_j",
    "length": 4.383333
   },
   {
-   "name": "A_clip_birch_ui_overview_to_weapon_01",
+   "name": "clip_pose_k",
    "length": 3.83333325
   },
   {
-   "name": "A_clip_birch_ui_overview_upgrade_loop_01",
+   "name": "clip_idle_ab",
    "length": 2.5
   },
   {
-   "name": "A_clip_birch_ui_overview_weapon_loop_01",
+   "name": "clip_idle_ac",
    "length": 2.48333335
   },
   {
-   "name": "A_clip_birch_uiteam_idle_01",
+   "name": "clip_idle_ad",
    "length": 2.48333335
   },
   {
-   "name": "A_clip_birch_uiteam_idle_02",
+   "name": "clip_idle_ae",
    "length": 2.5
   },
   {
-   "name": "A_clip_birch_uiteam_idle_03",
+   "name": "clip_pose_f_v2",
    "length": 2.5
   },
   {
-   "name": "A_clip_birch_uiteam_idle_04",
+   "name": "clip_idle_af",
    "length": 2.5
   }
  ]

@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -69,14 +68,12 @@ class PolicyTest(unittest.TestCase):
         self.assertTrue(POLICY.verify_command("workspace_write", "checker issue#123"))
         self.assertTrue(POLICY.verify_command("workspace_write", 'checker ""'))
 
-    def test_report_swallows(self):
+    def test_report_forwards_to_on_decision(self):
         broker = ApprovalBroker(hook_timeout=10, margin=1)
         seen = []
         broker.on_decision = lambda kind, attrs, key: seen.append((kind, attrs, key))
         broker.report("tool.verdict", {"tool": "Bash"}, "k1")
         self.assertEqual(seen, [("tool.verdict", {"tool": "Bash"}, "k1")])
-        broker.on_decision = mock.Mock(side_effect=RuntimeError("trace down"))
-        self.assertIsNone(broker.report("tool.verdict", {}, "k2"))
         broker.on_decision = None
         self.assertIsNone(broker.report("tool.verdict", {}, "k3"))
 

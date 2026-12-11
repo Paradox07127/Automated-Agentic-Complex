@@ -2864,7 +2864,7 @@ class CharacterTest(FeedServerCase):
         self.assertEqual(self.built, ["birch"])
         self.assertIsNot(self.server.mouth, old)
         self.assertEqual(self.server.mouth.history, [])
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("si", "zh"))
+        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
         state = self.request("GET", "/state", token=EVENTS)[1]
         self.assertEqual((state["character"], state["character_generation"]), ("birch", 0))  # no bump
         conn, response = self.open_feed()
@@ -3004,7 +3004,7 @@ class CharacterSwitchTest(FeedServerCase):
         state = self.state()
         self.assertEqual((state["character"], state["character_generation"], state["switching"]),
                          ("birch", 1, None))
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("si", "zh"))
+        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
         self.assertIsNot(self.server.mouth, old)
         self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
@@ -3204,7 +3204,7 @@ class CharacterSwitchTest(FeedServerCase):
         state = self.state()
         self.assertEqual((state["character"], state["character_generation"], state["switching"]),
                          ("birch", 1, None))
-        self.assertEqual(self.server.speech.character, "si")
+        self.assertEqual(self.server.speech.character, "voice_b")
 
     def test_prepare_answers_while_set_character_waits_for_the_mouth(self):
         release = self.hold_the_mouth()
@@ -3555,6 +3555,7 @@ class SituationCategoryTest(unittest.TestCase):
     def test_behavior_category_matches_the_focus_bundle(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             server = AgentdServer.__new__(AgentdServer)
+            server.character_agent = None
             server.attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(support.deny_blacklist(Path(tmp) / "blacklist.json")))
             self.addCleanup(server.attention.close)
             server.registry = SimpleNamespace(body_focus=lambda: {"state": "idle", "current": "idle",

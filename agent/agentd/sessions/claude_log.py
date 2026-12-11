@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import PurePath
 
 from character_agent.services.observation import clip
-from sessions.events import normalize_claude
 from sessions.titles import INTERRUPTED
 
 # Per file: tool_use ids and emitted payload keys remembered for tool results and deduplication.
@@ -52,9 +51,6 @@ class ClaudeLog:
         self.agent_id = agent_id
         self._tools = OrderedDict()  # tool_use id -> (name, input)
         self._seen = OrderedDict()
-
-    def events(self, record, now=None):
-        return [normalize_claude(p, now) for p in self.payloads(record)]
 
     def payloads(self, record):
         """Zero or more hook-shaped payloads for one parsed transcript line."""

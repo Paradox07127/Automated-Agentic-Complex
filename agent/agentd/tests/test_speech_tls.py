@@ -36,7 +36,7 @@ class SpeechTransportTest(unittest.TestCase):
         self.addCleanup(self.tts.shutdown)
 
     def relay(self, **extra):
-        return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'si', 'zh',
+        return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'voice_b', 'zh',
                            token='synthetic-bearer', **extra)
 
     def test_trusted_https_stream_carries_audio_and_authentication(self):

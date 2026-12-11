@@ -110,7 +110,7 @@ class VoiceCheckTest(unittest.TestCase):
     def test_valid_v2_stream_and_clause_request(self):
         tts = self.tts()
         before = int(time.time() * 1000)
-        result = self.check(tts.url + "/", "test-token", "si", "ja")
+        result = self.check(tts.url + "/", "test-token", "voice_b", "ja")
         self.assertEqual(set(result), {"ok", "first_audio_ms", "total_ms", "reason"})
         self.assertTrue(result["ok"])
         self.assertIsNone(result["reason"])
@@ -125,13 +125,13 @@ class VoiceCheckTest(unittest.TestCase):
                                     "session_epoch", "turn_id", "speech_id", "expires_at_ms", "utterance_id",
                                     "clause_id", "clause_index", "spoken_text_revision", "voice_profile_id",
                                     "interrupt_policy", "turn_generation", "trace_id"})
-        self.assertEqual((body["character"], body["language"]), ("si", "ja"))
+        self.assertEqual((body["character"], body["language"]), ("voice_b", "ja"))
         self.assertTrue(body["text"])
         self.assertLessEqual(len(body["text"]), 50)
         self.assertIs(body["accelerated"], True)
         self.assertEqual((body["clause_index"], body["spoken_text_revision"], body["turn_generation"]), (0, 1, 0))
         self.assertEqual(body["interrupt_policy"], "immediate")
-        self.assertEqual(body["voice_profile_id"], "si.ja.default")
+        self.assertEqual(body["voice_profile_id"], "voice_b.ja.default")
         self.assertGreater(body["expires_at_ms"], before)
         for field in ("session_epoch", "turn_id", "speech_id", "utterance_id", "clause_id", "trace_id"):
             self.assertIsInstance(body[field], str)

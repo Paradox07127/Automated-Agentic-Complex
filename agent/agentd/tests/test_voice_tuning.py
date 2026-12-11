@@ -40,7 +40,7 @@ REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
     "voice_a:zh@turbo": {"variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
                          "inference_parameters": {"temperature": 0.6, "top_k": 20, "sample_steps": 8, "cfg_rate": 0.5}},
-    "voice_a:zh-Hans": {}, "voice_a:ja": {}, "si:zh": {},
+    "voice_a:zh-Hans": {}, "voice_a:ja": {}, "voice_b:zh": {},
 }
 
 
@@ -195,7 +195,7 @@ class RouteCase(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.tts.server_close)
         self.addCleanup(self.tts.shutdown)
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}/tts", epoch=1, character="si",
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}/tts", epoch=1, character="voice_b",
                                          language="zh", token="tts-token")
 
     def request(self, method, path, body=None, token=support.UI):
@@ -254,7 +254,7 @@ class CharacterVoiceRoutesTest(RouteCase):
         with socket.socket() as closed:
             closed.bind(("127.0.0.1", 0))
             port = closed.getsockname()[1]
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{port}", epoch=1, character="si", language="zh")
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{port}", epoch=1, character="voice_b", language="zh")
         self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["service"],
                          {"profiles": [], "reason": "unreachable"})
         self.server.speech = None
@@ -265,7 +265,7 @@ class CharacterVoiceRoutesTest(RouteCase):
         with socket.socket() as closed:
             closed.bind(("127.0.0.1", 0))
             port = closed.getsockname()[1]
-        relay = SpeechRelay(f"http://127.0.0.1:{port}/tts", epoch=1, character="si", language="zh", token="tts-token")
+        relay = SpeechRelay(f"http://127.0.0.1:{port}/tts", epoch=1, character="voice_b", language="zh", token="tts-token")
         live = self.tts.server_port
 
         class Ensurer:
@@ -399,7 +399,7 @@ class ReferenceTest(RouteCase):
         with socket.socket() as closed:
             closed.bind(("127.0.0.1", 0))
             port = closed.getsockname()[1]
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{port}", epoch=1, character="si", language="zh")
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{port}", epoch=1, character="voice_b", language="zh")
         self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=x"), (502, {"error": "unreachable"}))
         self.server.speech = None
         self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=x"), (503, {"error": "no_tts"}))
@@ -411,7 +411,7 @@ class LocalEngineTest(RouteCase):
     def setUp(self):
         super().setUp()
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
-        self.server.speech = SpeechRelay(None, epoch=1, character="si", language="zh", engine=lambda relay: None)
+        self.server.speech = SpeechRelay(None, epoch=1, character="voice_b", language="zh", engine=lambda relay: None)
 
     def test_a_package_without_a_model_lists_no_profile(self):
         self.assertEqual(self.request("GET", "/characters/aster/voice"),
@@ -436,7 +436,7 @@ class GsvApiRoutesTest(RouteCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.service.server_close)
         self.addCleanup(self.service.shutdown)
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}", epoch=1, character="si",
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}", epoch=1, character="voice_b",
                                          language="zh", token="api-token",
                                          engine=lambda relay: GsvApiEngine(relay, self.server.bindings.api_voice))
 
@@ -497,7 +497,7 @@ class GsvApiRoutesTest(RouteCase):
         self.assertTrue(base64.b64decode(reply["pcm_base64"]))
         body = [sent for method, _, sent, _ in self.service.requests if method == "POST"][0]
         self.assertEqual((body["text"], body["ref_audio_path"], body["temperature"], body["sample_steps"]),
-                         ("早上好。", "/data/ref/si.wav", 0.7, 16))
+                         ("早上好。", "/data/ref/voice_b.wav", 0.7, 16))
         self.assertNotIn("cfg_rate", body)
 
     def test_a_character_without_her_voice_is_not_previewed(self):
@@ -528,7 +528,7 @@ class OpenAiRoutesTest(RouteCase):
         self.addCleanup(self.service.server_close)
         self.addCleanup(self.service.shutdown)
         self.url = f"http://127.0.0.1:{self.service.server_port}"
-        self.server.speech = SpeechRelay(self.url, epoch=1, character="si", language="zh", token="openai-token",
+        self.server.speech = SpeechRelay(self.url, epoch=1, character="voice_b", language="zh", token="openai-token",
                                          engine=lambda relay: OpenAiSpeechEngine(relay, self.server.bindings.openai_voice))
 
     def test_get_lists_the_service_s_voices(self):

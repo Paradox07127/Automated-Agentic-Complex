@@ -241,7 +241,6 @@ class TailerTest(unittest.TestCase):
         path = self.active_file()
         self.write(path, b"{}\n")
         self.tick()
-        self.tailer.start()
         self.tailer.stop()
         self.assertEqual(self.tailer._files, {})
         self.taken()

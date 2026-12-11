@@ -27,7 +27,7 @@ import test_server as helpers  # noqa: E402
 
 class FakeTTS(ThreadingHTTPServer):
     def __init__(self):
-        self.reply = (200, {"voice_id": "si2", "version": "20261130.1", "languages": {"zh": {"profiles": [""]}},
+        self.reply = (200, {"voice_id": "voice_b2", "version": "20261130.1", "languages": {"zh": {"profiles": [""]}},
                             "bytes": 0})
         self.requests = []  # (method, path, headers, body bytes)
         super().__init__(("127.0.0.1", 0), _TTSHandler)
@@ -58,9 +58,9 @@ class _TTSHandler(BaseHTTPRequestHandler):
         self.answer(*self.server.reply)
 
 
-def pack(directory, voice=None, first="voice.json", name="si2-20261130.1.endfield-voice", filler=3 << 20):
+def pack(directory, voice=None, first="voice.json", name="voice_b2-20261130.1.endfield-voice", filler=3 << 20):
     """A pack file at directory/name: voice.json (or a member named first) and a zh/s1.ckpt of filler bytes."""
-    voice = {"schema": "endfield-voice-pack/v1", "voice_id": "si2", "version": "20261130.1",
+    voice = {"schema": "endfield-voice-pack/v1", "voice_id": "voice_b2", "version": "20261130.1",
              "languages": {"zh": {}, "ja": {}}} if voice is None else voice
     path = Path(directory) / name
     with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tar:
@@ -96,7 +96,7 @@ class PackRouteCase(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.tts.server_close)
         self.addCleanup(self.tts.shutdown)
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}/tts", epoch=1, character="si",
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}/tts", epoch=1, character="voice_b",
                                          language="zh", token="tts-token")
 
     def request(self, body):
@@ -129,7 +129,7 @@ class UploadTest(PackRouteCase):
         put = [r for r in self.tts.requests if r[0] == "PUT"]
         self.assertEqual(len(put), 1)
         _, url, headers, body = put[0]
-        self.assertEqual(url, "/tts/voices/si2")
+        self.assertEqual(url, "/tts/voices/voice_b2")
         self.assertEqual(body, path.read_bytes())
         self.assertEqual(headers["Content-Length"], str(path.stat().st_size))
         self.assertEqual(headers["Authorization"], "Bearer tts-token")
@@ -141,32 +141,32 @@ class UploadTest(PackRouteCase):
         self.assertEqual(lines[len(upload):], [
             {"event": "progress", "stage": "install", "fraction": 0},
             {"event": "progress", "stage": "install", "fraction": 1},
-            {"event": "result", "ok": True, "voice_id": "si2", "version": "20261130.1", "languages": ["ja", "zh"],
-             "bound": {"voice_id": "si2", "language": "zh"}}])
+            {"event": "result", "ok": True, "voice_id": "voice_b2", "version": "20261130.1", "languages": ["ja", "zh"],
+             "bound": {"voice_id": "voice_b2", "language": "zh"}}])
         self.assertEqual(self.saved(), {"revision": 1, "characters": {
-            "birch": {"voice": {"voice_id": "si2", "language": "zh"}}}})
-        self.assertEqual(self.server.bindings.voice("birch"), ("si2", "zh"))
+            "birch": {"voice": {"voice_id": "voice_b2", "language": "zh"}}}})
+        self.assertEqual(self.server.bindings.voice("birch"), ("voice_b2", "zh"))
         self.assertEqual(self.server.bindings.revision, 1)
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("si2", "zh"))
+        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b2", "zh"))
         self.assertTrue(self.server.character_voice_enabled)
 
     def test_another_character_is_bound_and_the_relay_keeps_its_voice(self):
         self.request({"path": str(pack(self.dir)), "character": "cedar"})
-        self.assertEqual(self.server.bindings.voice("cedar"), ("si2", "zh"))
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("si", "zh"))
+        self.assertEqual(self.server.bindings.voice("cedar"), ("voice_b2", "zh"))
+        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
 
     def test_language_is_the_bound_one_then_zh_then_the_first(self):
-        self.server.bindings.set_voice("birch", "si", "ja")
+        self.server.bindings.set_voice("birch", "voice_b", "ja")
         cases = (("birch", {"zh": {}, "ja": {}}, "ja"),  # the bound language
                  ("birch", {"zh": {}}, "zh"),  # ja is not in the pack
                  ("cedar", {"ja": {}, "zh": {}}, "zh"),  # no voice yet
                  ("aster", {"ja": {}}, "ja"))  # no zh in the pack
         for cid, languages, expected in cases:
             with self.subTest(cid=cid, languages=languages):
-                voice = {"voice_id": "si2", "version": "1", "languages": languages}
+                voice = {"voice_id": "voice_b2", "version": "1", "languages": languages}
                 lines = self.request({"path": str(pack(self.dir, voice)), "character": cid})[2]
-                self.assertEqual(lines[-1]["bound"], {"voice_id": "si2", "language": expected})
-                self.assertEqual(self.server.bindings.voice(cid), ("si2", expected))
+                self.assertEqual(lines[-1]["bound"], {"voice_id": "voice_b2", "language": expected})
+                self.assertEqual(self.server.bindings.voice(cid), ("voice_b2", expected))
         self.assertEqual(self.saved()["revision"], 5)
         self.assertEqual(packs.language(["ja"], None), "ja")
 
@@ -200,7 +200,7 @@ class UploadTest(PackRouteCase):
         lines = self.request({"path": str(pack(self.dir)), "character": "cedar"})[2]
         self.assertTrue(lines[-1]["ok"], lines)
         self.assertEqual({headers["Authorization"] for _, _, headers, _ in self.tts.requests}, {"Bearer saved-token"})
-        self.assertEqual(self.server.bindings.voice("cedar"), ("si2", "zh"))
+        self.assertEqual(self.server.bindings.voice("cedar"), ("voice_b2", "zh"))
         self.assertTrue(self.server.character_voice_enabled)
         self.assertEqual(followed, ["cedar"], "her voice is built at once")
 
@@ -218,33 +218,33 @@ class FailureTest(PackRouteCase):
                 lines = self.request({"path": str(pack(self.dir)), "character": "birch"})[2]
                 self.assertEqual(lines[-1], {"event": "result", "ok": False, "error": code, "detail": detail})
         self.assertFalse((self.state_dir / "character-bindings.json").exists())
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("si", "zh"))
+        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
 
     def test_unreachable_tts(self):
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{closed_port()}", epoch=1, character="si", language="zh")
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{closed_port()}", epoch=1, character="voice_b", language="zh")
         status, _, lines = self.request({"path": str(pack(self.dir)), "character": "birch"})
         self.assertEqual((status, lines), (200, [{"event": "result", "ok": False, "error": "unreachable",
                                                   "detail": None}]))
         self.assertFalse((self.state_dir / "character-bindings.json").exists())
 
     def test_the_local_engine_takes_no_pack(self):
-        self.server.speech = SpeechRelay(None, epoch=1, character="si", language="zh", engine=lambda relay: None)
+        self.server.speech = SpeechRelay(None, epoch=1, character="voice_b", language="zh", engine=lambda relay: None)
         self.assertEqual(self.request({"path": str(pack(self.dir)), "character": "birch"}),
                          (409, "application/json", {"error": "local_engine"}))
         self.assertFalse((self.state_dir / "character-bindings.json").exists())
 
     def test_entry_errors_never_reach_the_tts(self):
         good = str(pack(self.dir))
-        renamed = self.dir / "si2.tar"
+        renamed = self.dir / "voice_b2.tar"
         renamed.write_bytes(Path(good).read_bytes())
-        cases = (({"path": "si2-20261130.1.endfield-voice", "character": "birch"}, 400, "invalid_payload"),
+        cases = (({"path": "voice_b2-20261130.1.endfield-voice", "character": "birch"}, 400, "invalid_payload"),
                  ({"path": str(renamed), "character": "birch"}, 400, "invalid_payload"),
                  ({"path": str(self.dir / "none.endfield-voice"), "character": "birch"}, 400, "invalid_payload"),
                  ({"path": good}, 400, "invalid_payload"),
                  ({"path": good, "character": "birch", "extra": 1}, 400, "invalid_payload"),
                  ({"path": str(pack(self.dir, first="readme.txt", name="a.endfield-voice")), "character": "birch"},
                   400, "invalid_pack"),
-                 ({"path": str(pack(self.dir, {"voice_id": "Si!", "version": "1", "languages": {"zh": {}}},
+                 ({"path": str(pack(self.dir, {"voice_id": "Vb!", "version": "1", "languages": {"zh": {}}},
                                     name="b.endfield-voice")), "character": "birch"}, 400, "invalid_pack"),
                  ({"path": good, "character": "nobody"}, 404, "unknown_character"))
         for body, status, code in cases:

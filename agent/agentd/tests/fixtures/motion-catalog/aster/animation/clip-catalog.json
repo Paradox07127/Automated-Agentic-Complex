@@ -2,363 +2,363 @@
  "schema": "endfield-clip-catalog-v1",
  "clips": [
   {
-   "name": "A_clip_aster_dialog_single_akimboleft_look",
+   "name": "clip_look_distance_a",
    "length": 7.8166666
   },
   {
-   "name": "A_clip_aster_dialog_single_bow",
+   "name": "clip_bow_a",
    "length": 4.233333
   },
   {
-   "name": "A_clip_aster_dialog_single_callup",
+   "name": "clip_beckon_a",
    "length": 2.85
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_spreadhands",
+   "name": "clip_spread_hands_a",
    "length": 3.0
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talklefthand3",
+   "name": "clip_explain_hands_f",
    "length": 3.15
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talklefthand4",
+   "name": "clip_explain_hands_g",
    "length": 2.98333335
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talklefthand5",
+   "name": "clip_explain_hands_h",
    "length": 4.2
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talkrighthand3",
+   "name": "clip_explain_hands_i",
    "length": 3.15
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talkrighthand4",
+   "name": "clip_explain_hands_j",
    "length": 2.98333335
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_talkrighthand5",
+   "name": "clip_explain_hands_k",
    "length": 4.2
   },
   {
-   "name": "A_clip_aster_dialog_single_idle_wipe",
+   "name": "clip_wipe_brow_a",
    "length": 2.3166666
   },
   {
-   "name": "A_clip_aster_dialog_single_idletalk1",
+   "name": "clip_talk_softly_a",
    "length": 6.91666651
   },
   {
-   "name": "A_clip_aster_dialog_single_idletalk2",
+   "name": "clip_talk_a",
    "length": 8.333333
   },
   {
-   "name": "A_clip_aster_dialog_single_sigh",
+   "name": "clip_sigh_a",
    "length": 3.66666675
   },
   {
-   "name": "A_clip_aster_dialog_single_sighrelief",
+   "name": "clip_sigh_b",
    "length": 3.16666675
   },
   {
-   "name": "A_clip_aster_dialog_single_thumbself",
+   "name": "clip_point_self_a",
    "length": 3.5
   },
   {
-   "name": "A_clip_aster_dialog_single_wave1",
+   "name": "clip_wave_a",
    "length": 3.33333325
   },
   {
-   "name": "A_clip_aster_dialog_single_wave2",
+   "name": "clip_wave_b",
    "length": 1.81666672
   },
   {
-   "name": "A_clip_aster_dialog_single_yawn",
+   "name": "clip_yawn_a",
    "length": 4.25
   },
   {
-   "name": "A_clip_aster_dialog_state_akimbolaugh_start",
+   "name": "clip_laugh_a",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_aster_dialog_state_alert_look_loop",
+   "name": "clip_react_a",
    "length": 15.333333
   },
   {
-   "name": "A_clip_aster_dialog_state_alert_start",
+   "name": "clip_alert_a",
    "length": 1.58333337
   },
   {
-   "name": "A_clip_aster_dialog_state_blame_start",
+   "name": "clip_blame_a",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_aster_dialog_state_bread_loop",
+   "name": "clip_food_drink_a",
    "length": 2.55
   },
   {
-   "name": "A_clip_aster_dialog_state_chesthugging1_start",
+   "name": "clip_arms_crossed_a",
    "length": 1.9
   },
   {
-   "name": "A_clip_aster_dialog_state_clasp_start",
+   "name": "clip_clasp_hands_a",
    "length": 1.5
   },
   {
-   "name": "A_clip_aster_dialog_state_clench_start",
+   "name": "clip_clench_fists_a",
    "length": 3.16666675
   },
   {
-   "name": "A_clip_aster_dialog_state_cofidence_start",
+   "name": "clip_confident_chest_a",
    "length": 1.15
   },
   {
-   "name": "A_clip_aster_dialog_state_earring_start",
+   "name": "clip_touch_ear_a",
    "length": 4.33333349
   },
   {
-   "name": "A_clip_aster_dialog_state_fear_start",
+   "name": "clip_fear_a",
    "length": 1.1
   },
   {
-   "name": "A_clip_aster_dialog_state_fistdouble_start",
+   "name": "clip_cheer_fists_a",
    "length": 1.9666667
   },
   {
-   "name": "A_clip_aster_dialog_state_idea_start",
+   "name": "clip_idea_a",
    "length": 1.83333337
   },
   {
-   "name": "A_clip_aster_dialog_state_introduction2_start",
+   "name": "clip_introduce_b",
    "length": 1.6
   },
   {
-   "name": "A_clip_aster_dialog_state_listen1_start",
+   "name": "clip_listen_a",
    "length": 5.33333349
   },
   {
-   "name": "A_clip_aster_dialog_state_listen2_start",
+   "name": "clip_listen_b",
    "length": 6.0
   },
   {
-   "name": "A_clip_aster_dialog_state_lookhand_start",
+   "name": "clip_look_palm_a",
    "length": 1.83333337
   },
   {
-   "name": "A_clip_aster_dialog_state_lose_start",
+   "name": "clip_dejected_a",
    "length": 3.58333325
   },
   {
-   "name": "A_clip_aster_dialog_state_pad_start",
+   "name": "clip_tablet_a",
    "length": 2.7166667
   },
   {
-   "name": "A_clip_aster_dialog_state_padlook_start",
+   "name": "clip_explain_hands_l",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_aster_dialog_state_padthink_start",
+   "name": "clip_think_f",
    "length": 1.91666663
   },
   {
-   "name": "A_clip_aster_dialog_state_rest_anteversion_start",
+   "name": "clip_lean_forward_a",
    "length": 2.85
   },
   {
-   "name": "A_clip_aster_dialog_state_rest_start",
+   "name": "clip_hands_behind_back_a",
    "length": 1.91666663
   },
   {
-   "name": "A_clip_aster_dialog_state_scratchface_start",
+   "name": "clip_touch_face_a",
    "length": 2.25
   },
   {
-   "name": "A_clip_aster_dialog_state_shy_start",
+   "name": "clip_shy_a",
    "length": 1.66666663
   },
   {
-   "name": "A_clip_aster_dialog_state_sorryfinger_start",
+   "name": "clip_apologize_a",
    "length": 2.16666675
   },
   {
-   "name": "A_clip_aster_dialog_state_spidle1_loop",
+   "name": "clip_idle_a",
    "length": 19.0166664
   },
   {
-   "name": "A_clip_aster_dialog_state_spidle2_loop",
+   "name": "clip_idle_b",
    "length": 22.166666
   },
   {
-   "name": "A_clip_aster_dialog_state_stop_start",
+   "name": "clip_stop_palm_a",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_aster_dialog_state_strive_start",
+   "name": "clip_confident_chest_b",
    "length": 0.766666651
   },
   {
-   "name": "A_clip_aster_dialog_state_supervise_loop",
+   "name": "clip_idle_f",
    "length": 12.7
   },
   {
-   "name": "A_clip_aster_dialog_state_surprise_start",
+   "name": "clip_surprise_a",
    "length": 1.6
   },
   {
-   "name": "A_clip_aster_dialog_state_surrender_start",
+   "name": "clip_surrender_a",
    "length": 1.9666667
   },
   {
-   "name": "A_clip_aster_dialog_state_tea_loop",
+   "name": "clip_food_drink_b",
    "length": 6.5
   },
   {
-   "name": "A_clip_aster_dialog_state_think2_start",
+   "name": "clip_think_a",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_aster_dialog_state_think3_idea_start",
+   "name": "clip_idea_b",
    "length": 1.16666663
   },
   {
-   "name": "A_clip_aster_dialog_state_think3_start",
+   "name": "clip_think_c",
    "length": 2.25
   },
   {
-   "name": "A_clip_aster_dialog_state_think4_start",
+   "name": "clip_think_d",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_aster_dialog_state_thinkakimbo1_start",
+   "name": "clip_think_e",
    "length": 2.0
   },
   {
-   "name": "A_clip_aster_dialog_state_thumb_start",
+   "name": "clip_thumbs_up_a",
    "length": 1.83333337
   },
   {
-   "name": "A_clip_aster_dialog_state_tired_start",
+   "name": "clip_tired_a",
    "length": 2.4
   },
   {
-   "name": "A_clip_aster_dialog_state_titter_start",
+   "name": "clip_giggle_a",
    "length": 1.66666663
   },
   {
-   "name": "A_clip_aster_dialog_state_touchbrow_start",
+   "name": "clip_touch_face_b",
    "length": 2.4333334
   },
   {
-   "name": "A_clip_aster_dialog_state_type2_loop",
+   "name": "clip_typing_a",
    "length": 3.13333344
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_nod",
+   "name": "clip_nod_a",
    "length": 1.31666672
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_shake",
+   "name": "clip_shake_head_a",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_talkhands",
+   "name": "clip_explain_hands_a",
    "length": 4.5666666
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_talklefthand1",
+   "name": "clip_explain_hands_b",
    "length": 2.83333325
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_talklefthand2",
+   "name": "clip_explain_hands_c",
    "length": 5.733333
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_talkrighthand1",
+   "name": "clip_explain_hands_d",
    "length": 2.83333325
   },
   {
-   "name": "A_clip_aster_dialog_virtual_single_idle_talkrighthand2",
+   "name": "clip_explain_hands_e",
    "length": 5.733333
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_akimbo1_start",
+   "name": "clip_hands_on_hips_a",
    "length": 1.33333337
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_akimboleft_start",
+   "name": "clip_hands_on_hips_b",
    "length": 1.93333328
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_earphone_start",
+   "name": "clip_listen_earphone_a",
    "length": 1.41666663
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_introduction_start",
+   "name": "clip_introduce_a",
    "length": 1.36666667
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_scratchhead_start",
+   "name": "clip_scratch_head_a",
    "length": 2.0666666
   },
   {
-   "name": "A_clip_aster_dialog_virtual_state_think1_start",
+   "name": "clip_think_b",
    "length": 1.7
   },
   {
-   "name": "A_clip_aster_idle_loop",
+   "name": "clip_idle_g",
    "length": 2.0
   },
   {
-   "name": "A_clip_aster_interact_operate_start",
+   "name": "clip_typing_b",
    "length": 1.5
   },
   {
-   "name": "A_clip_aster_interact_thinkship_start",
+   "name": "clip_think_g",
    "length": 2.33333325
   },
   {
-   "name": "A_clip_aster_interact_watch_start",
+   "name": "clip_peek_a",
    "length": 0.75
   },
   {
-   "name": "A_clip_aster_ui_overview_equip_loop",
+   "name": "clip_idle_h",
    "length": 2.5
   },
   {
-   "name": "A_clip_aster_ui_overview_skill_loop",
+   "name": "clip_idle_i",
    "length": 2.5
   },
   {
-   "name": "A_clip_aster_ui_overview_to_equip",
+   "name": "clip_pose_a",
    "length": 1.63333333
   },
   {
-   "name": "A_clip_aster_ui_overview_to_skill",
+   "name": "clip_pose_b",
    "length": 1.5
   },
   {
-   "name": "A_clip_aster_ui_overview_to_upgrade",
+   "name": "clip_pose_c",
    "length": 1.25
   },
   {
-   "name": "A_clip_aster_ui_upgrade_loop",
+   "name": "clip_idle_j",
    "length": 2.4
   },
   {
-   "name": "A_clip_aster_uiteam_idle_01",
+   "name": "clip_pose_d",
    "length": 2.5
   },
   {
-   "name": "A_clip_aster_uiteam_idle_02",
+   "name": "clip_pose_e",
    "length": 2.5
   },
   {
-   "name": "A_clip_aster_uiteam_idle_03",
+   "name": "clip_pose_f",
    "length": 2.5
   },
   {
-   "name": "A_clip_aster_uiteam_idle_04",
+   "name": "clip_pose_g",
    "length": 2.5
   }
  ]

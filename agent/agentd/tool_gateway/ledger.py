@@ -1,11 +1,7 @@
 """EffectLedger: prepares and settles the character_effects journal in runs.sqlite; RunStore owns the table, its restart
 sweep and its deletions."""
 import json
-import sqlite3
-import threading
 import time
-from pathlib import Path
-from types import SimpleNamespace
 
 
 class Effect:
@@ -33,14 +29,6 @@ class EffectLedger:
     def __init__(self, run_store):
         """Shares the RunStore connection and lock; RunStore owns the table and its restart sweep."""
         self.db, self.lock = run_store.db, run_store.lock
-
-    @classmethod
-    def open(cls, path):
-        """A separate connection to an existing runs.sqlite (another process, or outside RunStore); raises sqlite3.Error."""
-        db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rw", uri=True, timeout=5, check_same_thread=False)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA journal_mode=WAL")
-        return cls(SimpleNamespace(db=db, lock=threading.RLock()))
 
     def prepare(self, effect_id, run_id, tool, input_hash):
         """The earlier row for effect_id, or None after inserting it as prepared."""
@@ -71,11 +59,6 @@ class EffectLedger:
         with self.lock:
             rows = self.db.execute("SELECT * FROM character_effects WHERE run_id=? ORDER BY at", (run_id,)).fetchall()
         return [{**dict(row), "receipt": json.loads(row["receipt"]) if row["receipt"] else None} for row in rows]
-
-    def forget_run(self, run_id):
-        with self.lock:
-            self.db.execute("DELETE FROM character_effects WHERE run_id=?", (run_id,))
-            self.db.commit()
 
     def unsettled(self, run_id):
         return [e for e in self.effects(run_id) if e["state"] != "committed"]

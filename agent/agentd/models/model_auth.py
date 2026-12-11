@@ -67,9 +67,6 @@ class ChatGPTAuth:
         try:
             lock_file(fd)
             self.data = read_json(self.path, self.data)
-            fields = ("client_id", "subject", "issuer", "email", "expires_at", "scopes")
-            self.data["profiles"] = {key: {k: p[k] for k in fields if k in p}
-                                     for key, p in self.data["profiles"].items()}
             yield
         finally:
             unlock_file(fd)

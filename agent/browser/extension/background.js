@@ -123,7 +123,8 @@ function schedule() {
   ready.then(redactDocuments);
   chrome.alarms.create("reconnect", { delayInMinutes: backoffMinutes(attempt++) });
 }
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === "beat") requestSample(); if (alarm.name === "reconnect") connect(); });
+// While sharing is off only tab and window events ask for the policy again.
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === "beat" && policy.enabled) requestSample(); if (alarm.name === "reconnect") connect(); });
 chrome.tabs.onActivated.addListener(requestSample);
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
   if (tab.active && (change.url || change.title || "audible" in change || change.status === "complete")) requestSample();

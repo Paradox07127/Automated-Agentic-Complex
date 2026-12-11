@@ -90,8 +90,6 @@ class ClaudeLogTest(unittest.TestCase):
                 kinds = [normalize_claude(p, now=T0_EPOCH + 100).kind for p in payloads]
                 self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
                                          "stop", "compact_end"])
-                events = ClaudeLog().events(transcript(version, prompt_id)[1], now=T0_EPOCH + 100)
-                self.assertEqual((events[0].ts, events[0].turn_id), (T0_EPOCH + 1, "p-1" if prompt_id else None))
 
     def test_payload_keys_are_a6_only(self):
         for version, prompt_id in VARIANTS:

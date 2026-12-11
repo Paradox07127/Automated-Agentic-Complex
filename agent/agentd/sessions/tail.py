@@ -5,14 +5,10 @@ are never read; a file that appears later (new in a directory an earlier scan li
 read from its start. A directory that cannot be listed keeps what was known under it; a missing one is listed and empty.
 Offsets live in memory only: after stop() or a restart every file starts at its end again."""
 import fnmatch
-import logging
 import os
-import threading
 import time
 
 from infra.platform import open_private_file
-
-log = logging.getLogger(__name__)
 
 TICK_S = 1.0
 DISCOVER_S = 15.0
@@ -50,31 +46,12 @@ class Tailer:
         self._listed = set()  # directories listed at the last scan, or kept from an earlier one
         self._known = set()  # paths seen under them
         self._discover_at = None
-        self._stop = threading.Event()
-        self._thread = None
-
-    def start(self):
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="session-tail", daemon=True)
-        self._thread.start()
 
     def stop(self):
-        """Ends the polling thread and forgets every offset."""
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join()
-            self._thread = None
+        """Forgets every offset."""
         self._files = {}
         self._listed, self._known = set(), set()
         self._discover_at = None
-
-    def _run(self):
-        while not self._stop.is_set():
-            try:
-                self.poll_once()
-            except Exception:
-                log.exception("session tail poll failed")
-            self._stop.wait(TICK_S)
 
     def poll_once(self):
         now = self._clock()

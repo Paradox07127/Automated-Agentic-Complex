@@ -17,8 +17,8 @@ from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
-VOICE = {"gpt_weights": "GPT_weights/si.ckpt", "sovits_weights": "SoVITS_weights/si.pth",
-         "ref_audio_path": "/data/ref/si.wav", "prompt_text": "平静地说完这一句。", "prompt_lang": "zh"}
+VOICE = {"gpt_weights": "GPT_weights/voice_b.ckpt", "sovits_weights": "SoVITS_weights/voice_b.pth",
+         "ref_audio_path": "/data/ref/voice_b.wav", "prompt_text": "平静地说完这一句。", "prompt_lang": "zh"}
 
 
 def wav_header(rate, channels=1, bits=16):
@@ -126,7 +126,7 @@ class RequestTest(Case):
         self.speak(request(tuning={"model_profile": "turbo", "inference_overrides": {"temperature": 0.7, "top_k": 30}}))
         [(_, path, body)] = self.calls("POST")
         self.assertEqual(path, "/gsv/tts")
-        self.assertEqual(body, {"text": "你好。", "text_lang": "zh", "ref_audio_path": "/data/ref/si.wav",
+        self.assertEqual(body, {"text": "你好。", "text_lang": "zh", "ref_audio_path": "/data/ref/voice_b.wav",
                                 "prompt_text": "平静地说完这一句。", "prompt_lang": "zh", "media_type": "wav",
                                 "stream": True, "streaming_mode": True, "temperature": 0.7, "top_k": 30})
         self.assertEqual({auth for *_, auth in self.service.requests}, {"Bearer api-token"})
@@ -150,8 +150,8 @@ class RequestTest(Case):
         self.speak()
         self.speak()
         self.assertEqual(self.calls("GET"), [
-            ("GET", "/gsv/set_gpt_weights", {"weights_path": "GPT_weights/si.ckpt"}),
-            ("GET", "/gsv/set_sovits_weights", {"weights_path": "SoVITS_weights/si.pth"})])
+            ("GET", "/gsv/set_gpt_weights", {"weights_path": "GPT_weights/voice_b.ckpt"}),
+            ("GET", "/gsv/set_sovits_weights", {"weights_path": "SoVITS_weights/voice_b.pth"})])
         self.voices["aster"]["sovits_weights"] = "SoVITS_weights/si_e8.pth"
         self.speak()
         self.assertEqual(self.calls("GET")[2:], [

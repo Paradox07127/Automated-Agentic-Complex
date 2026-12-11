@@ -1,7 +1,7 @@
 """`<support>/logs/agentd-error.jsonl`: one JSON line per error agentd sees, in the shell's error.jsonl envelope
 `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}` with component "agentd"; repeats of a
 (component, code, message) within a minute fold into one line with their count. A file of its own: two processes
-appending to one file is unsafe on Windows. No prompt text, tool input, file contents, query values or secrets.
+appending to one file is unsafe on Windows. An exception's first line is kept and may carry user content.
 
 Codes (every `code` a record carries):
 - `http_4xx`, `http_5xx`: a route answered an error without a code of its own; else the reply's own `error` code.

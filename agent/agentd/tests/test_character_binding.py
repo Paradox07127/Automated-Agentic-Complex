@@ -24,7 +24,7 @@ import test_server as helpers
 import test_speech as speech_helpers
 
 MOTION_PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a package's motion entries
-VOICES = {"cedar": None, "birch": ("si", "zh"), "aster": ("voice_a", "zh"),
+VOICES = {"cedar": None, "birch": ("voice_b", "zh"), "aster": ("voice_a", "zh"),
           "dahlia": None, "elder": None}
 
 
@@ -398,7 +398,7 @@ class BindingsTest(BindingCase):
                                  if remote else {"provider": provider, "voice_id": "voice_a", "language": "zh",
                                                  "source": "package", "package": "aster"})
                 self.assertEqual(loaded.effective("birch")["voice"],
-                                 {"provider": provider, "voice_id": "si", "language": "zh", "source": "package",
+                                 {"provider": provider, "voice_id": "voice_b", "language": "zh", "source": "package",
                                   "package": "birch"})
                 self.assertEqual([loaded.provider(cid) for cid in ("aster", "birch", "cedar")], [provider] * 3)
                 self.assertEqual(loaded.voice("aster"), ("custom", "ja") if remote else ("voice_a", "zh"))
@@ -409,8 +409,8 @@ class BindingsTest(BindingCase):
 
     def test_interface_voices_are_saved_per_character_as_the_next_revision(self):
         from character.binding import Bindings
-        api = {"gpt_weights": "GPT_weights/si.ckpt", "sovits_weights": "SoVITS_weights/si.pth",
-               "ref_audio_path": "/data/si.wav", "prompt_text": "你好", "prompt_lang": "zh"}
+        api = {"gpt_weights": "GPT_weights/voice_b.ckpt", "sovits_weights": "SoVITS_weights/voice_b.pth",
+               "ref_audio_path": "/data/voice_b.wav", "prompt_text": "你好", "prompt_lang": "zh"}
         openai = {"model": "kokoro", "voice": "zf_xiaoxiao"}
         self.assertEqual((self.bindings.api_voice("aster"), self.bindings.openai_voice("aster")), (None, None))
         self.bindings.set_voice("aster", "custom", "ja")

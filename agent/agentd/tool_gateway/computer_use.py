@@ -216,11 +216,10 @@ def pipe_exchange(name, payload, deadline):
 class ComputerControlConfig:
     socket_path: str
 
-    def server(self, session_id, mode, ledger=None):
-        """ledger: the runs.sqlite the facade writes desktop_act receipts into; None writes none."""
+    def server(self, session_id, mode):
         return {"command": sys.executable, "args": ["-X", "utf8", str(Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"),
                 "--socket", self.socket_path, "--session-id", session_id,
-                "--mode", mode, *(("--ledger", str(ledger)) if ledger is not None else ())]}
+                "--mode", mode]}
 
 
 class ComputerControlClient:

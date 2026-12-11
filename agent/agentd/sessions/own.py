@@ -17,13 +17,11 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
-from infra import paths
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
-from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
 from brain.egress import EgressPolicy
 from brain.language import localized
@@ -554,7 +552,6 @@ class SessionManager:
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
         self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
-        self.ledger = paths.runs_db(self.state_dir)
         hook = {"type": "http", "url": hook_url.rstrip("/") + "/hook/claude", "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
         hooks = {name: [{"hooks": [{**hook, "timeout": hook_timeout} if name == "PermissionRequest" else hook]}]
@@ -581,7 +578,7 @@ class SessionManager:
         """Configure only this owned CLI process; never mutate the user's global MCP configuration."""
         if self.computer_control is None:
             return argv
-        config = self.computer_control.server(session.session_id, session.mode, self.ledger)
+        config = self.computer_control.server(session.session_id, session.mode)
         if session.target == "codex":
             # JSON strings/arrays are valid TOML values; no shell is involved.
             table = "{command=" + json.dumps(config["command"]) + ",args=" + json.dumps(config["args"]) + \
@@ -644,12 +641,6 @@ class SessionManager:
                 self.save(session)
                 return 200, session.to_dict()
         self.cancel_computer(session, "own_delete")
-        try:
-            ledger = EffectLedger.open(self.ledger)
-            ledger.forget_run("own:" + session_id)
-            ledger.db.close()
-        except sqlite3.Error as e:  # no runs.sqlite yet means no receipts to forget
-            log.warning("own session %s receipts not forgotten: %s", session_id, e)
         self.cancel_cards(session)
         if backend is not None: backend.stop()
         return 200, {"deleted": True}

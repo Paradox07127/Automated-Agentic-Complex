@@ -26,7 +26,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion native panel | `tool.verdict`, `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
 | Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `interactions.approve(single_only=True)` | —. Every call shows a card, with no allow-for-this-conversation option. | `card` | Individual approval inbox | Inbox entry |
 | Character `settings_update` (companion mode and quiet hours, muted line kinds, observation pause, reply language; never credentials, AI Engine, privacy blacklist or folder scopes) | `OrchestrationTurn._settings_update` in `orchestration.py` → `interactions.approve(single_only=True)` | —. Every call shows a card, with no allow-for-this-conversation option. | `card` | Individual approval inbox | Inbox entry |
-| App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion native panel | `desktop_act` writes to the ledger with `run_id` of `own:<session_id>`. |
+| App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion native panel | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. With approval on, Pi asks for `bash`, `powershell`, `write`, `edit`, and every `mcp__*` call. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
 | Other built-in character tools | `runtime.py` → `tools.registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | `POLICY.web`. Search shows no card; fetch shows one card per new host in a run (`single_only`) and does not follow a redirect to another host. | `none`, `card` | Individual approval inbox | `tool.verdict`, inbox entry |
@@ -105,16 +105,14 @@ An app-owned session uses its session ID as the native session ID. Each turn rel
 
 ## Effect ledger
 
-`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, `reconcile`, and `forget_run`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it. The table and columns are shared with older agentd versions that use the same state directory.
+`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, and `reconcile`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it. The table and columns are shared with older agentd versions that use the same state directory.
 
 | Writer | Tool | `run_id` | Receipt |
 |---|---|---|---|
 | Character run (`runtime.py`) | `desktop_act`, `desktop_task` | Character run ID | `{"effect", "tool"}`. `committed` when `effect` is `confirmed`, otherwise `unknown`. |
-| App-owned session MCP facade (`computer_use_mcp.py`, `--ledger`) | `desktop_act` | `own:<session_id>` | Same as character `desktop_act`. |
 
 - Reusing an effect ID returns the original receipt for `committed` and `effect_unknown` for other states. Different input or a different run returns `effect_conflict`.
 - A handler exception records `unknown`. A process exit leaves `prepared` for cleanup on restart. A character run with unsettled effects cannot resume and reports `effect_unknown`.
-- The facade opens its own connection using `EffectLedger.open` with WAL and a five-second timeout. If the ledger cannot open or write, `desktop_act` proceeds and logs a diagnostic to stderr. Deleting the app-owned session removes its receipts with `forget_run("own:<session_id>")`.
 - The workspace `effects` table is the write-ahead log for artifact writes. `EffectLedger.reconcile` reads it.
 
 ## Registry

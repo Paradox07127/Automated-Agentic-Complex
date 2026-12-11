@@ -356,14 +356,6 @@ class SpeechMixin:
             self.server.speech.token = token
         self._json(200, {"ok": True})
 
-    def _voice_stores(self):
-        """(bindings, voice tuning), or None once a 503 is sent: agentd answers HTTP before main() builds them."""
-        bindings, tuning = getattr(self.server, "bindings", None), getattr(self.server, "voice_tuning", None)
-        if bindings is None or tuning is None:
-            self._json(503, {"error": "no_bindings"})
-            return None
-        return bindings, tuning
-
     def _lip_sync_relay(self, bindings, cid):
         """The running relay; under gsv_remote without one (the on-screen character has no voice) a relay to --tts-url
         with the saved token that speaks for no one, so cid's voice can still be read and installed; None without that
@@ -378,10 +370,7 @@ class SpeechMixin:
         return SpeechRelay(url, self.server.registry.epoch, None, None, token=token)
 
     def _character_voice_get(self, cid):
-        stores = self._voice_stores()
-        if stores is None:
-            return
-        bindings = stores[0]
+        bindings = self.server.bindings
         try:
             voice = bindings.voice(cid)
         except ValueError:
@@ -398,7 +387,7 @@ class SpeechMixin:
             found, reason = [], "no_tts"
         else:
             found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
-        self._json(200, {"tuning": stores[1].get(cid), "language": None if voice is None else voice[1],
+        self._json(200, {"tuning": self.server.voice_tuning.get(cid), "language": None if voice is None else voice[1],
                          "service": {"profiles": found, "reason": reason}, "gsv_api": bindings.api_voice(cid),
                          "openai_speech": bindings.openai_voice(cid),
                          "openai_voices": self._openai_voices() if provider == "openai_speech" else []})
@@ -421,10 +410,7 @@ class SpeechMixin:
     def _character_voice_put(self, cid):
         """Saves cid's tuning and, when given, her interface voices (null clears one); a change to the on-screen
         character's voice decides at once whether she can be voiced."""
-        stores = self._voice_stores()
-        if stores is None:
-            return
-        bindings = stores[0]
+        bindings = self.server.bindings
         body = self.body_or_none()
         if not isinstance(body, dict) or "tuning" not in body or not set(body) <= {"tuning", *INTERFACE_FIELDS} \
                 or not valid(body["tuning"]) or any(body[key] is not None and interface_voice(key, body[key]) is None
@@ -437,14 +423,14 @@ class SpeechMixin:
             bindings.voice(cid)
         except ValueError:
             return self._json(404, {"error": "unknown_character"})
-        stores[1].put(cid, body["tuning"])
+        self.server.voice_tuning.put(cid, body["tuning"])
         given = {key: None if body[key] is None else interface_voice(key, body[key])
                  for key in INTERFACE_FIELDS if key in body}
         if given:
             bindings.set_interface_voice(cid, **given)
             if cid == self.server.character:
                 self.server._follow_voice()
-        self._json(200, {"tuning": stores[1].get(cid), "gsv_api": bindings.api_voice(cid),
+        self._json(200, {"tuning": self.server.voice_tuning.get(cid), "gsv_api": bindings.api_voice(cid),
                          "openai_speech": bindings.openai_voice(cid)})
 
     def _voice_preview(self, body):
@@ -452,10 +438,7 @@ class SpeechMixin:
         if not isinstance(body, dict) or not isinstance(body.get("character"), str) or not isinstance(text, str) \
                 or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
             return self._json(400, {"error": "invalid_payload"})
-        stores = self._voice_stores()
-        if stores is None:
-            return
-        bindings, cid = stores[0], body["character"]
+        bindings, cid = self.server.bindings, body["character"]
         relay = self._lip_sync_relay(bindings, cid)
         if relay is None:
             return self._json(503, {"error": "no_tts"})
@@ -481,10 +464,7 @@ class SpeechMixin:
                 or not isinstance(path, str) or not os.path.isabs(path) or not path.endswith(packs.SUFFIX) \
                 or not os.path.isfile(path):
             return self._json(400, {"error": "invalid_payload"})
-        stores = self._voice_stores()
-        if stores is None:
-            return
-        bindings, cid = stores[0], body["character"]
+        bindings, cid = self.server.bindings, body["character"]
         relay = self._lip_sync_relay(bindings, cid)
         if relay is None:
             return self._json(503, {"error": "no_tts"})
@@ -531,10 +511,7 @@ class SpeechMixin:
         profile = query.get("profile", "")
         if not query.get("character") or not query.get("id") or profile and not PROFILE.fullmatch(profile):
             return self._json(400, {"error": "invalid_payload"})
-        stores = self._voice_stores()
-        if stores is None:
-            return
-        bindings = stores[0]
+        bindings = self.server.bindings
         try:
             voice, provider = bindings.voice(query["character"]), bindings.provider(query["character"])
         except ValueError:

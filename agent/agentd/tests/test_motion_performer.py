@@ -363,7 +363,7 @@ class MatchTest(MotionCase):
         self.assertNotIn("motion", behavior)
         self.assertRegex(behavior["behavior_id"], r"^b-ga-[0-9a-f]{16}$")
         action = behavior["action"]
-        self.assertIn(action["id"], ("dialog_single_wave1", "dialog_single_wave2"))
+        self.assertIn(action["id"], ("wave_a", "wave_b"))
         self.assertEqual((behavior["type"], behavior["target"], behavior["channels"], behavior["trigger"],
                           behavior["turn_generation"], behavior["priority"], behavior["trace_id"]),
                          ("perform", None, ["full_body"], {"source": "agent", "event": None}, 4, 1, "trace-1"))
@@ -405,8 +405,8 @@ class MatchTest(MotionCase):
         self.assertIn("motion", self.behaviors()[0])
 
     def test_near_misses_never_play_the_wrong_gesture(self):
-        for prompt, wrong in (("points her toes and does a ballet spin", "dialog_state_point_start"),
-                              ("touches her earpiece and listens", "dialog_state_earring_start")):
+        for prompt, wrong in (("points her toes and does a ballet spin", "point_forward_a"),
+                              ("touches her earpiece and listens", "touch_ear_a")):
             for root in (PACKAGES / "aster", PACKAGES / "birch"):
                 with self.subTest(prompt=prompt, root=root.name):
                     self.root = root
@@ -419,7 +419,7 @@ class MatchTest(MotionCase):
     def test_the_catalog_follows_the_current_character(self):
         self.server.motion.start("bows deeply", 2.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
-        self.assertEqual(self.traced[0][2]["action_id"], "dialog_single_bow")
+        self.assertEqual(self.traced[0][2]["action_id"], "bow_a")
         self.root = PACKAGES / "birch"  # she has no bow
         self.server.motion.start("bows deeply", 2.0, 4, "trace-2")
         self.assertTrue(wait_for(lambda: len(self.traced) == 2))
@@ -782,9 +782,9 @@ class GameGestureTurnTest(MotionCase):
         for behavior in (first, second):
             self.assertEqual(c1.check_message(behavior), [])
         self.assertEqual((first["type"], first["action"]["id"], first["turn_generation"]),
-                         ("perform", "dialog_single_bow", self.server.turn_generation))
+                         ("perform", "bow_a", self.server.turn_generation))
         self.assertEqual((second["type"], second["action"]["id"], second["turn_generation"]),
-                         ("perform", "dialog_virtual_single_idle_nod", self.server.turn_generation))
+                         ("perform", "nod_a", self.server.turn_generation))
         self.assertEqual([intent["intent"] for intent in intents], ["greet"])
         self.assertEqual([kind for kind, *_ in self.traced], ["motion.matched", "motion.matched"])
         self.assertEqual(self.client.calls, [])

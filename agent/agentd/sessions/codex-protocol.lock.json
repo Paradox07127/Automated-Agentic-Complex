@@ -1,5 +1,5 @@
 {
-  "codex_version": "0.163.0",
+  "codex_version": "0.175.0",
   "fields": {
     "client_notification initialized method": {
       "enum": [
@@ -19,29 +19,6 @@
         "string"
       ]
     },
-    "client_request thread/resume params.approvalPolicy": {
-      "enum": [
-        "never",
-        "on-request",
-        "untrusted"
-      ],
-      "type": [
-        "null",
-        "object",
-        "string"
-      ]
-    },
-    "client_request thread/resume params.approvalsReviewer": {
-      "enum": [
-        "auto_review",
-        "guardian_subagent",
-        "user"
-      ],
-      "type": [
-        "null",
-        "string"
-      ]
-    },
     "client_request thread/resume params.sandbox": {
       "enum": [
         "danger-full-access",
@@ -55,29 +32,6 @@
     },
     "client_request thread/resume params.threadId": {
       "type": [
-        "string"
-      ]
-    },
-    "client_request thread/start params.approvalPolicy": {
-      "enum": [
-        "never",
-        "on-request",
-        "untrusted"
-      ],
-      "type": [
-        "null",
-        "object",
-        "string"
-      ]
-    },
-    "client_request thread/start params.approvalsReviewer": {
-      "enum": [
-        "auto_review",
-        "guardian_subagent",
-        "user"
-      ],
-      "type": [
-        "null",
         "string"
       ]
     },
@@ -170,6 +124,20 @@
         "string"
       ]
     },
+    "response item/permissions/requestApproval result.permissions": {
+      "type": [
+        "object"
+      ]
+    },
+    "response item/permissions/requestApproval result.scope": {
+      "enum": [
+        "session",
+        "turn"
+      ],
+      "type": [
+        "string"
+      ]
+    },
     "response mcpServer/elicitation/request result.action": {
       "enum": [
         "accept",
@@ -238,6 +206,12 @@
     },
     "server_notification item/started params.item.changes[].diff": {
       "type": [
+        "string"
+      ]
+    },
+    "server_notification item/started params.item.changes[].kind.move_path": {
+      "type": [
+        "null",
         "string"
       ]
     },
@@ -346,6 +320,17 @@
         "string"
       ]
     },
+    "server_request item/permissions/requestApproval params.permissions": {
+      "type": [
+        "object"
+      ]
+    },
+    "server_request item/permissions/requestApproval params.reason": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
     "server_request mcpServer/elicitation/request params._meta": {
       "type": [
         "any"
@@ -379,6 +364,11 @@
       ]
     },
     "server_request mcpServer/elicitation/request params.threadId": {
+      "type": [
+        "string"
+      ]
+    },
+    "server_request mcpServer/elicitation/request params.url": {
       "type": [
         "string"
       ]

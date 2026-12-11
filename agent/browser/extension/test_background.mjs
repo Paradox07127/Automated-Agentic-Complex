@@ -9,11 +9,12 @@ const event = () => ({ listeners: [], addListener(f) { this.listeners.push(f); }
 async function harness() {
   let now = 100000, focused = true, text = "First article", lastText = null, delayed = null, tabsDelayed = null, windowDelayed = null;
   const out = [], requests = [], writes = [];
+  let asks = 0;
   const tab = { id: 1, windowId: 1, url: "https://example.com/private-path?secret=1", title: "Article", active: true, audible: false };
   let tabs = [tab];
   let policy = { type: "config", enabled: true, text_enabled: true, mode: "deny", domains: [], allow_domains: [], title_patterns: [] };
   const port = { onMessage: event(), onDisconnect: event(), postMessage(m) {
-    if (m.type === "policy") queueMicrotask(() => port.onMessage.fire(policy)); else out.push(m);
+    if (m.type === "policy") { ++asks; queueMicrotask(() => port.onMessage.fire(policy)); } else out.push(m);
   } };
   const chrome = {
     storage: { session: { get: async () => ({}), set: async data => { writes.push(structuredClone(data)); } } },
@@ -41,7 +42,7 @@ async function harness() {
     setText: s => { text = s; }, focus: value => { focused = value; chrome.windows.onFocusChanged.fire(value ? 1 : -1); },
     setPolicy: p => { policy = { ...policy, ...p }; }, setTabs: t => { tabs = t; },
     delay: p => { delayed = p; }, delayTabs: p => { tabsDelayed = p; }, delayWindow: p => { windowDelayed = p; },
-    advance: ms => { now += ms; }, now: () => now };
+    advance: ms => { now += ms; }, now: () => now, asks: () => asks };
 }
 
 for (const [reason, policy] of [["disabled", { enabled: false }], ["blocked domain", { domains: ["example.com"] }],
@@ -106,6 +107,17 @@ test("sharing off keeps numeric telemetry but never asks the DOM for text", asyn
   assert.ok(h.out.some(m => m.type === "metrics"));
   h.emit("selection", { text: "secret" }); await h.flush();
   assert.equal(h.out.some(m => m.type === "selection"), false);
+});
+
+test("the minute alarm asks for the policy only while sharing is on", async () => {
+  const h = await harness();
+  const before = h.asks();
+  h.chrome.alarms.onAlarm.fire({ name: "beat" }); await h.flush();
+  assert.equal(h.asks(), before + 1);
+  h.setPolicy({ enabled: false }); await h.tick();
+  const off = h.asks();
+  h.chrome.alarms.onAlarm.fire({ name: "beat" }); await h.flush();
+  assert.equal(h.asks(), off);
 });
 
 test("blacklisted pages and paused policy disable DOM sampling, incognito tabs excluded from counts", async () => {
