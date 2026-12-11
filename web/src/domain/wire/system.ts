@@ -206,7 +206,7 @@ export interface WireDiagBudget {
   updated_at?: string;
 }
 
-/** daemon/diagnostics.py `_diag_gate`. `threshold` is the 主动程度 bar a proactive line must reach; `waiting` is
+/** character/gate.py `Gate.diag`. `threshold` is the 主动程度 bar a proactive line must reach; `waiting` is
  *  {category: the events its refused lines wait for}, e.g. `typing_stops`. */
 export interface WireDiagGate {
   enabled: boolean;
