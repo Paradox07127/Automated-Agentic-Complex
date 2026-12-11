@@ -87,10 +87,19 @@ class Guard(unittest.TestCase):
         self.source('app/electron/src/preload/index.ts', 'const p = process.platform;\n')
         self.source('web/src/x.ts', 'const p = process.platform;\n')
         self.assertEqual(self.reasons(), [
+            "app/electron/src/main/index.ts: names a platform ('win32') outside src/main/platform/",
             'app/electron/src/main/index.ts: reads process.platform outside src/main/platform/index.ts',
             'app/electron/src/main/platform/screens.ts: reads process.platform outside src/main/platform/index.ts',
             'app/electron/src/preload/index.ts: reads process.platform outside src/main/platform/index.ts',
         ])
+
+    def test_electron_platform_names_stay_in_the_platform_layer(self):
+        self.source('app/electron/src/main/platform/jump.ts', "if (platform === 'win32') {}\n")
+        self.source('app/electron/src/main/ops/x.ts', "if (shellPlatform() === 'darwin') {}\n")
+        self.source('app/electron/src/common/y.ts', 'const p = platform !== "win32";\n')
+        self.assertEqual(self.reasons(), [
+            "app/electron/src/common/y.ts: names a platform ('win32') outside src/main/platform/",
+            "app/electron/src/main/ops/x.ts: names a platform ('darwin') outside src/main/platform/"])
 
     def test_agentd_platform_tests_only_go_down(self):
         limited = 'agent/agentd/resource_store.py'

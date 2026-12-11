@@ -4,7 +4,7 @@
  "full_on": ["tools/qa/gate.py", "tools/release/gate_receipt.py", "tools/release/source_fingerprint.py", "tools/platform/", ".gitignore"],
  "suites": {
   "c3-validate": {"paths": ["protocol/errors/", "protocol/C3-host-ipc/"], "run": ["python3", "-I", "validate.py"], "cwd": "protocol/C3-host-ipc", "parse": "tail1"},
-  "t5-watch": {"paths": ["app/Tests/t5_watch.sh", "app/Resources/"], "run": ["bash", "{repo}/app/Tests/t5_watch.sh"], "parse": "last_passfail"},
+  "parent-watch": {"paths": ["app/Tests/parent_watch_test.sh", "app/Resources/"], "run": ["bash", "{repo}/app/Tests/parent_watch_test.sh"], "parse": "last_passfail"},
   "web-ci": {"paths": ["web/"], "run": ["npm", "ci", "--engine-strict", "--ignore-scripts", "--prefer-offline"], "cwd": "web", "env": {"NO_COLOR": "1"}, "parse": "build", "line": {"pass": "WEB-CI ok", "fail": "WEB-CI fail"}, "fatal": true},
   "web-types": {"paths": ["web/", "docs/manual/", "protocol/errors/", "protocol/i18n/", "protocol/plugins/", "protocol/ui-bridge/", "protocol/C6-agentd-api/"], "requires": ["web-ci"], "run": ["npm", "run", "check"], "cwd": "web", "env": {"NO_COLOR": "1"}, "parse": "exit", "line": {"pass": "WEB-TYPES ok", "fail": "WEB-TYPES fail"}},
   "web-unit": {"paths": ["web/", "docs/manual/", "protocol/errors/", "protocol/i18n/", "protocol/plugins/", "protocol/ui-bridge/", "protocol/C6-agentd-api/", "agent/agentd/daemon/constants.py", "agent/agentd/outfit_tool.py", "app/electron/src/common/settings.ts"], "requires": ["web-ci"], "run": ["npx", "vitest", "run"], "cwd": "web", "env": {"NO_COLOR": "1"}, "parse": "vitest_count", "line": "WEB-UNIT {passed} passed {failed} failed", "min_tests": 1},
@@ -43,7 +43,7 @@
   "mlx-unit": {"paths": ["voice/mlx/"], "run": ["bash", "-c", "v=\"$1/.local/cache/mlx-venv-$(shasum -a 256 requirements.lock | cut -c1-12)\"; [ -f \"$v/installed\" ] || { rm -rf \"$v\" && uv venv -q --python 3.12 \"$v\" && uv pip install -q --python \"$v/bin/python\" --require-hashes -r requirements.lock && touch \"$v/installed\"; } && exec \"$v/bin/python\" -I -m unittest discover -s . -p \"$2\"", "_", "{repo}", "{module}"], "jobs": 1, "modules": {"dirs": ["voice/mlx"], "patterns": ["test_ar_fast.py", "test_base_gguf.py"]}, "parse": "unittest_modules", "line": "MLX-UNIT: Ran {tests} tests in {modules} modules"}
  },
  "profiles": {
-  "commit": {"phases": [{"lanes": [["agentd-unit"], ["electron-build"], ["web-ci"]]}, {"lanes": [["py-release", "runtime-python-smoke", "c3-validate", "protocol", "cross-paths", "xplat-guard", "repo-scan"], ["gate-selftest", "qa-unit", "characters-py", "t5-watch", "gsv-frontend", "motion-http", "mocap-http", "tts-unit", "mlx-unit", "browser-unit"], ["web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"], ["web-visual"], ["helper-mac-build", "electron-unit", "helper-mac"], ["electron-e2e"]]}]},
+  "commit": {"phases": [{"lanes": [["agentd-unit"], ["electron-build"], ["web-ci"]]}, {"lanes": [["py-release", "runtime-python-smoke", "c3-validate", "protocol", "cross-paths", "xplat-guard", "repo-scan"], ["gate-selftest", "qa-unit", "characters-py", "parent-watch", "gsv-frontend", "motion-http", "mocap-http", "tts-unit", "mlx-unit", "browser-unit"], ["web-types", "web-unit", "web-ui", "web-copy", "web-routes", "web-build"], ["web-visual"], ["helper-mac-build", "electron-unit", "helper-mac"], ["electron-e2e"]]}]},
   "dev": {"from": "commit", "swap": {"web-visual": "web-smoke"}, "empty_changes": "none"},
   "release": {"from": "commit"},
   "mac": {"phases": [{"lanes": [["electron-build"]]}]},

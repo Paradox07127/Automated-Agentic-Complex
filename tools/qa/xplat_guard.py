@@ -1,6 +1,6 @@
 """Fails on tracked paths that break a Windows checkout, on a missing .gitattributes eol rule, and on the Electron
 shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/index.ts
-reads process.platform (in comments too); and on agentd source files outside infra/platform/ that test the operating system more often than
+reads process.platform (in comments too), and only src/main/platform/ names a platform ('darwin', 'win32', 'linux'); and on agentd source files outside infra/platform/ that test the operating system more often than
 AGENTD_PLATFORM_LIMITS allows. The layer and agentd rules read working-tree files, including non-ignored untracked
 sources."""
 import re
@@ -14,9 +14,11 @@ ILLEGAL = re.compile(r'[<>:"|?*\x00-\x1f]')
 ELECTRON_SRC = 'app/electron/src/'
 ELECTRON_COMMON = ELECTRON_SRC + 'common/'
 ELECTRON_PLATFORM = ELECTRON_SRC + 'main/platform/index.ts'
+ELECTRON_PLATFORM_DIR = ELECTRON_SRC + 'main/platform/'
 # `from 'x'`, `import 'x'`, `import('x')` and `require('x')` of electron, electron/<sub> or node:<name>.
 SHELL_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"](electron(?:/[^'"]*)?|node:[^'"]+)['"]''')
 PLATFORM_READ = re.compile(r'\bprocess\.platform\b')
+PLATFORM_NAME = re.compile(r'''['"`](darwin|win32|linux)['"`]''')
 AGENTD = 'agent/agentd/'
 AGENTD_PLATFORM = AGENTD + 'infra/platform/'
 OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
@@ -27,7 +29,6 @@ AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/character_agent/services/kernel_login.py': 1,
     'agent/agentd/codex_hook_forward.py': 2,
     'agent/agentd/infra/paths.py': 2,
-    'agent/agentd/infra/secrets.py': 2,
     'agent/agentd/motion_tool.py': 1,
     'agent/agentd/resource_store.py': 2,
     'agent/agentd/sessions/approval_hooks.py': 1,
@@ -49,6 +50,9 @@ def layer_violations(root):
         text = source.read_text(encoding='utf-8', errors='replace')
         if path.startswith(ELECTRON_COMMON):
             found += [(path, f"src/common imports '{m.group(1)}'") for m in SHELL_IMPORT.finditer(text)]
+        if not path.startswith(ELECTRON_PLATFORM_DIR):
+            found += [(path, f"names a platform ('{name}') outside src/main/platform/")
+                      for name in sorted(set(PLATFORM_NAME.findall(text)))]
         if path != ELECTRON_PLATFORM and PLATFORM_READ.search(text):
             found.append((path, 'reads process.platform outside src/main/platform/index.ts'))
     return found
