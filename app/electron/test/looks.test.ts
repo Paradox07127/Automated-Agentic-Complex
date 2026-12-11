@@ -448,7 +448,7 @@ test('a switch to or from a text-only character restarts the renderer as it and 
   assert.deepEqual([restarts, persisted], [['aster', 'aide'], ['aster', 'aide']]);
 });
 
-test('restartOnly (Windows, efw takes no set_character): a switch restarts the renderer as the new character between prepare and commit; a missing hello or a refused commit restarts it as the old one', async () => {
+test('a switch to or from a text-only character restarts the renderer as the new one between prepare and commit; a missing hello or a refused commit restarts it as the old one', async () => {
   const sent: string[] = [], calls: string[] = [];
   let commits: 'ok' | 'refused' = 'ok';
   // The fake supervisor restarts as the remembered last character, as index.ts's `renderer.restart()` does.
@@ -462,10 +462,10 @@ test('restartOnly (Windows, efw takes no set_character): a switch restarts the r
     readAgentd: async () => ({ character: 'aster' }),
     setCharacter: (id) => (sent.push(id), true), restartAvatar: () => calls.push(`restart ${remembered}`),
     persist: (id) => { remembered = id; },
-    renderable: () => true, known: () => true, log: () => {},
+    // aster is text-only.
+    renderable: (id) => id !== 'aster', known: () => true, log: () => {},
   };
   const sw = new CharacterSwitch(ports);
-  sw.restartOnly = true;
   sw.helloTimeout = 0.2;
   sw.avatar({ kind: 'current', id: 'aster' });
   const switched = sw.switchOutcome('birch');
@@ -476,17 +476,22 @@ test('restartOnly (Windows, efw takes no set_character): a switch restarts the r
   assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'commit birch']);
   assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
 
-  assert.deepEqual(await sw.switchOutcome('aster'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.2 s' });
-  assert.deepEqual(calls.splice(0), ['prepare aster', 'restart aster', 'abort aster', 'restart birch']);
-  assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
+  // To text-only aster: no hello to wait for.
+  assert.deepEqual(await sw.switchOutcome('aster'), { kind: 'switched' });
+  assert.deepEqual(calls.splice(0), ['prepare aster', 'restart aster', 'commit aster']);
+  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
+
+  assert.deepEqual(await sw.switchOutcome('birch'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.2 s' });
+  assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'abort birch', 'restart aster']);
+  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
 
   commits = 'refused';
-  const refused = sw.switchOutcome('aster');
+  const refused = sw.switchOutcome('birch');
   assert.ok(await until(1, () => calls.length === 2));
-  sw.avatar({ kind: 'current', id: 'aster' });
+  sw.avatar({ kind: 'current', id: 'birch' });
   assert.deepEqual(await refused, { kind: 'failed', stage: 'commit', reason: 'stale' });
-  assert.deepEqual(calls.splice(0), ['prepare aster', 'restart aster', 'commit aster', 'commit aster', 'abort aster', 'restart birch']);
-  assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
+  assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'commit birch', 'commit birch', 'abort birch', 'restart aster']);
+  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
   assert.deepEqual(sent, [], 'no set_character');
 });
 

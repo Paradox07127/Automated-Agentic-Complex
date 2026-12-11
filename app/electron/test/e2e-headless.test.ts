@@ -741,10 +741,8 @@ if (process.platform === 'win32') test('Windows: agentd, the real efw.exe and th
   });
 
 // Windows only, as above: efw answers set_character for the characters of its --character-catalog, so the switch keeps
-// the process; with restartOnly (what a switch to or from a text-only character does) it restarts efw as the other character.
-if (process.platform === 'win32') for (const restartOnly of [false, true]) test(restartOnly
-  ? 'Windows: with restartOnly the switch restarts the real efw.exe as the other library character between agentd\'s prepare and commit, and back'
-  : 'Windows: the switch sends the real efw.exe set_character between agentd\'s prepare and commit, and back, in one efw process',
+// the process.
+if (process.platform === 'win32') test('Windows: the switch sends the real efw.exe set_character between agentd\'s prepare and commit, and back, in one efw process',
   { skip: SKIP || REAL_SWITCH_LIBRARY, timeout: 240_000 }, async (t) => {
     const stack = new Stack();
     // agentd checks every file a character.json inventory lists: it reads the complete library too (--character-catalog); the
@@ -774,7 +772,6 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
       agentdRunning: () => stack.supervisor.state.kind === 'running', restartAvatar: () => { void renderer.restart(); },
       renderable: (id) => config.characters.find((c) => c.id === id)?.renderEnabled !== false,
       known: (id) => config.characters.some((c) => c.id === id), log }));
-    sw.restartOnly = restartOnly;
     link.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
     const commandLine = (pid: number) => execFileSync('powershell.exe', ['-NoProfile', '-Command',
       `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8' }).trim();
@@ -798,15 +795,9 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
         assert.deepEqual(await sw.switchOutcome(to), { kind: 'switched' }, `${JSON.stringify(sw.failure)}\n${states}\n${avatarLog()}`);
         const command = commandLine(renderer.pid!);
         t.diagnostic(`efw command line after ${from} -> ${to}: ${command}`);
-        if (restartOnly) {
-          assert.notEqual(renderer.pid, before);
-          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
-          assert.equal(link.hello?.character, to);
-        } else {
-          assert.equal(renderer.pid, before, `${states}\n${avatarLog()}`);
-          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
-          assert.equal(link.currentCharacter, to);
-        }
+        assert.equal(renderer.pid, before, `${states}\n${avatarLog()}`);
+        assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
+        assert.equal(link.currentCharacter, to);
         assert.equal(link.hello?.pid, renderer.pid);
         // The commit: agentd speaks as the new character.
         assert.equal(await stack.character(), to);

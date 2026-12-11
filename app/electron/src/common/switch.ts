@@ -132,8 +132,6 @@ export class CharacterSwitch {
   /** While true, external choices are dropped during a package change or motion import. */
   get held(): boolean { return this.toolHold || this.packageHold !== null; }
   set held(value: boolean) { this.toolHold = value; }
-  /** The renderer takes no `set_character` (efw): every switch restarts it as the new character. */
-  restartOnly = false;
   /** Told `view` at every set of current, failure, busy, shown, pending and agentd. */
   onChange: (view: CharacterView) => void = () => {};
   private readonly ports: SwitchPorts;
@@ -318,7 +316,7 @@ export class CharacterSwitch {
         return this.failed(o, x, 'prepare', { code: prepared.reason, ...('detail' in prepared && prepared.detail !== undefined && { detail: prepared.detail }) });
       }
     }
-    if (this.restartOnly || !this.ports.renderable(o) || !this.ports.renderable(x)) return this.relaunch(o, x, switchId);
+    if (!this.ports.renderable(o) || !this.ports.renderable(x)) return this.relaunch(o, x, switchId);
     const reply = await this.show(x);
     // efw takes its characters as launch arguments, so one imported after it started is known only to a new renderer.
     if (reply.kind === 'failed' && reply.reason === 'unknown_character' && this.ports.known(x)) return this.relaunch(o, x, switchId);
@@ -346,7 +344,7 @@ export class CharacterSwitch {
     this.ports.persist(x);
   }
 
-  /** The switch when O or X is text-only, or with `restartOnly`: the renderer restarts as X, and its hello stands for the reply. */
+  /** The switch when O or X is text-only: the renderer restarts as X, and its hello stands for the reply. */
   private async relaunch(o: string, x: string, switchId: string | null): Promise<void> {
     const avatar = this.ports.renderable(o) || this.ports.renderable(x);
     this.ports.persist(x);
@@ -443,13 +441,11 @@ export class CharacterSwitch {
     return refused;
   }
 
-  /** Puts the picture on `o`; restarts the renderer as `o` when that fails too, or at once with `restartOnly`. */
+  /** Puts the picture on `o`; restarts the renderer as `o` when that fails too. */
   private async restore(o: string): Promise<void> {
-    if (!this.restartOnly) {
-      const reply = await this.show(o);
-      if (reply.kind === 'changed') return;
-      this.ports.log(`character restore to ${o} failed: ${reply.reason}; restarting the avatar`);
-    }
+    const reply = await this.show(o);
+    if (reply.kind === 'changed') return;
+    this.ports.log(`character restore to ${o} failed: ${reply.reason}; restarting the avatar`);
     this.ports.persist(o);
     this.ports.restartAvatar(o);
     this.shown = o;

@@ -132,11 +132,10 @@ test('a renderer that does not know the target (unknown_character) restarts as t
   assert.deepEqual(commits, ['b']);
 });
 
-test('restartOnly: a renderer that fails before its hello fails the switch at once with its code and detail, logged and recorded as switch_failed', async () => {
+test('from a text-only character: a renderer that fails before its hello fails the switch at once with its code and detail, logged and recorded as switch_failed', async () => {
   const restarts: string[] = [], aborts: string[] = [], lines: string[] = [], records: unknown[] = [];
   const sw = setup({ restartAvatar: (id) => { restarts.push(id); }, abort: async (id) => { aborts.push(id); return { kind: 'aborted' }; },
-    log: (line) => lines.push(line), record: (e) => records.push(e) });
-  sw.restartOnly = true;
+    log: (line) => lines.push(line), record: (e) => records.push(e), renderable: (id) => id !== 'a' });
   sw.avatar({ kind: 'current', id: 'a' });
   const began = performance.now();
   const outcome = sw.switchOutcome('b');
@@ -151,9 +150,8 @@ test('restartOnly: a renderer that fails before its hello fails the switch at on
   assert.deepEqual(records, [{ component: 'shell', code: 'switch_failed', message: 'a -> b pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\b' }]);
 });
 
-test('restartOnly: no hello in time is switch_timeout; a hello of another character is its fallback\'s code, else wrong_character', async () => {
-  const sw = setup({ restartAvatar: () => {} });
-  sw.restartOnly = true;
+test('from a text-only character: no hello in time is switch_timeout; a hello of another character is its fallback\'s code, else wrong_character', async () => {
+  const sw = setup({ restartAvatar: () => {}, renderable: (id) => id !== 'a' });
   sw.helloTimeout = 0.05;
   sw.avatar({ kind: 'current', id: 'a' });
   assert.deepEqual(await sw.switchOutcome('b'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.05 s' });
