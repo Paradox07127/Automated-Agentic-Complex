@@ -61,7 +61,7 @@ class BriefHTTPFixture(test_server.FeedServerCase):
         self.release.set()
         self.service.worker_lock.acquire(timeout=5); self.service.worker_lock.release()
         super().tearDown()
-        self.c.store.close();self.c.workspace.close();self.db.close()
+        self.db.close()
 
 
 class BriefHTTPTests(BriefHTTPFixture):

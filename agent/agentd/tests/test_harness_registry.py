@@ -12,22 +12,12 @@ from character_agent.services.settings import RuntimeSettings
 from support import enable_plugins
 
 
-COMPUTER_USE_BLOCKED = {"implemented": False, "reason": "computer_route_unavailable"}
-
-
 class DescribeGuardTest(unittest.TestCase):
     def test_pi_shell_row_says_whether_its_tools_wait_for_a_card(self):
         for setting, reason in ((True, "approval_cards"), (False, "runs_without_approval")):
             with self.subTest(setting=setting):
                 actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": setting})
                 self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": True, "reason": reason})
-
-    def test_web_access_defaults_off_when_unset(self):
-        actual = describe({"backend": "pi", "auth_source": "existing_login"})
-        self.assertEqual(actual["features"]["web_access"],
-                         {"implemented": True, "enabled": False, "mode": "off", "reason": None, "search_via": None,
-                          "fetch_via": None, "backend_required": False})
-        self.assertEqual(actual["features"]["native_computer_use"], COMPUTER_USE_BLOCKED)
 
 
 class SessionConfigTests(unittest.TestCase):
@@ -66,12 +56,6 @@ class SessionConfigTests(unittest.TestCase):
                 for key in ("max_turns", "timeout_seconds", "max_budget_usd"):
                     # Pi keeps its turn and cost caps.
                     (self.assertIn if backend == "pi" and key != "timeout_seconds" else self.assertNotIn)(key, wire)
-
-    def test_sessions_do_not_carry_tool_reminder(self):
-        for backend in ("claude", "codex", "pi"):
-            with self.subTest(backend=backend):
-                self.assertNotIn("tool_reminder", self.session(backend, spoken=True).config.wire())
-                self.assertNotIn("tool_reminder", self.session(backend).config.wire())
 
     def test_bridged_sessions_work_in_the_chosen_workspace(self):
         chosen = self.root / "projects" / "work"

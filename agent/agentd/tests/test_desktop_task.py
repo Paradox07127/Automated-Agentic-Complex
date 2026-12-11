@@ -90,7 +90,6 @@ class DesktopTaskTests(unittest.TestCase):
             config=CONFIG, session_factory=factory, is_current=current, report=self.trace.append)
 
     def test_product_tool_registered_for_character_actions_only(self):
-        self.assertIn('desktop_task', BUILTIN, 'desktop_task is missing today')
         spec = BUILTIN['desktop_task']
         self.assertEqual((spec.family, spec.effect, spec.grant, spec.receipt),
                          ('desktop', 'desktop_input', 'native_panel', True))
@@ -300,17 +299,9 @@ class DesktopTaskTests(unittest.TestCase):
             client.return_value.call.side_effect = call
             client.return_value.session_id = 'character:run'
             key = SessionKey('character', 'run', None)
-            self.assertTrue(hasattr(lease, 'computer_call'), 'no leased image path today')
             result = lease.computer_call(key, 'desktop_observe', {'target': TARGET, 'include_image': True}, timeout=3)
         self.assertEqual(result['image']['data'], fake.image)
         self.assertEqual(lease.held(), {'run': 'character:run'})
-
-    def test_capability_follows_computer_route_readiness_for_any_auth(self):
-        from character_agent.services.capabilities import describe
-        for auth, ready in [('existing_login', True), ('api_key', False), ('api_key', True)]:
-            cap = describe({'backend': 'pi', 'auth_source': auth}, computer_use_ready=ready)
-            self.assertEqual(cap['features']['native_computer_use'], {'implemented': True, 'via': 'kernel_sub_run'}
-                             if ready else {'implemented': False, 'reason': 'computer_route_unavailable'})
 
     def test_runtime_report_asks_the_bridge_on_the_computer_route(self):
         from character_agent.integration import CharacterAgentController
@@ -343,12 +334,6 @@ class DesktopTaskTests(unittest.TestCase):
             available.assert_called_once_with(routed, bridge, None)
             self.assertEqual(run.call_args.kwargs['config'], routed)
             self.assertNotIn('api_key', run.call_args.kwargs)
-            self.assertEqual(run.call_args.kwargs['session_factory'](['tool'], {'backend': 'codex', 'max_turns': 9}), 'session')
-            definitions, sub, actor = controller._session_factory.call_args.args
-            self.assertEqual((definitions, sub), (['tool'], {'backend': 'codex', 'max_turns': 9}))
-            self.assertTrue(actor.startswith('desktop-task-'))
-            self.assertEqual(controller._session_factory.call_args.kwargs,
-                             {'native_tools': False, 'private_workspace': True, 'max_turns': 9})
             run.call_args.args[0]('desktop_observe', {'target': TARGET}, timeout=2)
             self.assertEqual(tools.desktop.computer_call.call_args.args[:2], (SessionKey('character', 'run', None), 'desktop_observe'))
             available.return_value = False

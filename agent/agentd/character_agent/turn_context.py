@@ -3,7 +3,7 @@ import json
 
 from brain.egress import redact
 from brain.language import SYSTEM_RULE
-from brain.persona import catchphrases_in, render_persona
+from brain.persona import catchphrases_in, prompt_user, render_persona
 from character_agent.services import worklog_digest
 from character_agent.services.personal import persona_personal_instructions
 from infra.platform import USER_MACHINE
@@ -41,29 +41,40 @@ MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, 
 CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
 
-FOREGROUND_INSTRUCTIONS = (
-    "<main_session>\n"
-    "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
-    "- Sort each message; when unsure, take the cheaper reading (a short reply or one question).\n"
-    "  - Chat: reply at line length; no task, job or write tool.\n"
-    "  - Question: answer, after one search or read if needed.\n"
-    "  - Venting: acknowledge the feeling briefly in your own way; no advice or task until asked, and never judge their personality or state from it.\n"
-    "  - A task missing a key fact (which file, when, for whom): ask_user for the most important one; default the rest and say so on delivery.\n"
-    "  - A tap, gift or other event: react with the moment's feeling.\n"
-    "- Tasks. Answerable from context, memory or quick reads: answer here. Quick or direct work within your tools and scope: plan, do and check it "
-    "yourself (call task_plan before producing deliverable files). Use background_start only when long-running or multi-step background work is "
-    "warranted, giving it goal, material, deliverable and done criteria. Use dispatch_session for separate coding sessions or code and commands in "
-    "the user's own project (with their confirmation, or when they ask for Claude Code or Codex), passing the symptoms, project and done criteria. "
-    "Earlier work to continue: task_continue, not a new task_plan.\n"
-    "- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
-    "then avatar_motion.\n"
-    "- Verify by receipt (artifact_verify, desktop_verify; avatar_facing_status); fix and recheck, or say it failed.\n"
-    "- No folder scope but files needed: ask the user to pick folders in settings.\n"
-    "- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
-    "- In a window, check each step before the next.\n"
-    "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
-    "ends; name failed or unchecked parts and the next step.\n"
-    "</main_session>")
+
+def foreground_instructions(offered):
+    """The main session's rules, naming only the tools in offered (the names in this turn's tool table)."""
+    verify = ", ".join(name for name in ("artifact_verify", "desktop_verify") if name in offered)
+    receipts = "; ".join(part for part in (verify, "avatar_facing_status" if "avatar_facing_status" in offered else "") if part)
+    return (
+        "<main_session>\n"
+        "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
+        "- Sort each message; when unsure, take the cheaper reading (a short reply or one question).\n"
+        "  - Chat: reply at line length; no task, job or write tool.\n"
+        "  - Question: answer, after one search or read if needed.\n"
+        "  - Venting: acknowledge the feeling briefly in your own way; no advice or task until asked, and never judge their personality or state from it.\n"
+        "  - A task missing a key fact (which file, when, for whom): " + ("ask_user for" if "ask_user" in offered else "ask") +
+        " the most important one; default the rest and say so on delivery.\n"
+        "  - A tap, gift or other event: react with the moment's feeling.\n"
+        "- Tasks. Answerable from context, memory or quick reads: answer here. Quick or direct work within your tools and scope: plan, do and check it "
+        "yourself" + (" (call task_plan before producing deliverable files)" if "task_plan" in offered else "") + "." +
+        (" Use background_start only when long-running or multi-step background work is warranted, giving it goal, material, deliverable and "
+         "done criteria." if "background_start" in offered else "") +
+        (" Use dispatch_session for separate coding sessions or code and commands in the user's own project (with their confirmation, or when "
+         "they ask for Claude Code or Codex), passing the symptoms, project and done criteria." if "dispatch_session" in offered else "") +
+        (" Earlier work to continue: task_continue" + (", not a new task_plan" if "task_plan" in offered else "") + "."
+         if "task_continue" in offered else "") + "\n" +
+        ("- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
+         "then avatar_motion.\n" if {"avatar_motions_list", "avatar_motion"} <= offered else "") +
+        "- Verify by receipt" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
+        "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
+        ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
+         if "reminder_create" in offered else "") +
+        "- In a window, check each step before the next.\n"
+        "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
+        "ends; name failed or unchecked parts and the next step.\n"
+        "</main_session>")
+
 
 # /say `surface` values as the context names them (api/speech.py SURFACES).
 SURFACE_NAMES = {
@@ -234,11 +245,12 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
-                       history, lore, unheard, egress):
-    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives."""
+                       history, lore, unheard, egress, offered):
+    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives.
+    offered: the tool names this turn's run offers the model."""
     phrases = getattr(mouth, "motion_phrases", None)
     system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + \
-        persona_personal_instructions(card) + "\n" + (SIDE_INSTRUCTIONS if side else FOREGROUND_INSTRUCTIONS)
+        persona_personal_instructions(card) + "\n" + (SIDE_INSTRUCTIONS if side else foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
@@ -246,7 +258,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
     # The card's style note, the reply language and her state come last, right before the user's words.
-    mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
+    mine = server.state_view.summary(prompt_user(card))  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     recent = server.motion.recent_prompts() if motion is True else []
     known = server.motion.library_prompts() if motion is True else []  # in the tail: the system prompt stays cached

@@ -12,13 +12,21 @@ from route_registry import (AGENT_HTTP, CANONICAL_TASK_DECISION_PATH, CANONICAL_
                             RUN_ITEMS_PATH, SCOPE_REVOKE_PATH, owns)
 
 
-def snapshot_part(server, part):
-    """(status, body) for one of the agent snapshot's character-agent GET parts."""
+def _guard(server):
+    """The (status, body) refusing every character-agent request while resetting, closing or without a controller; else None."""
     if server.resetting or server.closing:
         return 503, {"error": "resetting" if server.resetting else "shutting_down"}
-    controller = server.character_agent
-    if controller is None:
+    if server.character_agent is None:
         return 503, {"error": "character_runtime_unavailable"}
+    return None
+
+
+def snapshot_part(server, part):
+    """(status, body) for one of the agent snapshot's character-agent GET parts."""
+    refused = _guard(server)
+    if refused:
+        return refused
+    controller = server.character_agent
     try:
         if part == 'interactions':
             return 200, {'requests': controller.interactions.list()}
@@ -27,7 +35,7 @@ def snapshot_part(server, part):
                 return 503, {'error': 'job_store_unavailable'}
             controller._recover_jobs()
             return 200, {'jobs': controller.jobs.store.list()}
-        service = getattr(controller, 'deliveries', None)
+        service = controller.deliveries
         if service is None:
             return 503, {'error': 'delivery_store_unavailable'}
         if part == 'personal_tasks':
@@ -59,14 +67,13 @@ def route(handler, method, path):
     def reply(status, data):
         h.json(status, data)
         return True
-    if server.resetting or server.closing:
-        return reply(503, {"error": "resetting" if server.resetting else "shutting_down"})
+    refused = _guard(server)
+    if refused:
+        return reply(*refused)
     controller = server.character_agent
-    if controller is None:
-        return reply(503, {"error": "character_runtime_unavailable"})
     try:
         if canonical or delivery or path in ('/agent/tasks', '/agent/deliveries'):
-            service = getattr(controller, 'deliveries', None)
+            service = controller.deliveries
             if service is None: return reply(503, {'error': 'delivery_store_unavailable'})
             ident = unquote(canonical[1]) if canonical else None
             if ident is not None and not re.fullmatch(r'(job|task):[A-Za-z0-9_-]{1,160}', ident):
@@ -251,7 +258,7 @@ def route(handler, method, path):
         if scope and method == "POST":
             controller.cancel("scope_revoked")
             controller.workspace.revoke_scope(scope[1])
-            if getattr(controller, 'deliveries', None) is not None:
+            if controller.deliveries is not None:
                 controller.deliveries.revoke(scope_id=scope[1])
             return reply(200, {"revoked": True})
         if task and method == "POST":

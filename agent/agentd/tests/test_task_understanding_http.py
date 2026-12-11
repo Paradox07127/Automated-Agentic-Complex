@@ -50,7 +50,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
 
     def tearDown(self):
         super().tearDown()
-        self.server.attention.close();self.controller.store.close();self.controller.workspace.close();self.db.close()
+        self.server.attention.close();self.db.close()
 
     def seed(self):
         meta={'bundle_id':'example.editor','app':'Fixture','title':'预算报告.md','url_host':'docs.example'}

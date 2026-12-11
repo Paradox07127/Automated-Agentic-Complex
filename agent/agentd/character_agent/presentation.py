@@ -26,9 +26,6 @@ class PreparedReply:
     def pick_facts(self, *_args, **_kwargs):
         return self.facts
 
-    def pick_lore(self, *_args):
-        return []
-
     def stream(self, text, _context):
         if not self.dispatch_allowed():
             return

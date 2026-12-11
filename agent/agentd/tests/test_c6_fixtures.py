@@ -155,8 +155,6 @@ class C6FixtureTest(unittest.TestCase):
     def tearDown(self):
         self.server.server_close()
         self.server.models.auth.cancel()
-        self.server.character_agent.store.close()
-        self.server.character_agent.workspace.close()
         self.db.close()
         self.tmp.cleanup()
 

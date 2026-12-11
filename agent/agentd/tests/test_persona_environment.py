@@ -5,14 +5,14 @@ from unittest.mock import patch
 
 import support  # noqa: F401
 
-import test_character_agent_integration  # noqa: E402
+import test_turn_context  # noqa: E402
 
 DESKTOP = "standing on"
 VOICE = "\nSent by voice: the text is speech recognition"
 
 
 class LiveTurnTest(unittest.TestCase):
-    setUp = test_character_agent_integration.TurnContextTests.setUp
+    setUp = test_turn_context.TurnContextTests.setUp
 
     def turn(self, source):
         self.index += 1

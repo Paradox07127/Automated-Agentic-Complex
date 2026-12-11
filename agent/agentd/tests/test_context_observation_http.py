@@ -37,7 +37,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def tearDown(self):
         super().tearDown()
-        self.server.attention.close();self.controller.store.close();self.controller.workspace.close();self.db.close()
+        self.server.attention.close();self.db.close()
 
     def count(self,table):
         return self.db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]

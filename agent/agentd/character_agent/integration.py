@@ -55,13 +55,22 @@ DEFAULT_MODEL = "default"
 _INFER_CONVERSATION = object()
 
 
-def finished_usage(answer):
-    """model.finished's optional attrs: the cache reads, reasoning tokens, last prompt size and cost the harness reported for the run."""
-    attrs = {key: answer.usage[name] for key, name in (("cached_tokens", "cache_read_input_tokens"),
-             ("reasoning_tokens", "reasoning_output_tokens")) if isinstance(answer.usage.get(name), int)}
+def finished_attrs(answer, provider, channel):
+    """model.finished's attrs; the cache reads, reasoning tokens, last prompt size and cost only when the harness reported them."""
+    attrs = {"model": answer.model or DEFAULT_MODEL, "provider": provider, "account_label": channel,
+             "input_tokens": answer.usage.get("input_tokens") or 0, "output_tokens": answer.usage.get("output_tokens") or 0,
+             "stop_reason": answer.error or "end_turn"}
+    attrs.update({key: answer.usage[name] for key, name in (("cached_tokens", "cache_read_input_tokens"),
+                  ("reasoning_tokens", "reasoning_output_tokens")) if isinstance(answer.usage.get(name), int)})
     if isinstance(answer.context_tokens, int):
         attrs["context_tokens"] = answer.context_tokens
     return attrs if answer.cost_usd is None else {**attrs, "cost_usd": answer.cost_usd}
+
+
+def run_trace(server, run_id):
+    """The server's current turn trace when it is run_id's and still traced, else None."""
+    trace = server._turn_trace
+    return trace if trace and trace['turn_id'] == run_id and server._traced(trace) else None
 
 
 def harness_danger(request):
@@ -367,7 +376,6 @@ class CharacterAgentController:
             scope = self.workspace.get_scope(p['scope_id'])
             system += ('\nAuthorized material, to read with your own file tools: '
                        + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-        if p['scope_id']:
             system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. When you answer from material, put the answer in the result.'
         else:
             system += '\nThis job has no authorized folder: deliver text in the result, without task_plan or file tools. If files were asked for, deliver the content as text and say the user must pick folders in settings before it can be written to files.'
@@ -397,19 +405,14 @@ class CharacterAgentController:
                 knowledge_service=knowledge, mode='background',
                 question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
                                               p["user_request"], p["scope_id"], job["job_id"]),
-                web_session=self._web_turn(config['web_access'],
-                                           native_web(config) if getattr(self._turn, 'native_tools', True) else frozenset(),
+                web_session=self._web_turn(config['web_access'], native_web(config),
                                            job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             adapter = harness(runtime.backend)
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-                    duration_ms=round((time.monotonic() - started) * 1000), attrs={
-                        "model": answer.model or DEFAULT_MODEL, "provider": adapter.provider or config.get('provider') or 'unknown',
-                        "account_label": runtime.backend + "_" + config["auth_source"],
-                        "input_tokens": answer.usage.get("input_tokens") or 0,
-                        "output_tokens": answer.usage.get("output_tokens") or 0, "stop_reason": answer.error or "end_turn",
-                        **finished_usage(answer)})
+                    duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(
+                        answer, adapter.provider or config.get('provider') or 'unknown', runtime.backend + "_" + config["auth_source"]))
             task = s.tasks.get(answer.task_id) if answer.task_id and s.tasks else None
             # A run refused before it began (scope_changed, effect_unknown) has no row.
             run = self.store.get(job['run_id']) or {}
@@ -817,8 +820,7 @@ class CharacterAgentController:
         if isinstance(preview["title"], str): preview["title"] = redact(preview["title"], contacts=False)[0]
         dangerous, rule = harness_danger(request)
         # The kernel's own calls (its MCP servers among them) pass no tool gateway; the turn trace records this card.
-        trace = self.server._turn_trace
-        trace = trace if trace and trace['turn_id'] == run_id and self.server._traced(trace) else None
+        trace = run_trace(self.server, run_id)
         span, opened = new_span_id(), time.monotonic()
         attrs = {"request_id": request.get("request_id"), "kernel": source,
                  "tool": str(preview["title"] or "").split(":", 1)[0][:128] or None}
@@ -849,8 +851,8 @@ class CharacterAgentController:
         """Seconds history is kept under the history_retention setting; None keeps it all."""
         return RETENTION[self.settings.snapshot()["history_retention"]]
 
-    def _foreground_runtime(self):
-        return self.runtime
+    def _egress(self):
+        return self.server.egress or self.server.mouth.egress
 
     def busy(self):
         return bool(self.runtime and self.runtime.busy())
@@ -898,7 +900,7 @@ class CharacterAgentController:
 
     def delivered(self, history, line_id):
         # A run compares the history as the harness gets it.
-        projected = _egressed(copy.deepcopy(history), self.server.egress or self.server.mouth.egress)
+        projected = _egressed(copy.deepcopy(history), self._egress())
         # Each read once: configure and shutdown replace them without the mouth lock.
         for runtime in (self.runtime, self._embodied):
             if runtime:
@@ -960,7 +962,7 @@ class CharacterAgentController:
     def continue_interaction(self, ident, revision):
         card = self.interactions.get(ident)
         if card is None: raise ValueError('interaction_version_changed')
-        runtime = self._background_runtimes.get(card['run_id'], (None, None))[1] if card else None
+        runtime = self._background_runtimes.get(card['run_id'], (None, None))[1]
         runtime = runtime or self.runtime
         if runtime and runtime._active and runtime._active['run_id'] == card['run_id']:
             with runtime._serial: pass
@@ -1041,7 +1043,7 @@ class CharacterAgentController:
 
     def _permitted(self, source, row=None):
         server = self.server
-        if source in ('observations','task_context') and getattr(self,'observations',None):
+        if source in ('observations','task_context') and self.observations:
             return self.observations.allowed()
         if source == 'briefs':
             return not server.resetting and not server.observation_paused()
@@ -1089,9 +1091,9 @@ class CharacterAgentController:
         return KnowledgeService(s.memory, s.history, s.episodes, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             task_understanding=(lambda: self.observations.task_understanding_context(character_id))
-                if not temporary and getattr(self, "observations", None) else None,
-            observation_briefs=getattr(self, 'observation_briefs', None) if not temporary else None,
-            observations=getattr(self,'observations',None) if not temporary else None,
+                if not temporary and self.observations else None,
+            observation_briefs=self.observation_briefs if not temporary else None,
+            observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
     def _computer_use_ready(self, config):
@@ -1131,8 +1133,7 @@ class CharacterAgentController:
                 value={'yaw_degrees':args.get('yaw_degrees'),'reason':args.get('reason'),'hold_seconds':args.get('hold_seconds',60)}
                 validate(value)
                 if getattr(self.server,'facing_decisions',None):self.server.facing_decisions.defer(value['hold_seconds'])
-                trace = self.server._turn_trace
-                trace = trace if trace and trace['turn_id'] == run_id and self.server._traced(trace) else None
+                trace = run_trace(self.server, run_id)
                 linkage = {'trace_id': trace['trace_id'], 'trace_turn_id': run_id,
                            'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
                 result = self.server.spatial.request_facing(value['yaw_degrees'], value['reason'], value['hold_seconds'],
@@ -1156,8 +1157,7 @@ class CharacterAgentController:
                 return {'accepted':False,'reason':'switched_off'}
             if args['action_id'] not in {m['id'] for m in listed}:
                 return {'accepted':False,'reason':'unknown_action'}
-            trace = self.server._turn_trace
-            trace = trace if trace and trace['turn_id'] == run_id and self.server._traced(trace) else None
+            trace = run_trace(self.server, run_id)
             linkage = {'trace_turn_id': run_id,
                        'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
             result = self.server.motion.play_action(args['action_id'],
@@ -1453,8 +1453,8 @@ class CharacterAgentController:
             self._role_outcomes.append(event['run_id'])
             try:
                 self.server.state.on_event(kind)
-            except Exception:
-                logging.getLogger(__name__).warning('role_affect_unavailable')
+            except Exception as exc:
+                logging.getLogger(__name__).warning('role_affect_unavailable: %s', type(exc).__name__)
 
     def _role_worklog(self, event):
         """One work-memory card per task of hers, updated whenever a run of it ends."""
@@ -1480,8 +1480,8 @@ class CharacterAgentController:
                 'title': task['title'][:40], 'goal': '', 'goal_authority': '', 'status': status, 'status_authority': authority,
                 'progress': answer.strip()[:120], 'next_step': '', 'blockers': blockers,
                 'first_at': run['started_at'], 'last_at': time.time(), 'requires': []}, run_id=run['run_id'])
-        except Exception:
-            logging.getLogger(__name__).warning('role_worklog_unavailable')
+        except Exception as exc:
+            logging.getLogger(__name__).warning('role_worklog_unavailable: %s', type(exc).__name__)
 
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)
@@ -1525,7 +1525,7 @@ class CharacterAgentController:
                 return 409, {'error': 'run_finished'}
             self.server.cancel_run_speech(run_id)
             return 202, {'run_id': run_id, 'cancellation_requested': True}
-        runtime = self._foreground_runtime()
+        runtime = self.runtime
         cancelled = None
         with runtime._lock if runtime else self._lock:
             active = runtime._active if runtime else None
@@ -1608,7 +1608,7 @@ class CharacterAgentController:
         else:
             return 409, {'error': 'continuation_changed'}
         job = next((job for job in self.jobs.store.list(limit=None) if job['run_id'] == run_id), None) if self.jobs else None
-        runtime = self._background_runtimes.get(run_id, (None, None))[1] if job else self._side_runtime(run_id) or self._foreground_runtime()
+        runtime = self._background_runtimes.get(run_id, (None, None))[1] if job else self._side_runtime(run_id) or self.runtime
         cancelled = None
         with runtime._lock if runtime else self._lock:
             run = self.store.get(run_id)
@@ -1659,9 +1659,9 @@ class CharacterAgentController:
         return found
 
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None):
-        if reason in ('context_changed','scope_revoked') and getattr(self,'observations',None):
+        if reason in ('context_changed','scope_revoked') and self.observations:
             self.observations.clear()
-        if reason in ('context_changed', 'scope_revoked', 'observations_deleted') and getattr(self, 'observation_briefs', None):
+        if reason in ('context_changed', 'scope_revoked', 'observations_deleted') and self.observation_briefs:
             self.observation_briefs.clear()
         if fact_ids is not None or context_kind is not None:
             affected = set()
@@ -1790,9 +1790,9 @@ class CharacterAgentController:
         self._foreground_request = ''
         if self.memory_journal is not None:
             self.memory_journal.clear()
-        if getattr(self, "deliveries", None): self.deliveries.forget()
-        if getattr(self, "observation_briefs", None): self.observation_briefs.clear()
-        if getattr(self, "observations", None): self.observations.clear()
+        if self.deliveries: self.deliveries.forget()
+        if self.observation_briefs: self.observation_briefs.clear()
+        if self.observations: self.observations.clear()
         if self.jobs: self.jobs.store.clear()
         if self.runtime:
             self.runtime.forget()
@@ -1826,8 +1826,7 @@ class CharacterAgentController:
         return counts
 
     def list_memory_runs(self, limit=50):
-        rows = self.memory_journal.list(limit) if self.memory_journal else []
-        return rows
+        return self.memory_journal.list(limit) if self.memory_journal else []
 
     def memory_paused(self):
         """"usage_cap" while a daily usage cap holds back the background memory consolidation, else None."""
@@ -1838,6 +1837,10 @@ class CharacterAgentController:
         return self.memory_journal.get(run_id) if self.memory_journal else None
 
     def close(self):
+        with self._lock:
+            if self._closing:
+                return
+            self._closing = True
         self._runner_cleanup_stop.set()
         if self._runner_cleanup: self._runner_cleanup.join(timeout=1)
         self.interactions.close()
@@ -1849,6 +1852,7 @@ class CharacterAgentController:
         if self.jobs: self.jobs.close()
         if self.runtime:
             self.runtime.close()
+            self.runtime = None
         self._drop_embodied()
         self._drop_side_spare()
         from character_agent.harness.transport import join_reapers
@@ -1865,9 +1869,9 @@ class CharacterAgentController:
             self._foreground_request = text[:300] if trace.get('remember', True) else ''
             return self._prepare(line_id, text, cancel, generation, source, trace, **options)
         foreground = self.runtime
-        if side and source in ('text', 'voice') and trace and trace.get('remember', True) and foreground is not None:
+        if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
             # The user's words as an ordinary turn sends them: keys stay hidden from the harness.
-            steered = STEER_NOTE + (self.server.egress or self.server.mouth.egress).user_text(text)
+            steered = STEER_NOTE + self._egress().user_text(text)
             settled = lambda accepted, code: self.server._step(trace, "steer.settled", new_span_id(),  # noqa: E731
                                                                attrs={"accepted": accepted, "code": code})
             threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
@@ -1930,7 +1934,8 @@ class CharacterAgentController:
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None, expected_outputs=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):
         turn_started = datetime.now().astimezone()
-        setting = self.settings.snapshot()['reply_language']
+        snapshot = self.settings.snapshot()
+        setting = snapshot['reply_language']
         server = self.server
         _, consent_epoch = server.sync_privacy()
         consent_epoch = server._line_consent.get(cancel, consent_epoch)
@@ -1967,15 +1972,21 @@ class CharacterAgentController:
         building = time.monotonic()
         if not current():
             return PreparedReply(mouth, "", runtime.model, error="cancelled")
-        egress = server.egress or mouth.egress
+        egress = self._egress()
         card = called(localized(card, self.reply_language.current(setting)),
                       None if server.memory is None else server.memory.title())
+        main_session = not side
+        orchestration = OrchestrationTurn(self, egress.user_text(text), snapshot, server.character, scope_id, line_id,
+            utterance=text) if main_session and trace.get('remember', True) else None
+        question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
+            egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
+        offered = {d['name'] for d in [*runtime.native_tools, *runtime.task_tool_definitions(),
+            *(orchestration.tool_definitions() if orchestration else []), *(question.tool_definitions() if question else [])]}
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
-            history, lore, unheard, egress)
-        main_session = not side
-        route_config = RuntimeSettings.route(self.settings.snapshot(), "chat")
+            history, lore, unheard, egress, offered)
+        route_config = RuntimeSettings.route(snapshot, "chat")
         memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
             server.character, {"system_prompt": system, "history": history, "context": context},
             allowed=source in ("text", "voice") and trace.get("remember", True)) if self.memory_journal and main_session else None
@@ -1995,12 +2006,8 @@ class CharacterAgentController:
                     mode='embodied_only' if not side and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') else None,
                     remember=trace.get("remember", True),
                     knowledge_service=knowledge, memory_session=memory_session, harness_tools=native,
-                    orchestration_session=OrchestrationTurn(self, egress.user_text(text), self.settings.snapshot(), server.character,
-                        scope_id, line_id, utterance=text) if main_session and trace.get('remember', True) else None,
-                    question_session=QuestionTurn(self.interactions, self.settings.snapshot()['interactive_tools'], line_id,
-                                                  server.character, egress.user_text(text), scope_id)
-                        if main_session and trace.get("remember", True) else None,
-                    web_session=self._web_turn(self.settings.snapshot()['web_access'],
+                    orchestration_session=orchestration, question_session=question,
+                    web_session=self._web_turn(snapshot['web_access'],
                                                native_web(route_config) if native else frozenset(), line_id,
                                                server.character, scope_id, current, egress, read_url=read_url)
                         # A page handed over while the foreground is busy is read here, not by the foreground.
@@ -2031,10 +2038,7 @@ class CharacterAgentController:
         channel = runtime.backend + "_" + route_config["auth_source"]
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-            duration_ms=int((time.monotonic() - started) * 1000), attrs={"model": answer.model or DEFAULT_MODEL,
-            "provider": provider, "account_label": channel,
-            "input_tokens": answer.usage.get("input_tokens", 0) or 0, "output_tokens": answer.usage.get("output_tokens", 0) or 0,
-            "stop_reason": answer.error or "end_turn", **finished_usage(answer)})
+            duration_ms=int((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, provider, channel))
         if server.usage and (answer.usage or answer.cost_usd is not None):
             from types import SimpleNamespace
             server.usage.record(answer.model, "character_agent", SimpleNamespace(**answer.usage),

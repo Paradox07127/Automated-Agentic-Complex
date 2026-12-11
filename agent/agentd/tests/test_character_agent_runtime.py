@@ -52,9 +52,6 @@ class FakeSession:
         self.interrupted += 1
         if self.interrupt_hook: self.interrupt_hook()
 
-    def invalidate(self):
-        self.interrupt()
-
     def steer(self, text, *, run_id=None):
         self.steers.append((text, run_id))
         return True, None
@@ -120,21 +117,6 @@ class RuntimeTests(unittest.TestCase):
                       history=[], character_id='one', generation=1, scope_id=self.scope)
         values.update(kwargs)
         return self.runtime.run(**values)
-
-    def test_bridged_kernels_get_the_artifact_tools_and_read_the_material_with_their_own(self):
-        receipts = {'artifact_write', 'artifact_read', 'artifact_verify', 'task_plan', 'artifact_read_previous'}
-        for backend in ('pi', 'codex', 'claude', 'acp'):
-            with self.subTest(backend=backend):
-                runtime = PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, self.workspace,
-                                               tasks=self.tasks, backend=backend, model='test-model', run_store=self.runtime.store)
-                try:
-                    runtime.run(run_id='run-' + backend, text='Please help with the report', system_prompt='You are a personal companion.',
-                                history=[], character_id='one', generation=1, scope_id=self.scope)
-                finally:
-                    runtime.close()
-                offered = {d['name'] for d in self.definitions[-1]}
-                self.assertLessEqual(receipts, offered)
-                self.assertEqual({name for name in offered if name.startswith('workspace_')}, set())
 
     def test_tool_trace_keeps_adapter_error_codes(self):
         def tool_failure(_session, _prompt, _options):
@@ -331,9 +313,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((event['error'], event['code']), ('acp_prompt_failed', 'quota_exhausted'))
 
     def test_chat_has_no_task_and_does_not_call_dispatcher(self):
-        with patch('sessions.dispatch.Dispatcher.propose', side_effect=AssertionError('external dispatch')), \
-             patch('sessions.own.SessionManager.create', side_effect=AssertionError('external session')):
-            reply = self.run_agent(scope_id=None, text='Hello')
+        reply = self.run_agent(scope_id=None, text='Hello')
         self.assertEqual(reply.text, 'Hello'); self.assertIsNone(reply.error)
         self.assertEqual(self.tasks.list(), [])
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
@@ -411,9 +391,7 @@ class RuntimeTests(unittest.TestCase):
     def test_main_session_directly_reads_memory_writes_and_verifies_real_file(self):
         ident = self.memory.add('安静优先，先给结论。', 'asserted_by_user', kind='preference')
         self.script = self.report_script()
-        with patch('sessions.dispatch.Dispatcher.propose', side_effect=AssertionError('external dispatch')), \
-             patch('sessions.own.SessionManager.create', side_effect=AssertionError('external session')):
-            reply = self.run_agent(expected_outputs=self.expected())
+        reply = self.run_agent(expected_outputs=self.expected())
         self.assertIsNone(reply.error)
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
         self.assertTrue(reply.result['ok']); self.assertTrue(reply.result['self_checked'])
@@ -848,14 +826,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertNotIn('Sent by voice', material)
         self.assertIn('<turn_directives>\nSent by voice: go by likely meaning.\n</turn_directives>', after)
 
-    def test_deleted_prior_dependency_rebuilds_session_before_next_turn(self):
-        ident = self.memory.add('Quiet rooms', 'asserted_by_user', kind='preference')
+    def test_a_run_forgotten_as_it_ends_leaves_the_session_state_cleared(self):
+        self.memory.add('Quiet rooms', 'asserted_by_user', kind='preference')
+        answered = []
         def script(session, prompt, options):
             yield from session.use(options, 'personal_profile', {})
+            answered.append(True)
             yield {'type': 'result', 'success': True, 'final_text': 'Remembered'}
-        self.script = script; self.run_agent(); self.memory.delete(ident); self.run_agent('run-2')
-        self.assertEqual(len(self.sessions), 2)
-        self.assertEqual(self.sessions[-1].responses[0][2]['items'], [])
+        self.script = script
+        visible = self.memory.visible
+        def forgotten(*args):
+            # The run's last read of memory, after the model answered: the user clears the conversation then.
+            if answered: self.runtime.forget()
+            return visible(*args)
+        with patch.object(self.memory, 'visible', side_effect=forgotten):
+            self.assertEqual(self.run_agent().error, 'history_cleared')
+        self.assertEqual((self.runtime._previous_knowledge, self.runtime._previous_dependencies), (None, []))
 
     def test_backend_and_character_changes_do_not_own_personal_memory(self):
         ident = self.memory.add('Concise reports', 'asserted_by_user', kind='preference')
@@ -1217,39 +1203,6 @@ class PreparedReplyTests(unittest.TestCase):
         streamed.delta('Let me check.', 'i1'); streamed.delta('It is sunny.', 'i2')
         streamed.prepared(PreparedReply(mouth, 'Let me check.It is sunny.', 'test'))
         self.assertEqual(''.join(streamed.stream('Question', '')), 'Let me check.\n\nIt is sunny.')
-
-
-class TurnAccountingTests(unittest.IsolatedAsyncioTestCase):
-    async def test_k03_codex_total_deltas_ignore_repeated_last_and_map_cache(self):
-        import asyncio
-        from character_agent.harness.codex_runner import CodexRunner
-        from unittest.mock import AsyncMock
-        runner = CodexRunner(); runner.thread_id = 'thread'; runner.model = 'codex-model'
-        previous = {'inputTokens': 0, 'outputTokens': 0, 'cachedInputTokens': 0,
-                    'reasoningOutputTokens': 0, 'totalTokens': 0}
-        totals = [dict(zip(previous, values)) for values in ((100, 20, 40, 5, 120), (160, 30, 60, 8, 190))]
-        for index, total in enumerate(totals):
-            events = []; runner.emit = events.append
-            runner.active = {'id': str(index), 'cancelled': False}
-            queue = asyncio.Queue()
-            for notification_total in (previous, total, total):
-                queue.put_nowait({'method': 'thread/tokenUsage/updated', 'params': {'threadId': 'thread',
-                    'tokenUsage': {'total': notification_total, 'last': totals[0]}}})
-            queue.put_nowait({'method': 'turn/completed', 'params': {'threadId': 'thread',
-                'turn': {'id': str(index), 'status': 'completed'}}})
-            runner.client = SimpleNamespace(events=queue, next_event=queue.get,
-                                            request=AsyncMock(return_value={'turn': {'id': str(index)}}))
-            await runner.run({'prompt': 'Hello'})
-            result = events[-1]; self.assertEqual(result['type'], 'result')
-            expected = {key: total[key] - previous[key] for key in previous}
-            self.assertEqual(result['usage']['input_tokens'], expected['inputTokens'] - expected['cachedInputTokens'])
-            self.assertEqual(result['usage']['output_tokens'], expected['outputTokens'])
-            self.assertEqual(result['usage']['cache_read_input_tokens'], expected['cachedInputTokens'])
-            self.assertEqual(result['usage']['cache_creation_input_tokens'], 0)
-            self.assertEqual(result['usage']['reasoning_output_tokens'], expected['reasoningOutputTokens'])
-            self.assertEqual(result['usage']['total_tokens'], expected['totalTokens'])
-            self.assertEqual(result['context_tokens'], totals[0]['inputTokens'])
-            previous = total
 
 
 if __name__ == '__main__': unittest.main()

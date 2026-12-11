@@ -78,7 +78,7 @@ def _turn_prompt(text, before_input, context, directives=""):
 class PersonalAgentRuntime:
     """One foreground conversation; personal data and task truth stay outside the harness.
 
-    session_factory(definitions) returns an adapter exposing stream/interrupt/invalidate/close.
+    session_factory(definitions) returns an adapter exposing stream/interrupt/steer/close and a writable tool_definitions.
     knowledge_factory() returns a new run-scoped KnowledgeService. Factories make this
     usable with vendor SDKs and explicitly selected local runtimes alike.
     """
@@ -105,6 +105,10 @@ class PersonalAgentRuntime:
         self._warm = None
         self._closed = False
         self.conversation_id = self.store.conversation_id
+
+    def task_tool_definitions(self):
+        """The workspace's tools with task_plan and artifact_read_previous; none without a workspace."""
+        return [*self.workspace.tool_definitions(), TASK_TOOL, PREVIOUS_ARTIFACT_TOOL] if self.workspace is not None else []
 
     def busy(self):
         with self._lock:
@@ -388,10 +392,8 @@ class PersonalAgentRuntime:
             # embodied_only lets the role turn its body without file, desktop, memory or background-work mutations.
             mode = mode or ("actions" if allow_actions else "read_only")
             at = time.monotonic()
-            task_tools = ([*self.workspace.tool_definitions(),
-                           TASK_TOOL, PREVIOUS_ARTIFACT_TOOL] if self.workspace is not None else [])
             offer = self.tools.registry.offer(mode, [*knowledge.tool_definitions(), *self.native_tools,
-                *task_tools,
+                *self.task_tool_definitions(),
                 *(memory_session.tool_definitions() if memory_session is not None else []),
                 *(orchestration_session.tool_definitions() if orchestration_session is not None else []),
                 *(question_session.tool_definitions() if question_session is not None else []),
@@ -749,17 +751,17 @@ class PersonalAgentRuntime:
                     if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
                         key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
                         facts[key].append(fact)
-            self._previous_knowledge = knowledge
-            self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
-            # Delivery updates the projection; caller supplies it using delivered().
-            self._last_projection = None
-            limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
-            if (sdk_result.get("context_tokens") or 0) >= limit:
-                self._session_key = None
             if voice := out_of_voice(final_text):
                 logging.getLogger(__name__).info("reply_out_of_voice %s", ",".join(voice))
             with self._lock:
                 if not current(): raise ValueError(active["reason"] or "cancelled")
+                self._previous_knowledge = knowledge
+                self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
+                # Delivery updates the projection; caller supplies it using delivered().
+                self._last_projection = None
+                limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
+                if (sdk_result.get("context_tokens") or 0) >= limit:
+                    self._session_key = None
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
                                   dependencies=dependencies, result=result)
             save_checkpoint()

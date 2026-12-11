@@ -41,8 +41,6 @@ class RuntimeRouteTests(unittest.TestCase):
         self.server.egress = EgressPolicy()
         self.server.mouth = object()
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root)
-        self.addCleanup(self.controller.store.close)
-        self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
         self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': self.rows, 'scanned_at': 0})
@@ -98,7 +96,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.controller._ensure_runtime()
             finally:
                 self.controller.runtime = None
-            self.controller.prepare('side-1', 'hi', threading.Event(), 1, 'text', None, side=True)
+            self.controller.prepare('side-1', 'hi', threading.Event(), 1, 'text', {}, side=True)
             job = {'job_id': 'job-1', 'run_id': 'run-1', 'payload': payloads[0], 'generation': 0,
                    'conversation_id': None, 'previous_run_id': None}
             with self.assertRaisesRegex(RuntimeError, 'synthetic_stop'):
@@ -234,6 +232,28 @@ class RuntimeRouteTests(unittest.TestCase):
             self.assertTrue(self.controller.public()['ready'])
             self.assertIsNone(self.server._line_lane())
             self.assertEqual(self.server.say('整理资料'), (503, {'error': 'native_login_required', 'runtime': 'claude'}))
+
+    def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
+        for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
+                             'interactive_tools': False, 'history_retention': '7d', 'max_budget_usd': 2.5,
+                             'workspace_dir': '/synthetic/workspace', 'reply_language': 'ja'}):
+            with self.subTest(saved=setup is not None):
+                if setup is not None:
+                    self.put(setup)
+                code, before = self.request('GET')
+                self.assertEqual(code, 200)
+                if setup is None:
+                    self.assertEqual(before['runtime_source'], 'local')
+                changes = {'max_budget_usd': 3.0}
+                updated = self.put(changes)
+                code, after = self.request('GET')
+                self.assertEqual(code, 200)
+                # The reply's routes add readiness to the saved ones.
+                expected = {**{key: before[key] for key in DEFAULTS if key != 'routes'}, **changes}
+                self.assertEqual({key: updated[key] for key in expected}, expected)
+                self.assertEqual({key: after[key] for key in expected}, expected)
+                self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
+
 
 class SemanticRouteTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp

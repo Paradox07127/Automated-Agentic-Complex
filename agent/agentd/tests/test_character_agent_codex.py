@@ -783,5 +783,38 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     session.close()
 
 
+class TurnAccountingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_k03_codex_total_deltas_ignore_repeated_last_and_map_cache(self):
+        import asyncio
+        from character_agent.harness.codex_runner import CodexRunner
+        from unittest.mock import AsyncMock
+        runner = CodexRunner(); runner.thread_id = 'thread'; runner.model = 'codex-model'
+        previous = {'inputTokens': 0, 'outputTokens': 0, 'cachedInputTokens': 0,
+                    'reasoningOutputTokens': 0, 'totalTokens': 0}
+        totals = [dict(zip(previous, values)) for values in ((100, 20, 40, 5, 120), (160, 30, 60, 8, 190))]
+        for index, total in enumerate(totals):
+            events = []; runner.emit = events.append
+            runner.active = {'id': str(index), 'cancelled': False}
+            queue = asyncio.Queue()
+            for notification_total in (previous, total, total):
+                queue.put_nowait({'method': 'thread/tokenUsage/updated', 'params': {'threadId': 'thread',
+                    'tokenUsage': {'total': notification_total, 'last': totals[0]}}})
+            queue.put_nowait({'method': 'turn/completed', 'params': {'threadId': 'thread',
+                'turn': {'id': str(index), 'status': 'completed'}}})
+            runner.client = SimpleNamespace(events=queue, next_event=queue.get,
+                                            request=AsyncMock(return_value={'turn': {'id': str(index)}}))
+            await runner.run({'prompt': 'Hello'})
+            result = events[-1]; self.assertEqual(result['type'], 'result')
+            expected = {key: total[key] - previous[key] for key in previous}
+            self.assertEqual(result['usage']['input_tokens'], expected['inputTokens'] - expected['cachedInputTokens'])
+            self.assertEqual(result['usage']['output_tokens'], expected['outputTokens'])
+            self.assertEqual(result['usage']['cache_read_input_tokens'], expected['cachedInputTokens'])
+            self.assertEqual(result['usage']['cache_creation_input_tokens'], 0)
+            self.assertEqual(result['usage']['reasoning_output_tokens'], expected['reasoningOutputTokens'])
+            self.assertEqual(result['usage']['total_tokens'], expected['totalTokens'])
+            self.assertEqual(result['context_tokens'], totals[0]['inputTokens'])
+            previous = total
+
+
 if __name__ == "__main__":
     unittest.main()
