@@ -173,6 +173,15 @@ class RunStoreTests(unittest.TestCase):
         self.assertFalse(self.store.checkpoint('run', 'task-a', {'task_id': 'task-a', 'goal': 'late'}))
         self.assertIsNone(self.store.load_checkpoint(task_id='task-a'))
 
+    def test_a_task_resumes_from_its_later_run_when_both_checkpoints_share_a_clock_tick(self):
+        # Windows' clock can give two checkpoints written in quick succession the same time.
+        from unittest.mock import patch
+        with patch('character_agent.services.store.time.time', return_value=1000.0):
+            for run in ('run-1', 'run-2'):
+                self.begin(run)
+                self.store.checkpoint(run, 'task', {'task_id': 'task', 'goal': run})
+        self.assertEqual(self.store.load_checkpoint(task_id='task')['run_id'], 'run-2')
+
     def plan(self, steps=None, status='in_progress'):
         value = {'run_id': 'run', 'item_id': 'run:plan', 'seq': 1, 'kind': 'plan', 'status': status,
                  'summary': 'Read', 'text': ''}

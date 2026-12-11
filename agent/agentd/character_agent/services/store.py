@@ -154,7 +154,7 @@ class RunStore:
     def load_checkpoint(self, run_id=None, task_id=None):
         with self.lock:
             row = self.db.execute("SELECT run_id,data FROM character_checkpoints WHERE " +
-                ("run_id=?" if run_id else "task_id=?") + " AND NOT run_is_retiring(run_id) ORDER BY at DESC LIMIT 1",
+                ("run_id=?" if run_id else "task_id=?") + " AND NOT run_is_retiring(run_id) ORDER BY at DESC, rowid DESC LIMIT 1",
                 (run_id or task_id,)).fetchone()
         return {"run_id": row[0], **json.loads(row[1])} if row else None
 

@@ -47,6 +47,8 @@ class RuntimeRouteTests(unittest.TestCase):
         self.server.egress = EgressPolicy()
         self.server.mouth = object()
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root)
+        self.addCleanup(self.controller.store.close)
+        self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
         self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': self.rows, 'scanned_at': 0})

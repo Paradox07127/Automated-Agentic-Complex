@@ -63,7 +63,7 @@ class TurnContextTests(unittest.TestCase):
             other = self.server.character_agent = CharacterAgentController(
                 self.server, root, session_factory=self.c.session_factory_override)
             def restore():
-                other.close()
+                other.close(); other.store.close()
                 self.server.character_agent, self.server.tasks = self.c, tasks
             self.addCleanup(restore)
             other.configure({'backend': 'pi', 'runtime_source': 'bundled'})

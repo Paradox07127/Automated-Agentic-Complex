@@ -1846,7 +1846,7 @@ class ScopedCancelTests(unittest.TestCase):
             generation=0, conversation_id=self.a, question_session=QuestionTurn(self.c.interactions, True,
                 'asked', self.server.character, 'original-goal', None))
         self.assertEqual(self.c.store.get('asked')['state'], 'waiting_user')
-        self.c.close()
+        self.c.close(); self.c.store.close(); self.c.workspace.close()
         self.c = self.fixture.c = self.server.character_agent = CharacterAgentController(self.server, self.fixture.root,
             session_factory=self.factory)
         self.server.say = Mock(return_value=(202, {'run_id': 'resumed'}))
