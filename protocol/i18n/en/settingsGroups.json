@@ -122,9 +122,7 @@
     },
     "featuresSection": "Features",
     "motionService": "Motion Service",
-    "motionServiceDesc": "Set the service address and token in Settings › Services › Motion Service",
     "mocapService": "Motion Capture Service",
-    "mocapServiceDesc": "Set the video motion capture service address and token in Settings › Services › Motion Capture Service",
     "perm": {
       "section": "System Permissions",
       "openedSettings": "Opened System Settings › {{name}} │ After granting access, come back and click Check Again",

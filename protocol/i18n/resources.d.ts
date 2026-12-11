@@ -7283,9 +7283,7 @@ export interface Resources {
       },
       "featuresSection": "功能",
       "motionService": "动作服务",
-      "motionServiceDesc": "服务地址与令牌配置位于「设置 › 服务 › 动作服务」",
       "mocapService": "动捕服务",
-      "mocapServiceDesc": "视频动捕服务地址与令牌配置位于「设置 › 服务 › 动捕服务」",
       "perm": {
         "section": "系统权限",
         "openedSettings": "已打开系统设置 › {{name}} │ 完成授权后请返回点击「重新检测」",
