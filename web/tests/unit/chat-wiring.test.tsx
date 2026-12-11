@@ -578,7 +578,7 @@ describe('chat actions', () => {
       { method: 'POST', path: '/agent/jobs', handler: () => ({ status: 503, body: { error: 'native_login_required', runtime: 'codex' } }) },
     ]);
     await a.queueSide('顺便查下');
-    await waitFor(() => expect(pushes.some((m) => m.includes('当前执行内核尚未登录') && m.includes('「设置 › 内核」'))).toBe(true));
+    await waitFor(() => expect(pushes.some((m) => m.includes('当前内核尚未登录') && m.includes('「设置 › 内核」'))).toBe(true));
   });
 
   it('a job start refused with 503, the runtime and a code with no sentence of its own says the kernel is not ready', async () => {
@@ -586,7 +586,7 @@ describe('chat actions', () => {
       { method: 'POST', path: '/agent/jobs', handler: () => ({ status: 503, body: { error: 'kernel_mystery', runtime: 'codex' } }) },
     ]);
     await a.queueSide('顺便查下');
-    await waitFor(() => expect(pushes.some((m) => m.includes('执行内核未就绪'))).toBe(true));
+    await waitFor(() => expect(pushes.some((m) => m.includes('内核未就绪'))).toBe(true));
   });
 
   it('a first line with no conversation opens one for her character with POST /conversations {character_id}', async () => {
