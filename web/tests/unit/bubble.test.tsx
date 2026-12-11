@@ -715,6 +715,26 @@ describe('the bubble’s thought and acts', () => {
     screen.getByText('c1 组会');
     expect(seen()).toEqual([['POST', '/commitments/c1/seen', {}]]);
   });
+
+  it('a due reminder under a drop card does not run out and comes back once the drop card goes', async () => {
+    vi.useFakeTimers();
+    const drop = { id: 'drop-1', kind: 'notice', variant: 'drop', at: SAMPLED * 1000, title: '拖给角色', truncated: false, items: [{ kind: 'text', text: 'hello' }] };
+    const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse');
+    const seen = () => request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'));
+    await b.presence(presenceOf());
+    await b.cards([drop, reminder] as StackPayload['cards']);
+    expect(screen.getByRole('dialog', { name: '拖给角色' })).toBeTruthy();
+    expect(screen.queryByText('c1 组会')).toBeNull();
+    await flush(async () => vi.advanceTimersByTime(20_000));
+    expect(collapse).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('button', { name: '关闭' }));
+    await b.cards([reminder]);
+    screen.getByText('c1 组会');
+    expect(seen()).toEqual([['POST', '/commitments/c1/seen', {}]]);
+  });
 });
 
 describe('her reply in the bubble: side answers, endings, errors and 停止', () => {

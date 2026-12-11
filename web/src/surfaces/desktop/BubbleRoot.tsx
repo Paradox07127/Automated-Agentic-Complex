@@ -439,7 +439,7 @@ export function BubbleRoot() {
   }
 
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
-  const { collapsed, timer } = useCollapse(confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null);
+  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   const awayKey = away?.key ?? null;
   // Her voiced line goes at its words' time or once her voice is done, whichever is later.
@@ -474,10 +474,10 @@ export function BubbleRoot() {
   useEffect(() => {
     if (said && ownId != null && hovered && !commOpen) seen.current = ownId;
   }, [said, ownId, hovered, commOpen]);
-  // The reminder is seen only where a body below draws `main`: when neither the 通讯窗 nor an approval covers it and she is on screen.
-  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !confirm && !docked);
+  // The reminder is seen only where a body below draws `main`: when neither the 通讯窗, a drop card nor an approval covers it and she is on screen.
+  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !cards.drop && !confirm && !docked);
   // A thought shown once, then replaced or put away, does not come back.
-  const showingThought = said && !docked && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
+  const showingThought = said && !docked && !cards.drop && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
   useEffect(() => {
     const was = lastThought.current;
