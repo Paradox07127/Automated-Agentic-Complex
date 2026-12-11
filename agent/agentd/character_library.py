@@ -554,7 +554,7 @@ class Library:
                 kept.setdefault(entry['id'], entry)
         doc['characters'] = list(kept.values())
         if doc.get('default_character') not in list(kept): doc.pop('default_character', None)
-        doc.setdefault('revision', 0)
+        if type(doc.get('revision')) is not int: doc['revision'] = 0
         return doc
 
     def overlay_dir(self, character, version): return self.root / "user" / character / version

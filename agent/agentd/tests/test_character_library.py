@@ -213,6 +213,15 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(revision, 2)
         self.assertEqual(read_json(library.root / "current.json")["revision"], 2)
 
+    def test_a_revision_that_is_not_an_integer_reads_as_zero(self):
+        library = Library(self.root / "library")
+        library.install(published(self.root / "base"))
+        current = library.root / "current.json"
+        current.write_text(json.dumps(dict(read_json(current), revision="7")), encoding="utf-8")
+        self.assertEqual(library.snapshot()["revision"], 0)
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        self.assertEqual(read_json(current)["revision"], 1)
+
     def test_a_reimport_of_the_installed_version_with_other_bytes_gets_the_next_number(self):
         library = Library(self.root / "library")
         first = published(self.root / "first")
