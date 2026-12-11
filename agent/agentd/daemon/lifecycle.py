@@ -116,32 +116,37 @@ def reset_local_data(state_dir):
 
 class LifecycleMixin:
     def shutdown_cleanly(self, timeout=5.0):
-        """Once: stop taking tasks, retire pending approvals, stop own sessions within timeout, stop serving."""
+        """Once: stop taking tasks, retire pending approvals, stop own sessions within timeout, stop serving.
+        A later caller returns when the first one has finished."""
         with self._closing_lock:
-            if self.closing:
-                return
-            self.closing = True
-        deadline = time.monotonic() + timeout
-        self._cancel_closing_turns()
-        self.broker.cancel_all(reason="shutdown")
-        if self.character_agent is not None:
-            self.character_agent.close()
-        if self.sessions is not None:
-            self.sessions.close(timeout)
-        self._wait_for_closing_turns(deadline)
-        self.shutdown()
-        if self.state is not None:
-            self.state.flush()
-        if getattr(self, "session_logs", None) is not None:
-            self.session_logs.stop()
-            self.session_logs.join(2.0)
-        # The spatial poll reads attention: it ends before attention closes.
-        self._stopped.set()
-        self.spatial.wake()
-        if getattr(self, "spatial_thread", None) is not None:
-            self.spatial_thread.join(2.0)
-        if self.attention is not None:
-            self.attention.close()  # writes the open spans' durations it batches
+            first, self.closing = not self.closing, True
+        if not first:
+            self._shut.wait(timeout + 5.0)
+            return
+        try:
+            deadline = time.monotonic() + timeout
+            self._cancel_closing_turns()
+            self.broker.cancel_all(reason="shutdown")
+            if self.character_agent is not None:
+                self.character_agent.close()
+            if self.sessions is not None:
+                self.sessions.close(timeout)
+            self._wait_for_closing_turns(deadline)
+            self.shutdown()
+            if self.state is not None:
+                self.state.flush()
+            if getattr(self, "session_logs", None) is not None:
+                self.session_logs.stop()
+                self.session_logs.join(2.0)
+            # The spatial poll reads attention: it ends before attention closes.
+            self._stopped.set()
+            self.spatial.wake()
+            if getattr(self, "spatial_thread", None) is not None:
+                self.spatial_thread.join(2.0)
+            if self.attention is not None:
+                self.attention.close()  # writes the open spans' durations it batches
+        finally:
+            self._shut.set()
 
     def _cancel_closing_turns(self):
         # An admitted line registers under this lock before starting its worker.

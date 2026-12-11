@@ -44,6 +44,25 @@ class AttentionCloseTests(unittest.TestCase):
         self.assertEqual(order,['read_started','read_finished','closed'])
 
 
+class ConcurrentShutdownTests(unittest.TestCase):
+    def test_a_second_shutdown_returns_after_the_first_has_finished(self):
+        server=AgentdServer(('127.0.0.1',0),'hook','ui')
+        self.addCleanup(server.server_close)
+        serve_in_thread(server)
+        entered,release=threading.Event(),threading.Event()
+        def flush():entered.set();release.wait(2)
+        server.state=SimpleNamespace(flush=flush)
+        first=threading.Thread(target=server.shutdown_cleanly,daemon=True)
+        first.start()
+        self.assertTrue(entered.wait(2))
+        second=threading.Thread(target=server.shutdown_cleanly,daemon=True)
+        second.start()
+        second.join(.2)
+        self.assertTrue(second.is_alive(),'the second caller returned while the first was still flushing')
+        release.set();first.join(2);second.join(2)
+        self.assertFalse(second.is_alive())
+
+
 class ServerCloseTests(unittest.TestCase):
     def test_stop_precedes_join_and_owner_close_waits_for_active_tick(self):
         entered,release,closed=threading.Event(),threading.Event(),threading.Event()

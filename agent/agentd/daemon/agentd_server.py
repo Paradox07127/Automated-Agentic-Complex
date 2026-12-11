@@ -359,6 +359,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._sync_privacy_due = True
         self.closing = False  # set by shutdown_cleanly: new tasks and approvals get 503 shutting_down
         self._closing_lock = threading.Lock()
+        self._shut = threading.Event()  # set when the first shutdown_cleanly has finished
         self.resetting = False  # set while POST /reset runs: writes get 503 resetting, background writers wait
         self._reset_lock = threading.Lock()
         self.reset_generation = 0  # +1 per POST /reset: a turn's trace and row from before it are not stored after
