@@ -995,7 +995,7 @@ def main(argv=None):
         def stopped_keeping(signum, frame):
             # A mac run gives its slot away so: what passed before is not run again when it holds one again.
             for pid in list(RUNNING):
-                with contextlib.suppress(ProcessLookupError):
+                with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for zombies only
                     os.killpg(pid, signal.SIGKILL)
             if source_fingerprint.compute(repo)[1] == f0:
                 now = cache_keys(doc, phases, repo, ctx, tools, index=clean_index(repo))
