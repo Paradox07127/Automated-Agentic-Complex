@@ -31,6 +31,7 @@
       "task": "タスクを選ぶと詳細を表示します"
     },
     "scopeGone": "先にアクセス範囲を選び直してください",
+    "scopeUnread": "アクセス範囲を読み込めず、許可が有効か確認できません",
     "list": "タスク一覧",
     "search": {
       "label": "過去のタスクを検索",
@@ -53,8 +54,7 @@
   "actions": {
     "nativeOff": {
       "artifact": "この環境ではファイルを開けません",
-      "copy": "この環境ではパスをコピーできません",
-      "jump": "この環境ではターミナルへ移動できません"
+      "copy": "この環境ではパスをコピーできません"
     },
     "reason": {
       "invalid_state": "タスクの現在の状態ではこの操作はできません",
@@ -72,9 +72,6 @@
       "invalid_answers": "すべての質問に回答してください",
       "invalid_approval": "承認では「許可」か「拒否」のみ選べます",
       "approval_expired": "このリクエストは期限切れです",
-      "invalid_goal_update": "目標をその状態には変更できません",
-      "goal_results_not_verified": "目標内にチェックを通過していないタスクがあります",
-      "goal_results_not_current": "目標の成果物が変わったため、チェックを通過しませんでした",
       "job_not_resumable": "このタスクは今は再開できません",
       "goal_not_active": "所属する目標が進行中ではありません",
       "job_store_unavailable": "タスクの保存先を利用できません",
@@ -90,7 +87,6 @@
     "cannotNote": "このタスクには指示を追加できません",
     "copyCode": "エラーコードをコピー",
     "clientFailed": "アプリがこの操作を完了できませんでした",
-    "jumped": "ターミナルへ移動しました │ {{session}}",
     "stoppedOne": "「{{title}}」を停止しました │ {{time}}",
     "stoppedMany_other": "選択した {{count}} 件のタスクを停止しました │ {{time}}",
     "accepted": "v{{version}} を受け入れました",
@@ -115,11 +111,6 @@
     "answered": "回答しました：{{answer}}",
     "resumed": "タスクの実行を再開しました",
     "questionCanceled": "この質問をキャンセルしました",
-    "goal": {
-      "paused": "目標を一時停止しました",
-      "resumed": "目標を再開しました │ 中断したタスクは自動では再実行されません",
-      "completed": "目標をチェックし、完了しました"
-    },
     "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです"
   },
   "schedules": {
@@ -260,6 +251,7 @@
     },
     "loading": "読み込み中…",
     "gone": "元の選択肢は現在使えません",
+    "unread": "読み込めませんでした",
     "executor": "実行する主体",
     "roleOption": "{{who}}（オペレータータスク）",
     "how": "実行方法",
@@ -316,7 +308,6 @@
       "body": "ONにすると予定どおり自動で実行されます。",
       "bodyScope": "ONにすると予定どおり自動で実行され、「{{scope}}」を読み取ります。",
       "enable": "ONにする",
-      "ignore": "無視",
       "editFirst": "編集してからONにする"
     },
     "lastFailed": "前回の実行に失敗",
@@ -378,7 +369,6 @@
     "saveSchedule": "定期で保存",
     "dispatchNow": "今すぐ依頼",
     "openInChat": "会話で開く",
-    "jumpTerminal": "ターミナルへ",
     "noteContinue": "説明を追加して続ける",
     "again": "もう一度依頼",
     "note": "説明を追加…",

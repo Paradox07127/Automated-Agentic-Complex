@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WEEKDAYS } from '../../domain/schedules';
 import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { Btn, Field, Fold, parseTime, TextArea, TimeField, timeText } from '../../ui';
 import { GameSeg, MicroLabel } from '../../ui/game';
 import { draftNext, type EditDraft } from './draft';
@@ -16,8 +17,11 @@ export interface EditorProps {
   onChange: (d: EditDraft) => void;
   /** The role's name in 交给谁. */
   who: string;
-  scopes: Choice[] | null;
-  conversations: Choice[] | null;
+  /** Undefined while still reading; null when the read failed. */
+  scopes: Choice[] | null | undefined;
+  conversations: Choice[] | null | undefined;
+  /** Reads the scopes and conversations again. */
+  onRetry: () => void;
   canPick: boolean;
   onPickFolder: () => void;
   problem: string | null;
@@ -36,9 +40,18 @@ function Row({ label, note, top, children }: { label: string; note?: string; top
   );
 }
 
-function Pick({ label, value, options, onChange, missing }: { label: string; value: string | null; options: Choice[] | null; onChange: (v: string | null) => void; missing: string }) {
+function Pick({ label, value, options, onChange, missing, onRetry }: { label: string; value: string | null; options: Choice[] | null | undefined; onChange: (v: string | null) => void; missing: string; onRetry: () => void }) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const gone = value != null && options != null && !options.some((o) => o.id === value);
+  if (options === null)
+    return (
+      <>
+        <span className={styles.err}>{t('editor.unread')}</span>
+        <Btn size="sm" variant="ghost" onClick={onRetry}>
+          {t('common:actions.retry')}
+        </Btn>
+      </>
+    );
   return (
     <span className={styles.dd}>
       <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
@@ -55,7 +68,7 @@ function Pick({ label, value, options, onChange, missing }: { label: string; val
   );
 }
 
-export function Editor({ draft: d, onChange, who, scopes, conversations, canPick, onPickFolder, problem, now }: EditorProps) {
+export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry, canPick, onPickFolder, problem, now }: EditorProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const codeOn = usePlugins().coding_sessions;
@@ -90,7 +103,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">
           {!d.scheduleId && (
             <Row label={t('editor.executor')}>
-              <GameSeg label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, ...(codeOn ? [{ value: 'code', label: t('rows.codeSession') }] : [])]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
+              <GameSeg label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
             </Row>
           )}
           {role && !d.scheduleId && (
@@ -164,12 +177,12 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
           )}
           {role && (
             <Row label={t('editor.scope')} note={repeat ? t('editor.scopeNote.repeat') : t('editor.scopeNote.now')}>
-              <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} />
+              <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} onRetry={onRetry} />
             </Row>
           )}
           {repeat && (
             <Row label={t('editor.conv')}>
-              <Pick label={t('editor.conv')} value={d.conversationId} options={conversations} missing={t('editor.noConv')} onChange={(v) => set({ conversationId: v })} />
+              <Pick label={t('editor.conv')} value={d.conversationId} options={conversations} missing={t('editor.noConv')} onChange={(v) => set({ conversationId: v })} onRetry={onRetry} />
             </Row>
           )}
           {role && !repeat && (

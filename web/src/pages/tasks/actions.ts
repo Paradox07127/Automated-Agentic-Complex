@@ -5,13 +5,11 @@ import { revealText } from '../../bridge/platformText';
 import {
   deliveryDecision,
   formatClock,
-  goalState,
   interactionDismiss,
   runCancel,
   type Approval,
   type Artifact,
   type Delivery,
-  type Goal,
   type Question,
   type Task,
 } from '../../domain';
@@ -44,7 +42,7 @@ export interface ActionDeps {
   nativeOff: (entry: NativeEntry) => void;
 }
 
-export type NativeEntry = 'artifact' | 'copy' | 'jump';
+export type NativeEntry = 'artifact' | 'copy';
 
 /** Why a native entry is disabled once the shell refused it, read in the display language. */
 export const NATIVE_OFF: Readonly<Record<NativeEntry, string>> = {
@@ -53,9 +51,6 @@ export const NATIVE_OFF: Readonly<Record<NativeEntry, string>> = {
   },
   get copy() {
     return i18next.t('tasks:actions.nativeOff.copy');
-  },
-  get jump() {
-    return i18next.t('tasks:actions.nativeOff.jump');
   },
 };
 
@@ -80,9 +75,6 @@ const REASON_CODES = [
   'invalid_answers',
   'invalid_approval',
   'approval_expired',
-  'invalid_goal_update',
-  'goal_results_not_verified',
-  'goal_results_not_current',
   'job_not_resumable',
   'goal_not_active',
   'job_store_unavailable',
@@ -168,11 +160,6 @@ export function createTasksActions(d: ActionDeps) {
       return false;
     }
   };
-  const jump = (sessionId: string) => native('jump', async () => {
-    await getBridge().open.jumpToSession(sessionId);
-    await post('/desktop/sessions/seen', { session_id: sessionId });
-  }, i18next.t('tasks:actions.jumped', { session: sessionId }));
-
   const stopNow = async (ids: string[]) => {
     const tasks = ids.flatMap((id) => d.view.tasks.filter((t) => t.id === id));
     const results = await Promise.allSettled(tasks.map((t) => stopOne(t, d.view)));
@@ -264,9 +251,6 @@ export function createTasksActions(d: ActionDeps) {
       case 'open_timeline':
         // 对话轮次 selects a turn by its run id (the running generation's, else the task's own); without one, the turn list.
         navigate({ page: 'diag', tab: 'turns', turn: d.view.activeRuns[task.id]?.run_id ?? task.run_id ?? undefined });
-        return;
-      case 'jump_terminal':
-        await jump(a.sessionId);
         return;
       case 'open_artifact':
         if (!(await native('artifact', () => bridge.open.artifact(a.path), i18next.t('tasks:actions.opened', { name: fileName(a.path) })))) return;
@@ -373,19 +357,6 @@ export function createTasksActions(d: ActionDeps) {
     d.reload();
   };
 
-  const goal = async (g: Goal, action: 'pause' | 'resume' | 'complete') => {
-    const status: Goal['status'] = action === 'pause' ? 'paused' : action === 'resume' ? 'active' : 'completed';
-    try {
-      await post(`/agent/goals/${seg(g.id)}`, goalState(g, status));
-    } catch (e) {
-      fail(e);
-      return;
-    }
-    d.setLocal((l) => ({ ...l, goalStatus: { ...l.goalStatus, [g.id]: status } }));
-    d.push(i18next.t(action === 'pause' ? 'tasks:actions.goal.paused' : action === 'resume' ? 'tasks:actions.goal.resumed' : 'tasks:actions.goal.completed'));
-    d.reload();
-  };
-
   /** POST /agent/artifacts/revert writes the kept previous version back as a new version. */
   const revert = (delivery: Delivery, a: Artifact) =>
     post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(() => {
@@ -393,5 +364,5 @@ export function createTasksActions(d: ActionDeps) {
       d.reload();
     }, fail);
 
-  return { onTask, review, approve, answer, cancelQuestion, goal, stopNow, revert };
+  return { onTask, review, approve, answer, cancelQuestion, stopNow, revert };
 }

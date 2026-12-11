@@ -41,7 +41,7 @@ export interface ApprovalPaperProps {
   quiet?: boolean | undefined;
 }
 
-/** The approval paper: what she wants to call, the countdown, 批准 / 放开范围 / 拒绝; ⏎ on the paper approves, Esc never denies. */
+/** The approval paper: what she wants to call, the countdown, 拒绝 / 放开范围 / 批准; ⏎ on the paper approves, Esc never denies. */
 export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseOnly, quiet }: ApprovalPaperProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const broker = item.kind === 'approval' ? item : null;
@@ -88,19 +88,19 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
       </div>
       {!expired && (
         <div className={styles.btns}>
-          <Btn size="sm" variant={danger ? 'danger' : quiet ? 'ghost' : 'primary'} mouseOnly={danger} onClick={() => decide('allow')}>
-            {t('common:actions.approve')}
+          <span className={styles.hint}>{danger ? t('papers.dangerHint') : <><Kbd>⏎</Kbd> {t('common:actions.approve')}</>}</span>
+          <span className={styles.sp} />
+          <Btn size="sm" variant="secondary" onClick={() => decide('deny')}>
+            {t('common:actions.deny')}
           </Btn>
           {scope && (
             <Btn size="sm" variant="ghost" onClick={() => decide('allow_session')}>
               {scopeLabel}
             </Btn>
           )}
-          <Btn size="sm" variant="secondary" onClick={() => decide('deny')}>
-            {t('common:actions.deny')}
+          <Btn size="sm" variant={danger ? 'danger' : quiet ? 'ghost' : 'primary'} mouseOnly={danger} onClick={() => decide('allow')}>
+            {t('common:actions.approve')}
           </Btn>
-          <span className={styles.sp} />
-          <span className={styles.hint}>{danger ? t('papers.dangerHint') : <><Kbd>⏎</Kbd> {t('common:actions.approve')}</>}</span>
         </div>
       )}
     </div>

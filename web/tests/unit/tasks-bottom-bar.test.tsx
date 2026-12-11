@@ -1,8 +1,9 @@
-// The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用.
+// The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用; no 跳转终端 back to this page.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Schedule } from '../../src/domain/schedules';
-import { NOW, TASKS } from '../../src/mock/fixtures';
+import { NOW, pick, TASKS } from '../../src/mock/fixtures';
+import { S_C07A, T2 } from '../../src/mock/fixtures/ids';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
@@ -25,5 +26,13 @@ describe('tasks bottom bar', () => {
     ui.unmount();
     render(<BottomBar {...base} tab="sched" schedule={sched({ created_from: 'agent_proposal', accepted_at: NOW })} />);
     expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy();
+  });
+
+  it('a coding session started here offers no 跳转终端, which would only come back to this page', () => {
+    const own = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, cwd: '~/Endfield/app' };
+    const v = deriveView({ tasks: TASKS, deliveries: [], sessions: [own], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
+    render(<BottomBar {...base} task={pick(v.tasks, T2)} desk={{ ...desk, view: v } as TaskDesk} />);
+    expect(screen.getByRole('button', { name: '停止任务' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '跳转终端' })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A2, DLV_T1_V2, G1, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
+import { A2, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -20,7 +20,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
-import { draftFor, type CreateDraft } from '../../src/pages/tasks/CreateForm';
+import { CreateForm, draftFor, type CreateDraft } from '../../src/pages/tasks/CreateForm';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
@@ -257,17 +257,10 @@ describe('tasks: continue, session message, approvals, questions, goals', () => 
     ]);
   });
 
-  it('goal pause → POST /agent/goals/{id} {expected_version, state}', async () => {
-    const g = pick(GOALS, G1);
-    const { calls } = install();
-    await createTasksActions(deps()).goal(g, 'pause');
-    expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/goals/${G1}`, body: { expected_version: g.revision, state: 'paused' } }]);
-  });
-
   it('offline says 后台服务未运行', async () => {
     install((method) => (method === 'POST' ? { status: 0, body: null, error: { code: 'offline' } } : null));
     const d = deps();
-    await createTasksActions(d).goal(pick(GOALS, G1), 'pause');
+    await createTasksActions(d).cancelQuestion(pick(QUESTIONS, Q1));
     expect(d.push).toHaveBeenCalledWith('后台服务未运行', { severity: 'danger' });
   });
 });
@@ -429,8 +422,8 @@ describe('tasks: failure reasons and native entries', () => {
     expect(d.reload).not.toHaveBeenCalled();
   });
 
-  it('goal and job codes agentd sends have Chinese reasons', () => {
-    for (const code of ['goal_results_not_verified', 'goal_results_not_current', 'job_not_resumable', 'goal_not_active']) {
+  it('job codes agentd sends have Chinese reasons', () => {
+    for (const code of ['job_not_resumable', 'goal_not_active']) {
       const text = failMessage(callError(400, code));
       expect(text).not.toContain(code);
       expect(text).not.toContain('没有完成');
@@ -452,17 +445,15 @@ describe('tasks: failure reasons and native entries', () => {
     expect(String(d.push.mock.calls[0]?.[0])).toBe('任务当前状态不支持此操作');
   });
 
-  it('op_not_allowed on open, copy or jump marks the entry off once', async () => {
+  it('op_not_allowed on open or copy marks the entry off once', async () => {
     const { bridge } = install();
     vi.spyOn(bridge.open, 'artifact').mockRejectedValue({ code: 'op_not_allowed' });
     vi.spyOn(bridge.clipboard, 'writeText').mockRejectedValue({ code: 'not_implemented' });
-    vi.spyOn(bridge.open, 'jumpToSession').mockRejectedValue({ code: 'op_not_allowed' });
     const d = { ...deps(), nativeOff: vi.fn() };
     const on = createTasksActions(d).onTask(pick(TASKS, T1));
     await on({ kind: 'open_artifact', path: '/a.md' });
     await on({ kind: 'copy_path', path: '/a.md' });
-    await on({ kind: 'jump_terminal', sessionId: S_C07A });
-    expect(d.nativeOff.mock.calls).toEqual([['artifact'], ['copy'], ['jump']]);
+    expect(d.nativeOff.mock.calls).toEqual([['artifact'], ['copy']]);
   });
 
   it('entries marked off: a file opens nothing and says why; 打开 and 复制路径 are disabled with the reason', () => {
@@ -770,7 +761,7 @@ describe('tasks: an accepted proposal that was paused', () => {
     expect(within(group).getByRole('option', { name: `${SCHED.title}，已暂停` })).toBeTruthy();
     expect(screen.queryByRole('listbox', { name: '角色建议' })).toBeNull();
     expect(screen.getByRole('switch', { name: `启用「${SCHED.title}」` })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '忽略' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
   });
 });
 
@@ -803,13 +794,23 @@ describe('tasks: a coding session made from the editor', () => {
     expect(await screen.findByRole('heading', { name: '补测试' })).toBeTruthy();
   });
 
-  it('with 智能体会话 off the editor offers no 智能体会话', async () => {
+  it('with 智能体会话 off the editor keeps 智能体会话 greyed, saying to turn it on in settings', async () => {
     pluginsOn('personal_agent');
     const { bridge } = install();
     mountPage(bridge, '&create=role');
     const form = await screen.findByRole('form', { name: '派发任务' });
     expect(within(form).getByRole('radio', { name: /角色任务/ })).toBeTruthy();
-    expect(within(form).queryByRole('radio', { name: '智能体会话' })).toBeNull();
+    const code = within(form).getByRole('radio', { name: '智能体会话' }) as HTMLButtonElement;
+    expect(code.disabled).toBe(true);
+    expect(code.title).toBe('已关闭：请在设置中开启「智能体会话」');
+  });
+
+  it('with 智能体会话 off the 新建 form keeps 智能体会话 greyed, saying to turn it on in settings', () => {
+    pluginsOn('personal_agent');
+    render(<CreateForm draft={draftFor('role')} onChange={() => {}} goals={[]} canPick={false} onPickFolder={() => {}} />);
+    const code = screen.getByRole('radio', { name: '智能体会话' }) as HTMLButtonElement;
+    expect(code.disabled).toBe(true);
+    expect(code.title).toBe('已关闭：请在设置中开启「智能体会话」');
   });
 
   it('a plugin_off refusal says the switch is off', async () => {

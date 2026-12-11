@@ -8857,6 +8857,7 @@ export interface Resources {
         "task": "请选择一个任务查看详情"
       },
       "scopeGone": "请先重新选择资料范围",
+      "scopeUnread": "未能读取授权资料，无法确认授权是否仍有效",
       "list": "任务列表",
       "search": {
         "label": "搜索历史任务",
@@ -8879,8 +8880,7 @@ export interface Resources {
     "actions": {
       "nativeOff": {
         "artifact": "当前客户端环境暂不支持打开文件",
-        "copy": "当前客户端环境暂不支持复制路径",
-        "jump": "当前客户端环境暂不支持跳转至终端"
+        "copy": "当前客户端环境暂不支持复制路径"
       },
       "reason": {
         "invalid_state": "任务当前状态不支持此操作",
@@ -8898,9 +8898,6 @@ export interface Resources {
         "invalid_answers": "每个问题均须作答",
         "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
         "approval_expired": "该请求已过期",
-        "invalid_goal_update": "不支持变更为该目标状态",
-        "goal_results_not_verified": "目标下仍有任务未通过校验",
-        "goal_results_not_current": "目标关联产物已变更，校验未通过",
         "job_not_resumable": "该任务当前不可继续执行",
         "goal_not_active": "所属目标当前未处于进行状态",
         "job_store_unavailable": "任务存储暂不可用",
@@ -8916,7 +8913,6 @@ export interface Resources {
       "cannotNote": "这项任务不能补充要求",
       "copyCode": "复制错误码",
       "clientFailed": "客户端未完成该操作",
-      "jumped": "已跳转至终端 │ {{session}}",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
       "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
       "accepted": "已接受 v{{version}}",
@@ -8941,11 +8937,6 @@ export interface Resources {
       "answered": "已回答：{{answer}}",
       "resumed": "任务已继续执行",
       "questionCanceled": "已取消本次提问",
-      "goal": {
-        "paused": "目标已暂停",
-        "resumed": "目标已恢复 │ 已中断的任务不会自动重新运行",
-        "completed": "目标已校验并完成"
-      },
       "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致"
     },
     "schedules": {
@@ -9086,6 +9077,7 @@ export interface Resources {
       },
       "loading": "读取中…",
       "gone": "原选项当前不可用",
+      "unread": "未能读取",
       "executor": "执行主体",
       "roleOption": "{{who}}（角色任务）",
       "how": "执行方式",
@@ -9142,7 +9134,6 @@ export interface Resources {
         "body": "启用后将按计划自动执行。",
         "bodyScope": "启用后将按计划自动执行，并读取「{{scope}}」。",
         "enable": "启用",
-        "ignore": "忽略",
         "editFirst": "编辑后再启用"
       },
       "lastFailed": "上次运行失败",
@@ -9204,7 +9195,6 @@ export interface Resources {
       "saveSchedule": "保存定时",
       "dispatchNow": "立即派发",
       "openInChat": "在对话中打开",
-      "jumpTerminal": "跳转终端",
       "noteContinue": "补充说明并继续",
       "again": "再派一次",
       "note": "补充说明…",

@@ -28,10 +28,9 @@ export interface TasksLocal {
   /** Stop time per task; it holds while the snapshot still shows `stopMark`, what the stop ended. */
   stopped: Record<string, number>;
   stopMark: Record<string, string>;
-  goalStatus: Record<string, Goal['status']>;
 }
 
-export const emptyLocal = (): TasksLocal => ({ resolved: {}, decided: {}, stopped: {}, stopMark: {}, goalStatus: {} });
+export const emptyLocal = (): TasksLocal => ({ resolved: {}, decided: {}, stopped: {}, stopMark: {} });
 
 export interface TasksView {
   tasks: Task[];
@@ -107,8 +106,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   const sessions = base.sessions.filter((s) => s.task_id == null || stopped[s.task_id] == null);
   const ctx: EffectiveContext = { activeRuns, sessions, pending };
   const effective = Object.fromEntries(tasks.map((t) => [t.id, effectiveState(t, ctx)]));
-  const goals = base.goals.map((g) => (local.goalStatus[g.id] ? { ...g, status: local.goalStatus[g.id] as Goal['status'] } : g));
-  return { tasks, deliveries, pending, activeRuns, sessions, ctx, effective, stopped, waiting: countWaiting(tasks, ctx), goals };
+  return { tasks, deliveries, pending, activeRuns, sessions, ctx, effective, stopped, waiting: countWaiting(tasks, ctx), goals: base.goals };
 }
 
 /** After an item leaves the list, select the one that took its place (or the new last one). */

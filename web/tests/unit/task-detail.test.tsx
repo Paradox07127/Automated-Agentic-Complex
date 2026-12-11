@@ -83,6 +83,11 @@ describe('task detail: a decision sits in the step she waits on', () => {
     expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
   });
 
+  it('the approval paper reads 拒绝 │ 当前任务均允许 │ 批准, the order of the other approval cards', () => {
+    render(<ApprovalPaper item={ROLE_ASK} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={noop} onMouseOnly={noop} />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['拒绝', '当前任务均允许', '批准']);
+  });
+
   it('a version waiting for review is one paper with 接受 v2 as the yellow button; an open question takes the yellow instead', () => {
     const alone = mount(T1, { questions: [] });
     const accept = screen.getByRole('button', { name: '接受 v2' });

@@ -5,10 +5,7 @@ import type { Task } from '../../src/domain';
 import { ApprovalCard } from '../../src/features/approval';
 import { resumeOf, StopConfirm, TaskDrawer } from '../../src/features/task';
 import { APPROVALS, NOW, pick, TASKS } from '../../src/mock/fixtures';
-import { A2, S_C07A, T1, T2 } from '../../src/mock/fixtures/ids';
-import { BottomBar } from '../../src/pages/tasks/Bottom';
-import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
-import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
+import { A2, T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
 
@@ -66,18 +63,5 @@ describe('ApprovalCard: why the session link is off', () => {
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(link().getAttribute('aria-disabled')).toBe('true');
     expect(link().getAttribute('title')).toBe('当前客户端环境暂不支持跳转至终端');
-  });
-
-  it('the task page passes its own reason to 跳到终端 in its bottom bar', () => {
-    const noop = () => {};
-    const own = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, cwd: '~/Endfield/app' };
-    const view = deriveView({ tasks: TASKS, deliveries: [], sessions: [own], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
-    const desk = { view, actions: { onTask: () => noop }, local: emptyLocal(), nativeOff: { jump: '当前客户端环境暂不支持跳转至终端' } } as unknown as TaskDesk;
-    render(
-      <BottomBar tab="run" empty={false} newLabel="派发任务" onNew={noop} draft={null} problem={null} busy={false} onCancel={noop} onSubmit={noop} task={pick(view.tasks, T2)} desk={desk} dev={false} schedule={null} onNote={noop} onAgain={noop} onGoChat={noop} onEdit={noop} onRunNow={noop} runOff={null} runBusy={false} onDelete={noop} />,
-    );
-    const jump = screen.getByRole('button', { name: '跳转终端' });
-    expect(jump.getAttribute('aria-disabled')).toBe('true');
-    expect(jump.getAttribute('title')).toBe('当前客户端环境暂不支持跳转至终端');
   });
 });

@@ -87,8 +87,10 @@ export function TasksPage() {
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
   const waiting = view ? runGroups(view, desk.cards, who, now).some((g) => g.key === 'wait') : false;
-  // 立即运行 waits only on what blocks it now: a scope no longer in force, not the last run's error.
+  // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
+  const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
+  const retryOpts = () => void opts.refetch();
 
   const readError = tab === 'sched' ? sched.error : desk.list.first.error;
   // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
@@ -271,7 +273,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes ?? null} conversations={opts.data?.conversations ?? null} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} />
+    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} />
   ) : schedule ? (
@@ -279,7 +281,8 @@ export function TasksPage() {
       key={schedule.schedule_id}
       s={schedule}
       now={now}
-      scopes={opts.data?.scopes ?? null}
+      scopes={opts.data?.scopes}
+      onRetry={retryOpts}
       convTitle={convTitle}
       onToggle={(on) => void writes.toggle(schedule, on)}
       onEdit={() => open(draftFromSchedule(schedule))}
@@ -317,7 +320,7 @@ export function TasksPage() {
             onGoChat={(c) => go({ page: 'chat', conv: c })}
             onEdit={() => schedule && open(draftFromSchedule(schedule))}
             onRunNow={() => schedule && void writes.runNow(schedule)}
-            runOff={scopeGone ? t('page.scopeGone') : null}
+            runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
             runBusy={!!schedule && writes.running(schedule.schedule_id)}
             onDelete={() => schedule && setDel(schedule.schedule_id)}
           />

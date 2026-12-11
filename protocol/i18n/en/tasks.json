@@ -32,6 +32,7 @@
       "task": "Select a task to see its details"
     },
     "scopeGone": "Choose the folder access again first",
+    "scopeUnread": "Couldn’t load folder access, so it can’t be confirmed as still valid",
     "list": "Task list",
     "search": {
       "label": "Search past tasks",
@@ -54,8 +55,7 @@
   "actions": {
     "nativeOff": {
       "artifact": "Opening files isn’t supported here",
-      "copy": "Copying paths isn’t supported here",
-      "jump": "Jumping to Terminal isn’t supported here"
+      "copy": "Copying paths isn’t supported here"
     },
     "reason": {
       "invalid_state": "The task can’t do this in its current state",
@@ -73,9 +73,6 @@
       "invalid_answers": "Every question needs an answer",
       "invalid_approval": "Approvals only take “Allow” or “Deny”",
       "approval_expired": "This request has expired",
-      "invalid_goal_update": "The goal can’t change to that state",
-      "goal_results_not_verified": "Some tasks under this goal haven’t passed their checks",
-      "goal_results_not_current": "The goal’s outputs have changed, so the check didn’t pass",
       "job_not_resumable": "This task can’t continue right now",
       "goal_not_active": "Its goal isn’t in progress",
       "job_store_unavailable": "Task storage is unavailable",
@@ -91,7 +88,6 @@
     "cannotNote": "This task can’t take more instructions",
     "copyCode": "Copy Error Code",
     "clientFailed": "The app couldn’t finish this action",
-    "jumped": "Jumped to Terminal │ {{session}}",
     "stoppedOne": "Stopped “{{title}}” │ {{time}}",
     "stoppedMany_one": "Stopped {{count}} selected task │ {{time}}",
     "stoppedMany_other": "Stopped {{count}} selected tasks │ {{time}}",
@@ -119,11 +115,6 @@
     "answered": "Answered: {{answer}}",
     "resumed": "The task is continuing",
     "questionCanceled": "Question canceled",
-    "goal": {
-      "paused": "Goal paused",
-      "resumed": "Goal resumed │ Interrupted tasks won’t rerun on their own",
-      "completed": "Goal checked and completed"
-    },
     "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}"
   },
   "schedules": {
@@ -265,6 +256,7 @@
     },
     "loading": "Loading…",
     "gone": "The original option is unavailable",
+    "unread": "Couldn’t load",
     "executor": "Assign To",
     "roleOption": "{{who}} (Operator Task)",
     "how": "When",
@@ -321,7 +313,6 @@
       "body": "Once turned on, it runs on schedule.",
       "bodyScope": "Once turned on, it runs on schedule and reads “{{scope}}”.",
       "enable": "Turn On",
-      "ignore": "Ignore",
       "editFirst": "Edit Before Turning On"
     },
     "lastFailed": "Last run failed",
@@ -383,7 +374,6 @@
     "saveSchedule": "Save Schedule",
     "dispatchNow": "Assign Now",
     "openInChat": "Open in Chat",
-    "jumpTerminal": "Go to Terminal",
     "noteContinue": "Add Notes and Continue",
     "again": "Assign Again",
     "note": "Add Notes…",

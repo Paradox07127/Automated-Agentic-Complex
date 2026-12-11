@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import type { WireSchedule } from '../../src/domain/schedules';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { TasksPage } from '../../src/pages/tasks/Page';
@@ -64,6 +65,28 @@ describe('tasks page: the editor choices read apart', () => {
     const form = await screen.findByRole('form', { name: /新建/ });
     const conv = within(form).getByLabelText('关联对话') as HTMLSelectElement;
     await waitFor(() => expect([...conv.options].map((o) => o.value)).toContain(C1));
+    bottom.remove();
+  });
+
+  it('a failed scopes read says 未能读取 with 重试 in the editor and the schedule, and holds 立即运行 of a schedule that needs one', async () => {
+    let fail = true;
+    const scoped = (mock: () => Promise<AgentdResponse<unknown>>) =>
+      mock().then((r) => ({ ...r, body: { schedules: (r.body as { schedules: WireSchedule[] }).schedules.map((s) => (s.schedule_id === 'schedule-1' ? { ...s, scope_id: 'scope-x' } : s)) } }));
+    install((path, mock) => (path === '/agent/scopes' && fail ? Promise.resolve({ status: 500, body: { error: 'internal' } }) : path.startsWith('/schedules') ? scoped(mock) : undefined));
+    const bottom = document.body.appendChild(document.createElement('div'));
+    mountTasks('&tab=sched&sel=schedule-1', bottom);
+    await within(await list()).findByText('日报');
+    expect(await within(detail()).findByText('未能读取')).toBeTruthy();
+    const run = within(bottom).getByRole('button', { name: '立即运行' });
+    expect(run.getAttribute('aria-disabled')).toBe('true');
+    expect(run.getAttribute('title')).toBe('未能读取授权资料，无法确认授权是否仍有效');
+    fireEvent.click(within(bottom).getByRole('button', { name: '编辑' }));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    expect(within(form).getByText('未能读取')).toBeTruthy();
+    fail = false;
+    fireEvent.click(within(form).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(within(form).queryByText('未能读取')).toBeNull());
+    expect((within(form).getByLabelText('授权资料') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('原选项当前不可用');
     bottom.remove();
   });
 });

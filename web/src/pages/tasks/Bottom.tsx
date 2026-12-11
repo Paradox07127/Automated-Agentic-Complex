@@ -70,15 +70,8 @@ export function BottomBar(p: BottomBarProps) {
   } else if (task && desk.view && desk.actions) {
     const act = desk.actions.onTask(task);
     const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
-    const session = desk.view.sessions.find((s) => s.task_id === task.id) ?? null;
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
     const chat = task.conversation_id && task.source === 'code' ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
-    const term =
-      task.source === 'code' && session ? (
-        <Btn variant="ghost" icon="ext" disabled={!!desk.nativeOff.jump} disabledReason={desk.nativeOff.jump} onClick={() => act({ kind: 'jump_terminal', sessionId: session.id })}>
-          {t('bottom.jumpTerminal')}
-        </Btn>
-      ) : null;
     const trace = p.dev ? (
       <Btn variant="ghost" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
         {t('common:nav.chatTurns')}
@@ -91,7 +84,6 @@ export function BottomBar(p: BottomBarProps) {
       right = (
         <>
           {chat}
-          {term}
           {trace}
           {more && (
             <Btn variant="ghost" onClick={p.onNote}>
@@ -108,7 +100,6 @@ export function BottomBar(p: BottomBarProps) {
       right = (
         <>
           {chat}
-          {term}
           {trace}
           {task.source === 'role' && task.job_id && RESUMABLE.includes(task.status) && (
             <Btn variant="ghost" onClick={p.onNote}>

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { PickedHandle } from '../../bridge/protocol';
 import type { Goal } from '../../domain';
 import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { Btn, Field, Fold, InfoTip, Select, TextArea } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import styles from './CreateForm.module.css';
@@ -64,7 +65,7 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
         label={t('createForm.kind')}
         value={draft.kind}
         onChange={(v) => set({ kind: v as DispatchKind })}
-        options={[{ value: 'role', label: t('rows.roleTask') }, ...(codeOn ? [{ value: 'code', label: t('rows.codeSession') }] : [])]}
+        options={[{ value: 'role', label: t('rows.roleTask') }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]}
       />
       {draft.kind === 'role' && (
         <label className={styles.field}>

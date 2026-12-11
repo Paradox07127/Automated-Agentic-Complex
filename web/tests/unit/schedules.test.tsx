@@ -149,6 +149,16 @@ describe('tasks page 定时 tab', () => {
     await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([['PUT', '/schedules/schedule-1', { enabled: false }]]));
   });
 
+  it('her proposal offers 删除, not 忽略, and asks before it DELETEs', async () => {
+    const spy = install();
+    mountTasks('&sel=schedule-2');
+    await within(await list()).findByText('每周五整理周报');
+    expect(within(detail()).queryByRole('button', { name: '忽略' })).toBeNull();
+    fireEvent.click(await within(detail()).findByRole('button', { name: '删除' }));
+    expect(await screen.findByRole('dialog', { name: '确认删除「每周五整理周报」？' })).toBeTruthy();
+    expect(sent(spy, 'DELETE', '/schedules/schedule-2')).toHaveLength(0);
+  });
+
   it('edits trigger and instruction via PUT /schedules/:id', async () => {
     const spy = install();
     const bottom = bar();

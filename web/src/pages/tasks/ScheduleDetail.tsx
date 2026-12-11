@@ -13,7 +13,10 @@ import styles from './Detail.module.css';
 export interface ScheduleDetailProps {
   s: Schedule;
   now: number;
-  scopes: ReadonlyArray<Choice & { expires: number }> | null;
+  /** Undefined while still reading; null when the read failed. */
+  scopes: ReadonlyArray<Choice & { expires: number }> | null | undefined;
+  /** Reads the scopes again. */
+  onRetry: () => void;
   convTitle: (id: string) => string | null;
   onToggle: (on: boolean) => void;
   onEdit: () => void;
@@ -24,10 +27,11 @@ export interface ScheduleDetailProps {
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
-export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat }: ScheduleDetailProps) {
+export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const proposal = s.created_from === 'agent_proposal' && s.accepted_at == null;
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
+  const unread = !!s.scope_id && scopes === null;
   const tr = s.trigger;
   const tool = tr.kind === 'session_done' ? (tr.target === 'codex' ? 'Codex' : tr.target === 'claude' ? 'Claude Code' : t('form.agentTool')) : '';
   const expires = scope ? new Date(scope.expires) : null;
@@ -81,7 +85,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
                 {t('schedule.proposal.enable')}
               </Btn>
               <Btn size="sm" variant="secondary" onClick={onDecline}>
-                {t('schedule.proposal.ignore')}
+                {t('common:actions.delete')}
               </Btn>
               <span className={paper.sp} />
               <Btn size="sm" variant="text" onClick={onEdit}>
@@ -128,8 +132,18 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
         <div className={styles.kv}>
           <div>
             <span>{t('editor.scope')}</span>
-            <b className="num">{s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}</b>
-            <em className="num">{expires ? t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() }) : ''}</em>
+            <b className="num">{unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}</b>
+            <em className="num">
+              {unread ? (
+                <Btn size="sm" variant="text" onClick={onRetry}>
+                  {t('common:actions.retry')}
+                </Btn>
+              ) : expires ? (
+                t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })
+              ) : (
+                ''
+              )}
+            </em>
           </div>
           <div>
             <span>{t('editor.conv')}</span>
