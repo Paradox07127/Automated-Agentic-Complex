@@ -80,7 +80,8 @@
     "unmappedList": "<num>{{n}}</num> 种：{{list}}",
     "opsAria": "MMD 操作",
     "changeAudio": "更换音频",
-    "rename": "重命名"
+    "rename": "重命名",
+    "readFailed": "读取舞蹈详情失败：{{reason}}"
   },
   "setlist": {
     "noLoop": "不循环",
@@ -107,7 +108,9 @@
     "stopFailed": "停止连播未完成：{{reason}}",
     "playFailed": "连播未完成：{{reason}}",
     "emptyList": "无法开始连播：列表中无舞蹈",
-    "refused": "无法开始连播：角色进程未接受请求"
+    "refused": "无法开始连播：角色进程未接受请求",
+    "reading": "正在读取演出列表",
+    "unread": "演出列表未能读取，请先重试"
   },
   "timeline": {
     "once": "一次",
@@ -161,7 +164,15 @@
       "capture_unavailable": "未能获取屏幕或窗口画面",
       "retarget_failed": "提取的动作未能套用至当前角色",
       "plugin_off": "请先在设置中开启视频动捕",
-      "other": "提取失败：{{reason}}"
+      "other": "动捕服务出错，请稍后重试",
+      "timeout": "动捕服务响应超时，请稍后重试",
+      "unreachable": "无法连通动捕服务",
+      "ensure_failed": "动捕服务未能启动",
+      "video_not_found": "找不到该视频文件，请重新选择",
+      "unsupported_video_format": "不支持该视频格式，请使用 MP4、MOV、WebM、MKV 或 AVI",
+      "invalid_video_size": "视频文件为空或超过 256 MB",
+      "no_mocap": "后台服务未启用视频动捕",
+      "permission_denied": "未获得屏幕录制权限：请在系统设置的隐私设置中允许本应用录制屏幕，然后重试"
     },
     "pickFailed": "选择视频文件未完成：{{reason}}",
     "playFailed": "播放动捕片段未完成：{{reason}}",
@@ -209,6 +220,7 @@
     "again": "再提取",
     "pickFirst": "请先选择视频",
     "start": "开始提取",
-    "nothing": "没有提取出来"
+    "nothing": "没有提取出来",
+    "unread": "读取视频动捕服务状态失败"
   }
 }

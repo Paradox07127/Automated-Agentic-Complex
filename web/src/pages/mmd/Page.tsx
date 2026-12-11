@@ -19,7 +19,7 @@ import { saveSettings, useCharSettings } from '../character/settings';
 import { GO } from '../character/Side';
 import { stageFrame } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
-import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
+import { motionImportReason, PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useActionTransport } from '../../features/character/Transport';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
@@ -145,6 +145,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   const mine = ch ? (motions.data ?? []).filter((a) => a.id.startsWith('mmd_')) : [];
   const ids = mine.map((a) => a.id);
   const setlist = useSetlist(current, ids, toast);
+  const listOff = playOff ?? setlist.off;
   const transport = useActionTransport(toast);
   // 舞蹈播放: where the desktop plays a dance, a config.json row like the character page's.
   const charSettings = useCharSettings(canAvatar);
@@ -174,6 +175,13 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
     staleTime: Infinity,
   });
   const detail = detailQ.data?.ok && detailQ.data.detail.id === picked?.id ? detailQ.data.detail : null;
+  // `not_baked` is the dance not synced yet, not a failed read.
+  const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
+  const detailError = detailQ.isError
+    ? t('inspector.readFailed', { reason: t(codeOf(detailQ.error) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') })
+    : detailMiss
+      ? t('inspector.readFailed', { reason: motionImportReason(detailMiss.reason, detailMiss.detail) })
+      : null;
 
   const pick = (e: MmdEntry) => {
     setSel(e.id);
@@ -199,7 +207,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
   const onKey = (e: MmdEntry, key: string) => {
-    if ((key === 'Enter' || key === '+') && addable(e.id) && playOff == null) add(e.id);
+    if ((key === 'Enter' || key === '+') && addable(e.id) && listOff == null) add(e.id);
     else if (key === 'F2' && editOff == null) setEdit({ kind: 'rename', id: e.id, title: e.title });
     else if (key === 'Delete' && editOff == null) setEdit({ kind: 'remove', id: e.id });
     else return false;
@@ -305,12 +313,14 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
                       filter={filter}
                       onFilter={setFilter}
                       query={query}
-                      slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={playOff} onAdd={() => add(e.id)} />)}
+                      slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={listOff} onAdd={() => add(e.id)} />)}
                       onKey={onKey}
                       open={(e) => (
                         <Inspector
                           entry={e}
                           detail={detail}
+                          readError={detailError}
+                          onRetry={() => void detailQ.refetch()}
                           roster={roster ?? NO_ROSTER}
                           editOff={editOff}
                           onMedia={() => setMedia(e)}
@@ -321,7 +331,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
                     />
                   )}
                 </section>
-                {band && <Setlist who={ch.name} cards={cards} list={setlist} blocked={playOff} />}
+                {band && <Setlist who={ch.name} cards={cards} list={setlist} blocked={listOff} />}
               </>
             )}
             {/* Kept mounted under 舞蹈库 so a capture still running lands its clip here. */}

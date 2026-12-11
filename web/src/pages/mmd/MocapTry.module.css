@@ -50,6 +50,16 @@
   min-height: 0;
 }
 
+.turnOn {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
+  color: var(--ef-text-1);
+}
+
 .sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));

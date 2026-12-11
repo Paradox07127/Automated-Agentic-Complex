@@ -57,13 +57,60 @@ async function pickVideo(name: string) {
 }
 
 describe('视频动捕', () => {
-  it('with 视频动捕 off, directs user to plugin toggle instead of showing capture controls', async () => {
+  it('with 视频动捕 off, shows its controls disabled with where to turn it on, and 去开启 goes there', async () => {
     pluginsReset();
-    mocapService('url');
+    const read = mocapService('url');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await click(await screen.findByRole('button', { name: /去开启/ }));
+    const why = '已关闭：请在设置中开启「视频动捕」';
+    expect((await screen.findByRole('radiogroup', { name: '视频来源' })).getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector('[data-mocap="plugin-off"]')!.textContent).toContain(why);
+    const start = screen.getByRole('button', { name: /开始实时跟跳/ });
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(start.getAttribute('title')).toBe(why);
+    expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-disabled')).toBe('true');
+    expect(read).not.toHaveBeenCalled();
+    await click(screen.getByRole('button', { name: /去开启/ }));
     expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_capture');
-    expect(screen.queryByRole('button', { name: '选择视频…' })).toBeNull();
+  });
+
+  it('says the service state could not be read, with 重试, instead of showing the controls as connected', async () => {
+    mocapService('url').mockRejectedValueOnce({ code: 'failed' });
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('读取视频动捕服务状态失败');
+    expect(screen.queryByRole('radiogroup', { name: '视频来源' })).toBeNull();
+    await click(within(alert).getByRole('button', { name: /重试/ }));
+    expect(await screen.findByRole('radiogroup', { name: '视频来源' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a known capture failure in words and an unknown one without its code', async () => {
+    mocapService('url');
+    const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: false, reason: 'timeout' });
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await pickVideo('clip.mp4');
+    await click(screen.getByRole('button', { name: /开始提取/ }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('动捕服务响应超时');
+    expect(alert.textContent).not.toContain('timeout');
+    capture.mockResolvedValue({ ok: false, reason: 'HTTP 502' });
+    await click(screen.getByRole('button', { name: /开始提取/ }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('动捕服务出错'));
+    expect(screen.getByRole('alert').textContent).not.toContain('HTTP');
+  });
+
+  it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {
+    mocapService('url');
+    const { getUserMedia } = liveStubs();
+    getUserMedia.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('系统设置');
+    expect(alert.textContent).toContain('屏幕录制');
+    expect(alert.textContent).not.toContain('NotAllowedError');
+    expect(alert.textContent).not.toContain('Permission denied');
   });
 
   it('when mocap service is off, directs user to svc_mocap settings', async () => {

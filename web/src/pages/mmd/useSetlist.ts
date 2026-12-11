@@ -7,12 +7,13 @@ import i18next from '../../i18n';
 const EMPTY: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
-const failed = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
+const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => {
   const code = (e as { code?: string } | null)?.code;
   const reason =
     code === 'not_implemented' ? i18next.t('features:character.notSupported') : code === 'character_changed' ? hostReason(code) : i18next.t('features:character.rendererNoResponse');
-  toast(i18next.t(`mmd:setlist.${what}`, { reason }), { severity: 'danger' });
+  return i18next.t(`mmd:setlist.${what}`, { reason });
 };
+const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed', toast: Toast) => (e: unknown) => toast(said(what, e), { severity: 'danger' });
 
 export interface Setlist {
   /** Her dances of the list, in its order. */
@@ -27,6 +28,11 @@ export interface Setlist {
   setSpeed: (speed: MotionPlaylist['speed']) => void;
   /** 连播 while idle, 停止 while the desktop plays it. */
   toggle: () => void;
+  /** Why the list cannot change yet: it is being read, or its read failed; null once read. */
+  off: string | null;
+  /** The failed read's sentence; null otherwise. */
+  readError: string | null;
+  retry: () => void;
 }
 
 /** The MMD list of every character (`character.getPlaylist/setPlaylist`) as far as it is hers, and the desktop's run of it
@@ -35,6 +41,8 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   // Only the latest save rolls back on failure.
   const last = useRef(0);
   const [now, setNow] = useState<PlaylistState>(IDLE);
@@ -46,6 +54,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     last.current++;
     setSaved(EMPTY);
     setRead(null);
+    setReadError(null);
     getBridge()
       .character.getPlaylist(character)
       .then(
@@ -56,13 +65,13 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
         },
         (e: unknown) => {
           if (!live) return;
-          failed('readFailed', toast)(e);
+          setReadError(said('readFailed', e));
         },
       );
     return () => {
       live = false;
     };
-  }, [character, shown]);
+  }, [character, shown, attempt]);
 
   const poll = () =>
     void getBridge()
@@ -118,5 +127,8 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
               if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
               poll();
             }, failed('playFailed', toast))),
+    off: read === character ? null : i18next.t(readError ? 'mmd:setlist.unread' : 'mmd:setlist.reading'),
+    readError,
+    retry: () => setAttempt((n) => n + 1),
   };
 }

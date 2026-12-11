@@ -4,7 +4,7 @@ import type { CharacterEntry, MmdDetail, MmdEntry } from '../../bridge';
 import { Btn } from '../../ui';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
-import { stateOf } from './Library';
+import { ReadError, stateOf } from './Library';
 import styles from './Inspector.module.css';
 
 /** How many unmapped morph names the inspector spells out. */
@@ -18,6 +18,9 @@ interface InspectorProps {
   entry: MmdEntry;
   /** `mmd.detail` of it; null while it is read, when no character has it baked, and when the read failed. */
   detail: MmdDetail | null;
+  /** The failed read's sentence; null while it is read, once read, and when no character has it baked. */
+  readError: string | null;
+  onRetry: () => void;
   roster: CharacterEntry[];
   editOff: string | null;
   onMedia: () => void;
@@ -26,7 +29,7 @@ interface InspectorProps {
 }
 
 /** 检查器「当前舞蹈」，在选中的行下面展开：动作文件、口型、镜头、音源、每个角色的同步、没对上的表情；底下换音源、改名、删除。没有的项不画。 */
-export function Inspector({ entry, detail, roster, editOff, onMedia, onRename, onRemove }: InspectorProps) {
+export function Inspector({ entry, detail, readError, onRetry, roster, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const face = detail?.face;
   const cam = detail?.camera;
@@ -34,6 +37,7 @@ export function Inspector({ entry, detail, roster, editOff, onMedia, onRename, o
   const unmapped = face?.unmapped ?? [];
   return (
     <section className={styles.insp} data-theme="dark" aria-label={t('inspector.aria')} data-mmd-detail={entry.id}>
+      {readError != null && <ReadError message={readError} onRetry={onRetry} />}
       <dl className={styles.facts}>
         {detail?.source != null && (
           <Fact k={t('inspector.motion')} at="source">

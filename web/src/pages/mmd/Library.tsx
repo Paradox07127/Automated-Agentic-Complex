@@ -79,8 +79,8 @@ function Lead({ state }: { state: MmdState['state'] }) {
   );
 }
 
-/** 读取失败：失败灯和原因，下面「重试」。 */
-function LibraryError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** 读取失败：失败灯和原因，下面「重试」。MMD 页的每个读失败条都用它。 */
+export function ReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   return (
     <div className={styles.err} role="alert">
@@ -112,7 +112,7 @@ export function Library(p: LibraryProps) {
     return (
       <>
         {head()}
-        <LibraryError
+        <ReadError
           message={t('library.readFailed', {
             reason:
               p.error === false && d?.ok === false

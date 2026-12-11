@@ -5,6 +5,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { Btn, SecHead } from '../../ui';
 import { useGameClip } from '../../ui/fx';
 import { GameSeg, YellowKey } from '../../ui/game';
+import { ReadError } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
 
@@ -105,8 +106,10 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
             </span>
           )}
         </div>
-        {cards.length === 0 ? (
-          <p className={styles.ghost}>{t('setlist.empty')}</p>
+        {list.readError != null ? (
+          <ReadError message={list.readError} onRetry={list.retry} />
+        ) : cards.length === 0 ? (
+          list.off == null && <p className={styles.ghost}>{t('setlist.empty')}</p>
         ) : (
           <ol className={styles.track} aria-label={t('setlist.tracks')}>
             {cards.map((c, i) => {

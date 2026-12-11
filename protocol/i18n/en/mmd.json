@@ -80,7 +80,8 @@
     "unmappedList": "<num>{{n}}</num>: {{list}}",
     "opsAria": "MMD Actions",
     "changeAudio": "Change Audio",
-    "rename": "Rename"
+    "rename": "Rename",
+    "readFailed": "Couldn’t read the dance details: {{reason}}"
   },
   "setlist": {
     "noLoop": "No Repeat",
@@ -107,7 +108,9 @@
     "stopFailed": "Stopping playback didn’t finish: {{reason}}",
     "playFailed": "Play All didn’t finish: {{reason}}",
     "emptyList": "Can’t play all: the list has no dances",
-    "refused": "Can’t play all: the Operator process didn’t accept the request"
+    "refused": "Can’t play all: the Operator process didn’t accept the request",
+    "reading": "Reading the setlist",
+    "unread": "The setlist couldn’t be read. Retry first"
   },
   "timeline": {
     "once": "Once",
@@ -162,7 +165,15 @@
       "capture_unavailable": "Couldn’t capture the screen or window",
       "retarget_failed": "The extracted motion couldn’t be applied to the current Operator",
       "plugin_off": "Turn on Video Motion Capture in Settings first",
-      "other": "Extraction failed: {{reason}}"
+      "other": "The mocap service ran into an error. Try again later",
+      "timeout": "The mocap service timed out. Try again later",
+      "unreachable": "Can’t reach the mocap service",
+      "ensure_failed": "The mocap service didn’t start",
+      "video_not_found": "The video file can’t be found. Choose it again",
+      "unsupported_video_format": "This video format isn’t supported. Use MP4, MOV, WebM, MKV or AVI",
+      "invalid_video_size": "The video file is empty or larger than 256 MB",
+      "no_mocap": "The background service hasn’t enabled video mocap",
+      "permission_denied": "No screen recording permission: allow this app to record the screen in the system settings’ privacy settings, then try again"
     },
     "pickFailed": "Choosing the video file didn’t finish: {{reason}}",
     "playFailed": "Playing the mocap clip didn’t finish: {{reason}}",
@@ -210,6 +221,7 @@
     "again": "Extract Again",
     "pickFirst": "Choose a video first",
     "start": "Start Extraction",
-    "nothing": "Nothing was extracted"
+    "nothing": "Nothing was extracted",
+    "unread": "Couldn’t read the mocap service status"
   }
 }

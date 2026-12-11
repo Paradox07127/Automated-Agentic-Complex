@@ -148,6 +148,18 @@ describe('MMD inspector and timeline', () => {
     await act(async () => {});
     expect([...inspector().querySelectorAll('[data-fact]')].map((f) => f.getAttribute('data-fact'))).toEqual(['characters']);
     expect(within(ops()).getByRole('button', { name: '重命名' })).toBeTruthy();
+    expect(within(inspector()).queryByRole('alert')).toBeNull();
+  });
+
+  it('says a failed read of the dance’s details with its reason and 重试, and reads it again', async () => {
+    await importOne();
+    const read = vi.spyOn(bridge.mmd, 'detail').mockResolvedValueOnce({ ok: false, reason: 'internal', detail: '动作工具已退出' });
+    await mount();
+    await waitFor(() => expect(within(inspector()).getByRole('alert').textContent).toContain('读取舞蹈详情失败：动作工具已退出'));
+    await click(within(inspector()).getByRole('button', { name: /重试/ }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(inspector()).queryByRole('alert')).toBeNull());
+    expect(fact('face')).not.toBeNull();
   });
 
   it('follows the desktop while it plays the selected dance: DESKTOP, its clock and playhead, and its pause', async () => {
@@ -834,6 +846,37 @@ describe('MMD desk playback and setlist races', () => {
 
   describe('MMD · her list', () => {
     const IDS = ['mmd_a', 'mmd_b'];
+    const speed2 = (list: HTMLElement) => within(within(list).getByRole('radiogroup', { name: '连播速度' })).getByRole('radio', { name: '2×' }) as HTMLButtonElement;
+    const addB = () => within(item('mmd_b')!).getByRole('button', { name: '加入演出列表' });
+
+    it('greys her list’s edits with the reason while it is read, and does not call it empty', async () => {
+      vi.spyOn(bridge.character, 'getPlaylist').mockReturnValue(new Promise(() => {}));
+      await mount();
+      const list = await screen.findByRole('region', { name: 'MMD 列表' });
+      expect(speed2(list).disabled).toBe(true);
+      expect(speed2(list).title).toBe('正在读取演出列表');
+      await waitFor(() => expect(item('mmd_b')).not.toBeNull());
+      expect(addB().getAttribute('aria-disabled')).toBe('true');
+      expect(list.textContent).not.toContain('列表为空');
+    });
+
+    it('says a failed read of her list with 重试 instead of an empty list, and keeps its edits off until it is read', async () => {
+      const read = vi.spyOn(bridge.character, 'getPlaylist').mockRejectedValueOnce({ code: 'failed' }).mockResolvedValue({ items: ['mmd_a'], loop: 'off', speed: 1 });
+      const set = vi.spyOn(bridge.character, 'setPlaylist').mockResolvedValue({ ok: true });
+      await mount();
+      const list = await screen.findByRole('region', { name: 'MMD 列表' });
+      await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('读取 MMD 列表未完成：角色渲染进程无响应'));
+      expect(list.textContent).not.toContain('列表为空');
+      expect(speed2(list).disabled).toBe(true);
+      expect(speed2(list).title).toBe('演出列表未能读取，请先重试');
+      await click(speed2(list));
+      expect(set).not.toHaveBeenCalled();
+      await click(within(list).getByRole('button', { name: /重试/ }));
+      await waitFor(() => expect(list.querySelector('[data-playlist-row="mmd_a"]')).not.toBeNull());
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(within(list).queryByRole('alert')).toBeNull();
+      expect(speed2(list).disabled).toBe(false);
+    });
 
     it('is not saved before it is read', async () => {
       const read = deferred<MotionPlaylist>();

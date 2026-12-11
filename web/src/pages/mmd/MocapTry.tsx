@@ -13,10 +13,11 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { switchRoute } from '../../shell/switches';
+import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import rowStyles from '../character/SettingRows.module.css';
+import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
 
 export interface MocapTryProps {
@@ -46,12 +47,32 @@ type Run =
   | { phase: 'done'; clip: Extract<MocapCaptureResult, { ok: true }> }
   | { phase: 'failed'; reason: string };
 
-const REASONS = ['no_service', 'offline', 'invalid_handle', 'capture_unavailable', 'retarget_failed', 'plugin_off'] as const;
+const REASONS = [
+  'no_service',
+  'offline',
+  'invalid_handle',
+  'capture_unavailable',
+  'retarget_failed',
+  'plugin_off',
+  'timeout',
+  'unreachable',
+  'ensure_failed',
+  'video_not_found',
+  'unsupported_video_format',
+  'invalid_video_size',
+  'no_mocap',
+  'permission_denied',
+] as const;
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
 function mocapReason(reason: string): string {
-  return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other', { reason });
+  return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other');
 }
+
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
+
+/** A refused screen capture is the system's permission; any other capture error is the capture's. */
+const captureReason = (e: unknown) => ((e as { name?: string } | null)?.name === 'NotAllowedError' ? 'permission_denied' : 'capture_unavailable');
 
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
 const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
@@ -62,6 +83,7 @@ const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) 
 export function MocapTry(p: MocapTryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [off, setOff] = useState<boolean | null>(null);
+  const [unread, setUnread] = useState(false);
   const [sourceMode, setSourceMode] = useState<SourceMode>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
   const [engine, setEngine] = useState<MocapEngine>('auto');
@@ -124,15 +146,20 @@ export function MocapTry(p: MocapTryProps) {
     };
   }, []);
 
-  // With the plug-in off the tab only offers 去开启: nothing is read.
-  useEffect(() => {
-    if (!enabled || p.hidden) return;
+  const readServices = () => {
+    setUnread(false);
     getBridge()
       .services.read()
       .then(
         (records) => live.current && setOff(records.mocap.mode === 'off'),
-        () => live.current && setOff(false),
+        () => live.current && setUnread(true),
       );
+  };
+
+  // With the plug-in off its controls show disabled beside 去开启: nothing is read.
+  useEffect(() => {
+    if (!enabled || p.hidden) return;
+    readServices();
     getBridge()
       .avatar.details()
       .then(
@@ -219,7 +246,7 @@ export function MocapTry(p: MocapTryProps) {
       }
     } catch (e) {
       if (mine()) {
-        setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
+        setLiveError(mocapReason(captureReason(e)));
         stopLiveStream(true);
       }
       return;
@@ -297,7 +324,7 @@ export function MocapTry(p: MocapTryProps) {
           });
         } catch (e) {
           if (mine()) {
-            setLiveError(mocapReason(e instanceof Error ? e.message : String(e)));
+            setLiveError(mocapReason(codeOf(e)));
             stopLiveStream(true);
           }
           return;
@@ -342,7 +369,7 @@ export function MocapTry(p: MocapTryProps) {
           if (!r.ok && r.reason === 'no_service') setOff(true);
           setRun({ character, inputs, run: r.ok ? { phase: 'done', clip: r } : { phase: 'failed', reason: mocapReason(r.reason) } });
         },
-        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: mocapReason(e instanceof Error ? e.message : String(e)) } }),
+        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: mocapReason(codeOf(e)) } }),
       );
   };
 
@@ -351,20 +378,24 @@ export function MocapTry(p: MocapTryProps) {
       .avatar.preview.playGenerated(id)
       .then((ok) => ok || p.toast(t('mocap.noStage'), { severity: 'warning' }), failed('playFailed', p.toast));
 
-  if (!enabled) {
-    return (
-      <div className={styles.connect} data-mocap="plugin-off">
-        <YellowKey label={t('mocap.turnOn')} icon="sync" onClick={() => navigate(switchRoute('motion_capture'))} />
-      </div>
-    );
-  }
-  if (off === null) return null;
-  if (off) {
-    return (
-      <div className={styles.connect} data-mocap="off">
-        <YellowKey label={t('mocap.connect')} icon="sync" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_mocap' })} />
-      </div>
-    );
+  // Why every control is off: the plug-in is.
+  const pluginOff = enabled ? null : offReason('motion_capture');
+  if (!pluginOff) {
+    if (unread) {
+      return (
+        <div data-mocap="unread">
+          <ReadError message={t('mocap.unread')} onRetry={readServices} />
+        </div>
+      );
+    }
+    if (off === null) return null;
+    if (off) {
+      return (
+        <div className={styles.connect} data-mocap="off">
+          <YellowKey label={t('mocap.connect')} icon="sync" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_mocap' })} />
+        </div>
+      );
+    }
   }
 
   const busy = now.phase === 'busy';
@@ -375,9 +406,15 @@ export function MocapTry(p: MocapTryProps) {
     </SRow>
   );
   const toggle = (id: string, title: string, desc: string | undefined, on: boolean, set: (v: boolean) => void) =>
-    row(id, title, desc, <Switch checked={on} label={title} disabled={file && busy} onChange={set} />);
+    row(id, title, desc, <Switch checked={on} label={title} disabled={pluginOff != null || (file && busy)} disabledReason={pluginOff ?? undefined} onChange={set} />);
   return (
     <div className={styles.pane} data-mocap="">
+      {pluginOff && (
+        <div className={styles.turnOn} data-mocap="plugin-off">
+          <span>{pluginOff}</span>
+          <YellowKey label={t('mocap.turnOn')} icon="sync" onClick={() => navigate(switchRoute('motion_capture'))} />
+        </div>
+      )}
       <SecHead title={t('mocap.sourceHead')} />
       <div className={styles.rows} data-theme="dark">
         {row(
@@ -392,7 +429,7 @@ export function MocapTry(p: MocapTryProps) {
               { value: 'live', label: t('mocap.live') },
               { value: 'file', label: t('mocap.file') },
             ]}
-            disabled={busy || liveActive}
+            disabled={pluginOff != null || busy || liveActive}
             onChange={(v) => setSourceMode(v as SourceMode)}
           />,
         )}
@@ -401,7 +438,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_video',
               t('mocap.video'),
               video ? video.displayName : t('mocap.noVideo'),
-              <Btn variant="secondary" disabled={busy} onClick={pickVideo}>
+              <Btn variant="secondary" disabled={pluginOff != null || busy} disabledReason={pluginOff ?? undefined} onClick={pickVideo}>
                 {t('mocap.pickVideo')}
               </Btn>,
             )
@@ -409,7 +446,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_screen',
               t('mocap.screen'),
               t('mocap.screenDesc'),
-              <Btn variant="secondary" disabled={liveActive || loadingSources} onClick={refreshSources}>
+              <Btn variant="secondary" disabled={pluginOff != null || liveActive || loadingSources} disabledReason={pluginOff ?? undefined} onClick={refreshSources}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               sources.length > 0 && (
@@ -455,7 +492,7 @@ export function MocapTry(p: MocapTryProps) {
                 { value: 'instant', label: t('mocap.instant') },
                 { value: 'gemx_fah', label: t('mocap.gpu') },
               ]}
-              disabled={busy}
+              disabled={pluginOff != null || busy}
               onChange={(v) => setEngine(v as MocapEngine)}
             />,
           )}
@@ -468,7 +505,7 @@ export function MocapTry(p: MocapTryProps) {
             {liveActive ? (
               <WhiteCapsule label={t('mocap.stopLive')} icon="stop" size="lg" onClick={() => stopLiveStream(true)} />
             ) : (
-              <Btn variant="primary" icon="bolt" loading={starting} disabled={livePose === false} disabledReason={t('mocap.noLivePose')} onClick={() => void startLive()}>
+              <Btn variant="primary" icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false} disabledReason={pluginOff ?? t('mocap.noLivePose')} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}
@@ -506,7 +543,7 @@ export function MocapTry(p: MocapTryProps) {
             </div>
           ) : (
             <div className={styles.keys}>
-              <Btn variant="primary" disabled={!canCapture} disabledReason={t('mocap.pickFirst')} onClick={capture}>
+              <Btn variant="primary" disabled={pluginOff != null || !canCapture} disabledReason={pluginOff ?? t('mocap.pickFirst')} onClick={capture}>
                 {t('mocap.start')}
               </Btn>
             </div>
