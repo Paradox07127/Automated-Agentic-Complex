@@ -2,12 +2,13 @@
 // without a target takes a click anywhere only after 600 ms; Esc skips and marks the tour seen; `{key:…}` shows the saved key.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { anchorOf, canOpen, fillKeys } from '../../src/guide/engine';
 import { GuideLayer, REPLAY_GUIDE, startTour } from '../../src/guide/GuideLayer';
 import { ARM_MS, GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
 import { TOURS, type GuideTour } from '../../src/guide/tours';
+import { FakeAudio } from './fakeAudio';
 
 /** A `[data-guide]` element the page laid out at a box on screen. */
 function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }): HTMLElement {
@@ -21,8 +22,14 @@ function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }
 const her = { name: '示例甲' };
 const card = () => screen.queryByRole('dialog');
 
+// GuideLayer reads her lines through the fake bridge's voice, which is ready.
+beforeEach(() => {
+  vi.stubGlobal('AudioContext', FakeAudio);
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
   vi.useRealTimers();
   vi.restoreAllMocks();

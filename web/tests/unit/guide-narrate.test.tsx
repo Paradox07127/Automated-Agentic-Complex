@@ -7,29 +7,11 @@ import { GuideRun } from '../../src/guide/GuideRun';
 import { narrator, type Narrator } from '../../src/guide/narrate';
 import type { GuideTour } from '../../src/guide/tours';
 import i18n from '../../src/i18n';
+import { FakeAudio, started } from './fakeAudio';
 
 vi.mock('../../src/bridge/agentd', async (orig) => ({ ...(await orig<typeof import('../../src/bridge/agentd')>()), get: vi.fn(), previewVoice: vi.fn(), readCharacterVoice: vi.fn() }));
 
 const TUNING = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-const started: number[] = [];
-
-class FakeAudio {
-  state = 'running';
-  currentTime = 0;
-  destination = {};
-  createBuffer(_c: number, n: number) {
-    return { getChannelData: () => new Float32Array(n), duration: 1 };
-  }
-  createBufferSource() {
-    return { connect() {}, start: () => started.push(1), stop() {}, buffer: null };
-  }
-  createGain() {
-    return { gain: { value: 1 }, connect() {} };
-  }
-  resume() {}
-  close() {}
-}
-
 function setUp({ voice = { state: 'ready', reason: null as string | null }, visible = true, language = 'zh' as string | null } = {}) {
   vi.mocked(agentd.get).mockResolvedValue({ items: { voice } });
   vi.spyOn(getBridge().avatar, 'state').mockResolvedValue({ visible } as Awaited<ReturnType<ReturnType<typeof getBridge>['avatar']['state']>>);
