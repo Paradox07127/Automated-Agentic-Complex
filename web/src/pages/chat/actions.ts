@@ -20,12 +20,12 @@ import {
 import { answer } from '../../features/approval/decide';
 import type { TaskAction } from '../../features/task';
 import i18next from '../../i18n';
+import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
 import { sendOpened } from '../tasks/deliveryCalls';
 import type { TasksLocal, TasksView } from '../tasks/model';
-import { navigate } from '../tasks/params';
 import type { SendOptions } from './Composer';
 import { bringOut, createDeliver } from './deliver';
 import { reasonOf } from './reasons';

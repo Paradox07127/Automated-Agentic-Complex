@@ -1,11 +1,12 @@
 // Chat page demos `full` and `sparse` (prototype chat.js CH_TR / CH_TR_SP): turn traces with the fields agentd does
 // not send yet (judge choices on user turns, cache tokens and cost, motion length, observed window),
-// the facts those turns used, and the cross-conversation history behind 全部台词.
+// and the facts those turns used.
+import type { TraceEvent } from '../../bridge/traceEvents';
 import type { WireConversation, WireTraceTurn, WireTurn } from '../../domain/wire';
 import { at, atS, DAY } from './clock';
 import { isoWithOffset } from '../../domain/units';
-import type { ChatDemoSource, DemoEvent, DemoFact } from '../../pages/chat/demoTypes';
-import { C1, C2, C3, C4, CHARACTER, F1, F2, F4, F6 } from './ids';
+import type { ChatDemoSource, DemoFact } from '../../pages/chat/demoTypes';
+import { C1, CHARACTER, F1, F2, F4, F6 } from './ids';
 import { wireTurn } from './wire/chat';
 import { WIRE_FACTS } from './wire/memory';
 
@@ -61,11 +62,11 @@ const TPL: Array<[string, string, string, number, number]> = [
   ['motion', 'motion.started', 'motion.ended', 2350, 1000],
 ];
 
-function protoEvents(o: Proto): DemoEvent[] {
+function protoEvents(o: Proto): TraceEvent[] {
   const k = o.ms / 3400;
   const iso = (t: number) => isoWithOffset(o.start + Math.round(t));
   const model = o.model ?? { name: 'claude-sonnet-4-5', in: 2900, cache: 2300, out: 180, cost: 0.011 };
-  const out: DemoEvent[] = [];
+  const out: Array<Pick<TraceEvent, 'kind' | 'status' | 't_wall' | 'duration_ms' | 'attrs'>> = [];
   let failEnd = Infinity;
   for (const [fam, startKind, endKind, t0r, dr] of TPL) {
     if ((fam === 'obs' && !o.obs) || (fam === 'motion' && !o.motion)) continue;
@@ -100,7 +101,13 @@ function protoEvents(o: Proto): DemoEvent[] {
                 : {};
     out.push({ kind: endKind, status: 'ok', t_wall: iso(fam === 'input' ? 40 : end), ...(startKind ? { duration_ms: end - lineT0 } : {}), attrs });
   }
-  return out.sort((a, b) => Date.parse(a.t_wall) - Date.parse(b.t_wall));
+  const trace_id = `trace-${o.turn_id}`;
+  return out
+    .sort((a, b) => Date.parse(a.t_wall) - Date.parse(b.t_wall))
+    .map((e, i) => ({
+      v: 1, event_id: `${trace_id}-e${i}`, trace_id, turn_id: o.turn_id, turn_generation: null, span_id: i.toString(16).padStart(16, '0'), parent_span_id: null,
+      causation_id: null, producer: e.kind.startsWith('playback.') ? 'avatar' : 'agentd', producer_epoch: 1, seq: i + 1, t_mono_ms: Date.parse(e.t_wall) - o.start, ...e,
+    }));
 }
 
 const row = (conversation_id: string | null) => (o: Proto): WireTraceTurn => ({
@@ -134,47 +141,18 @@ const uses = (ids: string[], mode: 'injected' | 'mentioned' = 'injected') => ids
 const facts = (used: Record<string, string[]>): DemoFact[] =>
   Object.keys(FACT_TEXT).map((id) => ({ fact_id: id, text: FACT_TEXT[id] ?? '', recent_uses: uses(used[id] ?? []) }));
 
-/** Turns per hour of the last 24 h for a conversation (prototype CH_HR). */
-const hourly = (counts: Record<number, number>, conv: string, base: number): WireTurn[] =>
-  Object.entries(counts).flatMap(([h, n]) =>
-    Array.from({ length: n }, (_, i) => {
-      const t = atS(Number(h), Math.min(58, 3 + i * 7));
-      return wireTurn(conv, base + Number(h) * 10 + i, `turn-h-${conv.slice(0, 4)}-${h}-${i}`, 'text', '', '', t, t + 6);
-    }),
-  );
-
-const LINES: WireTurn[] = [
-  wireTurn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。', atS(14, 29, 40), atS(14, 29, 46)),
-  wireTurn(C1, 403, 'tr7', 'text', '', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。', atS(14, 25, 51), atS(14, 26)),
-  wireTurn(C2, 271, 'turn-c2-7', 'text', '', '日志里 11:38 心跳连续 3 次超时，之后重连成功。', atS(11, 40), atS(11, 40, 8)),
-  wireTurn(C3, 181, 'turn-c3-3', 'text', '把十月的账单按类别汇总一下。', '', atS(9, 12), atS(9, 12, 6)),
-  wireTurn(C4, 121, 'turn-c4-41', 'text', '', 'P95 降到 15.6 ms 了，主要是阴影那一趟。', atS(16, 5) - (2 * DAY) / 1000, atS(16, 5, 8) - (2 * DAY) / 1000),
-];
-
-/** Filler turns carry no text; 全部台词 shows only lines with words. */
-const FULL_HISTORY: WireTurn[] = [
-  ...LINES,
-  ...hourly({ 8: 1, 9: 2, 10: 1, 11: 2, 12: 1, 13: 2, 14: 5 }, C1, 1000),
-  ...hourly({ 10: 3, 11: 5 }, C2, 2000),
-  ...hourly({ 9: 3 }, C3, 3000),
-].sort((a, b) => b.started_at - a.started_at);
-
 export const CHAT_DEMO: Record<'full' | 'sparse', ChatDemoSource> = {
   full: {
     rows: FULL.map(row(C1)),
     events: Object.fromEntries(FULL.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
     facts: facts({ f2: ['tr8', 'tr7', 'tr3'], f6: ['tr7'] }),
     learned: { 'tr7': ['f1'] },
-    history: FULL_HISTORY,
-    side: [{ t0: at(14, 29, 40), t1: at(14, 29, 46) }],
   },
   sparse: {
     rows: SPARSE.map(row(S1)),
     events: Object.fromEntries(SPARSE.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
     facts: facts({ f2: ['turn-s1-3'] }),
     learned: { 'turn-s1-4': ['f4'] },
-    history: [...SPARSE_TURNS].reverse(),
-    side: [],
   },
 };
 

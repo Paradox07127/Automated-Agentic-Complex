@@ -244,6 +244,35 @@ describe('响度补偿', () => {
   });
 });
 
+describe('声线 failures', () => {
+  it('a failed read says why in words, not the code', async () => {
+    const down: MockRoute = { method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 503, body: { error: 'no_bindings' } }) };
+    await open({}, [down]);
+    const bar = await screen.findByText(/读取声线失败：/);
+    expect(bar.textContent).not.toContain('no_bindings');
+  });
+
+  it('a refused save shows agentd\'s own sentence when it sent one, else words for the code', async () => {
+    const toast = vi.fn();
+    let detail: string | undefined = '请填写模型名称：语音服务需要它才能发声';
+    const refuse: MockRoute = { method: 'PUT', path: '/characters/:character_id/voice', handler: () => ({ status: 400, body: { error: 'invalid_payload', ...(detail ? { detail } : {}) } }) };
+    await open({ toast }, [refuse]);
+    await toCfg();
+    await act(async () => void fireEvent.change(screen.getByRole('slider', { name: '响度补偿' }), { target: { value: '6' } }));
+    // A refused save keeps the draft, so 应用 stays.
+    const save = () => act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await save();
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('未能保存声线：请填写模型名称：语音服务需要它才能发声', { severity: 'danger' }));
+    detail = undefined;
+    toast.mockClear();
+    await save();
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [text] = toast.mock.calls[0]! as [string];
+    expect(text.startsWith('未能保存声线：')).toBe(true);
+    expect(text).not.toContain('invalid_payload');
+  });
+});
+
 describe('声线 without a service', () => {
   it('blocks the pane with 前往配置 when the TTS does not answer', async () => {
     window.location.hash = '#/character?demo=voice-down';

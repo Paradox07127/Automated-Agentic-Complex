@@ -2,12 +2,12 @@
 // conversation titles; and the words the list and the detail share.
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
+import type { TraceEvent } from '../../bridge/traceEvents';
 import { readConversations } from '../../data/conversations';
 import { formatClock, type VisualStateKey } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { ChatDemoSource } from '../chat/demoTypes';
-import type { TraceEvent } from '../chat/turnTrace';
 
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
 export type TextEvent = TraceEvent & { text?: Record<string, unknown> };

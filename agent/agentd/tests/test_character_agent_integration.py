@@ -14,7 +14,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from models.model_backends import DEFAULTS as MODEL_DEFAULTS
 from character_agent.harness import acp_agents, deepseek
-from character_agent.integration import CharacterAgentController
+from character_agent.integration import CharacterAgentController, KernelNotReady
 from character_agent.services.settings import RuntimeSettings
 from personal.history import History
 from personal.memory import Memory
@@ -2578,6 +2578,11 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
             status, body = test_server.SayTest.request(self, 'POST', '/agent/jobs', {'title': '整理', 'text': '整理资料'})
         self.assertEqual((status, body), (503, {'error': 'native_login_required', 'runtime': 'codex'}))
         self.assertEqual(self.controller.jobs.store.list(), [])
+
+    def test_continue_question_without_ready_kernel_is_503_like_post_job(self):
+        with patch.object(self.controller, 'continue_interaction', side_effect=KernelNotReady('native_login_required', 'codex')):
+            status, body = test_server.SayTest.request(self, 'POST', '/agent/interactions/' + 'a' * 32 + '/continue', {'expected_version': 1})
+        self.assertEqual((status, body), (503, {'error': 'native_login_required', 'runtime': 'codex'}))
 
     def test_claude_code_readiness_follows_its_discovered_cli_and_login(self):
         self.controller.settings.save({'backend': 'claude', 'runtime_source': 'local'})

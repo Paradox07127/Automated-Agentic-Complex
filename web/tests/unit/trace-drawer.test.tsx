@@ -83,10 +83,12 @@ describe(' 运行记录 复制 JSON', () => {
   it('keeps no text: every {len, head} head is blank and error_message is gone', () => {
     const row: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',
       result: 'failed', duration_ms: 900 };
+    const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
+      causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
     const events = [
-      { kind: 'input.received', status: 'ok', t_wall: '2026-11-24T10:00:00.000Z', attrs: { source: 'text', text: { len: 4, head: '你好世界' } }, text: { text: '你好世界' } },
-      { kind: 'context.assembled', status: 'ok', t_wall: '2026-11-24T10:00:00.100Z', attrs: { items: [{ type: 'note', note: { len: 3, head: '小纸条' } }] } },
-      { kind: 'turn.settled', status: 'failed', t_wall: '2026-11-24T10:00:00.900Z', attrs: { error_code: 'kernel_failed', error_message: '密钥过期了' } },
+      { ...t1(1), kind: 'input.received', status: 'ok', t_wall: '2026-11-24T10:00:00.000Z', attrs: { source: 'text', text: { len: 4, head: '你好世界' } }, text: { text: '你好世界' } },
+      { ...t1(2), kind: 'context.assembled', status: 'ok', t_wall: '2026-11-24T10:00:00.100Z', attrs: { items: [{ type: 'note', note: { len: 3, head: '小纸条' } }] } },
+      { ...t1(3), kind: 'turn.settled', status: 'failed', t_wall: '2026-11-24T10:00:00.900Z', attrs: { error_code: 'kernel_failed', error_message: '密钥过期了' } },
     ];
     const onCopy = vi.fn();
     render(

@@ -17,6 +17,7 @@ import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select,
 import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
+import { failure } from './api';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
 import { voiceLanguage, voiceLines } from './voiceLines';
@@ -68,6 +69,12 @@ function voiceFailure(reason: string | null): string {
 }
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? null;
+
+/** A failed voice read or write: agentd's own sentence when it sent one. */
+const failText = (e: unknown) => {
+  const f = failure(e);
+  return f.detail ?? f.text;
+};
 
 const PACK_FAILURES = ['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
 const packFailure = (reason: string) => {
@@ -201,7 +208,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
   // The GPT-SoVITS 接口 and the OpenAI 兼容接口 speak with the voice named here, not one from her package or a pack.
   const packed = provider === 'gsv_cpp' || provider === 'gsv_remote';
   const body = q.isError ? (
-    <ErrBar message={t('voice.readFailed', { error: q.error instanceof Error ? q.error.message : String(q.error) })} onRetry={() => void q.refetch()} />
+    <ErrBar message={t('voice.readFailed', { error: failText(q.error) })} onRetry={() => void q.refetch()} />
   ) : settings.isError ? (
     <ErrBar message={t('voice.settingsFailed', { error: readFail(settings.error) })} onRetry={() => void settings.refetch()} />
   ) : !q.data || !settings.data ? (
@@ -339,7 +346,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     setBusy(null);
     return readVoiceReference(character, prof?.id ?? '', ref).then(
       (r) => live.current && n === asked.current && player.play('ref', r.pcm_base64, r.sample_rate),
-      (e: unknown) => toast(t('voice.refFailed', { error: e instanceof Error ? e.message : String(e) }), { severity: 'danger' }),
+      (e: unknown) => toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' }),
     );
   };
 
@@ -373,7 +380,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       },
       (e: unknown) => {
         if (live.current) setSaving(false);
-        toast(t('voice.saveFailed', { error: e instanceof Error ? e.message : String(e) }), { severity: 'danger' });
+        toast(t('voice.saveFailed', { error: failText(e) }), { severity: 'danger' });
       },
     );
   };

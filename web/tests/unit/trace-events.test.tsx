@@ -86,7 +86,11 @@ describe('经过 approval steps', () => {
     started_at: '2026-11-24T10:00:00.000Z', result, duration_ms: 5000 });
   const at = (ms: number) => `2026-11-24T10:00:0${ms / 1000}Z`;
   const ask = (id: string, ms: number) => ({ kind: 'approval.opened', status: 'ok', t_wall: at(ms), attrs: { request_id: id, tool: 'Bash' } });
-  const stepOf = (result: string, events: Parameters<typeof buildTurn>[0]['events']) => buildTurn({ row: row(result), events }).steps.filter((s) => s.icon === 'shield');
+  type Bare = Pick<Parameters<typeof buildTurn>[0]['events'][number], 'kind' | 'status' | 't_wall' | 'attrs'>;
+  const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
+    causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
+  const stepOf = (result: string, events: Bare[]) =>
+    buildTurn({ row: row(result), events: events.map((e, i) => ({ ...t1(i + 1), ...e })) }).steps.filter((s) => s.icon === 'shield');
 
   it('names and lamps each ask by what became of it', () => {
     const steps = stepOf('ok', [

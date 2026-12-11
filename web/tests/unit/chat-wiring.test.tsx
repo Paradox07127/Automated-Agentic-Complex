@@ -559,6 +559,20 @@ describe('chat actions', () => {
     await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/continue`).map((c) => c.body)).toEqual([{ expected_version: 3 }, { expected_version: 5 }]));
   });
 
+  it('a 继续 refused with 503 and the runtime says the kernel is not ready, as a job start does', async () => {
+    const actions: Array<{ label: string; onClick?: () => void }> = [];
+    const { fromInteraction } = await import('../../src/domain');
+    const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
+    const { a, pushes } = await actionsWith({ push: (m, o) => void (pushes.push(m), o?.action && actions.push(o.action)) }, [
+      { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision: 3, resume_required: true } }) },
+      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision: 3 }] } }) },
+      { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ({ status: 503, body: { error: 'native_login_required', runtime: 'codex' } }) },
+    ]);
+    await a.answer(q, { scope: ['包含'] });
+    actions[0]!.onClick?.();
+    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('执行内核未就绪'))).toBe(true));
+  });
+
   it('a first line with no conversation opens one for her character with POST /conversations {character_id}', async () => {
     const { b, a } = await actionsWith({ conv: null });
     await a.send('你好');

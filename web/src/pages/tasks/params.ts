@@ -26,5 +26,3 @@ export function parseTasksParams(search: string): TasksParams {
     create: KINDS.includes(create) ? (create as CreateKind) : null,
   };
 }
-
-export { navigate } from '../../shell/nav';

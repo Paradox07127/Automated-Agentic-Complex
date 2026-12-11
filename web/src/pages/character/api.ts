@@ -115,7 +115,8 @@ const REASONS = ['no_state', 'invalid_character_id', 'invalid_since', 'invalid_l
 const reason = (code: string) =>
   (REASONS as readonly string[]).includes(code) ? i18next.t(`character:api.reason.${code as (typeof REASONS)[number]}`) : undefined;
 
-export type Failure = { kind: 'offline' | 'conflict' | 'other'; text: string };
+/** `detail`: agentd's own sentence for the refusal, when its body has one (speech.py voice save). */
+export type Failure = { kind: 'offline' | 'conflict' | 'other'; text: string; detail?: string };
 
 /** What the page says about a failed agentd call. */
 export function failure(e: unknown): Failure {
@@ -124,7 +125,8 @@ export function failure(e: unknown): Failure {
     const fault = serverFaultText(e);
     if (fault) return { kind: 'other', text: fault };
     if (isConflict(e)) return { kind: 'conflict', text: conflictText() };
-    return { kind: 'other', text: reason(e.code) ?? (e.status === 0 ? i18next.t('character:api.notSent') : codeText(e.code) ?? i18next.t('character:api.status', { status: e.status })) };
+    const text = reason(e.code) ?? (e.status === 0 ? i18next.t('character:api.notSent') : codeText(e.code) ?? i18next.t('character:api.status', { status: e.status }));
+    return { kind: 'other', text, ...(e.detail ? { detail: e.detail } : {}) };
   }
   return { kind: 'other', text: i18next.t('character:api.noReason') };
 }

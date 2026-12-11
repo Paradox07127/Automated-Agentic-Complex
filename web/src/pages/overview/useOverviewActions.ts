@@ -26,7 +26,7 @@ const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
 const answerText = (label: AnswerWord) =>
   i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
-const NO_PAUSE: Pause = { paused_until: null, quiet_until: null, meeting: false, off: false };
+const NO_PAUSE: Pause = { paused_until: null, quiet_until: null, meeting: false };
 
 /** Next 07:00 local after `now`: 「安静到明早」. */
 export function nextMorning(now: number): number {

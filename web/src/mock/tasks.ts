@@ -169,9 +169,7 @@ const LINES: Record<string, string[]> = {
 };
 
 function decide(action: 'accept' | 'reject'): MockRoute['handler'] {
-  return ({ params, query, body }) => {
-    const code = query.get('fail');
-    if (code) return bad(code, 409);
+  return ({ params, body }) => {
     if (!keysAre(body, 'expected_revision', 'generation', 'delivery_id')) return bad('invalid_delivery_payload');
     const row = rowOf(params.id ?? '');
     if (!row) return bad('unknown_task', 404);

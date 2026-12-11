@@ -67,8 +67,6 @@ export interface Pause {
   paused_until: number | null;
   quiet_until: number | null;
   meeting: boolean;
-  /** Observation switched off by a launch flag. */
-  off: boolean;
 }
 
 /** What the overview shows, put together from agentd's reads and the bridge. A null region could not be read. */
@@ -267,7 +265,6 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
       paused_until: isoToMsOrNull(st.observation.paused_until),
       quiet_until: isoToMsOrNull(st.observation.quiet_until),
       meeting: st.observation.meeting,
-      off: st.observation.off,
     })),
   };
 }

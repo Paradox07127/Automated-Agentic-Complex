@@ -94,7 +94,7 @@ describe('overview reads', () => {
     serve();
     const s = await loadOverview('pause', false);
     expect(s.reminders[0]).toEqual({ id: 'c2b3c4d5e6f7', title: '站会', due_at: at(10, 30), triggered: true, seen_at: at(10, 30, 5) });
-    expect(s.pause).toEqual({ paused_until: NOW + 18 * MINUTE, quiet_until: null, meeting: false, off: false });
+    expect(s.pause).toEqual({ paused_until: NOW + 18 * MINUTE, quiet_until: null, meeting: false });
     const sessions = s.day.segments.flatMap((g) => g.sessions);
     expect(sessions.find((x) => x.id === S_C07A)).toMatchObject({ started_at: at(14, 20), ended_at: null });
     // The ledger's bare id is matched to the live registry session, which is still waiting.
@@ -241,7 +241,7 @@ describe('overview writes', () => {
     expect(spy).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 });
     expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null });
     expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: false });
-    await waitFor(() => expect(hook.result.current.pause).toEqual({ paused_until: null, quiet_until: null, meeting: false, off: false }));
+    await waitFor(() => expect(hook.result.current.pause).toEqual({ paused_until: null, quiet_until: null, meeting: false }));
   });
 
   it('「到明早」 ends at the next 07:00', () => {
