@@ -5,6 +5,7 @@ import time
 
 from daemon.constants import SPEECH_TRACES, LINE_ENTRIES
 from personal.memory import mentions
+from voice.reasons_generated import CONNECTION_LOST
 from voice.speech import PLAYING
 from traces.trace_store import new_span_id
 from infra.localtime import ms_since, wall
@@ -58,7 +59,7 @@ class SpeechControlMixin:
                      or self.speech.turn_of(speech_id) in self._cut_lines):
             # A clause_end cut let this clause play to its end; the clauses it dropped send no receipt.
             self._dropped((self.speech.turn_of(speech_id), utterance_id, None))
-        if not applied or state != "interrupted" or reason == "connection_lost":
+        if not applied or state != "interrupted" or reason == CONNECTION_LOST:
             return applied, why
         self._settle(self.speech.turn_of(speech_id), self.speech.heard(speech_id)[0] if utterance_id is None
                      else self.speech.heard_utterance(utterance_id))

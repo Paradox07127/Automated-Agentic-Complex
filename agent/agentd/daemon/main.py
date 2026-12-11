@@ -59,6 +59,7 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from voice.providers.gsv_cpp_proc import VoiceSpeed
+from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
 from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider
@@ -350,7 +351,7 @@ def use_voice(server, args, cid):
             server.voice.relay().gain = lambda: speech_gain(server.voice_volume,
                                                             server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
-        server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
+        server.voice = NoVoice(START_FAILED)  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
     if isinstance(server.voice, EngineVoice):
         server.voice.probe()
@@ -645,7 +646,7 @@ def main(secret_store=None):
     server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
         if args.gsv_server and args.voice_provider == "gsv_cpp" else None
     if not voice_on:
-        server.voice = NoVoice("plugin_off")
+        server.voice = NoVoice(PLUGIN_OFF)
     else:
         server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
         server.gsv_variant = args.gsv_variant
