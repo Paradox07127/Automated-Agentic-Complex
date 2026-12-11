@@ -68,8 +68,8 @@ def main():
     p.add_argument('--steps', type=int)
     p.add_argument('--tmr', nargs=2, metavar=('TMR_DIR', 'MODELS_DIR'))
     a = p.parse_args()
-    classes = json.loads(Path(a.prompts).read_text())['classes']; labels = list(classes); texts = [classes[k][0] for k in labels]
-    token = (Path(a.token_file).read_text() if a.token_file else os.environ['MOTION_SERVICE_TOKEN']).strip()
+    classes = json.loads(Path(a.prompts).read_text(encoding='utf-8'))['classes']; labels = list(classes); texts = [classes[k][0] for k in labels]
+    token = (Path(a.token_file).read_text(encoding='utf-8') if a.token_file else os.environ['MOTION_SERVICE_TOKEN']).strip()
     c = Client(a.url, token); out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     health = c.wait_ready(a.wait); skeleton = json.loads(c.request('/v1/skeleton')[1])
     steps = {} if a.steps is None else {'steps': a.steps}
@@ -87,7 +87,7 @@ def main():
     text_dir = out / 'text'; text_dir.mkdir(exist_ok=True)
     np.savez_compressed(text_dir / 'joints.npz', **joints)
     (text_dir / 'meta.json').write_text(json.dumps({'framework': 'kimodo', 'model': health['model'], 'steps': steps.get('steps', health['default_steps']), 'frames': SECONDS*30, 'fps': 30,
-        'names': skeleton['names'], 'labels': labels, 'texts': texts, 'mismatch_source_label': labels, 'records': records, 'peak_GiB': None}, indent=1))
+        'names': skeleton['names'], 'labels': labels, 'texts': texts, 'mismatch_source_label': labels, 'records': records, 'peak_GiB': None}, indent=1), encoding='utf-8')
 
     motion, turn = c.generate(prompt='', seconds=SECONDS, **steps, seed=0, constraints={'root': TURN90})
     root = motion['smooth_root_pos'][0][:, [0, 2]]; hv = motion['global_root_heading'][0]
@@ -103,7 +103,7 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from eval_tmr import Tmr, load_motion_dir
         summary['tmr'] = Tmr(*a.tmr).evaluate(*load_motion_dir(text_dir))
-    (out / 'bench.json').write_text(json.dumps(summary, indent=1))
+    (out / 'bench.json').write_text(json.dumps(summary, indent=1), encoding='utf-8')
     print(json.dumps({k: v for k, v in summary.items() if k != 'warm'} | {'warm': {k: v for k, v in summary['warm'].items() if k != 'runs'}}
                      | ({'tmr': {k: v for k, v in summary['tmr'].items() if k != 'samples'}} if a.tmr else {}), indent=1))
 

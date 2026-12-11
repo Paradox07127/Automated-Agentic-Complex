@@ -70,7 +70,7 @@ def read_dataset(d):
     """(clips {id, text, local_rot_mats, root_positions}, number of rows skipped for having no text)."""
     d = Path(d)
     clips, skipped = [], 0
-    for line in (d/'manifest.jsonl').read_text().splitlines():
+    for line in (d/'manifest.jsonl').read_text(encoding='utf-8').splitlines():
         row = json.loads(line)
         text = clip_text(row)
         if not text:
@@ -263,7 +263,7 @@ def text_encoder_id():
 def manifest_texts(dirs):
     texts = {}
     for d in dirs:
-        for line in (Path(d)/'manifest.jsonl').read_text().splitlines():
+        for line in (Path(d)/'manifest.jsonl').read_text(encoding='utf-8').splitlines():
             text = clip_text(json.loads(line))
             if text:
                 texts[text_key(text)] = text
@@ -281,7 +281,7 @@ def encode(args):
 
 
 def selfsample(args):
-    bodies = json.loads(Path(args.prompts).read_text())
+    bodies = json.loads(Path(args.prompts).read_text(encoding='utf-8'))
     out = Path(args.out)
     (out/'clips').mkdir(parents=True, exist_ok=True)
     backend = bk.KimodoBackend(DEV)
@@ -294,7 +294,7 @@ def selfsample(args):
             np.savez(out/'clips'/f'{cid}.npz', local_rot_mats=arrays['local_rot_mats'][0], root_positions=arrays['root_positions'][0], fps=sv.FPS)
             rows.append({'id': cid, 'npz': f'clips/{cid}.npz', 'frames': r['frames'], 'seconds': r['frames']/sv.FPS, 'caption': r['prompt'],
                          'caption_template': None, 'character': 'kimodo', 'category': 'selfsample'})
-    (out/'manifest.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in rows))
+    (out/'manifest.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in rows), encoding='utf-8')
     print(json.dumps({'clips': len(rows), 'out': str(out)}))
 
 

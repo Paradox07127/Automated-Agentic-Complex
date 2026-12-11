@@ -261,7 +261,7 @@ def main():
     p.add_argument("--n", type=int, default=N)
     p.add_argument("--steps", type=int)
     a = p.parse_args()
-    token = (Path(a.token_file).read_text() if a.token_file else os.environ["MOTION_SERVICE_TOKEN"]).strip()
+    token = (Path(a.token_file).read_text(encoding="utf-8") if a.token_file else os.environ["MOTION_SERVICE_TOKEN"]).strip()
     a.out.mkdir(parents=True, exist_ok=True)
     cache = a.out / "motion-cache"
     cache.mkdir(exist_ok=True)
@@ -277,10 +277,10 @@ def main():
     doc = {"url": a.url, "package": str(a.package.resolve()), "n": a.n, "warmup": WARMUP, "steps": a.steps,
            "budget_s": {"perform": performer.PERFORM_BUDGET, "request": performer.REQUEST_BUDGET}, "health_before": before, "health_after": health(a.url, token),
            "summary": summary, **result}
-    (a.out / "latency.json").write_text(json.dumps(doc, indent=1))
+    (a.out / "latency.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
     header = (f"# Motion latency: {a.url}\n\npackage `{a.package.resolve().name}`, n={a.n} after {WARMUP} warm-ups, "
               f"steps={a.steps or 'service default'}, busy before: {before.get('busy')}")
-    (a.out / "summary.md").write_text(markdown(summary, header))
+    (a.out / "summary.md").write_text(markdown(summary, header), encoding="utf-8")
     print(markdown(summary, header))
 
 

@@ -28,6 +28,8 @@ class FakeBackend:
     min_steps = 1
     max_steps = 10
     default_steps = 4
+    supports_keyframes = False
+    styles = []
     skeleton = {'names': [f'j{i}' for i in range(J)], 'parents': [-1]+[0]*(J-1), 'neutral_joints': [[0, 0, 0]]*J, 'foot_indices': [24, 25, 28, 29]}
 
     def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
@@ -41,8 +43,9 @@ class FakeBackend:
         self.cache = {p: None for p in warm_prompts}
         self.warm_prompts = len(warm_prompts)
 
-    def generate(self, prompt, frames, seed, steps, root, effectors):
-        self.requests.append(dict(prompt=prompt, frames=frames, seed=seed, steps=steps, root=root, effectors=effectors))
+    def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
+        self.requests.append(dict(prompt=prompt, frames=frames, seed=seed, steps=steps, root=root, effectors=effectors,
+                                  keyframes=keyframes, style=style))
         self.started.release()
         if self.gate is not None:
             self.gate.wait()
@@ -52,9 +55,9 @@ class FakeBackend:
 
 
 class ServerTest(unittest.TestCase):
-    def start(self, backend, timeout=server.TIMEOUT_S, default_steps=None, steps_bounds=None):
+    def start(self, backend, timeout=server.TIMEOUT_S, default_steps=None):
         self.backend = backend
-        self.httpd = server.serve(backend, TOKEN, '127.0.0.1', 0, timeout, default_steps, steps_bounds)
+        self.httpd = server.serve(backend, TOKEN, '127.0.0.1', 0, timeout, default_steps)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
@@ -102,71 +105,38 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {**FakeBackend.skeleton, 'lora': None})
 
-    def test_main_passes_the_options_to_ardy_by_default_and_supports_kimodo(self):
-        made = []
-
-        def backend(*args, **kwargs):
-            made.append((args, kwargs))
-            return FakeBackend(**kwargs)
-
+    def run_main(self, *extra, backend='ardy'):
+        """Runs server.main with a fake backend module; (keyword arguments the backend got, keyword arguments serve got)."""
+        made, served = [], []
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (tmp / 'token').write_text(TOKEN)
-        (tmp / 'warm.json').write_text(json.dumps(['a person sits down on a stool', 'a person stands up from a stool']))
-        argv = ['server.py', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps', '--half', 'fp16',
-                '--fast-sampler', 'on', '--mmap-vocab', 'on', '--warm-prompts', str(tmp / 'warm.json'),
-                '--text-encoder-url', 'http://127.0.0.1:9550/encode']
-        served = []
-        with mock.patch.object(sys, 'argv', argv), mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=backend)}), \
-                mock.patch.object(server, 'serve', lambda *a, **k: served.append((a, k)) or mock.Mock()), redirect_stdout(io.StringIO()):
+        (tmp / 'token').write_text(TOKEN, encoding='utf-8')
+        argv = ['server.py', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps', *extra]
+        cls = {'ardy': 'ArdyBackend', 'kimodo': 'KimodoBackend'}[backend]
+        module = types.SimpleNamespace(**{cls: lambda *a, **k: made.append(k) or FakeBackend(**k)})
+        with mock.patch.object(sys, 'argv', argv), mock.patch.dict(sys.modules, {f'backend_{backend}': module}), \
+                mock.patch.object(server, 'serve', lambda *a, **k: served.append(k) or mock.Mock()), redirect_stdout(io.StringIO()):
             server.main()
-        self.assertEqual(made, [(('mps',), {'half': 'fp16', 'fast_sampler': True, 'mmap_vocab': True,
-                                            'warm_prompts': ['a person sits down on a stool', 'a person stands up from a stool'],
-                                            'lora': None, 'text_encoder_url': 'http://127.0.0.1:9550/encode', 'text_encoder': 'http',
-                                            'text_model': None, 'text_projection': None, 'text_idle_s': 900.0, 'embed_cache': None,
-                                            'llama_server': None})])
-        self.assertEqual(served[0][1]['default_steps'], 4)
-        self.assertEqual(served[0][1]['steps_bounds'], (1, 10))
-        self.start(served[0][0][0])
-        health = json.loads(self.call('/v1/health')[2])
-        self.assertEqual({k: health[k] for k in ('half', 'fast_sampler', 'cache_size', 'warm_prompts', 'default_steps')},
-                         {'half': 'fp16', 'fast_sampler': True, 'cache_size': 2, 'warm_prompts': 2, 'default_steps': 4})
+        return made[0], served[0]
 
-        made.clear(); served.clear()
-        kimodo_argv = ['server.py', '--backend', 'kimodo', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps']
-        with mock.patch.object(sys, 'argv', kimodo_argv), mock.patch.dict(sys.modules, {'backend_kimodo': types.SimpleNamespace(KimodoBackend=backend)}), \
-                mock.patch.object(server, 'serve', lambda *a, **k: served.append((a, k)) or mock.Mock()), redirect_stdout(io.StringIO()):
-            server.main()
-        self.assertEqual(served[0][1]['default_steps'], 50)
-        self.assertEqual(made[0][0], ('mps',))
+    def test_main_runs_ardy_by_default_and_each_backend_with_its_default_steps(self):
+        self.assertEqual(self.run_main()[1]['default_steps'], 4)
+        self.assertEqual(self.run_main('--backend', 'kimodo', backend='kimodo')[1]['default_steps'], 50)
 
-    def test_main_selects_the_text_encoder(self):
-        made = []
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (tmp / 'token').write_text(TOKEN)
-        base = ['server.py', '--token-file', str(tmp / 'token'), '--port', '0', '--device', 'mps']
+    def test_main_gives_each_text_model_its_own_embed_cache(self):
+        def cache(model):
+            return Path(self.run_main('--text-encoder', 'llama', '--text-model', f'/m/{model}', '--text-projection', '/m/p.safetensors',
+                                  '--llama-server', '/m/llama/llama-server.exe', '--embed-cache', '/m/embed-cache.npz')[0]['embed_cache'])
 
-        def run(*extra):
-            made.clear()
-            with mock.patch.object(sys, 'argv', base + list(extra)), \
-                    mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=lambda *a, **k: made.append(k) or FakeBackend(**k))}), \
-                    mock.patch.object(server, 'serve', lambda *a, **k: mock.Mock()), redirect_stdout(io.StringIO()):
-                server.main()
-            return {k: made[0][k] for k in ('text_encoder', 'text_model', 'text_projection', 'text_idle_s', 'embed_cache', 'llama_server')}
+        q4, q6 = cache('Qwen3-8B-Q4_K_M.gguf'), cache('Qwen3-8B-Q6_K.gguf')
+        self.assertNotEqual(q4, q6)
+        self.assertEqual((q4.parent, q6.parent), (Path('/m'), Path('/m')))
 
-        self.assertEqual(run(), {'text_encoder': 'torch', 'text_model': None, 'text_projection': None, 'text_idle_s': 900.0, 'embed_cache': None,
-                                 'llama_server': None})
-        self.assertEqual(run('--text-encoder', 'mlx', '--text-model', '/m/Qwen3-8B-4bit', '--text-projection', '/m/p.safetensors',
-                             '--text-idle-s', '20', '--embed-cache', '/m/embed-cache.npz'),
-                         {'text_encoder': 'mlx', 'text_model': '/m/Qwen3-8B-4bit', 'text_projection': '/m/p.safetensors',
-                          'text_idle_s': 20.0, 'embed_cache': '/m/embed-cache.npz', 'llama_server': None})
-        self.assertEqual(run('--text-encoder', 'llama', '--text-model', '/m/Qwen3-8B-Q4_K_M.gguf', '--text-projection', '/m/p.safetensors',
-                             '--llama-server', '/m/llama/llama-server.exe', '--embed-cache', '/m/embed-cache.npz'),
-                         {'text_encoder': 'llama', 'text_model': '/m/Qwen3-8B-Q4_K_M.gguf', 'text_projection': '/m/p.safetensors',
-                          'text_idle_s': 900.0, 'embed_cache': '/m/embed-cache.npz', 'llama_server': '/m/llama/llama-server.exe'})
+    def test_main_rejects_bad_options(self):
         for bad in (['--text-encoder', 'mlx'], ['--text-encoder', 'http'], ['--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p', '--text-idle-s', '-1'],
-                    ['--text-encoder', 'llama', '--text-model', 'm.gguf', '--text-projection', 'p']):
+                    ['--text-encoder', 'llama', '--text-model', 'm.gguf', '--text-projection', 'p'],
+                    ['--fast-sampler', 'on'], ['--lora', 'lora.pt']):
             with self.subTest(bad=bad), self.assertRaises(SystemExit), mock.patch('sys.stderr', io.StringIO()):
-                run(*bad)
+                self.run_main(*bad)
 
     def test_missing_or_wrong_token_is_401(self):
         self.start(FakeBackend())
@@ -224,7 +194,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(z['foot_contacts'].shape, (1, 120, 4))
         self.assertEqual(self.backend.requests, [{'prompt': 'a person waves their right hand', 'frames': 120, 'seed': 7, 'steps': 6,
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
-            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}]}])
+            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}], 'keyframes': [], 'style': None}])
 
     def test_defaults_and_random_seed(self):
         self.start(FakeBackend())
@@ -297,11 +267,6 @@ class ServerTest(unittest.TestCase):
             supports_keyframes = True
             styles = ['anime']
 
-            def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
-                self.requests.append(dict(prompt=prompt, frames=frames, seed=seed, steps=steps,
-                                          root=root, effectors=effectors, keyframes=keyframes, style=style))
-                return super().generate(prompt, frames, seed, steps, root, effectors)[:3]
-
         self.start(FullBackend())
         health = json.loads(self.call('/v1/health')[2])
         self.assertEqual((health['capabilities']['keyframes'], health['capabilities']['styles']), (True, ['anime']))
@@ -360,9 +325,9 @@ class ServerTest(unittest.TestCase):
             def text_status(self):
                 return {'kind': 'mlx', **self.text.status()}
 
-            def generate(self, prompt, frames, seed, steps, root, effectors):
+            def generate(self, prompt, **request):
                 self.text.encode(prompt)
-                return super().generate(prompt, frames, seed, steps, root, effectors)
+                return super().generate(prompt, **request)
 
         self.start(TextBackend())
         self.assertEqual(json.loads(self.call('/v1/health')[2])['text_encoder'], {'kind': 'mlx', 'loaded': False, 'cache_size': 0})
@@ -514,7 +479,6 @@ class TextEncoderTest(unittest.TestCase):
 
     def test_a_cached_prompt_does_not_wait_for_a_load(self):
         loading, gate = threading.Event(), threading.Event()
-        self.addCleanup(gate.set)
 
         def slow_load():
             loading.set()
@@ -524,7 +488,11 @@ class TextEncoderTest(unittest.TestCase):
         cache = self.mod.EmbedCache(None)
         cache.put('wave', np.ones(4096, np.float32))
         lazy = self.mod.LazyTextEncoder(slow_load, idle_s=0, cache=cache)
-        threading.Thread(target=lazy.warm, daemon=True).start()
+        warm = threading.Thread(target=lazy.warm, daemon=True)
+        warm.start()
+        # Cleanups run in reverse: the gate opens, then the load ends here and never counts in a later test.
+        self.addCleanup(warm.join, 5)
+        self.addCleanup(gate.set)
         self.assertTrue(loading.wait(5))
         hit = []
         reader = threading.Thread(target=lambda: hit.append(lazy.encode('wave')), daemon=True)

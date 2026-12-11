@@ -1,6 +1,7 @@
 """Head-ROI cropper, MediaPipe FaceLandmarker iris-gaze tracker, and Real-to-Anime facial mapper."""
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -198,18 +199,18 @@ class HeadRoiFaceTracker:
                 import mediapipe as mp
                 from mediapipe.tasks import python as mp_python
                 from mediapipe.tasks.python import vision as mp_vision
-
-                opts = mp_vision.FaceLandmarkerOptions(
-                    base_options=mp_python.BaseOptions(model_asset_path=str(face_task_path)),
-                    output_face_blendshapes=True,
-                    output_facial_transformation_matrixes=False,
-                    num_faces=1,
-                )
-                self.landmarker = mp_vision.FaceLandmarker.create_from_options(opts)
-                self.mp = mp
-                self.cv2 = cv2
-            except Exception:
-                self.landmarker = None
+            except ImportError as exc:
+                print(f'mocap: no face tracking: {exc}', file=sys.stderr, flush=True)
+                return
+            opts = mp_vision.FaceLandmarkerOptions(
+                base_options=mp_python.BaseOptions(model_asset_path=str(face_task_path)),
+                output_face_blendshapes=True,
+                output_facial_transformation_matrixes=False,
+                num_faces=1,
+            )
+            self.landmarker = mp_vision.FaceLandmarker.create_from_options(opts)
+            self.mp = mp
+            self.cv2 = cv2
 
     @property
     def ready(self):

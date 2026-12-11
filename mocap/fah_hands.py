@@ -74,3 +74,15 @@ def wrist_local_hands(hand_out):
         local_hj[:, 2] *= -1.0
         hands[side] = local_hj
     return hands
+
+
+def stack_hands(per_frame):
+    """(left [F, 21, 3], right [F, 21, 3], valid [F, 2]) from each frame's wrist_local_hands; zeros where a side has none."""
+    left = np.zeros((len(per_frame), 21, 3), dtype=np.float32)
+    right = np.zeros((len(per_frame), 21, 3), dtype=np.float32)
+    valid = np.zeros((len(per_frame), 2), dtype=bool)
+    for i, hands in enumerate(per_frame):
+        for side, local_hj in hands.items():
+            (right if side else left)[i] = local_hj
+            valid[i, side] = True
+    return left, right, valid

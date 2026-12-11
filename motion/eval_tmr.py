@@ -74,7 +74,7 @@ def score(prompts, motion_emb, texts, text_emb):
 def load_motion_dir(path):
     """(prompts, [T, 30, 3] clips) of a bench.py text dir: every joints.npz entry is [len(texts), T, 30, 3]."""
     path = Path(path)
-    meta = json.loads((path / 'meta.json').read_text())
+    meta = json.loads((path / 'meta.json').read_text(encoding='utf-8'))
     prompts, clips = [], []
     with np.load(path / 'joints.npz', allow_pickle=False) as z:
         for key in z.files:
@@ -152,7 +152,7 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
         text_dir.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(text_dir / 'joints.npz', **joints)
         (text_dir / 'meta.json').write_text(json.dumps({'framework': 'ardy', 'model': backend.model_name, 'steps': steps, 'frames': SECONDS*FPS,
-                                                        'fps': FPS, 'texts': texts, 'records': records}, indent=1))
+                                                        'fps': FPS, 'texts': texts, 'records': records}, indent=1), encoding='utf-8')
         batch_prompts, clips = load_motion_dir(text_dir)
         results[text_dir.name] = {'steps': steps, 'seeds': list(seeds), **tmr.evaluate(batch_prompts, clips, text_emb),
                                   'generate_ms': pct([r['generate_ms'] for r in records]), 'wall_ms': pct([r['wall_ms'] for r in records])}
@@ -177,8 +177,8 @@ def main():
     if a.motions:
         result = {Path(a.motions).name: tmr.evaluate(*load_motion_dir(a.motions))}
     else:
-        result = generate(tmr, Path(a.tmr[1]), json.loads(Path(a.prompts).read_text()), a.steps, a.seeds, out)
-    (out / 'tmr.json').write_text(json.dumps(result, indent=1))
+        result = generate(tmr, Path(a.tmr[1]), json.loads(Path(a.prompts).read_text(encoding='utf-8')), a.steps, a.seeds, out)
+    (out / 'tmr.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != 'samples'} for k, v in result.items()}, indent=1))
 
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Lightweight Apple Silicon MLX 4-bit Qwen3-8B + linear projection text encoder service for ARDY / Kimodo.
+"""Lightweight Apple Silicon MLX Qwen3-8B (8-bit, or 6-bit at 16 GB or less) + linear projection text encoder service
+for ARDY / Kimodo.
 
 Serves GET /health and POST /encode {"text": "..."} -> {"embedding": [4096 floats], "encode_ms": float}.
 Pairs with `motion/server.py --backend ardy --text-encoder-url http://127.0.0.1:48831/encode` so Mac
-deployments use ~4.1 GB for the text encoder instead of ~16.5 GB BF16 PyTorch weights.
+deployments hold a quantized text encoder instead of ~16.5 GB BF16 PyTorch weights.
 `server.py --text-encoder mlx` runs the same encoder in-process through LazyTextEncoder and EmbedCache.
 """
 import argparse
@@ -288,7 +289,7 @@ def serve(encoder, host='127.0.0.1', port=48831):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--model', required=True, help='Path to MLX 4-bit Qwen3-8B directory')
+    p.add_argument('--model', required=True, help='Path to an MLX Qwen3-8B directory')
     p.add_argument('--projection', required=True, help='Path to qwen3_8b_projection.safetensors')
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48831)

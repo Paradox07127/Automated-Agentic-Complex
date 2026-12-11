@@ -21,14 +21,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from mocap.backend_gemx_fah import GemxFahBackend
-from mocap.backend_instant import InstantHmrBackend
-from mocap.backend_mock import MockMocapBackend, SCHEMA
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repository root, for `python3 -I mocap/server.py`
+from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
+from mocap.backend_instant import InstantHmrBackend  # noqa: E402
+from mocap.backend_mock import MockMocapBackend  # noqa: E402
+from mocap.sequence import MAX_SECONDS, SCHEMA  # noqa: E402
 
 FPS_DEFAULT = 30
-MAX_SECONDS_LIMIT = 60.0
 MAX_BODY = 256 * 1024 * 1024  # 256 MiB max video upload
 CAPACITY = 2  # 1 running + 1 waiting
+FRAME_TIMEOUT_S = 15.0
+ANALYZE_TIMEOUT_S = 180.0
 ENGINES = ('auto', 'instant', 'gemx_fah', 'mock')
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
 
@@ -60,8 +63,8 @@ def _parse_seconds(v, default=15.0):
         val = float(v)
     except (TypeError, ValueError) as exc:
         raise BadRequest('max_seconds must be a finite number') from exc
-    if not math.isfinite(val) or not 0.5 <= val <= MAX_SECONDS_LIMIT:
-        raise BadRequest(f'max_seconds must be in [0.5, {MAX_SECONDS_LIMIT}]')
+    if not math.isfinite(val) or not 0.5 <= val <= MAX_SECONDS:
+        raise BadRequest(f'max_seconds must be in [0.5, {MAX_SECONDS}]')
     return val
 
 
@@ -161,6 +164,7 @@ class Job:
         self.done = threading.Event()
         self.result = None
         self.error = None
+        self.cancelled = False
 
 
 class Worker:
@@ -197,7 +201,8 @@ class Worker:
         while True:
             job = self.jobs.get()
             try:
-                job.result = job.fn()
+                if not job.cancelled:
+                    job.result = job.fn()
             except Exception as exc:
                 job.error = exc
                 if not isinstance(exc, ValueError):
@@ -271,7 +276,10 @@ def make_handler(worker, token):
                 include_face = _parse_bool(qs.get('face', [None])[0], True)
                 stream_id = (qs.get('stream', ['default'])[0] or 'default')[:64]
                 dt_raw = qs.get('dt', [None])[0]
-                dt = 1.0 / 24.0 if dt_raw is None else min(max(float(dt_raw), 1.0 / 60.0), 0.25)
+                dt = 1.0 / 24.0 if dt_raw is None else float(dt_raw)
+                if not math.isfinite(dt):
+                    raise BadRequest('dt must be a finite number')
+                dt = min(max(dt, 1.0 / 60.0), 0.25)
                 if engine not in ENGINES:
                     raise BadRequest(f'unknown engine: {engine}')
                 backend = worker.router.pick(engine)
@@ -298,7 +306,8 @@ def make_handler(worker, token):
                 return backend.step_frame(img, stream_id=stream_id, include_hands=include_hands, include_face=include_face, dt=dt)
 
             job = worker.submit(run)
-            if not job.done.wait(timeout=15.0):
+            if not job.done.wait(timeout=FRAME_TIMEOUT_S):
+                job.cancelled = True
                 self._json(504, {'error': 'timeout'})
                 return
             if job.error is not None:
@@ -313,8 +322,10 @@ def make_handler(worker, token):
                 return
             try:
                 doc = json.loads(raw.decode('utf-8'))
+                if not isinstance(doc, dict):
+                    raise BadRequest('body must be a JSON object')
                 stream_id = str(doc.get('stream_id', 'default'))[:64]
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError, BadRequest) as exc:
                 self._json(400, {'error': str(exc)})
                 return
             for b in worker.router.backends.values():
@@ -390,7 +401,8 @@ def make_handler(worker, token):
                     Path(tmp.name).unlink(missing_ok=True)
 
             job = worker.submit(run)
-            if not job.done.wait(timeout=180.0):
+            if not job.done.wait(timeout=ANALYZE_TIMEOUT_S):
+                job.cancelled = True
                 self._json(504, {'error': 'timeout'})
                 return
             if job.error is not None:

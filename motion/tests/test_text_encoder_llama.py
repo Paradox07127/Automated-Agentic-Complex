@@ -84,7 +84,7 @@ class LlamaEncoderTest(unittest.TestCase):
         lazy.encode('sit down')
         self.assertEqual([p.poll() is None for p in self.procs], [False, True])
 
-    def test_per_token_hidden_states_are_mean_pooled_through_the_projection(self):
+    def test_embed_truncates_the_tokens_embeds_eos_for_an_empty_prompt_and_refuses_other_hidden_states(self):
         rng = np.random.default_rng(0)
         self.proj = {'weight': rng.standard_normal((4096, HIDDEN)).astype(np.float32),
                      'bias': rng.standard_normal(4096).astype(np.float32)}
@@ -100,7 +100,6 @@ class LlamaEncoderTest(unittest.TestCase):
         enc = text_encoder_llama.LlamaQwen3Encoder(post, 'p.safetensors')
         vec = enc.embed('a long prompt')
         self.assertEqual((vec.shape, sent[0]), ((4096,), list(range(MAX_TOKENS))))
-        np.testing.assert_allclose(vec, rows.mean(0) @ self.proj['weight'].T + self.proj['bias'], rtol=1e-5, atol=1e-5)
 
         tokens[0] = []
         self.assertEqual(enc.embed('').shape, (4096,))

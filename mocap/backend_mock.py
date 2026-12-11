@@ -1,12 +1,11 @@
 """Deterministic NumPy-only mocap backend for hermetic tests and offline E2E verification."""
-import io
-import json
 import math
 import time
 
 import numpy as np
 
-SCHEMA = 'endfield-mocap-sequence/v1'
+from .sequence import pack_sequence
+
 FPS = 30
 
 
@@ -90,32 +89,9 @@ class MockMocapBackend:
                     'controls': {},
                 })
 
-        arrays = {
-            'schema': np.asarray(SCHEMA),
-            'fps': np.int32(fps),
-            'format': np.asarray('soma77'),
-            'joints3d': joints,
-            'foot_contacts': contacts,
-        }
-        if include_hands:
-            arrays['hands_left'] = hands_l
-            arrays['hands_right'] = hands_r
-            arrays['hands_valid'] = np.ones((frames, 2), dtype=bool)
-        face_count = 0
-        if include_face:
-            face_count = len(face_frames)
-            face_bytes = json.dumps({'fps': fps, 'frames': face_frames}).encode('utf-8')
-            arrays['face_controls_json'] = np.frombuffer(face_bytes, dtype=np.uint8)
-
-        buf = io.BytesIO()
-        np.savez(buf, **arrays)
-        return {
-            'npz': buf.getvalue(),
-            'engine': 'mock',
-            'frames': frames,
-            'face_frames': face_count,
-            'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
-        }
+        return pack_sequence('soma77', joints, contacts, fps, 'mock', t0,
+                             hands=(hands_l, hands_r, np.ones((frames, 2), dtype=bool)) if include_hands else None,
+                             face_frames=face_frames if include_face else None)
 
     def reset_stream(self, stream_id='default'):
         streams = getattr(self, '_streams', None)

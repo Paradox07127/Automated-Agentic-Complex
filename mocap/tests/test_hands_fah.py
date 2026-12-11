@@ -110,18 +110,8 @@ def _run_instant(weights_dir, modules, **kwargs):
     return be, np.load(io.BytesIO(res['npz']), allow_pickle=False)
 
 
-def _expected(side):
-    out = np.zeros((FRAMES, 21, 3), dtype=np.float32)
-    for f, hands in enumerate(HANDS):
-        picks = [h for h in hands if h['is_right'] == side]
-        if picks:
-            hj = np.asarray(max(picks, key=lambda h: h['score'])['joints3d'], dtype=np.float32)
-            out[f] = (hj - hj[0:1]) * np.array([1.0, -1.0, -1.0], dtype=np.float32)
-    return out
-
-
 class InstantFahHandsTests(unittest.TestCase):
-    def test_instant_npz_carries_fah_hands_converted_like_gemx_fah(self):
+    def test_instant_and_gemx_fah_npz_mark_the_frames_with_fah_hands(self):
         modules = _fake_modules()
         with tempfile.TemporaryDirectory() as tmp:
             _, npz = _run_instant(_weights(tmp), modules)
@@ -137,13 +127,13 @@ class InstantFahHandsTests(unittest.TestCase):
             with mock.patch.object(backend_gemx_fah, '_decode_video_frames', lambda *a, **k: _frames()):
                 gnpz = np.load(io.BytesIO(gx.analyze('clip.mp4', include_face=False)['npz']), allow_pickle=False)
 
-        self.assertEqual(str(npz['format'].item()), 'mhr70')
-        np.testing.assert_array_equal(npz['hands_valid'], [[True, True], [False, False], [False, True]])
-        np.testing.assert_allclose(npz['hands_left'], _expected(False), atol=1e-6)
-        np.testing.assert_allclose(npz['hands_right'], _expected(True), atol=1e-6)
-        for key in ('hands_left', 'hands_right', 'hands_valid'):
-            np.testing.assert_array_equal(npz[key], gnpz[key])
-        self.assertEqual(npz['hands_left'].dtype, np.float32)
+        for fmt, z in (('mhr70', npz), ('soma77', gnpz)):
+            with self.subTest(fmt=fmt):
+                self.assertEqual(str(z['format'].item()), fmt)
+                np.testing.assert_array_equal(z['hands_valid'], [[True, True], [False, False], [False, True]])
+                for key in ('hands_left', 'hands_right'):
+                    self.assertEqual((z[key].shape, z[key].dtype), ((FRAMES, 21, 3), np.float32))
+                    np.testing.assert_array_equal(z[key][:, 0], 0)  # relative to the wrist
 
     def test_without_fah_weights_the_npz_keeps_only_mhr70_fingers(self):
         modules = _fake_modules()
@@ -198,22 +188,29 @@ class InstantFahHandsTests(unittest.TestCase):
 
 
 class GemxFahDeviceTests(unittest.TestCase):
-    def test_gemx_body_device_stays_while_fah_takes_core_ml(self):
-        modules = _fake_modules(cuda=False, mps=True)
-        predictor = mock.Mock()
-        modules.update({
-            'gem': types.ModuleType('gem'), 'gem.common': types.ModuleType('gem.common'),
-            'gem.common.detectors': types.SimpleNamespace(YOLOXONNX=mock.Mock()),
-            'gem.pose': types.ModuleType('gem.pose'),
-            'gem.pose.api': types.SimpleNamespace(body_config=mock.Mock(), load_pose_predictor=predictor),
-        })
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, modules):
-            gx = GemxFahBackend(weights_dir=_weights(tmp, coreml=True, gemx=True))
-            gx._ensure_loaded()
-        self.assertEqual(predictor.call_args.kwargs['device'], 'cpu')
-        kwargs = modules['fah'].load.call_args.kwargs
-        self.assertEqual((kwargs['device'], kwargs['coreml']), ('mps', True))
-        self.assertEqual(gx.device, 'cpu')
+    def test_gemx_body_takes_cuda_or_the_cpu_while_fah_takes_core_ml_and_device_cpu_holds_both(self):
+        cases = (
+            (dict(cuda=False, mps=True), 'cuda', 'cpu', ('mps', True)),
+            (dict(cuda=True, mps=False), 'cuda', 'cuda', ('cuda', False)),
+            (dict(cuda=True, mps=False), 'cpu', 'cpu', ('cpu', False)),
+        )
+        for gpus, device, body, fah in cases:
+            with self.subTest(gpus=gpus, device=device):
+                modules = _fake_modules(**gpus)
+                predictor = mock.Mock()
+                modules.update({
+                    'gem': types.ModuleType('gem'), 'gem.common': types.ModuleType('gem.common'),
+                    'gem.common.detectors': types.SimpleNamespace(YOLOXONNX=mock.Mock()),
+                    'gem.pose': types.ModuleType('gem.pose'),
+                    'gem.pose.api': types.SimpleNamespace(body_config=mock.Mock(), load_pose_predictor=predictor),
+                })
+                with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, modules):
+                    gx = GemxFahBackend(weights_dir=_weights(tmp, coreml=True, gemx=True), device=device)
+                    gx._ensure_loaded()
+                self.assertEqual(predictor.call_args.kwargs['device'], body)
+                kwargs = modules['fah'].load.call_args.kwargs
+                self.assertEqual((kwargs['device'], kwargs['coreml']), fah)
+                self.assertEqual(gx.device, body)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,4 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + FAH clip hands + Head-ROI MediaPipe facial tracker backend."""
-import io
-import json
 import sys
 import time
 from pathlib import Path
@@ -8,11 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from .face_mapper import HeadRoiFaceTracker
-from .fah_hands import fah_ready, load_fah, wrist_local_hands
+from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
+from .sequence import MAX_SECONDS, pack_sequence
 
-SCHEMA = 'endfield-mocap-sequence/v1'
 DEFAULT_FPS = 30
-MAX_SECONDS_CAP = 60.0
 
 
 def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
@@ -24,7 +21,7 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
     src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
     if src_fps <= 1e-3 or not np.isfinite(src_fps):
         src_fps = float(target_fps)
-    max_frames = max(2, int(round(min(max_seconds, MAX_SECONDS_CAP) * target_fps)))
+    max_frames = max(2, int(round(min(max_seconds, MAX_SECONDS) * target_fps)))
     frames = []
     next_target_t = 0.0
     frame_idx = 0
@@ -283,14 +280,12 @@ class InstantHmrBackend:
         t0 = time.perf_counter()
         frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
         F = len(frames)
-        hands_l = np.zeros((F, 21, 3), dtype=np.float32)
-        hands_r = np.zeros((F, 21, 3), dtype=np.float32)
-        hands_valid = np.zeros((F, 2), dtype=bool)
         pose_filter = self._pose_filter_cls('one-euro')
         self._face_tracker.reset()
 
         seq_xyz = []
         cam_trans_xy = []
+        hand_frames = []
         face_frames = []
         last_bbox = np.array([0.0, 0.0, float(frames[0].shape[1]), float(frames[0].shape[0])], dtype=float)
         smooth_bbox = None
@@ -321,12 +316,7 @@ class InstantHmrBackend:
             cam_trans_xy.append([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])])
 
             if use_hands:
-                for side, local_hj in wrist_local_hands(self._fah_model(bgr)).items():
-                    if side == 0:
-                        hands_l[i] = local_hj
-                    else:
-                        hands_r[i] = local_hj
-                    hands_valid[i, side] = True
+                hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
 
             if include_face:
                 face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=bbox, dt=dt, t=i * dt))
@@ -347,32 +337,8 @@ class InstantHmrBackend:
         contacts[:, 2] = cr
         contacts[:, 3] = cr
 
-        arrays = {
-            'schema': np.asarray(SCHEMA),
-            'fps': np.int32(fps),
-            'format': np.asarray('mhr70'),
-            'joints3d': joints3d.astype(np.float32),
-            'foot_contacts': contacts,
-        }
-        if use_hands:
-            arrays['hands_left'] = hands_l
-            arrays['hands_right'] = hands_r
-            arrays['hands_valid'] = hands_valid
-        face_count = 0
-        if include_face:
-            face_count = sum(1 for row in face_frames if row['detected'])
-            face_bytes = json.dumps({'fps': fps, 'frames': face_frames}).encode('utf-8')
-            arrays['face_controls_json'] = np.frombuffer(face_bytes, dtype=np.uint8)
-
-        buf = io.BytesIO()
-        np.savez(buf, **arrays)
-        return {
-            'npz': buf.getvalue(),
-            'engine': 'instant',
-            'frames': F,
-            'face_frames': face_count,
-            'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
-        }
+        return pack_sequence('mhr70', joints3d, contacts, fps, 'instant', t0, hands=stack_hands(hand_frames) if use_hands else None,
+                             face_frames=face_frames if include_face else None)
 
     def _get_stream(self, stream_id, now_mono):
         streams = getattr(self, '_streams', None)
@@ -424,7 +390,6 @@ class InstantHmrBackend:
         rgb = bgr[..., ::-1]
 
         st = self._get_stream(stream_id or 'default', t0)
-        dt = float(min(max(dt, 1.0 / 60.0), 0.25))
         st['t_sim'] += dt
 
         raw_bbox = self._detect_person(bgr)

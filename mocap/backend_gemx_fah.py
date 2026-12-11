@@ -1,6 +1,4 @@
 """CUDA high-precision GEM-X (Body Motion + Contact/IK) + FAH (3D Hands) + FaceTracker backend."""
-import io
-import json
 import sys
 import time
 from pathlib import Path
@@ -9,9 +7,8 @@ import numpy as np
 
 from .backend_instant import DEFAULT_FPS, _decode_video_frames
 from .face_mapper import HeadRoiFaceTracker
-from .fah_hands import fah_ready, load_fah, wrist_local_hands
-
-SCHEMA = 'endfield-mocap-sequence/v1'
+from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
+from .sequence import pack_sequence
 
 
 class GemxFahBackend:
@@ -79,7 +76,7 @@ class GemxFahBackend:
 
         det_model = self.weights_dir / 'gemx/yolox_humanart.onnx'
         soma_dir = self.weights_dir / 'soma'
-        dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+        dev = 'cuda' if self._device != 'cpu' and torch.cuda.is_available() else 'cpu'
 
         self._detector = YOLOXONNX(str(det_model), device='cpu')
         self._predictor = load_pose_predictor(
@@ -111,14 +108,11 @@ class GemxFahBackend:
         self._ensure_loaded()
         t0 = time.perf_counter()
         frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
-        F = len(frames)
         dt = 1.0 / max(1, fps)
         self._face_tracker.reset()
 
         seq_joints = []
-        hands_l = np.zeros((F, 21, 3), dtype=np.float32)
-        hands_r = np.zeros((F, 21, 3), dtype=np.float32)
-        hands_valid = np.zeros((F, 2), dtype=bool)
+        hand_frames = []
         face_frames = []
 
         for f_idx, bgr in enumerate(frames):
@@ -133,12 +127,7 @@ class GemxFahBackend:
             seq_joints.append(j3)
 
             if include_hands:
-                for side, local_hj in wrist_local_hands(self._fah_model(bgr)).items():
-                    if side == 0:
-                        hands_l[f_idx] = local_hj
-                    else:
-                        hands_r[f_idx] = local_hj
-                    hands_valid[f_idx, side] = True
+                hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
 
             if include_face:
                 face_frames.append(self._face_tracker.step_bgr(bgr, dt=dt, t=f_idx * dt))
@@ -151,29 +140,5 @@ class GemxFahBackend:
         cr = ((vr < 0.30) & (joints3d[:, 74, 1] <= min_y + 0.14)).astype(np.float32)
         contacts = np.column_stack([cl, cl, cr, cr])
 
-        arrays = {
-            'schema': np.asarray(SCHEMA),
-            'fps': np.int32(fps),
-            'format': np.asarray('soma77'),
-            'joints3d': joints3d.astype(np.float32),
-            'foot_contacts': contacts,
-        }
-        if include_hands:
-            arrays['hands_left'] = hands_l
-            arrays['hands_right'] = hands_r
-            arrays['hands_valid'] = hands_valid
-        face_count = 0
-        if include_face:
-            face_count = sum(1 for row in face_frames if row['detected'])
-            face_bytes = json.dumps({'fps': fps, 'frames': face_frames}).encode('utf-8')
-            arrays['face_controls_json'] = np.frombuffer(face_bytes, dtype=np.uint8)
-
-        buf = io.BytesIO()
-        np.savez(buf, **arrays)
-        return {
-            'npz': buf.getvalue(),
-            'engine': 'gemx_fah',
-            'frames': F,
-            'face_frames': face_count,
-            'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
-        }
+        return pack_sequence('soma77', joints3d, contacts, fps, 'gemx_fah', t0, hands=stack_hands(hand_frames) if include_hands else None,
+                             face_frames=face_frames if include_face else None)

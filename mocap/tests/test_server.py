@@ -4,9 +4,12 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
+import time
+import types
 import unittest
 from unittest import mock
 import urllib.error
@@ -19,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from mocap import server  # noqa: E402
+from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
 from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
 
 
@@ -102,6 +107,40 @@ class MocapServerTests(unittest.TestCase):
     def test_rejects_bad_request(self):
         code, _, _ = self._req('POST', '/v1/analyze?engine=nonexistent', body=b'abc')
         self.assertEqual(code, 400)
+        code, _, _ = self._req('POST', '/v1/stream/reset', body=b'[]', headers={'Content-Type': 'application/json'})
+        self.assertEqual(code, 400)
+        for dt in ('nan', 'inf'):
+            with self.subTest(dt=dt):
+                code, _, _ = self._req('POST', f'/v1/frame?dt={dt}', body=b'\xff\xd8fake-jpeg')
+                self.assertEqual(code, 400)
+
+    def test_a_frame_that_timed_out_while_waiting_never_runs(self):
+        gate, started, ran = threading.Event(), threading.Semaphore(0), []
+        self.addCleanup(gate.set)
+        mock_backend = self.router.backends['mock']
+        real_step = mock_backend.step_frame
+
+        def slow_step(img, *, stream_id, **kwargs):
+            ran.append(stream_id)
+            started.release()
+            gate.wait(5)
+            return real_step(img, stream_id=stream_id, **kwargs)
+        mock_backend.step_frame = slow_step
+        frame = b'\xff\xd8fake-jpeg'
+        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.3):
+            first = threading.Thread(target=self._req, args=('POST', '/v1/frame?stream=first', frame))
+            first.start()
+            self.assertTrue(started.acquire(timeout=5))
+            self.assertEqual(self._req('POST', '/v1/frame?stream=second', body=frame)[0], 504)
+            gate.set()
+            first.join(10)
+            for _ in range(250):
+                if self.worker.inflight == 0:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(self.worker.inflight, 0)
+            self.assertEqual(self._req('POST', '/v1/frame?stream=third', body=frame)[0], 200)
+        self.assertEqual(ran, ['first', 'third'])
 
     def test_live_frame_and_stream_reset(self):
         code, _, raw = self._req(
@@ -127,6 +166,33 @@ class MocapServerTests(unittest.TestCase):
         )
         self.assertEqual(rcode, 200)
         self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
+
+
+class ScriptTests(unittest.TestCase):
+    def test_the_script_starts_in_isolated_mode_from_any_directory(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            run = subprocess.run([sys.executable, '-I', str(ROOT / 'mocap' / 'server.py'), '--help'], cwd=cwd,
+                                 capture_output=True, text=True, encoding='utf-8', timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('--token-file', run.stdout)
+
+
+class FaceTrackerTests(unittest.TestCase):
+    def test_a_missing_mediapipe_is_reported_and_a_bad_task_file_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / 'face_landmarker.task'
+            task.write_bytes(b'not a model')
+            with mock.patch.dict(sys.modules, {'mediapipe': None}), mock.patch('sys.stderr', io.StringIO()) as err:
+                self.assertFalse(HeadRoiFaceTracker(task).ready)
+            self.assertIn('no face tracking', err.getvalue())
+            vision = types.SimpleNamespace(FaceLandmarkerOptions=lambda **kw: kw,
+                                           FaceLandmarker=types.SimpleNamespace(create_from_options=mock.Mock(side_effect=RuntimeError('bad task file'))))
+            tasks_python = types.SimpleNamespace(BaseOptions=lambda **kw: kw, vision=vision)
+            fake = {'cv2': types.ModuleType('cv2'), 'mediapipe': types.ModuleType('mediapipe'),
+                    'mediapipe.tasks': types.SimpleNamespace(python=tasks_python), 'mediapipe.tasks.python': tasks_python,
+                    'mediapipe.tasks.python.vision': vision}
+            with mock.patch.dict(sys.modules, fake), self.assertRaisesRegex(RuntimeError, 'bad task file'):
+                HeadRoiFaceTracker(task)
 
 
 class NoWeightsTests(unittest.TestCase):
