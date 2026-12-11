@@ -47,6 +47,7 @@ for raw in sys.stdin:
   if m['system_prompt']=='missing-key': del caps['capabilities']['usage']
   if m['system_prompt']=='stubborn': signal.signal(signal.SIGTERM,signal.SIG_IGN)
   if m['system_prompt']=='slow-ready': time.sleep(.5)
+  if m['system_prompt']=='held-ready': time.sleep(5)
   stubborn=m['system_prompt']=='stubborn'
   send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']],**caps))
  elif m['type']=='query':
@@ -439,12 +440,18 @@ class ManagedTransportTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
-        threading.Timer(.1, cancel.set).start()
+        session = self.session()
+        write = session._write
+        def record(message, *args):
+            write(message, *args)
+            if message["type"] == "init":  # the runner holds its ready back 5 s from here
+                cancel.set()
+        session._write = record
         events, start = [], time.monotonic()
         with self.assertRaisesRegex(HarnessError, "cancelled"):
-            events.extend(self.session().stream("hello", system_prompt="slow-ready", cancelled=cancel))
+            events.extend(session.stream("hello", system_prompt="held-ready", cancelled=cancel))
         self.assertEqual(events, [])
-        self.assertLess(time.monotonic() - start, .4)
+        self.assertLess(time.monotonic() - start, 4)
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_a_failed_init_write_leaves_no_runner_to_reuse(self):

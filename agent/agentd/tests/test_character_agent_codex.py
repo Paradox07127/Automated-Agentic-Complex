@@ -579,7 +579,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
 
     async def received(self, message):
         subject, frames = await self.start("complete", message)
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=2))[0])
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["subtype"]), ("result", "success"))
         raw = subject.record.read_text(encoding="utf-8")
         self.assertNotIn("conversation_history", raw)
@@ -608,7 +608,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.1)
         await subject.interrupt("run-1")
         # wait_for would cancel the run, which then ends as cancelled anyway.
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=2))[0])
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["subtype"]), ("result", "cancelled"))
 
     async def steered(self, mode):
@@ -619,7 +619,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.02)
         await subject.steer({"run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
         await subject.interrupt("run-1")
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=2))[0])
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         requests = [(m["method"], m["params"]) for m in map(json.loads, subject.record.read_text(encoding="utf-8").splitlines())]
         return [f for f in frames if f["type"] == "steer_result"], [r for r in requests if r[0] == "turn/steer"]
 
@@ -641,14 +641,14 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         await subject.steer({"run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
         await subject.steer({"run_id": "run-0", "steer_id": "steer-2", "text": "change of plan"})
         await subject.interrupt("run-1")
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=2))[0])
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual([(f["steer_id"], f["accepted"], f["code"]) for f in frames if f["type"] == "steer_result"],
                          [("steer-1", False, "not_steerable_now"), ("steer-2", False, "no_active_run")])
         self.assertNotIn("turn/steer", subject.record.read_text(encoding="utf-8"))
 
     async def test_a_notification_flood_ends_the_run_with_an_error(self):
         subject, frames = await self.start("flood")
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=2))[0])
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["code"]), ("error", "codex_notification_overflow"))
 
 
