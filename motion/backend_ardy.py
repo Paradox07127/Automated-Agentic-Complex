@@ -1,19 +1,15 @@
-"""ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 and its Qwen3-8B (or HTTP) text path, loaded once on cuda, mps or cpu.
+"""ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 and its Qwen3-8B text path, loaded once on cuda, mps or cpu.
 
 Output is the native SOMA-30 KimodoMotionRep inverse, matching `endfield-soma30-npz/v1` without post-processing.
 Text: by default uses Qwen3-8B mean-pooled last hidden state through the community projection (same 4096-d LLM2Vec
-space as Kimodo, needing MOTION_QWEN and MOTION_QWEN_PROJECTION), or calls an external JSON text-encoder service
-at text_encoder_url (POST {"text": prompt} -> {"embedding": [4096 floats]}, e.g. text_encoder_mlx.py on Apple
-Silicon). text_encoder='mlx' runs an MLX Qwen3-8B (text_model, 8-bit or 6-bit) in this process instead: loaded on the
-first prompt missing from the embed_cache file and released after text_idle_s idle seconds; text_encoder='llama' does
-the same with a Qwen3-8B GGUF (text_model) in a process of the llama_server executable. Model checkpoints are read
+space as Kimodo, needing MOTION_QWEN and MOTION_QWEN_PROJECTION). text_encoder='mlx' runs an MLX Qwen3-8B
+(text_model, 8-bit or 6-bit) in this process instead: loaded on the first prompt missing from the embed_cache file and
+released after text_idle_s idle seconds; text_encoder='llama' does the same with a Qwen3-8B GGUF (text_model) in a process of the llama_server executable. Model checkpoints are read
 from CHECKPOINTS_DIR (ARDY_MODEL overrides the default checkpoint name); set HF_HUB_OFFLINE=1 for offline runs.
 """
 import contextlib
-import json
 import os
 import time
-import urllib.request
 
 import numpy as np
 import torch
@@ -29,22 +25,6 @@ MIN_STEPS = 1
 MAX_STEPS = 10
 DEFAULT_STEPS = 4
 CROP_HISTORY_LENGTH = 240  # 30 fps * 10 s window minus 60-frame generation horizon
-TEXT_ENCODER_TIMEOUT = 10.0
-
-
-def _encode_via_http(url, prompt, timeout=TEXT_ENCODER_TIMEOUT):
-    req = urllib.request.Request(
-        url,
-        data=json.dumps({'text': prompt}).encode(),
-        headers={'Content-Type': 'application/json'},
-        method='POST',
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        doc = json.loads(resp.read())
-    vec = np.asarray(doc['embedding'], dtype=np.float32)
-    if vec.shape != (TEXT_DIM,) or not np.isfinite(vec).all():
-        raise ValueError(f'text encoder returned invalid embedding shape {vec.shape}')
-    return vec
 
 
 class ArdyBackend:
@@ -61,8 +41,8 @@ class ArdyBackend:
         return []
 
     def __init__(self, device='cuda', half='none', mmap_vocab=False, warm_prompts=(), model_name=None, checkpoints_dir=None,
-                 text_encoder_url=None, text_encoder=None, text_model=None, text_projection=None, text_idle_s=IDLE_S,
-                 embed_cache=None, llama_server=None):
+                 text_encoder='torch', text_model=None, text_projection=None, text_idle_s=IDLE_S, embed_cache=None,
+                 llama_server=None):
         self.device = self.dev = device
         self.half = half
         self.lora = None
@@ -72,10 +52,7 @@ class ArdyBackend:
         self.model = load_on(device, lambda d: load_model(self.model_name, device=d, checkpoints_dir=ckpt_dir, text_encoder=NoText()))
         self.max_steps = int(self.model.diffusion.num_base_steps)
         self.sk = self.model.skeleton
-        self._text_url = text_encoder_url
-        self.text_kind = text_encoder or ('http' if self._text_url else 'torch')
-        if self.text_kind == 'http' and self._text_url is None:
-            raise ValueError('text_encoder http needs text_encoder_url')
+        self.text_kind = text_encoder
         self.tok = self.qwen = self.vocab = self.proj = self.text = None
         if self.text_kind == 'mlx':
             from text_encoder_mlx import EmbedCache, LazyTextEncoder, MLXQwen3Encoder
@@ -126,7 +103,7 @@ class ArdyBackend:
 
     def warm_text(self):
         """Loads the mlx text encoder if it is closed and restarts its idle clock; True when it loaded now. Torch keeps
-        its encoder loaded and http has none here: False."""
+        its encoder loaded: False."""
         return self.text is not None and self.text.warm()
 
     def _encode(self, prompt):
@@ -134,11 +111,7 @@ class ArdyBackend:
             return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.dev)[None]
         if prompt in self.cache:
             return self.cache[prompt]
-        if self.text_kind == 'http':
-            feat = torch.from_numpy(_encode_via_http(self._text_url, prompt)).to(self.dev)[None]  # [1, 4096]
-        else:
-            feat = encode_qwen(self.tok, self.qwen, self.vocab, self.proj, prompt, self.dev)
-        return remember(self.cache, prompt, feat)
+        return remember(self.cache, prompt, encode_qwen(self.tok, self.qwen, self.vocab, self.proj, prompt, self.dev))
 
     def _root(self, root):
         sets = []

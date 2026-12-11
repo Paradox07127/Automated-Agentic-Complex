@@ -32,11 +32,9 @@ class FakeBackend:
     styles = []
     skeleton = {'names': [f'j{i}' for i in range(J)], 'parents': [-1]+[0]*(J-1), 'neutral_joints': [[0, 0, 0]]*J, 'foot_indices': [24, 25, 28, 29]}
 
-    def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None,
-                 text_encoder_url=None, **text):
+    def __init__(self, gate=None, half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None, **text):
         self.gate = gate
         self.lora = lora
-        self.text_encoder_url = text_encoder_url
         self.started = threading.Semaphore(0)
         self.requests = []
         self.half, self.fast_sampler, self.mmap_vocab = half, fast_sampler, mmap_vocab
@@ -132,7 +130,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((q4.parent, q6.parent), (Path('/m'), Path('/m')))
 
     def test_main_rejects_bad_options(self):
-        for bad in (['--text-encoder', 'mlx'], ['--text-encoder', 'http'], ['--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p', '--text-idle-s', '-1'],
+        for bad in (['--text-encoder', 'mlx'], ['--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p', '--text-idle-s', '-1'],
                     ['--text-encoder', 'llama', '--text-model', 'm.gguf', '--text-projection', 'p'],
                     ['--fast-sampler', 'on'], ['--lora', 'lora.pt']):
             with self.subTest(bad=bad), self.assertRaises(SystemExit), mock.patch('sys.stderr', io.StringIO()):
@@ -276,43 +274,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         req = self.backend.requests[0]
         self.assertEqual((req['style'], len(req['keyframes']), req['keyframes'][0]['frame']), ('anime', 1, 15))
-
-    def test_mlx_text_encoder_http_contract(self):
-        import text_encoder_mlx
-
-        class FakeEncoder:
-            model_dir = 'Qwen3-8B-4bit'
-            _cache = {'a': [0.0] * 4}
-            warm_prompts = 1
-            load_s = 1.25
-
-            def encode(self, text):
-                return [float(len(text))] * 4, 18.5
-
-            def memory_mb(self):
-                return {'active_mb': 4100.0, 'peak_mb': 4350.0}
-
-        httpd = text_encoder_mlx.serve(FakeEncoder(), '127.0.0.1', 0)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.addCleanup(httpd.server_close)
-        self.addCleanup(httpd.shutdown)
-        base = f'http://127.0.0.1:{httpd.server_address[1]}'
-
-        with urllib.request.urlopen(base + '/health', timeout=5) as r:
-            health = json.loads(r.read())
-        self.assertEqual((health['ok'], health['active_mb']), (True, 4100.0))
-
-        req = urllib.request.Request(base + '/encode', data=json.dumps({'text': 'wave'}).encode(),
-                                     headers={'Content-Type': 'application/json'}, method='POST')
-        with urllib.request.urlopen(req, timeout=5) as r:
-            reply = json.loads(r.read())
-        self.assertEqual(reply, {'embedding': [4.0, 4.0, 4.0, 4.0], 'encode_ms': 18.5})
-
-        bad = urllib.request.Request(base + '/encode', data=b'{}',
-                                     headers={'Content-Type': 'application/json'}, method='POST')
-        with self.assertRaises(urllib.error.HTTPError) as ctx:
-            urllib.request.urlopen(bad, timeout=5)
-        self.assertEqual(ctx.exception.code, 400)
 
     def test_health_reports_the_text_encoder(self):
         import text_encoder_mlx
@@ -510,20 +471,6 @@ class TextEncoderTest(unittest.TestCase):
         self.assertIn('No space left on device', err.getvalue())
         self.assertIsNotNone(lazy.cache.get('wave'))
         self.assertEqual(list(self.tmp.iterdir()), [])
-
-    def test_the_standalone_encoder_translates_a_chinese_prompt_once(self):
-        fakes = {'mlx': types.ModuleType('mlx'), 'mlx.core': types.SimpleNamespace(array=lambda a, dtype=None: a, eval=lambda *a: None),
-                 'mlx_lm': types.SimpleNamespace(load=lambda path: (None, None)),
-                 'safetensors': types.ModuleType('safetensors'),
-                 'safetensors.numpy': types.SimpleNamespace(load_file=lambda path: {'weight': np.zeros((1, 1)), 'bias': np.zeros(1)})}
-        qwen = FakeQwen()
-        with mock.patch.dict(sys.modules, fakes), mock.patch.object(self.mod.MLXQwen3Encoder, 'embed', lambda _, text: qwen.embed(text)), \
-                mock.patch.object(self.mod.MLXQwen3Encoder, 'translate', lambda _, text: qwen.translate(text)):
-            enc = self.mod.MLXQwen3Encoder('Qwen3-8B-4bit', 'p.safetensors')
-            first, _ = enc.encode(' 挥手 ')
-            again, ms = enc.encode('挥手')
-        self.assertEqual((first[0], again[0], ms), (float(len('A person waves.')),) * 2 + (0.0,))
-        self.assertEqual(FakeQwen.translated, ['挥手'])
 
     def test_reaper_releases_the_idle_encoder(self):
         text = self.mod.LazyTextEncoder(FakeQwen, idle_s=0.05, cache=self.mod.EmbedCache(None))

@@ -86,7 +86,7 @@ def main():
         joints[f'qwen-seed{seed}'] = np.stack(batch)
     text_dir = out / 'text'; text_dir.mkdir(exist_ok=True)
     np.savez_compressed(text_dir / 'joints.npz', **joints)
-    (text_dir / 'meta.json').write_text(json.dumps({'framework': 'kimodo', 'model': health['model'], 'steps': steps.get('steps', health['default_steps']), 'frames': SECONDS*30, 'fps': 30,
+    (text_dir / 'meta.json').write_text(json.dumps({'framework': health['model'], 'model': health['model'], 'steps': steps.get('steps', health['default_steps']), 'frames': SECONDS*30, 'fps': 30,
         'names': skeleton['names'], 'labels': labels, 'texts': texts, 'mismatch_source_label': labels, 'records': records, 'peak_GiB': None}, indent=1), encoding='utf-8')
 
     motion, turn = c.generate(prompt='', seconds=SECONDS, **steps, seed=0, constraints={'root': TURN90})

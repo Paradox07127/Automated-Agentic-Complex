@@ -6,8 +6,8 @@ loaded text encoder loads on a thread). Every request needs `Authorization: Bear
 Generations run one at a time on one worker thread; one more may wait, further requests get 503.
 usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off (kimodo only)] [--mmap-vocab on|off]
-                 [--warm-prompts PATH (JSON list of prompts)] [--text-encoder-url URL (ardy only)]
-                 [--text-encoder torch|http|mlx|llama --text-model DIR|GGUF --text-projection FILE --text-idle-s S
+                 [--warm-prompts PATH (JSON list of prompts)]
+                 [--text-encoder torch|mlx|llama --text-model DIR|GGUF --text-projection FILE --text-idle-s S
                   --embed-cache PATH (ardy only; mlx and llama load on demand and close after S idle seconds, 0 never;
                   the cache file takes the text model's name: embed-cache.npz -> embed-cache-Qwen3-8B-8bit.npz)]
                  [--llama-server PATH (llama-server executable for --text-encoder llama)]
@@ -337,8 +337,7 @@ def main():
     p.add_argument('--fast-sampler', choices=('on', 'off'), default='off')
     p.add_argument('--mmap-vocab', choices=('on', 'off'), default='off')
     p.add_argument('--warm-prompts')
-    p.add_argument('--text-encoder-url')
-    p.add_argument('--text-encoder', choices=('torch', 'http', 'mlx', 'llama'))
+    p.add_argument('--text-encoder', choices=('torch', 'mlx', 'llama'), default='torch')
     p.add_argument('--text-model')
     p.add_argument('--text-projection')
     p.add_argument('--text-idle-s', type=float, default=IDLE_S)
@@ -352,9 +351,7 @@ def main():
         p.error(f'--default-steps must be in [{min_s}, {max_s}] for backend {args.backend}')
     if args.backend == 'ardy' and (args.fast_sampler == 'on' or args.lora):
         p.error('--fast-sampler and --lora are kimodo only')
-    text_encoder = args.text_encoder or ('http' if args.text_encoder_url else 'torch')
-    if text_encoder == 'http' and not args.text_encoder_url:
-        p.error('--text-encoder http needs --text-encoder-url')
+    text_encoder = args.text_encoder
     if text_encoder in ('mlx', 'llama') and not (args.text_model and args.text_projection):
         p.error(f'--text-encoder {text_encoder} needs --text-model and --text-projection')
     if text_encoder == 'llama' and not args.llama_server:
@@ -372,9 +369,8 @@ def main():
     if args.backend == 'ardy':
         from backend_ardy import ArdyBackend
         backend = ArdyBackend(args.device, half=args.half, mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm,
-                              text_encoder_url=args.text_encoder_url, text_encoder=text_encoder, text_model=args.text_model,
-                              text_projection=args.text_projection, text_idle_s=args.text_idle_s, embed_cache=embed_cache,
-                              llama_server=args.llama_server)
+                              text_encoder=text_encoder, text_model=args.text_model, text_projection=args.text_projection,
+                              text_idle_s=args.text_idle_s, embed_cache=embed_cache, llama_server=args.llama_server)
     else:
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',

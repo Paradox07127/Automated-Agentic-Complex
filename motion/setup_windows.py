@@ -29,7 +29,7 @@ CHUNK = 1 << 20
 
 
 def fail(message):
-    sys.exit(f'setup_windows: {message}')
+    sys.exit(f'{Path(sys.argv[0]).stem}: {message}')
 
 
 def fetch(url, dest):
@@ -61,6 +61,18 @@ def hf_url(repo, revision, name):
     return f'https://huggingface.co/{repo}/resolve/{revision}/{name}'
 
 
+def fetch_hf_repo(repo, revision, dest):
+    """Every file of the Hugging Face repo at revision saved under dest; existing files are kept."""
+    try:
+        with urllib.request.urlopen(f'https://huggingface.co/api/models/{repo}/revision/{revision}', timeout=60) as resp:
+            names = [s['rfilename'] for s in json.loads(resp.read())['siblings']]
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        fail(f'could not list the files of {repo}: {e}')
+    for name in names:
+        if name != '.gitattributes':
+            fetch(hf_url(repo, revision, name), dest / name)
+
+
 def run(step, command, **kwargs):
     print(f'{step}: {" ".join(map(str, command))}', flush=True)
     if subprocess.run(command, **kwargs).returncode != 0:
@@ -87,7 +99,7 @@ def main():
     p.add_argument('--quant', choices=('Q4_K_M', 'Q6_K'), default='Q4_K_M')
     args = p.parse_args()
     if sys.platform != 'win32':
-        fail('this sets up Windows; on a Mac use run_mac.sh')
+        fail('this sets up Windows; on a Mac use setup_mac.py')
     check_driver()
     root = Path(args.dir).resolve()
     models = root / 'models'
@@ -101,16 +113,7 @@ def main():
     run('ardy', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', ARDY_CODE],
         env={**os.environ, 'ARDY_SKIP_MOTION_CORRECTION': '1'})
 
-    repo, revision = ARDY_MODEL
-    ardy = models / repo.split('/')[1]
-    try:
-        with urllib.request.urlopen(f'https://huggingface.co/api/models/{repo}/revision/{revision}', timeout=60) as resp:
-            names = [s['rfilename'] for s in json.loads(resp.read())['siblings']]
-    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        fail(f'could not list the files of {repo}: {e}')
-    for name in names:
-        if name != '.gitattributes':
-            fetch(hf_url(repo, revision, name), ardy / name)
+    fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
 
     repo, revision, name = PROJECTION
     pt = models / 'kimodo-qwen3-projection' / name

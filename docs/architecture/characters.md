@@ -38,11 +38,11 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` |
-| `backend_ardy.py` | ARDY 与 Qwen3-8B（或 `server.py --text-encoder-url` 指定的外部 HTTP 文本编码服务）的加载和生成 |
-| `text_encoder_mlx.py` | Apple Silicon MLX 8-bit（内存 16 GB 及以下的 Mac 用 6-bit）Qwen3-8B + 线性投影层轻量文本编码服务（配合 `server.py --text-encoder-url` 使用） |
+| `backend_ardy.py` | ARDY 与 Qwen3-8B 文本编码（`--text-encoder torch`、`mlx` 或 `llama`）的加载和生成 |
+| `text_encoder_mlx.py` | Apple Silicon MLX 8-bit（内存 16 GB 及以下的 Mac 用 6-bit）Qwen3-8B + 线性投影层文本编码器，由 `server.py --text-encoder mlx` 在进程内运行 |
 | `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
 | `geometry-prompts.json` | 启动时预编码的几何提示词（`--warm-prompts`） |
-| `bench.py`、`latency.py` | 验收基准和经 agentd 的端到端延迟测量 |
+| `bench.py` | 验收基准 |
 | `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
 起服务：
@@ -52,7 +52,9 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
   --warm-prompts motion/geometry-prompts.json
 ```
 
-后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION`（ARDY 也可用 `server.py --text-encoder-url` 外接轻量文本编码服务）和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
+后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION` 和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
+
+Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署目录>`：它建 `<部署目录>/venv`，装带 hash 的 `motion/requirements-mac.lock` 和 ARDY（与 `setup_windows.py` 同一提交），把 ARDY 权重、投影和转成 MLX 的 Qwen3-8B 放到 `<部署目录>/models`，最后打印 `motion/run_mac.sh` 的本机命令。Windows 用 `motion/setup_windows.py`，见[外接动作生成接口](motion-provider.md)。
 
 ## 视频动捕服务（可选扩展）
 
@@ -71,6 +73,8 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 ```sh
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
 ```
+
+Mac 上的依赖在带 hash 的 `mocap/requirements-mac.lock`：用 Python 3.12 建虚拟环境后执行 `pip install --require-hashes -r mocap/requirements-mac.lock`。GEM-X、FAH、InstantHMR 的代码不经 pip 安装，由 `--gemx-repo`、`--fah-repo`、`--instanthmr-dir` 指向。
 
 `auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
 

@@ -38,11 +38,11 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 | File | Contents |
 |---|---|
 | `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` |
-| `backend_ardy.py` | Loading and generation for ARDY with Qwen3-8B or an external HTTP text-encoder service (`server.py --text-encoder-url`) |
-| `text_encoder_mlx.py` | Lightweight Apple Silicon MLX 8-bit (6-bit on a Mac with 16 GB or less) Qwen3-8B + linear projection text encoder service (paired with `server.py --text-encoder-url`) |
+| `backend_ardy.py` | Loading and generation for ARDY with a Qwen3-8B text encoder (`--text-encoder torch`, `mlx` or `llama`) |
+| `text_encoder_mlx.py` | Apple Silicon MLX 8-bit (6-bit on a Mac with 16 GB or less) Qwen3-8B + linear projection text encoder, run in-process by `server.py --text-encoder mlx` |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
 | `geometry-prompts.json` | Geometry prompts encoded at startup (`--warm-prompts`) |
-| `bench.py`, `latency.py` | Acceptance benchmark and end-to-end latency measurement through agentd |
+| `bench.py` | Acceptance benchmark |
 | `lora/train.py` | Kimodo LoRA fine-tuning; `server.py --backend kimodo --lora` merges the result |
 
 Start the service:
@@ -52,7 +52,9 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
   --warm-prompts motion/geometry-prompts.json
 ```
 
-The backend needs the environment variables `CHECKPOINTS_DIR` (or `CHECKPOINT_DIR`), `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` (or, for ARDY, an external text-encoder service named by `server.py --text-encoder-url`) and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_ardy.py` and `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
+The backend needs the environment variables `CHECKPOINTS_DIR` (or `CHECKPOINT_DIR`), `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_ardy.py` and `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
+
+On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, the projection and Qwen3-8B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation interface](motion-provider.md).
 
 ## Video motion capture service (optional add-on)
 
@@ -71,6 +73,8 @@ Start the service (`instant` example):
 ```sh
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
 ```
+
+The Mac dependencies are in the hash-pinned `mocap/requirements-mac.lock`: make a Python 3.12 virtual environment and run `pip install --require-hashes -r mocap/requirements-mac.lock` in it. The GEM-X, FAH and InstantHMR code is not installed with pip; `--gemx-repo`, `--fah-repo` and `--instanthmr-dir` point at it.
 
 `auto` picks `gemx_fah` only where CUDA is available; on a Mac it serves `instant`: InstantHMR for the body, FAH for the hands.
 

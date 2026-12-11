@@ -80,14 +80,13 @@ def free_port():
         return s.getsockname()[1]
 
 
-def start(server, model, projection, gpu_layers=None):
-    """LlamaQwen3Encoder over a llama-server (the executable server) started now on model, a Qwen3-8B GGUF; gpu_layers
-    is its -ngl (None: llama.cpp fits the layers into free GPU memory). Raises RuntimeError when it exits or is not
-    ready within READY_S."""
+def start(server, model, projection):
+    """LlamaQwen3Encoder over a llama-server (the executable server) started now on model, a Qwen3-8B GGUF; llama.cpp
+    fits the layers into free GPU memory. Raises RuntimeError when it exits or is not ready within READY_S."""
     port, key = free_port(), secrets.token_hex(16)
     command = [str(server), '-m', str(model), '--host', '127.0.0.1', '--port', str(port), '--embeddings',
                '--pooling', 'none', '-c', str(CTX), '-np', '1', '-b', str(MAX_TOKENS), '-ub', str(MAX_TOKENS),
-               '--no-webui'] + ([] if gpu_layers is None else ['-ngl', str(gpu_layers)])
+               '--no-webui']
     proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=sys.stderr, env={**os.environ, 'LLAMA_API_KEY': key})
     base = f'http://127.0.0.1:{port}'
 
