@@ -22,7 +22,8 @@
       {"file": "patches/0002-gsv-metal-macos.patch", "sha256": "2e815ecc3da798c3708ecaed8ff67b4035ba0e1f6350022c63d3b7a8982ac656"},
       {"file": "patches/0003-gsv-memory.patch", "sha256": "29859e81c3f8221a5343370b2422e626c03b524e8631bface1c7ad2c84e481cc"},
       {"file": "patches/0004-gsv-stream-defaults.patch", "sha256": "7a902b855b68615593d493d874c097abe8944df6cf27e6ab58320ab6e21f5ade"},
-      {"file": "patches/0005-gsv-free-buffers.patch", "sha256": "9db0ad632521e43ad6313e901ea5e9d5c98195727366125cee635dc7d791f0f2"}
+      {"file": "patches/0005-gsv-free-buffers.patch", "sha256": "9db0ad632521e43ad6313e901ea5e9d5c98195727366125cee635dc7d791f0f2"},
+      {"file": "patches/0006-gsv-server-exit.patch", "sha256": "17b80d30e29f53d1fd7d590994c4c55c26d08fee186ca8ff3eb45e9f04ff1f2c"}
     ]
   },
   "vc_runtime": {

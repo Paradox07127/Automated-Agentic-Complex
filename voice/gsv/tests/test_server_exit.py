@@ -1,0 +1,96 @@
+"""gsv_server's two exits: with its port taken it reports the listen failure and exits 1, not an abort; asked to exit over
+/control it is gone within seconds, not after its job janitor's sleep.
+
+gsv_server is what voice/gsv/build_mac.sh builds from the current lock.json (tools/release/build_components.py's cache,
+built on first use). The models come from GSV_BASE_DIR, else from the installed app's voice base for agentd's base
+manifest, used in place (gsv_server only reads them), on the CPU device so the exit path is tested apart from Metal's
+buffer accounting. macOS only; skipped without the files.
+"""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+
+REPO = Path(__file__).resolve().parents[3]
+MANIFEST = json.loads((REPO / 'agent/agentd/voice/gsv_base_manifest.json').read_text(encoding='utf-8'))
+# What gsv_server's default voice loads.
+MODELS = tuple(entry['name'] for entry in MANIFEST['files']
+               if 'variant' not in entry and '/' not in entry['name'] and entry['name'] != 'gsv-hubert-f16.gguf')
+
+
+def base_dir():
+    if os.environ.get('GSV_BASE_DIR'):
+        return Path(os.environ['GSV_BASE_DIR'])
+    state = json.loads((REPO / 'protocol/ids.json').read_text(encoding='utf-8'))['dirs']['agentd_state']
+    return (Path.home() / state).parent / 'voice-base' / MANIFEST['version']
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'gsv_server is built by build_mac.sh on macOS only')
+class ServerExitTest(unittest.TestCase):
+    def setUp(self):
+        self.base = base_dir()
+        if not all((self.base / name).is_file() for name in MODELS):
+            self.skipTest(f'no base model files in {self.base}')
+        sys.path.insert(0, str(REPO / 'tools/release'))
+        import build_components
+        self.server = build_components.gsv_server_macos()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def command(self, port):
+        return [str(self.server), '--models', str(self.base), '--device', 'cpu', '--host', '127.0.0.1',
+                '--port', str(port), '--log-dir', str(self.tmp / 'logs')]
+
+    def test_port_in_use_exits_1(self):
+        with socket.socket() as taken:
+            taken.bind(('127.0.0.1', 0))
+            taken.listen()
+            done = subprocess.run(self.command(taken.getsockname()[1]), stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=120, cwd=self.tmp)
+        err = done.stderr.decode('utf-8', 'replace')
+        self.assertEqual(done.returncode, 1, err[-3000:])
+        self.assertIn('listen failed', err)
+
+    def test_control_exit_is_prompt(self):
+        port = free_port()
+        log = (self.tmp / 'server.log').open('wb')
+        self.addCleanup(log.close)
+        proc = subprocess.Popen(self.command(port), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                cwd=self.tmp)
+        self.addCleanup(proc.kill)
+        url = f'http://127.0.0.1:{port}'
+        deadline = time.monotonic() + 120
+        while True:
+            self.assertIsNone(proc.poll(), (self.tmp / 'server.log').read_text('utf-8', 'replace')[-3000:])
+            try:
+                with urllib.request.urlopen(url + '/health', timeout=2) as reply:
+                    if reply.status == 200: break
+            except OSError:
+                pass
+            self.assertLess(time.monotonic(), deadline, 'gsv_server never became healthy')
+            time.sleep(0.2)
+        with urllib.request.urlopen(url + '/control?command=exit', timeout=5) as reply:
+            self.assertEqual(reply.status, 200)
+        asked = time.monotonic()
+        try:
+            code = proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.fail(f'gsv_server still running {time.monotonic() - asked:.1f} s after /control?command=exit')
+        self.assertEqual(code, 0, (self.tmp / 'server.log').read_text('utf-8', 'replace')[-3000:])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,50 @@
+Stops gsv_server's job janitor through a condition variable instead of its 30 s sleep, and joins it on the listen
+failure too: /control?command=exit waited up to 30 s for the janitor to wake, and a taken port destroyed the joinable
+janitor thread, so std::terminate killed gsv_server with SIGABRT instead of exit code 1.
+
+--- a/tools/gsv_server.cpp
++++ b/tools/gsv_server.cpp
+@@ -794,11 +794,20 @@ int main(int argc, char ** argv) {
+         }
+     });
+ 
++    // stop_janitor sets stopping under janitor_m, so the janitor's wait cannot miss it.
++    std::mutex janitor_m;
++    std::condition_variable janitor_cv;
++    auto stop_janitor = [&]() {
++        { std::lock_guard<std::mutex> lk(janitor_m); stopping = true; }
++        janitor_cv.notify_all();
++    };
+     // TTL 清理：终态 job 超过 --job-ttl 后从内存和磁盘删除
+     std::thread janitor([&]() {
+         for (;;) {
+-            std::this_thread::sleep_for(std::chrono::seconds(30));
+-            if (stopping.load()) return;
++            {
++                std::unique_lock<std::mutex> lk(janitor_m);
++                if (janitor_cv.wait_for(lk, std::chrono::seconds(30), [&] { return stopping.load(); })) return;
++            }
+             std::vector<std::string> dead;
+             {
+                 std::lock_guard<std::mutex> jl(jobs_m);
+@@ -1331,17 +1340,18 @@ int main(int argc, char ** argv) {
+     std::printf("[gsv_server] listening on http://%s:%d\n", host.c_str(), port);
+     if (!svr.listen(host, port)) {
+         std::fprintf(stderr, "[gsv_server] listen failed on %s:%d (port in use?)\n", host.c_str(), port);
+-        stopping = true;
++        stop_janitor();
+         qcv.notify_all();
+         st.sched = nullptr;
+         sched.shutdown();
+         st.ar_batcher = nullptr;
+         ar_batcher.shutdown();
+         worker.join();
++        janitor.join();
+         return 1;
+     }
+     std::printf("[gsv_server] shutting down\n");
+-    stopping = true;
++    stop_janitor();
+     qcv.notify_all();
+     st.sched = nullptr;
+     sched.shutdown();
