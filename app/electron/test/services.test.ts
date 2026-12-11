@@ -15,7 +15,8 @@ import { lsofListeners, ownSshListeners, remoteArguments, SERVICE_TIMING, type S
   watcherArguments } from '../src/main/services/supervisor.ts';
 
 /** Appends its arguments and working directory as one JSON line to ARGS, then stays until SIGTERM; exits 255 at once with
- *  `crash`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms. */
+ *  `crash`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
+ *  connected ssh, listens on the port of an `-L` among its arguments after LISTEN_DELAY ms unless `handshake`. */
 const WATCHER = String.raw`
 const { appendFileSync } = require('node:fs');
 const args = process.argv.slice(2);
@@ -23,10 +24,11 @@ appendFileSync(process.env.TUNNEL_ARGS, JSON.stringify({ args, cwd: process.cwd(
 console.log('watcher up');
 console.error('watcher err');
 if (process.env.TUNNEL_MODE === 'crash') process.exit(255);
+const listen = (p) => setTimeout(() => require('node:net').createServer().listen(p, '127.0.0.1'), Number(process.env.LISTEN_DELAY ?? 0));
 const port = args.indexOf('--port');
-if (process.env.TUNNEL_MODE === 'listen' && port >= 0) {
-  setTimeout(() => require('node:net').createServer().listen(Number(args[port + 1]), '127.0.0.1'), Number(process.env.LISTEN_DELAY ?? 0));
-}
+if (process.env.TUNNEL_MODE === 'listen' && port >= 0) listen(Number(args[port + 1]));
+const forward = args.indexOf('-L');
+if (process.env.TUNNEL_MODE !== 'handshake' && forward >= 0) listen(Number(args[forward + 1].split(':')[1]));
 setInterval(() => {}, 1000);
 `;
 
@@ -80,7 +82,7 @@ function setup(o: { tts?: Record_; mode?: string } = {}) {
 }
 
 test('tunnelArguments forwards each port once from the host to the same port here', () => {
-  assert.deepEqual(tunnelArguments('gpu-box', [9880, 9881, 9880], 'mac'), ['/usr/bin/ssh', '-N', '-o', 'BatchMode=yes', '-o',
+  assert.deepEqual(tunnelArguments('gpu-box', [9880, 9881, 9880], 'mac'), ['/usr/bin/ssh', '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o',
     'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'GatewayPorts=no', '-L', '127.0.0.1:9880:127.0.0.1:9880',
     '-L', '127.0.0.1:9881:127.0.0.1:9881', '--', 'gpu-box']);
 });
@@ -272,6 +274,58 @@ test('ssh runs parent_watch.py with this pid around ssh, logs to services.log by
   }
 });
 
+test('an ssh tunnel is starting while ssh connects and running once its forwarded port listens', async () => {
+  const s = setup({ mode: 'handshake' });
+  const port = await freePort();
+  const tunnel = supervisor({ config: s.write({ url: `http://127.0.0.1:${port}` }), watcherScript: s.watcher, timeScale: 0.2, onStatus: s.onStatus });
+  const forwarded = createServer();
+  try {
+    tunnel.start();
+    assert.ok(await until(5, () => s.launches().length === 1), s.seen.join('\n'));
+    await new Promise((r) => setTimeout(r, 500));
+    assert.deepEqual(s.seen, ['starting']);
+    await new Promise<void>((r) => forwarded.listen(port, '127.0.0.1', r));
+    assert.ok(await until(5, () => tunnel.state.kind === 'running'), s.seen.join('\n'));
+    assert.deepEqual(s.seen, ['starting', 'running']);
+  } finally {
+    forwarded.close();
+    await tunnel.stop();
+    await s.cleanup();
+  }
+});
+
+test('end and stop abort a remote ensure still running before the remote stop; the abort is not left as the detail', async () => {
+  const s = setup();
+  const port = await freePort();
+  const config = s.write({ url: `http://127.0.0.1:${port}`, start_script: '/opt/tts/ensure.sh' });
+  const asked: string[] = [];
+  const tunnel = supervisor({ config, watcherScript: s.watcher, onStatus: s.onStatus,
+    remote: (_host, _script, action, signal) => {
+      asked.push(action);
+      if (action !== 'ensure') return Promise.resolve({ ok: true, line: 'stopped' });
+      return new Promise((resolve) => {
+        const late = setTimeout(() => { asked.push('ensure done'); resolve({ ok: true, line: 'ready' }); }, 2000);
+        signal?.addEventListener('abort', () => { clearTimeout(late); asked.push('ensure aborted'); resolve({ ok: false, line: 'fail aborted' }); });
+      });
+    } });
+  try {
+    const ensuring = tunnel.begin();
+    assert.ok(await until(5, () => asked.length === 1));
+    assert.deepEqual(await tunnel.end(), { ok: true, line: 'stopped' });
+    assert.deepEqual(await ensuring, { ok: false, error: 'ensure_failed', line: 'fail aborted' });
+    assert.deepEqual(asked, ['ensure', 'ensure aborted', 'stop']);
+    assert.equal(tunnel.view.detail, null);
+    const again = tunnel.begin();
+    assert.ok(await until(5, () => asked.length === 4));
+    await tunnel.stop();
+    assert.deepEqual(await again, { ok: false, error: 'ensure_failed', line: 'fail aborted' });
+    assert.deepEqual(asked.slice(3), ['ensure', 'ensure aborted']);
+  } finally {
+    await tunnel.stop();
+    await s.cleanup();
+  }
+});
+
 test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash in 300 s', async () => {
   const s = setup({ mode: 'crash' });
   const port = await freePort();
@@ -299,7 +353,7 @@ test('stop during the backoff cancels the restart', async () => {
     assert.ok(await until(10, () => tunnel.state.kind === 'backoff'), s.seen.join('\n'));
     await tunnel.stop();
     await new Promise((r) => setTimeout(r, 200));
-    assert.deepEqual([s.seen, s.launches().length], [['starting', 'running', 'backoff(1)', 'stopped'], 1]);
+    assert.deepEqual([s.seen, s.launches().length], [['starting', 'backoff(1)', 'stopped'], 1]);
   } finally {
     await tunnel.stop();
     await s.cleanup();

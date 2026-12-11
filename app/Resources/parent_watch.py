@@ -115,7 +115,9 @@ def main():
     if "--" not in argv or argv.index("--") != 2 or argv[0] != "--parent-pid":
         sys.exit(__doc__)
     parent, command = int(argv[1]), argv[3:]
-    if os.getppid() != parent:
+    # A parent gone before this check has re-parented this process. Not on Windows: a venv's python.exe is a launcher
+    # process between the parent and this one, and the watch below finds a parent already gone.
+    if os.name != "nt" and os.getppid() != parent:
         os._exit(0)
     if os.name == "nt":
         sys.exit(watch_windows(parent, command))

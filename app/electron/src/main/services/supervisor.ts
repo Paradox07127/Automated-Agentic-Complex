@@ -1,5 +1,5 @@
 // One external service of config.json's `services` (tts, tts_api, tts_openai, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
-// ends it when this process is gone; a port already served by this user's ssh is used as it is. Under `local`,
+// ends it when this process is gone; the tunnel counts as running once its port listens; a port already served by this user's ssh is used as it is. Under `local`,
 // parent_watch.py runs the record's command, which counts as running once its port listens. A crash restarts either with
 // the backoff; quit or restart stops it. `url` and `off` run nothing here; under `url` the address is checked for a listener.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
@@ -26,7 +26,7 @@ export const SERVICE_TIMING = {
   externalRecheck: 60,
   /** Between SIGTERM and SIGKILL. */
   stop: 4,
-  /** Between checks whether a local command's port listens. */
+  /** Between checks whether a local command's or a tunnel's port listens. */
   listenPoll: 0.5,
   /** A remote `ensure`, which may cold-start the service; agentd's own ensure waits as long. */
   ensure: 200,
@@ -45,7 +45,7 @@ export function sshExecutable(platform: ShellPlatform = shellPlatform(), env: No
 /** ssh arguments forwarding each of `ports` (duplicates dropped) from `host` to the same port on this machine. */
 export function tunnelArguments(host: string, ports: number[], platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string[] {
   const forwards = [...new Set(ports)].flatMap((p) => ['-L', `127.0.0.1:${p}:127.0.0.1:${p}`]);
-  return [sshExecutable(platform, env), '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
+  return [sshExecutable(platform, env), '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ExitOnForwardFailure=yes',
     '-o', 'ServerAliveInterval=15', '-o', 'GatewayPorts=no', ...forwards, '--', host];
 }
 
@@ -129,15 +129,17 @@ export type RemoteAction = 'ensure' | 'stop' | 'status';
 export interface RemoteReply { ok: boolean; line: string }
 const SUCCESS: Record<RemoteAction, string[]> = { ensure: ['ready'], stop: ['stopped'], status: ['running', 'stopped'] };
 
-/** Runs `script action` on `host` over ssh; a timeout or a missing ssh reads as a failed line. */
-export function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform()): Promise<RemoteReply> {
+/** Runs `script action` on `host` over ssh, killed when `signal` aborts; a timeout, an abort or a missing ssh reads as a
+ *  failed line. */
+export function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
+  signal?: AbortSignal): Promise<RemoteReply> {
   const [file, ...args] = remoteArguments(host, script, action, platform);
   const timeout = (action === 'ensure' ? SERVICE_TIMING.ensure : SERVICE_TIMING.remote) * 1000;
   return new Promise((resolve) => {
-    execFile(file!, args, { windowsHide: true, timeout }, (error, stdout) => {
+    execFile(file!, args, { windowsHide: true, timeout, ...(signal !== undefined && { signal }) }, (error, stdout) => {
       const first = String(stdout).split(/\r?\n/)[0]!.trim();
       const status = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
-      const line = first !== '' ? first : error?.killed ? 'fail timeout' : `fail exit ${status ?? error?.code ?? '?'}`;
+      const line = first !== '' ? first : signal?.aborted ? 'fail aborted' : error?.killed ? 'fail timeout' : `fail exit ${status ?? error?.code ?? '?'}`;
       resolve({ ok: status === 0 && SUCCESS[action].includes(first.split(' ')[0]!), line });
     });
   });
@@ -157,8 +159,8 @@ export interface ServiceOptions {
   onStatus?: (view: ServiceView) => void;
   /** The listeners on a port that is not free; tests give a fake. */
   listeners?: (port: number) => Promise<Listener[]>;
-  /** The record's remote `start_script`; tests give a fake. */
-  remote?: (host: string, script: string, action: RemoteAction) => Promise<RemoteReply>;
+  /** The record's remote `start_script`, ended when `signal` aborts; tests give a fake. */
+  remote?: (host: string, script: string, action: RemoteAction, signal?: AbortSignal) => Promise<RemoteReply>;
   /** Default the shell's own; tests give the other. */
   platform?: ShellPlatform;
   /** Multiplies every delay; tests shorten them. */
@@ -185,6 +187,8 @@ export class ServiceSupervisor {
   private restarts = 0;
   /** Set by stop: the shell is quitting, and nothing starts the service again. */
   private ended = false;
+  /** The remote `ensure`s still running; a halt aborts them. */
+  private readonly ensures = new Set<AbortController>();
 
   constructor(options: ServiceOptions) {
     this.id = options.id;
@@ -290,15 +294,26 @@ export class ServiceSupervisor {
   private async remote(action: 'ensure' | 'stop'): Promise<ServiceActionResult> {
     const r = this.record;
     if (r.mode !== 'ssh' || r.start_script === '') return { ok: true, line: null };
-    const reply = await (this.options.remote ?? ((h, s, a) => runRemote(h, s, a, this.platform)))(r.ssh_host, r.start_script, action);
+    const abort = new AbortController();
+    if (action === 'ensure') this.ensures.add(abort);
+    let reply: RemoteReply;
+    try {
+      reply = await (this.options.remote ?? ((h, s, a, signal) => runRemote(h, s, a, this.platform, signal)))(r.ssh_host, r.start_script, action, abort.signal);
+    } finally {
+      this.ensures.delete(abort);
+    }
     this.log(`remote ${this.id} ${action}: ${reply.line}`);
     if (reply.ok) return { ok: true, line: reply.line };
-    this.lastFailure = reply.line;
-    this.changed();
+    // An ensure the user's stop or the quit aborted is no failure of the service.
+    if (!abort.signal.aborted) {
+      this.lastFailure = reply.line;
+      this.changed();
+    }
     return { ok: false, error: `${action}_failed`, line: reply.line };
   }
 
   private halt(reason: string): Promise<void> {
+    for (const ensure of this.ensures) ensure.abort();
     this.stopping ??= this.stopNow(reason).finally(() => { this.stopping = undefined; });
     return this.stopping;
   }
@@ -369,7 +384,8 @@ export class ServiceSupervisor {
       }
       if (gen !== this.generation) return;
       const command = tunnelArguments(r.ssh_host, [port], this.platform);
-      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.platform), undefined)) this.setState({ kind: 'running' });
+      // ExitOnForwardFailure ends ssh when it cannot listen, so a listening port is a forward that works.
+      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.platform), undefined)) this.runningOnceListening(r.url, port);
       return;
     }
     if (!(await portAvailable(port))) {
@@ -380,10 +396,15 @@ export class ServiceSupervisor {
     if (gen !== this.generation) return;
     // argv as it is, no shell, on either platform.
     if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.platform), r.cwd === '' ? undefined : r.cwd))) return;
+    this.runningOnceListening(r.url, port);
+  }
+
+  /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running. */
+  private runningOnceListening(url: string, port: number): void {
     const launched = this.generation;
     const poll = async () => {
       if (launched !== this.generation) return;
-      if (!(await urlListens(r.url, port))) return this.after(SERVICE_TIMING.listenPoll, () => void poll());
+      if (!(await urlListens(url, port))) return this.after(SERVICE_TIMING.listenPoll, () => void poll());
       if (launched === this.generation) this.setState({ kind: 'running' });
     };
     void poll();

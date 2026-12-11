@@ -18,6 +18,7 @@ export class TraceForwarder {
   private readonly epoch: number;
   private readonly send: (events: Event[]) => Promise<number>;
   private readonly clock: () => number;
+  private readonly ready: () => boolean;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private buffer: Event[] = [];
   /** When the oldest event waiting for the next batch entered the buffer. */
@@ -30,11 +31,12 @@ export class TraceForwarder {
   private seq = 0;
 
   /** `epoch` is the `producer_epoch` of its own (`companion`) events; `send` resolves to the HTTP status, 0 on failure;
-   *  `clock` is in seconds. */
-  constructor(epoch: number, send: (events: Event[]) => Promise<number>, clock = () => Date.now() / 1000) {
+   *  `clock` is in seconds; while `ready` is false nothing is sent and the events wait. */
+  constructor(epoch: number, send: (events: Event[]) => Promise<number>, clock = () => Date.now() / 1000, ready = () => true) {
     this.epoch = epoch;
     this.send = send;
     this.clock = clock;
+    this.ready = ready;
   }
 
   stop(): void {
@@ -84,6 +86,10 @@ export class TraceForwarder {
 
   private flush(): void {
     if (this.sending || this.buffer.length === 0 || this.clock() < this.retryAt) return;
+    if (!this.ready()) {
+      this.schedule(TRACE_FORWARD.flushAfter);
+      return;
+    }
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     const taken = this.buffer.splice(0, this.dropped > 0 ? TRACE_FORWARD.batchSize - 1 : TRACE_FORWARD.batchSize);
     const report = this.dropped > 0 ? { count: this.dropped, since: this.droppedSince ?? new Date(this.clock() * 1000).toISOString() } : null;
@@ -97,7 +103,8 @@ export class TraceForwarder {
 
   private finished(status: number, taken: Event[], report: { count: number; since: string } | null): void {
     this.sending = false;
-    if (status < 200 || status >= 300) {
+    // 400 and 413 are the batch's own fault: sent again it would hold back every event after it.
+    if ((status < 200 || status >= 300) && status !== 400 && status !== 413) {
       // The events go back in front in their order; the drop count is reported again with the next batch.
       this.buffer = [...taken, ...this.buffer];
       if (report) {
@@ -147,15 +154,22 @@ export const BODY_STATE_RETRY_MS = 1000;
 /** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
  *  and `onDragBegin`. */
 export function agentdForwarding(o: ForwardPorts) {
+  // A batch sent again logs only when its status differs from the last one's.
+  let lastStatus = 200;
   const trace = new TraceForwarder(o.epoch, async (events) => {
     const { status, body } = await o.post('/trace/events', { events });
     const rejected = (body as { rejected?: unknown } | null)?.rejected;
     if (Array.isArray(rejected) && rejected.length > 0) {
       o.log(`trace forward events=${events.length} rejected=${rejected.length} error=${String((rejected[0] as { error?: unknown } | null)?.error ?? '')}`);
     }
-    if (status !== 200) o.log(`trace forward events=${events.length} status=${status}`);
+    if (status === 400 || status === 413) {
+      o.log(`trace forward events=${events.length} status=${status} dropped`);
+    } else if (status !== lastStatus) {
+      o.log(`trace forward events=${events.length} status=${status}`);
+      lastStatus = status;
+    }
     return status;
-  });
+  }, undefined, () => o.agentdRunning?.() ?? true);
   let tail: Promise<void> = Promise.resolve();
   // The renderer link's latest body_state: agentd forgets her body_state when her capabilities arrive, and the
   // renderer sends one only when it changes, so one agentd refused goes again while it is the latest.

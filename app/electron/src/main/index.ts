@@ -499,14 +499,14 @@ const supervisor = config && new AgentdSupervisor({
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
       if (hotkeysInitialized) syncHotkeys();
-      // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd.
+      // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd and its services.
       if (!voiceAsked && agentdClient) {
         voiceAsked = true;
         void firstVoiceLaunch({ agentd: agentdClient, read: () => readObject(configPath), save: (values) => saveSettings(configPath, values) }).then((on) => {
           if (on === null) return;
           log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
           settingsChanges.changed(['plugins.voice']);
-          if (on !== supervisor!.plugins.voice) void supervisor!.restart();
+          if (on !== supervisor!.plugins.voice) agentdRestart!.restart();
         }, (e) => log(`first launch voice not set: ${e instanceof Error ? e.message : String(e)}`));
       }
     }

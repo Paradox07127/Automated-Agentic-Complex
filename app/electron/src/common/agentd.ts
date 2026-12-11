@@ -193,9 +193,9 @@ export interface LaunchContext {
   uiLanguage?: UiLanguage;
 }
 
-/** The basename of the TTS credential reference shared with agentd (C10). */
+/** The path of the TTS credential reference shared with agentd (C10). */
 export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
-/** The credential reference basename of voice service `id`: tts's is ttsTokenFile. */
+/** The credential reference path of voice service `id`: tts's is ttsTokenFile. */
 export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai') => `${supportDir}/${id}-token`;
 
 /** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
@@ -261,7 +261,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     if (s.mode === 'ssh') args.push(`--${id}-ssh-host`, s.ssh_host);
     if (s.mode === 'ssh' && s.start_script !== '') args.push(`--${id}-ensure-host`, s.ssh_host, `--${id}-ensure-script`, s.start_script);
   }
-  // Pass the reference basename even before a credential is configured (C10).
+  // Pass the reference path even before a credential is configured (C10).
   args.push('--tts-token-file', ttsTokenFile(config.supportDir), '--tts_api-token-file', serviceTokenFile(config.supportDir, 'tts_api'),
     '--tts_openai-token-file', serviceTokenFile(config.supportDir, 'tts_openai'));
   return args;

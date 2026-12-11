@@ -91,6 +91,12 @@ class ParentWatchWindowsTests(unittest.TestCase):
         parent.stdin.flush()
         self.assertEqual(parent.stdout.readline().strip(), "7")
 
+    def test_a_parent_that_is_not_the_direct_parent_runs_the_command(self):
+        # A venv's python.exe starts the interpreter as its own child, so the pid given is not os.getppid().
+        run = subprocess.run([sys.executable, "-I", "-B", str(WATCH), "--parent-pid", str(os.getppid()), "--",
+                              sys.executable, "-I", "-B", "-c", "print('ran')"], capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual((run.returncode, run.stdout.strip()), (0, "ran"), run.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

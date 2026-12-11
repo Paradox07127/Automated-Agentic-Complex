@@ -108,6 +108,66 @@ test('a batch whose timer fires before its clock says it is due is sent once the
   }
 });
 
+test('while agentd is not running no trace post goes out and nothing is logged; once it runs the held events go, failures logged once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let running = false, status = 0;
+  const posts: unknown[] = [], lines: string[] = [];
+  const fw = agentdForwarding({ epoch: 1, post: async (_path, body) => (posts.push(body), { status, body: null }), log: (l) => lines.push(l),
+    agentdRunning: () => running });
+  const advance = async (ms: number) => {
+    for (let i = 0; i < ms / 100; i += 1) {
+      t.mock.timers.tick(100);
+      await flush();
+    }
+  };
+  try {
+    fw.onTrace([{ kind: 'k' }]);
+    await advance(5000);
+    assert.deepEqual([posts.length, lines], [0, []]);
+    // Running but not answering: retried, logged at the first failure only.
+    running = true;
+    await advance(2000);
+    assert.ok(posts.length >= 3, String(posts.length));
+    assert.deepEqual(lines, ['trace forward events=1 status=0']);
+    status = 200;
+    await advance(600);
+    assert.deepEqual(posts.at(-1), { events: [{ kind: 'k' }] });
+    assert.deepEqual(lines, ['trace forward events=1 status=0', 'trace forward events=1 status=200']);
+  } finally {
+    fw.stop();
+  }
+});
+
+test('a batch agentd refuses as such (400, 413) is dropped with one line; a 5xx is sent again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const statuses = [413, 503, 200, 400, 200];
+  const posts: unknown[] = [], lines: string[] = [];
+  const fw = agentdForwarding({ epoch: 1, post: async (_path, body) => (posts.push(body), { status: statuses.shift() ?? 200, body: null }),
+    log: (l) => lines.push(l) });
+  const advance = async (ms: number) => {
+    for (let i = 0; i < ms / 100; i += 1) {
+      t.mock.timers.tick(100);
+      await flush();
+    }
+  };
+  try {
+    fw.onTrace([{ kind: 'a' }]);
+    await advance(600);
+    fw.onTrace([{ kind: 'b' }]);
+    await advance(1200);
+    fw.onTrace([{ kind: 'c' }]);
+    await advance(600);
+    fw.onTrace([{ kind: 'd' }]);
+    await advance(600);
+    assert.deepEqual(posts, [{ events: [{ kind: 'a' }] }, { events: [{ kind: 'b' }] }, { events: [{ kind: 'b' }] }, { events: [{ kind: 'c' }] },
+      { events: [{ kind: 'd' }] }]);
+    assert.deepEqual(lines, ['trace forward events=1 status=413 dropped', 'trace forward events=1 status=503',
+      'trace forward events=1 status=200', 'trace forward events=1 status=400 dropped']);
+  } finally {
+    fw.stop();
+  }
+});
+
 test('trace, behavior receipts in their order and motion requests reach agentd on their routes', async () => {
   const posts: [string, unknown][] = [], lines: string[] = [];
   let release: (() => void) | null = null;

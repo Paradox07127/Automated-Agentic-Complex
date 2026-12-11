@@ -299,11 +299,14 @@ export class AgentdClient implements AgentdApi {
 export class FeedClient {
   private readonly client: AgentdClient;
   private readonly path: string;
+  private readonly log: (line: string) => void;
   private abort: AbortController | undefined;
 
-  constructor(runtimePath: string, path = '/feed') {
+  /** `log` gets why a stream ended (a failure or `onEvent`'s throw), each reason once until a connection opens again. */
+  constructor(runtimePath: string, path = '/feed', log: (line: string) => void = (line) => console.error(line)) {
     this.client = new AgentdClient(runtimePath);
     this.path = path;
+    this.log = log;
   }
 
   /** Each (re)connect sends `lastEventID()` as `Last-Event-ID`, or the last id this client saw when it gives undefined. */
@@ -314,6 +317,7 @@ export class FeedClient {
     void (async () => {
       let lastId: string | undefined;
       let failures = 0;
+      let logged: string | undefined;
       while (!abort.signal.aborted) {
         try {
           const resume = (await lastEventID()) ?? lastId;
@@ -322,8 +326,13 @@ export class FeedClient {
             const edge = feedStreamEdge(event, resume !== undefined);
             if (edge !== undefined) lastId = edge;
             onEvent(event);
-          }, () => { failures = 0; });
-        } catch { /* reconnects below */ }
+          }, () => { failures = 0; logged = undefined; });
+        } catch (e) {
+          // Reconnects below.
+          const reason = e instanceof Error ? e.message : String(e);
+          if (!abort.signal.aborted && reason !== logged) this.log(`feed ${this.path}: ${reason}`);
+          logged = reason;
+        }
         if (abort.signal.aborted) break;
         failures += 1;
         await sleep(Backoff.delay(failures) * 1000, abort.signal);

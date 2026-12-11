@@ -20,7 +20,9 @@ def main():
     parser.add_argument("--agentd-dir", required=True)
     parser.add_argument("--parent-pid", type=int)
     args = parser.parse_args(argv[:split])
-    if args.parent_pid is not None and os.getppid() != args.parent_pid:
+    # A parent gone before this check has re-parented this process. Not on Windows: a venv's python.exe is a launcher
+    # process between the parent and this one, and watch_parent finds a parent already gone.
+    if args.parent_pid is not None and os.name != "nt" and os.getppid() != args.parent_pid:
         os._exit(0)
     sys.path.insert(0, args.agentd_dir)
     if args.parent_pid is not None:

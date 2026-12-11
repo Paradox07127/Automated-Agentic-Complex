@@ -9,6 +9,7 @@ import { parseHealth } from '../src/common/agentd.ts';
 import { decodeRuntime, decodeState, feedStreamEdge, type SSEEvent, SSEParser } from '../src/common/c6.ts';
 import { agentdSwitchPorts } from '../src/common/switch.ts';
 import { AgentdClient, FeedClient, NotSentError } from '../src/main/agentd/client.ts';
+import { until } from './wait.ts';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../protocol/C6-agentd-api/fixtures/${name}`, import.meta.url), 'utf8'));
@@ -184,6 +185,28 @@ test('the feed retries after a refused connection and an unreachable agentd', as
     feed.stop();
     assert.equal(calls, 2);
     assert.equal(first.id, '1');
+  }).finally(() => fake.close());
+});
+
+test('the feed logs why a stream ended, a handler\'s throw or a refusal, once until a connection opens again', async () => {
+  let calls = 0;
+  const fake = await fakeAgentd((_req, res) => {
+    calls += 1;
+    if (calls <= 2) return res.writeHead(503).end('{"error":"starting"}');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write('event: line\nid: 1\ndata: {}\n\n');
+  });
+  await withRuntime(async (dir, write) => {
+    write(fake.url, 't');
+    const lines: string[] = [];
+    const feed = new FeedClient(join(dir, 'ui-runtime.json'), '/diag/stream', (line) => lines.push(line));
+    feed.start(() => { throw new Error('bad event'); });
+    try {
+      assert.ok(await until(8, () => lines.length >= 2), lines.join('\n'));
+      assert.deepEqual(lines.slice(0, 2), ['feed /diag/stream: HTTP 503', 'feed /diag/stream: bad event']);
+      assert.equal(calls, 3);
+    } finally {
+      feed.stop();
+    }
   }).finally(() => fake.close());
 });
 
