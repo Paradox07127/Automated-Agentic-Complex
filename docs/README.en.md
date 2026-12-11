@@ -24,7 +24,7 @@ This directory holds public, current-state documentation organized into end-user
 - [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.
 - [Speech synthesis service](architecture/voice.en.md): external GPT-SoVITS service endpoints, voice-pack format, lip-sync cues, and cancellation.
 
-## Development & Packaging
+## Development
 
 - [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the Dev Console, hard rules, and where troubleshooting starts.
 - [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), and verification gates.
