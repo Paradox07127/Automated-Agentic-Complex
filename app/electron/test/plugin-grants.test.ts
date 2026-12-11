@@ -43,7 +43,7 @@ function setup(helper: FakeHelper, platform: 'mac' | 'windows' = 'mac') {
     confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
     clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => null, saveFile: async () => false },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0.0.0', os: 'test' },
     loginItem: { enabled: () => false, set: () => {} },
     settingsChanges: silentSource,

@@ -221,9 +221,16 @@
   {
     "op": "character.importPackage",
     "surface": "main",
+    "args": [
+      {
+        "step": "install",
+        "token": "stale",
+        "items": []
+      }
+    ],
     "value": {
       "ok": false,
-      "reason": "fake bridge"
+      "reason": "识别结果已失效，请重新导入"
     }
   },
   {

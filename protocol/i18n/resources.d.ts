@@ -357,9 +357,7 @@ export interface Resources {
       "files": "文件",
       "mocapVideo": "选择用于动作捕捉的视频文件",
       "video": "视频",
-      "runtime": "选择角色运行时的可执行文件",
-      "package": "选择 .acchar 角色包",
-      "packageFilter": "角色包"
+      "runtime": "选择角色运行时的可执行文件"
     },
     "capture": {
       "saved": "已保存截图"
@@ -5444,11 +5442,7 @@ export interface Resources {
       "busy": "上一步操作仍在处理，请稍候重试",
       "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
       "offline": "未能连接应用主进程，请重试",
-      "switchFailed": "切换角色失败：{{reason}}",
-      "imported": "已导入角色",
-      "importCanceled": "已取消导入",
-      "importFailed": "导入失败：{{reason}}",
-      "importUnsupported": "当前版本暂不支持导入"
+      "switchFailed": "切换角色失败：{{reason}}"
     }
   };
   "overview": {

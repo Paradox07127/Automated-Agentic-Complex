@@ -216,10 +216,6 @@
     "busy": "The last step is still being processed; please try again shortly",
     "invalid_state": "This step can’t do that; please reopen first-time setup",
     "offline": "Couldn’t reach the app’s main process; please try again",
-    "switchFailed": "Couldn’t switch the Operator: {{reason}}",
-    "imported": "Operator imported",
-    "importCanceled": "Import canceled",
-    "importFailed": "Import failed: {{reason}}",
-    "importUnsupported": "This version can’t import yet"
+    "switchFailed": "Couldn’t switch the Operator: {{reason}}"
   }
 }

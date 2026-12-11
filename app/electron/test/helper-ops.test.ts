@@ -75,7 +75,7 @@ function setup(f: Fakes = {}) {
       showItemInFolder: () => {},
     },
     clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => null, saveFile: async () => false },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0.0.0', os: 'test' },
     loginItem: { enabled: () => (f.loginItem === undefined ? false : f.loginItem), set: (on) => { calls.push(`loginItem ${on}`); } },
     settingsChanges: silentSource,

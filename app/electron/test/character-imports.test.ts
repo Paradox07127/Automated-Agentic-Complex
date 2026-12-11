@@ -125,7 +125,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
       } },
     confirm: o.confirm ?? (async () => true),
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => (typeof f.picks[0] === 'string' ? f.picks.shift() as string : null), saveFile: async () => true },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
     log: (line) => calls.push(`log ${line}`),
   };
@@ -756,7 +756,7 @@ test('a missing agentd or runtime.python component fails the imports before thei
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: missing });
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }), { ok: false, reason: 'internal', detail: missing });
     assert.deepEqual(await f.call('character.importOutfit'), err('internal', missing));
-    assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: `角色包导入失败：${missing}` });
+    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }), { ok: false, reason: `角色包导入失败：${missing}` });
     writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { agentd: 'lockInvalid', 'runtime.python': 'componentMissing' } }));
     assert.deepEqual(await f.call('character.importOutfit'), err('internal', '缺 agentd 组件'));
     assert.deepEqual(f.asked, []);
@@ -780,25 +780,6 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
     f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     assert.deepEqual(f.pushed.slice(1, 4), [state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5), state('motion', 'a', 'publish', 1)]);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importPackage reports as package under the folder\'s name; a failed tool\'s reason is answered and recorded as import_failed', async () => {
-  const f = fixture();
-  try {
-    f.tool = async () => ({ last: JSON.stringify({ revision: 1, ids: ['si'] }), status: 0, stderr: '' });
-    await f.call('character.onImport', 1);
-    f.picks = [join(f.dir, 'jsspsi-1.2.105')];
-    assert.deepEqual(await f.call('character.importPackage'), { ok: true });
-    assert.deepEqual([f.pushed[0], f.pushed.at(-1)], [state('package', 'jsspsi-1.2.105', null, 0), IDLE]);
-    f.tool = async () => ({ last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
-    f.picks = [join(f.dir, 'si.acchar')];
-    assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
-    await flushLogs();
-    const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
   } finally {
     await f.done();
   }
@@ -854,6 +835,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }),
       { ok: false, reason: 'internal_error', detail: 'Traceback (most recent call last):\nRuntimeError: boom' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'scan' }), err('bad_args', 'character.importPackage'));
+    assert.deepEqual(await f.call('character.importPackage'), err('bad_args', 'character.importPackage'));
   } finally {
     await f.done();
   }
@@ -890,6 +872,26 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       state('package', '第 2/2 个：斯', 'reload', 1), IDLE]);
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: false, reason: '识别结果已失效，请重新导入' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0 }] }), err('bad_args', 'character.importPackage'));
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.importPackage install: a failed tool\'s reason is answered and recorded as import_failed', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check()
+      : { last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
+    f.picks = [[b.dir, b.x, b.notes]];
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] }) as
+      { results: { id: string | null; outcome: string; reason?: string; detail?: string }[] };
+    assert.deepEqual(reply.results.find((r) => r.id === 'aster'),
+      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
+    await flushLogs();
+    const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
   } finally {
     await f.done();
   }
@@ -1106,13 +1108,16 @@ test('character.removePackage owns the switch before reading /state and through 
     f.switcher.switchOutcome = async () => f.switcher.held
       ? { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' }
       : { kind: 'switched' };
-    f.tool = (_script, args) => removed(args[1] === 'si' ? ['aster'] : []);
+    const b = batch(f);
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : removed(args[1] === 'si' ? ['aster'] : []));
+    f.picks = [[b.dir]];
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    f.tools.length = 0;
     const first = f.call('character.removePackage', 'si');
     await reading.promise;
     const second = f.call('character.removePackage', 'aster');
     const third = f.call('character.switchTo', 'aster');
-    f.picks = ['/package.acchar'];
-    const fourth = f.call('character.importPackage');
+    const fourth = f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] });
     await new Promise((resolve) => setImmediate(resolve));
     const heldWhileReading = f.switcher.held;
     reply.resolve();
@@ -1572,23 +1577,6 @@ test('batch import keeps a tool failure other than catalog_sync_unconfirmed', as
     };
     assert.deepEqual(reply.results.map((item) => [item.id, item.outcome, item.reason]), [['aster', 'failed', 'invalid_package']]);
     assert.deepEqual(changes(), [0, 0, 0, false]);
-  } finally {
-    await f.done();
-  }
-});
-
-test('onboarding import refreshes the visible role and reports sync-unconfirmed without enabling it', async () => {
-  const { f, changes } = publicationFixture();
-  try {
-    f.switcher.current = null;
-    publishFixture(f, []);
-    const picked = join(f.dir, 'first.acchar');
-    f.picks = [picked];
-    f.tool = () => unsyncedReply('si');
-    const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
-    assert.equal(reply.ok, false);
-    assert.equal(reply.reason, SYNC_UNCONFIRMED);
-    assert.deepEqual(changes(), [1, 1, 0, false]);
   } finally {
     await f.done();
   }

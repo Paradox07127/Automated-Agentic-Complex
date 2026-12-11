@@ -753,61 +753,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED());
       }
     },
-    /** No argument: one picked package, refused when its id is installed. `{step: 'check', folder}`: the packages picked (files,
-     *  folders or both; on Windows the one `folder` says), each with its relation to the installed one, and the install's token.
-     *  `{step: 'install', token, items: [{index, replace}]}`: each listed candidate in turn, the installed one replaced where
-     *  `replace`; one roster refresh and at most one restart for the batch. */
+    /** `{step: 'check', folder}`: the packages picked (files, folders or both; on Windows the one `folder` says), each with its
+     *  relation to the installed one, and the install's token. `{step: 'install', token, items: [{index, replace}]}`: each listed
+     *  candidate in turn, the installed one replaced where `replace`; one roster refresh and at most one restart for the batch. */
     'character.importPackage': async ([request]) => {
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
       // The install's failure.
       const missing = missingComponent(ctx);
       if (missing !== null) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: missing }) };
-      if (request !== undefined && request !== null) {
-        if (isObject(request) && request.step === 'check' && typeof request.folder === 'boolean') {
-          return checkPackages(dirname(catalog), request.folder);
-        }
-        const token = isObject(request) && request.step === 'install' ? request.token : undefined;
-        const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
-        if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
-        return installPackages(catalog, token, items);
+      if (isObject(request) && request.step === 'check' && typeof request.folder === 'boolean') {
+        return checkPackages(dirname(catalog), request.folder);
       }
-      const source = await ctx.dialog.pickPackage();
-      if (source === null) return { ok: false, reason: 'cancelled' };
-      const sw = ctx.switcher;
-      const hold = sw?.hold();
-      if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
-      try {
-        await imports(ctx).tracker.run('package', source.endsWith('.acchar') ? basename(source, '.acchar') : basename(source),
-          async (progress) => {
-            const reply = await ctx.library!.runTool('character_tool.py',
-              ['install', source, '--library', dirname(catalog)], progress, quitting.signal);
-            if (reply.status !== 0) throw new ToolError(reply.stderr);
-          },
-          async () => {
-            rosterChanged();
-            // A renderer stopped for want of a character starts on the new roster.
-            if (await currentCharacter(ctx) === null && ctx.supervisor) {
-              ctx.log('first character imported: restarting children');
-              ctx.supervisor.restart();
-              ctx.supervisor.restartAvatar?.();
-            }
-          });
-      } catch (e) {
-        if (!(e instanceof ToolError)) return { ok: false, reason: i18n.t('appMain:character.importFailed', { error: e instanceof Error ? e.message : String(e) }) };
-        const failure = packageToolFailure(e.stderr);
-        importFailed(source, failure);
-        if (failure.code === CATALOG_SYNC_UNCONFIRMED) {
-          if (failure.detail !== undefined) damaged.delete(failure.detail);
-          rosterChanged();
-          ctx.preview?.packagesChanged();
-          return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
-        }
-        return { ok: false, reason: failure.code, ...detailField(failure) };
-      } finally {
-        hold?.release();
-      }
-      return { ok: true };
+      const token = isObject(request) && request.step === 'install' ? request.token : undefined;
+      const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
+      if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
+      return installPackages(catalog, token, items);
     },
     /** Uninstalls `id`'s package; with `forget` agentd also deletes her memory facts and state, else they stay. The current
      *  character is first switched to the default, or to the first other one when she is the default; with the last one gone

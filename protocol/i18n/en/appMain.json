@@ -94,9 +94,7 @@
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
-    "runtime": "Choose the Operator runtime’s executable",
-    "package": "Choose an .acchar Operator Pack",
-    "packageFilter": "Operator Pack"
+    "runtime": "Choose the Operator runtime’s executable"
   },
   "capture": {
     "saved": "Screenshot Saved"

@@ -15,6 +15,7 @@ import { flushLogs } from '../src/main/log.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
+import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
 import { writeLibrary } from './character-package.ts';
 
 interface Fake {
@@ -26,6 +27,7 @@ interface Fake {
   sent: string[];
   tools: string[][];
   tool: (args: string[]) => ToolResult;
+  /** What the package check's open panel picks; null: cancelled. */
   picked: string | null;
   restarts: number;
   rosters: number;
@@ -70,10 +72,12 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
     confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
     clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => fake.picked, saveFile: async () => false },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
   };
-  const ops = registry(ctx), page = new PageSession(() => {});
+  const picker: ImportPicker = { files: async () => [], folder: async () => null,
+    filesOrFolder: async () => (fake.picked === null ? [] : [fake.picked]), saveAs: async () => null };
+  const ops = new Map([...registry(ctx), ...Object.entries(characterOps(ctx, picker))]), page = new PageSession(() => {});
   return (op: string, ...args: unknown[]) => handle(surface, { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
 }
 
@@ -81,6 +85,20 @@ const SI = { id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en
 const CEDAR = { id: 'cedar', display: { name: { 'zh-Hans': '陈' } } };
 /** The size of `id`'s character.json in the fixture's library, its package's only entry. */
 const bytes = (id: string) => Buffer.byteLength(JSON.stringify(id === 'si' ? SI : CEDAR));
+
+/** character_tool's check of `source`: a new si. */
+const checked = (source: string): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify([{ source, id: 'si', name: '斯',
+  incoming_version: '1.2.2', installed_version: null, relation: 'new', installed_imports: { outfits: 0, motions: 0 } }]) });
+
+/** `character.importPackage`'s check of the picked package, then the install of what it found. */
+async function importPicked(call: ReturnType<typeof setUp>): Promise<unknown> {
+  const check = await call('character.importPackage', { step: 'check', folder: false }) as { value: { ok: boolean; token?: string } };
+  if (!check.value.ok) return check.value;
+  const install = await call('character.importPackage', { step: 'install', token: check.value.token, items: [{ index: 0, replace: false }] });
+  return (install as { value: unknown }).value;
+}
+
+const INSTALLED = { ok: true, results: [{ index: 0, source: '/pkg/si.acchar', name: '斯', id: 'si', outcome: 'installed' }] };
 
 function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promise<void> {
   return async () => {
@@ -158,27 +176,29 @@ test('character.list scans for damage once per catalog revision, and again after
   await call('character.list');
   assert.equal(scans(), 2);
   fake.picked = '/pkg/si.acchar';
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
+  fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: args[0] === 'damage' ? '[]' : '{}', status: 0, stderr: '' });
+  assert.deepEqual(await importPicked(call), INSTALLED);
   await call('character.list');
   assert.equal(scans(), 3);
 }));
 
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'cancelled' } });
+  fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: '{}', status: 0, stderr: '' });
+  assert.deepEqual(await importPicked(call), { ok: false, reason: 'cancelled' });
   fake.picked = '/pkg/si.acchar';
   fake.character = null;
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
+  assert.deepEqual(await importPicked(call), INSTALLED);
   assert.deepEqual(fake.tools.at(-1), ['character_tool.py', 'install', '/pkg/si.acchar', '--library', join(dir, 'library')]);
   assert.equal(fake.restarts, 1);
   assert.equal(fake.avatarRestarts, 1, 'the renderer starts again too, on the new roster (restartChildren)');
   fake.character = 'si';
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
+  assert.deepEqual(await importPicked(call), INSTALLED);
   assert.equal(fake.restarts, 1, 'agentd has a character');
   assert.equal(fake.avatarRestarts, 1);
   assert.equal(fake.rosters, 2, 'each import that succeeded refreshes the roster the renderer launches from');
-  fake.tool = () => ({ last: '', status: 2, stderr: 'bad package' });
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'internal_error', detail: 'bad package' } });
+  fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: '', status: 2, stderr: 'bad package' });
+  assert.deepEqual(await importPicked(call), { ok: true, results: [{ ...INSTALLED.results[0], outcome: 'failed', reason: 'internal_error', detail: 'bad package' }] });
   assert.equal(fake.rosters, 2);
 }));
 

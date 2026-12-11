@@ -139,8 +139,6 @@ export interface OpsContext {
     /** The chosen path, or null when cancelled. */
     pickFile(purpose: string): Promise<string | null>;
     pickFolder(purpose: string): Promise<string | null>;
-    /** A `.acchar` package file; null when cancelled. */
-    pickPackage(): Promise<string | null>;
     /** false when cancelled. */
     saveFile(data: Buffer, suggestedName: string): Promise<boolean>;
   };

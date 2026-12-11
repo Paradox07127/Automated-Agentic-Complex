@@ -136,7 +136,7 @@ function importContext(o: { linked: boolean }) {
       } },
     confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => null, saveFile: async () => true },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
   } as unknown as OpsContext;
   return { ctx, tools, done: () => rmSync(dir, { recursive: true, force: true }) };

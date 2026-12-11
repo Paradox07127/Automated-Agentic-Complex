@@ -110,7 +110,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, displayKeys, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  chromiumSwitches, cpuSecondsReader, fileFilter, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin, packagePickerProperties,
+  chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -1193,8 +1193,6 @@ function opsContext(surface: Surface): OpsContext {
           ? pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
           : pick(['openFile'], i18n.t('appMain:picker.runtime')),
       pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
-      pickPackage: () => pick(packagePickerProperties(), i18n.t('appMain:picker.package'),
-        [fileFilter(i18n.t('appMain:picker.packageFilter'), ['acchar'])]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow?.isVisible() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);

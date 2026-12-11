@@ -117,6 +117,7 @@ export function StepChar({ o }: { o: Onboarding }) {
         )}
       </SetSection>
       {importingPackage && <ImportRun state={importing} />}
+      {o.packageDialog}
       {c && (
         <SetRow
           id="onDesk"

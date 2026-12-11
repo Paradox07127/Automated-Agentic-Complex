@@ -201,8 +201,7 @@ const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a
 /** The installed packages' sizes. */
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 
-/** `character.importPackage`. Bare: as if the user picked a package folder with a long name, which the fake library cannot take.
- *  A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
+/** `character.importPackage`. A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
  *  an install reports as Electron does and leaves the fake roster as it is. */
 function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
   const folder = '/Users/demo/Downloads/角色';
@@ -219,11 +218,7 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
     { index: 4, source: `${folder}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
   ];
   let token: string | null = null;
-  const run = async (request?: PackageImportRequest): Promise<{ ok: boolean; reason?: string } | PackageCheckResult | PackageInstallResult> => {
-    if (request === undefined) {
-      return progressed('package', 'jsspsi_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits', still ? 0 : 1500,
-        () => ({ ok: false, reason: 'fake bridge' }));
-    }
+  const run = async (request: PackageImportRequest): Promise<PackageCheckResult | PackageInstallResult> => {
     if (request.step === 'check') {
       token = `fake-${Math.random().toString(36).slice(2)}`;
       return { ok: true, token, candidates };

@@ -84,8 +84,7 @@ type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cle
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
   switchTo(id: string): Promise<CharacterSwitchResult>;
-  /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
-  importPackage(): Promise<{ ok: boolean; reason?: string }>;
+  /** `checkPackages` and `installPackages`. */
   importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;
   importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */

@@ -1,32 +1,20 @@
-// First-run step 01: the roster switches her, 导入 adds a package, and an empty library is skipped rather than finished.
+// First-run step 01: the roster switches her, 导入 adds packages through the character page's check and install, and an empty
+// library is skipped rather than finished.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { ToastHost } from '../../src/shell/toast';
 
-function install(importPackage: () => Promise<{ ok: boolean; reason?: string }>) {
+function install() {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
-  let added: CharacterEntry[] = [];
-  const list = vi.fn(async () => [...(await fake.character.list()), ...added]);
+  const list = vi.fn(fake.character.list);
   const switchTo = vi.fn(fake.character.switchTo);
-  const bridge: AgenticComplexBridge = {
-    ...fake,
-    character: {
-      ...fake.character,
-      list,
-      switchTo,
-      importPackage: (async () => {
-        const r = await importPackage();
-        if (r.ok) added = [{ id: 'new', name: '新角色', en: 'NEW', appearances: [], active: false, voice: false }];
-        return r;
-      }) as AgenticComplexBridge['character']['importPackage'],
-    },
-  };
-  window.agenticComplex = bridge;
-  return { list, switchTo };
+  const importPackage = vi.spyOn(fake.character, 'importPackage');
+  window.agenticComplex = { ...fake, character: { ...fake.character, list, switchTo } };
+  return { list, switchTo, importPackage };
 }
 
 function mount() {
@@ -45,7 +33,7 @@ afterEach(() => {
 
 describe('首次设置 · 01 角色', () => {
   it('shows a cell per installed character with the current one checked, and whether she is on the desktop', async () => {
-    install(async () => ({ ok: false, reason: 'cancelled' }));
+    install();
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
@@ -58,7 +46,7 @@ describe('首次设置 · 01 角色', () => {
   });
 
   it('a cell switches her through the bridge', async () => {
-    const { switchTo } = install(async () => ({ ok: false, reason: 'cancelled' }));
+    const { switchTo } = install();
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
@@ -67,29 +55,19 @@ describe('首次设置 · 01 角色', () => {
     await screen.findByRole('group', { name: '已选择 示例甲' });
   });
 
-  it('导入 asks the host for a package and reads the roster again', async () => {
-    const importPackage = vi.fn(async () => ({ ok: true }));
-    const { list } = install(importPackage);
+  it('导入 checks the picked packages, asks in the relation dialog and reads the roster again after the install', async () => {
+    const { list, importPackage } = install();
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const reads = list.mock.calls.length;
     fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
-    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(4));
-    expect(importPackage).toHaveBeenCalledTimes(1);
-    expect(list.mock.calls.length).toBeGreaterThan(reads);
-  });
-
-  it('refreshes the roster after a visible import with unconfirmed sync', async () => {
-    const { list, switchTo } = install(async () => ({ ok: false, reason: 'catalog_sync_unconfirmed' }));
-    mount();
-    const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
-    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
-    const reads = list.mock.calls.length;
-    fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
-    expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
-    expect(list.mock.calls.length).toBeGreaterThan(reads);
-    expect(switchTo).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+    expect(importPackage).toHaveBeenCalledWith({ step: 'check', folder: false });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+    expect(importPackage).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'install' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

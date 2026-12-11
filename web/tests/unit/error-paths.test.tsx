@@ -116,6 +116,6 @@ describe('onboarding toasts', () => {
     await waitFor(() => expect(pushToast).toHaveBeenCalledTimes(2));
     const said = vi.mocked(pushToast).mock.calls.map((c) => c[0]);
     expect(said[0]).toContain(`切换角色失败：${row('pack_rejected').user_reason}`);
-    expect(said[1]).toContain(`导入失败：${row('missing_character_definition').user_reason}`);
+    expect(said[1]).toContain(`导入未完成：${row('missing_character_definition').user_reason}`);
   });
 });

@@ -173,7 +173,7 @@ test('settings.save of an 外观 row asks the shell to apply the appearance; the
       store: null, diag: null, supervisor: null, library: null, confirm: async () => true, platform: 'windows', glassSupported: false,
       shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
       clipboard: { writeText: () => {} },
-      dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => null, saveFile: async () => true },
+      dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
       app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
       saved: { fps: () => {}, hotkey: () => {}, appearance: () => { applied += 1; } },
     };

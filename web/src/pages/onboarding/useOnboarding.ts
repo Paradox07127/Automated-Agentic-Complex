@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
-import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
+import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { usePackageImport } from '../character/PackageImport';
 import { useDemo } from '../../shell/demo';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -41,6 +42,8 @@ export interface Onboarding {
   /** `character.switchTo`; the roster marks her at once and the desk row says 正在出现… until the switch is done. */
   pick: (id: string) => void;
   importPackage: () => void;
+  /** The relation dialog of `importPackage`'s check; null while none is open. */
+  packageDialog: ReactNode;
   desk: Desk;
   /** The desktop's hot keys by settings id (`hk_quick`); empty until the desktop reports. */
   hotkeys: Record<string, string>;
@@ -127,26 +130,7 @@ export function useOnboarding(): Onboarding {
     [switching, readCharacters],
   );
 
-  const importPackage = useCallback(
-    () =>
-      void getBridge()
-        .character.importPackage()
-        .then(
-          (r) => {
-            if (r.ok) {
-              toast(i18next.t('onboarding:op.imported'));
-              readCharacters();
-            } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
-              toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
-              readCharacters();
-            } else if (r.reason === 'cancelled') toast(i18next.t('onboarding:op.importCanceled'));
-            else toast(i18next.t('onboarding:op.importFailed', { reason: failureLine(parseFailure(r.reason), 'import') }), { severity: 'danger', persistent: true });
-          },
-          (e: unknown) =>
-            toast(i18next.t('onboarding:op.importFailed', { reason: (e as { code?: string } | null)?.code === 'not_implemented' ? i18next.t('onboarding:op.importUnsupported') : failureLine(rejected(e), 'import') }), { severity: 'danger' }),
-        ),
-    [readCharacters],
-  );
+  const packages = usePackageImport(toast, () => readCharacters());
 
   const run = useCallback<Onboarding['run']>(
     async (name, call) => {
@@ -171,5 +155,5 @@ export function useOnboarding(): Onboarding {
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
-  return { s, characters, rosterError, current, readCharacters, pick, importPackage, desk, hotkeys: state?.hotkeys ?? {}, loadError, busy, opError, run, reload };
+  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, busy, opError, run, reload };
 }

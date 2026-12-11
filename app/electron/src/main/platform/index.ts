@@ -343,11 +343,6 @@ export function fileFilter(name: string, extensions: string[]): { name: string; 
   return { name: `${name} (${extensions.map((e) => `*.${e}`).join(';')})`, extensions };
 }
 
-/** The panel of a single package import: a package is one `.acchar` file, so it takes a file, never a folder. */
-export function packagePickerProperties(): 'openFile'[] {
-  return ['openFile'];
-}
-
 /**
  * A local absolute path as `open.*` takes it: `isLocalPath` on macOS; on Windows drive-absolute (`C:\…` or `C:/…`) or
  * UNC (`\\server\share\…`), at most 4096 UTF-8 bytes, without control characters or `..` components.
