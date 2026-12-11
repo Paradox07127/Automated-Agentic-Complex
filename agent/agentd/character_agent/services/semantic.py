@@ -449,7 +449,7 @@ class SemanticService:
 class SemanticJudge:
     name = 'character_agent'
     def __init__(self, service, purpose): self.service, self.purpose = service, purpose
-    def answer_private(self, state, questions, private, valid=lambda:True):
+    def answer_private(self, state, questions, valid=lambda:True):
         from character.judge import validate_answers
         result = self.service.run(self.purpose,
             '<judge>\nDecide whether the desktop character speaks up now. The user did not call the character, so speaking interrupts them. '
@@ -457,8 +457,7 @@ class SemanticJudge:
             'only loses one line, and later chances come. So when both answers are defensible, answer false.\n'
             'evidence.state is the scene summary: category is the foreground app\'s category, dwell_min the minutes in the same window, '
             'hour the current hour, activity the activity judgment (unknown means the rules did not recognize the app, not that it is a '
-            'bad time: judge from category, dwell_min and the window material in evidence.private). evidence.questions are the questions '
-            'to answer; evidence.private is extra scene material and may be empty.\n'
+            'bad time: judge from category and dwell_min). evidence.questions are the questions to answer.\n'
             'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as build_failed '
             '(a failed build sitting there), waiting_approval (a session waits for their approval), comparing_sources (long back-and-forth '
             'between sources).\n'
@@ -470,10 +469,10 @@ class SemanticJudge:
             'A window appearing, a long stay or typing only shows they are doing that thing, not that they finished, decided or need help.\n'
             'Return {"answers":[{"id":"question id","value":answer,"prob":0 to 1}]}, one item per question, in question order. '
             'value is true or false for yes_no, one of options for choice, a number within scale for score; prob is how sure you are.\n</judge>',
-            {'state':state,'questions':questions,'private':private}, valid=valid,
+            {'state':state,'questions':questions}, valid=valid,
             validate_output=lambda value:validate_answers(questions,value.get('answers')))
         return result['value'].get('answers')
-    def answer(self, state, questions): return self.answer_private(state, questions, None)
+    def answer(self, state, questions): return self.answer_private(state, questions)
 
 
 class SemanticVision:

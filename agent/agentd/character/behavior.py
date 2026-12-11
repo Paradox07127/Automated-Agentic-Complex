@@ -1,9 +1,11 @@
 """Behavior: her mood, the results she reacts to, and the label of what her body does, which her face, bubble and desktop
 presence show (C1 `activity`, `mood`, closed sets). The Director (character/director.py) decides the activity."""
+import logging
 import secrets
 import threading
 import time
 
+LOG = logging.getLogger(__name__)
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
@@ -110,4 +112,4 @@ class Behavior:
             self.on_decision("behavior.ticked", attrs, secrets.token_hex(8))
             self._recorded, self._recorded_at = attrs, now
         except Exception:  # a decision record never changes the activity
-            pass
+            LOG.warning("behavior.ticked not recorded", exc_info=True)

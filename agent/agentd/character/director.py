@@ -680,7 +680,7 @@ class Director:
         it. Seated, holding a window edge, kept in place or unsupported she does not walk and is parked at once; busy,
         it waits. Each reason it is not sent goes to the trace once per quiet segment."""
         edge = self._edge
-        if edge is None or not edge["pending"] or self.port.stage() != "quiet" \
+        if edge is None or not edge["pending"] \
                 or self._typing_off is None or now - self._typing_off < EDGE_PAUSE:
             return
         spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 0.5,

@@ -81,7 +81,6 @@ MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
          "away": {"walk": 1.5, "window_top": 1.5, "read": 1.3, "tea": 1.3, "observe": 0.2}}
 MUSIC = {"tea": 1.5, "stretch": 1.4, "quiet_sit": 1.3}  # the front app plays music, no video
 WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}  # one of her sessions is at work
-GUARD_WEIGHT = 1.0  # guard is a now-and-then thing: it shares the boredom that walks and climbs answer too
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
 # The hard schedule.
 BUSY = ACCOMPANY  # focus session states she thinks through
@@ -211,12 +210,9 @@ class Routine:
             return self._value(now, ACTS[name].need) >= NEED_FLOOR
 
     def take(self, now, name):
-        """Starts activity name out of turn, where an event offers it (her window's rim): (name, Act, seconds it lasts
-        at most)."""
+        """Starts activity name out of turn, where an event offers it (her window's rim)."""
         with self._lock:
-            act = ACTS[name]
-            self._start(name, act, now)
-            return name, act, act.duration[1]
+            self._start(name, ACTS[name], now)
 
     def end(self, now, name=None):
         """The current activity is over (its time ran out or its behavior ended); name: only if it is that one. One that
@@ -378,8 +374,6 @@ class Routine:
                 score *= MUSIC.get(name, 1.0)
             if act.sitting:
                 score *= sit_factor
-            if name == "guard":
-                score *= GUARD_WEIGHT
             if self.state is not None:
                 score *= self.state.weights([act.kind])[0]  # the card's constant for the type, and her state's
             score *= follow.get(name, 1.0)

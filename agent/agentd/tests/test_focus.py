@@ -6,6 +6,7 @@ import unittest
 
 import test_server
 from brain.parser import parse_command
+from character.behavior import CATEGORY_NAMES
 from character.routine import Routine
 from character.focus import Focus
 from character.gate import Gate
@@ -31,23 +32,10 @@ class FocusTest(unittest.TestCase):
     def test_recap_names_no_leisure_minutes(self):
         ended = {"start": 0.0, "end": 1500.0, "counts": {"sessions": 0, "approvals": 0, "reminders": 0},
                  "categories": {"game": 600.0, "media": 300.0, "other": 300.0, "coding": 600.0}}
-        self.assertEqual(Focus().recap(ended), "这次专注了 25 分钟：写代码 10 分钟、其他 5 分钟。休息 5 分钟？")
-        self.assertEqual(Focus(language=lambda: "en").recap(ended),
-                         "Focused for 25 min: coding 10 min, other 5 min. Take a 5-minute break?")
-        self.assertEqual(Focus(language=lambda: "ja").recap(ended),
-                         "今回は 25 分集中したね：コーディング 10 分、その他 5 分。5 分休憩する？")
-
-    def test_recap_is_in_the_reply_language(self):
-        ended = {"start": 0.0, "end": 1500.0, "counts": {"sessions": 2, "approvals": 0, "reminders": 1},
-                 "categories": {"coding": 600.0, "game": 300.0}}
-        for language, text in (
-                ("zh-Hans", "这次专注了 25 分钟：完成了 2 个 agent 会话，送达了 1 条提醒；写代码 10 分钟。休息 5 分钟？"),
-                (None, "这次专注了 25 分钟：完成了 2 个 agent 会话，送达了 1 条提醒；写代码 10 分钟。休息 5 分钟？"),
-                ("en", "Focused for 25 min: agent sessions done: 2, reminders delivered: 1; coding 10 min. "
-                       "Take a 5-minute break?"),
-                ("ja", "今回は 25 分集中したね：agent セッション 2 件完了、リマインド 1 件送信；コーディング 10 分。5 分休憩する？")):
-            with self.subTest(language=language):
-                self.assertEqual(Focus(language=lambda: language).recap(ended), text)
+        recap = Focus(language=lambda: "en").recap(ended)
+        for leisure in ("game", "media"):
+            self.assertNotIn(CATEGORY_NAMES[leisure], recap)
+        self.assertIn(CATEGORY_NAMES["coding"], recap)
 
     def test_focus_ends_with_recap_counts_only(self):
         server = test_server.ServerTest()

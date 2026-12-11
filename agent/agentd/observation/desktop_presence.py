@@ -1,7 +1,6 @@
 """Small desktop read model. No transcripts, tool arguments or model reasoning."""
 import logging
 import time
-from contextlib import nullcontext
 from pathlib import PurePath
 
 from sessions.events import tool_category
@@ -181,9 +180,9 @@ def _status(row):
 
 
 def _session_rows(server, language):
-    with getattr(server.registry, 'cv', nullcontext()):
+    with server.registry.cv:
         registry = server.registry.snapshot()
-        retired = list(getattr(server.registry, 'desktop_retired', {}).values())
+        retired = list(server.registry.desktop_retired.values())
         titles = server.registry.titles() if server.consent.snapshot()[0]['typed_text'] else {}
     manager = server.sessions
     native = manager.native_ids() if manager else {}
@@ -240,7 +239,7 @@ def snapshot(server, now=None):
     language = server.reply_language_code()
     labels, intentions, phrases = localized(LABELS, language), localized(INTENTIONS, language), localized(PHRASES, language)
     sessions, observed_waiting = _session_rows(server, language)
-    seen = getattr(server.registry, 'desktop_seen', {})
+    seen = server.registry.desktop_seen
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     sessions = [s for s in sessions if s['state'] in ACTIVE or
                 s['state'] == 'done' and now - s['updated_at'] < DESKTOP_DONE_SECONDS and seen.get(s['id']) != s['updated_at'] or
@@ -253,8 +252,8 @@ def snapshot(server, now=None):
             'doing': activities.get(server.registry.activity, labels['idle']),
             'intention': None, 'backend': None, 'mood': (character.get('labels') or {}).get('mood'), 'background_runs': 0,
             'background': [],
-            # behavior.py's ACTIVITIES and MOODS keys, for the status face; None before the first behavior tick.
-            'body': {'activity': server.registry.activity, 'mood': getattr(server.registry, 'mood', None)}}
+            # registry.activity and mood as the chooser last set them, for the status face; None before the first pick.
+            'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
     run = project(controller.store, character_id, now) if controller else None
@@ -279,7 +278,7 @@ def snapshot(server, now=None):
             role['intention'] = intentions['verification_failed']
         elif run['outcome'] == 'succeeded':
             role['intention'] = phrases['passed']
-    elif server._mouth_lock.locked() or getattr(server, '_streaming_lines', 0) > 0:
+    elif server._mouth_lock.locked() or server._streaming_lines > 0:
         role.update(state='thinking', activity=labels['thinking'], doing=labels['thinking'], intention=intentions['running'])
     pending = {kind: [] for kind in ('questions', 'approvals', 'tasks', 'results')}
     interactions = getattr(controller, 'interactions', None)
@@ -342,21 +341,17 @@ def snapshot(server, now=None):
             if server._ritual_kinds:
                 ritual = {'kind': server._ritual_kinds[0], 'since': server._ritual_since}
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
-    thoughts = getattr(server, 'thoughts', None)
-    voice = getattr(server, 'voice', None)
-    paused = getattr(server, 'observation_paused', None)
-    observation_paused = paused() if paused is not None else False
-    proactive = (getattr(getattr(server, 'interaction', None), 'proactive_speech', True)
-                 and getattr(getattr(server, 'gate', None), 'enabled', True))
+    thoughts = server.thoughts
+    observation_paused = server.observation_paused()
+    proactive = server.interaction.proactive_speech and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
             'sessions': sessions[:SESSIONS_SHOWN], 'additional_sessions': max(0, len(sessions) - SESSIONS_SHOWN),
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
             'focus': server.focus.presence(), 'proactive_speech': proactive,
             'thought': thoughts.latest() if proactive and thoughts is not None else None,
-            'voice': {'state': voice.state().state, 'muted': getattr(server, 'muted', False)} if voice is not None
-            else {'state': 'off', 'muted': False},
+            'voice': {'state': server.voice.state().state, 'muted': getattr(server, 'muted', False)},
             'observation': {'paused': observation_paused,
-                            'active': getattr(server, 'attention', None) is not None and not observation_paused}}
+                            'active': server.attention is not None and not observation_paused}}
 
 
 class PresenceFeed:

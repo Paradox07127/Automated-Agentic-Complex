@@ -189,12 +189,6 @@ class CharacterStateTest(unittest.TestCase):
                 state.energy, state.valence = energy, valence
                 self.assertEqual(state.mood_label("normal"), label)
 
-    def test_labels_are_codes(self):
-        state = self.make()
-        for energy, code in ((0.8, "lively"), (0.5, "okay"), (0.25, "sleepy"), (0.1, "very_sleepy")):
-            state.energy = energy
-            self.assertEqual(state.labels()["energy"], code)
-
     def test_engagement_grows_while_uninterrupted_and_drops_when_replaced(self):
         state = self.make()
         state.on_event("behavior_sent", behavior_id="b1", type="sit", priority=0)

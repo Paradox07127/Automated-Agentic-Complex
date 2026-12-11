@@ -1182,7 +1182,6 @@ class ProactiveClockJumpTest(unittest.TestCase):
 
     def test_response_window_after_rollback(self):
         self.p.log = Mock()
-        self.p.log.less.return_value = 1
         self.p.voiced("line")
         self.tick()
         self.wall_start -= 3600

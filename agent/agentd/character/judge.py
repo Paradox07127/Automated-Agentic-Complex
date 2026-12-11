@@ -86,9 +86,8 @@ class Judge:
         self.log = PrunedLog(log_path, clock)
         self.on_decision = None  # callable(kind, attrs, key, status="ok"); whatever it raises is dropped
 
-    def ask(self, state, questions, private=None, key=None, valid=lambda: True):
-        """private: extra state for the backend that is never written to the log.
-        key: groups the judge.decided event with what it is for; None uses the judge_id.
+    def ask(self, state, questions, key=None, valid=lambda: True):
+        """key: groups the judge.decided event with what it is for; None uses the judge_id.
         None when the backend fails or answers out of form: the caller skips its decision; the log keeps the error
         and the trace a failed judge.decided."""
         validate_questions(questions)
@@ -98,9 +97,9 @@ class Judge:
         backend, error, failure_reason = self.backend, None, None
         try:
             if hasattr(backend, "answer_private"):
-                answers = backend.answer_private(state, questions, private, valid=valid)
+                answers = backend.answer_private(state, questions, valid=valid)
             else:
-                answers = backend.answer(state if private is None else {**state, **private}, questions)
+                answers = backend.answer(state, questions)
             validate_answers(questions, answers)
         except Exception as e:  # any backend failure skips the decision
             failure_reason, answers = trace_failure_reason(e), []

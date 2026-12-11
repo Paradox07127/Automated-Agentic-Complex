@@ -1130,7 +1130,6 @@ class CharacterAgentController:
                 if not isinstance(args,dict) or set(args)-{'yaw_degrees','reason','hold_seconds'}:raise ValueError()
                 value={'yaw_degrees':args.get('yaw_degrees'),'reason':args.get('reason'),'hold_seconds':args.get('hold_seconds',60)}
                 validate(value)
-                if value['yaw_degrees'] is None:raise ValueError()
                 if getattr(self.server,'facing_decisions',None):self.server.facing_decisions.defer(value['hold_seconds'])
                 trace = self.server._turn_trace
                 trace = trace if trace and trace['turn_id'] == run_id and self.server._traced(trace) else None

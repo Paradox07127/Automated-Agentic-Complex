@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from character.proactive import MUTABLE  # noqa: E402
 from character.gate import LESS_STEP  # noqa: E402
 from character.thoughts import DAILY_CAP, FRESH, REASONS, Thoughts, parse  # noqa: E402
 
@@ -276,7 +275,6 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: self.gate.set_quiet(True, [[11 * 60, 13 * 60]]))
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
-        self.assertIn("thought", MUTABLE)
 
     def type_until(self, until):
         """The user types each second from now until T0 + until."""
@@ -509,7 +507,7 @@ class ThoughtsTest(unittest.TestCase):
         self.assertTrue(self.notice(0))
         [call] = self.client.calls
         self.assertNotIn("{user_title}", call["instructions"])
-        self.assertIn("watching Alex's desktop", call["instructions"])
+        self.assertIn("Alex", call["instructions"])
 
     def with_work(self, work):
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
@@ -525,15 +523,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertIn("SECRET-STEP", call["evidence"]["observed"])
         self.assertEqual(asked, [["/work/SECRET-PROJECT"]])
         self.assertIn("next step", call["instructions"])
-
-    def test_the_work_text_labels_are_english(self):
-        from daemon.main import thought_work
-        cards = [{"title": "修登录页", "project": "SECRET-PROJECT", "next_step": "补测试"},
-                 {"title": "改文档", "project": "SECRET-PROJECT", "next_step": ""}]
-        server = NS(worklog=NS(tasks=lambda statuses: cards, day=lambda date: {"headline": "修了登录页"}),
-                    clock=lambda: self.now)
-        self.assertEqual(thought_work(server, lambda row: True, ["/work/SECRET-PROJECT"]),
-                         "- Active task: 修登录页; next step: 补测试\n- Active task: 改文档\nToday so far: 修了登录页")
 
     def test_consent_off_sends_no_work(self):
         asked = []

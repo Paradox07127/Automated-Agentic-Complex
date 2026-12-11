@@ -24,6 +24,7 @@ from infra.store import open_store
 from sessions.tasks import TaskLedger
 from observation.desktop_presence import PresenceFeed, snapshot
 from brain.language import ReplyLanguage
+from voice.voice_provider import NoVoice
 
 
 def agent(setting='zh-Hans', **attrs):
@@ -280,13 +281,16 @@ class PendingPresenceTests(unittest.TestCase):
         self.jobs = JobStore(Memory(self.db), clock=lambda: self.now)
         self.broker = ApprovalBroker(clock=lambda: self.now - 1700000000)
         self.server = SimpleNamespace(
-            registry=SimpleNamespace(snapshot=lambda: {'sessions': []}, activity='relax'),
+            registry=SimpleNamespace(snapshot=lambda: {'sessions': []}, activity='relax', mood=None,
+                                     cv=threading.RLock(), desktop_retired={}, desktop_seen={}),
             sessions=None, character='aster', character_state=lambda: {'character_id': 'aster'},
             character_agent=SimpleNamespace(store=self.store, interactions=self.interactions,
                                             jobs=SimpleNamespace(store=self.jobs)), reply_language_code=lambda: 'zh-Hans',
             broker=self.broker, tasks=TaskLedger(self.db),
             commitments=Commitments(self.db, clock=lambda: self.now), _mouth_lock=threading.Lock(), rituals=None,
-            focus=Focus(clock=lambda: self.now), consent=SimpleNamespace(snapshot=lambda: ({'typed_text': True}, 1)))
+            focus=Focus(clock=lambda: self.now), consent=SimpleNamespace(snapshot=lambda: ({'typed_text': True}, 1)),
+            _streaming_lines=0, thoughts=None, voice=NoVoice(), observation_paused=lambda: False,
+            interaction=SimpleNamespace(proactive_speech=True), gate=SimpleNamespace(enabled=True), attention=None)
         self.server.registry.titles = dict
 
     def test_done_session_survives_registry_idle_until_seen_or_thirty_minutes(self):

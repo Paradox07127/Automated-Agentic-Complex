@@ -30,7 +30,7 @@ def validate(value):
         raise ValueError('invalid_facing_decision')
     yaw,hold,reason=value['yaw_degrees'],value['hold_seconds'],value['reason']
     def number(v,lo,hi):return not isinstance(v,bool) and isinstance(v,(int,float)) and math.isfinite(v) and lo<=v<=hi
-    if yaw is not None and not number(yaw,-180,180) or not number(hold,1,300) \
+    if not number(yaw,-180,180) or not number(hold,1,300) \
             or not isinstance(reason,str) or not 1<=len(reason)<=200:
         raise ValueError('invalid_facing_decision')
 
