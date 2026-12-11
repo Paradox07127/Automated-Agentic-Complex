@@ -47,6 +47,12 @@ class TickTest(base.MotionCase):
         self.driver, self.power, self.stage = "generated", True, "normal"
         self.ambient = self.made()
 
+    def tearDown(self):
+        # A generation still writing its clip, tried row or end trace holds files in the temp dir and the trace store.
+        self.assertTrue(wait_for(lambda: not self.server.motion.generating() and sum("started" in a for a in self.ambient_traces())
+                                 == sum("motion_id" in a or "failed" in a for a in self.ambient_traces())))
+        super().tearDown()
+
     def made(self):
         return Ambient(self.server.motion, lambda: self.driver, lambda: 4, lambda: self.stage, power=lambda: self.power,
                        clock=self.clock, rng=random.Random(0))
