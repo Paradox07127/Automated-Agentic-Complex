@@ -301,6 +301,9 @@ function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void
 }
 
 test('the shell starts in the display language config.json names: its first error, a config one, is in that language', { skip: SKIP, timeout: 60_000 }, async () => {
+  // Without the bundle Electron shows a "no app" dialog and waits, so the test would only time out.
+  const main = resolve(import.meta.dirname, '../dist/main.mjs');
+  assert.ok(existsSync(main), `${main} is missing: build the shell (npm run build) before this test`);
   // Japanese, which no gate machine's system prefers, so a shell that missed the setting starts in another language.
   const dir = mkdtempSync(join(tmpdir(), 'e2e-language-'));
   const configPath = join(dir, 'config.json'), log = join(dir, 'logs', 'companion.log');
