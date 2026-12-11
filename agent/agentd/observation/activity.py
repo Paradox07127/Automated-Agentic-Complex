@@ -12,7 +12,7 @@ import re
 from observation.attention import WEB_PULSE
 from character.behavior import category
 from observation.blacklist import HIDDEN
-from observation.user_now import GPU_BEATS, GPU_BUSY, GPU_MIN, typing
+from observation.user_now import ABSENT, typing
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 ACTIVITIES = ("editing_code", "build_failed", "comparing_sources", "watching_video", "waiting_approval", "typing",
@@ -20,7 +20,7 @@ ACTIVITIES = ("editing_code", "build_failed", "comparing_sources", "watching_vid
 # Fixed confidence per kind of evidence that decided the activity.
 CONFIDENCE = {
     "policy": 0.95,  # secure input or blacklist: the collector itself withholds the window
-    "presence": 0.9,  # AFK comes straight from HID idle time
+    "presence": 0.9,  # user_now's away, locked or asleep
     "user": 0.9,  # user_now's meeting, and its typing
     "state": 0.9,  # a session's own awaiting_approval state
     "event": 0.85,  # a failed command of a session the focus window is tied to
@@ -59,7 +59,6 @@ VIDEO_HOSTS = ("youtube.com", "bilibili.com", "vimeo.com", "twitch.tv", "netflix
 VIDEO_BUNDLES = {"com.colliderli.iina", "org.videolan.vlc", "com.apple.QuickTimePlayerX", "com.apple.TV"}
 COMPARE_WINDOW = 300.0  # seconds of page history that may show a comparison
 COMPARE_SWITCHES = 2  # A -> B -> A at least
-# Gaming thresholds GPU_BUSY, GPU_MIN, GPU_BEATS are shared from observation.user_now.
 # Switching: at least SWITCHES front switches over SWITCH_APPS apps in SWITCH_WINDOW s, with under SWITCH_KEYS keys.
 SWITCHES = 6
 SWITCH_APPS = 3
@@ -175,7 +174,7 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
         for d in (s.to_dict() for s in list(own.sessions.values()))]
     if user is not None:
         user = {"id": f"user:{user['revision']}",
-                **{k: user[k] for k in ("doing", "typing", "input_active", "stage")}}
+                **{k: user[k] for k in ("doing", "typing", "input_active", "stage", "presence")}}
     return {"now": now, "focus": focus, "dwell_s": dwell_s, "presence": presence, "user": user, "page": page,
             "recent_pages": spans, "selection": selection, "window_text": window_text,
             "observations": [o for o in observations if o is not None], "sessions": state["sessions"],
@@ -300,11 +299,13 @@ def _base_facts(scene):
     if presence is not None:
         evidence = ("presence", presence["id"])
         if presence["status"] == "afk":
-            scene.fact(f"Keyboard and mouse idle for {round(presence['seconds'] / 60)} min; the user has left", evidence)
+            scene.fact(f"Keyboard and mouse idle for {round(presence['seconds'] / 60)} min", evidence)
         else:
             idle = "" if presence.get("idle_s") is None else \
                 f", {round(presence['idle_s'], 1)} s since the last keyboard or mouse input"
             scene.fact(f"The user is at the computer{idle}", evidence)
+    if scene.user is not None and scene.user["presence"] in ABSENT:
+        scene.fact("The user has left the computer", ("user", scene.user["id"]))
     if focus is not None and not scene.hidden:
         scene.flags["fullscreen"] = bool(focus.get("fullscreen"))
     if scene.user is not None and scene.user["doing"] == "sharing":  # user_now's offstage stage holds her then
@@ -403,18 +404,14 @@ def _meeting(scene):
 
 
 def _gaming(scene):
+    user, focus = scene.user, scene.focus
+    if user is None or user["doing"] != "gaming":
+        return None
     if scene.kind == "game":
-        scene.fact(f"{scene.focus.get('app')} is a game", ("focus", scene.focus["id"]))
-        return {"confidence": "game", "subject": scene.focus.get("app")}
-    if scene.focus is None:
-        return None
-    run = [e for e in scene.sensed[-GPU_BEATS:] if e["ts"] >= scene.focus["since"]]
-    busy = [e for e in run if (e.get("front_gpu") or 0) >= GPU_BUSY]
-    if not scene.flags["fullscreen"] or len(busy) < GPU_MIN:
-        return None
-    scene.fact("The foreground window is fullscreen and the GPU stays busy", ("focus", scene.focus["id"]),
-               ("presence", scene.presence["id"]))
-    return {"confidence": "gpu", "subject": scene.focus.get("app")}
+        scene.fact(f"{focus.get('app')} is a game", ("focus", focus["id"]), ("user", user["id"]))
+        return {"confidence": "game", "subject": focus.get("app")}
+    scene.fact("The foreground window is fullscreen and the GPU stays busy", ("user", user["id"]))
+    return {"confidence": "gpu", "subject": None if focus is None else focus.get("app")}
 
 
 def _watching_video(scene):
@@ -433,7 +430,7 @@ def _watching_video(scene):
 
 
 def _away(scene):
-    if scene.presence is not None and scene.presence["status"] == "afk":
+    if scene.user is not None and scene.user["presence"] in ABSENT:
         return {"confidence": "presence", "subject": None}
     return None
 

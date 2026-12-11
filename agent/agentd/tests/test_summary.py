@@ -91,6 +91,21 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.timeline.search_summaries("bankMarker"), [])
         self.assertEqual(self.timeline.summarized(), set())  # the later one read it as the summary before
 
+    def test_a_summary_of_a_window_blacklisted_since_is_not_read(self):
+        code =self.summarize(T0 - 7 * SEGMENT_S, "a session in the editor")
+        for i in range(12):
+            self.summarize(T0 + i * 3600, "calendarMarker build", app="Calendar")
+        self.blacklist.add("app_names", "Calendar")  # the records and summaries stay
+        self.assertEqual(self.timeline.summarized(), {T0 - 7 * SEGMENT_S, *(T0 + i * 3600 for i in range(12))})
+        kept = [{"segment": T0 - 7 * SEGMENT_S, "text": code}]
+        self.assertEqual(self.timeline.search_summaries("build", limit=1), kept)
+        self.assertEqual(self.timeline.search_summaries("calendarMarker"), [])
+        self.assertEqual(self.timeline.summaries(limit=1), kept)
+        self.assertEqual(self.timeline.summaries_in(T0 - 7200, T0 + 12 * 3600, limit=1), kept)
+        self.assertIsNone(self.timeline.summary(T0))
+        self.assertEqual(self.timeline.summary(T0 - 7 * SEGMENT_S), kept[0])
+        self.assertEqual(self.timeline.summaries_before(T0 + 600, 2), [])
+
     def test_a_revoke_drops_the_summaries_made_from_what_it_covers(self):
         label, typed, plain = T0 - 21 * SEGMENT_S, T0 - 14 * SEGMENT_S, T0 - 7 * SEGMENT_S  # none reads another
         self.summarize(label, "label", tree=None, target={"role": "AXStaticText", "title": "Deploy"})
@@ -212,9 +227,16 @@ class SummarizerTest(unittest.TestCase):
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)
-        self.server.during = self.timeline.clear_trees
-        self.assertEqual(self.drained(), 1)
+
+        def revoke():
+            self.timeline.clear_trees()
+            self.server.during = None
+        self.server.during = revoke
+        self.summarizer.tick()
+        self.summarizer.thread.join()
         self.assertEqual(self.timeline.summarized(), set())
+        self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
+        self.assertEqual(self.timeline.summarized(), {T0})
 
     def test_a_failing_segment_is_left_alone_after_two_calls(self):
         self.segments(T0)

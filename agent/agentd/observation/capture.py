@@ -5,6 +5,7 @@ which stores them with the text in tiers: screenshots 2 h, text 24 h, then only 
 Capture judgment is local; authorized image descriptions use the vision object."""
 from collections import deque
 import hashlib
+import logging
 import secrets
 import sqlite3
 import threading
@@ -16,6 +17,7 @@ from observation.blacklist import HIDDEN
 from character.judge import Judge, RulesBackend
 from infra.store import PrunedLog
 
+LOG = logging.getLogger(__name__)
 MIN_INTERVAL = 30.0
 PER_HOUR = 20
 PER_DAY = 200
@@ -341,8 +343,8 @@ class CaptureManager:
                         return
                 try:
                     pending()
-                except Exception:
-                    pass  # retain local capture rules; continue with the newest observation
+                except Exception:  # retain local capture rules; continue with the newest observation
+                    LOG.warning("capture text decision failed", exc_info=True)
         try:
             self.spawn(drain)
         except Exception:

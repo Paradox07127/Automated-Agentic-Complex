@@ -215,17 +215,22 @@ class SnapshotTest(unittest.TestCase):
         game = {"app": "Arena", "bundle_id": "x.arena", "window_id": 4,
                 "category": "public.app-category.action-games"}
         mouse = {"app": "Other", "bundle_id": "x.other", "window_id": 5}
+        gaming = {"revision": 1, "doing": "gaming", "typing": False, "input_active": False, "stage": "normal",
+                  "presence": "present"}  # user_now's; the focus category decides only whether the focus is the game
+
+        def confidence():
+            return assemble(snapshot(self.attention, self.registry, None, None, gaming))["confidence"]
         self.attention.ingest({"ts": self.now, "front": game, "mouse": mouse, "idle_s": 5.0})
         inputs = snapshot(self.attention, self.registry, None, None)
-        self.assertNotEqual(assemble(inputs)["activity"], "gaming")
+        self.assertEqual(confidence(), CONFIDENCE["gpu"])
         self.assertNotIn("category", inputs["focus"])
         self.now += 1
         self.attention.ingest({"ts": self.now, "front": game, "mouse": {**mouse, "bundle_id": "x.arena"},
                                "idle_s": 5.0})
-        self.assertEqual(assemble(snapshot(self.attention, self.registry, None, None))["activity"], "gaming")
+        self.assertEqual(confidence(), CONFIDENCE["game"])
         self.now += 1
         self.attention.ingest({"ts": self.now, "front": mouse, "mouse": None, "idle_s": 0.0})
-        self.assertNotEqual(assemble(snapshot(self.attention, self.registry, None, None))["activity"], "gaming")
+        self.assertEqual(confidence(), CONFIDENCE["gpu"])
 
     def test_snapshot_of_real_stores_assembles(self):
         for step in range(12):
@@ -426,15 +431,17 @@ class TypingFromKeysTest(unittest.TestCase):
         self.user.set_overrides(dnd_until=None)
         self.assertTrue(self.scene()["can_interrupt"])
 
-    def test_games_category_is_gaming_and_cannot_interrupt(self):
+    def test_user_nows_gaming_in_a_games_category_app_is_gaming_and_cannot_interrupt(self):
+        user = {"id": "user:1", "doing": "gaming", "typing": False, "input_active": False, "stage": "normal",
+                "presence": "present"}
         inputs = {"now": T0, "focus": {"id": "focus:g", "app": "Arena", "bundle_id": "com.example.arena",
                                        "category": "public.app-category.action-games", "window_id": 4, "title": "Arena",
                                        "since": T0 - 100, "secure_input": False, "fullscreen": False},
-                  "dwell_s": 100.0, "presence": None, "page": None, "recent_pages": [], "selection": None,
+                  "dwell_s": 100.0, "presence": None, "user": user, "page": None, "recent_pages": [], "selection": None,
                   "window_text": None, "observations": [], "sessions": [], "own_sessions": [], "events": []}
         result = assemble(inputs)
         self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"]), ("gaming", 0.8, False))
-        self.assertIn("gaming", ACTIVITIES)
+        self.assertNotEqual(assemble({**inputs, "user": {**user, "doing": "idle"}})["activity"], "gaming")
 
     def test_front_video_assertion_is_watching_video(self):
         self.beats(3, front_video=True)
@@ -445,24 +452,15 @@ class TypingFromKeysTest(unittest.TestCase):
                 self.beats(1, front_video=value)
                 self.assertEqual(self.scene()["activity"], "editing_code")
 
-    def test_fullscreen_busy_gpu_is_gaming(self):
-        self.beats(3, front_gpu=0.8)
-        self.beats(2, front_gpu=0.1)
+    def test_user_nows_fullscreen_busy_gpu_is_gaming_and_a_fullscreen_video_is_not(self):
+        self.beats(10, fullscreen=True, front_gpu=0.8)
         result = self.scene(fullscreen=True)
         self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"]), ("gaming", 0.7, False))
-        self.assertFalse(any("0.8" in f["text"] or "0.1" in f["text"] for f in result["facts"]))
-        self.assertEqual(self.scene()["activity"], "editing_code")  # not fullscreen
-        self.beats(1, front_gpu=0.1)  # 2 of the last 5
+        self.assertFalse(any("0.8" in f["text"] for f in result["facts"]))
+        self.beats(10, fullscreen=True, front_gpu=0.1)
         self.assertEqual(self.scene(fullscreen=True)["activity"], "editing_code")
-        self.beats(5, front_gpu=None)
-        self.assertEqual(self.scene(fullscreen=True)["activity"], "editing_code")
-
-    def test_busy_gpu_from_previous_front_app_is_not_gaming(self):
-        other = {**self.editor, "app": "Blender", "bundle_id": "org.blenderfoundation.blender", "pid": 12, "window_id": 3,
-                 "title": "scene.blend"}
-        self.beats(3, front=other, front_gpu=0.8)
-        self.beats(1, front_gpu=None)
-        self.assertNotEqual(self.scene(fullscreen=True)["activity"], "gaming")
+        self.beats(10, fullscreen=True, front_gpu=0.8, front_video=True)  # a video decode loads the GPU as well
+        self.assertEqual(self.scene(fullscreen=True)["activity"], "watching_video")
 
     def test_screen_capture_is_no_meeting_but_still_holds_her(self):
         keys = {"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3}

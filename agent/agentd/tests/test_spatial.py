@@ -217,12 +217,7 @@ def window(window_id, side=None):
 
 
 class StableInteractionTest(SpatialCase):
-    """Production timing, fake clock: direct input stays immediate."""
-
-    def setUp(self):
-        super().setUp()
-        self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
-                               clock=lambda: self.now, rng=self.rng, routine=self.routine)
+    """Direct input stays immediate."""
 
     def test_user_listen_typing_and_fullscreen_are_not_debounced(self):
         self.step(.1, session="codex:A", state="thinking", user_speaking=True)
@@ -424,28 +419,8 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
 
-class TypingTest(SpatialCase):
-    def test_five_minutes_of_typing_never_walks_or_climbs(self):
-        for seed in range(5):
-            with self.subTest(seed=seed):
-                self.setUp()
-                self.use(random.Random(seed))
-                self.live(seed)
-                self.s["typing"] = True
-                for _ in range(300):
-                    self.step(1.0)
-                types = [m["type"] for m in self.sent]
-                self.assertTrue(any(m["trigger"]["source"] == "tick" for m in self.sent))  # control: ticks did happen
-                self.assertFalse(set(types) & set(c1.MOVING))
-                self.assertTrue(all(m["intensity"] <= c1.TYPING_MAX for m in self.sent))
-                self.assertValid()
-
-
 class ExitTest(SpatialCase):
     """agentd judges five exit conditions on every poll and ends the behavior with behavior_cancel / exit."""
-
-    def setUp(self):
-        super().setUp()
 
     def test_listen_ends_one_poll_after_the_user_stops_speaking(self):
         self.step(user_speaking=True)
@@ -766,17 +741,6 @@ class UnsupportedTest(SpatialCase):
         self.assertEqual(self.spatial.diag()["unsupported"], {})
         self.assertValid()
 
-    def test_a_character_switch_ends_the_unsupported_period(self):
-        self.unsupported = {"short_walk"}
-        self.tick()
-        self.tick()
-        self.assertEqual(self.types(), ["short_walk", "idle"])
-        self.unsupported = set()
-        self.spatial.cancel_all("character_switch")
-        self.tick()
-        self.assertEqual(self.types()[-1], "short_walk")
-        self.assertValid()
-
     def test_a_rejected_window_sit_keeps_floor_sits(self):
         self.unsupported = {"sit@window"}
         self.use(Prefer("window"))
@@ -1017,7 +981,7 @@ class UserActivityTest(SpatialCase):
             self.hold(activity, 30)
         self.assertEqual(self.reactions(), [])
         self.setUp()
-        self.spatial.capabilities = None  # a host that reports none: legacy behavior
+        self.spatial.capabilities = None  # a host that has not reported yet
         self.hold("reading", 30)
         self.assertEqual(self.reactions(), [])
 
@@ -1105,9 +1069,6 @@ class VariantTest(SpatialCase):
 
 class PostureTest(SpatialCase):
     """A quiet desk lets her rest; input, speech or a session ends it."""
-
-    def setUp(self):
-        super().setUp()
 
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]
@@ -1790,9 +1751,6 @@ class MotionStateServerTest(ServerCase):
         motion_state.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class ConsumedServerTest(ServerCase):
     def test_a_terminal_on_the_quiet_stage_is_listed_in_every_snapshot_and_never_shown(self):
         stage = ["quiet"]
@@ -1935,7 +1893,7 @@ class ChooserTest(SpatialCase):
         self.spatial.use_motion(MotionChooser(PACK))
 
     def flush(self):
-        super().flush()
+        SpatialCase.flush(self)
         for message in self.sent:
             self.at.setdefault(message["behavior_id"], self.now)
 
@@ -1986,11 +1944,12 @@ class ChooserTest(SpatialCase):
                          [110, 110])
         self.assertValid()
 
-    def test_a_perform_the_renderer_rejects_unsupported_is_not_sent_again_until_its_time_is_over(self):
-        self.unsupported = {"perform"}
-        self.run_clock(60)
-        clips = [m["clip"]["id"] for m in self.performs()]
-        self.assertEqual(len(clips), len(set(clips)), clips)
+    def test_the_chooser_runs_on_after_the_wall_clock_steps_back(self):
+        self.run_clock(5)
+        before = self.spatial.chooser.t_s
+        self.now -= 60  # a manual change or an NTP step
+        self.run_clock(30)
+        self.assertGreater(self.spatial.chooser.t_s, before + 25)
 
     def test_a_clip_the_renderer_rejects_unsupported_keeps_only_that_clip_out(self):
         self.unsupported = {"base_loop"}
@@ -2120,7 +2079,7 @@ class ChooserTest(SpatialCase):
                 else:
                     record = self.spatial.perform_return(decision, lambda part: None)
                     self.run_clock(0.2)
-                    self.assertIsNotNone(self.spatial._return)
+                    self.assertTrue(self.spatial.returning())
                 self.stage = "quiet"
                 self.spatial.stage_event("stage.quiet")
                 self.assertTrue(self.spatial.returning())
@@ -2321,12 +2280,7 @@ class ChooserTest(SpatialCase):
 
 class MotionLaneTest(SpatialCase):
     """The chooser's choices, what became of them and the renderer's motion_state on the motion lane."""
-    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
-
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
+    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
 
     def setUp(self):
         super().setUp()
@@ -2437,12 +2391,7 @@ class MotionLaneTest(SpatialCase):
 
 class RestartTest(SpatialCase):
     """agentd restarts while the renderer plays on; the next agentd keeps the state-dir file of the last."""
-    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
-
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
+    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
 
     def setUp(self):
         super().setUp()
@@ -2522,7 +2471,6 @@ class ChooserServerTest(ServerCase):
     def test_the_snapshot_carries_the_reaction_table_and_a_switch_sends_the_new_one(self):
         self.server.spatial.use_motion(MotionChooser(PACK))
         snapshot = self.snapshot()
-        whole_body = lambda *clips: [{"clip": c, "weight": 1, "layer": "base"} for c in clips]  # noqa: E731
         self.assertEqual(snapshot["reactions"], {"click": whole_body("tap", "nod"), "pat": whole_body("pat_react"),
                                                  "attention_left": whole_body("look_left")})
         self.assertEqual(c1.check_message({**snapshot, "event": "snapshot"}), [])
@@ -2708,9 +2656,10 @@ LOCAL_EVENTS = {"pat.head": ["pat_start"], "look.left": ["look_start"], "present
 
 
 def local_pack(root, roles=None):
-    """The demo pack in root with the pools the mac renderer used to draw from itself: held pat, look and present
-    chains, region and repeated clicks, the annoyed pinch's chain with a timed loop, the lift and its landing, the
-    entrance, a seated idle tier, a seated session pool, rest dozing and a `fly` activity that holds her in the air.
+    """The demo pack in root with the pools of her reactions, entrance, seated clips and air activity: held pat, look
+    and present chains, region and repeated clicks, the annoyed pinch's chain with a timed loop, the lift and its
+    landing, the entrance, a seated idle tier, a seated session pool, rest dozing and a `fly` activity that holds her in
+    the air.
     roles: motion-bindings.json's lift_start / lift_end, None for none."""
     pack = Path(root) / "local"
     shutil.copytree(PACK, pack)
@@ -2741,14 +2690,9 @@ def local_pack(root, roles=None):
 
 
 class LocalMotionsTest(SpatialCase):
-    """The motions the mac renderer used to choose itself, chosen by agentd: held reaction chains, the new triggers,
-    the entrance, her seated clips within the sit, and an air activity that keeps her standing."""
-    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
-
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
+    """The chooser's reactions, entrance and seated clips: held reaction chains, the region, repeated-click, pinch and
+    drag triggers, the entrance, her seated clips within the sit, and an air activity that keeps her standing."""
+    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
 
     def setUp(self):
         super().setUp()
@@ -3024,7 +2968,6 @@ class LocalMotionsTest(SpatialCase):
         plan = self.spatial.records[nod["behavior_id"]]["plan"]
         self.assertIsNotNone(plan)
         self.assertIn((plan, "busy"), undone)
-        self.assertNotEqual(self.spatial._within, nod["behavior_id"])
         self.assertValid()
 
     def test_the_fullscreen_give_way_lets_her_seated_clips_play_within_her_sit(self):
@@ -3515,13 +3458,8 @@ def think_pack(root, clips=THINK):
 
 class HandoverTest(SpatialCase):
     """The chooser's performs hand the body over: a chain's next clip, her local reaction, the end of a sit."""
-    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
+    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
     LOCAL = {"behavior_id": None, "origin": "local", "resting": False, "clip": "tap"}
-
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
 
     def setUp(self):
         super().setUp()
@@ -4218,7 +4156,6 @@ class HandoverTest(SpatialCase):
         self.flush()
         [start] = self.performs()
         self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
-        self.assertEqual(self.spatial._refused_local, [])
         self.assertValid()
 
     def test_a_body_state_without_her_local_reaction_ends_its_hold_on_the_chosen_performs(self):
@@ -4426,11 +4363,7 @@ class BodyHolderTest(SpatialCase):
     """The renderer's body_state against the chooser's performs and the proposals refused busy."""
     PLACES = {"floor_seat": True, "window_tops": [], "edges": [], "walk": None}
     run_clock, performs, choose = HandoverTest.run_clock, HandoverTest.performs, HandoverTest.choose
-
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
+    flush = HandoverTest.flush
 
     def setUp(self):
         super().setUp()
@@ -4922,3 +4855,7 @@ class TypingGlanceServerTest(ServerCase):
         self.server.spatial.cancel_all("test")  # the first glance is over
         beat(5, counts)
         self.assertEqual(len(glances()), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

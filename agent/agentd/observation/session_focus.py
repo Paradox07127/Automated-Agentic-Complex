@@ -14,12 +14,12 @@ TAKE_AFTER = 30.0  # seconds another session stays busy before it takes the focu
 class SessionFocus:
     """Called under the registry's lock: update() at each of its changes and ticks, view between them."""
 
-    def __init__(self, settle=SETTLE, min_hold=MIN_HOLD, take_after=TAKE_AFTER):
-        self.settle, self.min_hold, self.take_after = settle, min_hold, take_after
+    def __init__(self):
         self._key = None  # display_session of the hook session she follows
         self._busy = {}  # display_session -> clock time its run in ACCOMPANY began
         self._tool = {}  # display_session -> clock time its run of running_tool began
-        self._shown = self._pending = None  # {session, pose, state, since}: what her body shows, what waits to
+        # {session, pose, state, since}: what her body shows, and what waits to replace it
+        self._shown = self._pending = None
         self.view = self._facts(None, "idle", "idle")
 
     def update(self, rows, role, now):
@@ -57,7 +57,7 @@ class SessionFocus:
             return min(rows, key=rank, default=None)
         if rows[current][0] in ACCOMPANY:
             return current
-        ready = [name for name in rows if name in self._busy and now - self._busy[name] >= self.take_after]
+        ready = [name for name in rows if name in self._busy and now - self._busy[name] >= TAKE_AFTER]
         return min(ready, key=self._busy.get) if ready else current
 
     def _settle(self, session, state, now):
@@ -80,7 +80,7 @@ class SessionFocus:
             pending = self._pending
             if pending is None or (pending["session"], pending["pose"]) != (session, pose):
                 pending = self._pending = {"session": session, "pose": pose, "state": state, "since": now}
-            if now - pending["since"] >= self.settle and (shown is None or now - shown["since"] >= self.min_hold):
+            if now - pending["since"] >= SETTLE and (shown is None or now - shown["since"] >= MIN_HOLD):
                 shown = self._shown = {**pending, "since": now}
                 self._pending = None
         return shown["state"] if shown is not None else "idle"

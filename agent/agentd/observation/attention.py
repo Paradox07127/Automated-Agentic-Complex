@@ -717,24 +717,3 @@ def valid_metrics(value):
         and m["kind"] in ("video", "audio") and m["state"] in ("playing", "paused", "ended", "buffering")
         and number(m["position_s"], 31536000) and number(m["duration_s"], 31536000)
         and number(m["playback_rate"], 16, nullable=False) and type(m["muted"]) is bool)
-
-
-def page_text_allowed(path, startup_allowed=False):
-    """Revocation takes effect without restarting; expanding beyond startup consent still needs restart."""
-    if not startup_allowed:
-        return False
-    if path is None:
-        return True
-    import json
-    import os
-    from pathlib import Path
-    try:
-        path = Path(path)
-        with path.open(encoding="utf-8") as source:
-            body = json.load(source)
-            read = os.fstat(source.fileno())
-        current = path.stat()
-        return ((read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns)
-                and isinstance(body, dict) and body.get("share_page_text") is True)
-    except (OSError, ValueError, TypeError):
-        return False

@@ -33,14 +33,14 @@ At most 2500 characters in all; fewer threads and points when the record holds l
 
 def summarize(timeline, segment, run):
     """run(instructions, evidence) -> the model's answer as <output> asks; the summary is stored and its text returned.
-    None, and no run, for a segment of fewer than MIN_RECORDS records."""
+    None, and no run, for a segment of fewer than MIN_RECORDS records; False when summaries were dropped meanwhile."""
     revision = timeline.revision
     records = timeline.records(segment)
     if len(records) < MIN_RECORDS:
         return None
     value = run(INSTRUCTIONS, {"record": digest(records), "previous": timeline.summaries_before(segment, PREVIOUS)})
     body = text(value)
-    return body if timeline.add_summary(segment, body, revision) else None
+    return body if timeline.add_summary(segment, body, revision) else False
 
 
 def check(value):
@@ -89,7 +89,7 @@ class Summarizer:
             return semantic.run("observation_summary", instructions, evidence, validate_output=check,
                                 valid=lambda: not self.server.screen_paused())["value"]
         try:
-            if summarize(self.server.timeline, segment, run) is None:
+            if summarize(self.server.timeline, segment, run) is None:  # False: made again from what is left
                 self.failures[segment] = FAILURES
         except ValueError:  # semantic.run's failure codes, usage_cap and semantic_cancelled among them
             if not self.server.screen_paused():  # one cancelled by hiding or a pause waits for the next turn

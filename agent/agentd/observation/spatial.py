@@ -300,8 +300,10 @@ class Spatial:
                 self.poll()
 
     def wake(self):
-        """run() polls now instead of at the end of its POLL wait; safe to call under any lock."""
+        """run() polls now instead of at the end of its POLL wait, and the motion clock steps now; safe to call under
+        any lock."""
         self._wake.set()
+        self._motion_wake.set()
 
     def begin(self):
         """spatial.began and the inputs that hold now, which a replay starts from."""
@@ -325,9 +327,8 @@ class Spatial:
         """What window_scene's decisions read: user_now's typing as the last observe() saw it, and the switches."""
         with self._lock:
             seen, switches = self._seen or {}, self.switches
-            return {"typing": bool(seen.get("typing")), "fullscreen": bool(seen.get("fullscreen")),
-                    "stay": switches["stay_in_place"], "bust": switches.get("bust_framing", False),
-                    "reduce_motion": switches.get("reduce_motion", False), "push": switches.get("window_push", False)}
+            return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
+                    "bust": switches.get("bust_framing", False), "reduce_motion": switches.get("reduce_motion", False), "push": switches.get("window_push", False)}
 
     def trace_window(self, attrs):
         """window.decided: what window_scene decided, at each change of its why."""
@@ -337,22 +338,20 @@ class Spatial:
 
     def end_window_seat(self):
         """A window covers her where she sits on or climbs a window: that behavior gets behavior_cancel."""
-        with self._lock:
-            for record in list(self.active.values()):
-                behavior = record["behavior"]
-                if behavior["type"] in SEATED and (behavior["target"] or {}).get("kind") == "window" \
-                        and not record.get("exiting"):
-                    self._end(record, "covered")
-                    self._cancel(record, SEAT_COVERED, "end_window_seat")
+        self._end_covered(lambda b: b["type"] in SEATED and (b["target"] or {}).get("kind") == "window",
+                          "end_window_seat")
 
     def end_walk_for_cover(self):
         """A window she walked behind covers too much of her, or all of her: her short_walk gets behavior_cancel, as the
         renderer starts no give-way while she walks."""
+        self._end_covered(lambda b: b["type"] == "short_walk", "end_walk_for_cover")
+
+    def _end_covered(self, covered, source):
+        """Each running behavior covered(behavior) names, but one exiting, gets behavior_cancel / SEAT_COVERED."""
         with self._lock:
             for record in list(self.active.values()):
-                if record["behavior"]["type"] == "short_walk" and not record.get("exiting"):
-                    self._end(record, "covered")
-                    self._cancel(record, SEAT_COVERED, "end_walk_for_cover")
+                if covered(record["behavior"]) and not record.get("exiting"):
+                    self.cancel(record, SEAT_COVERED, source)
 
     def poll(self):
         s = self._seen = self.observe()
@@ -396,8 +395,7 @@ class Spatial:
         ended = [r for r in self.active.values() if r["spec"].get("chosen") and r["spec"]["layer"] == "base"
                  and not r["spec"].get("rest") and "within" not in r["spec"]]
         for record in ended:
-            self._end(record, reason)
-            self._cancel(record, reason, "_give_way")
+            self.cancel(record, reason, "_give_way")
         if ended and self.chooser is not None and not self._seated:
             self._advance(now)  # its frames up to now, as the poll reads its playhead outside a motion step
             self.chooser.interrupt(*self._played())
@@ -491,8 +489,7 @@ class Spatial:
                      if not self.capable(r["behavior"]["type"], r["behavior"]["target"])
                      or chains and self._steps(r) is not None]
             for record in ended:
-                self._end(record, "switch_off")
-                self._cancel(record, "switch_off", "set_capabilities")
+                self.cancel(record, "switch_off", "set_capabilities")
             if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
                                                 and self._steps(r) is not None for r in ended):
                 self._trace_clock()
@@ -528,13 +525,12 @@ class Spatial:
             self.switches = dict(switches)
             self._trace_input("behavior.switches", {"switches": dict(switches)})
             if self.chooser is not None:
-                self.chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
+                self.chooser.set_framing(self._framing())
                 self._publish_reactions()
             for record in list(self.active.values()):
                 behavior = record["behavior"]
                 if not record.get("exiting") and self.forbidden(behavior["type"], behavior["target"], False):
-                    self._end(record, "switch_off")
-                    self._cancel(record, "switch_off", "set_switches")
+                    self.cancel(record, "switch_off", "set_switches")
             return dict(self.switches)
 
     def cancel_all(self, reason):
@@ -542,8 +538,7 @@ class Spatial:
         with self._lock:
             self._trace_input("behavior.cancel_all", {"reason": reason})
             for record in list(self.active.values()):
-                self._end(record, reason)
-                self._cancel(record, reason, "cancel_all")
+                self.cancel(record, reason, "cancel_all")
             self.director.forget()  # a row that still holds is sent again at the next poll
             self._unsupported.clear()  # the next character may run other types
             self._came_free()
@@ -777,8 +772,7 @@ class Spatial:
                 self._motion({"kind": "quiet"})
             self._stage_revision += 1
             self._save()
-            self.publish("snapshot", {"behaviors": self.running(), "stage": self.stage_level(),
-                                      "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+            self.publish("snapshot", self._snapshot())
         self.wake()
 
     def panel(self, kind, opened, side):
@@ -828,7 +822,7 @@ class Spatial:
         if chooser is None:
             return None
         with self._lock:
-            chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
+            chooser.set_framing(self._framing())
             return _reactions(chooser, True, "stand")
 
     def use_motion(self, chooser, *, reactions=None):
@@ -854,9 +848,7 @@ class Spatial:
             self._reactions, self._prefs = reactions, None
             self._trace_chooser(None)
             if replaced:
-                self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
-                                          "stage": self.stage_level(),
-                                          "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+                self.publish("snapshot", self._snapshot(self._reactions or {}))
 
     def reload_motion(self, chooser):
         """A new version of the current character's package: its chooser replaces hers without a character switch and
@@ -872,7 +864,7 @@ class Spatial:
             if chooser is None or self.chooser is None:
                 self.use_motion(chooser, reactions=self.prepare_motion(chooser))
             else:
-                chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
+                chooser.set_framing(self._framing())
                 clip, time_s = self._played()
                 shift = chooser.t_s - self.chooser.t_s  # times on the old chooser's clock onto the new one's
                 self._base_since += shift
@@ -962,8 +954,16 @@ class Spatial:
         reactions = _reactions(self.chooser, self._standing, None if self._seated else self._body_posture)
         if reactions != self._reactions:
             self._reactions = reactions
-            self.publish("snapshot", {"behaviors": self.running(), "reactions": reactions, "stage": self.stage_level(),
-                                      "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+            self.publish("snapshot", self._snapshot(reactions))
+
+    def _snapshot(self, reactions=None):
+        """Under the lock: the C1 snapshot, with the reaction table when one is given."""
+        return {"behaviors": self.running(), **({} if reactions is None else {"reactions": reactions}),
+                "stage": self.stage_level(), "consumed": self.consumed.ids(), "turn_generation": self.generation()}
+
+    def _framing(self):
+        """The chooser's framing as the bust_framing switch sets it."""
+        return "bust" if self.switches.get("bust_framing") else "full"
 
     def stage_level(self):
         """C1 snapshot `stage`: user_now's stage and how many times it changed."""
@@ -1272,8 +1272,7 @@ class Spatial:
             self._user_play = True
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
-                    self._end(record, "replaced")
-                    self._cancel(record, "replaced", "user_play")
+                    self.cancel(record, "replaced", "user_play")
 
     def _local_over(self):
         """Under the lock: once nothing keeps the chooser's performs off her body, the base choices refused meanwhile go
@@ -1371,9 +1370,11 @@ class Spatial:
         the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
         would leave a blend in its place; the quiet stage's, which would clear her welcome, once her return is over. A
         frame draws nothing admit would hold back (_gate)."""
-        if self._motion_at is None:  # a new chooser's or a shown one's frames start here, which a replay repeats
+        # A new chooser's or a shown one's frames start here, as after the wall clock stepped back; a replay repeats it.
+        if self._motion_at is None or now < self._motion_at:
             self._trace_clock()
-        self._motion_at = now if self._motion_at is None else max(self._motion_at, now - CATCH_UP)
+            self._motion_at = now
+        self._motion_at = max(self._motion_at, now - CATCH_UP)
         gate = self._gate()
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
@@ -1828,8 +1829,7 @@ class Spatial:
                              user_typing=not self.director.resting(s, self.clock()))
             condition = next((c for c in behavior["exit"] if holds.get(c)), None)
             if condition is not None:
-                self._end(record, "exit")
-                self._cancel(record, "exit", "_exit", condition=condition)
+                self.cancel(record, "exit", "_exit", condition=condition)
 
     def forbidden(self, kind, target, typing):
         """A type the switches or the user's typing rule out."""
@@ -1956,10 +1956,11 @@ class Spatial:
         """behavior.refused of a proposal the Director held back for reason without sending it."""
         self._trace_refused(spec, reason, *self._cause(spec))
 
-    def cancel(self, record, reason, source):
-        """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""
+    def cancel(self, record, reason, source, **fields):
+        """record's behavior ends and gets behavior_cancel / reason with fields; source names the method in the
+        trace."""
         self._end(record, reason)
-        self._cancel(record, reason, source)
+        self._cancel(record, reason, source, **fields)
 
     def _send(self, spec, s, now, lapsed=(), chosen=None, renews=None):
         """Sends spec once admit lets it; a refused one is dropped, counted in diag(), logged and traced, and cancels

@@ -3599,9 +3599,9 @@ class AttentionServerTest(FeedServerCase):
         now = time.time()
         front = {"app": "Arena", "bundle_id": "x.Arena", "pid": 1, "window_id": 4, "title": "Arena",
                  "category": "public.app-category.action-games"}
-        for i in range(3):
+        for i in range(5):
             self.assertEqual(self.request("POST", "/context/attention",
-                                          {"ts": now - 2 + i, "front": front, "mouse": None, "idle_s": 0.0,
+                                          {"ts": now - 4 + i, "front": front, "mouse": None, "idle_s": 0.0,
                                            "locked": False, "asleep": False, "input": {"keys_10s": 0}}), (200, {}))
         self.assertEqual(self.server.activity()["activity"], "gaming")
 
@@ -3629,8 +3629,8 @@ class AttentionServerTest(FeedServerCase):
         now = time.time()
         front = {"app": "Arena", "bundle_id": "x.Arena", "pid": 1, "window_id": 4, "title": "Arena",
                  "category": "public.app-category.action-games"}
-        for i in range(3):
-            self.request("POST", "/context/attention", {"ts": now - 2 + i, "front": front, "mouse": None,
+        for i in range(5):
+            self.request("POST", "/context/attention", {"ts": now - 4 + i, "front": front, "mouse": None,
                                                         "idle_s": 0.0, "locked": False, "asleep": False})
         self.assertIsNone(self.server.situation()["scene"])  # spatial has read no scene yet
         self.server.spatial_situation()

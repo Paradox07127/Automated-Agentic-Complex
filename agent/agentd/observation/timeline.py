@@ -1,5 +1,6 @@
 """<state-dir>/timeline.sqlite: one timeline of the Companion's desktop records in 10-minute segments, the only input
 of the later local compaction, summaries and live understanding, and the one "now" state its records set."""
+import itertools
 import json
 import threading
 import time
@@ -102,7 +103,8 @@ class Timeline:
         # since is no later than the window fields' record, so an expired record never stays.
         if s["window_src"] is not None and gone(s["window_src"], s["since"]):
             state.update(dict.fromkeys(now_rules.WINDOW), start_id=None, window_src=None)
-        self._save(state)
+        if state != s:
+            self._save(state)
 
     def segments(self, since=None):
         """[{segment, records, first_ts, last_ts}], oldest first; with since, the segments that end after it."""
@@ -220,24 +222,23 @@ class Timeline:
     def summaries_before(self, segment, count):
         """The texts of the latest count summaries of the hour before segment, oldest first."""
         with self.lock:
-            rows = self.db.execute("SELECT text FROM summaries WHERE rowid < ? AND rowid >= ? ORDER BY rowid DESC LIMIT ?",
-                                   (segment, segment - 3600, count)).fetchall()
+            rows = self._shown(self.db.execute("SELECT text, windows FROM summaries WHERE rowid < ? AND rowid >= ?"
+                                               " ORDER BY rowid DESC", (segment, segment - 3600)), count)
         return [text for text, in reversed(rows)]
 
     def summary(self, segment):
         """{segment, text} of one stored summary, or None."""
         with self.lock:
-            row = self.db.execute("SELECT rowid, text FROM summaries WHERE rowid = ?", (segment,)).fetchone()
-        return {"segment": row[0], "text": row[1]} if row is not None else None
+            rows = self._shown(self.db.execute("SELECT rowid, text, windows FROM summaries WHERE rowid = ?",
+                                               (segment,)))
+        return {"segment": rows[0][0], "text": rows[0][1]} if rows else None
 
     def summaries_in(self, start, end, limit=None):
         """[{segment, text}] of the summaries overlapping [start, end), newest first."""
-        sql = "SELECT rowid, text FROM summaries WHERE rowid + ? > ? AND rowid < ? ORDER BY rowid DESC"
-        args = (SEGMENT_S, start, end)
-        if limit is not None:
-            sql, args = sql + " LIMIT ?", (*args, limit)
         with self.lock:
-            rows = self.db.execute(sql, args).fetchall()
+            rows = self._shown(self.db.execute("SELECT rowid, text, windows FROM summaries"
+                                               " WHERE rowid + ? > ? AND rowid < ? ORDER BY rowid DESC",
+                                               (SEGMENT_S, start, end)), limit)
         return [{"segment": segment, "text": text} for segment, text in rows]
 
     def summaries(self, since=None, before=None, limit=50):
@@ -251,8 +252,8 @@ class Timeline:
             args.append(before)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with self.lock:
-            rows = self.db.execute(f"SELECT rowid, text FROM summaries{where} ORDER BY rowid DESC LIMIT ?",
-                                   (*args, limit)).fetchall()
+            rows = self._shown(self.db.execute(f"SELECT rowid, text, windows FROM summaries{where} ORDER BY rowid DESC",
+                                               args), limit)
         return [{"segment": segment, "text": text} for segment, text in rows]
 
     def search_summaries(self, query, limit=10):
@@ -261,9 +262,17 @@ class Timeline:
         if not words:
             return []
         with self.lock:
-            rows = self.db.execute("SELECT rowid, text FROM summaries WHERE summaries MATCH ? ORDER BY rank LIMIT ?",
-                                   (words, limit)).fetchall()
+            rows = self._shown(self.db.execute("SELECT rowid, text, windows FROM summaries WHERE summaries MATCH ?"
+                                               " ORDER BY rank", (words,)), limit)
         return [{"segment": segment, "text": text} for segment, text in rows]
+
+    def _shown(self, rows, limit=None):
+        """Under the lock: the first limit of rows (..., windows), less windows, made from no window the lists hide;
+        the lists may have changed since the summary was stored."""
+        shown = (row[:-1] for row in rows
+                 if not any(self.blacklist.hides(_window(dict(zip(("app", "bundle_id", "url_host"), w))))
+                            for w in json.loads(row[-1])))
+        return list(itertools.islice(shown, limit))
 
     def _drop_summaries(self, where, args):
         """Under the lock; the caller commits. optimize rewrites the index without the deleted text, whose old pages

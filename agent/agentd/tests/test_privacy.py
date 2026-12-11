@@ -274,7 +274,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         finally:self.server.shutdown();thread.join(2)
         self.assertEqual(kept(),[('value',None),('prompt',None)])
 
-    def test_p0_8_dry_run_counts_equal_the_rows_the_real_sync_then_deletes(self):
+    def test_dry_run_counts_equal_the_rows_the_real_sync_then_deletes(self):
         self.typed()
         self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"page secret"})
         s=self.server;s.episodes,s.memory=privacy_stores(self,self.root/'domain.sqlite')
