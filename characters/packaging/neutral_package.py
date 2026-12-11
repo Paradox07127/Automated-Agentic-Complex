@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Split a Metal frame graph into the neutral scene, the Metal product data and the build record, and emit it back.
 
   scene   (neutral/scene.json, endfield-neutral-scene/v1): the original passes, their targets, textures and samplers, the
@@ -10,12 +9,8 @@ emit_metal applies the Mac boundary rules: fullscreen vertex adapters, source_co
 Fullscreen stage 0 resources are absent from today's graph (frame_build.py skips them); the scene does not invent them.
 The scene still refers to source/manifest.json by draw index, bound by manifest_sha256.
 """
-import argparse
 import copy
-import hashlib
 import json
-from pathlib import Path
-import sys
 
 FRAME_SCHEMA = 'metal-frame-graph-v1'
 SCENE_SCHEMA = 'endfield-neutral-scene/v1'
@@ -183,42 +178,3 @@ def emit_metal(scene, metal, record):
     values['frame_inputs'] = {k: frame[k] for k in order['frame_inputs']}
     need(set(order['graph']) == set(values), 'graph keys %s differ from the recorded order' % sorted(set(order['graph']) ^ set(values)))
     return {k: values[k] for k in order['graph']}
-
-
-def checked(base, entry, label):
-    path = (base/entry['file']).resolve(); need(path.is_relative_to(base) and path.is_file(), '%s missing: %s' % (label, entry['file']))
-    data = path.read_bytes()
-    need(len(data) == entry['byte_count'] and hashlib.sha256(data).hexdigest() == entry['sha256'], '%s %s does not match its sha256/length' % (label, entry['file']))
-    return data
-
-
-def library_graph(current, character):
-    """The bytes of one character's graph/frame-graph.json in a release library (current.json)."""
-    current = Path(current).resolve(); base = current.parent; index = json.loads(current.read_text(encoding='utf-8'))
-    native = json.loads(checked(base, index['native_bundle'], 'native bundle'))
-    entry = next((c for c in native['characters'] if c['id'] == character), None); need(entry is not None, 'no character %s' % character)
-    return checked(base, entry['graph'], 'frame graph')
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--library', required=True, help='release library current.json')
-    ap.add_argument('--character', required=True)
-    ap.add_argument('--out', required=True)
-    ap.add_argument('--check', action='store_true', help='compare metal/frame.json with the library frame-graph.json byte for byte')
-    a = ap.parse_args(argv)
-    raw = library_graph(a.library, a.character); out = Path(a.out)
-    files = dict(zip(('neutral/scene.json', 'metal/product.json', 'neutral/build-record.json'), split(json.loads(raw))))
-    for name, value in files.items():
-        (out/name).parent.mkdir(parents=True, exist_ok=True); (out/name).write_text(dumps(value), encoding='utf-8')
-    emitted = dumps(emit_metal(*(json.loads((out/name).read_text(encoding='utf-8')) for name in files))).encode()
-    (out/'metal/frame.json').write_bytes(emitted)
-    if not a.check:return 0
-    if emitted == raw:
-        print('%s frame-graph.json byte-identical (%s)' % (a.character, hashlib.sha256(raw).hexdigest())); return 0
-    offset = next((i for i, (x, y) in enumerate(zip(emitted, raw)) if x != y), min(len(emitted), len(raw)))
-    print('%s frame-graph.json differs at byte %d (emitted %d bytes, library %d bytes)' % (a.character, offset, len(emitted), len(raw))); return 1
-
-
-if __name__ == '__main__':
-    sys.exit(main())

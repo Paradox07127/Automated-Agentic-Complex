@@ -198,8 +198,6 @@ class Component:
 class EfmiMod:
     root: Path
     ini: Path
-    # Every ini that is read, in include_recursive order (files, then subfolders, by name), `ini` the first.
-    inis: list[Path]
     sections: list[Section]
     name: str | None
     buffers: dict[str, Buffer]
@@ -1049,7 +1047,7 @@ def load_mod(root):
         return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
                    for s in sections for e in s.entries if target(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
-    mod = EfmiMod(root=root, ini=inis[0], inis=inis, sections=sections, name=name, buffers=buffers,
+    mod = EfmiMod(root=root, ini=inis[0], sections=sections, name=name, buffers=buffers,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts if isinstance(layouts, dict) else {},

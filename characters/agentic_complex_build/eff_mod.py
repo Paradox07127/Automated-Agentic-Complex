@@ -62,7 +62,6 @@ class Part:
     material: Material | None
     # The expression of its `visible` key, as written.
     visible: str
-    material_slot: int
 
 
 @dataclass
@@ -92,10 +91,10 @@ class EffMod:
     materials: dict = field(default_factory=dict)
     parts: dict = field(default_factory=dict)
     replaces: list = field(default_factory=list)
-    controls_path: Path | None = None
     # Lower-cased variable -> its default, of the variables the controls file declares.
     defaults: dict = field(default_factory=dict)
     switches: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
 
 
 @dataclass
@@ -118,7 +117,6 @@ class EffMesh:
     bone_hashes: list
     # 16 floats per bone in the serialized order e00 e01 .. e33, row-major (e03 e13 e23 is the translation).
     bindposes: list
-    root_bone_hash: int
     shape_count: int
 
 
@@ -165,8 +163,7 @@ def load_eff(root):
         s = ini[n]
         if n.startswith('Part'):
             material = section(out.materials, s['material']) if s.get('material', '').strip() else None
-            if not ((slot := s.get('material_slot', '0').strip()).isascii() and slot.isdigit()):raise ValueError(f'unsupported_mod:eff_key:{n}.material_slot')
-            out.parts[n] = Part(n, section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip(), int(slot))
+            out.parts[n] = Part(n, section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip())
     for n in names:
         s = ini[n]
         if n.startswith('Replace'):
@@ -174,8 +171,9 @@ def load_eff(root):
             out.replaces.append(Replace(n, key(s, 'target.asset'),
                                         parts, s.get('handling', '').strip().lower() == 'skip'))
     if ini.has_section('ResourceControls'):
-        out.controls_path = file(key(ini['ResourceControls'], 'path'))
-        out.defaults, out.switches = read_controls(out.controls_path)
+        # Without its controls every variable is 0.
+        if (controls := read_controls(file(key(ini['ResourceControls'], 'path')))) is None:out.warnings.append('eff_controls_unread')
+        else:out.defaults, out.switches = controls
     for p in out.parts.values():visible(p, out.defaults)
     return out
 
@@ -189,7 +187,7 @@ def visible(part, values):
 
 
 def read_controls(path):
-    """(variable -> default, Switch of each key) of a controls .effres, or ({}, []) where its metadata is not laid out as read
+    """(variable -> default, Switch of each key) of a controls .effres, or None where its metadata is not laid out as read
     here: u64-length-prefixed UTF-8 texts, u64 counts and f64 numbers, little-endian; its name, two u64, the variables with
     their defaults, their names again, the shape sliders (variable, label, minimum, maximum), then the keys (section, variable,
     type, key code, two numbers, label, values); the per-part records after them are not read."""
@@ -213,7 +211,7 @@ def read_controls(path):
             section, variable, type_ = text(), text().lower(), text(); r.unpack('Q2d')
             label = text()
             switches.append(Switch(section, variable, type_, label, [r.unpack('d') for _ in range(count())]))
-    except (Malformed, UnicodeDecodeError):return {}, []
+    except (Malformed, UnicodeDecodeError):return None
     return defaults, switches
 
 
@@ -226,6 +224,7 @@ def read_effres(path):
     magic, version, kind, meta_len, payload_len, digest = HEADER.unpack_from(raw)
     if magic != MAGIC or version != 3 or HEADER.size+meta_len+payload_len != len(raw):raise ValueError('unsupported_mod:eff_file:'+path.name)
     meta = raw[HEADER.size:HEADER.size+meta_len]
+    # The mod's own file format carries this digest; it is checked here, where a mod comes in, and nowhere after.
     if hashlib.sha256(meta).digest() != digest:raise ValueError('unsupported_mod:eff_file:'+path.name)
     return kind, meta, raw[HEADER.size+meta_len:]
 
@@ -409,6 +408,6 @@ def read_mesh(path):
         channels = vertex_channels(vertex_data)
         submeshes = submesh_indices(mesh, vertex_data['m_VertexCount'])
         return EffMesh(mesh['m_Name'], vertex_data['m_VertexCount'], channels, submeshes, list(mesh['m_BoneNameHashes']),
-                       [list(m.values()) for m in mesh['m_BindPose']], mesh['m_RootBoneNameHash'], len(mesh['m_Shapes']['shapes']))
+                       [list(m.values()) for m in mesh['m_BindPose']], len(mesh['m_Shapes']['shapes']))
     except Malformed as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:{e}') from None
     except (KeyError, TypeError) as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:field:{e}') from None

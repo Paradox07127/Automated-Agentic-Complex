@@ -296,7 +296,8 @@ endif
                  ('disabled.ini', '[ResourceGone]\n'), ('desktop.ini', '[ResourceDesk]\n'), ('Upper.INI', '[ResourceUpper]\n')]
         (self.root/'mod/Sub/Tex').mkdir(parents=True); (self.root/'mod/Sub/Tex/sub.dds').write_bytes(dds())
         mod = self.mod(ini, ['b.dds'], extra=extra)
-        self.assertEqual([p.relative_to(self.root/'mod').as_posix() for p in mod.inis], ['b.ini', 'mod.ini', 'a/a.ini', 'Sub/sub.ini'])
+        root = (self.root/'mod').resolve()
+        self.assertEqual([p.relative_to(root).as_posix() for p in efmi_mod.ini_files(root)], ['b.ini', 'mod.ini', 'a/a.ini', 'Sub/sub.ini'])
         self.assertEqual(sorted(mod.components), [0])
         self.assertEqual(self.textures(mod), [{'ps-t0': (('Sub/Tex/sub.dds', ()),)}])
         self.assertEqual(sorted(mod.files), ['Sub/Tex/sub.dds', 'a/../b.dds', 'b.dds'])

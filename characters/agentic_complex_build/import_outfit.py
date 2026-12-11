@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Import an EFMI mod as a new imported appearance of one character and emit a validated package.
 
 Each mod component is matched to a template mesh by the CRC-32C of the mesh's index bytes, and drawn as efmi_mod evaluates
@@ -12,7 +11,6 @@ is never modified. Standard library only: this module ships in the app's content
 """
 from array import array
 from pathlib import Path
-import argparse
 import dataclasses
 from datetime import datetime, timezone
 import itertools
@@ -23,11 +21,11 @@ import struct
 import zlib
 
 from character import pack_rows
-from character_library import Package, read_json, write_json, need
+from character_library import read_json, write_json, need
 import native_bundle
 import vulkan_outfit
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
-from .package_copy import Entries, overlay_stage, slug, unique
+from .package_copy import Entries, slug, unique
 
 MAP_SCHEMA = 'endfield-outfit-map/v1'
 VERTEX_STREAMS = ('ib', 'vb0', 'vb1', 'vb2', 'vb3')
@@ -1022,7 +1020,7 @@ def compose_eff(mod, copy, name):
     source, palette, pack, read_blob = copy.source, copy.palette, copy.pack, copy.read_blob
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     bones = rig_bones(copy.rig)
-    warnings = []
+    warnings = list(mod.warnings)
     rows, geometry, results, hidden, placed, blobs, short = [], [], {}, set(), {}, {}, {}
     def texture(t):
         if t.dds not in blobs:
@@ -1419,19 +1417,3 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
                                             unused=[s.id for s in plan.settings if s.id not in named and s.id not in plan.fixed],
                                             segments=len(settings['segments']), variants=len(variants) if named else 0,
                                             variant_bytes=variant_bytes if named else 0, warnings=plan.warnings)), progress)
-
-
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--package', type=Path, required=True, help='character package file')
-    p.add_argument('--source', type=Path, required=True, help='EFMI mod directory (holds its .ini files) or EFF mod directory (holds its mod.ini)')
-    p.add_argument('--output', type=Path, required=True, help='NEW directory for the overlay of the package with the imported appearance')
-    p.add_argument('--name', help='display name of the appearance; default the mod name')
-    p.add_argument('--map', type=Path, help=MAP_SCHEMA+' file whose components and textures override the automatic match')
-    a = p.parse_args(argv)
-    need(not a.output.exists(), 'output_already_exists')
-    print(json.dumps(import_outfit(overlay_stage(Package(a.package), a.output), a.source, a.name, a.map), ensure_ascii=False))
-
-
-if __name__ == '__main__':
-    main()

@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Converts built v1 character packages into v2 package files (notes/design/character-pack-v2/format.md sections 1, 3, 4;
+"""Converts built v1 character package trees into v2 package files (notes/design/character-pack-v2/format.md sections 1, 3, 4;
 naming rules in naming-design.md section 2).
 
-  python3 -I characters/packaging/pack_v2.py convert <v1 file, v1 package tree or dir>... --out <dir>
+  python3 -I characters/packaging/pack_v2.py convert <package tree>... --out <dir>
 
-A v1 package is a zip of the package tree whose renderer files sit under runtime/characters/<id>/; a package tree (a directory
-holding character.json, such as a chain build out) is read as that zip's members, without the chain's receipt and _chain/ scratch.
-The v2 package has them at
+A package tree is a directory holding character.json, such as a chain build out, whose renderer files sit under
+runtime/characters/<id>/; it is read without the chain's receipt and _chain/ scratch. The v2 package has them at
 its root, names every payload after what it holds, stores each payload once, and every `file` reference of its JSON documents
 names an entry from the package root. No JSON key names a sha256: a stage names its program by `program` (the program id), an
-index block is named by its entry (`indices`). vulkan/frame.bin goes from version 5 to package_format.VERSION (6); a chain build's
-version 6 frame.bin keeps its version and has its blob names renamed as the references are.
+index block is named by its entry (`indices`). vulkan/frame.bin (package_format.VERSION) has its blob names renamed as the
+references are.
 """
 import argparse
 import collections
@@ -20,7 +19,6 @@ from pathlib import Path
 import posixpath
 import re
 import sys
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import container  # noqa: E402
@@ -29,7 +27,6 @@ import package_format as pf  # noqa: E402
 from package_format import text  # noqa: E402
 
 EXTENSION = '.acchar'
-V1_EXTENSION = '.endfield-character'
 HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objects|ProductObjects|AAObjects))/[^/]+')
 # Entries no runtime reader opens: build sources, evidence and records (presentation rows name the interaction records).
 DROPPED = re.compile(r'interaction/physics-source/.*|provenance/(edit-[^/]*|layout-rename|sit-reroot|weapon-graft)\.json|lighting/environment/evidence/.*'
@@ -95,26 +92,19 @@ def json_format(raw, doc):
 
 # ---- frame.bin -------------------------------------------------------------------------------------------------------
 
-# Version 5 (a v1 package's frame.bin) differs from package_format's only in its Header and Blob.
-LAYOUTS = {5: dict(Header=pf.Struct('Header', 'magic:u8[8] version:u32 header_bytes:u32 file_bytes:u32 width:u32 height:u32 output_target:u32 '
-                                    'character:u32 scene_sha256:u8[32] manifest_sha256:u8[32] source_index_sha256:u8[32] library_revision:u8[32] '
-                                    + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in pf.TABLES)),
-                   Blob=pf.Struct('Blob', 'sha256:u8[32] size:u64 file:u32')),
-           **pf.LAYOUTS}
 # String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
 STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
 
 
 def frame_tables(data):
-    """(header, {table: records, `strings` its bytes}) of a vulkan/frame.bin of a version in LAYOUTS."""
-    try:return pf.read_table(data, LAYOUTS)
+    """(header, {table: records, `strings` its bytes}) of a vulkan/frame.bin."""
+    try:return pf.read_table(data)
     except ValueError as e:raise ConvertError('vulkan/frame.bin: %s' % e) from None
 
 
 def frame_v6(data, names, version):
-    """The package_format.VERSION frame.bin of version 5 or 6 data: blob records without sha256 whose file is names[old file], the
-    header without its sha256 fields and library revision and with package_version the string `version`, and a strings table
-    holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
+    """The frame.bin of data with blob records whose file is names[old file], the header's package_version the string
+    `version`, and a strings table holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
     h, rows = frame_tables(data)
     old, strings, at = rows['strings'], bytearray(b'\0'), {'': 0}
 
@@ -129,7 +119,7 @@ def frame_v6(data, names, version):
     for t in pf.TABLES[1:]:
         for r in rows[t]:
             if t == 'blobs':
-                r.pop('sha256', None); r['file'] = put(names[text(old, r['file'])]); continue
+                r['file'] = put(names[text(old, r['file'])]); continue
             for f in STRING_FIELDS:
                 if f in r: r[f] = move(r[f])
             if t == 'actors' and r['kind'] == KIND['appearance']:
@@ -147,12 +137,9 @@ class User:
 
 
 def members(path):
-    """{v1 entry name: bytes} of the v1 package file or package tree at path."""
-    if path.is_dir():
-        files = {p.relative_to(path).as_posix(): p for p in sorted(path.rglob('*')) if p.is_file()}
-        return {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
-    with zipfile.ZipFile(path) as z:
-        return {i.filename: z.read(i) for i in z.infolist() if not i.is_dir()}
+    """{v1 entry name: bytes} of the package tree at path."""
+    files = {p.relative_to(path).as_posix(): p for p in sorted(path.rglob('*')) if p.is_file()}
+    return {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
 
 
 class Conversion:
@@ -417,8 +404,8 @@ class Conversion:
         if 'vulkan/frame.bin' not in self.data: return
         h, t = frame_tables(self.data['vulkan/frame.bin'])
         self.frame = (h, t, t['strings'])
-        # Version 6 (a chain build's) names each blob by its entry alone.
-        self.blob_sha = [b['sha256'].hex() if 'sha256' in b else self.entry_sha(text(t['strings'], b['file'])) for b in t['blobs']]
+        # A blob record names its entry alone.
+        self.blob_sha = [self.entry_sha(text(t['strings'], b['file'])) for b in t['blobs']]
 
     def entry_sha(self, name):
         require(name in self.data, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
@@ -712,7 +699,7 @@ class Conversion:
 
 
 def convert(path, out_dir):
-    """Writes the v2 package of the v1 package at path into out_dir; returns (v2 path, report)."""
+    """Writes the v2 package of the package tree at path into out_dir; returns (v2 path, report)."""
     c = Conversion(path)
     entries = c.convert()
     definition = json.loads(entries['character.json'])
@@ -723,20 +710,14 @@ def convert(path, out_dir):
     return target, c.report
 
 
-def inputs(paths):
-    for p in map(Path, paths):
-        if p.is_dir() and not (p/'character.json').is_file(): yield from sorted(p.rglob('*'+V1_EXTENSION))
-        else: yield p
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    c = sub.add_parser('convert', help='convert v1 packages (files, package trees, or other folders searched for *%s)' % V1_EXTENSION)
+    c = sub.add_parser('convert', help='convert package trees')
     c.add_argument('packages', nargs='+'); c.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     Path(a.out).mkdir(parents=True, exist_ok=True)
-    for p in inputs(a.packages):
+    for p in a.packages:
         target, report = convert(p, a.out)
         summary = {k: v for k, v in report.items() if k != 'renamed'}
         for k in ('removed_keys', 'replaced_keys', 'dropped_refs'): summary[k] = dict(report[k])

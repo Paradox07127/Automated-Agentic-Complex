@@ -1,4 +1,4 @@
-"""Synthetic fixtures only: a small v1 package built here, no character data."""
+"""Synthetic fixtures only: a small package tree built here, no character data."""
 import hashlib
 import json
 from pathlib import Path
@@ -25,17 +25,14 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 def ref(file, data):return dict(file=file, sha256=sha(data), byte_count=len(data))
 
 
-def frame(blobs, version=5):
-    """A vulkan/frame.bin of character `t` (version 5, or 6 of package version 1.0.0) whose records are one blob per (name, bytes),
-    a target `color` and a string nothing names."""
-    layout = pack_v2.LAYOUTS[version]
+def frame(blobs):
+    """A vulkan/frame.bin of character `t` of package version 1.0.0 whose records are one blob per (name, bytes), a target
+    `color` and a string nothing names."""
     strings = bytearray(b'\0t\0color\0unused\x001.0.0\0'); records = []
     for name, data in blobs:
-        digest = dict(sha256=bytes.fromhex(sha(data))) if version == 5 else {}
-        records.append(dict(digest, size=len(data), file=len(strings))); strings += name.encode()+b'\0'
+        records.append(dict(size=len(data), file=len(strings))); strings += name.encode()+b'\0'
     tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=3)])
-    package_version = dict(package_version=16) if version == 6 else {}
-    return pf.write_table(dict(layout['Header'].defaults(), character=1, **package_version), tables, version, pack_v2.LAYOUTS)
+    return pf.write_table(dict(pf.STRUCTS['Header'].defaults(), character=1, package_version=16), tables)
 
 
 def presentation(rows, records=()):
@@ -58,8 +55,8 @@ RECORDS = ('source-motion-index.json', 'source-motion-provenance.json', 'origina
 PROVENANCE = ('layout-rename.json', 'sit-reroot.json', 'weapon-graft.json')
 
 
-def v1_package(path, frame_version=5, rows=None, records=False):
-    """records: with the build records, provenance files, bundle files list and a program no draw names that a release leaves out."""
+def package_tree(root, rows=None, records=False):
+    """A chain build's package tree at root. records: with the build records, provenance files, bundle files list and a program no draw names that a release leaves out."""
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
@@ -96,7 +93,7 @@ def v1_package(path, frame_version=5, rows=None, records=False):
         C+'interaction/physics-source/cab-0123456789abcdef0123-42.json': physics,
         C+'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
             'Body/e1': {'pass': 'ForwardLit', 'source_spirv_sha256': ['ab'*32]}})).encode(),
-        C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)], frame_version),
+        C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
     }
     members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
     if rows:members.update(presentation(rows, RECORDS if records else ()))
@@ -112,15 +109,15 @@ def v1_package(path, frame_version=5, rows=None, records=False):
         # A v1 character.json lists every entry, the undrawn program's artifact too.
         members['character.json'] = json.dumps(dict(json.loads(members['character.json']), inventory=[
             ref(C+'programs/artifacts/%s.metallib' % sha(data), data) for data in (library, undrawn)])).encode()
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
-        for name, data in members.items(): z.writestr(name, data)
+    for name, data in members.items():
+        (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(data)
 
 
 class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(); root = Path(self.dir.name)
-        v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1); (root/'out').mkdir()
-        self.path, self.report = pack_v2.convert(v1, root/'out')
+        package_tree(root/'tree'); (root/'out').mkdir()
+        self.path, self.report = pack_v2.convert(root/'tree', root/'out')
         self.package = container.Package(self.path)
         self.json = {n: json.loads(self.package.read(n)) for n in self.package.names() if n.endswith('.json')}
 
@@ -220,8 +217,8 @@ class ContainerTest(unittest.TestCase):
 class LeftOutTest(unittest.TestCase):
     def test_records_provenance_files_list_and_undrawn_programs_are_left_out(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1, rows='section', records=True); (root/'out').mkdir()
-            package = container.Package(pack_v2.convert(v1, root/'out')[0])
+            root = Path(d); package_tree(root/'tree', rows='section', records=True); (root/'out').mkdir()
+            package = container.Package(pack_v2.convert(root/'tree', root/'out')[0])
             names = package.names()
             self.assertEqual([n for n in names if n.startswith('provenance/') or n.split('/')[-1] in RECORDS], [])
             self.assertEqual(json.loads(package.read('presentation.json'))['interaction']['data'], [dict(file='interaction/efmi-pass-table.json')])
@@ -232,41 +229,26 @@ class LeftOutTest(unittest.TestCase):
 
 
 class TreeTest(unittest.TestCase):
-    def test_a_package_tree_converts_as_its_zip(self):
+    def test_the_chain_receipt_and_scratch_are_not_the_package(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION); v1_package(v1)
+            root = Path(d); package_tree(root/'plain'); package_tree(root/'chain-out')
             tree = root/'chain-out'
-            with zipfile.ZipFile(v1) as z: z.extractall(tree)
             (tree/'chain-receipt.json').write_text('{}', encoding='utf-8'); (tree/'_chain').mkdir(); (tree/'_chain/meshes.json').write_text('{}', encoding='utf-8')
-            (root/'zip').mkdir()
+            (root/'plain-out').mkdir()
             self.assertEqual(pack_v2.main(['convert', str(tree), '--out', str(root/'tree')]), 0)
-            by_zip, by_tree = container.Package(pack_v2.convert(v1, root/'zip')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))
-            self.assertEqual(by_tree.names(), by_zip.names())
-            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
-
-    def test_a_tree_whose_frame_is_version_6_converts_as_one_of_version_5(self):
-        """A chain build writes frame.bin version 6, its blob records naming the tree's entries."""
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); v5, v6 = root/('t-1.0.0'+pack_v2.V1_EXTENSION), root/'v6.zip'
-            v1_package(v5); v1_package(v6, frame_version=6)
-            with zipfile.ZipFile(v6) as z: z.extractall(root/'chain-out')
-            (root/'zip').mkdir(); (root/'tree').mkdir()
-            by_zip = container.Package(pack_v2.convert(v5, root/'zip')[0])
-            by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
-            self.assertEqual(by_tree.names(), by_zip.names())
-            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+            by_plain, by_tree = container.Package(pack_v2.convert(root/'plain', root/'plain-out')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))
+            self.assertEqual(by_tree.names(), by_plain.names())
+            self.assertEqual([n for n in by_plain.names() if by_tree.read(n) != by_plain.read(n)], [])
 
     def test_a_tree_whose_rows_name_files_from_the_root_converts_as_one_whose_rows_do_not(self):
         """A chain build's presentation rows are <section>/<file> already: they are not prefixed again."""
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d); v1 = root/('t-1.0.0'+pack_v2.V1_EXTENSION)
-            v1_package(v1, rows='section'); v1_package(root/'chain.zip', rows='root')
-            with zipfile.ZipFile(root/'chain.zip') as z: z.extractall(root/'chain-out')
-            (root/'zip').mkdir(); (root/'tree').mkdir()
-            by_zip = container.Package(pack_v2.convert(v1, root/'zip')[0])
+            root = Path(d); package_tree(root/'section-tree', rows='section'); package_tree(root/'chain-out', rows='root')
+            (root/'section').mkdir(); (root/'tree').mkdir()
+            by_section = container.Package(pack_v2.convert(root/'section-tree', root/'section')[0])
             by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
-            self.assertEqual(by_tree.names(), by_zip.names())
-            self.assertEqual([n for n in by_zip.names() if by_tree.read(n) != by_zip.read(n)], [])
+            self.assertEqual(by_tree.names(), by_section.names())
+            self.assertEqual([n for n in by_section.names() if by_tree.read(n) != by_section.read(n)], [])
             pack = json.loads(by_tree.read('presentation.json'))
             self.assertEqual([pack['render']['manifest'], pack['render']['config'], pack['animation']['palette_contract'], *pack['animation']['data'], *pack['interaction']['data']],
                              [dict(file=n) for n in ('source/manifest.json', 'render/render-config.json', 'animation/palette-contract.json', 'animation/humanoid.json',

@@ -266,11 +266,10 @@ class EffModTest(unittest.TestCase):
         self.assertIs(mod.parts['PartBody'].material, body)
         self.assertEqual(mod.parts['PartBody'].mesh, self.root/'meshes/body.effres')
         self.assertIsNone(mod.parts['PartExtra'].material)
-        self.assertEqual([(p.visible, p.material_slot) for p in mod.parts.values()], [('true', 0), ('false', 1)])
+        self.assertEqual([p.visible for p in mod.parts.values()], ['true', 'false'])
         self.assertEqual([(r.name, r.target_asset, [p.name for p in r.parts], r.skip) for r in mod.replaces],
                          [('ReplaceBody', 'S_actor_test_body_01_lod0', ['PartBody', 'PartExtra'], False),
                           ('ReplaceCloth', 'S_actor_test_cloth_01_lod0', [], True)])
-        self.assertEqual(mod.controls_path, self.root/'controls.effres')
 
     def test_a_part_keeps_its_visible_expression_and_the_controls_give_the_switches_and_defaults(self):
         expression = '$Switch_A == false && !($switch_b != 1)'
@@ -294,6 +293,11 @@ class EffModTest(unittest.TestCase):
         self.assertEqual((mod.defaults, mod.switches), ({}, []))
         self.assertTrue(eff_mod.visible(mod.parts['PartExtra'], mod.defaults))
 
+    def test_controls_it_cannot_read_are_a_warning(self):
+        self.assertEqual(eff_mod.load_eff(self.root).warnings, ['eff_controls_unread'])
+        (self.root/'controls.effres').write_bytes(controls_effres({'$switch_a': 1.0}, []))
+        self.assertEqual(eff_mod.load_eff(self.root).warnings, [])
+
     def test_rejects_a_visible_expression_it_cannot_evaluate(self):
         for expression in ('$switch_a ==', 'time > 1', 'shown', ''):
             with self.subTest(expression=expression):
@@ -306,7 +310,7 @@ class EffModTest(unittest.TestCase):
 
     def test_read_mesh(self):
         mesh = eff_mod.read_mesh(self.root/'meshes/body.effres')
-        self.assertEqual((mesh.name, mesh.vertex_count, mesh.shape_count, mesh.root_bone_hash), ('Cloth', 3, 0, ROOT_HASH))
+        self.assertEqual((mesh.name, mesh.vertex_count, mesh.shape_count), ('Cloth', 3, 0))
         self.assertEqual(sorted(mesh.channels), [0, 1, 4, 12, 13])
         self.assertEqual(mesh.channels[0].data, b''.join(struct.pack('<3f', *p) for p in POSITIONS))
         self.assertEqual((mesh.channels[1].dimension, mesh.channels[1].data), (0x31, struct.pack('<3I', *TBN)))
@@ -339,10 +343,6 @@ class EffModTest(unittest.TestCase):
         (self.root/'meshes/body.effres').write_bytes(mesh_effres(serialized_file(data, array_chain_tree(255))))
         with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_mesh:body\.effres:field:'):
             eff_mod.read_mesh(self.root/'meshes/body.effres')
-
-    def test_rejects_a_material_slot_of_non_ascii_digits(self):
-        mod_fixture(self.root, MOD_INI.replace('material_slot=1', 'material_slot=\u00b2'))
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_key:PartExtra\.material_slot$'):eff_mod.load_eff(self.root)
 
     def test_rejects_bad_magic(self):
         path = self.root/'meshes/body.effres'
