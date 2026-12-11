@@ -156,7 +156,7 @@ describe('角色页 · 导入外观', () => {
 
   it('says nothing when the user cancels the panel', async () => {
     const bridge = use(true);
-    vi.spyOn(bridge.character, 'importOutfit').mockRejectedValue({ code: 'cancelled' });
+    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: false, reason: 'cancelled' });
     const toast = vi.fn();
     await mount(toast);
     fireEvent.click(await key());

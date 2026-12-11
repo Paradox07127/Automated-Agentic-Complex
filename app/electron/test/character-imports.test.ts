@@ -594,10 +594,10 @@ test('character.importOutfit asks for the mod folder while holding the switch, r
   }
 });
 
-test('character.importOutfit rejects with cancelled, outfit_tool\'s reason after the folder name, busy and internal', async () => {
+test('character.importOutfit answers a cancel as other imports do; rejects with outfit_tool\'s reason after the folder name, busy and internal', async () => {
   const f = fixture();
   try {
-    assert.deepEqual(await f.call('character.importOutfit'), err('cancelled', 'character.importOutfit'));
+    assert.deepEqual(await f.call('character.importOutfit'), { ok: false, reason: 'cancelled' });
     f.picks = [join(f.dir, 'Red Coat')];
     f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "texture_mismatch", "detail": "texture_mismatch:body:x"}' });
     assert.deepEqual(await f.call('character.importOutfit'), err('texture_mismatch', 'Red Coat: texture_mismatch:body:x'));

@@ -57,6 +57,10 @@ export function useOutfitImport(
       .character.importOutfit()
       .then(
         (r) => {
+          if (!r.ok) {
+            setState('idle');
+            return;
+          }
           if (owns()) setLanded({ ...r.appearance, warnings: r.warnings });
           if (r.warnings.length === 0) toast(i18next.t('character:outfitImport.done', { name: r.appearance.name }));
           else {
@@ -68,10 +72,6 @@ export function useOutfitImport(
             .finally(() => setState('done'));
         },
         (e: unknown) => {
-          if ((e as Partial<BridgeError> | null)?.code === 'cancelled') {
-            setState('idle');
-            return;
-          }
           setState('error');
           toast(i18next.t('character:outfitImport.failed', { reason: why(e) }), { severity: 'danger' });
         },

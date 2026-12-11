@@ -103,13 +103,14 @@ export interface ImportedMotion {
 export type MotionImportResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
 /** `character.importOutfit`: the user picks an EFMI mod folder in a native panel; on success the avatar restarts with the new appearance.
- * A cancel or a failure rejects with a BridgeError whose code is `cancelled` or outfit_tool's reason (`texture_mismatch`, `unmapped_component`, `validate_failed`, `busy`, …). */
-export interface OutfitImportResult {
+ * A cancel answers `{ok: false, reason: 'cancelled'}`, as the other imports do; a failure rejects with a BridgeError whose code is outfit_tool's
+ * reason (`texture_mismatch`, `unmapped_component`, `validate_failed`, `busy`, …). */
+export type OutfitImportResult = {
   ok: true;
   appearance: { id: string; name: string };
   /** The import report's codes for parts of the mod it left out: `texture_unbound:<file>`, `needs_mips:<file>`, …; empty when none. */
   warnings: string[];
-}
+} | { ok: false; reason: 'cancelled' };
 
 /** `character.removeOutfit`: the avatar restarts without the imported appearance, its mod settings and its textures.
  * A failure rejects with a BridgeError whose code is outfit_tool's reason (`not_imported`, `busy`, `validate_failed`, `internal`, …). */

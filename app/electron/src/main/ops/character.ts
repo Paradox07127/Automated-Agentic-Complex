@@ -1000,7 +1000,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const missing = missingComponent(ctx);
       if (missing !== null) throw new BridgeFailure('internal', missing);
       const source = await picker.folder({ title: i18n.t('appMain:character.importOutfit'), message: i18n.t('appMain:character.importOutfitMessage') });
-      if (source === null) throw new BridgeFailure('cancelled', 'character.importOutfit');
+      if (source === null) return { ok: false, reason: 'cancelled' };
       const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
         const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
           progress, quitting.signal);
