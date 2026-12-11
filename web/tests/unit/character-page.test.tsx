@@ -862,6 +862,33 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
   });
 
   describe('外观 · 导入提示', () => {
+    it('says in words that an EFF mod\'s switches could not be read', () => {
+      const idle: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
+      const outfit: OutfitImport = { state: 'idle', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
+      render(
+        <LookPane
+          tab="look"
+          character="si"
+          appearances={[{ id: 'mod_1', name: '野外装', desc: '', kind: 'imported', warnings: ['eff_controls_unread'] }]}
+          lookId="mod_1"
+          onWear={noop}
+          layers={[]}
+          onLayer={noop}
+          onShowAll={noop}
+          mods={undefined}
+          modsUnreadable={false}
+          modsFailed={false}
+          ro={null}
+          outfit={outfit}
+          importing={idle}
+          toast={noop}
+        />,
+      );
+      const row = within(document.querySelector('[data-look="mod_1"]') as HTMLElement);
+      fireEvent.click(row.getByRole('button', { name: '1 处导入提示' }));
+      expect(within(row.getByRole('list', { name: '「野外装」导入提示' })).getByRole('listitem').textContent).toBe('01没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关');
+    });
+
     it('keeps each imported appearance\'s import warnings under its row, folded until opened, and none under an original one', () => {
       const idle: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
       const outfit: OutfitImport = { state: 'idle', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };

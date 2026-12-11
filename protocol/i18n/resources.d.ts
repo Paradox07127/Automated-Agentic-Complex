@@ -3767,7 +3767,8 @@ export interface Resources {
         "segment_unmappable": "部分部件无法匹配当前角色模型，未导入",
         "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
         "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
-        "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图"
+        "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图",
+        "eff_controls_unread": "没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关"
       },
       "settingIgnored": {
         "unplaced": "它切换的部件或贴图无法放到当前角色模型上",

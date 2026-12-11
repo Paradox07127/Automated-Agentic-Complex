@@ -540,7 +540,8 @@
       "segment_unmappable": "Some parts don’t match the current Operator’s model; not imported",
       "setting_ignored": "Mod setting “{{name}}” not imported: {{reason}}",
       "eff_target_absent": "The current Operator has no “{{name}}” for the mod to replace; not applied",
-      "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept"
+      "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept",
+      "eff_controls_unread": "Couldn’t read the mod’s switches; it shows with all of them off and has none to change"
     },
     "settingIgnored": {
       "unplaced": "the parts or textures it switches don’t fit the current Operator’s model",
