@@ -40,7 +40,6 @@
     "noLive": "Live preview is off",
     "noPackageKey": "Can’t read the Operator pack’s version, so changes can’t be checked or applied",
     "groupsFail": {
-      "not_current": "Not the Operator loaded now",
       "motion_graph_missing": "This Operator pack has no motion graph"
     },
     "standby": {

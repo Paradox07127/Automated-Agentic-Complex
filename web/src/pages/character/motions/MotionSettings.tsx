@@ -47,7 +47,7 @@ const hostText = (e: unknown) => i18next.t(codeOf(e) === 'not_implemented' ? 'mo
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (r: MotionOverrideAdjusted['reason']) =>
   r === 'unknown_chain' ? i18next.t('motions:shared.noChain') : r === 'required' ? i18next.t('motions:shared.required') : i18next.t(`motions:settings.adjusted.${r}`);
-const GROUPS_FAIL: Record<string, string> = labelTable(['not_current', 'motion_graph_missing'] as const, (id) => i18next.t(`motions:settings.groupsFail.${id}`));
+const GROUPS_FAIL: Record<string, string> = labelTable(['motion_graph_missing'] as const, (id) => i18next.t(`motions:settings.groupsFail.${id}`));
 const STANDBY: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'boss'] as const, (id) => i18next.t(`motions:settings.standby.${id}`));
 const BANDS: GapBand[] = [1, 2, 3, 4, 0];
 const NO_JOINTS: Junction[] = [];

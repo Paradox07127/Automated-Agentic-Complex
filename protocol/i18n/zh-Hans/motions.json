@@ -39,7 +39,6 @@
     "noLive": "实时预览未开启",
     "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
     "groupsFail": {
-      "not_current": "非当前加载角色",
       "motion_graph_missing": "该角色包未包含动作图"
     },
     "standby": {

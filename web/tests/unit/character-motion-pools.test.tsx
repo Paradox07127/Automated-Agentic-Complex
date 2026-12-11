@@ -144,7 +144,7 @@ describe('编排 › 没收的、没进任何池', () => {
     const real = bridge.agentd.request.bind(bridge.agentd);
     let fail = true;
     vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
-      fail && path.endsWith('/motion-groups') ? Promise.resolve({ status: 409, body: null, error: { code: 'not_current' } }) : real(method, path, body),
+      fail && path.endsWith('/motion-groups') ? Promise.resolve({ status: 404, body: null, error: { code: 'motion_graph_missing' } }) : real(method, path, body),
     );
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);

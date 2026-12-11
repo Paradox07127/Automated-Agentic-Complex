@@ -31,5 +31,4 @@ export interface MotionGroups {
   counts: { clips: number; pooled: number; proposed: number; rejected: number; excluded: number; unclassified: number; proposals: number };
 }
 
-/** Another character than the current one answers 409 `not_current`. */
 export const motionGroups = (character: string) => get<MotionGroups>(`/characters/${seg(character)}/motion-groups`);

@@ -63,15 +63,14 @@ export const MOTION_GROUPS: MotionGroups = {
   },
 };
 
-/** Answers for `character()` only, as agentd does; a current character without the fixture has no motion graph. */
-export const motionGroupRoutes = (character: () => string): MockRoute[] => [
+/** A character without the fixture has no motion graph. */
+export const motionGroupRoutes: MockRoute[] = [
   {
     method: 'GET',
     path: '/characters/:character_id/motion-groups',
     handler: ({ params }) => {
       const id = params.character_id;
       if (!CHARACTERS.some((c) => c.id === id)) return { status: 404, body: { error: 'unknown_character' } };
-      if (id !== character()) return { status: 409, body: { error: 'not_current' } };
       if (id !== MOTION_GROUPS.character) return { status: 404, body: { error: 'motion_graph_missing' } };
       return { status: 200, body: MOTION_GROUPS };
     },
