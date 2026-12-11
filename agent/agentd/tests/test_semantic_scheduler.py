@@ -248,13 +248,13 @@ class SemanticAdmissionTests(unittest.TestCase):
 
     def test_queue_timeout_records_busy_without_private_writes(self):
         self.meter()
-        self.c.semantic.slot.acquire()
+        self.c.semantic.scheduler.slot.acquire()
         before = self.counts()
         try:
             with patch('character_agent.services.semantic.time.monotonic',side_effect=itertools.chain([0,0],itertools.repeat(31))):
                 with self.assertRaisesRegex(ValueError,'semantic_busy'):
                     self.c.semantic.run('facing_decide','private',{'private':'private-evidence'})
-        finally: self.c.semantic.slot.release()
+        finally: self.c.semantic.scheduler.slot.release()
         self.assertEqual(self.counts(),before)
         self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(),[('busy',0)])
 

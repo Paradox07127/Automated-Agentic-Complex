@@ -286,7 +286,7 @@ class SummaryDownstreamWiringTest(unittest.TestCase):
         read = obs.read(f"tl-{seg}")
         self.assertIn("metal shader build", read["text"])
 
-        sources, _ = fixture.c.observation_briefs.sources(
+        sources, _, _ = fixture.c.observation_briefs.sources(
             *window("daily", "2026-10-30", "America/New_York")[1:], "America/New_York")
         self.assertEqual([s["source_id"] for s in sources], [f"timeline_summary:{seg}"])
         ref = {"source_id": f"timeline_summary:{seg}", "quote": "渲染测试失败已定位并修复"}

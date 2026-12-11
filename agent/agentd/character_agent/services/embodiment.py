@@ -57,18 +57,16 @@ def _read_projection(store, character_id, now):
             """, (row['run_id'],)).fetchone()
             if open_tool:
                 row['open_tool'] = json.loads(open_tool['metadata']).get('tool')
-    pending = []
-    if store.db.execute("SELECT 1 FROM sqlite_master WHERE name='character_interactions'").fetchone():
-        pending = store.db.execute("""
-            SELECT i.run_id,i.kind,i.state,i.created_at,i.expires_at,r.conversation_id,r.generation
-            FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
-            WHERE r.character_id=? AND NOT run_is_retiring(r.run_id)
-              AND NOT conversation_is_retiring(i.conversation_id)
-              AND (i.state='pending' OR (i.kind='question' AND i.state='answered'))
-              AND (i.expires_at>? OR (i.kind='question' AND i.expires_at=0))
-              AND r.state NOT IN ('cancelled','interrupted')
-            ORDER BY i.created_at DESC LIMIT 32
-        """, (character_id, now)).fetchall()
+    pending = store.db.execute("""
+        SELECT i.run_id,i.kind,i.state,i.created_at,i.expires_at,r.conversation_id,r.generation
+        FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
+        WHERE r.character_id=? AND NOT run_is_retiring(r.run_id)
+          AND NOT conversation_is_retiring(i.conversation_id)
+          AND (i.state='pending' OR (i.kind='question' AND i.state='answered'))
+          AND (i.expires_at>? OR (i.kind='question' AND i.expires_at=0))
+          AND r.state NOT IN ('cancelled','interrupted')
+        ORDER BY i.created_at DESC LIMIT 32
+    """, (character_id, now)).fetchall()
     # An expiring row can free a slot in a limited SQL result, even if it did not produce a candidate.
     deadline = min(
         (row['ended_at'] + 8 for row in rows if row['state'] not in ACTIVE and row['ended_at'] is not None),

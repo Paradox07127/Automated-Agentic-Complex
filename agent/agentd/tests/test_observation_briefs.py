@@ -161,13 +161,13 @@ class BriefTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'invalid_brief_evidence'): self.service.run_once('daily','2026-10-30')
         self.assertEqual(self.service.list(),[])
         self.assertEqual(self.db.execute('SELECT state,body FROM observation_briefs').fetchone(),('failed',None))
-        sources,_ = self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
+        sources,_,_ = self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
         value=self.findings(); value['recurring_problems']=[{'problem':'反复失败','optimization':'核对测试','evidence':value['observed_details'][0]['evidence']*2}]
         with self.assertRaisesRegex(ValueError,'unsupported_brief_recurrence'): self.service.validate(value,sources)
 
     def test_recurrence_requires_nonoverlapping_independent_sources(self):
         self.ready(); self.segment(); self.segment('seg-two',600)
-        sources,_ = self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
+        sources,_,_ = self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
         value=self.findings(); value['recurring_problems']=[{'problem':'两个片段均有失败线索','optimization':'集中核对复现条件','evidence':[
             {'source_id':s['source_id'],'quote':'渲染测试失败'} for s in sources]}]
         self.service.validate(value,sources)
@@ -206,7 +206,7 @@ class BriefTests(unittest.TestCase):
     def test_caps_pause_no_recursive_analysis_and_bounded_sources(self):
         self.ready(); self.segment()
         for i in range(20): self.segment('seg-'+str(i),1000+i*200,subject='渲染测试失败'+'x'*4000)
-        sources,coverage=self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
+        sources,coverage,_=self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
         self.assertLessEqual(len(sources),6);self.assertLessEqual(len(dump(sources)),12000)
         self.server.memory.set_paused(True)
         self.assertEqual(self.generate()['state'],'disabled')
@@ -490,14 +490,14 @@ class BriefTests(unittest.TestCase):
         self.db.executemany('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
             [(ident,self.server.character,at,'渲染测试失败',dump({'title':'渲染测试失败','summary':'需要核验帧率','evidence':[]}),'[]','analysis-x') for ident,at in rows])
         self.db.commit()
-        _,coverage=self.service.sources(start,end,'America/New_York')
+        _,coverage,_=self.service.sources(start,end,'America/New_York')
         self.assertEqual([e['observation_id'] for e in coverage['work_event_index']],['work-inside'])
 
     def test_another_characters_episodes_do_not_crowd_out_the_selected_ones(self):
         self.ready(); mine=self.segment()
         for i in range(7): self.segment(f'other-{i}',600+i*60)
         self.db.execute("UPDATE memory_agent_runs SET character_id='birch' WHERE run_id LIKE 'run-other-%'"); self.db.commit()
-        sources,_=self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
+        sources,_,_=self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
         self.assertEqual([s['source_id'] for s in sources],[mine])
 
     def test_a_request_that_fails_before_its_run_is_logged(self):

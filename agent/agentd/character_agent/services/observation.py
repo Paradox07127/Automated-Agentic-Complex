@@ -9,6 +9,7 @@ from collections import OrderedDict
 import difflib
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -20,6 +21,10 @@ import uuid
 from infra.store import compact, path_of
 from observation.capture import image_size
 from infra.canonical_json import digest, dump
+from infra.loop_failures import LoopFailures
+
+LOG = logging.getLogger(__name__)
+FAILURES = LoopFailures(LOG)
 
 # Retention tiers: a screenshot, then the text and full metadata, then the hash row of the frame.
 IMAGE_KEEP_S = 2*3600
@@ -38,6 +43,8 @@ _CLIPPED = re.compile(r'…\[truncated \d+ chars\]…')  # the middle clip() lea
 # Pending frames captured longer ago than this are never interpreted.
 FRESH = 2*3600
 EVENT_KEEP = 30*86400
+# A task hypothesis lasts this long after its last observation.
+TASK_KEEP = 8*3600
 # Metadata keys that make a captured (non-input) frame a different revision; layout (nodes, coverage) only replaces the stored metadata.
 IDENTITY = ('bundle_id','app','window_id','title','url_host','document_id','secure_input','incognito','source')
 # The store is vacuumed at most once per process, while the user is away, when free pages pass this share of a file this large.
@@ -159,6 +166,8 @@ You only understand: no automatic actions, file writes, goals or long-term facts
 class ObservationService:
     def __init__(self, controller, clock=time.time):
         self.controller,self.server,self.clock = controller,controller.server,clock
+        # Paces the runs (last_attempt, next_retry, dirty_at), so setting the system time back holds none of them.
+        self.pace = time.monotonic
         self.memory = self.server.memory
         self.db,self.lock = self.memory.db,self.memory.lock
         self.stopped = threading.Event()
@@ -168,13 +177,11 @@ class ObservationService:
         self.dirty_at = 0
         # Counts this service's own writes to the pending queue; the scheduler's cached reads hold until it moves.
         self.queue_version = 0
-        # character -> (queue key, due time or None for IDLE, newest pending at, due time without the small-change wait
-        # or None, first pending text at); shared with the scopes
+        # character -> (queue key, due time or None for IDLE, newest pending at); shared with the scopes
         self.due = {}
-        self.small_skips = {}  # character -> (batches the small-change wait held past their due time, first pending text at of the last); shared with the scopes
         self.queued = None  # (queue key, PENDING_ROWS)
         self.stripped = (0,0)  # (at, rowid) of the last frame whose metadata the retention reduced
-        self.last_attempt = 0
+        self.last_attempt = -MIN_GAP  # never attempted
         self.last_signature = None
         self.phase,self.error = 'pending',None
         self.next_retry = 0
@@ -189,7 +196,7 @@ class ObservationService:
             old=self.db.execute('SELECT body FROM observation_analyses WHERE character_id=? ORDER BY rowid DESC LIMIT 1',(self.character,)).fetchone()
             pending=self.db.execute('SELECT 1 FROM observation_frames WHERE character_id=? LIMIT 1',(self.character,)).fetchone()
         if old: self.last_signature=json.loads(old[0]).get('input_signature')
-        if pending: self.dirty_at=self.clock()
+        if pending: self.dirty_at=self.pace()
 
     @property
     def character(self):
@@ -207,7 +214,7 @@ class ObservationService:
             scope=object.__new__(ObservationService)
             scope.__dict__=owner.__dict__.copy()
             scope._owner,scope._character=owner,character
-            scope.phase,scope.error,scope.last_attempt,scope.next_retry='pending',None,0,0
+            scope.phase,scope.error,scope.last_attempt,scope.next_retry='pending',None,-MIN_GAP,0
             with self.lock:
                 row=self.db.execute('SELECT body FROM observation_analyses WHERE character_id=? ORDER BY rowid DESC LIMIT 1',(character,)).fetchone()
             scope.last_signature=json.loads(row[0]).get('input_signature') if row else None
@@ -251,7 +258,7 @@ class ObservationService:
         # Two active batches for each historical batch. No model concurrency is
         # added and a switched-away character cannot starve forever.
         choices=([*older,active] if cycle%3==2 else [active,*older])
-        return next((scope for scope in choices if scope is not None and self.clock()>=scope.next_retry),None)
+        return next((scope for scope in choices if scope is not None and self.pace()>=scope.next_retry),None)
 
     def interval(self):
         """Seconds a run waits after the last attempt; inf while the user is away, when frames only queue.
@@ -267,18 +274,15 @@ class ObservationService:
         if held is None or held[0]!=key or held[2] is not None and held[2]<self.clock()-FRESH:
             newest=max((at for _,_,cid,at,origin in self._pending_rows() if cid==character and origin!='input_event'),default=None)
             changed=self._memo(('changed',character),lambda:self.db.execute(CHANGED_PENDING,(character,)).fetchone())
-            normal=first=None
             if newest is None or not changed: due=None
             else:
                 first=self._memo(('first',character),lambda:self.db.execute(FIRST_PENDING,(character,self.clock()-FRESH)).fetchone()[0])
                 due=newest+SETTLE if first is None else min(newest+SETTLE,first+MAX_WAIT)
                 # The held due time covers the whole wait, so the change is measured again only when the queue moves.
-                if self._change(character)<SMALL_CHANGE_CHARS: normal,due=due,(newest if first is None else first)+SMALL_CHANGE_MAX_WAIT
-            held=self.due[character]=(key,due,newest,normal,first)
-        # Counted once per batch, when it would have run without the small-change wait.
-        count,counted=self.small_skips.get(character,(0,None))
-        if held[3] is not None and self.clock()>=held[3] and counted!=held[4]: self.small_skips[character]=(count+1,held[4])
-        return IDLE if held[1] is None else max(MIN_GAP,held[1]-self.last_attempt)
+                if self._change(character)<SMALL_CHANGE_CHARS: due=(newest if first is None else first)+SMALL_CHANGE_MAX_WAIT
+            held=self.due[character]=(key,due,newest)
+        # The due time is a wall time, as frames are stamped; the wait after the last attempt runs on the pace clock.
+        return IDLE if held[1] is None else max(MIN_GAP,held[1]-self.last_attempt+(self.pace()-self.clock()))
 
     def _change(self, character):
         """Characters the pending texts changed against what was last interpreted of their sources, inf when
@@ -337,12 +341,12 @@ class ObservationService:
         hypotheses = []
         for task in current.get('tasks', []):
             created = task.get('last_observed_at') or task.get('last_interpreted_at') or current.get('interpreted_at')
-            if created is None or created + 8 * 3600 <= now:
+            if created is None or created + TASK_KEEP <= now:
                 continue
             corrected = task.get('authority') == 'user_correction_of_hypothesis'
             hypotheses.append({
                 'id': task['id'], 'revision': task['revision'], 'task': task['title'], 'goal': task['objective'],
-                'state': 'corrected' if corrected else 'active', 'created_at': created, 'expires_at': created + 8 * 3600,
+                'state': 'corrected' if corrected else 'active', 'created_at': created, 'expires_at': created + TASK_KEEP,
                 'status': task['state'], 'next_step': '；'.join(task.get('next_steps', [])),
                 'confidence': task['confidence'], 'authority': task.get('authority', 'inferred_hypothesis'),
                 'evidence': task.get('evidence', []), 'character_id': character, 'conversation_id': None,
@@ -436,10 +440,6 @@ class ObservationService:
             if valid:
                 with self.lock:
                     self.db.execute('UPDATE observation_briefs SET consent_epoch=?,dependencies=? WHERE id=?',(self.server.consent.snapshot()[1],dump(deps),ident));self.db.commit()
-
-    def active(self):
-        if self.worker is not None: return True
-        with self.lock: return self.db.execute('SELECT 1 FROM observation_frames WHERE character_id=? LIMIT 1',(self.character,)).fetchone() is not None
 
     def allowed(self, requires=()):
         if self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now(): return False
@@ -620,7 +620,7 @@ class ObservationService:
                 if pending:
                     self._queue_moved()
                 return ident
-        self.dirty_at = self.clock();self._queue_moved()
+        self.dirty_at = self.pace();self._queue_moved()
         self.server.feed.publish('observation',{'id':ident,'state':'captured','origin':origin,'at':at})
         return ident
 
@@ -1036,9 +1036,9 @@ class ObservationService:
             with self.lock: changed=self.db.execute(CHANGED_PENDING,(character,)).fetchone()
             if changed is None:
                 # The frames wait, unread, until a change rides with them or they expire; the next look comes IDLE later.
-                self.last_attempt=self.clock();return {'state':'unchanged'}
+                self.last_attempt=self.pace();return {'state':'unchanged'}
             self.phase,self.error='analyzing',None
-            self.last_attempt=self.clock()
+            self.last_attempt=self.pace()
             started=time.monotonic()
             knowledge=self.controller.knowledge(character_id=character)
             knowledge.observations=self
@@ -1052,7 +1052,7 @@ class ObservationService:
             dependencies=list({d['id']:d for d in [*self.validate(run['value'],knowledge.observation_images),*[self.dependency(r) for r in rows]]}.values())
             if not valid() or not self.valid_dependencies(dependencies): raise ValueError('observation_source_changed')
             body=run['value'];ident='analysis-'+uuid.uuid4().hex;now=self.clock()
-            prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<8*3600}
+            prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<TASK_KEEP}
             for item in body['task_updates']:
                 cited=[self.get(e['observation_id']) for e in item['evidence']]
                 if None in cited: raise ValueError('observation_source_changed')
@@ -1091,12 +1091,12 @@ class ObservationService:
             self.server.feed.publish('observation',{'state':self.phase,'analysis_id':ident,'run_id':run['run_id']})
             for listener in self.listeners:
                 try: listener(character,body)
-                except Exception: pass  # a listener never fails the committed analysis
+                except Exception: LOG.exception('observation listener failed')  # it never fails the committed analysis
             return {'state':'completed','analysis_id':ident,'run_id':run['run_id'],'value':body}
         except Exception as exc:
             self.error=str(exc) if isinstance(exc,ValueError) else type(exc).__name__
             self.phase='resource_limited' if self.error in ('usage_cap','quota_exhausted') else 'auth_failed' if self.error=='auth_expired' else 'failed'
-            self.next_retry=self.clock()+(300 if self.error in ('auth_expired','usage_cap','quota_exhausted') else 15)
+            self.next_retry=self.pace()+(300 if self.error in ('auth_expired','usage_cap','quota_exhausted') else 15)
             raise
         finally:
             getattr(self,'_owner',self)._processing_character=None
@@ -1106,22 +1106,24 @@ class ObservationService:
     def start(self):
         if self.worker: return
         def loop():
-            last_prune=0;cycle=0
+            last_prune=-math.inf;cycle=0
             while not self.stopped.wait(1):
-                now=self.clock()
-                if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
-                if self.server.screen_paused(): continue
-                scope=self.next_scope(cycle)
-                # interval() is never below MIN_GAP, so its queries wait until then.
-                if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():
-                    if cycle%3==2: cycle+=1  # a historical turn not due yet goes back to the on-screen character
-                    continue
-                # A continuously updating window must not indefinitely reset a
-                # debounce timer. Recent bursts get at most two seconds to join.
-                if self.dirty_at and now-self.dirty_at<2 and now-scope.last_attempt<12: continue
-                try:
-                    scope.run_once();cycle+=1
-                except Exception: pass  # concrete failure stays in status/journal
+                # A step that fails is logged once and tried again the next second.
+                with FAILURES('observation.loop'):
+                    now=self.pace()
+                    if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
+                    if self.server.screen_paused(): continue
+                    scope=self.next_scope(cycle)
+                    # interval() is never below MIN_GAP, so its queries wait until then.
+                    if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():
+                        if cycle%3==2: cycle+=1  # a historical turn not due yet goes back to the on-screen character
+                        continue
+                    # A continuously updating window must not indefinitely reset a
+                    # debounce timer. Recent bursts get at most two seconds to join.
+                    if self.dirty_at and now-self.dirty_at<2 and now-scope.last_attempt<12: continue
+                    try: scope.run_once()
+                    except ValueError: continue  # the failure stays in status and the journal
+                    cycle+=1
         self.worker=threading.Thread(target=loop,name='continuous-observation',daemon=True);self.worker.start()
 
     def _queue_moved(self):

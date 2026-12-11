@@ -323,7 +323,7 @@ class MemoryTurn:
                 self.receipts[call_id] = digest, result
             return result
 
-    def _is_explicit_change(self, args, kind):
+    def _is_explicit_change(self, args):
         quote = args.get("evidence_quote")
         return isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
 
@@ -333,11 +333,11 @@ class MemoryTurn:
         op = args.get('operation')
         if op not in ('correct', 'forget') or self.journal.interactions is None:
             return None
-        row = self.memory.db.execute("SELECT version,text,kind FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
+        row = self.memory.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
                                      (args.get('fact_id'), self.character_id)).fetchone()
         if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
             return None
-        if op == 'correct' and self._is_explicit_change(args, row[2]):
+        if op == 'correct' and self._is_explicit_change(args):
             return None
         return (row[1], args.get('text', '')) if op == 'correct' else (row[1],)
 
@@ -367,7 +367,7 @@ class MemoryTurn:
                 raise ValueError("memory_version_changed")
             if self.memory._locked(ident):
                 raise ValueError("memory_locked")
-            explicit_change = op == "correct" and self._is_explicit_change(args, row[1])
+            explicit_change = op == "correct" and self._is_explicit_change(args)
             # No card was shown: the fact only now matches expected_version.
             if self.journal.interactions is not None and not approved and not explicit_change:
                 raise ValueError("memory_version_changed")

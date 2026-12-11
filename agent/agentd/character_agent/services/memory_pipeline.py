@@ -4,6 +4,7 @@ Keep task meaning instead of repeated app-name captions. Source quotes and
 ownership are checked in code; inference never becomes user confirmation.
 """
 import json
+import math
 import re
 import threading
 import time
@@ -118,10 +119,22 @@ def names_self(quote, title):
     return False
 
 
+def source_version(item):
+    """The version agent_memory_processed keeps of a sanitized source. An observation's consent counter is
+    process-local, so it is left out and unchanged evidence is not extracted again after a restart."""
+    versioned = {k:v for k,v in item.items() if k not in ('at','_history_id')}
+    if item['kind'] == 'authorized_observation':
+        content = dict(versioned['content'])
+        content['dependencies'] = [{k:v for k,v in dep.items() if k!='consent_epoch'} for dep in content.get('dependencies',[])]
+        versioned = {**versioned,'content':content}
+    return digest(versioned)
+
+
 class MemoryPipeline:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
-        self.lock = threading.Lock(); self.running = False; self.last = 0
+        self.lock = threading.Lock(); self.running = False; self.last = -math.inf
+        self.pace = time.monotonic  # paces tick(), so setting the system time back holds no extraction
         self.stopped = threading.Event()
         self.worker = None
         self.extract_lock = threading.Lock()
@@ -130,7 +143,7 @@ class MemoryPipeline:
         if self.worker is not None: return
         def loop():
             while not self.stopped.is_set():
-                self.tick(self.clock())
+                self.tick(self.pace())
                 self.stopped.wait(30)
         self.worker = threading.Thread(target=loop, name='personal-memory-maintenance', daemon=True)
         self.worker.start()
@@ -139,7 +152,9 @@ class MemoryPipeline:
         self.stopped.set()
         if self.worker: self.worker.join(timeout=1)
 
-    def sources(self):
+    def candidates(self):
+        """(the sanitized sources: unprocessed history lines first, then job results and observed work events; the
+        owners held until their package is repaired)."""
         s, c = self.server, self.controller
         cutoff = float(s.memory.setting('agent_memory_since') or 0)
         result = []
@@ -165,7 +180,7 @@ class MemoryPipeline:
                         'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}
                     with s.memory.lock:
                         processed = s.memory.db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?', (item['source_id'],)).fetchone()
-                    version = digest({k:v for k,v in knowledge.sanitize(item, part='memory_source').items() if k not in ('at','_history_id')})
+                    version = source_version(knowledge.sanitize(item, part='memory_source'))
                     if processed and processed[0] in ('forgotten', version, 'quarantined:'+version): continue
                     if item['character_id'] in held:
                         if held_row is None: held_row = row['id']
@@ -194,20 +209,18 @@ class MemoryPipeline:
                     'character_id':event['character_id'],'verified':False,'kind':'authorized_observation',
                     'requires':sorted({p for dep in event['dependencies'] for p in dep['requires']})})
         # Task hypotheses remain ephemeral context, never long-term extraction inputs.
-        result = [knowledge.sanitize(item, part='memory_source') for item in result]
+        return [knowledge.sanitize(item, part='memory_source') for item in result], held
+
+    def sources(self):
+        s = self.server
+        result, held = self.candidates()
         if not result: return []
         with s.memory.lock:
             ids = [item['source_id'] for item in result]
             processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')',ids))
         selected, size = [], 0
         for item in result:
-            versioned={k:v for k,v in item.items() if k not in ('at','_history_id')}
-            if item['kind']=='authorized_observation':
-                # The counter is process-local; unchanged evidence must not be re-extracted after restart.
-                content=dict(versioned['content'])
-                content['dependencies']=[{k:v for k,v in dep.items() if k!='consent_epoch'} for dep in content.get('dependencies',[])]
-                versioned={**versioned,'content':content}
-            version = digest(versioned)
+            version = source_version(item)
             if processed.get(item['source_id']) in (version,'forgotten','quarantined:'+version): continue
             if item.get('character_id') in held: continue
             # Stop at the first different owner so the committed cursor never skips her lines.
@@ -269,7 +282,9 @@ class MemoryPipeline:
                              valid=valid, validate_output=validate_output, character_id=character_id)
         try:
             if isinstance(findings, ValueError): raise findings
-            current = {r['source_id']:r['version'] for r in self.sources()}
+            # Only the batch's own sources are compared: a newer line of another owner may lead the next batch.
+            pending, held = self.candidates()
+            current = {r['source_id']:source_version(r) for r in pending if r.get('character_id') not in held}
             if not valid() or any(current.get(r['source_id']) != r['version'] for r in sources): raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid)
         except ValueError as exc:

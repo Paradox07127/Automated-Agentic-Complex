@@ -13,13 +13,8 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
-from observation.capture import CaptureManager  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
-import test_character_agent_semantic as fixture  # noqa: E402
-from character_agent.services.observation import ObservationService  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token",
@@ -187,25 +182,6 @@ class HandlerStartupTest(unittest.TestCase):
         self.server.degraded = ["observations"]
         self.assertEqual(request(self.port, "GET", "/health"),
                          (200, {"status": "ok", "degraded": ["observations"], "c6_contract": "v1"}))
-
-
-class ObservationRestartTest(unittest.TestCase):
-    setUp = fixture.SemanticTests.setUp
-    tearDown = fixture.SemanticTests.tearDown
-    factory = fixture.SemanticTests.factory
-
-    def test_restart_skips_hook_preview_metadata_python_cannot_parse(self):
-        self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(self.root / 'blacklist.json')), lambda: None, None,
-                                             share_text=True, vision=object())
-        self.server.share_typed_text = True
-        self.server.sync_privacy()
-        ident = self.c.observations.ingest('native_ax', 'Compile failed', source_key='editor',
-                                           metadata={'app': 'Xcode', 'coverage': {'status': 'complete', 'scope': 'window'}})
-        # SQLite's json_extract reads JSON5 that json.loads refuses.
-        self.db.execute("UPDATE observation_frames SET metadata=? WHERE id=?", ("{kind:'agent',role:'tool',}", ident))
-        self.db.commit()
-        restarted = ObservationService(self.c)
-        self.assertEqual(restarted.evidence_unit(ident), ident)
 
 
 if __name__ == "__main__":

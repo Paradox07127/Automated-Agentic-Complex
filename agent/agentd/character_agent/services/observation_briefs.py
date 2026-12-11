@@ -190,7 +190,8 @@ class ObservationBriefs:
         return digest(raw) if raw is not None else None
 
     def sources(self, start, end, timezone):
-        """Bound SQL rows, source text, and model input; spread sampling over days."""
+        """(the sources the model gets, bound and spread over days; their coverage; every work event in the window,
+        which the brief is checked against)."""
         result, eligible = [], 0
         timeline = getattr(self.server, 'timeline', None)
         day = dt.datetime.fromtimestamp(start, ZoneInfo(timezone)).date()
@@ -222,13 +223,12 @@ class ObservationBriefs:
         events=service.events(start,limit=1000,until=end) if service else []
         event_sources=[source for event in events if (source:=self._source('work_event',event['id']))]
         # Complete event index remains available; full sources can be read using observation_read.
-        self._event_sources=event_sources
         for source in event_sources:
             if len(dump([*selected,source]))<=budget: selected.append(source)
         return selected, {'sampled':True, 'source_count':len(selected), 'candidate_rows_examined':eligible,
                           'work_event_index':[{'source_id':s['source_id'],'observation_id':s['id'],'at':s['start'],
                                'read_tool':'observation_read'} for s in event_sources],
-                          'input_char_limit':budget, 'scope':'retained authorized Agentic Complex summaries and activity keywords; not complete computer history'}
+                          'input_char_limit':budget, 'scope':'retained authorized Agentic Complex summaries and activity keywords; not complete computer history'}, event_sources
 
     @staticmethod
     def validate(value, sources):
@@ -413,8 +413,8 @@ class ObservationBriefs:
         ident = 'brief-'+digest([character,period,date,config['timezone']])[:32]
         cached = self.get(ident)
         if cached: return cached
-        sources,coverage = self.sources(start,end,config['timezone'])
-        validation_sources=list({s['source_id']:s for s in [*sources,*getattr(self,'_event_sources',[])]}.values())
+        sources,coverage,event_sources = self.sources(start,end,config['timezone'])
+        validation_sources=list({s['source_id']:s for s in [*sources,*event_sources]}.values())
         deps = [{'kind':s['kind'],'id':s['id'],'hash':digest(s),'stored_hash':s['stored_hash']} for s in validation_sources]
         def valid():
             # A scheduled brief stops when she is hidden or observation pauses; one the user asked for does not.

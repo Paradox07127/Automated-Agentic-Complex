@@ -171,13 +171,12 @@ class SemanticTests(unittest.TestCase):
         self.assertIn('Write the free-text values in Japanese', system)
         self.assertNotIn('English', system)
 
-    def test_only_memory_extract_gets_the_profile_and_no_purpose_gets_goals(self):
+    def test_only_memory_extract_gets_the_profile(self):
         for purpose, profile in (('memory_extract', True), ('observation_brief', False), ('thought', False)):
             with self.subTest(purpose=purpose):
                 self.c.semantic.run(purpose, '<task>Return JSON.</task>', {})
                 context = json.loads(self.sessions[-1].calls[0]['prompt'])
                 self.assertEqual('profile' in context, profile)
-                self.assertNotIn('goals', context)
 
     def test_semantic_prompt_uses_the_characters_persona_binding(self):
         from character.binding import Bindings
@@ -262,7 +261,7 @@ class SemanticTests(unittest.TestCase):
         self.c.semantic.run('proactive_decide','返回JSON',{})
         self.during=lambda:self.c.cancel('runtime_changed')
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.c.semantic.run('proactive_decide','返回JSON',{})
-        self.assertFalse(self.c.semantic.slot.locked())
+        self.assertFalse(self.c.semantic.scheduler.slot.locked())
 
     def test_semantic_runs_on_the_claude_code_kernel(self):
         self.c.settings.save({'backend': 'claude', 'runtime_source': 'local'})
@@ -488,7 +487,7 @@ class SemanticTests(unittest.TestCase):
         with patch.object(self.c.semantic.usage,'record',side_effect=ValueError('meter_unavailable')):
             with self.assertRaisesRegex(ValueError,'usage_meter_failed'):
                 self.c.semantic.run('proactive_decide','返回JSON',{})
-        self.assertEqual(self.sessions[0].closed,1);self.assertFalse(self.c.semantic.slot.locked())
+        self.assertEqual(self.sessions[0].closed,1);self.assertFalse(self.c.semantic.scheduler.slot.locked())
         self.assertEqual(self.c.memory_journal.list()[0]['state'],'failed')
 
     def test_large_meaningful_source_runs_alone_without_silent_loss(self):

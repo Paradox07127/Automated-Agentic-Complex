@@ -83,11 +83,9 @@ class RunStore:
             text = (value.get('text') or '') if value['kind'] in ('assistant_text', 'reasoning_summary') else ''
             text = text.encode('utf-8')[:65536].decode('utf-8', errors='ignore')
             summary = value.get('summary')
-            if value['run_id'] in self._redacted_runs:
-                text, summary = '', None
             steps = json.dumps(value['steps']) if value.get('steps') is not None else None
             if value['run_id'] in self._redacted_runs:
-                steps = None
+                text, summary, steps = '', None, None
             now = time.time()
             self.db.execute("INSERT INTO character_run_items(run_id,item_id,seq,kind,phase,status,name,summary,text,"
                 "parent_item_id,created_at,updated_at,steps) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
@@ -247,16 +245,11 @@ class RunStore:
                     if conversation_id is not None:
                         run_ids = set(run_ids) | {r[0] for r in self.db.execute(
                             'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
-                        if 'conversation_id' in {r[1] for r in self.db.execute('PRAGMA table_info(character_interactions)')}:
-                            self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
-                    has_interactions = self.db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE name='character_interactions'").fetchone() is not None
+                        self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
                     for ident in run_ids:
                         for table in ('character_run_items', 'character_run_events', 'character_effects',
-                                      'character_checkpoints', 'character_runs'):
+                                      'character_checkpoints', 'character_runs', 'character_interactions'):
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
-                        if has_interactions:
-                            self.db.execute('DELETE FROM character_interactions WHERE run_id=?', (ident,))
             finally:
                 if conversation_id is not None:
                     self.db.execute(f"PRAGMA synchronous={synchronous}")
@@ -270,8 +263,7 @@ class RunStore:
             self.db.execute("DELETE FROM character_runs")
             self.db.execute("DELETE FROM character_effects")
             self.db.execute("DELETE FROM character_checkpoints")
-            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='character_interactions'").fetchone():
-                self.db.execute("DELETE FROM character_interactions")
+            self.db.execute("DELETE FROM character_interactions")
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 

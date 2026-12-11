@@ -121,7 +121,7 @@ class InteractionService:
                         return {'request_id':ident,**row['answer']}
                     raise ValueError('interaction_cancelled')
             if self.stopped.is_set() or not valid():raise ValueError('interaction_cancelled')
-            raise ValueError('interaction_pending' if kind=='question' else 'approval_expired')
+            raise ValueError('approval_expired')
         finally:
             expired=0
             with self.lock:

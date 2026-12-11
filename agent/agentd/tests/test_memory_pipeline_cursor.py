@@ -148,5 +148,40 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertEqual(len(result['memories']),1)
         self.assertEqual(result['memories'][0]['text'],original)
 
+    def test_a_turn_with_another_character_during_extraction_keeps_the_batch(self):
+        now=time.time()
+        self.db.execute('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',('work-'+'a'*32,'aster',now-60,'fixed export paging',
+            json.dumps({'title':'fixed export paging','summary':'export endpoint now pages; tests pass','task_key':'export','state':'result_observed','evidence':[]}),'[]','analysis-x'))
+        self.db.commit()
+        other=next(cid for cid in self.server.characters.ids() if cid!='aster')
+        self.assertEqual([s['source_id'] for s in self.pipeline.sources()],['observation:work-'+'a'*32])
+        run=self.c.semantic.run;calls=[]
+        def chat_meanwhile(*args,**kwargs):
+            calls.append(1)
+            self.server.history.record(turn_id='b1',source='text',character_id=other,persona_revision='v1',
+                user_text='明天下午三点开会',reply='好',state='completed',started_at=now-30)
+            return run(*args,**kwargs)
+        self.reply={'no_new_knowledge':True,'projects':[],'memories':[]}
+        with patch.object(self.c.semantic,'run',chat_meanwhile):result=self.pipeline.run_once()
+        self.assertNotEqual(result.get('reason'),'memory_sources_changed')
+        self.assertEqual(len(calls),1)
+        self.assertEqual([s['source_id'] for s in self.pipeline.sources()],['history:b1'])
+
+    def test_a_wall_clock_set_back_does_not_hold_the_next_extraction(self):
+        pipeline=MemoryPipeline(self.c);runs=[];step=[0]
+        walls,paces=(time.time(),time.time()-3*3600+200),(1000.0,1200.0)
+        pipeline.clock=lambda:walls[step[0]];pipeline.pace=lambda:paces[step[0]]
+        pipeline.run_once=lambda:runs.append(1)
+        class Turns:
+            def __init__(self):self.count=2
+            def is_set(self):return self.count<=0
+            def set(self):pass
+            def wait(self,timeout):
+                deadline=time.monotonic()+5
+                while pipeline.running and time.monotonic()<deadline:time.sleep(.01)
+                self.count-=1;step[0]=min(step[0]+1,1)
+        pipeline.stopped=Turns();pipeline.start();pipeline.worker.join(5)
+        self.assertEqual(len(runs),2)
+
 
 if __name__=='__main__':unittest.main()

@@ -8,7 +8,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`WINDOWS`；唯一调用 `danger.classify` 的模块 |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的元数据）、`ToolRegistry.offer()`、`mcp_tools()` |
-| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的唯一读写入口 |
+| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status` / `session_client`；唯一构造 `ComputerControlClient` 的地方 |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`）、`ToolSession`、`SessionKey` |
@@ -105,7 +105,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 账本
 
-`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的唯一 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile` / `forget_run`），表名和列不变，旧版 agentd 共用同一状态目录。
+`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile` / `forget_run`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。表名和列不变，旧版 agentd 共用同一状态目录。
 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|

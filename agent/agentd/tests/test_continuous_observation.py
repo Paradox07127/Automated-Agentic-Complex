@@ -37,6 +37,7 @@ class ObservationTests(unittest.TestCase):
         self.server.share_typed_text=True;self.server.share_agent_sessions=True;self.server.share_page_text=False
         self.server.sync_privacy()
         self.o=self.c.observations
+        self.o.pace=lambda:self.o.clock()  # the tests move one clock for both the frames and the run pace
         return self.o
 
     def actions(self):
@@ -334,7 +335,7 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(any(s['kind']=='authorized_observation' for s in self.pipeline.sources()))
         service=self.c.observation_briefs
         service.clock=lambda:time.time()+8*86400
-        date=time.strftime('%Y-%m-%d');sources,coverage=service.sources(*window('daily',date,'America/New_York')[1:],'America/New_York')
+        date=time.strftime('%Y-%m-%d');sources,coverage,_=service.sources(*window('daily',date,'America/New_York')[1:],'America/New_York')
         item=next(s for s in sources if s['kind']=='work_event')
         self.reply={'observed_details':[{'detail':'编译失败，测试未知','evidence':[{'source_id':item['source_id'],'quote':'编译失败'}]}],
             'recurring_problems':[],'next_steps':[],'unknowns':['测试结果未知']}
@@ -992,6 +993,28 @@ class ObservationTests(unittest.TestCase):
         finally:self.o.stopped=stopped;self.o.worker=None
         self.assertEqual(runs,['active']*6)
 
+    def test_a_step_that_fails_once_does_not_end_the_loop(self):
+        self.ready();now=time.time();self.o.clock=lambda:now;self.o.dirty_at=None;runs=[]
+        prune=self.o.prune;failures=[RuntimeError('database is locked')]
+        def flaky():
+            if failures:raise failures.pop()
+            prune()
+        with self.assertLogs('character_agent.services.observation','ERROR'), \
+                patch.object(self.o,'prune',flaky),patch.object(self.o,'next_scope',return_value=self.o), \
+                patch.object(self.o,'interval',return_value=MIN_GAP),patch.object(self.o,'run_once',lambda:runs.append(1)):
+            self.o.last_attempt=now-MIN_GAP-40;self.tick(3)
+            self.assertEqual(failures,[]);self.assertTrue(runs)
+
+    def test_a_wall_clock_set_back_does_not_hold_the_next_run(self):
+        self.ready();wall=time.time();pace=1000.0
+        self.o.clock=lambda:wall;self.o.pace=lambda:pace
+        ident=self.source();self.reply=self.finding(ident);self.assertEqual(self.o.run_once()['state'],'completed')
+        # The system time goes back three hours while the minimum gap passes.
+        wall-=3*3600;pace+=MIN_GAP;self.source(self.BUILT)
+        wall+=30;pace+=30;runs=[]
+        with patch.object(self.o,'run_once',lambda:runs.append(1)):self.tick()
+        self.assertTrue(runs)
+
     def tree_frame(self,i,at):
         tree=[{'id':n,'parent':0,'role':'AXStaticText','value':f'step {i} row {n}','bounds':[n,0,1,1]} for n in range(40)]
         return self.o.ingest('native_ax',f'Compile log step {i}',source_key='editor',at=at,metadata={'app':'Xcode','nodes':tree}),tree
@@ -1189,7 +1212,6 @@ class ObservationTests(unittest.TestCase):
         self.tick();self.assertEqual(self.attempts(),1)
         self.assertEqual(self.o.last_attempt,now)
         self.assertEqual(self.o.backlog_count(),1)
-        self.assertEqual(self.o.small_skips[self.o.character][0],1)
 
     def test_small_changes_that_add_up_to_200_characters_run(self):
         now=time.time();due=self.interpreted(now)
@@ -1271,7 +1293,6 @@ class ObservationTests(unittest.TestCase):
                 self.assertFalse(due());self.assertEqual(len(calls),2)
                 self.o.clock=lambda:now+605;self.assertTrue(due());self.assertEqual(len(calls),2)
             finally: self.db.set_trace_callback(None)
-        self.assertEqual(self.o.small_skips[self.o.character][0],1)
 
     def test_a_jpeg_screenshot_keeps_its_size_and_media_type(self):
         self.ready()

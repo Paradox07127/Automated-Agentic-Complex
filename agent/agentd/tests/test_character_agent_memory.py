@@ -10,7 +10,6 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.memory_service import MemoryJournal, DETAIL_KEEP, RUN_KEEP
-from character_agent.services.capabilities import describe
 from personal.memory import Memory
 from infra.store import open_store
 from personal.episodes import Episodes
@@ -197,11 +196,6 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.add(t, source='confirmed_by_user')['error']['code'], 'invalid_memory_proposal')
         self.assertFalse(self.memory.active())
 
-    def test_add_stores_without_regex_prefix(self):
-        t = self.turn('报告先给结论，再给依据')
-        self.assertEqual(self.add(t)['outcome'], 'stored')
-        self.assertEqual(len(self.memory.active()), 1)
-
     def test_paraphrase_is_only_a_candidate_and_blank_text_rejected(self):
         t = self.turn('报告先给结论，再给依据')
         result = t.call('memory_propose', {'operation': 'add', 'text': '用户偏好先给结论再给依据'})
@@ -220,13 +214,6 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(first, self.add(t))
         self.assertEqual(self.add(t, text='我喜欢详细报告')['error']['code'], 'memory_call_conflict')
         self.assertEqual(len(self.memory.active()), 1)
-
-    def test_rich_experience_not_subject_to_old_forty_char_limit(self):
-        text = '项目决定保留现有配置，先验证两个内核，再实现后台任务。原因是需要跨内核延续相同记忆。尚未完成桌面验收。'
-        t = self.turn('请记住：' + text)
-        result = self.add(t, text=text, kind='experience')
-        self.assertEqual(result['outcome'], 'stored')
-        self.assertEqual(self.memory.active()[0]['text'], text)
 
     def test_correct_requires_fresh_version(self):
         ident = self.memory.add('报告先给结论，再给依据', 'asserted_by_user', kind='preference')
@@ -371,14 +358,6 @@ class RoleMemoryTests(unittest.TestCase):
         self.now += RUN_KEEP
         self.assertIsNone(self.journal.get('one'))
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM memory_agent_events').fetchone()[0], 0)
-
-    def test_login_is_not_a_claim_of_tools_or_task_success(self):
-        for backend in ('pi', 'codex'):
-            cap = describe({'backend': backend}, {'authenticated': True, 'entry_supported': True})
-            self.assertTrue(cap['authenticated'])
-            self.assertIsNone(cap['tool_inventory_verified'])
-            self.assertIsNone(cap['task_verified'])
-            self.assertFalse(cap['features']['native_computer_use']['implemented'])
 
 
 

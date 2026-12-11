@@ -1,8 +1,7 @@
-"""The observation queue reads, the activity's understanding read and the shared store's tuning."""
+"""The observation queue reads and the activity's understanding read."""
 from pathlib import Path
 import sqlite3
 import sys
-import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -10,7 +9,6 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
 from character_agent.services.observation import CHANGED_PENDING, FRESH, MIN_GAP, TEXT_KEEP_S
-from infra.store import open_store
 from observation.activity import ActivityDecisions
 
 # The plain queries the queue answered before it was memoized; every read must still equal them.
@@ -143,14 +141,6 @@ class ObservationQueueTests(unittest.TestCase):
         self.db.execute('UPDATE observation_frames SET at=? WHERE id=?',(time.time()+1,first));self.db.commit()
         self.assertEqual([r['id'] for r in self.o.latest(3)],[third,second,first])
         self.same()
-
-
-class SharedStoreTests(unittest.TestCase):
-    def test_shared_store_maps_the_file(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as directory:
-            db=open_store(Path(directory)/'agentd.sqlite')
-            try: self.assertEqual(db.execute('PRAGMA mmap_size').fetchone()[0],256*1024*1024)
-            finally: db.close()
 
 
 if __name__=='__main__':

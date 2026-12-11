@@ -19,6 +19,14 @@ class DescribeGuardTest(unittest.TestCase):
                 actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": setting})
                 self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": True, "reason": reason})
 
+    def test_login_is_not_a_claim_of_tools_or_task_success(self):
+        for backend in ("pi", "codex"):
+            cap = describe({"backend": backend}, {"authenticated": True, "entry_supported": True})
+            self.assertTrue(cap["authenticated"])
+            self.assertIsNone(cap["tool_inventory_verified"])
+            self.assertIsNone(cap["task_verified"])
+            self.assertFalse(cap["features"]["native_computer_use"]["implemented"])
+
 
 class SessionConfigTests(unittest.TestCase):
     """What _session_factory hands a harness: the Workspace, whether its own tools are on, the approval card."""

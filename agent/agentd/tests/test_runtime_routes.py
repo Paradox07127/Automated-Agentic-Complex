@@ -1,11 +1,15 @@
 """Per-purpose kernel routes: the sessions each purpose builds, the readiness /character/runtime reports for them, and
 a semantic run on a route that cannot run."""
+import cProfile
 import io
 import json
 from pathlib import Path
+import pstats
+import statistics
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -14,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler
 from brain.egress import EgressPolicy
+from character_agent.harness.discovery import DiscoveryService
 from character_agent.integration import CharacterAgentController
+from character_agent.routes import http
 from character_agent.services.settings import DEFAULTS, ROUTES, RuntimeSettings
 from daemon.agentd_server import AgentdServer
 import test_character_agent_semantic as semantic_fixture
@@ -345,6 +351,108 @@ class SemanticRouteTests(unittest.TestCase):
         # No spent background attempt and no failed run in 记忆整理 for a kernel that was never asked.
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM semantic_attempts').fetchone()[0], 0)
         self.assertEqual(self.c.list_memory_runs(50), [])
+
+
+def stats(label, samples):
+    print(f'{label}: n={len(samples)}, median={statistics.median(samples):.3f} ms, '
+          f'min={min(samples):.3f}, max={max(samples):.3f}')
+
+
+class RuntimeDiscoveryTests(unittest.TestCase):
+    """The first /character/runtime GET does not wait on probes."""
+    setUp = semantic_fixture.SemanticTests.setUp
+    tearDown = semantic_fixture.SemanticTests.tearDown
+    factory = semantic_fixture.SemanticTests.factory
+
+    def test_runtime_get_does_not_wait_for_cold_or_explicit_probes(self):
+        cli = self.root/'codex'; cli.write_text('#!/bin/sh\n', encoding='utf-8'); cli.chmod(0o700)
+        row = {'backend':'codex', 'runtime_source':'local_cli', 'path':str(cli),
+               'entry_supported':True, 'authenticated':True}
+        self.c.session_factory_override = None
+        self.c.settings.save({'backend':'codex','runtime_source':'local','executable':str(cli)})
+        for cold in (True, False):
+            with self.subTest(cold=cold):
+                service = self.c.discovery = DiscoveryService(candidates=[('codex','local_cli',cli)])
+                if not cold:
+                    service._cached = {'runtimes':[{**row,'path':str(self.root/'other')}], 'scanned_at':time.time()}
+                    service._identities = [None]
+                    service._login_at = service._cached['scanned_at']
+                release, started, completed = threading.Event(), threading.Event(), threading.Event()
+                replies = []
+                def inspect(candidate):
+                    started.set(); release.wait(5); return row
+                handler = SimpleNamespace(server=self.server, path='/character/runtime', auth=lambda token: True,
+                                          json=lambda status, body: replies.append((status, body)))
+                def request():
+                    try: http.route(handler, 'GET', '/character/runtime')
+                    finally: completed.set()
+                with patch.object(service, '_inspect', side_effect=inspect):
+                    request_thread = threading.Thread(target=request)
+                    request_thread.start()
+                    try:
+                        self.assertTrue(started.wait(2))
+                        self.assertTrue(completed.wait(0.5), 'GET waited for an external runtime probe')
+                        self.assertEqual(replies[-1][0], 200)
+                        self.assertFalse(replies[-1][1]['ready'])
+                        self.assertIn(replies[-1][1]['error'], ('runtime_discovery_pending','runtime_probe_pending'))
+                    finally:
+                        release.set(); request_thread.join(5)
+                        if service._background: service._background.join(5)
+                        deadline = time.monotonic()+5
+                        while getattr(service, '_inspecting', ()) and time.monotonic()<deadline: time.sleep(0.01)
+                    self.assertTrue(self.c.public()['ready'])
+
+    def test_first_runtime_get_reuses_completed_discovery(self):
+        cli = self.root/'codex'; cli.write_text('#!/bin/sh\n', encoding='utf-8'); cli.chmod(0o700)
+        row = {'backend':'codex', 'runtime_source':'local_cli', 'path':str(cli),
+               'entry_supported':True, 'authenticated':True, 'version':'0.999.0'}
+        self.c.session_factory_override = None
+        self.c.settings.save({'backend':'codex','runtime_source':'local','executable':str(cli)})
+        replies = []
+        handler = SimpleNamespace(server=self.server, path='/character/runtime', auth=lambda token: True,
+                                  json=lambda status, body: replies.append((status, body)))
+        durations = []; profiles = []
+        for _ in range(7):
+            service = self.c.discovery = DiscoveryService(candidates=[('codex','local_cli',cli)])
+            with patch.object(service, '_inspect', return_value=row):
+                service.scan()
+            with patch('character_agent.harness.discovery._probe', return_value=SimpleNamespace(
+                    returncode=0, stdout='codex-cli 0.999.0\n--listen\nChatGPT', stderr='')), \
+                 patch.object(service, '_inspect', wraps=service._inspect) as inspected:
+                profile = cProfile.Profile()
+                start = time.perf_counter(); profile.runcall(http.route, handler, 'GET', '/character/runtime')
+                durations.append((time.perf_counter()-start)*1000); profiles.append(profile)
+                self.assertEqual(replies[-1][0], 200)
+                self.assertTrue(replies[-1][1]['ready'], replies[-1])
+                self.assertEqual(replies[-1][1]['selected_runtime']['path'], str(cli))
+                probe_calls = inspected.call_count
+        stats('first GET /character/runtime (completed discovery, native CLI responses stubbed)', durations)
+        output = io.StringIO(); pstats.Stats(profiles[durations.index(statistics.median(durations))], stream=output).sort_stats('cumulative').print_stats(12)
+        print(output.getvalue())
+        self.assertEqual(probe_calls, 0, 'completed discovery must supply the explicit runtime without probing it again')
+        with patch.object(service, '_inspect', return_value=row) as inspect:
+            cli.write_text('#!/bin/sh\n# updated binary\n', encoding='utf-8')
+            service.inspect_runtime(str(cli), 'codex')
+            self.assertEqual(inspect.call_count, 1)
+            service.inspect_runtime(str(cli), 'codex', refresh=True)
+            self.assertEqual(inspect.call_count, 2)
+            service.clock = lambda: time.time()+31
+            service.inspect_runtime(str(cli), 'codex')
+            self.assertEqual(inspect.call_count, 3)
+
+    def test_plain_runtime_get_lists_the_cached_installed_runtimes(self):
+        cli = self.root/'codex'; cli.write_text('#!/bin/sh\n', encoding='utf-8'); cli.chmod(0o700)
+        row = {'backend':'codex', 'runtime_source':'local_cli', 'path':str(cli),
+               'entry_supported':True, 'authenticated':True}
+        replies = []
+        handler = SimpleNamespace(server=self.server, path='/character/runtime', auth=lambda token: True,
+                                  json=lambda status, body: replies.append((status, body)))
+        service = self.c.discovery = DiscoveryService(candidates=[('codex','local_cli',cli)])
+        with patch.object(service, '_inspect', return_value=row):
+            service.scan()
+            http.route(handler, 'GET', '/character/runtime')
+        self.assertEqual(replies[-1][0], 200)
+        self.assertEqual([r['path'] for r in replies[-1][1]['installed_runtimes']], [str(cli)])
 
 
 if __name__ == '__main__':

@@ -81,13 +81,13 @@ class KnowledgeService:
     """
 
     def __init__(self, memory=None, history=None, episodes=None, commitments=None,
-                 egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, task_understanding=None, task_context=None, observation_briefs=None, observations=None, worklog=None):
+                 egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, task_understanding=None, observation_briefs=None, observations=None, worklog=None):
         self.memory, self.history = memory, history
         self.episodes, self.commitments = episodes, commitments
         self.egress = egress if egress is not None else EgressPolicy()
         self.permitted, self.character_id = permitted, character_id
         self.behavior_context, self.clock = behavior_context, clock
-        self.task_understanding = task_understanding if task_understanding is not None else task_context
+        self.task_understanding = task_understanding
         self.observation_briefs = observation_briefs
         self.observations = observations
         self.worklog = worklog

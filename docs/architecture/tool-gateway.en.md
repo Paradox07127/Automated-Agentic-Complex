@@ -8,7 +8,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, and `WINDOWS`. The only module that calls `danger.classify`. |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (metadata for every built-in tool), `ToolRegistry.offer()`, and `mcp_tools()`. |
-| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the only read and write API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`). |
+| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the bookkeeping API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`): effects are prepared and settled only through it. |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session`, `status`, and `session_client` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's kernel. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`), `ToolSession`, and `SessionKey`. |
@@ -105,7 +105,7 @@ An app-owned session uses its session ID as the native session ID. Each turn rel
 
 ## Effect ledger
 
-`EffectLedger` is the sole API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, `reconcile`, and `forget_run`). The table and columns are shared with older agentd versions that use the same state directory.
+`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, `reconcile`, and `forget_run`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it. The table and columns are shared with older agentd versions that use the same state directory.
 
 | Writer | Tool | `run_id` | Receipt |
 |---|---|---|---|
