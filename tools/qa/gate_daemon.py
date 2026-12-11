@@ -22,7 +22,9 @@ serve   runs two tiers on two threads; each wakes every POLL_S s, and at once wh
         selection reaches none of its red suites from the files changed since that verdict's commit, a mac-skip event
         replaces the run.
         gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`;
-        each gate.py run takes its own `gate` slot, ahead of the session runs waiting for one. Receipts go to the main
+        a commit-tier gate.py run takes its own `gate` slot, ahead of the session runs waiting for one; a mac run holds
+        its slot under `fifo_lock.py run --yield`, queued behind them, and gives it up (gate.py stopped, rerun once it
+        holds a slot again) whenever another gate run waits for one. Receipts go to the main
         checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac run, lets a running one
         finish (a restart-wait event names it), then runs the new one.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
@@ -266,12 +268,19 @@ class Daemon:
         """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path)."""
         command = [sys.executable, '-I', str(checkout / 'tools/qa/gate.py'), '--profile', profile,
                    '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
+        env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
+        if profile == 'mac':
+            # Its gate slot goes to a session's gate that waits for one; gate.py, seeing LOCK_HELD_gate, takes none. The
+            # checkout's fifo_lock.py queues in <root>/.local/cache, the lock dir gate.py takes for a worktree of root.
+            command = [sys.executable, '-I', str(checkout / 'tools/platform/fifo_lock.py'), 'run', '--yield', 'gate',
+                       f'gate {profile} {checkout.relative_to(self.root)}', *command]
+            del env[fifo_lock.FIRST_ENV]
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
         self.busy.add(logs_name)
         try:
             done = subprocess.run(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                  env=dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}))
+                                  env=env)
         finally:
             self.busy.discard(logs_name)
         print(done.stdout, end='', flush=True)

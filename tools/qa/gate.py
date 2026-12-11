@@ -25,6 +25,7 @@ the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER tes
 which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
 A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
 group and fails. A suite with modules starts them longest first by the seconds of its last run (see module_seconds).
+SIGTERM kills the process groups of the suites running and exits 143.
 Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout (a win-*
 profile one of the two `win-gate` slots: its suites run on the Windows host), and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
@@ -88,6 +89,8 @@ SUITE_TIMEOUT = 1800
 JOBS = 6
 # Failing cases a parser prints ahead of its count line.
 CASE_LINES = 8
+# Pids of the suite processes running now; the module processes of a suite run several at once.
+RUNNING = set()
 
 
 @dataclasses.dataclass
@@ -396,13 +399,24 @@ def run_command(argv, cwd, env, log, timeout):
     with open(log, 'wb') as stream:
         process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream,
                                    stderr=subprocess.STDOUT, start_new_session=True)
+        RUNNING.add(process.pid)
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             code = 124
+        finally:
+            RUNNING.discard(process.pid)
     return code, log.read_text(errors='replace')
+
+
+def stopped(_signum, _frame):
+    """SIGTERM: kills the suites running now, each in a session a signal to gate.py's group does not reach."""
+    for pid in list(RUNNING):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+    os._exit(128 + signal.SIGTERM)
 
 
 def module_names(suite, ctx):
@@ -859,6 +873,7 @@ def store_results(results, keys, folder, origin, store):
 
 def main(argv=None):
     clock = time.monotonic()
+    signal.signal(signal.SIGTERM, stopped)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--profile')
     parser.add_argument('--checkout', type=Path, default=RUNNER_ROOT)

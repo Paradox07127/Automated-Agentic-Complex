@@ -5,9 +5,11 @@ Usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...>
        fifo_lock.py status
 A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; the first
 SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
+A ticket's process holds a flock on the ticket file while it waits and holds: a ticket nobody locks is dead, whatever
+its pid. A ticket without "flock" in its JSON (written by an older fifo_lock.py) lives as long as its pid does.
 run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
 runs <command> directly. With --yield the command stops (SIGTERM, SIGKILL after 30 s) whenever a ticket without --yield
-queues behind it, and runs again once it holds the lock again.
+waits behind it, and runs again once it holds the lock again.
 With --exclusive the ticket holds the lock only as the first live ticket, sharing no slot; the tickets behind it hold
 none until it leaves. status marks it "exclusive".
 A process whose $AAC_LOCK_FIRST lists the lock's name (the gate runner's gate.py runs, for `gate`) queues its ticket
@@ -30,6 +32,8 @@ POLL_S = 1
 STOP_S = 30
 TICKET = re.compile(r'\d{20}-\d+')
 FIRST_ENV = 'AAC_LOCK_FIRST'
+# {ticket path: the open file that holds its flock} of this process's tickets.
+OWN = {}
 
 
 def lock_dir(directory=None):
@@ -62,6 +66,17 @@ def utc():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def locked(path):
+    """Whether a process holds the flock of the ticket at path; a free one is taken and let go at once."""
+    import fcntl
+    with open(path, 'rb') as ticket:
+        try:
+            fcntl.flock(ticket, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
 def queue(name, directory=None):
     """The live tickets in arrival order, each with its file name (ticket), position (from 1) and holding."""
     folder = lock_dir(directory) / f'{name}.queue'
@@ -69,13 +84,15 @@ def queue(name, directory=None):
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
         if not TICKET.fullmatch(path.name):
             continue
-        if not alive(int(path.name.rsplit('-', 1)[1])):
-            path.unlink(missing_ok=True)
-            continue
         try:
             ticket = json.loads(path.read_text(encoding='utf-8'))
+            # Not a fallback: unrebased worktrees and the running gate runner still write tickets without flock.
+            live = locked(path) if ticket.get('flock') else alive(int(path.name.rsplit('-', 1)[1]))
         except FileNotFoundError:
             # Its holder left since iterdir.
+            continue
+        if not live:
+            path.unlink(missing_ok=True)
             continue
         found.append(dict(ticket, ticket=path.name))
     behind_exclusive = False
@@ -123,10 +140,24 @@ def enter(folder, label, yields, exclusive=False):
                 stamp = ahead + 1 if after - ahead > 1 else stamp
         path = folder / f'{stamp:020d}-{os.getpid()}'
         partial = folder / f'.{path.name}'
-        partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                       'first': first, 'exclusive': exclusive}), encoding='utf-8')
+        import fcntl
+        ticket = open(partial, 'w', encoding='utf-8')
+        # Taken before the ticket has its name, so that no reader finds it unlocked; the rename keeps the inode.
+        fcntl.flock(ticket, fcntl.LOCK_EX)
+        ticket.write(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
+                                 'first': first, 'exclusive': exclusive, 'flock': True}))
+        ticket.flush()
         os.replace(partial, path)
+        OWN[path] = ticket
     return path
+
+
+def leave(path):
+    """Removes this process's ticket at path, then lets its flock go."""
+    path.unlink(missing_ok=True)
+    ticket = OWN.pop(path, None)
+    if ticket is not None:
+        ticket.close()
 
 
 def waiting(name, label, mine, tickets):
@@ -165,7 +196,7 @@ def held(name, label, directory=None, on_wait=None, exclusive=False):
     try:
         yield wait(name, folder.parent, path, label, on_wait)
     finally:
-        path.unlink(missing_ok=True)
+        leave(path)
 
 
 def run(name, label, argv, yields, exclusive=False):
@@ -216,13 +247,14 @@ def run(name, label, argv, yields, exclusive=False):
                 if yields and state['stopping'] is None:
                     tickets = queue(name, folder.parent)
                     mine = next(t['position'] for t in tickets if t['ticket'] == state['path'].name)
-                    other = next((t for t in tickets if t['position'] > mine and not t.get('yield')), None)
+                    other = next((t for t in tickets if t['position'] > mine and not t.get('yield')
+                                  and not t['holding']), None)
             if other is not None:
                 tell(f'lock {name}: {label} yields to {other["label"]}')
             stop(child, state['stopping'] or signal.SIGTERM)
             if state['stopping'] is not None:
                 return 128 + state['stopping']
-            state['path'].unlink(missing_ok=True)
+            leave(state['path'])
             state['path'] = enter(folder, label, yields)
             wait(name, folder.parent, state['path'], label, tell)
             tell(f'lock {name}: {label} resumes')
@@ -231,7 +263,7 @@ def run(name, label, argv, yields, exclusive=False):
         if state['child'] is not None and state['child'].poll() is None:
             stop(state['child'], signal.SIGTERM)
         if state['path'] is not None:
-            state['path'].unlink(missing_ok=True)
+            leave(state['path'])
 
 
 def status():

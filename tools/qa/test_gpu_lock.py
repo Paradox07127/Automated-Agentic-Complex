@@ -208,6 +208,59 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(ticket.exists())
 
+    def foreign_ticket(self, label, **fields):
+        """A gate ticket named by a live process that holds no lock on it."""
+        folder = self.dir / 'gate.queue'
+        folder.mkdir(exist_ok=True)
+        path = folder / f'{time.time_ns():020d}-{os.getppid()}'
+        path.write_text(json.dumps(dict(pid=os.getppid(), label=label, since='2026-12-07T00:00:00Z', **fields)))
+        return path
+
+    def test_a_flock_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
+        ticket = self.foreign_ticket('reused', flock=True)
+        self.assertEqual(self.labels('gate'), [])
+        self.assertFalse(ticket.exists())
+
+    def test_a_ticket_without_flock_of_a_live_pid_stays(self):
+        ticket = self.foreign_ticket('older')
+        self.assertEqual(self.labels('gate'), [('older', True)])
+        self.assertTrue(ticket.exists())
+
+    def test_a_running_holder_s_flock_ticket_stays(self):
+        holder = self.start('gate', 'holder', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        for _ in range(3):
+            [ticket] = fifo_lock.queue('gate', self.dir)
+            self.assertEqual((ticket['label'], ticket['holding'], ticket['flock']), ('holder', True, True))
+        (self.dir / 'release').touch()
+        self.assertEqual(holder.wait(60), 0)
+        self.assertEqual(self.labels('gate'), [])
+
+    def test_a_yielding_gate_holder_yields_to_a_waiter_but_not_to_a_holder_of_the_other_slot(self):
+        command = ['bash', '-c', 'echo y >> "$0/order"; [ "$(grep -c y "$0/order")" -ge 2 ] && exit 0; '
+                                 'while :; do sleep 0.05; done', self.tmp.name]
+        hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
+                             self.tmp.name]
+        err = self.dir / 'yield.err'
+        yielder = self.start('--yield', 'gate', 'gate mac gm', *command, out=err)
+        until(lambda: self.order() == ['y'])
+        g1 = self.start('gate', 'g1', *hold('g1'))
+        until(lambda: self.order() == ['y', 'g1'])
+        time.sleep(3 * fifo_lock.POLL_S)
+        self.assertNotIn('yields', err.read_text())
+        self.assertEqual(self.labels('gate'), [('gate mac gm', True), ('g1', True)])
+        g2 = self.start('gate', 'g2', *hold('g2'))
+        until(lambda: 'lock gate: gate mac gm yields to g2' in err.read_text())
+        until(lambda: self.order() == ['y', 'g1', 'g2'])
+        until(lambda: self.labels('gate') == [('g1', True), ('g2', True), ('gate mac gm', False)])
+        (self.dir / 'release-g1').touch()
+        self.assertEqual(yielder.wait(60), 0)
+        self.assertEqual(self.order(), ['y', 'g1', 'g2', 'y'])
+        self.assertIn('lock gate: gate mac gm resumes', err.read_text())
+        (self.dir / 'release-g2').touch()
+        self.assertEqual((g1.wait(60), g2.wait(60)), (0, 0))
+        self.assertEqual(self.labels('gate'), [])
+
     def test_a_holder_of_the_lock_runs_without_queueing(self):
         self.start('gpu', 'holder', *self.blocker('holder'))
         until(lambda: self.order() == ['holder'])

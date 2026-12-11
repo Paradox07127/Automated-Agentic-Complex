@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -199,6 +200,30 @@ class StubTree(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines()[:2], ['SELECT: 1 of 2 suites for 2 changed files since main',
                                                           'PRIVATE-P ok'])
         self.assertEqual(self.receipt()['selection']['changed'], ['docs/n.md', 'private/renderer/p/x.py'])
+
+    def test_sigterm_kills_the_running_suite_and_exits_143(self):
+        pid_file = Path(self.tmp.name, 'slow.pid')
+        doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done')),
+                   profiles=dict(SUITES['profiles'], slow={'phases': [{'lanes': [['slow']]}]}))
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
+        env = dict(os.environ, AGENTD_PYTHON=sys.executable, AAC_LOCK_DIR=str(Path(self.tmp.name, 'locks')))
+        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                '--logs', str(self.logs), '--profile', 'slow'], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env=env)
+        self.addCleanup(lambda: (run.kill(), run.wait()))
+        deadline = time.monotonic() + 60
+        while not (pid_file.is_file() and pid_file.read_text().strip()):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        suite = int(pid_file.read_text())
+        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{suite}'], stderr=subprocess.DEVNULL))
+        run.send_signal(signal.SIGTERM)
+        code = run.wait(30)
+        deadline = time.monotonic() + 10
+        while subprocess.run(['kill', '-0', str(suite)], stderr=subprocess.DEVNULL).returncode == 0:
+            self.assertLess(time.monotonic(), deadline, 'the suite outlived gate.py')
+            time.sleep(0.05)
+        self.assertEqual(code, 143)
 
     def test_a_profile_with_empty_changes_none_runs_nothing_without_changes(self):
         result = self.gate('--profile', 'q', '--changed', 'HEAD')
