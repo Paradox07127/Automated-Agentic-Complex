@@ -84,9 +84,13 @@ class LandTest(unittest.TestCase):
         self.git(where, 'commit', '-q', '-m', subject)
         return self.git(where, 'rev-parse', 'HEAD')
 
+    def env(self, **extra):
+        # A land.py round that gates these tests ahead of the queue passes its AAC_LOCK_FIRST down to them.
+        return dict({k: v for k, v in os.environ.items() if k != 'AAC_LOCK_FIRST'}, LAND_STUB_CTL=str(self.ctl), **extra)
+
     def land(self, *args, checkout=None, **env):
         return subprocess.run([sys.executable, '-I', str(LAND), '--checkout', str(checkout or self.wt), *args],
-                              capture_output=True, text=True, env=dict(os.environ, LAND_STUB_CTL=str(self.ctl), **env))
+                              capture_output=True, text=True, env=self.env(**env))
 
     def calls(self):
         path = self.ctl / 'calls.jsonl'
@@ -129,7 +133,7 @@ class LandTest(unittest.TestCase):
         while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
             time.sleep(0.05)
         land = subprocess.Popen([sys.executable, '-I', str(LAND), '--checkout', str(self.wt)], stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, env=dict(os.environ, LAND_STUB_CTL=str(self.ctl)))
+                                stderr=subprocess.STDOUT, text=True, env=self.env())
         lines = []
         while not lines or 'lock land:' not in lines[-1]:
             lines.append(land.stdout.readline())
