@@ -79,7 +79,7 @@ TOOLS = [
                             "text": {**TEXT, "description": "set_value/type: the complete new field value."},
                             "x": {"type": "number", "description": "click/scroll: window-local x from element bounds."},
                             "y": {"type": "number", "description": "click/scroll: window-local y."},
-                            "delta_y": {"type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL, "description": "scroll: positive scrolls up, negative down."}}, ("snapshot_id", "action"))},
+                            "delta_y": {"type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL, "description": "scroll: pixels; positive scrolls up, negative down."}}, ("snapshot_id", "action"))},
     {"name": "desktop_verify", "description": "Re-read the pinned snapshot target to check a claimed UI effect after desktop_act, with snapshot_id and element_id from a fresh desktop_observe. "
      "Give an expected value or title when known: only a confirmed match counts, and an unverifiable result is not success. Read-only.",
      "inputSchema": schema({"snapshot_id": ID, "element_id": ID, "expected_value": TEXT, "expected_title": TEXT}, ("snapshot_id", "element_id"))},
