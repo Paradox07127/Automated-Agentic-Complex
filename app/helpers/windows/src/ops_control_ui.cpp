@@ -226,9 +226,9 @@ struct Observed {
 
 // Breadth first through the control view from the window's element, at most max_elements, skipping
 // hidden (IsOffscreen), off-window and password controls and what is under them. A Text control's name is its value,
-// as AXStaticText's text is.
+// as AXStaticText's text is. A cancel of request ends it early; its answer is dropped.
 Outcome walk(IUIAutomation* automation, const Target& target, bool text, size_t max_elements, size_t max_scalars,
-             Observed& out) {
+             Observed& out, const Request& request) {
     Reads reads;
     reads.pid = target.pid;
     IUIAutomationCacheRequest* cache = control_cache(automation);
@@ -246,7 +246,7 @@ Outcome walk(IUIAutomation* automation, const Target& target, bool text, size_t 
     std::vector<ComPtr<IUIAutomationElement>> work = {window};
     size_t head = 0;
     bool expired = false;
-    while (head < work.size() && out.refs.size() < max_elements && !reads.timed_out) {
+    while (head < work.size() && out.refs.size() < max_elements && !reads.timed_out && request.open) {
         if (GetTickCount64() >= deadline) {
             expired = true;
             break;
@@ -540,8 +540,9 @@ Outcome control_observe(const json::Value& params) {
     size_t max_scalars = scalars ? static_cast<size_t>(scalars->i) : kMaxTextScalars;
     auto observed = std::make_shared<Observed>();
     auto walked = std::make_shared<Outcome>();
+    std::shared_ptr<Request> request = this_request();
     if (!uia::call(kObserveMs, pid, [=](IUIAutomation* automation) {
-            *walked = walk(automation, target, text, max_elements, max_scalars, *observed);
+            *walked = walk(automation, target, text, max_elements, max_scalars, *observed, *request);
         })) {
         return uia::timeout();
     }

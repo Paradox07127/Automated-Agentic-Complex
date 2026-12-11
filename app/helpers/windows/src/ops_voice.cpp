@@ -774,7 +774,7 @@ struct Combo {
     }
 };
 
-// Config.parseHotkey's names; empty when combo is set, else why not.
+// One ptt.register combo name; empty when combo is set, else why not.
 std::string parse_combo(const std::string& text, Combo& combo) {
     std::string name = ascii_lower(text);
     if (name == "right_option" || name == "right_control") {
@@ -797,14 +797,14 @@ std::string parse_combo(const std::string& text, Combo& combo) {
     else if (key.size() == 1 && key[0] >= 'a' && key[0] <= 'z') combo.key = static_cast<unsigned>('A' + (key[0] - 'a'));
     else if (key.size() == 1 && key[0] >= '0' && key[0] <= '9') combo.key = static_cast<unsigned>(key[0]);
     else if (function >= 1 && function <= 12) combo.key = static_cast<unsigned>(VK_F1 + function - 1);
-    else return "the combo has a key Config.parseHotkey does not know";
+    else return "the combo has a part this helper does not know";
     for (size_t k = 0; k + 1 < parts.size(); ++k) {
         const std::string& part = parts[k];
         if (part == "control" || part == "ctrl") combo.modifiers |= kControl;
         else if (part == "option" || part == "alt") combo.modifiers |= kAlt;
         else if (part == "shift") combo.modifiers |= kShift;
         else if (part == "command" || part == "cmd") return "the Windows key is reserved for the system";
-        else return "the combo has a modifier Config.parseHotkey does not know";
+        else return "the combo has a part this helper does not know";
     }
     return {};
 }

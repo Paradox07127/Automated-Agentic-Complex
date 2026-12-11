@@ -32,6 +32,9 @@ namespace imaging = ABI::Windows::Graphics::Imaging;
 namespace ocr = ABI::Windows::Media::Ocr;
 using ABI::Windows::Globalization::ILanguage;
 
+// From the op's start to the end of its last recognition, inside ocr.recognize's 10000 ms timeout_ms of ops.json.
+constexpr ULONGLONG kRecognizeMs = 9000;
+
 // COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
 class Com {
 public:
@@ -227,9 +230,10 @@ double overlap(const Line& a, const Line& b) {
     return w > 0 && h > 0 && smaller > 0 ? w * h / smaller : 0;
 }
 
-// The lines one engine reads in bitmap, bounds normalized by its size; false when recognition failed.
+// The lines one engine reads in bitmap, bounds normalized by its size; false when recognition failed, or was not done
+// by deadline (a GetTickCount64 tick) and is cancelled.
 bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t index, bool cjk_language,
-               std::vector<Line>& out) {
+               ULONGLONG deadline, std::vector<Line>& out) {
     INT32 width = 0, height = 0;
     ComPtr<ABI::Windows::Foundation::IAsyncOperation<ocr::OcrResult*>> operation;
     ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
@@ -238,7 +242,13 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
         return false;
     }
     ABI::Windows::Foundation::AsyncStatus status = ABI::Windows::Foundation::AsyncStatus::Started;
-    while (SUCCEEDED(info->get_Status(&status)) && status == ABI::Windows::Foundation::AsyncStatus::Started) Sleep(5);
+    while (SUCCEEDED(info->get_Status(&status)) && status == ABI::Windows::Foundation::AsyncStatus::Started) {
+        if (GetTickCount64() >= deadline) {
+            info->Cancel();
+            return false;
+        }
+        Sleep(5);
+    }
     ComPtr<ocr::IOcrResult> result;
     ComPtr<collections::IVectorView<ocr::OcrLine*>> lines;
     UINT32 count = 0;
@@ -285,6 +295,7 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
 }  // namespace
 
 Outcome ocr_recognize(const json::Value& params) {
+    ULONGLONG deadline = GetTickCount64() + kRecognizeMs;
     Com com;
     ComPtr<ocr::IOcrEngineStatics> statics = engines();
     std::vector<Language> languages = available(statics.Get());
@@ -337,8 +348,8 @@ Outcome ocr_recognize(const json::Value& params) {
         }
         std::string tag = lower(use[index]->tag);
         bool cjk_language = starts_with(tag + "-", "zh-") || starts_with(tag + "-", "ja-");
-        if (!recognize(engine.Get(), bitmap.Get(), index, cjk_language, read)) {
-            return failure("internal", "OCR recognition failed");
+        if (!recognize(engine.Get(), bitmap.Get(), index, cjk_language, deadline, read)) {
+            return failure("internal", "OCR recognition failed or did not finish in time");
         }
         tags.push(json::str(use[index]->tag));
     }

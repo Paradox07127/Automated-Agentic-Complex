@@ -647,7 +647,7 @@ test("The avatar's own window in front is never a cover", async () => {
   assert.ok(!s.logs.includes('SURFACES cover entered'));
 });
 
-test('Without front_pid (Windows), before the first workspace.changed the front app comes from the attention sample', async () => {
+test('Without front_pid, before the first workspace.changed the front app comes from the attention sample', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }], () => s.source.sampled({ front: { pid: 702 } } as AttentionSample));
   assert.deepEqual(s.covered(), [6]);

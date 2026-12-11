@@ -29,7 +29,7 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - control.observe of the fixtures is aimed at the test window: without a desktop it answers window_gone. Their
   control.act and control.read name snapshot ids no helper gave, which are stale_snapshot, and a press without
   element_id element_required before that.
-- voice: ptt.register registers Config.parseHotkey's combos and answers
+- voice: ptt.register registers the combos the helper knows and answers
   bad_hotkey for the Windows key and unknown keys, and hotkey_taken for a combo the replay holds with RegisterHotKey
   for that one request; with AC_HELPER_PTT_PROBE the helper feeds its Raw Input path an AltGr hold with a key typed
   during it, which gives ptt.typed once, and a hold without one, which does not;
@@ -873,6 +873,10 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
                       f'ops {result.get("ops")}')
         checks.expect(set(result.get('events', [])) == EVENTS, f'{name} lists the watches\' events',
                       f'events {result.get("events")}')
+    elif op == 'workspace.watch' and params['enabled']:
+        checks.expect(set(result) == {'watching', 'front_pid'} and result['watching'] is True
+                      and (result['front_pid'] is None or type(result['front_pid']) is int),
+                      f'{name} answers watching and the front app\'s pid or null', f'result {result}')
     elif op in WATCHES:
         checks.expect(result == {'watching': params['enabled']}, f'{name} answers watching only', f'result {result}')
     elif op == 'attention.sample':
@@ -1006,7 +1010,7 @@ def check_sample(checks, name, params, result):
 
 
 def hotkey_ok(combo):
-    """Whether the Windows helper registers combo: Config.parseHotkey's names without the Windows key."""
+    """Whether the Windows helper registers combo: the names it knows, without the Windows key."""
     parts = combo.lower().split('+')
     keys = {'space', *'abcdefghijklmnopqrstuvwxyz', *'0123456789', *(f'f{n}' for n in range(1, 13))}
     return parts in (['right_option'], ['right_control']) or (parts[-1] in keys and
@@ -1468,7 +1472,10 @@ def desktop(exe, checks, window, target):
     helper.request(HELLO)
     before = foreground_pid()
     got = ask('workspace.watch', enabled=True)
-    checks.expect(got.get('result') == {'watching': True}, 'desktop workspace.watch', f'answer {got!r:.300}')
+    result = got.get('result', {})
+    checks.expect(result.get('watching') is True and set(result) == {'watching', 'front_pid'}
+                  and type(result['front_pid']) is int, 'desktop workspace.watch answers the front app\'s pid',
+                  f'answer {got!r:.300}')
     took = window.focus_second()
     checks.expect(took and before != os.getpid(), 'desktop: the second test window takes the foreground from another app',
                   f'took {took}, pid in front before {before}, replay pid {os.getpid()}')

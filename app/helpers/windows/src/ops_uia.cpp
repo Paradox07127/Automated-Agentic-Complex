@@ -393,7 +393,8 @@ struct Page {
     bool cut = false;              // the scalar budget cut a node's text
 };
 
-Page next_page(IUIAutomation* automation, Walk& walk, const TextParams& p, Reads& reads) {
+// A cancel of request ends the page early; its answer is dropped.
+Page next_page(IUIAutomation* automation, Walk& walk, const TextParams& p, Reads& reads, const Request& request) {
     Page page;
     ULONGLONG deadline = GetTickCount64() + kSliceMs;
     if (walk.first) page.focused = walk.focused;
@@ -409,7 +410,8 @@ Page next_page(IUIAutomation* automation, Walk& walk, const TextParams& p, Reads
     IUIAutomationCacheRequest* cache = uia::cache_request(automation);
     ComPtr<IUIAutomationCondition> view;
     if (FAILED(automation->get_ControlViewCondition(&view))) view.Reset();
-    while (!walk.rest && !walk.queue.empty() && budget > 0 && GetTickCount64() < deadline && !reads.timed_out) {
+    while (!walk.rest && !walk.queue.empty() && budget > 0 && GetTickCount64() < deadline && !reads.timed_out &&
+           request.open) {
         if (page.nodes.size() >= p.max_nodes) {
             node_budget = true;
             break;
@@ -473,7 +475,7 @@ Outcome text_answer(std::string snapshot, bool matched, std::string text, json::
 }
 
 // A bounded projection of one window, page by page; the text is not redacted (the main process does).
-Outcome text_read(IUIAutomation* automation, const TextParams& p) {
+Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request& request) {
     Reads reads;
     reads.pid = p.pid;
     const char* scope = p.focused_level ? "focused_control" : "visible_window";
@@ -506,7 +508,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p) {
         walk = begin_walk(automation, window.Get(), hwnd, p, reads);
         if (reads.timed_out) return uia::timeout();
     }
-    Page page = next_page(automation, *walk, p, reads);
+    Page page = next_page(automation, *walk, p, reads, request);
     if (page.timed_out_first) return uia::timeout();
     reasons.insert(reasons.end(), page.reasons.begin(), page.reasons.end());
     bool cut = false;
@@ -998,7 +1000,7 @@ struct TreeParams {
 
 // One window's controls as text lines, read with one subtree cache request (and one more for the text
 // controls' values); the text is not redacted (the main process does).
-Outcome tree_read(IUIAutomation* automation, const TreeParams& p) {
+Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request& request) {
     ULONGLONG started = GetTickCount64();
     Reads reads;
     reads.pid = p.pid;
@@ -1018,6 +1020,7 @@ Outcome tree_read(IUIAutomation* automation, const TreeParams& p) {
         if (reads.timed_out) return uia::timeout();
         return failure("ax_unavailable", "the app does not answer UI Automation reads of its window");
     }
+    if (!request.open) return failure("cancelled", "the request was answered before the values were read");
     std::map<std::string, std::string> values;
     bool unread = has_text_controls(root.Get()) &&
                   (GetTickCount64() - started > kTreeValuesBy || !read_values(automation, root.Get(), reads, values));
@@ -1232,7 +1235,9 @@ Outcome ax_window_text(const json::Value& params) {
     const json::Value* chars = params.get("max_scalars");
     p.max_nodes = nodes ? static_cast<size_t>(nodes->i) : kDefaultNodes;
     p.max_scalars = chars ? static_cast<size_t>(chars->i) : p.focused_level ? kFocusedScalars : kWindowScalars;
-    return uia::on_uia(uia::kTextMs, p.pid, [p](IUIAutomation* automation) { return text_read(automation, p); });
+    std::shared_ptr<Request> request = this_request();
+    return uia::on_uia(uia::kTextMs, p.pid,
+                       [p, request](IUIAutomation* automation) { return text_read(automation, p, *request); });
 }
 
 Outcome ax_window_tree(const json::Value& params) {
@@ -1242,7 +1247,9 @@ Outcome ax_window_tree(const json::Value& params) {
     if (uia::skipped(p.pid)) return uia::timeout();
     if (const json::Value* bounds = params.get("window_bounds")) p.bounds = rect_param(*bounds);
     if (const json::Value* previous = params.get("previous")) p.previous = previous->s;
-    return uia::on_uia(uia::kTreeMs, p.pid, [p](IUIAutomation* automation) { return tree_read(automation, p); });
+    std::shared_ptr<Request> request = this_request();
+    return uia::on_uia(uia::kTreeMs, p.pid,
+                       [p, request](IUIAutomation* automation) { return tree_read(automation, p, *request); });
 }
 
 // Chrome and Edge through UI Automation, which needs no permission; what cannot be read in

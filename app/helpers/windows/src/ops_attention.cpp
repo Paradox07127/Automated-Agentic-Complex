@@ -43,7 +43,6 @@ constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
 std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
-std::atomic<DWORD> g_front_pid{0};    // the front app workspace.changed last reported
 HWND g_window = nullptr;              // the watch window, set before g_started
 
 // Counts since the helper started and the tick of the last input of each kind; never which key.
@@ -258,7 +257,6 @@ void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWO
         g_desktop = desktop;
         if (moved) workspace_changed("space", pid);
     }
-    g_front_pid = pid;
     workspace_changed("front_app", pid);
 }
 
@@ -635,10 +633,14 @@ Outcome input_watch(const json::Value& params) {
     });
 }
 
-// workspace.watch's answer has no front_pid on Windows.
+// Turned on, the answer carries the front app at that moment.
 Outcome workspace_watch(const json::Value& params) {
-    if (flag(params, "enabled")) g_front_pid = front_pid();
-    return watch(params, g_workspace, [] { g_workspace = true; });
+    Outcome out = watch(params, g_workspace, [] { g_workspace = true; });
+    if (out.ok && flag(params, "enabled")) {
+        DWORD pid = front_pid();
+        out.result.set("front_pid", pid ? json::integer(pid) : json::null());
+    }
+    return out;
 }
 
 // The keys' state now; GetAsyncKeyState reads all zeros when this session's desktop does not have the input.

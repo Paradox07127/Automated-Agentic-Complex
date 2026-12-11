@@ -169,8 +169,8 @@ export class SurfaceSource {
     for (const s of this.stops.splice(0)) s();
   }
 
-  /** Each attention sample: without `workspace.watch`'s `front_pid` its front app stands in for the one at start
-   *  until the watch speaks. */
+  /** Each attention sample: its front app stands in until `workspace.watch` answers, and after a helper restart (whose
+   *  replayed answer nobody reads) until the next `workspace.changed`. */
   sampled(s: AttentionSample, freshWorkspace = true): void {
     if (!this.frontWatched) this.frontPid = s.front?.pid ?? null;
     if (!freshWorkspace) return;
@@ -206,7 +206,6 @@ export class SurfaceSource {
       return;
     }
     this.workspaceWatched = true;
-    // The front app at start; Windows does not give it.
     if (!this.frontWatched && (Number.isInteger(r.result.front_pid) || r.result.front_pid === null)) {
       this.frontPid = r.result.front_pid as number | null;
       this.frontWatched = true;
