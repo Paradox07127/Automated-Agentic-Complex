@@ -405,6 +405,8 @@ class ResetTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             controller.interactions.ask(job['run_id'], [{'id': 'q', 'question': 'private-question-text'}],
                 valid=lambda: True, character_id='aster')
+        if controller.observation_briefs:  # its first scheduled tick after the reset would start new briefs
+            controller.observation_briefs.last_tick = controller.observation_briefs.clock()
         status, body = self.request('POST', '/reset', CONFIRM)
         self.assertEqual(status, 200, body)
         lifecycle = DataLifecycle([self.server.memory.db])

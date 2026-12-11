@@ -422,6 +422,7 @@ class ObservationBriefs:
                 and self.epoch==epoch and self.memory.content_epoch==memory_epoch \
                 and not (automatic and self.server.screen_paused())
         with self.lock:
+            if self.epoch != epoch: return {'id':ident,'state':'cancelled'}  # cleared since this run read its inputs
             old = self.db.execute('SELECT state,attempts,updated_at FROM observation_briefs WHERE id=?',(ident,)).fetchone()
             if old and old[0]=='dismissed': return {'id':ident,'state':'dismissed'}
             if old and old[0]!='queued' and not manual_retry and (old[1]>=2 or now-old[2]<AUTO_RETRY_DELAY): return {'id':ident,'state':old[0],'reason':'brief_retry_limited'}

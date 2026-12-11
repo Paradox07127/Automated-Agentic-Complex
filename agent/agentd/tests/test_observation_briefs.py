@@ -1,5 +1,6 @@
 """Product stores + selected adapter + evidence, lifecycle and budget boundaries."""
 import datetime as dt
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -453,6 +454,16 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM observation_briefs').fetchone()[0],0)
         lifecycle=DataLifecycle([self.db])
         self.assertIn('observation_briefs',lifecycle.counts())
+
+    def test_a_clear_while_a_brief_reads_its_sources_leaves_no_brief_row(self):
+        self.ready(); self.segment(); self.reply=self.findings()
+        read=self.service.sources
+        def cleared(*args):
+            self.service.clear()  # a reset lands between the run's start and its first write
+            return read(*args)
+        with patch.object(self.service,'sources',side_effect=cleared), suppress(ValueError):  # the stale run may stop
+            self.service.run_once('daily','2026-10-30')
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM observation_briefs').fetchone()[0],0)
 
     def test_generation_works_with_nonrecursive_memory_lock(self):
         self.ready(); self.segment()
