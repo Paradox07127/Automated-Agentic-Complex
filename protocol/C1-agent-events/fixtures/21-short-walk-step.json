@@ -1,0 +1,160 @@
+{
+ "description": "短走的 step 目标：agentd 定往哪一侧、走几步、要不要走回起点；渲染器往那一侧走，步数按那一侧的空间截短，returns 为真时走回起点后才 completed；那一侧的空间不够最短一步时 blocked no_room（detail no_side_room），agentd 换一侧再发",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e1-1",
+   "type": "short_walk",
+   "target": {
+    "kind": "step",
+    "side": "right",
+    "strides": 2.5,
+    "returns": true
+   },
+   "trigger": {
+    "source": "tick",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900060000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-1"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-1",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900000040,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-1",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900000080,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-1",
+   "phase": "completed",
+   "reason": null,
+   "at_ms": 1760900009000,
+   "turn_generation": 3
+  },
+  {
+   "event": "behavior",
+   "seq": 2,
+   "behavior_id": "b-e1-2",
+   "type": "short_walk",
+   "target": {
+    "kind": "step",
+    "side": "left",
+    "strides": 1.5,
+    "returns": false
+   },
+   "trigger": {
+    "source": "tick",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900090000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-2"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-2",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900030040,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-2",
+   "phase": "blocked",
+   "reason": "no_room",
+   "at_ms": 1760900030040,
+   "turn_generation": 3,
+   "detail": "no_side_room"
+  },
+  {
+   "event": "behavior",
+   "seq": 3,
+   "behavior_id": "b-e1-3",
+   "type": "short_walk",
+   "target": {
+    "kind": "step",
+    "side": "right",
+    "strides": 1.5,
+    "returns": false
+   },
+   "trigger": {
+    "source": "receipt",
+    "event": "blocked:no_room"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900090100,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-3"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-3",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900030140,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-3",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900030180,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e1-3",
+   "phase": "completed",
+   "reason": null,
+   "at_ms": 1760900033000,
+   "turn_generation": 3
+  }
+ ]
+}

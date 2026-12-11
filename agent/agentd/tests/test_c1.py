@@ -73,6 +73,16 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m.update(target={"kind": "session", "display_session": "claude:A",
                                                                "window_id": 202}), walk))
 
+    def test_a_short_walk_step_names_its_side_strides_and_return(self):
+        walk = {**HOLD, "type": "short_walk", "target": {"kind": "step", "side": "left", "strides": 2.5, "returns": True},
+                "channels": ["full_body"], "exit": ["user_drag"]}
+        self.assertEqual(c1.check_message(walk), [])
+        self.assertTrue(self.broken(lambda m: m["target"].update(side="nearest"), walk))
+        self.assertTrue(self.broken(lambda m: m["target"].update(strides=0), walk))
+        self.assertTrue(self.broken(lambda m: m["target"].update(strides=True), walk))
+        self.assertTrue(self.broken(lambda m: m["target"].pop("returns"), walk))
+        self.assertTrue(self.broken(lambda m: m.update(type="observe", channels=["eyes", "head"]), walk))
+
     def test_sit_variant_must_be_known(self):
         sit = {**HOLD, "type": "sit", "target": None, "channels": ["full_body", "contact"]}
         for variant in ("still", "read", "tea", "ground", None):

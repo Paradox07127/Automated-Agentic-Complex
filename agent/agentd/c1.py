@@ -24,7 +24,7 @@ OPTIONAL_SWITCHES = ("bust_framing", "hold_free_walks", "reduce_motion", "window
 BUST_HELD = ("sit", "hold_window_edge", "face")  # never sent in the bust framing, beside MOVING
 TYPING_MAX = 0.3  # intensity cap while the user types
 # type -> target kinds it accepts; None in the tuple means no target
-TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", None),
+TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", None),
            "sit": ("window", "object", None), "hold_window_edge": ("window",), "climb_window_top": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
            "perform": (None,)}
@@ -40,6 +40,7 @@ REQUEST_ID = re.compile(r"mr-[0-9a-f]{16}")
 MOTION_REASONS = ("timeout", "no_service", "busy", "failed", "game_backend")  # a failed motion event
 BEHAVIOR_ID_MAX = 64  # bytes: the behavior_id of a motion request
 EDGE_SIDES = ("nearest", "left", "right")  # a short_walk's edge target
+STEP_SIDES = ("left", "right")  # a short_walk's step target
 PAYLOADS = ("motion", "action", "clip")  # a perform carries exactly one
 PLAY_FIELDS = ("layer", "start", "blend_s", "loop", "ttl_s", "within")  # how a perform plays; only on perform
 LAYER_CHANNELS = {"base": ["full_body"], "overlay": ["head", "left_hand", "right_hand"]}
@@ -131,6 +132,11 @@ def _target(message):
         elif kind == "edge":
             if target.get("side") not in EDGE_SIDES:
                 problems.append(f"edge target needs side, one of {EDGE_SIDES}")
+        elif kind == "step":
+            strides = target.get("strides")
+            if target.get("side") not in STEP_SIDES or not _number_in(strides, (0, math.inf)) or strides == 0 \
+                    or not isinstance(target.get("returns"), bool):
+                problems.append(f"step target needs side, one of {STEP_SIDES}, strides above 0 and returns true or false")
         elif kind != "user":
             problems.append(f"unknown target kind {kind!r}")
     if kind not in TARGETS.get(message["type"], ()):

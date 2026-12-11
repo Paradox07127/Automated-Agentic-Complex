@@ -1,0 +1,35 @@
+{
+ "description": "不合法（校验器要报错）：short_walk 的 step 目标 strides 不大于 0；step 要 side left/right、strides 大于 0、returns 真或假",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e1-1",
+   "type": "short_walk",
+   "target": {
+    "kind": "step",
+    "side": "left",
+    "strides": 0,
+    "returns": false
+   },
+   "trigger": {
+    "source": "tick",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900060000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-1"
+  }
+ ]
+}
