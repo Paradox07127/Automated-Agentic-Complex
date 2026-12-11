@@ -5,7 +5,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Plugins } from '../../common/plugins.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
-import { isOverlay } from '../platform/index.ts';
+import { isOverlay, menuBarKeys } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';
 
@@ -47,7 +47,7 @@ type KeyInput = Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'shift' | 'meta
 
 /** The key `input` presses with Ctrl alone on Windows; null for any other press and on the Mac, whose menu has its keys. */
 function ctrlKey(platform: ShellPlatform, input: KeyInput): string | null {
-  if (platform === 'mac' || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
+  if (menuBarKeys(platform) || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
   return input.key;
 }
 

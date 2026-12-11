@@ -5,6 +5,7 @@ import type { Input, WebContents } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
 import { type KeyInput, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperReply } from '../helper/client.ts';
+import { loneRightControl } from '../platform/index.ts';
 
 /** Chromium's codes of the keys macOS reports as flagsChanged, which the recorder leaves to the page. */
 const MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
@@ -23,11 +24,13 @@ export interface HotkeyRecorderOptions {
 
 export class HotkeyRecorder {
   private readonly o: HotkeyRecorderOptions;
+  private readonly platform: ShellPlatform;
   private session: { id: number; finish(name: string | null): void } | null = null;
   private lastId = 0;
 
   constructor(o: HotkeyRecorderOptions) {
     this.o = o;
+    this.platform = o.platform ?? 'mac';
   }
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
@@ -64,7 +67,7 @@ export class HotkeyRecorder {
         if (!alt && !shift && !control && !meta) finish(name);
       };
       const lone = (code: string) => (code === 'AltRight' ? 'right_option'
-        : code === 'ControlRight' && this.o.platform === 'windows' ? 'right_control' : null);
+        : code === 'ControlRight' && loneRightControl(this.platform) ? 'right_control' : null);
       /** True keeps the event from the page. */
       const feed = (input: KeyInput): boolean => {
         const name = rightOption ? lone(input.code) : null;

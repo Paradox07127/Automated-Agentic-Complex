@@ -1,11 +1,11 @@
 // `supervisor.*`: the supervised processes' states and restarts: agentd and the avatar renderer; the states also of the
 // `ssh` and `local` services and of agentd's local voice engine.
-import { execFileSync } from 'node:child_process';
 import { i18n } from '../../common/i18n.ts';
 import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ServiceId } from '../../common/config.ts';
 import type { SlotState } from '../../common/runtime.ts';
+import { residentMBReader } from '../platform/index.ts';
 import { CpuSampler } from './avatar.ts';
 import type { Ops, OpsContext } from './context.ts';
 
@@ -28,17 +28,6 @@ export function processState(state: SlotState, pid: number | undefined,
   const cause = state.kind === 'backoff' || state.kind === 'failed' ? state : null;
   return { state: slotText(state), pid: pid ?? null, backoff: state.kind === 'backoff' ? state.seconds : null,
     code: cause?.code ?? null, detail: cause?.detail ?? null, ...usage };
-}
-
-/** Memory as macOS's `ps -o rss=` gives it (resident KiB), in MB; null when gone or unreadable. */
-export function psResidentMB(pid: number): number | null {
-  let out: string;
-  try {
-    out = execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    return null;
-  }
-  return /^\d+$/.test(out) ? Number(out) / 1024 : null;
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
@@ -67,12 +56,14 @@ function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefin
     ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services, ...voice];
 }
 
-/** CPU (percent of one core since the sampler's last read) and memory of `pid`; helper first, else macOS `ps`. */
+/** CPU (percent of one core since the sampler's last read) and memory of `pid`; helper first, else platform/index.ts
+ *  `residentMBReader` (absent platform is macOS). */
 function usageOf(ctx: UsagePorts, sampler: CpuSampler, pid: number | undefined): { cpuPercent: number | null; memoryMB: number | null } {
   const share = sampler.sample(pid, pid === undefined || !ctx.cpuSeconds ? null : ctx.cpuSeconds(pid), performance.now() / 1000);
+  const { platform = 'mac' } = ctx;
   const memoryMB = pid === undefined ? null
     : ctx.residentMB !== undefined ? (ctx.residentMB ? ctx.residentMB(pid) : null)
-    : (ctx.platform ?? 'mac') !== 'mac' ? null : psResidentMB(pid);
+    : residentMBReader(platform)?.(pid) ?? null;
   return { cpuPercent: share === null ? null : share * 100, memoryMB };
 }
 

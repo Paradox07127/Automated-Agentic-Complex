@@ -1,5 +1,4 @@
 // `avatar.*` that map to one C3 message to the renderer, or read what it reported, the placement ops, and her look.
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +10,6 @@ import {
   type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
 import { decodePlaylist, type Playlist } from '../../common/character.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, modAppearance, type ModReceipt, modValues, type ModValues, type SwitchReply,
@@ -138,20 +136,6 @@ export class CpuSampler {
   }
 }
 
-/** CPU seconds (user + system) from `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
-export function psCpuSeconds(pid: number): number | null {
-  let out: string;
-  try {
-    out = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    return null;
-  }
-  const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out);
-  if (m === null) return null;
-  const seconds = m[2]!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
-  return Number.isFinite(seconds) ? Number(m[1] ?? 0) * 86400 + seconds : null;
-}
-
 /**
  * One async `process.usage` reader over `ac-helper` for both CPU seconds and resident MB.
  * Each read returns the last answered value for `pid` and refreshes in the background, avoiding synchronous `ps` spawns.
@@ -183,16 +167,6 @@ export function processUsageReader(
     cpuSeconds: (pid) => { refresh(pid); return last.get(pid)?.cpuSeconds ?? null; },
     residentMB: (pid) => { refresh(pid); return last.get(pid)?.residentMB ?? null; },
   };
-}
-
-/**
- * OpsContext's `cpuSeconds` port: uses `ac-helper` (`process.usage`) when available on either platform,
- * falling back to synchronous `ps` only on macOS when no helper exists; null on Windows without a helper.
- */
-export function cpuSecondsReader(platform: ShellPlatform,
-  helper: { request(op: string, params: Record<string, unknown>): Promise<HelperReply> } | null): ((pid: number) => number | null) | null {
-  if (!helper) return platform === 'mac' ? psCpuSeconds : null;
-  return processUsageReader(helper).cpuSeconds;
 }
 
 /** Reads once a second while a page listens; `changesOnly` pushes only a value that differs from the last. */

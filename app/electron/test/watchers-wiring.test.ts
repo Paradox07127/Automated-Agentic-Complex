@@ -13,9 +13,10 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
-import { helperYFor, type RecorderOptions, shellRecorders, shellWatchers, surfaceLinkOptions, type WatcherOptions }
+import { type RecorderOptions, shellRecorders, shellWatchers, surfaceLinkOptions, type WatcherOptions }
   from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
+import { helperYFor } from '../src/main/platform/index.ts';
 import { placementSpace } from '../src/main/platform/screens.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';

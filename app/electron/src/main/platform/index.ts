@@ -1,11 +1,16 @@
 // The only module that reads process.platform; the rest of the shell asks it.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { chmodSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { posix, win32 } from 'node:path';
-import type { App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, WebContents } from 'electron';
+import { dirname, join, posix, win32 } from 'node:path';
+import type {
+  App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
+} from 'electron';
+import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
 import { IDS, type ShellPlatform } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
+import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
 import { isLocalPath } from '../../common/routes.ts';
 import type { HelperReply } from '../helper/client.ts';
@@ -63,6 +68,98 @@ export function portOwnersCommand(port: number, platform: NodeJS.Platform = proc
     pids: (stdout) => netstatListeners(stdout, port) };
 }
 
+/** The ssh client: on Windows the system's OpenSSH. */
+export function sshPath(platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string {
+  return platform === 'windows' ? win32.join(windowsFolders(env).systemRoot, 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
+}
+
+export interface Listener { pid: number; uid: number | undefined; command: string }
+
+/** `lsof -Fpcu` output as listeners; a process missing its uid or command is left out. */
+export function lsofListeners(stdout: string): Listener[] {
+  const listeners: Listener[] = [];
+  let pid: number | undefined, uid: number | undefined, command: string | undefined;
+  const flush = () => { if (pid !== undefined && uid !== undefined && command !== undefined) listeners.push({ pid, uid, command }); };
+  for (const line of stdout.split(/\r?\n/)) {
+    if (line.startsWith('p')) {
+      flush();
+      pid = Number(line.slice(1));
+      uid = command = undefined;
+    } else if (line.startsWith('u')) uid = Number(line.slice(1));
+    else if (line.startsWith('c')) command = line.slice(1);
+  }
+  flush();
+  return listeners;
+}
+
+/** The image name in the first CSV field of `tasklist /FO CSV /NH`; undefined for its no-match notice. */
+export function tasklistImage(stdout: string): string | undefined {
+  return /^"([^"]*)"/.exec(stdout.trim())?.[1];
+}
+
+const output = (file: string, args: string[]) => new Promise<string | null>((resolve) => {
+  execFile(file, args, { windowsHide: true }, (error, stdout) => resolve(error ? null : stdout));
+});
+
+/** The TCP listeners on `port`: lsof's on macOS; on Windows netstat's pids, each named by tasklist and with no uid.
+ *  Empty when the command is missing or finds none. */
+export async function portListeners(port: number, platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): Promise<Listener[]> {
+  if (platform !== 'windows') {
+    const stdout = await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu']);
+    return stdout === null ? [] : lsofListeners(stdout);
+  }
+  const owners = portOwnersCommand(port, 'win32', env);
+  const stdout = await output(owners.file, owners.args);
+  if (stdout === null) return [];
+  const tasklist = win32.join(windowsFolders(env).systemRoot, 'System32', 'tasklist.exe');
+  // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
+  return Promise.all(owners.pids(stdout).map(async (pid) => {
+    const row = await output(tasklist, ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
+    return { pid, uid: undefined, command: (row === null ? undefined : tasklistImage(row)) ?? '' };
+  }));
+}
+
+/** Whether a taken port is served only by this user's ssh: by uid and `ssh` on macOS, by the image `ssh.exe` on Windows. */
+export function ownSshListeners(listeners: Listener[], platform: ShellPlatform = shellPlatform(), uid = process.getuid?.()): boolean {
+  const ours = (l: Listener) => (platform === 'windows' ? l.command.toLowerCase() === 'ssh.exe' : l.uid === uid && l.command === 'ssh');
+  return listeners.length > 0 && listeners.every(ours);
+}
+
+/** CPU seconds (user + system) from `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
+export function psCpuSeconds(pid: number): number | null {
+  let out: string;
+  try {
+    out = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+  const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out);
+  if (m === null) return null;
+  const seconds = m[2]!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+  return Number.isFinite(seconds) ? Number(m[1] ?? 0) * 86400 + seconds : null;
+}
+
+/** Memory as macOS's `ps -o rss=` gives it (resident KiB), in MB; null when gone or unreadable. */
+export function psResidentMB(pid: number): number | null {
+  let out: string;
+  try {
+    out = execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+  return /^\d+$/.test(out) ? Number(out) / 1024 : null;
+}
+
+/** A process's CPU seconds without the helper: `ps` on macOS; Windows has none. */
+export function cpuSecondsReader(platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
+  return platform === 'mac' ? psCpuSeconds : null;
+}
+
+/** A process's resident MB without the helper: `ps` on macOS; Windows has none. */
+export function residentMBReader(platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
+  return platform === 'mac' ? psResidentMB : null;
+}
+
 /** No Dock icon on macOS. */
 export function hideFromDock(app: App): void {
   if (mac) app.setActivationPolicy('accessory');
@@ -83,6 +180,129 @@ export function osName(): string {
 export function trayImage(image: NativeImage): NativeImage {
   if (mac) image.setTemplateImage(true);
   return image;
+}
+
+/** The Windows notification area icon is drawn square in the theme's colour, again at each theme change; macOS's menu bar
+ *  colours its template image itself. */
+export function themedTrayIcon(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** The title beside the menu bar icon on macOS; Windows has none, and its tooltip says the same. */
+export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string, platform: ShellPlatform = shellPlatform()): void {
+  if (platform === 'mac') tray.setTitle(title());
+}
+
+/** Whether a tray click with Option held is a click of its own (it pops the menu up): macOS's; Windows has no option click. */
+export function trayOptionClick(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'mac';
+}
+
+/** Whether the app menu's Command+ key equivalents work: macOS's menu bar has them; Windows has no menu bar, so the main
+ *  window reads Ctrl+ keys itself and a menu shows no Command+ key. */
+export function menuBarKeys(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'mac';
+}
+
+/** Whether right Ctrl alone is a hot key: the Windows helper reads it; the macOS one knows no right Ctrl alone. */
+export function loneRightControl(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** `listener` hears each change of the system's reduce motion that nativeTheme does not report: macOS's accessibility display
+ *  options; Windows's come through nativeTheme. */
+export function onAccessibilityDisplayChange(preferences: Pick<SystemPreferences, 'subscribeWorkspaceNotification'>, listener: () => void,
+  platform: ShellPlatform = shellPlatform()): void {
+  if (platform === 'mac') preferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', listener);
+}
+
+/** Whether the app opens at login, read only by the instance that owns the system login item, else null: on macOS the one on
+ *  the default support dir; on Windows the installed `launcher`'s, unless `--config` (`explicitConfig`) names another. */
+export function openAtLogin(app: Pick<App, 'getLoginItemSettings'>, defaultSupportDir: boolean, launcher: string | null, explicitConfig: boolean,
+  platform: ShellPlatform = shellPlatform()): boolean | null {
+  if (platform === 'mac') return defaultSupportDir ? app.getLoginItemSettings().openAtLogin : null;
+  if (explicitConfig || !launcher) return null;
+  return app.getLoginItemSettings({ path: launcher }).openAtLogin || app.getLoginItemSettings().openAtLogin;
+}
+
+/** The GPUs a first launch's 画质总档 weighs: Windows's, from `read`; on macOS none, as machineQuality knows the chip by the CPU's name. */
+export function qualityGpus<T>(read: () => Promise<T[] | null>, platform: ShellPlatform = shellPlatform()): Promise<T[] | null> {
+  return platform === 'windows' ? read() : Promise.resolve([]);
+}
+
+/** The packaged app around `resources`: the .app bundle on macOS (`Contents/Resources`), the portable directory on Windows. */
+export function packagedAppDir(resources: string, platform: ShellPlatform = shellPlatform()): string {
+  return platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
+}
+
+/** Where a packaged app (`contents`) keeps its build number and how to read it: CFBundleVersion of `Info.plist` (XML, as
+ *  package_app.py writes it) on macOS; on Windows, which has no Info.plist, the host component's `version`. Null without one. */
+export function buildRecord(contents: string, platform: ShellPlatform = shellPlatform()): { file: string; build(text: string): string | null } {
+  if (platform === 'windows') {
+    return { file: join(contents, 'resources', 'components', 'host', 'component.json'), build: (text) => {
+      let version: unknown;
+      try {
+        version = (JSON.parse(text) as Record<string, unknown>).version;
+      } catch { /* none */ }
+      return typeof version === 'string' && version !== '' ? version : null;
+    } };
+  }
+  return { file: join(contents, 'Info.plist'), build: (text) => /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(text)?.[1] ?? null };
+}
+
+/** A native host wrapper script runs on macOS only with its owner's exec bit; Windows runs a `.cmd` by its name and has no
+ *  file modes. */
+export function makeOwnerExecutable(path: string, platform: ShellPlatform = shellPlatform()): void {
+  if (platform === 'mac') chmodSync(path, 0o700);
+}
+
+/** Whether the renderer needs a character's native bundle entry to name a `vulkan_frame`: efw reads its frame table there; the
+ *  macOS renderer has none. */
+export function rendererNeedsVulkanFrame(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** Whether the renderer keeps her out of screen captures itself, told by `--agentic-complex-hide-on-screen-capture`: efw does;
+ *  on macOS the shell's give-way loop hides her while the screen is recorded. */
+export function rendererExcludesCapture(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** The renderer's executable when config.json names none: on macOS the one `fromBundle` reads from the avatar .app; Windows has
+ *  no bundle, so none. With the failure the user reads without one. */
+export function bundledRenderer(fromBundle: () => string | null, platform: ShellPlatform = shellPlatform()): { executable: string | null; missing: string } {
+  if (platform === 'windows') return { executable: null, missing: i18n.t('appMain:renderer.noExecutableWindows') };
+  return { executable: fromBundle(), missing: i18n.t('appMain:renderer.noBundleExecutable') };
+}
+
+/** A preview frame's shared texture handle as Electron imports it: an IOSurfaceRef on macOS, an NT handle on Windows. */
+export function sharedTextureHandle(handle: Buffer, platform: ShellPlatform = shellPlatform()): { ioSurface: Buffer } | { ntHandle: Buffer } {
+  return platform === 'windows' ? { ntHandle: handle } : { ioSurface: handle };
+}
+
+/** C3's y of the helper's coordinates: macOS's helper reads AppKit's, from the bottom of the main screen; Windows's C3's own. */
+export function helperYFor(platform: ShellPlatform = shellPlatform()): HelperY {
+  return platform === 'mac' ? appKitY : helperY;
+}
+
+/** Whether the helper has the system's privacy grants to ask for and the settings page lists all of them: macOS's, each
+ *  prompting once; Windows has only the microphone grant and the app's toast setting, both changed in Settings. */
+export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'mac';
+}
+
+/** Terminal runs `command` the user confirmed. */
+function runInTerminalScript(command: string): string {
+  const quoted = command.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  return `tell application "Terminal"\nactivate\ndo script "${quoted}"\nend tell`;
+}
+
+/** How `command` the user confirmed runs in a terminal: macOS's Terminal through osascript, whose failure carries an AppleScript
+ *  error number (`appleScript`); on Windows `windowsTerminalLaunch` in the home folder, with `executable` finding `wt.exe`. */
+export function terminalLaunch(command: string, executable: (paths: string[]) => string | null, platform: ShellPlatform = shellPlatform()):
+  { file: string; args: string[]; appleScript: boolean } {
+  if (platform === 'windows') return { ...windowsTerminalLaunch(command, homedir(), executable(windowsTerminalPaths(process.env))), appleScript: false };
+  return { file: '/usr/bin/osascript', args: ['-e', runInTerminalScript(command)], appleScript: true };
 }
 
 /** C3's transport: the Companion listens on a Unix socket on macOS; on Windows it connects to the renderer's named pipe. */

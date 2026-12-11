@@ -8,6 +8,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
 import { loadCatalogCharacter, readEntryJson } from '../catalog.ts';
 import { entryNameOk } from '../character-package.ts';
+import { rendererNeedsVulkanFrame } from '../platform/index.ts';
 
 export interface MotionLibrary {
   /** The package file. */
@@ -73,7 +74,7 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     clips.push({ clip: name, actionID: firstAction.get(name) ?? null });
   }
   // efw previews only a character whose bundle entry names its frame table.
-  if (platform === 'windows' && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
+  if (rendererNeedsVulkanFrame(platform) && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
     throw new BridgeFailure('pack_frame_missing', `${bundle} names no vulkan_frame for ${characterID}`);
   }
   const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;

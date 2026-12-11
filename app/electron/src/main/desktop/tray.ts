@@ -3,6 +3,7 @@
 import type { Rectangle } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
 import type { Rect } from '../../common/placement.ts';
+import { trayOptionClick } from '../platform/index.ts';
 
 export interface TrayPorts {
   /** null without the desktop panels: a left click then pops the menu up. */
@@ -16,7 +17,7 @@ export interface TrayPorts {
 /** Electron's tray click as `trayClick` takes it: Windows has no option click, so a left click there always goes to the console. */
 export function trayClickOf(platform: ShellPlatform, right: boolean, keys: { altKey?: boolean }, bounds: Rectangle):
   { right: boolean; option: boolean; bounds: Rectangle } {
-  return { right, option: platform === 'mac' && keys.altKey === true, bounds };
+  return { right, option: trayOptionClick(platform) && keys.altKey === true, bounds };
 }
 
 export function trayClick(click: { right: boolean; option: boolean; bounds: Rectangle }, ports: TrayPorts): void {

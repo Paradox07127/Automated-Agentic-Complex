@@ -9,6 +9,7 @@ import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '..
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
+import { buildRecord } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
@@ -56,19 +57,11 @@ function devReceipt(devResources: string | null): { devCommit: string; devDirty:
     : { devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' };
 }
 
-/** The diagnostics' build: CFBundleVersion of `<contents>/Info.plist` (XML, as package_app.py writes it), on Windows (no Info.plist)
- *  the host component's `version`, the same build number; `?` without one, as with no packaged app (`contents` null). */
+/** The diagnostics' build (platform/index.ts `buildRecord`); `?` without one, as with no packaged app (`contents` null). */
 export function bundleBuild(contents: string | null, platform: ShellPlatform = 'mac'): string {
   if (contents === null) return '?';
-  if (platform === 'windows') {
-    let version: unknown;
-    try {
-      version = (JSON.parse(readText(join(contents, 'resources', 'components', 'host', 'component.json'))) as Record<string, unknown>).version;
-    } catch { /* none */ }
-    return typeof version === 'string' && version !== '' ? version : '?';
-  }
-  const plist = readText(join(contents, 'Info.plist'));
-  return /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? '?';
+  const record = buildRecord(contents, platform);
+  return record.build(readText(record.file)) ?? '?';
 }
 
 export function appOps(ctx: OpsContext): Ops {

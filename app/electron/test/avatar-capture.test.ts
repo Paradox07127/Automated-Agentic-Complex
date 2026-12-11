@@ -10,8 +10,9 @@ import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt, Stats } f
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { type AvatarHost, CpuSampler, psCpuSeconds } from '../src/main/ops/avatar.ts';
+import { type AvatarHost, CpuSampler } from '../src/main/ops/avatar.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { psCpuSeconds } from '../src/main/platform/index.ts';
 import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';

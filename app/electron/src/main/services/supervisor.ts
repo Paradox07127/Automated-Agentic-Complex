@@ -6,7 +6,6 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { constants } from 'node:os';
-import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
@@ -15,7 +14,7 @@ import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
-import { portOwnersCommand, shellPlatform, windowsFolders } from '../platform/index.ts';
+import { type Listener, ownSshListeners, portListeners, shellPlatform, sshPath } from '../platform/index.ts';
 
 /** The plug-in each service belongs to, if any: it runs only while that plug-in is on. */
 const OWNER = new Map<string, (typeof PLUGINS)[number]['id']>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
@@ -37,79 +36,22 @@ export const SERVICE_TIMING = {
 } as const;
 
 
-/** The ssh client: on Windows the system's OpenSSH. */
-export function sshExecutable(platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string {
-  return platform === 'windows' ? win32.join(windowsFolders(env).systemRoot, 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
-}
-
 /** ssh arguments forwarding each of `ports` (duplicates dropped) from `host` to the same port on this machine. */
 export function tunnelArguments(host: string, ports: number[], platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string[] {
   const forwards = [...new Set(ports)].flatMap((p) => ['-L', `127.0.0.1:${p}:127.0.0.1:${p}`]);
-  return [sshExecutable(platform, env), '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ExitOnForwardFailure=yes',
+  return [sshPath(platform, env), '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ExitOnForwardFailure=yes',
     '-o', 'ServerAliveInterval=15', '-o', 'GatewayPorts=no', ...forwards, '--', host];
 }
 
 /** ssh's argv running `script action` on `host`. */
 export function remoteArguments(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
   env: NodeJS.ProcessEnv = process.env): string[] {
-  return [sshExecutable(platform, env), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action];
+  return [sshPath(platform, env), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action];
 }
 
-/** `python`'s arguments running `script` around `command`; Windows has no wrapper adding `-I -B`, so they are given here. */
-export function watcherArguments(script: string, command: string[], platform: ShellPlatform = shellPlatform()): string[] {
-  return [...(platform === 'windows' ? ['-I', '-B'] : []), script, '--parent-pid', String(process.pid), '--', ...command];
-}
-
-export interface Listener { pid: number; uid: number | undefined; command: string }
-
-/** `lsof -Fpcu` output as listeners; a process missing its uid or command is left out. */
-export function lsofListeners(stdout: string): Listener[] {
-  const listeners: Listener[] = [];
-  let pid: number | undefined, uid: number | undefined, command: string | undefined;
-  const flush = () => { if (pid !== undefined && uid !== undefined && command !== undefined) listeners.push({ pid, uid, command }); };
-  for (const line of stdout.split(/\r?\n/)) {
-    if (line.startsWith('p')) {
-      flush();
-      pid = Number(line.slice(1));
-      uid = command = undefined;
-    } else if (line.startsWith('u')) uid = Number(line.slice(1));
-    else if (line.startsWith('c')) command = line.slice(1);
-  }
-  flush();
-  return listeners;
-}
-
-/** The image name in the first CSV field of `tasklist /FO CSV /NH`; undefined for its no-match notice. */
-export function tasklistImage(stdout: string): string | undefined {
-  return /^"([^"]*)"/.exec(stdout.trim())?.[1];
-}
-
-const output = (file: string, args: string[]) => new Promise<string | null>((resolve) => {
-  execFile(file, args, { windowsHide: true }, (error, stdout) => resolve(error ? null : stdout));
-});
-
-/** The TCP listeners on `port`: lsof's on macOS; on Windows netstat's pids, each named by tasklist and with no uid.
- *  Empty when the command is missing or finds none. */
-export async function portListeners(port: number, platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): Promise<Listener[]> {
-  if (platform !== 'windows') {
-    const stdout = await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu']);
-    return stdout === null ? [] : lsofListeners(stdout);
-  }
-  const owners = portOwnersCommand(port, 'win32', env);
-  const stdout = await output(owners.file, owners.args);
-  if (stdout === null) return [];
-  const tasklist = win32.join(windowsFolders(env).systemRoot, 'System32', 'tasklist.exe');
-  // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
-  return Promise.all(owners.pids(stdout).map(async (pid) => {
-    const row = await output(tasklist, ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
-    return { pid, uid: undefined, command: (row === null ? undefined : tasklistImage(row)) ?? '' };
-  }));
-}
-
-/** Whether a taken port is served only by this user's ssh: by uid and `ssh` on macOS, by the image `ssh.exe` on Windows. */
-export function ownSshListeners(listeners: Listener[], platform: ShellPlatform = shellPlatform(), uid = process.getuid?.()): boolean {
-  const ours = (l: Listener) => (platform === 'windows' ? l.command.toLowerCase() === 'ssh.exe' : l.uid === uid && l.command === 'ssh');
-  return listeners.length > 0 && listeners.every(ours);
+/** `python`'s arguments running `script` around `command`, after `pythonFlags` (platform/index.ts `pythonFlags`, as agentd's). */
+export function watcherArguments(script: string, command: string[], pythonFlags: string[] = []): string[] {
+  return [...pythonFlags, script, '--parent-pid', String(process.pid), '--', ...command];
 }
 
 /** Whether something accepts a TCP connection at `url`'s host and port. */
@@ -156,6 +98,8 @@ export interface ServiceOptions {
   config: Config;
   /** app/Resources/parent_watch.py, run with `config.python`. */
   watcherScript: string;
+  /** Before the watcher script: platform/index.ts `pythonFlags`. */
+  pythonFlags?: string[];
   onStatus?: (view: ServiceView) => void;
   /** The listeners on a port that is not free; tests give a fake. */
   listeners?: (port: number) => Promise<Listener[]>;
@@ -385,7 +329,7 @@ export class ServiceSupervisor {
       if (gen !== this.generation) return;
       const command = tunnelArguments(r.ssh_host, [port], this.platform);
       // ExitOnForwardFailure ends ssh when it cannot listen, so a listening port is a forward that works.
-      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.platform), undefined)) this.runningOnceListening(r.url, port);
+      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.options.pythonFlags), undefined)) this.runningOnceListening(r.url, port);
       return;
     }
     if (!(await portAvailable(port))) {
@@ -395,7 +339,7 @@ export class ServiceSupervisor {
     if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });
     if (gen !== this.generation) return;
     // argv as it is, no shell, on either platform.
-    if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.platform), r.cwd === '' ? undefined : r.cwd))) return;
+    if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.options.pythonFlags), r.cwd === '' ? undefined : r.cwd))) return;
     this.runningOnceListening(r.url, port);
   }
 

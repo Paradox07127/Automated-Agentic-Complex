@@ -54,7 +54,7 @@ import { AgentdSupervisor } from './agentd/supervisor.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
-import { helperYFor, shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
+import { shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
 import { CameraOverlayWindow } from './camera/overlay.ts';
 import { PhotoOverlayWindow } from './camera/photo-overlay.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
@@ -67,7 +67,7 @@ import {
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
 import { shellControl } from './control/shell.ts';
-import { HOST_KEYS, macHostKeys, manifestDirs, regExe, syncBrowserHost } from './browser-host.ts';
+import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
@@ -88,7 +88,7 @@ import { notificationsGranted, SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { cpuSecondsReader, processUsageReader } from './ops/avatar.ts';
+import { processUsageReader } from './ops/avatar.ts';
 import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
@@ -110,8 +110,10 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, displayKeys, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  chromiumSwitches, fileFilter, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
+  chromiumSwitches, cpuSecondsReader, fileFilter, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin, packagePickerProperties,
+  pageWindowOptions, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
+import { browserHostPlaces } from './platform/browser.ts';
 import type { PlacementSpace } from './platform/screens.ts';
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
@@ -452,7 +454,7 @@ const renderer = config && new RendererSupervisor({
 hostLink?.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer?.pid) renderer.kill(e.reason); });
 /** The `services` the shell runs a process for (`ssh`, `local`); the others start nothing. */
 const services = config && new Map(SERVICE_IDS.map((id) => [id, new ServiceSupervisor({
-  id, config, watcherScript: WATCHER,
+  id, config, watcherScript: WATCHER, pythonFlags: PYTHON_FLAGS,
   onStatus: () => runtimeChanged(),
 })]));
 /** 重启后台, 重启子进程 and a saved record start the services (all, or `only`) again with config.json read again. */
@@ -485,11 +487,9 @@ const supervisor = config && new AgentdSupervisor({
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       setAppMenu();
-      const platform = shellPlatform();
       void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
-        registry: platform === 'windows' ? regExe() : manifestDirs(), keys: platform === 'windows' ? HOST_KEYS : macHostKeys(homedir()),
-        platform, log: (line) => appendLog(config.supportDir, 'companion', line) });
+        ...browserHostPlaces(), platform: shellPlatform(), log: (line) => appendLog(config.supportDir, 'companion', line) });
       store?.start();
       void seedTts(state);
       renderer?.startIfStopped();
@@ -703,7 +703,7 @@ async function seedTts(run: ChildState, seed = true): Promise<void> {
   }
 }
 store?.subscribe((e) => turnMarks?.feed(e));
-store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(shellPlatform()), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
+store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
 const sharedBlacklist = config && !process.argv.includes('--no-attention')
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
@@ -740,7 +740,7 @@ axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(he
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
 const processUsage = helper ? processUsageReader(helper) : null;
-const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader(shellPlatform(), null);
+const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader();
 const residentMB = processUsage?.residentMB ?? null;
 /** supervisor.state samples on demand and shares the history across surfaces. */
 const processHistory = new ProcessHistory({
@@ -797,7 +797,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
     recorders?.sampled(s);
     context?.sampled(s, freshWorkspace);
   },
-  helperY: helperYFor(shellPlatform()),
+  helperY: helperYFor(),
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || mocapLiveActive || (Date.now() - mocapLiveEndedAt < 3000),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
@@ -853,7 +853,7 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
 store?.subscribe((e) => context?.feed(e));
 /** 按住 Option 把她拖到窗口上 (handover/window.ts); none with `--no-attention`. */
 const windowHandover = config && helper ? shellWindowHandover({ argv: process.argv, helper, settings: () => readObject(configPath),
-  helperY: helperYFor(shellPlatform()), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
+  helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
 /** The computer control host over the helper (src/main/control/shell.ts), for agentd's desktop tools, whatever the plug-ins:
  *  it refuses requests while computer_use is off in config.json; none with `--no-attention`. */
 const control = config && helper && sharedBlacklist ? shellControl({
@@ -1062,7 +1062,7 @@ function openMain(activate = true): void {
 }
 
 function trayIcon(icon: IconBitmap): NativeImage {
-  const b = shellPlatform() === 'mac' ? icon : squareIcon(icon, nativeTheme.shouldUseDarkColors);
+  const b = themedTrayIcon() ? squareIcon(icon, nativeTheme.shouldUseDarkColors) : icon;
   return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
 }
 
@@ -1206,13 +1206,7 @@ function opsContext(surface: Surface): OpsContext {
       build: bundleBuild(CONTENTS, shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
     loginItem: {
       // Only the installed app's instance owns the system login item.
-      enabled: () => {
-        if (shellPlatform() === 'mac') {
-          return config?.supportDir === DEFAULT_SUPPORT_DIR ? app.getLoginItemSettings().openAtLogin : null;
-        }
-        if (explicitConfig || !windowsLauncher) return null;
-        return app.getLoginItemSettings({ path: windowsLauncher }).openAtLogin || app.getLoginItemSettings().openAtLogin;
-      },
+      enabled: () => openAtLogin(app, config?.supportDir === DEFAULT_SUPPORT_DIR, windowsLauncher, explicitConfig),
       set: (on) => app.setLoginItemSettings(windowsLauncher ? { path: windowsLauncher, openAtLogin: on } : { openAtLogin: on }),
     },
     desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, on) : undefined,
@@ -1591,7 +1585,7 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
 /** The Mac's app menu, its 前往 by the plug-ins agentd runs with; set again at each start of agentd. Windows gets none, not
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
-  if (shellPlatform() !== 'mac') return Menu.setApplicationMenu(null);
+  if (!menuBarKeys()) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates },
     supervisor?.plugins ?? DEFAULT_PLUGINS)));
 }
@@ -1790,8 +1784,8 @@ void app.whenReady().then(async () => {
   await hostLink?.start();
   // A first launch: 画质总档 by the machine, before her launch reads config.json; without GPU info in 3 s, the next launch tries.
   if (config) {
-    const gpus = shellPlatform() === 'windows'
-      ? await Promise.race([app.getGPUInfo('basic').then(gpuDevices, () => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]) : [];
+    const gpus = await qualityGpus(() => Promise.race([app.getGPUInfo('basic').then(gpuDevices, () => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 3000))]));
     const values = gpus === null ? {} : firstQuality(readObject(configPath), machineQuality(shellPlatform(), { cpu: cpus()[0]?.model ?? '', gpus }));
     if (Object.keys(values).length > 0) {
       try {
@@ -1867,7 +1861,7 @@ void app.whenReady().then(async () => {
   tray = new Tray(trayIcon(iconBitmap('normal')));
   tray.setToolTip(statusTitle(config?.supportDir ?? supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
-  if (shellPlatform() === 'mac') tray.setTitle(trayTitle(config?.supportDir ?? null, DEFAULT_SUPPORT_DIR));
+  setTrayTitle(tray, () => trayTitle(config?.supportDir ?? null, DEFAULT_SUPPORT_DIR));
   const space = c3Space(screen);
   // No context menu on Windows either: with one set Electron shows it itself on a right click.
   const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {
@@ -1881,7 +1875,7 @@ void app.whenReady().then(async () => {
   tray.on('click', (e, bounds) => click(false, e, bounds));
   tray.on('right-click', (e, bounds) => click(true, e, bounds));
   // The Windows icon's colour follows the theme.
-  if (shellPlatform() === 'windows') nativeTheme.on('updated', () => menus.refreshIcon());
+  if (themedTrayIcon()) nativeTheme.on('updated', () => menus.refreshIcon());
   menus.refreshIcon();
   // The theme before any window opens; the main window's glass again when the system's reduce transparency changes.
   applyAppearanceNow();
@@ -1895,7 +1889,7 @@ void app.whenReady().then(async () => {
     reports?.dockChanged();
   };
   nativeTheme.on('updated', reducedMotionChanged);
-  if (shellPlatform() === 'mac') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', reducedMotionChanged);
+  onAccessibilityDisplayChange(systemPreferences, reducedMotionChanged);
   // The main window only for a config error or an empty roster; a first run gets the guide.
   const start = startupWindow({ configError: config === null, characters: blockedStartup === null ? config?.characters.length ?? 0 : 0,
     onboardingDone: config !== null && !guide.firstRun() });

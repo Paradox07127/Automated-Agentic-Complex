@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { ownSshListeners, portListeners, tunnelArguments } from '../src/main/services/supervisor.ts';
+import { ownSshListeners, portListeners } from '../src/main/platform/index.ts';
+import { tunnelArguments } from '../src/main/services/supervisor.ts';
 
 const WINDOWS_ONLY = process.platform === 'win32' ? false : 'reads the Windows host\'s own OpenSSH, netstat, tasklist and Job Objects';
 const REPO = join(import.meta.dirname, '../../..');

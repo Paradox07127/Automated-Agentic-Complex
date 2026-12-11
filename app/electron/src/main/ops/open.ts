@@ -1,13 +1,12 @@
 // `open.*`: URLs, artifacts and Finder; jumping to a session
 // through the platform helper; running a confirmed command in Terminal (Windows: Windows Terminal or cmd.exe).
 import { realpath, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { jumpPlan, parseSessions, type SessionInfo } from '../../common/session-jump.ts';
-import { localPath, windowsTerminalLaunch, windowsTerminalPaths } from '../platform/index.ts';
-import { appleScriptError, jumpKinds, runInTerminalScript } from '../platform/jump.ts';
+import { localPath, terminalLaunch } from '../platform/index.ts';
+import { appleScriptError, jumpKinds } from '../platform/jump.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
@@ -106,16 +105,12 @@ export function openOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('invalid_args', 'a one-line command');
       }
       if (!(await ctx.confirm(i18n.t('appMain:open.confirmRun', { command })))) throw new BridgeFailure('declined', 'open.runInTerminal');
-      const commands = ctx.commands ?? systemCommands;
-      if (ctx.platform === 'windows') {
-        const launch = windowsTerminalLaunch(command, homedir(), commands.executable(windowsTerminalPaths(process.env)));
-        const result = await commands.run(launch.file, launch.args, null);
-        if (result.ok) return null;
-        throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
-      }
+      const commands = ctx.commands ?? systemCommands, { platform = 'mac' } = ctx;
+      const launch = terminalLaunch(command, (paths) => commands.executable(paths), platform);
       // It may wait on the Automation prompt or on Terminal starting.
-      const result = await commands.run('/usr/bin/osascript', ['-e', runInTerminalScript(command)], null);
+      const result = await commands.run(launch.file, launch.args, null);
       if (result.ok) return null;
+      if (!launch.appleScript) throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
       const number = appleScriptError(result.message);
       if (number === -1743) throw new Error(i18n.t('appMain:open.terminalAutomation'));
       throw new Error(i18n.t('appMain:open.macTerminalError', { error: String(number ?? 'unknown') }));

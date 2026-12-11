@@ -11,8 +11,8 @@ import { initialRuntime, reduced, runtimeJson, runtimePhase, type ServiceView, t
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { until } from './wait.ts';
-import { lsofListeners, ownSshListeners, remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tasklistImage, tunnelArguments,
-  watcherArguments } from '../src/main/services/supervisor.ts';
+import { lsofListeners, ownSshListeners, tasklistImage } from '../src/main/platform/index.ts';
+import { remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tunnelArguments, watcherArguments } from '../src/main/services/supervisor.ts';
 
 /** Appends its arguments and working directory as one JSON line to ARGS, then stays until SIGTERM; exits 255 at once with
  *  `crash`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
@@ -87,15 +87,14 @@ test('tunnelArguments forwards each port once from the host to the same port her
     '-L', '127.0.0.1:9881:127.0.0.1:9881', '--', 'gpu-box']);
 });
 
-test('on Windows the tunnel runs the system\'s OpenSSH ssh.exe with the same options, and python with -I -B', () => {
+test('on Windows the tunnel runs the system\'s OpenSSH ssh.exe with the same options; python gets agentd\'s flags', () => {
   const options = tunnelArguments('gpu-box', [9880], 'mac').slice(1);
   assert.deepEqual(tunnelArguments('gpu-box', [9880], 'windows', { SystemRoot: 'D:\\Win' }), ['D:\\Win\\System32\\OpenSSH\\ssh.exe', ...options]);
   assert.deepEqual(tunnelArguments('gpu-box', [9880], 'windows', {}), ['C:\\Windows\\System32\\OpenSSH\\ssh.exe', ...options]);
   const watch = ['--parent-pid', String(process.pid), '--'];
   const ssh = tunnelArguments('gpu-box', [9880], 'windows', {});
-  assert.deepEqual(watcherArguments('w.py', ssh, 'windows'), ['-I', '-B', 'w.py', ...watch, ...ssh]);
-  // macOS's agentic-complex-python wrapper adds them.
-  assert.deepEqual(watcherArguments('w.py', ['srv', '--port', '1'], 'mac'), ['w.py', ...watch, 'srv', '--port', '1']);
+  assert.deepEqual(watcherArguments('w.py', ssh, ['-I', '-B']), ['-I', '-B', 'w.py', ...watch, ...ssh]);
+  assert.deepEqual(watcherArguments('w.py', ['srv', '--port', '1']), ['w.py', ...watch, 'srv', '--port', '1']);
 });
 
 test('the remote start script runs over ssh in batch mode with a connect timeout, the action last', () => {

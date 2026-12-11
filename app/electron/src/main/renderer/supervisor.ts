@@ -17,6 +17,7 @@ import { savedAppearance, savedHiddenLayers, savedWindowScale } from '../../comm
 import { current, settingValues } from '../../common/settings.ts';
 import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
+import { bundledRenderer, rendererExcludesCapture } from '../platform/index.ts';
 
 /** Seconds. */
 export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
@@ -147,7 +148,7 @@ export function sceneArguments(s: Record<string, unknown>, viewport: string, sup
 
 /** The renderer's launch arguments. */
 export function rendererArguments(o: LaunchInput): string[] {
-  const { config, settings, state, character } = o;
+  const { config, settings, state, character, platform = 'mac' } = o;
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
     '--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`,
     '--agentic-complex-character', character, '--agentic-complex-startup-status', o.startupPath];
@@ -168,9 +169,8 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
   args.push(...sceneArguments(settings, viewport, config.supportDir));
-  // efw excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it. macOS hides her while
-  // the screen is recorded.
-  if (o.platform === 'windows') args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
+  // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
+  if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);
   if (o.previewRendezvous !== undefined) args.push('--agentic-complex-preview-rendezvous', o.previewRendezvous);
@@ -408,11 +408,10 @@ export class RendererSupervisor {
     }
     const link = this.options.link;
     if (link !== null && !link.listening) return this.setState(failedState(link.startFailure ?? { code: 'link_start_failed' }, 'link_start_failed'));
-    const windows = this.options.platform === 'windows';
-    const executable = this.config.avatarExecutable ?? (windows ? null : bundleExecutable(this.config.avatarApp));
-    if (executable === null) {
-      return this.setState({ kind: 'failed', reason: windows ? i18n.t('appMain:renderer.noExecutableWindows') : i18n.t('appMain:renderer.noBundleExecutable') });
-    }
+    const { platform = 'mac' } = this.options;
+    const { executable, missing } = this.config.avatarExecutable !== null ? { executable: this.config.avatarExecutable, missing: '' }
+      : bundledRenderer(() => bundleExecutable(this.config.avatarApp), platform);
+    if (executable === null) return this.setState({ kind: 'failed', reason: missing });
     this.clearStartupStatus();
     const run = join(this.config.supportDir, 'run');
     try {

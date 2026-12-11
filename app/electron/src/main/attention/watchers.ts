@@ -3,7 +3,7 @@
 // `control` and `near_clicks` and `near_clicks_10s`.
 // All of them read the user's windows or input, so `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
-import { appKitY, type AttentionSample, type HelperY, helperY, type ReflexState } from '../../common/attention.ts';
+import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import { type Box, type Capsule, capsuleHit, capsulesBox, readCapsules } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
@@ -15,6 +15,7 @@ import { startActivity } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { startGiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
+import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, startSurfaces } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
@@ -24,11 +25,6 @@ import type { UserAnswer } from './sampler.ts';
 
 /** The link's tick, which runs the `control` hover. */
 const TICK_MS = 1000 / 60;
-
-/** C3's y of the helper's coordinates on each platform. */
-export function helperYFor(platform: 'mac' | 'windows'): HelperY {
-  return platform === 'mac' ? appKitY : helperY;
-}
 
 /** HostLink options: `surfaces`, `opacity` and `layering` (for `onSurfaceTrack`) and `pass_through` go in the hello only
  *  when the surface source runs. */
@@ -146,8 +142,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const giveWay = startGiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
-    // A fullscreen app is given way to, not hidden from. On Windows efw keeps her out of captures itself.
-    hideOnScreenCapture: () => o.platform === 'mac' && o.saved()?.hide_on_screen_capture !== false,
+    // A fullscreen app is given way to, not hidden from.
+    hideOnScreenCapture: () => !rendererExcludesCapture(o.platform) && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y,
   });

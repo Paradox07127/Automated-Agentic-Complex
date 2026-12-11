@@ -2,6 +2,7 @@
 import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
+import { menuBarKeys } from '../platform/index.ts';
 import { appearanceItem, characterEntries, framingItems, freeRoamItem, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
   submenu } from './items.ts';
 
@@ -46,7 +47,7 @@ export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
 
 /** The menu `trayClick` pops up: `trayMenu`, off the Mac without its Command+ shortcuts. */
 export function trayContextMenu(platform: ShellPlatform, s: MenuState, ports: TrayPorts): MenuItem[] {
-  if (platform === 'mac') return trayMenu(s, ports);
+  if (menuBarKeys(platform)) return trayMenu(s, ports);
   return trayMenu(s, ports).map((i) => {
     const { accelerator, ...rest } = i;
     return accelerator?.startsWith('Command+') ? rest : i;

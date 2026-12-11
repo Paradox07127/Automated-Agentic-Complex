@@ -16,7 +16,7 @@ import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './ops/settings.ts';
-import { pythonFlags } from './platform/index.ts';
+import { packagedAppDir, pythonFlags } from './platform/index.ts';
 
 interface Distribution { id: string; port: number; buildVersion: string; defaultCharacter: string | null }
 
@@ -186,8 +186,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   const agentdStateDir = manifest.id === IDS.appId ? options.agentdStateDir : join(dirname(options.agentdStateDir), `agentd-${manifest.id}`);
   mkdirSync(support, { recursive: true, mode: 0o700 });
   chmodSync(support, 0o700);
-  // The .app bundle; on Windows the portable directory.
-  const avatar = platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
+  const avatar = packagedAppDir(resources, platform);
   const configPath = join(support, 'config.json');
   const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
   let config: Record<string, unknown>;

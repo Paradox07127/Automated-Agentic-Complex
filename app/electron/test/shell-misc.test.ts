@@ -6,9 +6,10 @@ import { desktopScreens } from '../src/common/desktop-screens.ts';
 import type { ServiceView } from '../src/common/runtime.ts';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
-import { cpuSecondsReader, processUsageReader, psCpuSeconds } from '../src/main/ops/avatar.ts';
+import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
-import { ProcessHistory, psResidentMB, supervisorOps } from '../src/main/ops/supervisor.ts';
+import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
+import { cpuSecondsReader, psCpuSeconds, psResidentMB } from '../src/main/platform/index.ts';
 
 const PS = process.platform === 'win32' ? "ps is macOS's" : false;
 
@@ -51,7 +52,7 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
     asked.push([op, params]);
     return { ok: true, result: { usage: [{ pid: process.pid, cpu_time_ns: ns, resident_bytes: 1 }] } };
   } };
-  const cpuSeconds = cpuSecondsReader('windows', helper)!;
+  const cpuSeconds = processUsageReader(helper).cpuSeconds;
   assert.equal(cpuSeconds(process.pid), null, 'no answer yet');
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(asked, [['process.usage', { pids: [process.pid] }]]);
@@ -68,8 +69,8 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
   const share = read().agentd!.cpuPercent as number;
   const least = 5000 / (performance.now() - beforeSample), most = 5000 / (beforeNext - afterSample);
   assert.ok(share >= least && share <= most, `cpu ${share} outside ${least}..${most}`);
-  assert.equal(cpuSecondsReader('windows', null), null, 'no helper, no CPU');
-  assert.equal(cpuSecondsReader('mac', null), psCpuSeconds);
+  assert.equal(cpuSecondsReader('windows'), null, 'no helper, no CPU');
+  assert.equal(cpuSecondsReader('mac'), psCpuSeconds);
   const macUsage = processUsageReader({
     request: async () => ({ ok: true, result: { usage: [{ pid: process.pid, cpu_time_ns: 4e9, resident_bytes: 64 * 1024 * 1024 }] } }),
   });
@@ -77,7 +78,6 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
   await new Promise((r) => setImmediate(r));
   assert.equal(macUsage.cpuSeconds(process.pid), 4);
   assert.equal(macUsage.residentMB(process.pid), 64);
-  assert.ok(cpuSecondsReader('mac', { request: async () => ({ ok: true, result: { usage: [] } }) }) !== psCpuSeconds);
   let rssCalls = 0;
   const rssOnly = processUsageReader({
     request: async () => {
@@ -94,7 +94,7 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
   let reply: HelperReply = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
-  const cpuSeconds = cpuSecondsReader('windows', { request: async () => reply })!;
+  const cpuSeconds = processUsageReader({ request: async () => reply }).cpuSeconds;
   cpuSeconds(7);
   await new Promise((r) => setImmediate(r));
   reply = { ok: true, result: { usage: [] } };

@@ -1,5 +1,5 @@
 // What a session jump can do on each platform: the JumpPlan kinds it carries out, where Claude Desktop keeps its sessions,
-// how the helper brings an app or a process forward, and the AppleScript that runs a command in Terminal.
+// how the helper brings an app or a process forward, and the AppleScript error number of a failed osascript.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ShellPlatform } from '../../common/config.ts';
@@ -26,12 +26,6 @@ export function desktopSessionsDir(platform: ShellPlatform, env: Readonly<Record
  *  install folder (Windows); a pid as its or its nearest ancestor's app (macOS) or by its console's window (Windows). */
 export function jumpActivation(platform: ShellPlatform): { app: 'bundleId' | 'process'; pid: 'ancestors' | 'console' } {
   return platform === 'windows' ? { app: 'process', pid: 'console' } : { app: 'bundleId', pid: 'ancestors' };
-}
-
-/** Terminal runs `command` the user confirmed. */
-export function runInTerminalScript(command: string): string {
-  const quoted = command.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-  return `tell application "Terminal"\nactivate\ndo script "${quoted}"\nend tell`;
 }
 
 /** The AppleScript error number at the end of osascript's error line (`… (-1743)`), or null. */

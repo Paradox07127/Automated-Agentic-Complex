@@ -2,11 +2,11 @@
 // browsers on macOS in their NativeMessagingHosts directory. Written at each agentd start while the plug-in that reads the
 // browser is on, removed once it is off.
 import { execFile } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, win32 } from 'node:path';
 import type { ShellPlatform } from '../common/config.ts';
 import { nativeHostScript } from '../common/onboarding.ts';
-import { windowsFolders } from './platform/index.ts';
+import { makeOwnerExecutable, windowsFolders } from './platform/index.ts';
 
 export const HOST_NAME = 'local.agenticcomplex.agentd';
 export const HOST_KEYS = [`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,
@@ -79,7 +79,7 @@ export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promi
     const cmd = nativeHostScript(o.python, o.pythonFlags, o.script, o.agentdStateDir, o.platform), wrapper = join(dir, cmd.name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(wrapper, cmd.text);
-    if (o.platform === 'mac') chmodSync(wrapper, 0o700);
+    makeOwnerExecutable(wrapper, o.platform);
     writeFileSync(manifest, `${JSON.stringify({ name: HOST_NAME, description: 'Agentic Complex agentd browser bridge', path: wrapper,
       type: 'stdio', allowed_origins: [origin] }, null, 2)}\n`);
     for (const key of o.keys) await o.registry.set(key, manifest);

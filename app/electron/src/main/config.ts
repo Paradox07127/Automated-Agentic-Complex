@@ -8,7 +8,7 @@ import {
 } from '../common/config.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
-import { defaultDirs, shellPlatform } from './platform/index.ts';
+import { defaultDirs, rendererNeedsVulkanFrame, shellPlatform } from './platform/index.ts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
 /** Shared with the browser extension's native host. */
@@ -56,7 +56,7 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
         onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
       });
       const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
-      if (platform !== 'windows' || !renderEnabled) return [{ id, name, renderEnabled }];
+      if (!rendererNeedsVulkanFrame(platform) || !renderEnabled) return [{ id, name, renderEnabled }];
       if (nativeBundle === null) throw new CatalogError('missing_base_component');
       // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
       return [{ id, name, renderEnabled: parseVulkanFrame(pkg.read(nativeBundle).toString('utf8'), id) !== null }];

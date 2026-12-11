@@ -5,6 +5,7 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import type { PluginId } from '../../common/plugins.ts';
+import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
@@ -54,7 +55,8 @@ const PLUGIN_GRANTS: Partial<Record<PluginId, string[]>> = {
 /** On macOS, has the helper, which captures, ask once for each grant `plugins` need and it lacks: its captures only check,
  *  so without this the system never shows its prompt nor lists the app. */
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
-  if ((ctx.platform ?? 'mac') !== 'mac') return;
+  const { platform = 'mac' } = ctx;
+  if (!grantPrompts(platform)) return;
   const kinds = [...new Set(plugins.flatMap((id) => PLUGIN_GRANTS[id as PluginId] ?? []))].sort();
   if (kinds.length === 0) return;
   const status = await helperStatus(ctx);
@@ -78,7 +80,7 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
 export async function openSettings(ctx: OpsContext, pane: string): Promise<void> {
   const platform = ctx.platform ?? 'mac', url = PANES[platform][pane];
   // These two panes list the app only after it asked once.
-  if (platform === 'mac' && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
+  if (grantPrompts(platform) && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
   try {
     if (url === undefined) throw new Error(`no page for ${pane}`);
     await ctx.shell.openExternal(url);
@@ -89,9 +91,9 @@ export async function openSettings(ctx: OpsContext, pane: string): Promise<void>
 }
 
 export function permissionsOps(ctx: OpsContext): Ops {
-  const mac = (ctx.platform ?? 'mac') === 'mac';
+  const { platform = 'mac' } = ctx, prompts = grantPrompts(platform);
   // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
-  const kinds = mac ? PERMISSION_KINDS : ['microphone', 'notifications'];
+  const kinds = prompts ? PERMISSION_KINDS : ['microphone', 'notifications'];
   return {
     'permissions.status': async () => {
       const status = await helperStatus(ctx);
@@ -99,7 +101,7 @@ export function permissionsOps(ctx: OpsContext): Ops {
     },
     'permissions.request': async ([kind]) => {
       if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind)) throw new BridgeFailure('invalid_args', 'permission kind');
-      if (!mac && kind === 'notifications') return 'unsupported';
+      if (!prompts && kind === 'notifications') return 'unsupported';
       const state = await helperRequest(ctx, kind);
       return state === null ? 'unsupported' : webState(kind, state, ctx.helper);
     },

@@ -7,6 +7,7 @@ import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channel
 import type { ShellPlatform } from '../../common/config.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
+import { sharedTextureHandle } from '../platform/index.ts';
 import type { PreviewView } from './controller.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
@@ -160,7 +161,7 @@ export class WindowPreview implements PreviewView {
     let drawn = false;
     let imported: Electron.SharedTextureImported;
     // Electron holds the IOSurface itself, or duplicates the NT handle, when it imports a shared texture.
-    const handle = this.options.platform === 'windows' ? { ntHandle: surface.handle } : { ioSurface: surface.handle };
+    const handle = sharedTextureHandle(surface.handle, this.options.platform);
     try {
       imported = sharedTexture.importSharedTexture({
         textureInfo: { pixelFormat: 'bgra', codedSize: { width: surface.width, height: surface.height }, handle },
