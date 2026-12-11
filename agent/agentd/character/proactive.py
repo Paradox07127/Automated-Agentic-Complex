@@ -20,7 +20,6 @@ from observation.user_state import MODE_NAMES
 LEVEL = "P2"
 DWELL = 180  # seconds on one focus run before the judge is asked once
 UNKNOWN_DWELL = 2 * DWELL  # the same for an app the rules do not recognise
-UNKNOWN_IDLE = 60  # seconds since the last input within which the user counts as present at such an app
 DIALOG_ROLES = {"AXSheet"}
 DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog"}
 WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
@@ -85,7 +84,7 @@ class Proactive:
     def __init__(self, store, gate, publish, start_line, busy, judge=None, clock=time.time, spawn=_thread,
                  activity=None, claim=None, sessions=None, break_minutes=0, water_minutes=0, log=None,
                  user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=None,
-                 monotonic=time.monotonic):
+                 monotonic=time.monotonic, presence=lambda: "unknown"):
         """publish(event, data) -> /feed; start_line(line_id, text, reason=, material=) runs a mouth line, material
         (observed text or None) going to its live context only; busy() -> a line or speech is in progress; judge
         None turns comments off. activity() -> activity.assemble's result or None; claim(line_id, text, recheck,
@@ -99,9 +98,11 @@ class Proactive:
         language() -> the reply language code, None under "harness"; the lines' reason texts are in it.
         absence() -> user_now's open absence or None: the break and water clocks stand still through it and start
         over at its return (back). work(cwds) -> a short work-memory text for the sessions' cwds, or "", which a back
-        line without a concrete before_away welcomes from; None: none."""
+        line without a concrete before_away welcomes from; None: none. presence() -> user_now's presence; comments at
+        an app no activity is recognised for wait for "present"."""
         self.store, self.gate, self.publish, self.start_line, self.busy = store, gate, publish, start_line, busy
         self.user, self.language, self.absence, self.work = user, language, absence, work
+        self.presence = presence
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.monotonic = monotonic  # Local timers use elapsed seconds. Observations and logs use clock().
         self.activity, self.claim, self.sessions = activity, claim, sessions
@@ -124,7 +125,7 @@ class Proactive:
         self._seen = None  # what the last beat saw of the scene that decides whether she may interrupt
         self._asked = None  # start of the focus run the judge was asked about
         self._held_dwell = None  # (focus start, local hold reason), suppress repeated skip notices
-        self._present = False  # the last heartbeat had input within UNKNOWN_IDLE seconds
+        self._present = False  # user_now said present at the last heartbeat
         self._judge_lines = collections.OrderedDict()  # bounded local line -> judge id for explicit feedback
         self.misses = 0  # proactive lines in a row that got no answer
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
@@ -637,7 +638,7 @@ class Proactive:
         self._nudge("comment", data.get("window_id"), None, False, reason)
 
     def _dwell(self, body):
-        self._present = body["idle_s"] < UNKNOWN_IDLE and not body.get("locked") and not body.get("asleep")
+        self._present = self.presence() == "present"
         if self.gate.check("comment", datetime.datetime.fromtimestamp(self.clock())) == "companion_off":
             return
         run = self.store.dwell()

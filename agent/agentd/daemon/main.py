@@ -686,6 +686,7 @@ def main(secret_store=None):
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
                                      absence=lambda: server.user_now.snapshot()["absence"],
+                                     presence=lambda: server.user_now.snapshot()["presence"],
                                      work=(lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) if server.worklog else None)
 
     if light:

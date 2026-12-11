@@ -319,10 +319,11 @@ class ProactiveTest(unittest.TestCase):
         """Rebuild the proactive with an activity source that answers self.scene."""
         self.scene = {"activity": "editing_code", "subject": "orbit-ledger", "focus_id": "focus:1",
                       "can_interrupt": True, "now": None, **scene}
+        self.presence = "present"
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            self.start, lambda: self.busy,
                            judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f(),
-                           activity=lambda: dict(self.scene))
+                           activity=lambda: dict(self.scene), presence=lambda: self.presence)
 
     def silent(self, nudge):
         return {k: nudge[k] for k in ("speak", "line_id", "gate")}
@@ -376,16 +377,22 @@ class ProactiveTest(unittest.TestCase):
         self.run_for(2 * DWELL + 1, CODE)
         self.assertEqual((len(self.backend.states), self.lines), (1, []))
 
-    def test_an_unrecognised_app_is_held_without_recent_input_or_under_a_hold(self):
-        for extra, scene in (({"idle_s": 120.0}, {}), ({}, {"holds": ["fullscreen"]})):
-            with self.subTest(extra=extra, scene=scene):
+    def test_an_unrecognised_app_is_held_while_the_user_is_not_present_or_under_a_hold(self):
+        for presence, scene in (("afk", {}), ("present", {"holds": ["fullscreen"]})):
+            with self.subTest(presence=presence, scene=scene):
                 self.setUp()
                 self.with_scene(**{"activity": "unknown", "subject": None, "can_interrupt": False, "holds": [],
                                    **scene})
-                self.run_for(2 * DWELL + 1, CODE, **extra)
+                self.presence = presence
+                self.run_for(2 * DWELL + 1, CODE)
                 self.assertEqual(self.backend.states, [])
                 [nudge] = self.nudges("comment")
                 self.assertEqual(self.silent(nudge)["gate"], "cannot_interrupt")
+
+    def test_an_unrecognised_app_asks_the_judge_while_the_user_is_present_minutes_after_their_last_input(self):
+        self.with_scene(activity="unknown", subject=None, can_interrupt=False, holds=[])
+        self.run_for(2 * DWELL + 1, CODE, idle_s=120.0)
+        self.assertEqual(self.backend.states[0]["activity"], "unknown")
 
     def test_an_activity_change_while_the_judge_thinks_drops_the_comment(self):
         self.with_scene()
