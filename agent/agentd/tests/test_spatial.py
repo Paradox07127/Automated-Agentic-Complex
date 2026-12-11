@@ -34,6 +34,7 @@ from test_server import EVENTS, HOOK, UI  # noqa: E402
 from test_motion_chooser import families_pack, prefs_pack  # noqa: E402
 
 T0 = 1760900000.0
+STEP = {"kind": "step", "side": "left", "strides": 2, "returns": False}  # a short walk's target
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
 SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 
@@ -1262,7 +1263,7 @@ class ReceiptTest(SpatialCase):
         self.observes(spatial.KEPT + 2)
         self.assertIsNotNone(self.spatial.receipt_trace(sit))
         self.busy = {"short_walk"}  # the renderer does not let the walk take her out of the sit
-        walk = spatial._spec("short_walk", None, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.spatial.offer(walk), (True, None))
         self.flush()
         self.assertEqual(self.receipts(self.sent[-1]["behavior_id"]), [("rejected", "busy")])
@@ -1708,7 +1709,7 @@ class MotionLaneServerTest(ServerCase):
 
     def test_a_refused_proposal_writes_behavior_refused(self):
         self.server.spatial.stage = lambda: "offstage"
-        walk = spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.server.spatial.offer(walk), (False, "stage"))
         [refused] = self.events("behavior.refused")
         self.assertEqual(refused["attrs"], {"behavior_type": "short_walk", "trigger_source": "tick",
@@ -2023,7 +2024,7 @@ class ChooserTest(SpatialCase):
         self.run_clock(120)
         self.assertNotIn("busy", self.spatial.diag()["refused"])
         # a walk drives the whole body: the chosen loop ends, and none starts under it
-        self.assertTrue(self.spatial.offer(spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), (),
+        self.assertTrue(self.spatial.offer(spatial._spec("short_walk", STEP, "tick", None, 0, ("full_body",), (),
                                                          0.5, 60.0))[0])
         self.flush()
         self.assertEqual([m for m in self.performs() if m["layer"] == "base" and m["behavior_id"] in self.spatial.active],
@@ -3183,7 +3184,7 @@ class LocalMotionsTest(SpatialCase):
 
     def test_hover_plays_nothing_while_she_walks(self):
         self.start(self.hover_pack(), enter=False)
-        walk = spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.spatial.offer(walk), (True, None))
         self.flush()
         walk = self.sent[-1]
@@ -4237,7 +4238,7 @@ class HandoverTest(SpatialCase):
         self.flush()
         self.sent.clear()
         self.run_clock(3)
-        walk = spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.spatial.offer(walk), (False, "busy"))
         self.spatial.poll()
         self.flush()
@@ -4279,7 +4280,7 @@ class HandoverTest(SpatialCase):
     def test_a_loop_refused_busy_here_while_a_walk_holds_her_body_waits_as_one_the_renderer_rejected(self):
         self.run_clock(1)
         self.assertEqual(len(self.holds()), 1)
-        walk = spatial._spec("short_walk", None, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.spatial.offer(walk), (True, None))  # it replaces the loop
         self.flush()
         [walk_id] = [m["behavior_id"] for m in self.sent if m["type"] == "short_walk"]
@@ -4622,7 +4623,7 @@ class BusyTest(SpatialCase):
                 self.setUp()
                 self.spatial.body_state.update({"rev": 1, "at_ms": int(self.now * 1000), "holder": None, "blocks": [],
                                                 "places": BodyHolderTest.PLACES})
-                walk = spatial._spec("short_walk", None, "user", "test", 2, ("full_body",), ("user_drag",), 0.5, 5.0)
+                walk = spatial._spec("short_walk", STEP, "user", "test", 2, ("full_body",), ("user_drag",), 0.5, 5.0)
                 self.assertEqual(self.spatial.offer(walk), (True, None))  # not flushed: the renderer has not answered
                 blocker = next(reversed(self.spatial.active))
                 idle = spatial._spec("idle", None, "tick", "routine:test", 0, ("full_body",), (), 0.3, 60.0)
@@ -4717,7 +4718,7 @@ class ExitingSitTest(SpatialCase):
 
     def test_an_exiting_sit_without_a_terminal_receipt_ends_after_exit_wait(self):
         sit = self.exiting()
-        walk = spatial._spec("short_walk", None, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.step(spatial.EXIT_WAIT - 1.5)
         self.assertIn(sit["behavior_id"], self.spatial.active)
         self.assertEqual(self.spatial.offer(walk), (False, "busy"))
@@ -4803,7 +4804,7 @@ class PanelLookTest(SpatialCase):
 
     def test_while_she_walks_admit_refuses_the_look_and_the_trace_says_busy(self):
         self.facing(0)
-        walk = spatial._spec("short_walk", None, "user", "test", 1, ("full_body",), ("user_drag",), 0.5, 60.0)
+        walk = spatial._spec("short_walk", STEP, "user", "test", 1, ("full_body",), ("user_drag",), 0.5, 60.0)
         self.assertEqual(self.spatial.offer(walk), (True, None))
         self.flush()
         self.spatial.panel("comm", True, "left")

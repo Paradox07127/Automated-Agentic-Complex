@@ -6,7 +6,12 @@
    "seq": 1,
    "behavior_id": "b-e1-1",
    "type": "short_walk",
-   "target": null,
+   "target": {
+    "kind": "step",
+    "side": "left",
+    "strides": 2,
+    "returns": false
+   },
    "trigger": {
     "source": "tick",
     "event": null

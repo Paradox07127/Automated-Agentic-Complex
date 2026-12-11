@@ -24,7 +24,7 @@ OPTIONAL_SWITCHES = ("bust_framing", "hold_free_walks", "reduce_motion", "window
 BUST_HELD = ("sit", "hold_window_edge", "face")  # never sent in the bust framing, beside MOVING
 TYPING_MAX = 0.3  # intensity cap while the user types
 # type -> target kinds it accepts; None in the tuple means no target
-TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", None),
+TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step"),
            "sit": ("window", "object", None), "hold_window_edge": ("window",), "climb_window_top": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
            "perform": (None,)}

@@ -18,6 +18,7 @@ HOLD = {"event": "behavior", "seq": 7, "behavior_id": "b-e1-1", "type": "hold_wi
         "turn_generation": 3, "priority": 0, "expires_at_ms": 1760900600000, "intensity": 0.6,
         "channels": ["full_body", "left_hand", "contact"], "exit": ["target_gone", "user_drag"],
         "replaces": None, "trace_id": "t-1"}
+STEP = {"kind": "step", "side": "left", "strides": 2, "returns": False}
 REACTION = {"event": "session_reaction", "seq": 8, "display_session": "claude:B", "state": "error",
             "turn_generation": 3}
 
@@ -81,6 +82,7 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m["target"].update(strides=0), walk))
         self.assertTrue(self.broken(lambda m: m["target"].update(strides=True), walk))
         self.assertTrue(self.broken(lambda m: m["target"].pop("returns"), walk))
+        self.assertTrue(self.broken(lambda m: m.update(target=None), walk))  # a short walk always names where it goes
         self.assertTrue(self.broken(lambda m: m.update(type="observe", channels=["eyes", "head"]), walk))
 
     def test_sit_variant_must_be_known(self):
@@ -106,7 +108,7 @@ class MessageTest(unittest.TestCase):
                   "intensity": 0.3, "channels": ["eyes", "head"], "exit": ["user_typing"]}
         self.assertEqual(c1.check_message(typing), [])
         self.assertTrue(self.broken(lambda m: m.update(intensity=0.5), typing))
-        self.assertTrue(self.broken(lambda m: m.update(type="short_walk", target=None), typing))
+        self.assertTrue(self.broken(lambda m: m.update(type="short_walk", target=STEP), typing))
 
     def test_receipts_cancels_and_clause_intents(self):
         receipt = {"event": "receipt", "behavior_id": "b-e1-1", "phase": "blocked", "reason": "target_gone",
@@ -322,7 +324,7 @@ class MessageTest(unittest.TestCase):
     def test_an_exit_cancel_fits_the_behaviors_exit_and_the_receipt_table(self):
         listen = {**HOLD, "type": "listen", "target": {"kind": "user"}, "priority": 2, "channels": ["eyes", "head"],
                   "exit": ["speech_end"]}
-        walk = {**HOLD, "type": "short_walk", "target": None, "channels": ["full_body"],
+        walk = {**HOLD, "type": "short_walk", "target": STEP, "channels": ["full_body"],
                 "exit": ["user_typing", "user_drag"]}
         at = HOLD["expires_at_ms"] - 1000
         running = self.receipt("running", at - 10)
