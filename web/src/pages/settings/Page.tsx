@@ -238,7 +238,7 @@ function SettingsBody() {
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()
     ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
-      && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
+      && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
     : null;
   const view = results ? 'search' : group;
 

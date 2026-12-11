@@ -108,11 +108,18 @@ describe('settings on the Windows shell', () => {
     expect([unlinked('hk_ptt'), unlinked('hk_quick')]).toEqual(['unlinked', null]);
   });
 
+  it('lists no permission row in search before the shell has said which it reads', async () => {
+    window.agenticComplex = { ...window.agenticComplex!, permissions: { ...window.agenticComplex!.permissions, status: () => new Promise(() => {}) } };
+    await mount('&q=系统权限');
+    const found = await screen.findByRole('list', { name: /^搜索结果/ });
+    expect(found.getAttribute('aria-label')).toBe('搜索结果 1 项');
+    expect(found.textContent).not.toContain('屏幕录制');
+  });
+
   it('finds no hidden permission and no macOS row in search', async () => {
     await mount('&q=系统权限');
-    expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('麦克风与语音识别');
-    // The summary row and the one permission the shell reads.
-    expect(screen.getByRole('list', { name: '搜索结果 2 项' })).toBeTruthy();
+    // The summary row and the one permission the shell reads, once its read is in.
+    expect((await screen.findByRole('list', { name: '搜索结果 2 项' })).textContent).toContain('麦克风与语音识别');
     cleanup();
     await mount('&q=通知');
     const found = await screen.findByRole('list', { name: /^搜索结果/ });
