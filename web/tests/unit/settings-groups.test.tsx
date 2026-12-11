@@ -756,7 +756,8 @@ describe('groups follow live state and the agentd-off lock', () => {
       expect(req.mock.calls.filter(([, p]) => p === '/motion/settings')).toEqual([]);
       act(() => pluginsOn('motion_generation'));
       const testConnection = screen.getByRole('button', { name: '测试连接' });
-      await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
+      // Btn marks itself aria-disabled and ignores clicks until the token read is in; it never sets `disabled`.
+      await waitFor(() => expect(testConnection.getAttribute('aria-disabled')).toBeNull());
       fireEvent.click(testConnection);
       expect(await screen.findByText('令牌无效')).toBeTruthy();
       expect(req.mock.calls.filter(([, p]) => p === '/motion/test').map(([m, , b]) => [m, b])).toEqual([['POST', {}]]);
