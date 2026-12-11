@@ -93,11 +93,6 @@ export class ControlHost {
     return this.panel;
   }
 
-  /** Asks the helper for the endpoint. */
-  start(): Promise<void> {
-    return this.listen();
-  }
-
   /** The helper said hello (true) or went (false). A new helper has no endpoint and no snapshots. */
   helper(running: boolean): void {
     if (this.stopped) return;

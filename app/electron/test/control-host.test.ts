@@ -128,7 +128,7 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     newId: () => `id-${++ids}`,
     log: (line) => logs.push(line),
   });
-  void host.start();
+  host.helper(true);
   const states: unknown[] = [];
   host.events.subscribe((e: StreamEvent) => states.push(JSON.parse(e.data)));
   await settle(40);
