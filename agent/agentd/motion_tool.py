@@ -25,7 +25,7 @@ import sys
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import Library, PackageError, read_json, write_json
-from infra.platform import FBX_TOOL, LZFSE_LIB, MUSIC_TOOL, lock_file
+from infra.platform import FBX_TOOL, LZFSE_LIB, MUSIC_TOOL, lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
 # The host refuses a character with more action rows, or more motion media tracks, than these.
@@ -286,7 +286,7 @@ def mmd_list(args):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         doc = load_mmd(library)
         packages = [(package, mmd_rows(package), {report["action"]: report for report in vmd_reports(package)})
                     for package in library.packages() if package.render_enabled]
@@ -365,7 +365,7 @@ def mmd_sync(args):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         package = find(library, args.character)
         # key_text reads the live overlay, so it is taken before anything is staged.
         built_from = package.key_text
@@ -461,7 +461,7 @@ def run(args):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         built_from = package.key_text
         stage = stages / package.id
         unpacked = stages / (package.id + "-inputs")
@@ -584,7 +584,7 @@ def mmd_media(args):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         shared = load_mmd(library)
         entry = next((e for e in shared["entries"] if e["id"] == args.action and e["removed_at"] is None), None)
         if entry is None: fail("unknown_action", args.action + " is not in the MMD library")
@@ -629,7 +629,7 @@ def edit(args, remove):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         shared, entry = None, None
         if args.action.startswith("mmd_"):
             shared = load_mmd(library)
@@ -684,7 +684,7 @@ def chain(args):
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
         stage = stages / package.id
         built_from = package.key_text
         try:

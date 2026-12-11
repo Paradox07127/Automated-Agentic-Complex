@@ -19,6 +19,7 @@ import wave
 
 from character import pack_rows
 from character_library import Package, Library, read_json, write_json, need, export_package
+from infra.platform import plain_path
 from .common import clip_name
 from .package_copy import overlay_stage, publish_generation, slug, unique
 from .stance import stances
@@ -345,7 +346,8 @@ def decoder(source, decoded, tmp):
     need(tool and Path(tool).is_file(), 'bgm_decoder_missing')
     if source.suffix.lower() in ('.aif', '.aiff'): source = aiff_to_wav(source, Path(tmp)/'aiff.wav')
     trim = codec_trim(source)
-    return [tool, str(source), str(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
+    # A library path carries \\?\, which Media Foundation reads as a network path.
+    return [tool, plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
 
 
 def prepare_music(source, output, start, duration):

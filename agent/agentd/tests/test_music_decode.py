@@ -126,6 +126,18 @@ class CodecTrimTests(unittest.TestCase):
                 with self.subTest(source=name): self.assertEqual((frames, onset(left)), expected)
 
 
+class LongPathTests(unittest.TestCase):
+    def test_music_decode_gets_a_library_path_without_the_long_path_prefix(self):
+        """Media Foundation reads \\\\?\\D:\\ as a network path; the library root carries that prefix on Windows."""
+        from infra.platform import windows_plain_path
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(import_vmd.sys, "platform", "win32"), \
+                mock.patch.object(import_vmd, "plain_path", windows_plain_path), \
+                mock.patch.object(import_vmd, "codec_trim", lambda source: None), \
+                mock.patch.dict(os.environ, AAC_MUSIC_TOOL=sys.executable):
+            argv = import_vmd.decoder(Path("\\\\?\\D:\\library\\a.wav"), Path("\\\\?\\D:\\tmp\\decoded.wav"), tmp)
+        self.assertEqual(argv[1:], ["D:\\library\\a.wav", "D:\\tmp\\decoded.wav"])
+
+
 class AiffTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
