@@ -25,11 +25,11 @@
    "trace_id": "0d6c2b7e-6a1f-4f0e-9a51-2f4b8f1c9e30",
    "motion": {
     "id": "gm-3f9a0c41d27e65b8",
-    "package": "yvonne@1.0.14",
+    "package": "birch@1.0.0",
     "length_s": 3.0
    },
    "action": {
-    "id": "dialog_single_wave1",
+    "id": "wave",
     "length_s": 3.333
    }
   },

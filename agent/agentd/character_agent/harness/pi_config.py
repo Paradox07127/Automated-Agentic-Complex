@@ -112,7 +112,7 @@ class PiConfig:
                 "node_minimum": PI_NODE_MINIMUM, "provider": self.provider, "model": self.model,
                 "auth_source": self.auth_source, "has_key": bool(self.api_key),
                 "runtime_source": self.runtime_source, "max_turns": self.max_turns,
-                "max_budget_usd": self.max_budget_usd, "persist_session": False}
+                "max_budget_usd": self.max_budget_usd}
 
 
 def user_pi_dirs():

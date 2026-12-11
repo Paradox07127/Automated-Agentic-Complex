@@ -10,8 +10,8 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_library import (SUFFIX, Library, Package, PackageError, container, export_package, package_failure, read_json,
-                               relative, write_json)
+from character_library import (EXECUTABLES, NATIVE_FIELDS, SUFFIX, Library, Package, PackageError, container, export_package,
+                               package_failure, read_json, relative, write_json)
 from support import pack
 
 PROTOCOL = Path(__file__).resolve().parents[3] / "protocol/character-library/fixtures"
@@ -132,6 +132,12 @@ class CharacterLibraryTests(unittest.TestCase):
                      "/poses/idle.json", r"poses\..\idle.json"):
             with self.subTest(name=name), self.assertRaises(PackageError):
                 stage / relative(name)
+
+    def test_the_contract_constants_equal_the_readers(self):
+        # The renderer's Swift tests compare their own lists to the same file.
+        contract = read_json(PROTOCOL.parent / "constants.json")
+        self.assertEqual(contract["executable_suffixes"], sorted(s[1:] for s in EXECUTABLES))
+        self.assertEqual(contract["native_fields"]["required"] + contract["native_fields"]["optional"], list(NATIVE_FIELDS))
 
     def test_an_import_copies_the_one_file_and_names_it_in_the_catalog(self):
         source = published(self.root / "base")

@@ -19,13 +19,13 @@
       "created_from": "user",
       "conversation_id": "conversation-1",
       "scope_id": null,
-      "next_run_at": 1793835000.0,
-      "last_run_at": 1793811600.0,
+      "next_run_at": 1793269800.0,
+      "last_run_at": 1793183400.0,
       "last_job_id": "job-1",
       "last_error": null,
-      "created_at": 1793811600.0,
-      "updated_at": 1793811600.0,
-      "accepted_at": 1793811600.0
+      "created_at": 1792976400.0,
+      "updated_at": 1792976400.0,
+      "accepted_at": 1792976400.0
     }
   ]
 }

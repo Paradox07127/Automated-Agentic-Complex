@@ -27,7 +27,7 @@
     "id": "dialog_nod"
    },
    "action": {
-    "id": "dialog_single_wave1",
+    "id": "wave",
     "length_s": 3.333
    }
   }

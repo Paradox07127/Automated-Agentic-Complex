@@ -236,6 +236,7 @@
     },
     "ax.watch": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 2000,
+      "description": "同一 watch_id 再发 ax.watch（pid 为 null 的停止也一样）时，旧订阅照常发事件，直到新请求过了提交点才撤下；新请求出错或被取消时旧订阅不变。",
       "params": {"pid": "int+?", "notifications": "arr<enum(focus|window|title|value|selection|geometry)>"},
       "params_optional": {"read_selected_text": "bool", "read_value": "bool", "manual_accessibility": "bool", "watch_id": "str+"},
       "result": {"watching": "bool", "pid": "int+?"},

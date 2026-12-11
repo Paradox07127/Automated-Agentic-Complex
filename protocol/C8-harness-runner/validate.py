@@ -28,7 +28,7 @@ TYPES = {
 }
 # agentd -> runner; these frames carry no seq.
 TO_RUNNER = {
-    # Codex: start app-server for this config before the init, whose config must equal it.
+    # Codex and Claude: start the CLI for this config before the init, whose config must equal it.
     "prewarm": {"config": "object"},
     "init": {"config": "object", "system_prompt": "str", "tools": "array"},
     "query": {"run_id": "str", "prompt": "str", "history": "array_or_null"},

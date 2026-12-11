@@ -24,7 +24,7 @@
    "replaces": null,
    "trace_id": "0d6c2b7e-6a1f-4f0e-9a51-2f4b8f1c9e30",
    "action": {
-    "id": "dialog_single_wave1",
+    "id": "wave",
     "length_s": 3.333
    }
   },
