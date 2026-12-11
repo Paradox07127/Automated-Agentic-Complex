@@ -178,11 +178,11 @@ test('avatar.motionOverrides.set refuses an oversized override set and stores no
   }
 });
 
-test('avatar.motionOverrides.set: a renderer that does not list motion_overrides, or none connected, is not_implemented; the store stays', async () => {
+test('avatar.motionOverrides.set: a renderer that does not list motion_overrides, or none connected, is stored_not_applied; the store stays', async () => {
   for (const link of [new FakeLink(['actions', 'ack', 'play_chain']), (() => { const l = new FakeLink(); l.hello = null; return l; })()]) {
     const f = fixture({ link });
     try {
-      assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), err('not_implemented', NOT_LISTED));
+      assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), err('stored_not_applied', NOT_LISTED));
       assert.deepEqual((f.config().motion_overrides as Record<string, unknown>).si, OVERRIDES);
       assert.deepEqual(link.overrides, []);
     } finally {

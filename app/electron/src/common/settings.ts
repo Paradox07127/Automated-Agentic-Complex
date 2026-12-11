@@ -467,14 +467,24 @@ function describe(raw: unknown): string {
   return JSON.stringify(raw) ?? String(raw);
 }
 
-/** config.json `proxy_url`: empty for none, or `(http|https|socks5|socks5h)://host[:port]` with nothing after it but a slash; no user or password. */
-export function validProxyUrl(v: string): boolean {
-  if (v === '') return true;
+/** protocol.ts `ProxyCheck` `reason`. */
+export type ProxyProblem = 'scheme' | 'credentials' | 'form';
+
+/** Why `v` is no config.json `proxy_url`, null when it is one: empty for none, or `(http|https|socks5|socks5h)://host[:port]`
+ *  with nothing after it but a slash; no user or password. */
+export function proxyUrlProblem(v: string): ProxyProblem | null {
+  if (v === '') return null;
+  if (v.includes('@')) return 'credentials';
   // eslint-disable-next-line no-control-regex
-  if (/[?#@\\\s\u0000-\u001f\u007f-\u009f]/.test(v)) return false;
+  if (/[?#\\\s\u0000-\u001f\u007f-\u009f]/.test(v)) return 'form';
   const url = URL.parse(v);
-  if (url === null || !['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol)) return false;
-  return url.hostname !== '' && (url.pathname === '' || url.pathname === '/') && url.search === '' && url.hash === '';
+  if (url === null) return /^(https?|socks5h?):/i.test(v) ? 'form' : 'scheme';
+  if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol)) return 'scheme';
+  return url.hostname !== '' && (url.pathname === '' || url.pathname === '/') && url.search === '' && url.hash === '' ? null : 'form';
+}
+
+export function validProxyUrl(v: string): boolean {
+  return proxyUrlProblem(v) === null;
 }
 
 /** A valid `proxy_url` as it is kept: `scheme://host[:port]` in lower case, without the default port or a slash. */

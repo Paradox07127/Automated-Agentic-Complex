@@ -253,6 +253,9 @@ test('settings.save writes the changed keys and refuses launch keys and bad valu
       { ok: true, value: { restart: 'none', notApplied: [], error: '⌃⌥H 已被「显示或隐藏角色」占用' } });
     assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌘K'), { ok: true, value: { ok: false, conflictWith: '命令面板' } });
     assert.deepEqual(await call('settings.validateHotkey', 'mute', '⌃A'), { ok: false, error: { code: 'unknown_setting', detail: 'mute' } });
+    assert.deepEqual(await call('settings.validateProxy', 'socks5://127.0.0.1:1080'), { ok: true, value: { ok: true } });
+    assert.deepEqual(await call('settings.validateProxy', 'http://u:p@h:1'), { ok: true, value: { ok: false, reason: 'credentials' } });
+    assert.deepEqual(await call('settings.validateProxy', 1), { ok: false, error: { code: 'invalid_args', detail: 'url must be a string' } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

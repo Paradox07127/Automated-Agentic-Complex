@@ -628,7 +628,11 @@
     "connection": "Connection {{n}}"
   },
   "network": {
-    "invalid": "Must start with http:// or https:// and contain only the host and port, without a user name or password",
+    "invalid": {
+      "scheme": "Must start with http://, https://, socks5:// or socks5h://",
+      "credentials": "Can’t contain a user name or password",
+      "form": "Must contain only the host and port, without a path, query or spaces"
+    },
     "section": "Network",
     "descOn": "The background service and the Pi, Codex and Claude Code engines reach the internet through this proxy",
     "descOff": "Leave empty to use no extra proxy",

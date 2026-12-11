@@ -218,6 +218,16 @@ describe('编排', () => {
     expect(screen.getByRole('button', { name: '保存' })).toBeTruthy();
   });
 
+  it('takes a save her renderer cannot apply as stored: the changes go and it says they are not applied', async () => {
+    vi.spyOn(bridge.avatar.motionOverrides, 'set').mockRejectedValueOnce({ code: 'stored_not_applied', detail: '当前版本角色不支持动作设置' });
+    await mount(toast);
+    await setWeight(FIDGET, '4');
+    await save();
+    expect(toast).toHaveBeenLastCalledWith('上次保存未生效：当前版本暂不支持', { severity: 'warning' });
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
+    expect(weight(FIDGET).value).toBe('4');
+  });
+
   it('locks every write and says so while the avatar is not running, and can still be browsed', async () => {
     await mount(toast, true);
     expect(weight(FIDGET).disabled).toBe(true);

@@ -137,20 +137,28 @@ function Settings({ character: id, switching, offline, toast }: MotionSettingsPr
 
   const save = () => {
     const next = d.next(rows, value);
+    /** The set is stored: the draft goes, and each entry the avatar did not take is marked. */
+    const landed = (skipped: MotionOverrideAdjusted[]) => {
+      qc.setQueryData(ovKey, next);
+      d.clear();
+      const marks: Record<Kind, Record<string, string>> = { chain: {}, pool: {}, blend_in: {} };
+      for (const a of skipped) marks[a.kind][a.key] = a.kind === 'blend_in' ? t('shared.noClip') : adjustedText(a.reason);
+      setAdjusted(marks);
+    };
     setSaving(true);
     getBridge()
       .avatar.motionOverrides.set(id, next)
       .then(
         (reply) => {
-          qc.setQueryData(ovKey, next);
-          d.clear();
-          const marks: Record<Kind, Record<string, string>> = { chain: {}, pool: {}, blend_in: {} };
-          for (const a of reply.adjusted) marks[a.kind][a.key] = a.kind === 'blend_in' ? t('shared.noClip') : adjustedText(a.reason);
-          setAdjusted(marks);
+          landed(reply.adjusted);
           const n = reply.adjusted.length;
           toast(n > 0 ? t('settings.savedSkipped', { count: n }) : t('common:status.saved'), n > 0 ? { severity: 'warning' } : undefined);
         },
-        (e: unknown) => toast(t('settings.saveFailedToast', { reason: SAVE_FAILED[codeOf(e) ?? ''] ?? hostText(e) }), { severity: 'danger' }),
+        (e: unknown) => {
+          if (codeOf(e) !== 'stored_not_applied') return toast(t('settings.saveFailedToast', { reason: SAVE_FAILED[codeOf(e) ?? ''] ?? hostText(e) }), { severity: 'danger' });
+          landed([]);
+          toast(t('pool.adjusted', { reason: t('shared.notSupported') }), { severity: 'warning' });
+        },
       )
       .finally(() => setSaving(false));
   };

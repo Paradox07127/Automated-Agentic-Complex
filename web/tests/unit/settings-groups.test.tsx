@@ -634,19 +634,25 @@ describe('rows for 简报时间 and 代理', () => {
   });
 
   describe('服务 › 网络 › 代理', () => {
-    it('saves an http(s) proxy on blur as a backend setting, and names what is wrong with another form instead', async () => {
+    it('saves a proxy the shell takes on blur as a backend setting, and says why the shell would refuse another instead', async () => {
       await mount('&group=services');
       const field = await screen.findByRole('textbox', { name: '代理' });
       const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-      fireEvent.change(field, { target: { value: 'socks5://127.0.0.1:1080' } });
+      const check = vi.spyOn(window.agenticComplex!.settings, 'validateProxy');
+      fireEvent.change(field, { target: { value: 'http://u:p@127.0.0.1:7890' } });
       await act(async () => void fireEvent.blur(field));
       expect(save).not.toHaveBeenCalled();
-      expect(row('proxy').textContent).toContain('须以 http://');
-      fireEvent.change(field, { target: { value: ' http://127.0.0.1:7890 ' } });
+      expect(row('proxy').textContent).toContain('不可携带用户名或密码');
+      check.mockResolvedValueOnce({ ok: false, reason: 'scheme' });
+      fireEvent.change(field, { target: { value: 'ftp://127.0.0.1:21' } });
       await act(async () => void fireEvent.blur(field));
-      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'http://127.0.0.1:7890' }));
+      expect(row('proxy').textContent).toContain('须以 http://、https://、socks5:// 或 socks5h:// 开头');
+      fireEvent.change(field, { target: { value: ' socks5://127.0.0.1:1080 ' } });
+      await act(async () => void fireEvent.blur(field));
+      expect(check).toHaveBeenLastCalledWith('socks5://127.0.0.1:1080');
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'socks5://127.0.0.1:1080' }));
       await waitFor(() => expect(row('proxy').textContent).toContain('重启后台后生效'));
-      expect(row('proxy').textContent).not.toContain('要以 http://');
+      expect(row('proxy').textContent).not.toContain('须以 http://');
     });
 
     it('has an ⓘ, is found by search, and 恢复默认 leaves it', async () => {

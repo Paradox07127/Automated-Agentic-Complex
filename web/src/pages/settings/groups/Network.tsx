@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../../bridge';
 import { Field } from '../../../ui';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-
-/** What the shell takes for config.json `proxy_url` (app/electron settings.ts validProxyUrl). */
-const PROXY_URL = /^https?:\/\/[^/?#@\s]+\/?$/;
 
 /** 网络: the HTTP(S) proxy agentd and the kernels it starts go out through; written on blur, applied with a backend restart. */
 export function NetworkSection() {
@@ -15,9 +13,10 @@ export function NetworkSection() {
   const { model, ro } = useSettings();
   const saved = String(model.value('proxy') ?? '');
   const [bad, setBad] = useState<string | null>(null);
-  const commit = (raw: string) => {
+  const commit = async (raw: string) => {
     const v = raw.trim();
-    if (v !== '' && !PROXY_URL.test(v)) return setBad(t('network.invalid'));
+    const check = await getBridge().settings.validateProxy(v);
+    if (!check.ok) return setBad(t(`network.invalid.${check.reason}`));
     setBad(null);
     if (v !== saved) model.set('proxy', v);
   };
@@ -38,7 +37,7 @@ export function NetworkSection() {
             invalid={bad != null}
             disabled={ro}
             spellCheck={false}
-            onBlur={(e) => commit(e.currentTarget.value)}
+            onBlur={(e) => void commit(e.currentTarget.value)}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
         }

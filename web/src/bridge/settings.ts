@@ -47,6 +47,10 @@ export interface SettingsChange {
 
 export type HotkeyCheck = { ok: true } | { ok: false; conflictWith: string };
 
+/** Whether a save would take a 代理 URL: `scheme` not http(s):// or socks5(h)://, `credentials` a user or password in it, `form`
+ *  more than host and port or a space or control character. */
+export type ProxyCheck = { ok: true } | { ok: false; reason: 'scheme' | 'credentials' | 'form' };
+
 /** What turning a destructive setting off would delete now, by agentd category; `total` sums `counts`. */
 export interface DeletionPreview {
   total: number;
@@ -67,6 +71,8 @@ export interface SettingsOps {
   /** Counts for the danger dialog of a destructive setting; deletes nothing. */
   previewDestructive(id: SettingId): Promise<DeletionPreview>;
   validateHotkey(id: SettingId, combo: string): Promise<HotkeyCheck>;
+  /** The shell's own check of config.json `proxy_url`; empty is none, and valid. */
+  validateProxy(url: string): Promise<ProxyCheck>;
   recordHotkey(id: SettingId): Promise<string | null>;
   wipeLocalData(): Promise<void>;
   /** Pushes the ids whose saved value the native side changed outside the settings pages; read them again. */

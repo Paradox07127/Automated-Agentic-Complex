@@ -178,6 +178,27 @@
     }
   },
   {
+    "op": "settings.validateProxy",
+    "surface": "main",
+    "args": [
+      "socks5://127.0.0.1:1080"
+    ],
+    "value": {
+      "ok": true
+    }
+  },
+  {
+    "op": "settings.validateProxy",
+    "surface": "main",
+    "args": [
+      "http://user:pass@127.0.0.1:7890"
+    ],
+    "value": {
+      "ok": false,
+      "reason": "credentials"
+    }
+  },
+  {
     "op": "settings.recordHotkey",
     "surface": "main",
     "args": [

@@ -63,7 +63,6 @@ const UNMIGRATED = [
   'src/pages/chat/demo.ts',
   'src/pages/chat/turnTrace.ts',
   'src/pages/onboarding/route.ts',
-  'src/pages/onboarding/demo.ts',
   'src/pages/character/modSettingsTable.ts',
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',

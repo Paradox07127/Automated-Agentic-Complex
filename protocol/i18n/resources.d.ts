@@ -7786,7 +7786,11 @@ export interface Resources {
       "connection": "连接 {{n}}"
     },
     "network": {
-      "invalid": "须以 http:// 或 https:// 开头，仅包含主机与端口，不可携带用户名或密码",
+      "invalid": {
+        "scheme": "须以 http://、https://、socks5:// 或 socks5h:// 开头",
+        "credentials": "不可携带用户名或密码",
+        "form": "仅包含主机与端口，不可包含路径、参数或空格"
+      },
       "section": "网络",
       "descOn": "后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网",
       "descOff": "留空时不配置额外代理",

@@ -36,7 +36,7 @@ const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json
 /** The implemented ops that have a fixture. */
 const IMPLEMENTED = [
   'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
-  'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey',
+  'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey', 'settings.validateProxy',
   'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
   'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.removePackage', 'character.listImportedMotions',
   'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',

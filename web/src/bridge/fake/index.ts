@@ -10,6 +10,7 @@ import type {
   PermissionKind,
   PermissionState,
   ProcessState,
+  ProxyCheck,
   RuntimeSnapshot,
   SettingId,
   SettingValue,
@@ -120,6 +121,15 @@ function sent(op: string, arg: unknown, glass?: GlassRect[]) {
 
 const done = async (): Promise<void> => {};
 const none: Unsubscribe = () => {};
+
+/** `settings.validateProxy` as native answers it (app/electron settings.ts proxyUrlProblem). */
+function fakeProxyCheck(v: string): ProxyCheck {
+  if (v === '') return { ok: true };
+  if (v.includes('@')) return { ok: false, reason: 'credentials' };
+  if (/[?#\\\s]/.test(v)) return { ok: false, reason: 'form' };
+  if (!/^(https?|socks5h?):\/\//i.test(v)) return { ok: false, reason: 'scheme' };
+  return /^[a-z0-9]+:\/\/[^/]+\/?$/i.test(v) ? { ok: true } : { ok: false, reason: 'form' };
+}
 
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
@@ -352,6 +362,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         counts: { task_understanding: 12, browser_text: 96, typed_values: 0, episodes: 71, facts: 9 },
       }),
       validateHotkey: async () => ({ ok: true }),
+      validateProxy: async (url) => fakeProxyCheck(url),
       recordHotkey: async () => null,
       wipeLocalData: done,
       desktopShortcut: async () => null,

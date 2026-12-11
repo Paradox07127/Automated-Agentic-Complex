@@ -564,7 +564,7 @@ export function avatarOps(ctx: OpsContext): Ops {
         ctx.log(`motion_overrides ${character} not stored: ${e instanceof Error ? e.message : String(e)}`);
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: e instanceof Error ? e.message : String(e) }));
       }
-      if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED());
+      if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('stored_not_applied', UNLISTED());
       return bridged(async () => {
         const receipt = await link.setMotionOverrides!(character, sentOverrides(overrides));
         return { applied: { ...receipt.applied }, adjusted: receipt.adjusted };
