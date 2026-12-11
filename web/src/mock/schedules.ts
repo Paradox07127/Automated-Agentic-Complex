@@ -5,13 +5,13 @@ import { NOW } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
 
 const NOW_S = NOW / 1000;
-/** C6's `GET /schedules` reply; the JSON import widens trigger.kind to string. */
-const FIXTURE = schedulesFixture.schedules as WireSchedule[];
+/** C6's `GET /schedules` first reply; the fixture's other items are type samples, not demo rows. The JSON import widens trigger.kind to string. */
+const FIXTURE = schedulesFixture.schedules[0] as WireSchedule;
 const { next_run_at: NEXT_S, created_at: BASE_S } = schedulesFixture.schedules[0]!;
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 const INITIAL_SCHEDULES: readonly WireSchedule[] = [
-  ...FIXTURE,
+  FIXTURE,
   {
     schedule_id: 'schedule-2',
     title: '每周五整理周报',
