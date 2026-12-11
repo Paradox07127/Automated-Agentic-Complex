@@ -73,7 +73,7 @@ def session(name, state, cwd=None):
 class ThoughtsTest(unittest.TestCase):
     def setUp(self):
         self.now = T0
-        self.gate = Gate(enabled=True, monotonic=lambda: self.now, spawn=lambda f: f())
+        self.gate = Gate(enabled=True, spawn=lambda f: f())
         self.client, self.published = FakeSemantic(), []
         self.scene = {"activity": "editing_code", "confidence": 0.8, "mode": "coding", "state": "flowing"}
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]

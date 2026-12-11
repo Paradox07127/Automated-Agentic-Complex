@@ -37,13 +37,12 @@ PLUGINS = {"share_page_text": "screen_awareness", "share_typed_text": "screen_aw
 
 class LiveSettingsTest(unittest.TestCase):
     def setUp(self):
-        self.tick = 0.0
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI,
-                                                events_token="events-token", gate=Gate(enabled=True, monotonic=lambda: self.tick))
+                                                events_token="events-token", gate=Gate(enabled=True))
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)

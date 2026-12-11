@@ -111,7 +111,7 @@ def _notify(h, body):
                           "beyond it.")
         if server.claim_line(f"integration-{secrets.token_hex(6)}", instruction, recheck,
                              reason={"code": KIND, "source": source}, material=f"From: {source}\nNotice:\n{text}"):
-            server.gate.commit(KIND)
+            server.gate.commit()
             return h.json(200, {"delivered": "voice"})
         reason = "busy"
     _card(h, KIND, source, text, reason)
@@ -129,7 +129,7 @@ def _say(h, body):
                              f"An outside tool ({source}) had her say a line of its own word for word.",
                              _recheck(server, SAY_KIND), reason={"code": SAY_KIND, "source": source},
                              scripted=(SAY_KIND, text)):
-            server.gate.commit(SAY_KIND)
+            server.gate.commit()
             return h.json(200, {"delivered": "spoken"})
         reason = "busy"
     _card(h, SAY_KIND, source, text, reason)

@@ -6,6 +6,7 @@ from pathlib import PurePath
 from sessions.events import tool_category
 from sessions.registry import DESKTOP_DONE_SECONDS, agent_state, own_app_wait
 from brain.language import localized
+from infra import plugins
 from infra.loop_failures import LoopFailures
 
 LOG = logging.getLogger(__name__)
@@ -343,7 +344,7 @@ def snapshot(server, now=None):
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     thoughts = server.thoughts
     observation_paused = server.observation_paused()
-    proactive = server.interaction.proactive_speech and server.gate.enabled
+    proactive = plugins.on('light_ai') and server.interaction.proactive_speech and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
             'sessions': sessions[:SESSIONS_SHOWN], 'additional_sessions': max(0, len(sessions) - SESSIONS_SHOWN),
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),

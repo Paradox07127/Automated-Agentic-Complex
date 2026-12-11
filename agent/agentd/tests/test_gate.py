@@ -35,7 +35,6 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.check("comment", NOON), "disabled")
 
     def after(self, seconds):
-        self.elapsed = seconds
         return at(seconds=seconds)
 
     def stored_gate(self):
@@ -51,8 +50,7 @@ class GateTest(unittest.TestCase):
             return db.execute("SELECT count, blocked FROM gate_day").fetchall()
 
     def gate(self, **config):
-        self.elapsed = 0
-        gate = Gate(enabled=True, monotonic=lambda: self.elapsed, **{"spawn": lambda fn: fn(), **config})
+        gate = Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
         gate.set_companion(True)
         return gate
 
@@ -352,19 +350,19 @@ class GateDayStoreTest(unittest.TestCase):
         now = datetime.datetime.now()
         g = self.gate()
         for _ in range(3):
-            g.commit("comment", now)
+            g.commit(now)
         g.meeting = True
         g.set_companion(True)
         self.assertEqual(g.admit("comment", "P2", now), (False, "meeting"))
         again = self.gate()
         self.assertEqual(self.day_rows(), [(now.date().isoformat(), 3, 1)])
-        again.commit("comment", at(now, days=1))
+        again.commit(at(now, days=1))
         self.assertEqual(self.day_rows()[-1][1:], (1, 0))
 
     def test_a_count_from_another_day_starts_over(self):
-        self.gate().commit("comment", at(datetime.datetime.now(), days=-1))
+        self.gate().commit(at(datetime.datetime.now(), days=-1))
         now = datetime.datetime.now()
-        self.gate().commit("comment", now)
+        self.gate().commit(now)
         self.assertEqual(self.day_rows(), [(at(now, days=-1).date().isoformat(), 1, 0), (now.date().isoformat(), 1, 0)])
 
     def test_a_raised_bar_survives_a_restart(self):
@@ -420,7 +418,7 @@ class GateDayStoreTest(unittest.TestCase):
     def test_only_the_last_seven_days_are_kept(self):
         g, now = self.gate(), datetime.datetime.now()
         for back in range(9, -1, -1):
-            g.commit("comment", at(now, days=-back))
+            g.commit(at(now, days=-back))
         self.assertEqual(self.days(), [at(now, days=-back).date().isoformat() for back in range(6, -1, -1)])
 
     def test_concurrent_admit_and_commit_are_serialized(self):
@@ -435,7 +433,7 @@ class GateDayStoreTest(unittest.TestCase):
                 for i in range(25):
                     ts = at(NOON, seconds=offset * 100 + i)
                     g.admit("comment", "P2", ts, commit=False)
-                    g.commit("comment", ts)
+                    g.commit(ts)
             except Exception as exc:  # pragma: no cover
                 errors.append(exc)
 

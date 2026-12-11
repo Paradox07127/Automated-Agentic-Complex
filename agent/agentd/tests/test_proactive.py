@@ -79,7 +79,7 @@ class ProactiveTest(unittest.TestCase):
         self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
                                     Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
         self.addCleanup(self.store.close)
-        self.gate = Gate(enabled=True, monotonic=self.clock, spawn=lambda f: f())
+        self.gate = Gate(enabled=True, spawn=lambda f: f())
         self.gate.set_companion(True)
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
         self.materials = []
@@ -96,7 +96,7 @@ class ProactiveTest(unittest.TestCase):
     def voice(self, line_id):
         """What the server does when a proactive line's first clause is voiced."""
         self.voiced_at = datetime.datetime.fromtimestamp(self.now)
-        self.gate.commit("comment", self.voiced_at)
+        self.gate.commit(self.voiced_at)
         self.p.voiced(line_id)
 
     def run_for(self, seconds, front, **extra):
@@ -516,7 +516,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual((self.p.misses, self.comment_reason()), (0, None))
 
     def test_an_answer_still_resets_misses_with_a_state_scale(self):
-        self.gate = Gate(enabled=True, state_scale=lambda: 1.5, monotonic=self.clock)
+        self.gate = Gate(enabled=True, state_scale=lambda: 1.5)
         self.gate.set_companion(True)
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            self.start, lambda: self.busy, judge=Judge(self.backend), clock=self.clock, monotonic=self.clock,
@@ -865,7 +865,7 @@ class ProactiveTest(unittest.TestCase):
         [(line_id, text, reason)] = self.claims
         self.assertIn("drink water", text)
         self.assertEqual(reason["code"], "water")
-        self.assertTrue(self.p.voiced(line_id))
+        self.p.voiced(line_id)
         self.assertEqual(self.gate.check("water", subject="water:0"), "said")
         self.desk(0.5, idle_s=4)
         self.assertEqual(len(self.claims), 1)
@@ -898,7 +898,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertNotIn("SECRET-TITLE", text)
         self.desk(1)  # the clock started again
         self.assertEqual(len(self.claims), 1)
-        self.assertTrue(self.p.voiced(line_id))
+        self.p.voiced(line_id)
         self.desk(43)  # the next one is due 45 minutes after this one
         self.assertEqual(len(self.claims), 1)
         self.desk(1.5)
@@ -998,15 +998,6 @@ class ProactiveTest(unittest.TestCase):
         self.desk(45)  # due again 45 min after the last line
         self.assertEqual([reason["minutes"] for _, _, reason in self.claims], [60, 105])
         self.assertIn("105 minutes", self.claims[1][1])
-
-    def test_voiced_break_commits_break_not_comment(self):
-        self.breaking(break_minutes=45)
-        self.desk(45.5)
-        [(line_id, _, _)] = self.claims
-        self.assertEqual(self.gate._count, 0)
-        self.assertTrue(self.p.voiced(line_id))
-        self.assertEqual(self.gate._count, 1)
-        self.assertFalse(self.p.voiced("another-line"))
 
 
 class StuckTest(unittest.TestCase):
@@ -1126,14 +1117,13 @@ class StuckTest(unittest.TestCase):
         self.beats(10, typing=False)
         self.assertEqual(len(self.claims), 1)
 
-    def test_voiced_stuck_commits_stuck(self):
+    def test_voiced_stuck_takes_its_subject(self):
         self.beats(130, typing=False)
         [(line_id, _, _)] = self.claims
         subject = repr(("Endfield", "error: line  failed"))
         self.assertIsNone(self.gate.check("stuck", subject=subject))
-        self.assertTrue(self.p.voiced(line_id))
+        self.p.voiced(line_id)
         self.assertEqual(self.gate.check("stuck", subject=subject), "said")
-        self.assertFalse(self.p.voiced("another-line"))
 
     def test_a_reset_while_the_line_is_made_asks_nothing(self):
         resets = []
@@ -1165,7 +1155,7 @@ class ProactiveClockJumpTest(unittest.TestCase):
         self.elapsed = 0
         self.wall_start = T0
         self.nudges = []
-        self.gate = Gate(enabled=True, monotonic=lambda: self.elapsed)
+        self.gate = Gate(enabled=True)
         store = Mock()
         store.blacklist.scrub.return_value = CODE
         self.scene = {"activity": "coding", "can_interrupt": True, "state": "flowing"}

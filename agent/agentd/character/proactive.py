@@ -92,7 +92,7 @@ class Proactive:
         None turns comments off. activity() -> activity.assemble's result or None; claim(line_id, text, recheck,
         reason, material=) -> True when it started the line on an idle mouth, used instead of busy() and
         start_line when given; recheck() -> may the line still be voiced. Whoever runs the line calls
-        gate.commit("comment") and voiced() once it is voiced. sessions() -> Registry.snapshot(); None turns
+        gate.commit() and voiced() once it is voiced. sessions() -> Registry.snapshot(); None turns
         back reports off. break_minutes: active minutes before a break line; 0 turns it off.
         water_minutes: active minutes before a water line, which waits for a quiet moment; 0 turns it off.
         log: the ProactiveLog unanswered lines are marked ignored in; None marks none.
@@ -106,16 +106,12 @@ class Proactive:
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.monotonic = monotonic  # Local timers use elapsed seconds. Observations and logs use clock().
         self.activity, self.claim, self.sessions = activity, claim, sessions
-        self._back = None  # line_id of the last started back report; voiced() counts it
         self.break_minutes, self.water_minutes = break_minutes, water_minutes
         self._water_s = 0.0  # active seconds since the last water reminder
         self._water_beat = None  # monotonic() time of the last active heartbeat; None after an inactive one
         self._water_round = 0  # water reminders said; each due one is its own subject
-        self._water_line = None
-        self._break_line = None  # line_id of the last started break line; voiced() counts it
         self._active_since = None  # monotonic() time the user's present run began; None while away
         self._break_due = None  # monotonic() time the next break line is due
-        self._stuck_line = None  # line_id of the last started stuck line; voiced() counts it
         self._stuck_since = None  # monotonic() time the scene became stuck on _stuck_key; None while it is not
         self._stuck_key = None  # (thread, blocker without digits) of the present stuck run
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)  # (thread, blocker without digits) asked about
@@ -143,8 +139,8 @@ class Proactive:
         return min(4, 2 ** (self.misses // 3))
 
     def voiced(self, line_id):
-        """A proactive line was voiced; the one before it, still unanswered, is a miss. True when it was a back,
-        break, water or stuck line, which Proactive commits itself. The gate takes the line's subject from now."""
+        """A proactive line was voiced; the one before it, still unanswered, is a miss. The gate takes the line's
+        subject from now."""
         self.gate.voiced(line_id)
         with self._lock:
             if self._open is not None:
@@ -153,23 +149,6 @@ class Proactive:
             if self._pending is not None and self._pending[0] == line_id:
                 self._subjects.append(self._pending[1])
                 self._pending = None
-            if self._back == line_id:
-                self._back = None
-                self.gate.commit("back")
-                return True
-            if self._break_line == line_id:
-                self._break_line = None
-                self.gate.commit("break")
-                return True
-            if self._water_line == line_id:
-                self._water_line = None
-                self.gate.commit("water")
-                return True
-            if self._stuck_line == line_id:
-                self._stuck_line = None
-                self.gate.commit("stuck")
-                return True
-            return False
 
     def said(self, reply_to=None):
         """A /say arrived: the user's turn, after which what she said may come up again. While the open line is still
@@ -343,8 +322,6 @@ class Proactive:
                 self._back_line(away_s, now)
 
         speak, reason = self._decide("back", key, subject, _care(scene), retry)
-        if speak:
-            self._back = key  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
             speak = self._claimed("back", key, subject, self.claim(key, text, recheck, line_reason, material=material),
                                   retry)
@@ -392,11 +369,6 @@ class Proactive:
                 kind, datetime.datetime.fromtimestamp(self.clock())) is None
 
         speak, reason = self._decide(kind, key, subject, _care(scene))
-        if speak:
-            if kind == "break":
-                self._break_line = key
-            else:
-                self._water_line = key
         if speak and self.claim is not None:
             speak = self._claimed(kind, key, subject, self.claim(key, text, recheck, line_reason))
             reason = None if speak else "busy"
@@ -512,8 +484,6 @@ class Proactive:
         if self._resets != resets:
             return
         speak, reason = self._decide("stuck", key, subject, interruptible(scene))
-        if speak:
-            self._stuck_line = key  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
             speak = self._claimed("stuck", key, subject, self.claim(key, text, recheck, line_reason, material=material))
             reason = None if speak else "busy"

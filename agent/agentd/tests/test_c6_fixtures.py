@@ -421,7 +421,7 @@ class C6FixtureTest(unittest.TestCase):
         server._speech_failed = {"speech_id": "speech-1", "reason": "connection_lost",
                                  "at": datetime.datetime.fromtimestamp(now).astimezone().isoformat()}
         server.speech = SpeechRelay("http://127.0.0.1:1", epoch=1, character=server.character, language="zh")
-        server.gate.commit("comment")
+        server.gate.commit()
         server.registry.activity, server.registry.mood = "relax", "neutral"
         server.hook_files = {"claude": state / "claude-hooks.json"}
         server.hook_seen = {"claude": now}

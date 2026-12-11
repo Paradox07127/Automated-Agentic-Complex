@@ -293,6 +293,13 @@ class PendingPresenceTests(unittest.TestCase):
             interaction=SimpleNamespace(proactive_speech=True), gate=SimpleNamespace(enabled=True), attention=None)
         self.server.registry.titles = dict
 
+    def test_proactive_speech_is_off_while_light_ai_is_off(self):
+        from infra import plugins
+        with patch.dict(plugins.resolved, {"light_ai": False}):
+            self.assertFalse(snapshot(self.server)['proactive_speech'])
+        with patch.dict(plugins.resolved, {"light_ai": True}):
+            self.assertTrue(snapshot(self.server)['proactive_speech'])
+
     def test_done_session_survives_registry_idle_until_seen_or_thirty_minutes(self):
         from sessions.registry import Registry
         self.server.registry = Registry()

@@ -223,9 +223,9 @@ class RitualsGlueMixin:
     def _proactive_voiced(self, line_id, text="", reason=None):
         """The gate counts a proactive line only now, and Proactive waits for its answer."""
         self._log_proactive_line(line_id, text, reason)
-        # back and break lines are committed by Proactive itself; every other proactive line is a comment.
-        if not (self.proactive is not None and self.proactive.voiced(line_id)):
-            self.gate.commit("comment")
+        if self.proactive is not None:
+            self.proactive.voiced(line_id)
+        self.gate.commit()
 
     def feedback(self, line_id, value):
         """line_id: a proactive line's or a logged thought's id. The first explicit vote wins; retries cannot relabel

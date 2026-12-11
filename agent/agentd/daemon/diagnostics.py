@@ -1,5 +1,4 @@
 """GET /diag/state and its blocks."""
-import datetime
 import json
 import os
 import time
@@ -30,7 +29,7 @@ class DiagnosticsMixin:
     def diag_state(self, with_text=False):
         """GET /diag/state:the control panel's blocks, each with when its data last changed.
         Text values are {len, head}; with_text adds the whole text."""
-        blocks = {"hooks": self._diag_hooks(), "turn": self._diag_turn(), "mouth_voice": self._diag_voice(), "gate": self._diag_gate(),
+        blocks = {"hooks": self._diag_hooks(), "turn": self._diag_turn(), "mouth_voice": self._diag_voice(), "gate": self.gate.diag(),
                   "proactive": self._diag_proactive(), "observation": self._diag_observation(),
                   "body": {"activity": self.registry.activity, "mood": self.registry.mood},
                   "sessions": {"sessions": [{"display_session": s["display_session"],
@@ -100,17 +99,6 @@ class DiagnosticsMixin:
         return {"mouth": "busy" if self._mouth_lock.locked() or self._streaming_lines > 0 else "idle", "voice": voice, "muted": self.muted,
                 "character_voice": self.character_voice_enabled, "avatar_visible": self.avatar["visible"],
                 "speech_failed": self._speech_failed}
-
-    def _diag_gate(self):
-        """waiting: {category: the events its refused candidates wait for}."""
-        gate, now = self.gate, datetime.datetime.now()
-        return {"enabled": gate.enabled, "companion_mode": bool(gate.companion),
-                "quiet_hours": gate.quiet, "quiet_now": gate._in_quiet_hours(now),
-                "meeting": gate.meeting or gate.meeting_manual, "focus": gate.focus, "typing": gate.typing,
-                "stage": gate.stage, "fullscreen": gate.fullscreen, "user_speaking": gate.user_speaking,
-                "threshold": gate.interaction.threshold, "waiting": gate.held(),
-                "today": gate._count if gate._day == now.date() else 0,
-                "blocked_today": gate._blocked if gate._day == now.date() else 0}
 
     def _diag_hooks(self):
         """Whether the Claude Code settings hold our approval hook for this agentd (None: no file to check, or one this

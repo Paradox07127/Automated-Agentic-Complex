@@ -6,7 +6,6 @@ import datetime
 import json
 import secrets
 import threading
-import time
 
 from character.interactions import preset
 
@@ -61,7 +60,7 @@ class Gate:
     focus = _Fact("focus_ends", _off)  # a focus session runs: only P0 and P1 pass
 
     def __init__(self, enabled=False, state_scale=None, interaction_preset="balanced", db=None, db_lock=None,
-                 monotonic=time.monotonic, spawn=None):
+                 spawn=None):
         """state_scale: None, or a callable giving her state's divisor on a comment's value; below 1 counts as 1.
         db: a store connection the day's count and refusals (gate_day), the muted categories (gate_mute) and the
         raised bars (proactive_settings) are kept in; None keeps them in memory only. spawn(fn) runs a woken
@@ -75,7 +74,6 @@ class Gate:
         # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
         self._quiet = (False, [[22 * 60, 8 * 60]])
         self.muted = frozenset()  # categories the user turned off; their P0 and P1 lines still pass
-        self.monotonic = monotonic
         self._said = collections.OrderedDict()  # (category, subject) said since the user's last turn -> key
         self._lines = collections.OrderedDict()  # key -> (category, subject) of an admitted candidate
         self._dismissed = collections.OrderedDict()  # (category, subject) the user dismissed or asked less of
@@ -218,8 +216,8 @@ class Gate:
             except Exception:  # a decision record never changes the decision
                 pass
 
-    def commit(self, category, now=None):
-        """Add a voiced non-P0 line of category to the day's count."""
+    def commit(self, now=None):
+        """Add a voiced non-P0 line to the day's count."""
         now = now or datetime.datetime.now()
         with self._settings_lock:
             self._commit_locked(now)
@@ -292,6 +290,19 @@ class Gate:
                                             (f"bar.{category}", repr(raised)))
         if value == "useful":
             self.wake("subject_changes")
+
+    def diag(self, now=None):
+        """GET /diag/state's gate block. waiting: held(); today and blocked_today: the lines counted and refused
+        on now's date."""
+        now = now or datetime.datetime.now()
+        with self._settings_lock:
+            today, count, blocked = self._day == now.date(), self._count, self._blocked
+        return {"enabled": self.enabled, "companion_mode": bool(self.companion),
+                "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
+                "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
+                "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
+                "threshold": self.interaction.threshold, "waiting": self.held(),
+                "today": count if today else 0, "blocked_today": blocked if today else 0}
 
     def held(self):
         """{category: [the events its waiting candidates wait for]}."""
