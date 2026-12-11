@@ -3,11 +3,9 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
-  approvalDecision,
   deliveryDecision,
   formatClock,
   goalState,
-  interactionAnswer,
   interactionDismiss,
   runCancel,
   type Approval,
@@ -16,8 +14,8 @@ import {
   type Goal,
   type Question,
   type Task,
-  type WireInteraction,
 } from '../../domain';
+import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { DECIDE_FAIL, notStopped, type DecideFailCode, type TaskAction } from '../../features/task';
 import { codeText, conflictText, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
@@ -328,7 +326,7 @@ export function createTasksActions(d: ActionDeps) {
 
   const approve = async (ids: string[], decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) => {
     const cards = ids.flatMap((id) => d.view.pending.filter((p): p is Approval => p.id === id && p.kind === 'approval'));
-    const results = await Promise.allSettled(cards.map((a) => post(`/approvals/${seg(a.id)}/decision`, approvalDecision(a, decision, mode, reason))));
+    const results = await Promise.allSettled(cards.map((a) => sendDecision(a, decision, mode, reason)));
     const done = cards.filter((_, i) => results[i]?.status === 'fulfilled').map((a) => a.id);
     const bad = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (done.length > 0) {
@@ -346,9 +344,9 @@ export function createTasksActions(d: ActionDeps) {
   };
 
   const answer = async (q: Question, answers: Record<string, string[]>) => {
-    let reply: WireInteraction & { resume_required?: boolean };
+    let resume: (() => Promise<void>) | undefined;
     try {
-      reply = await post(`/agent/interactions/${seg(q.id)}/answer`, interactionAnswer(q, answers));
+      ({ resume } = await sendAnswer(q, answers));
     } catch (e) {
       fail(e);
       return;
@@ -356,17 +354,16 @@ export function createTasksActions(d: ActionDeps) {
     resolve([q.id]);
     leave(q.id);
     const text = Object.values(answers).flat()[0] ?? '';
-    // An answer that lands while another turn runs waits for an explicit 继续 (interactions.py respond).
-    const resume = async () => {
+    const onResume = async (go: () => Promise<void>) => {
       try {
-        await post(`/agent/interactions/${seg(q.id)}/continue`, { expected_version: reply.revision });
+        await go();
         d.push(i18next.t('tasks:actions.resumed'));
         d.reload();
       } catch (e) {
         fail(e);
       }
     };
-    d.push(i18next.t('tasks:actions.answered', { answer: text }), reply.resume_required ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void resume() } } : undefined);
+    d.push(i18next.t('tasks:actions.answered', { answer: text }), resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void onResume(resume) } } : undefined);
     d.reload();
   };
 

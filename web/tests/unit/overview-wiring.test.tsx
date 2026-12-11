@@ -10,7 +10,7 @@ import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, S_5E10, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { errText } from '../../src/pages/overview/errors';
 import { RUNTIME_KEY } from '../../src/data/runtime';
@@ -180,6 +180,21 @@ describe('overview writes', () => {
     act(() => void hook.result.current.onApprove(s.pending.find((p) => p.id === A2) as Approval, 'deny'));
     await waitFor(() => expect(refetch).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith('提交决定：已在其他位置更新，已重新读取', { severity: 'warning' });
+  });
+
+  it('an answer saved with resume_required offers 继续, which posts the continue with the revision agentd lists now', async () => {
+    const s = await snap();
+    const { spy, toast, hook } = actions(s, [
+      { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision: 3, resume_required: true } }) },
+      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision: 5 }] } }) },
+      { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ({ status: 202, body: {} }) },
+    ]);
+    await act(() => hook.result.current.onReply(s.pending.find((p) => p.id === Q1) as Question, { scope: ['包含'] }));
+    const offered = toast.mock.calls.flatMap(([, o]) => (o?.action ? [o.action as { label: string; onClick: () => void }] : []));
+    expect(offered.map((x) => x.label)).toEqual(['继续']);
+    act(() => offered[0]!.onClick());
+    await waitFor(() => expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q1}/continue`, { expected_version: 5 }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已继续执行'));
   });
 
   it('snoozes by 10 or 60, completes and cancels reminders without a body', async () => {

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { getBridge } from '../../bridge';
-import { del, get, isConflict, post, put, seg } from '../../bridge/agentd';
+import { del, isConflict, post, put, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   conversationCancel,
@@ -10,15 +10,14 @@ import {
   deliveryDecision,
   ellipsize,
   fromConversation,
-  interactionAnswer,
   interactionDismiss,
   type ActiveRun,
   type Conversation,
   type Question,
   type Task,
   type WireConversation,
-  type WireInteraction,
 } from '../../domain';
+import { answer } from '../../features/approval/decide';
 import type { TaskAction } from '../../features/task';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
@@ -143,21 +142,17 @@ export function createChatActions(d: ChatDeps) {
 
     answer: (q: Question, answers: Record<string, string[]>) =>
       attempt(i18next.t('chat:actions.answerFailed'), async () => {
-        const reply = await post<WireInteraction & { resume_required?: boolean }>(`/agent/interactions/${seg(q.id)}/answer`, interactionAnswer(q, answers));
+        const { resume } = await answer(q, answers);
         const txt = Object.values(answers).flat().join(' │ ');
         d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
         d.setAnswered((m) => ({ ...m, [q.id]: txt }));
-        // An answer that lands while another turn runs waits for an explicit 继续 (interactions.py respond).
-        const resume = () =>
+        const onResume = (go: () => Promise<void>) =>
           attempt(i18next.t('chat:actions.resumeFailed'), async () => {
-            // A continue refused as busy has still moved the revision on (claimed, then settled back).
-            const now = (await get<{ requests: WireInteraction[] }>('/agent/interactions')).requests.find((r) => r.request_id === q.id);
-            if (!now) throw { code: 'interaction_version_changed' };
-            await post(`/agent/interactions/${seg(q.id)}/continue`, { expected_version: now.revision });
+            await go();
             d.push(i18next.t('chat:actions.resumed'));
             d.reload.tasks();
           });
-        d.push(i18next.t('chat:question.answeredWith', { answer: txt }), reply.resume_required ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void resume() } } : undefined);
+        d.push(i18next.t('chat:question.answeredWith', { answer: txt }), resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void onResume(resume) } } : undefined);
         d.reload.tasks();
       }),
 

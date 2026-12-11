@@ -4,7 +4,8 @@ import { getBridge } from '../../bridge';
 import { isConflict, post, put, seg } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { refreshRuntime } from '../../data/runtime';
-import { approvalDecision, interactionAnswer, isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
+import { isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
+import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
@@ -62,14 +63,30 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     [toast, refetch],
   );
 
+  const carryOn = useCallback(
+    (resume: () => Promise<void>) =>
+      resume()
+        .then(() => {
+          toast(i18next.t('chat:actions.resumed'));
+          refetch();
+        })
+        .catch((e: unknown) => {
+          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: errText(e) }), { severity: 'danger', persistent: true });
+          if (isConflict(e)) refetch();
+        }),
+    [toast, refetch],
+  );
+
+  /** `resume`: the answer waits for 继续, offered on the line. */
   const settle = useCallback(
-    (item: PendingItem, text: string) => {
+    (item: PendingItem, text: string, resume?: () => Promise<void>) => {
       const r = { id: item.id, title: item.title, text, at: now };
       setDecided((d) => ({ ...d, [item.id]: r }));
       setLast(r);
-      toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success' });
+      const action = resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void carryOn(resume) } } : {};
+      toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success', ...action });
     },
-    [now, toast],
+    [now, toast, carryOn],
   );
 
   // Requests with a decision out: a second press on one sends nothing until agentd has answered the first.
@@ -84,7 +101,7 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   const onApprove = useCallback(
     (item: Approval, decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) =>
       once(item.id, () =>
-        post(`/approvals/${seg(item.id)}/decision`, approvalDecision(item, decision, mode, reason))
+        decide(item, decision, mode, reason)
           .then(() => settle(item, decisionText(decision)))
           .catch(fail('decide')),
       ),
@@ -96,10 +113,9 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     (item: Question, label: AnswerWord) => {
       const q = item.questions[0];
       if (!q) return Promise.resolve();
-      const body = interactionAnswer(item, { [q.id]: [label] });
       return once(item.id, () =>
-        post(`/agent/interactions/${seg(item.id)}/answer`, body)
-          .then(() => settle(item, answerText(label)))
+        answer(item, { [q.id]: [label] })
+          .then(({ resume }) => settle(item, answerText(label), resume))
           .catch(fail('decide')),
       );
     },
@@ -109,10 +125,9 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   /** A question answered on the 01 card. */
   const onReply = useCallback(
     (item: Question, answers: Record<string, string[]>) => {
-      const body = interactionAnswer(item, answers);
       return once(item.id, () =>
-        post(`/agent/interactions/${seg(item.id)}/answer`, body)
-          .then(() => settle(item, i18next.t('overview:act.answered')))
+        answer(item, answers)
+          .then(({ resume }) => settle(item, i18next.t('overview:act.answered'), resume))
           .catch(fail('answer')),
       );
     },
