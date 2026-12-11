@@ -4,10 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
-import { runtimeView, SettingsCtx, useSettings, type RuntimeView, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
+import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
@@ -16,8 +15,8 @@ import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -46,46 +45,12 @@ async function loggedOutRuntime(): Promise<RuntimeView> {
 }
 
 let native: Native;
-const DIAG = diagView(null);
 
 /** The signed-out kernel's login command, set to a short one or to none (agentd sends null for a bundled runtime). */
 const withLogin = (r: RuntimeView, cmd: string | null = 'codex login'): RuntimeView => ({ ...r, runtimes: r.runtimes.map((x) => (x.id === r.selected ? { ...x, login_command: cmd } : x)) });
 
 function Harness({ children, runtime = null }: { children: ReactNode; runtime?: RuntimeView | null }) {
-  const model = useSettingsModel({}, { native, runtime: runtime?.wire ?? null });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: null,
-    diag: DIAG,
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
-  return (
-    <SettingsCtx.Provider value={ctx}>
-      {children}
-      {model.confirm && (
-        <div role="dialog" aria-label={model.confirm.title}>
-          <button onClick={() => void model.confirm?.onConfirm()}>{model.confirm.confirmLabel}</button>
-        </div>
-      )}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
-  );
+  return <SettingsHost native={native} runtime={runtime}>{children}</SettingsHost>;
 }
 
 beforeEach(async () => {
@@ -108,7 +73,6 @@ describe('settings › 隐私', () => {
     );
     const toggle = screen.getByRole('switch', { name: '允许读取智能体会话' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(native.rows.agent_sessions).toMatchObject({ default: false, restart: 'none', destructive: true });
     await act(async () => fireEvent.click(toggle));
     expect(save).toHaveBeenCalledWith({ agent_sessions: true });
     save.mockClear();
@@ -119,18 +83,6 @@ describe('settings › 隐私', () => {
     expect(consent).toHaveBeenCalledWith('agent_sessions');
     expect(save).toHaveBeenCalledWith({ agent_sessions: false });
     expect((await window.agenticComplex!.settings.read()).saved.agent_sessions).toBe(false);
-  });
-
-  it('asks before switching off「窗口文字」and deleting what it collected', async () => {
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(
-      <Harness>
-        <SeeGroup />
-      </Harness>,
-    );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '允许读取窗口文本' })));
-    expect(screen.getByRole('dialog', { name: '关闭「允许读取窗口文本」并删除已收集的内容？' }).textContent).toBe('关闭并删除');
-    expect(save).not.toHaveBeenCalled();
   });
 
   it('writes a non-deleting switch at once', async () => {
@@ -197,27 +149,6 @@ describe('settings › 通用 › 通知方式', () => {
     expect(within(row).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['提醒：卡片并提示音', '提醒：仅显示卡片', '提醒：不提示']);
     await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '提醒：仅显示卡片' })));
     expect(save).toHaveBeenCalledWith({ n_remind: 'card' });
-  });
-});
-
-describe('settings › 快捷键', () => {
-  it('lists 读取选中文字 at ⌃⌥S, checks a new combo, and 清除 saves "" under hk_sel', async () => {
-    vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockResolvedValue('⌃⌥J');
-    const check = vi.spyOn(window.agenticComplex!.settings, 'validateHotkey');
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    const { container } = render(
-      <Harness>
-        <KeysGroup />
-      </Harness>,
-    );
-    const row = container.querySelector('[data-row="hk_sel"]') as HTMLElement;
-    expect(row.textContent).toContain('读取当前选中文本');
-    expect(row.textContent).toContain('⌃⌥S');
-    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '更改' })));
-    expect(check).toHaveBeenCalledWith('hk_sel', '⌃⌥J');
-    expect(save).toHaveBeenLastCalledWith({ hk_sel: '⌃⌥J' });
-    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '清除' })));
-    expect(save).toHaveBeenLastCalledWith({ hk_sel: '' });
   });
 });
 
@@ -499,6 +430,17 @@ describe('settings › 角色内核 › ACP', () => {
     expect(kernelRow.textContent).toContain('已就绪');
   });
 
+  it('reads no ACP agents while harness_bridge is off', async () => {
+    pluginsOn('light_ai');
+    render(
+      <Harness runtime={acp()}>
+        <KernelGroup />
+      </Harness>,
+    );
+    await act(async () => {});
+    expect(refresh).toEqual([]);
+  });
+
   it('offers the native kernel instead of the Claude bridge, and installs an npx agent', async () => {
     const installs: unknown[] = [];
     window.agenticComplex = createFakeBridge({
@@ -756,27 +698,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       const wipe = vi.spyOn(bridge.settings, 'wipeLocalData');
       window.agenticComplex = bridge;
       const native = await demoNative(null);
-      function Host() {
-        const model = useSettingsModel({}, { native });
-        const ctx: SettingsCtxValue = {
-          model, ro: false, agentdOff: true, hl: null, demo: null, item: null,
-          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
-          recheckRuntime: async () => null, models: null, diag: diagView(null),
-          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
-          recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
-        };
-        return (
-          <SettingsCtx.Provider value={ctx}>
-            <DataGroup />
-            {model.confirm && (
-              <button type="button" onClick={() => void model.confirm?.onConfirm()}>
-                {model.confirm.confirmLabel}
-              </button>
-            )}
-          </SettingsCtx.Provider>
-        );
-      }
-      render(<Host />);
+      render(<SettingsHost native={native} agentdOff><DataGroup /></SettingsHost>);
       const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部…' });
       expect(delAll.getAttribute('aria-disabled')).not.toBe('true');
       await act(async () => fireEvent.click(delAll));
@@ -800,7 +722,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       expect(save).toHaveBeenCalled();
     });
 
-    it('AboutGroup keeps 重启后台服务 visible when running; ActGroup has no jump to svc_motion; MotionTokenRow guards on motion_generation', async () => {
+    it('AboutGroup keeps 重启后台服务 visible when running; MotionTokenRow guards on motion_generation', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const realRequest = bridge.agentd.request.bind(bridge.agentd);
       let compatible = false;
@@ -813,32 +735,15 @@ describe('groups follow live state and the agentd-off lock', () => {
       });
       window.agenticComplex = bridge;
       const native = await demoNative(null);
-      const goRow = vi.fn();
-      function Host({ children }: { children: ReactNode }) {
-        const model = useSettingsModel({}, { native });
-        const ctx: SettingsCtxValue = {
-          model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
-          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
-          recheckRuntime: async () => null, models: null, diag: diagView({}),
-          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
-          recheckPerms: async () => 'granted', goRow, goPage: () => {},
-        };
-        return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
-      }
       render(
-        <QueryClientProvider client={createQueryClient()}>
-          <Host>
-            <AboutGroup />
-            <ActGroup />
-            <MotionTokenRow pending={false} />
-          </Host>
-        </QueryClientProvider>,
+        <SettingsHost native={native}>
+          <AboutGroup />
+          <MotionTokenRow pending={false} />
+        </SettingsHost>,
       );
       expect(await screen.findByRole('button', { name: '重启后台服务' })).toBeTruthy();
       expect(req.mock.calls.filter(([, p]) => p === '/motion/settings')).toEqual([]);
       act(() => pluginsOn('motion_generation'));
-      // 动作服务 is configured on 服务 alone: the band has no jump row.
-      expect(screen.queryByRole('button', { name: '前往配置' })).toBeNull();
       const testConnection = screen.getByRole('button', { name: '测试连接' });
       await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(testConnection);
@@ -861,18 +766,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       setup(bridge);
       window.agenticComplex = bridge;
       const native = await demoNative(null);
-      function Host({ children: c }: { children: ReactNode }) {
-        const model = useSettingsModel({}, { native });
-        const ctx: SettingsCtxValue = {
-          model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
-          caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
-          recheckRuntime: async () => null, models: null, diag: diagView({}),
-          blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
-          recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
-        };
-        return <SettingsCtx.Provider value={ctx}>{c}</SettingsCtx.Provider>;
-      }
-      render(<Host>{children}</Host>);
+      render(<SettingsHost native={native}>{children}</SettingsHost>);
     }
 
     it('lists ⌘N 派发任务 only while personal_agent is on', async () => {

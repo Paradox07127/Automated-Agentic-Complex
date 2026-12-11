@@ -62,7 +62,6 @@ const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
-/** What each voice interface is. */
 /** The service each voice interface connects to. */
 const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
 
@@ -314,7 +313,12 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       (e) => model.notify({ message: t('services.baseDownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
     );
   const importBase = async () => {
-    const folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
+    let folder;
+    try {
+      folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
+    } catch (e) {
+      return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'warning' });
+    }
     if (!folder) return;
     await importVoiceBase(folder).then(
       () => reload('diag'),

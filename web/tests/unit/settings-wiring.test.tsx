@@ -1,5 +1,5 @@
 // Settings wiring: what each row sends (bridge op or agentd method, path, body) and how backend shapes show.
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
@@ -8,11 +8,11 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { VisualStateKey } from '../../src/domain/states';
 import { stateVisual } from '../../src/domain/status';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { failure } from '../../src/pages/settings/api';
-import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { runtimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { DataGroup } from '../../src/pages/settings/groups/Data';
@@ -24,11 +24,11 @@ import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
-import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -57,51 +57,12 @@ async function load(): Promise<Loaded> {
   };
 }
 
-function Harness({ d, init = {}, reload = () => {}, goRow = () => {}, agentdOff = false, children }: { d: Loaded; init?: ModelInit; reload?: SettingsCtxValue['reload']; goRow?: SettingsCtxValue['goRow']; agentdOff?: boolean; children: ReactNode }) {
-  const view = useMemo(() => diagView(d.diag), [d.diag]);
-  const model = useSettingsModel(init, { native: d.native, runtime: d.runtime, models: d.models });
-  const runtime = runtimeView(d.runtime);
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native: d.native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: d.models,
-    diag: view,
-    blacklist: d.blacklist,
-    scopes: d.scopes,
-    reload,
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'granted',
-    goRow,
-    goPage: () => {},
-  };
+function Harness({ d, children, ...over }: { d: Loaded } & Omit<SettingsHostProps, 'native' | 'runtime' | 'models' | 'diag' | 'blacklist' | 'scopes'>) {
+  const diag = useMemo(() => diagView(d.diag), [d.diag]);
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost native={d.native} runtime={runtimeView(d.runtime)} models={d.models} diag={diag} blacklist={d.blacklist} scopes={d.scopes} {...over}>
       {children}
-      {model.confirm && (
-        <div role="dialog" aria-label={model.confirm.title}>
-          {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
-          <p>{model.confirm.note}</p>
-          <button type="button" onClick={() => void model.confirm?.onConfirm()}>
-            {model.confirm.confirmLabel}
-          </button>
-        </div>
-      )}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-      {model.toast?.action && (
-        <button type="button" data-testid="toast-action" onClick={model.toast.action.onClick}>
-          {model.toast.action.label}
-        </button>
-      )}
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 
@@ -333,6 +294,7 @@ describe('hot keys', () => {
     const native = { ...d.native, saved: { ...d.native.saved, hk_look: '' } };
     const { container } = render(<Harness d={{ ...d, native }}><KeysGroup /></Harness>);
     const row = (id: string) => container.querySelector(`[data-row="${id}"]`)!;
+    expect(row('hk_sel').textContent).toContain('⌃⌥S');
     expect(row('hk_look').textContent).toContain('未设置');
     expect(row('hk_look').textContent).not.toContain('⌃⌥L');
     expect(within(row('hk_look') as HTMLElement).queryByRole('button', { name: '清除' })).toBeNull();
@@ -508,10 +470,9 @@ describe('隐私 and 数据 through agentd', () => {
     expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、Trace 事件 96 条');
   });
 
-  it('shows redactions and the voice state from /diag/state; the gate is on the diag page only', () => {
+  it('shows redactions and the voice state from /diag/state', () => {
     render(<Harness d={d}><SeeGroup /><SpeakGroup /></Harness>);
     expect(document.querySelector('[data-row="mask"]')?.textContent).toContain('密钥 2 │ 邮箱 5 │ 电话 0');
-    expect(document.querySelector('[data-row="gate"]')).toBeNull();
     expect(document.querySelector('[data-row="tts"]')?.textContent).toContain('无法连接：连接断开');
   });
 

@@ -185,7 +185,11 @@ export function GeneralGroup() {
   async function sysNotify(on: boolean) {
     model.set('sysnotify', on);
     if (!on || perms.find((p) => p.kind === 'notifications')?.state !== 'notDetermined') return;
-    await bridge.permissions.request('notifications');
+    try {
+      await bridge.permissions.request('notifications');
+    } catch {
+      return model.notify({ message: t('act.perm.cantAsk', { name: labelOf('sysnotify') }), severity: 'warning' });
+    }
     await recheckPerms('notifications');
   }
   async function testCard(action: 'test_approval_card' | 'test_announcement', what: 'testApproval' | 'testMessage') {

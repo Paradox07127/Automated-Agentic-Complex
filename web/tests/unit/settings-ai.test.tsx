@@ -7,10 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { runtimeView, SettingsCtx, useSettings, type RuntimeView, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
+import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { useSettingsModel, type ModelInit, type SettingsModel } from '../../src/pages/settings/model';
@@ -20,6 +19,7 @@ import { groupOf, searchSettings } from '../../src/pages/settings/registry';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { CHATGPT } from '../../src/mock/fixtures/modelSettings';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
@@ -27,36 +27,8 @@ afterEach(() => pluginsReset());
 let native: Native;
 let models: WireModelSettings;
 
-function Harness({ children, runtime, init = {} }: { children: ReactNode; runtime: RuntimeView; init?: ModelInit }) {
-  const model = useSettingsModel(init, { native, runtime: runtime.wire, models });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
-  return (
-    <SettingsCtx.Provider value={ctx}>
-      {children}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
-  );
+function Harness({ children, runtime, init }: { children: ReactNode; runtime: RuntimeView; init?: ModelInit }) {
+  return <SettingsHost native={native} runtime={runtime} models={models} init={init}>{children}</SettingsHost>;
 }
 
 const codex = () => runtimeView(WIRE_RUNTIME);

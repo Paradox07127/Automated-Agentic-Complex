@@ -49,7 +49,7 @@ export function WebAccessSection() {
     try {
       setBackend(await put<SearchBackend>('/agent/web-search', body));
     } catch (e) {
-      model.notify({ message: t('webAccess.saveFailed', { error: e instanceof Error ? e.message : String(e) }), severity: 'danger', persistent: true });
+      model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
     }
   };
   const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);

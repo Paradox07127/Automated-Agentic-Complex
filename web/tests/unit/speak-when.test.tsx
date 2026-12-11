@@ -3,13 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
-import { useSettingsModel } from '../../src/pages/settings/model';
+import { SettingsHost } from './settingsHarness';
 import type { Native } from '../../src/pages/settings/native';
 
 let native: Native;
@@ -18,36 +15,8 @@ let companion: boolean;
 let quiet: { enabled: boolean; ranges: QuietRange[] };
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
-function Harness({ children, agentdOff = false }: { children: ReactNode; agentdOff?: boolean }) {
-  const model = useSettingsModel({}, { native, runtime: null });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime: null,
-    runtimeChecking: false,
-    recheckRuntime: async () => null,
-    models: null,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
-  return (
-    <SettingsCtx.Provider value={ctx}>
-      {children}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
-  );
+function Harness({ children, agentdOff }: { children: ReactNode; agentdOff?: boolean }) {
+  return <SettingsHost native={native} agentdOff={agentdOff}>{children}</SettingsHost>;
 }
 
 /** Saved config.json values and agentd's companion_mode before the page opens. */
@@ -174,6 +143,18 @@ describe('主动 and the rows under it', () => {
     await click(within(seg).getByRole('radio', { name: '自动触发' }));
     expect(dependent()).toEqual(['proactive', 'quiet_hours']);
     expect(locked()).toBeNull();
+  });
+
+  it('reads 主动提示 and 免打扰时段 once agentd comes back, and not while it is off', async () => {
+    request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const reads = () => request.mock.calls.filter(([m, p]) => m === 'GET' && p === '/proactive/settings').length;
+    const ui = render(<Harness agentdOff><SpeakGroup /></Harness>);
+    await act(async () => {});
+    const off = reads();
+    ui.rerender(<Harness><SpeakGroup /></Harness>);
+    await act(async () => {});
+    expect(reads()).toBe(off + 1);
+    expect(off).toBe(0);
   });
 
   it('locks them while a mix reads as 只在我问时', async () => {

@@ -12,15 +12,17 @@ import { Slab } from '../Slab';
 import { usable } from './KernelCard';
 import styles from '../groups.module.css';
 
-export const acpKey = (a: AcpAgent) => `${a.source}:${a.id}`;
+const acpKey = (a: AcpAgent) => `${a.source}:${a.id}`;
 const authNames = (a: AcpAgent | undefined) => (a?.probe?.auth_methods ?? []).map((m) => m.name ?? m.id ?? '').filter(Boolean).join(i18next.t('settingsGroups:shared.listSep'));
 
-/** `/character/acp/agents` for the ACP picker and the route table; `refresh` re-runs the local agents' initialize probe. */
-export function useAcpAgents(agentdOff: boolean) {
+/** `/character/acp/agents` for the ACP picker and the route table, read only while `enabled` (harness_bridge); `refresh` re-runs
+ *  the local agents' initialize probe. */
+export function useAcpAgents(agentdOff: boolean, enabled: boolean) {
   const [list, setList] = useState<AcpAgents | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     readAcpAgents().then(
       (a) => live && (setList(a), setError(null)),
@@ -29,7 +31,7 @@ export function useAcpAgents(agentdOff: boolean) {
     return () => {
       live = false;
     };
-  }, [agentdOff]);
+  }, [agentdOff, enabled]);
   const refresh = () => {
     setProbing(true);
     return readAcpAgents(true)

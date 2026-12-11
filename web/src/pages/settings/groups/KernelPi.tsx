@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { Btn, Missing, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
+import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { RUNSRC } from '../fields';
@@ -25,7 +26,12 @@ export function WorkspaceRow({ indent }: { indent?: boolean }) {
   const bridge = getBridge();
   const workspace = model.value('workspace');
   const pick = async () => {
-    const h = await bridge.files.pickFolder({ purpose: 'session_cwd' });
+    let h;
+    try {
+      h = await bridge.files.pickFolder({ purpose: 'session_cwd' });
+    } catch (e) {
+      return model.notify({ message: failure(e).text, severity: 'warning' });
+    }
     if (h) model.setHandle('workspace', h);
     else model.notify({ message: t('kernelPi.noFolder') });
   };

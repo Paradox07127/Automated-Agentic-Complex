@@ -6,6 +6,7 @@ import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar, StatusLamp } from '../../../ui/game';
+import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile, type Vals } from '../fields';
@@ -36,7 +37,7 @@ export function KernelGroup() {
   const { model, agentdOff, runtime } = useSettings();
   const plugins = usePlugins();
   const shown = useRowShown();
-  const acp = useAcpAgents(agentdOff);
+  const acp = useAcpAgents(agentdOff, plugins.harness_bridge);
   const selected = String(model.value('kernel') ?? runtime?.selected ?? 'pi');
   const pi = selected === 'pi';
   // Pi runs on light_ai alone; every other kernel needs harness_bridge too (agentd integration.py available_backends). A gated
@@ -324,7 +325,12 @@ function RunSection() {
   const local = selected === 'codex' || selected === 'claude' || (selected === 'pi' && model.value('runsrc') === 'local');
   const exe = 'exe' in model.draft || selected === model.vals.kernel ? model.value('exe') : null;
   const pickExe = async () => {
-    const h = await bridge.files.pickFile({ purpose: 'runtime_executable' });
+    let h;
+    try {
+      h = await bridge.files.pickFile({ purpose: 'runtime_executable' });
+    } catch (e) {
+      return model.notify({ message: failure(e).text, severity: 'warning' });
+    }
     if (h) model.setHandle('exe', h);
     else model.notify({ message: t('kernel.exe.noFile') });
   };

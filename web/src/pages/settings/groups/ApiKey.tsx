@@ -17,7 +17,7 @@ export const keyNote = (saved: boolean) => (saved ? i18next.t('settingsGroups:ap
  */
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, models, reload } = useSettings();
+  const { model, ro, agentdOff, models, reload } = useSettings();
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
   const saved = models?.backends[provider]?.has_key === true;
@@ -25,6 +25,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }
   const slot = provider === 'pi_catalog' ? { provider, pi_provider: catalogProvider } : { provider };
   // The row shows the saved slot and address: a drafted catalog provider or address (`pending`: the card's own) waits for 应用.
   const drafted = pending === true || (provider === 'pi_catalog' && 'piProvider' in model.draft) || (provider === String(model.value('svc') ?? models?.provider) && 'apiBase' in model.draft);
+  const offReason = drafted ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
   const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', persistent: true });
 
   const save = () => {
@@ -53,10 +54,10 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }
   return saved && !replacing ? (
     <>
       <Masked>{t('common:status.saved')}</Masked>
-      <Btn disabled={ro || drafted} disabledReason={t('shared.pendingApply')} onClick={() => setReplacing(true)}>
+      <Btn disabled={ro || drafted} disabledReason={offReason} onClick={() => setReplacing(true)}>
         {t('apiKey.replace')}
       </Btn>
-      <Btn variant="danger" tail="del" disabled={ro || drafted} disabledReason={t('shared.pendingApply')} onClick={remove}>
+      <Btn variant="danger" tail="del" disabled={ro || drafted} disabledReason={offReason} onClick={remove}>
         {t('common:actions.remove')}
       </Btn>
     </>

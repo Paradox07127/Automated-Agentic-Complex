@@ -9,9 +9,12 @@ import styles from '../groups.module.css';
 
 /** GET/PUT /proactive/settings, held by SpeakGroup for 主动开口 (companion_mode) and 免打扰时段; `on` and `quiet` are null until read. */
 export function useProactiveSettings() {
+  const { agentdOff } = useSettings();
   const [on, setOn] = useState<boolean | null>(null);
   const [quiet, setQuiet] = useState<Quiet | null>(null);
+  // Read again when agentd comes back.
   useEffect(() => {
+    if (agentdOff) return;
     let live = true;
     readProactiveSettings().then(
       (r) => {
@@ -24,7 +27,7 @@ export function useProactiveSettings() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [agentdOff]);
   const saveCompanion = (next: boolean) => saveProactiveSettings({ companion_mode: next }).then((r) => setOn(r.companion_mode));
   const saveQuiet = (body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) =>
     saveProactiveSettings(body).then((r) => setQuiet({ enabled: r.quiet_enabled, ranges: r.quiet_ranges }));

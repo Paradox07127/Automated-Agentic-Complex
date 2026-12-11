@@ -37,7 +37,10 @@ export function HookRows() {
   const [installer, setInstaller] = useState<Step[] | null>(null);
   useEffect(() => {
     let live = true;
-    void bridge.app.info().then((i) => live && setInstaller(i.hookInstallSteps));
+    void bridge.app.info().then(
+      (i) => live && setInstaller(i.hookInstallSteps),
+      () => live && setInstaller([]),
+    );
     return () => {
       live = false;
     };

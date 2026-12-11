@@ -9,7 +9,7 @@ import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { runtimeView, SettingsCtx } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { DataGroup } from '../../src/pages/settings/groups/Data';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
@@ -17,12 +17,13 @@ import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
-import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { usePerms } from '../../src/pages/settings/perms';
 import { GROUP_LABEL } from '../../src/pages/settings/registry';
 import type { WireDiagSlice, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -45,46 +46,11 @@ async function load(): Promise<Loaded> {
 type Opts = { init?: ModelInit; agentdOff?: boolean; goRow?: (id: string) => void };
 
 function Harness({ d, o = {}, children }: { d: Loaded; o?: Opts; children: ReactNode }) {
-  const view = useMemo(() => diagView(d.diag), [d.diag]);
-  const model = useSettingsModel(o.init ?? {}, { native: d.native, runtime: d.runtime, models: d.models, agentdStartedAt: view.agentdStartedAt });
-  const runtime = runtimeView(d.runtime);
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: o.agentdOff ?? false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native: d.native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: d.models,
-    diag: view,
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'granted',
-    goRow: o.goRow ?? (() => {}),
-    goPage: () => {},
-  };
+  const diag = useMemo(() => diagView(d.diag), [d.diag]);
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost native={d.native} runtime={runtimeView(d.runtime)} models={d.models} diag={diag} agentdStartedAt={diag.agentdStartedAt} init={o.init} agentdOff={o.agentdOff} goRow={o.goRow}>
       {children}
-      {model.confirm && (
-        <div role="dialog" aria-label={model.confirm.title}>
-          <p>{model.confirm.warning}</p>
-          {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
-          <p>{model.confirm.note}</p>
-          <button type="button" onClick={() => void model.confirm?.onConfirm()}>
-            {model.confirm.confirmLabel}
-          </button>
-        </div>
-      )}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 

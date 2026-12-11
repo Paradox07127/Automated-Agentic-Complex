@@ -3,10 +3,10 @@
 import type { SystemUsage, UsagePartId } from '../../../bridge/protocol';
 
 /** The parts a bar shows, in bar order: the processes of one feature go together. */
-export const PARTS = ['avatar', 'agentd', 'shell', 'voice', 'motion', 'mocap', 'llm'] as const;
-export type Part = (typeof PARTS)[number];
+const PARTS = ['avatar', 'agentd', 'shell', 'voice', 'motion', 'mocap', 'llm'] as const;
+type Part = (typeof PARTS)[number];
 
-export const PART_OF: Readonly<Record<UsagePartId, Part>> = {
+const PART_OF: Readonly<Record<UsagePartId, Part>> = {
   shell: 'shell', agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voice', tts: 'voice', tts_api: 'voice', tts_openai: 'voice',
   motion: 'motion', mocap: 'mocap', llm: 'llm',
 };

@@ -1,24 +1,23 @@
 // Pi rows of 角色内核 and pi 账号与凭据: xAI, the test result, the catalog button, the keyless compatible API, Pi's account rows and its readiness codes.
-import { useMemo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { failure } from '../../src/pages/settings/api';
-import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
+import { runtimeView } from '../../src/pages/settings/ctx';
 import { modelTestText, RUNTIME_ERROR, SVC } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
-import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -31,33 +30,12 @@ async function load(): Promise<Loaded> {
   return { native: await demoNative(null), runtime: await get<WireRuntimePublic>('/character/runtime'), models: await get<WireModelSettings>('/model/settings') };
 }
 
-function Harness({ d, init = {}, goRow = () => {}, children }: { d: Loaded; init?: ModelInit; goRow?: (id: string) => void; children: ReactNode }) {
-  const view = useMemo(() => diagView({}), []);
-  const model = useSettingsModel(init, { native: d.native, runtime: d.runtime, models: d.models });
-  const runtime = runtimeView(d.runtime);
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native: d.native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: d.models,
-    diag: view,
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'granted',
-    goRow,
-    goPage: () => {},
-  };
-  return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
+function Harness({ d, init, goRow, children }: { d: Loaded; init?: ModelInit; goRow?: (id: string) => void; children: ReactNode }) {
+  return (
+    <SettingsHost native={d.native} runtime={runtimeView(d.runtime)} models={d.models} init={init} goRow={goRow}>
+      {children}
+    </SettingsHost>
+  );
 }
 
 let d: Loaded;
@@ -107,6 +85,15 @@ describe('测试连接 result', () => {
     await click(screen.getByRole('button', { name: '测试' }));
     expect(row('mtest')?.textContent).toContain('已连通 │ Codex │ claude-haiku-5-5 │ 812 ms');
     expect(row('mtest')?.textContent).not.toMatch(/tokens|\$/);
+  });
+
+  it('clears the result once another saved service is in use', async () => {
+    const ui = render(<Harness d={d}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    ui.rerender(<Harness d={{ ...d, models: { ...d.models, provider: 'xai' } }}><PiSections /></Harness>);
+    await settle();
+    expect(row('mtest')?.textContent).not.toContain('已连通');
   });
 
   it('shows a failed test by the code text, not the generic sentence', async () => {

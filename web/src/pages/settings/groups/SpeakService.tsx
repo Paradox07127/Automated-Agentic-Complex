@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, saveVoiceToken, testVoice } from '../../../bridge/agentd';
@@ -23,9 +23,10 @@ function voiceTestFailure(reason: string | null): string {
  *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart. */
 export function VoiceTestRow({ token, pending = false, waiting = false, indent }: { token: string; pending?: boolean; waiting?: boolean; indent?: boolean }) {
   const { t } = useTranslation('settingsGroups');
-  const { agentdOff } = useSettings();
+  const { agentdOff, diag } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  useEffect(() => setTest(null), [diag.voiceSource?.provider, diag.voiceTokenSet]);
   const runTest = async () => {
     setTesting(true);
     const typed = token.trim();

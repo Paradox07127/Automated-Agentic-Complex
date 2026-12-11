@@ -30,7 +30,7 @@ const brokenReason = (r: string) => (known(BROKEN_REASON, r) ? i18next.t(`settin
 const indexReason = (r: string) => (known(INDEX_REASON, r) ? i18next.t(`settingsGroups:components.indexReason.${r}`) : otherReason(r));
 
 /** Dotted versions compared number by number; a missing part is 0. */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
@@ -39,9 +39,9 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-export type ComponentAction = { kind: 'install' | 'update'; version: string } | { kind: 'remove' };
+type ComponentAction = { kind: 'install' | 'update'; version: string } | { kind: 'remove' };
 
-export interface ComponentRow {
+interface ComponentRow {
   id: string;
   title: string;
   /** The version in use, else the store's, else the one offered. */
@@ -59,7 +59,7 @@ const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv'>> = { 'harness.pi'
 const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** One row per id of `components.list`, the index and the store, in that order. */
-export function componentRows(used: readonly ComponentInUse[], body: WireComponents | null): ComponentRow[] {
+function componentRows(used: readonly ComponentInUse[], body: WireComponents | null): ComponentRow[] {
   const available = body?.available ?? [], installed = body?.store.installed ?? [], jobs = body?.jobs ?? [];
   const ids = [...new Set([...used.map((c) => c.id), ...available.map((e) => e.id), ...installed.map((c) => c.id)])];
   return ids.map((id) => {
@@ -88,7 +88,7 @@ export function componentRows(used: readonly ComponentInUse[], body: WireCompone
 }
 
 /** The head's index state; null before GET /components answers. */
-export function indexText(body: WireComponents | null): string {
+function indexText(body: WireComponents | null): string {
   if (body === null) return i18next.t('settingsGroups:components.index.reading');
   const { index } = body;
   if (!index.url_set) return i18next.t('settingsGroups:components.index.notSetUp');

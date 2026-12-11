@@ -2,16 +2,10 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
-import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
-import { useSettingsModel } from '../../src/pages/settings/model';
-
-// The muted kinds in 设置 › 声音; the bubble's 关闭此类 is in bubble.test.tsx.
+import { SettingsHost } from './settingsHarness';
 
 afterEach(() => {
   cleanup();
@@ -24,48 +18,8 @@ afterEach(() => {
 let native: Native;
 
 function Harness({ children }: { children: ReactNode }) {
-  const model = useSettingsModel({}, { native, runtime: null });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime: null,
-    runtimeChecking: false,
-    recheckRuntime: async () => null,
-    models: null,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
-  return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
+  return <SettingsHost native={native}>{children}</SettingsHost>;
 }
-
-describe('settings › 声音 › muted kinds', () => {
-  beforeEach(async () => {
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-    native = await demoNative(null);
-  });
-
-  it('says once, under 会不会主动找你, that thoughts come with 主动', async () => {
-    native = { ...native, saved: { ...native.saved, speakUp: false } };
-    vi.spyOn(window.agenticComplex!.agentd, 'request').mockResolvedValue({ status: 200, body: { muted: [] } });
-    const { container } = render(<Harness><SpeakGroup /></Harness>);
-    await act(async () => {});
-    expect(screen.queryByText('想法需要打开「主动发言」')).toBeNull();
-    expect(container.textContent?.match(/关联思考/g)).toHaveLength(1);
-    expect(container.querySelector('[data-row="speakWhen"]')?.textContent).toContain('关联思考');
-  });
-});
 
 describe('settings › 通用 › 通知送达', () => {
   beforeEach(async () => {

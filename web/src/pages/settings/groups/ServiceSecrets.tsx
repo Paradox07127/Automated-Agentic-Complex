@@ -4,12 +4,12 @@ import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Field, Switch } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
-import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testModels, testMotion, type MocapHealth, type MocapSource, type MotionSource } from '../api';
+import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapHealth, type MocapSource, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
-import { modelTestText } from '../fields';
 import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
+import { useModelTest } from './useModelTest';
 
 /** POST /motion/test `reason` → what the test row says. */
 const MOTION_FAIL = ['no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
@@ -24,6 +24,45 @@ function motionTestFailure(reason: string | undefined): string {
   return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : i18next.t('settingsGroups:shared.testFail.other');
 }
 
+/** A service card's token row: 已保存 with 移除, or a field with 保存; both wait while the card has a draft. */
+function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off, pending, save }: {
+  id: string;
+  desc: string;
+  info?: string;
+  label: string;
+  deleted: string;
+  saved: boolean;
+  token: string;
+  setToken: (v: string) => void;
+  off: boolean;
+  pending: boolean;
+  save: (body: { token: string }, done: string, failed: (error: string) => string) => unknown;
+}) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  return (
+    <SetRow
+      id={id}
+      title={t('shared.token')}
+      desc={desc}
+      info={info}
+      control={
+        <>
+          {saved && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={label} placeholder={t('shared.pasteToken')} value={token} disabled={off} onChange={setToken} />}
+          {saved && !token ? (
+            <Btn disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
+              {t('common:actions.remove')}
+            </Btn>
+          ) : (
+            <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
+              {t('common:actions.save')}
+            </Btn>
+          )}
+        </>
+      }
+    />
+  );
+}
+
 /** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft.
  *  The test may try the token on screen. */
 export function MotionTokenRow({ pending, configured = true }: { pending: boolean; configured?: boolean }) {
@@ -36,6 +75,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
   const [savingAmbient, setSavingAmbient] = useState(false);
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
+  useEffect(() => setTest(null), [src?.token_set]);
   useEffect(() => {
     if (!motionOn) {
       setSrc(null);
@@ -159,25 +199,18 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
           />
         }
       />
-      <SetRow
+      <TokenRow
         id="motionToken"
-        title={t('shared.token')}
         desc={src == null ? t('shared.notReadBackend') : t('secrets.tokenStored')}
         info={t('secrets.motionTokenInfo')}
-        control={
-          <>
-            {src?.token_set && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={t('secrets.motionTokenLabel')} placeholder={t('shared.pasteToken')} value={token} disabled={off} onChange={setToken} />}
-            {src?.token_set && !token ? (
-              <Btn disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, t('secrets.motionTokenDeleted'), (error) => t('shared.tokenDeleteFailed', { error }))}>
-                {t('common:actions.remove')}
-              </Btn>
-            ) : (
-              <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
-                {t('common:actions.save')}
-              </Btn>
-            )}
-          </>
-        }
+        label={t('secrets.motionTokenLabel')}
+        deleted={t('secrets.motionTokenDeleted')}
+        saved={src?.token_set === true}
+        token={token}
+        setToken={setToken}
+        off={off}
+        pending={pending}
+        save={save}
       />
       <SetRow
         id="svc_motion_test"
@@ -203,6 +236,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
   const [token, setToken] = useState('');
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  useEffect(() => setTest(null), [src?.token_set]);
 
   useEffect(() => {
     if (!mocapOn) {
@@ -245,24 +279,17 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
   const off = agentdOff || src == null;
   return (
     <>
-      <SetRow
+      <TokenRow
         id="mocapToken"
-        title={t('shared.token')}
         desc={src == null ? t('shared.notReadBackend') : t('secrets.mocapTokenStored')}
-        control={
-          <>
-            {src?.token_set && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={t('secrets.mocapTokenLabel')} placeholder={t('shared.pasteToken')} value={token} disabled={off} onChange={setToken} />}
-            {src?.token_set && !token ? (
-              <Btn disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, t('secrets.mocapTokenDeleted'), (error) => t('shared.tokenDeleteFailed', { error }))}>
-                {t('common:actions.remove')}
-              </Btn>
-            ) : (
-              <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
-                {t('common:actions.save')}
-              </Btn>
-            )}
-          </>
-        }
+        label={t('secrets.mocapTokenLabel')}
+        deleted={t('secrets.mocapTokenDeleted')}
+        saved={src?.token_set === true}
+        token={token}
+        setToken={setToken}
+        off={off}
+        pending={pending}
+        save={save}
       />
       <SetRow
         id="svc_mocap_test"
@@ -271,7 +298,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
         control={
           <>
             {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={ro || agentdOff || !mocapOn || pending} disabledReason={!mocapOn ? t('secrets.mocapOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
+            <Btn loading={testing} disabled={ro || agentdOff || !mocapOn || pending} disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>
           </>
@@ -285,19 +312,8 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
 export function LlmSecretRows({ pending }: { pending: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testing, setTesting] = useState(false);
+  const { test, testing, runTest } = useModelTest([models?.provider, models?.backends.compatible?.has_key].join('\n'));
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
-  const runTest = async () => {
-    setTesting(true);
-    try {
-      const r = await testModels();
-      setTest({ ok: r.ok, text: t('shared.connectedDetail', { detail: modelTestText(r) }) });
-    } catch (e) {
-      setTest({ ok: false, text: t('shared.notConnected', { error: failure(e).text }) });
-    }
-    setTesting(false);
-  };
   return (
     <>
       <SetRow
@@ -313,7 +329,7 @@ export function LlmSecretRows({ pending }: { pending: boolean }) {
         control={
           <>
             {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={inUse ? t('shared.pendingApply') : t('secrets.llmNotUsed')} onClick={() => void runTest()}>
+            <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>
           </>

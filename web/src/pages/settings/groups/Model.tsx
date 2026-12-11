@@ -3,16 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import { Btn, Select } from '../../../ui';
 import { StatusLamp, Stepper } from '../../../ui/game';
-import { failure, readCatalog, readServices, testModels } from '../api';
+import { failure, readCatalog, readServices } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, modelTestText, SVC, thinkOptions, type Opt } from '../fields';
+import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { ChatgptRow } from './ModelChatgpt';
+import { useModelTest } from './useModelTest';
 
 const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
 const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct'];
@@ -31,8 +32,8 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
   const c = useControls();
   const [listed, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<Opt[]>([]);
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testing, setTesting] = useState(false);
+  const savedCfg = models ? models.backends[models.provider] : undefined;
+  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key].join('\n'));
   // The compatible service's address is the shell's `services.llm`.
   const [llmUrl, setLlmUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -85,16 +86,6 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
       live = false;
     };
   }, [auto, svc, cfg?.pi_provider, gpt?.active]);
-  const runTest = async () => {
-    setTesting(true);
-    try {
-      const r = await testModels();
-      setTest({ ok: r.ok, text: t('shared.connectedDetail', { detail: modelTestText(r) }) });
-    } catch (e) {
-      setTest({ ok: false, text: t('shared.notConnected', { error: failure(e).text }) });
-    }
-    setTesting(false);
-  };
 
   // One list: the services, then Pi's catalog providers by name; the bare 其他（Pi 目录） stays while the catalog is unread.
   const known = providers.some((p) => p.value === piProvider);

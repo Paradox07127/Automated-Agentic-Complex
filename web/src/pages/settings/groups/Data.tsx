@@ -13,7 +13,7 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
 /** Confirm texts keep the exact deletion scope. */
-export function dataConfirm(id: 'delrecent' | 'delact', span?: string): Omit<ConfirmSpec, 'onConfirm'> {
+function dataConfirm(id: 'delrecent' | 'delact', span?: string): Omit<ConfirmSpec, 'onConfirm'> {
   const warning = i18next.t('settingsGroups:data.noUndo');
   if (id === 'delrecent') {
     return { title: i18next.t('settingsGroups:data.recent.title', { span: span ?? '' }), danger: true, warning, note: i18next.t('settingsGroups:data.recent.note', { span: span ?? '' }), confirmLabel: i18next.t('common:actions.delete') };
@@ -163,7 +163,7 @@ export function DataGroup() {
           title={labelOf('delall')}
           desc={t('data.allDesc')}
           control={
-            <Btn variant="danger" tail="del" disabled={groupRo} onClick={wipe}>
+            <Btn variant="danger" tail="del" disabled={groupRo} disabledReason={t('shared.cantOperate')} onClick={wipe}>
               {t('data.deleteAllButton')}
             </Btn>
           }

@@ -6,7 +6,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, Switch } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
-import { labelOf, useRowShown } from '../registry';
+import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
@@ -18,14 +18,14 @@ export function AboutGroup() {
   const { model, agentdOff, goPage } = useSettings();
   const c = useControls();
   const devMode = useDevMode();
-  const shown = useRowShown();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [agentd, setAgentd] = useState<ProcessState | null>(null);
   useEffect(() => {
     let live = true;
-    void bridge.app.info().then((i) => live && setInfo(i));
-    void bridge.supervisor.state().then((s) => live && setAgentd(s.agentd));
+    // A failed read leaves the plate at「—」and the row at not running.
+    void bridge.app.info().then((i) => live && setInfo(i), () => {});
+    void bridge.supervisor.state().then((s) => live && setAgentd(s.agentd), () => {});
     // A restart from this page changes the PID.
     const off = bridge.app.onRuntime((s) => setAgentd(s.processes.agentd));
     return () => {
@@ -119,25 +119,23 @@ export function AboutGroup() {
           info={t('about.dev.info')}
           control={<Switch checked={devMode} label={labelOf('dev')} onChange={setDevMode} />}
         />
-        {shown('agentd') && (
-          <SetRow
-            id="agentd"
-            title={labelOf('agentd')}
-            control={
-              <>
-                <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
-                {running && (
-                  <Btn go onClick={() => goPage({ page: 'diag' })}>
-                    {t('about.agentd.goDiag')}
-                  </Btn>
-                )}
-                <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
-                  {t('common:actions.restartBackgroundService')}
+        <SetRow
+          id="agentd"
+          title={labelOf('agentd')}
+          control={
+            <>
+              <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
+              {running && (
+                <Btn go onClick={() => goPage({ page: 'diag' })}>
+                  {t('about.agentd.goDiag')}
                 </Btn>
-              </>
-            }
-          />
-        )}
+              )}
+              <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
+                {t('common:actions.restartBackgroundService')}
+              </Btn>
+            </>
+          }
+        />
         <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
       </SetSection>
     </>

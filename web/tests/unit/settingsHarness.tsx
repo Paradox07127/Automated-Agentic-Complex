@@ -1,0 +1,68 @@
+// One settings group's context for tests: nothing loaded, agentd up, every row writable; a test overrides only what differs.
+import type { ReactNode } from 'react';
+import { PERMISSIONS } from '../../src/mock/fixtures';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { diagView } from '../../src/pages/settings/diag';
+import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+
+const DIAG = diagView(null);
+
+type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
+
+export type SettingsHostProps = Over & {
+  init?: ModelInit;
+  /** When the running agentd started, for the model's pending-restart rows. */
+  agentdStartedAt?: number | null;
+  children: ReactNode;
+};
+
+/** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
+export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
+  const model = useSettingsModel(init, { native: over.native ?? null, runtime: over.runtime?.wire ?? null, models: over.models ?? null, agentdStartedAt });
+  const runtime = over.runtime ?? null;
+  const ctx: SettingsCtxValue = {
+    model,
+    ro: false,
+    agentdOff: false,
+    hl: null,
+    demo: null,
+    item: null,
+    caps: window.agenticComplex!.capabilities,
+    native: null,
+    runtime,
+    runtimeChecking: false,
+    recheckRuntime: async () => runtime,
+    models: null,
+    diag: DIAG,
+    blacklist: null,
+    scopes: [],
+    reload: () => {},
+    perms: PERMISSIONS,
+    recheckPerms: async () => 'granted',
+    goRow: () => {},
+    goPage: () => {},
+    // An override left undefined keeps the default.
+    ...Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined)),
+  };
+  return (
+    <SettingsCtx.Provider value={ctx}>
+      {children}
+      {model.confirm && (
+        <div role="dialog" aria-label={model.confirm.title}>
+          {model.confirm.warning && <p>{model.confirm.warning}</p>}
+          {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
+          {model.confirm.note && <p>{model.confirm.note}</p>}
+          <button type="button" onClick={() => void model.confirm?.onConfirm()}>
+            {model.confirm.confirmLabel}
+          </button>
+        </div>
+      )}
+      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
+      {model.toast?.action && (
+        <button type="button" data-testid="toast-action" onClick={model.toast.action.onClick}>
+          {model.toast.action.label}
+        </button>
+      )}
+    </SettingsCtx.Provider>
+  );
+}
