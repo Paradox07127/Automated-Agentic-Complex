@@ -195,6 +195,23 @@ class TickTest(base.MotionCase):
         self.assertTrue(wait_for(lambda: not self.server.motion.generating()))
         self.assertEqual((self.client.calls, self.rows()), ([], []))
 
+    def test_hiding_her_while_the_service_starts_ends_the_wait_at_once(self):
+        class Cold:
+            """An ensurer whose service takes the whole ensure timeout to start."""
+            def __init__(self): self.entered, self.go = threading.Event(), threading.Event()
+            def request(self): pass
+            def wait_ready(self, timeout): self.entered.set(); return self.go.wait(timeout)
+        cold = self.server.motion.ensurer = Cold()
+        self.addCleanup(cold.go.set)
+        self.tick()
+        self.assertTrue(cold.entered.wait(5))
+        self.stage = "offstage"
+        self.assertTrue(wait_for(lambda: len(self.ambient_traces()) == 2))
+        started, dropped = self.ambient_traces()
+        self.assertEqual((started, dropped["failed"]), ({"started": True}, "dropped"))
+        self.assertFalse(self.server.motion.generating())
+        self.assertEqual((self.client.calls, self.rows()), ([], []))
+
 
 class Restless(Quiet):
     """Quiet, whose next urges are scripted."""

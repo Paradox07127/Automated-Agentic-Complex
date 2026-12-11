@@ -74,7 +74,8 @@ class Ambient:
             self._trace(new_trace_id(), {"skipped": reason})
 
     def _kept(self):
-        """Whether a generation tick started may go on once the service is up, which can take minutes."""
+        """Whether a generation tick started may go on, asked while the service starts, which can take minutes, and
+        once it is up."""
         return plugins.on("motion_generation") and self._level != "offstage" and self.stage() != "offstage" \
             and self._driver() == "generated" and self.performer.settings.ambient
 

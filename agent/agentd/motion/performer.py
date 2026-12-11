@@ -28,6 +28,7 @@ from infra.platform import new_group_options
 from infra.localtime import ms_between
 from motion import catalog
 from motion.provider import HttpMotionProvider, ServiceError
+from observation.spatial import POLL  # still() is asked as often as Spatial's ticks would ask it
 from traces.trace_store import new_trace_id
 
 LOG = logging.getLogger(__name__)
@@ -340,8 +341,8 @@ class Performer:
     def generate_variant(self, prompt, seconds, source, done, still):
         """One library motion of prompt with source on a thread of its own, the service started first, never played;
         False, starting nothing, while anything else generates. done(motion_id, reason, ms) once it ends: the stored
-        id and None, or None and why it failed; ms from the start. still() -> False once the service is up ends it
-        there with done(None, "dropped", ms)."""
+        id and None, or None and why it failed; ms from the start. still() -> False while the service starts or once
+        it is up ends it there with done(None, "dropped", ms)."""
         with self._lock:
             if self._busy or self._varying:
                 return False
@@ -353,7 +354,7 @@ class Performer:
     def _sourced_variant(self, prompt, seconds, source, done, still):
         began, motion_id, reason = self.clock(), None, None
         try:
-            self._ensure(service_ensure.TIMEOUT)
+            self._ensure(service_ensure.TIMEOUT, still)
             if not still():
                 reason = "dropped"
             else:
@@ -531,13 +532,26 @@ class Performer:
             raise ServiceError("timeout")
         return left
 
-    def _ensure(self, timeout):
+    def _ensure(self, timeout, still=None):
         """Starts the service through the ensurer, waiting at most timeout; ServiceError ensure_failed when it is not
-        ready."""
+        ready, dropped once still(), asked every POLL while it waits, answers False."""
         if self.ensurer is None:
             return
         self.ensurer.request()
-        if not self.ensurer.wait_ready(timeout):
+        if still is None:
+            ready = self.ensurer.wait_ready(timeout)
+        else:
+            answer = []
+            waiter = threading.Thread(target=lambda: answer.append(self.ensurer.wait_ready(timeout)),
+                                      name="motion-ensure-wait", daemon=True)
+            waiter.start()
+            waiter.join(POLL)
+            while waiter.is_alive():
+                if not still():
+                    raise ServiceError("dropped")
+                waiter.join(POLL)
+            ready = answer == [True]
+        if not ready:
             raise ServiceError("ensure_failed")
 
     def _retarget_for(self, package, url, token):
