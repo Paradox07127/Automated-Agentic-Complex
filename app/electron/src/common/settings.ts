@@ -268,8 +268,6 @@ export function firstVoice(saved: Record<string, unknown>, slow: unknown): Recor
   return voiceUnset(saved) && typeof slow === 'boolean' ? { 'plugins.voice': !slow } : {};
 }
 
-/** What 窗口背景 says on a system that draws no window glass (Windows before 11 22H2). */
-
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);
 const rowByKey = (key: string) => ROWS.find((r) => r.item.key === key);
 const isHotkey = (row: Row) => row.item.control.kind === 'hotkey';
@@ -591,10 +589,10 @@ export type SaveEffect =
   /** `render_weather` or `render_weather_intensity` changed. */
   | { kind: 'weather' };
 
-/** What the running renderer takes in a `set_render`. */
 /** The keys config.ts agentdLive sends to a running agentd. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
   'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume', 'ui_language'];
+/** What the running renderer takes in a `set_render`. */
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',

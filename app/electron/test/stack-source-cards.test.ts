@@ -149,7 +149,7 @@ const roleQuestion = [{ id: 'decision', question: '是否允许这一次操作�
 
 // MARK: Questions
 
-test('StackSourceTests.testQuestionsArePendingRequestsAndRoleApprovalsKeepTheirPreview', async () => {
+test('questions are pending requests and role approvals keep their preview', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1'),
     interaction('q2', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, preview: '{\n  "path": "a.md"\n}' }),
@@ -182,7 +182,7 @@ test('an approval agentd asks for itself is titled with the action, not the gene
   assert.equal(h.item('q2')!.title, '是否允许这一次操作？');
 });
 
-test('StackSourceTests.testRoleApprovalCarriesTheDangerVerdict', async () => {
+test('role approval carries the danger verdict', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1', { kind: 'approval', danger: [true, 'rm_recursive'] }),
     interaction('q2', { kind: 'approval', danger: [false, null] }), interaction('q3', { kind: 'approval' })] });
@@ -195,7 +195,7 @@ test('StackSourceTests.testRoleApprovalCarriesTheDangerVerdict', async () => {
   assert.equal(h.item('q3')!.dangerous, false);
 });
 
-test('StackSourceTests.testASettledRoleApprovalHasAnOutcome', async () => {
+test('a settled role approval has an outcome', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1', { kind: 'approval', expires: 1_000_030 }),
     interaction('q2', { kind: 'approval', expires: 1_000_030 }), interaction('q3', { kind: 'approval', expires: 1_000_030 }), interaction('q4')] });
@@ -215,7 +215,7 @@ test('StackSourceTests.testASettledRoleApprovalHasAnOutcome', async () => {
   assert.equal(h.card('q3')!.receipt, '已过期');
 });
 
-test('StackSourceTests.testAnExpiredRoleApprovalLeavesWithoutARead', async () => {
+test('an expired role approval leaves without a read', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q2', { kind: 'approval', expires: 1_000_030 })] });
   await h.source.refresh();
@@ -230,7 +230,7 @@ test('StackSourceTests.testAnExpiredRoleApprovalLeavesWithoutARead', async () =>
   assert.equal((h.history[0]!.card as Json).id, 'q2');
 });
 
-test('StackSourceTests.testOnlyWaitingApprovalsAndQuestionsArePresented', async () => {
+test('only waiting approvals and questions are presented', async () => {
   const h = new Harness();
   h.transport.set('GET', '/approvals', { approvals: [{ request_id: 'a1', generation: 3, tool_name: 'Bash', tool_summary: 'ls', status: 'pending', summary_truncated: false, dangerous: false, options: ['allow', 'deny'], window_s: 55, seconds_left: 50 }] });
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1')] });
@@ -241,7 +241,7 @@ test('StackSourceTests.testOnlyWaitingApprovalsAndQuestionsArePresented', async 
   assert.ok(!h.cards.map((c) => c.id as string).filter((id) => id !== 'a1' && id !== 'q1').some((id) => h.source.presents(id)));
 });
 
-test('StackSourceTests.testAnApprovalCarriesItsTurnTrace', async () => {
+test('an approval carries its turn trace', async () => {
   const h = new Harness();
   const row = { generation: 3, tool_name: 'Bash', tool_summary: 'ls', status: 'pending', summary_truncated: false, dangerous: false, options: ['allow', 'deny'], window_s: 55, seconds_left: 50 };
   h.transport.set('GET', '/approvals', { approvals: [{ ...row, request_id: 'a1', trace_id: 'tr7' }, { ...row, request_id: 'a2', trace_id: null }] });
@@ -250,7 +250,7 @@ test('StackSourceTests.testAnApprovalCarriesItsTurnTrace', async () => {
   assert.equal(h.item('a2')!.trace_id, undefined);
 });
 
-test('StackSourceTests.testOnlyAMissingStoreEmptiesAList', async () => {
+test('only a missing store empties a list', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1')] });
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
@@ -264,7 +264,7 @@ test('StackSourceTests.testOnlyAMissingStoreEmptiesAList', async () => {
   assert.equal(h.card('rem-c1'), undefined);
 });
 
-test('StackSourceTests.testFeedEventsTriggerARead', async () => {
+test('feed events trigger a read', async () => {
   const h = new Harness();
   h.source.start(h.feed);
   try {
@@ -284,7 +284,7 @@ test('StackSourceTests.testFeedEventsTriggerARead', async () => {
   }
 });
 
-test('StackDecisionsTests.testAnswerSendsTheRevisionAndEveryQuestion', async () => {
+test('answer sends the revision and every question', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q1')] });
   h.transport.set('POST', '/agent/interactions/q1/answer', { state: 'answered', resume_required: false });
@@ -301,7 +301,7 @@ test('StackDecisionsTests.testAnswerSendsTheRevisionAndEveryQuestion', async () 
   assert.equal(h.card('resume-q1'), undefined);
 });
 
-test('StackDecisionsTests.testARoleApprovalTakesOnlyAllowOrRefuse, and the resume notice', async () => {
+test('a role approval takes only allow or refuse, and the resume notice', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, preview: '{}' })] });
   h.transport.set('POST', '/agent/interactions/q2/answer', { state: 'answered', resume_required: true });
@@ -356,7 +356,7 @@ test('a role approval in English: the card carries its verdicts, Allow is accept
   assert.deepEqual(h.card('q4')!.outcome, { kind: 'approved', at: h.now, text: '已允许（本对话）' });
 });
 
-test('StackDecisionsTests.testADangerousRoleAllowAlwaysAsksNatively', async () => {
+test('a dangerous role allow always asks natively', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, preview: 'rm -rf build',
     danger: [true, 'rm_recursive'] })] });
@@ -380,7 +380,7 @@ test('StackDecisionsTests.testADangerousRoleAllowAlwaysAsksNatively', async () =
   assert.deepEqual(h.card('q2')!.outcome, { kind: 'approved', at: h.now, text: '已批准' });
 });
 
-test('StackDecisionsTests.testAPlainRoleAllowNeedsNoGesture', async () => {
+test('a plain role allow needs no gesture', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, preview: '{}', danger: [false, null] }),
     interaction('q3', { kind: 'approval', expires: 1_000_030, questions: roleQuestion, danger: [true, 'rm_recursive'] })] });
@@ -397,7 +397,7 @@ test('StackDecisionsTests.testAPlainRoleAllowNeedsNoGesture', async () => {
   assert.equal((h.card('q3')!.outcome as Json).kind, 'denied');
 });
 
-test('StackDecisionsTests.testAnExpiredRoleApprovalShowsExpiredNotFailed', async () => {
+test('an expired role approval shows expired not failed', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q2', { kind: 'approval', expires: 1_000_030, questions: roleQuestion })] });
   h.transport.set('POST', '/agent/interactions/q2/answer', { error: 'approval_expired' }, 400);
@@ -408,7 +408,7 @@ test('StackDecisionsTests.testAnExpiredRoleApprovalShowsExpiredNotFailed', async
   assert.equal(h.source.pendingCount, 0);
 });
 
-test('StackDecisionsTests.testCancelQuestionDismissesThatRevision and testACancelledQuestionLeavesWithoutAFeedEvent', async () => {
+test('cancel question dismisses that revision and a cancelled question leaves without a feed event', async () => {
   const h = new Harness();
   await h.load({ requests: [interaction('q1')] });
   assert.equal(h.source.pendingCount, 1);
@@ -439,7 +439,7 @@ test('a usage_near_cap announcement is a usage notice for 30 s and never a syste
 
 // MARK: Reminders
 
-test('StackSourceTests.testADueReminderIsAReminderCardForItsCommitmentAndSilentOnlyMutesIt', () => {
+test('a due reminder is a reminder card for its commitment and silent only mutes it', () => {
   const h = new Harness();
   h.notify.modes.reminder = 'sound';
   h.notify.modes.brief = 'silent';
@@ -456,7 +456,7 @@ test('StackSourceTests.testADueReminderIsAReminderCardForItsCommitmentAndSilentO
   assert.ok(h.card('announce-9'), 'it waits for 延后 or 完成');
 });
 
-test('StackSourceTests.testADueReminderSettledElsewhereLeavesTheStack', async () => {
+test('a due reminder settled elsewhere leaves the stack', async () => {
   const h = new Harness();
   h.source.start(h.feed);
   try {
@@ -476,7 +476,7 @@ test('StackSourceTests.testADueReminderSettledElsewhereLeavesTheStack', async ()
   }
 });
 
-test('StackSourceTests.testADueReminderIsOneCardWhicheverOfAnnounceAndListComesFirst', async () => {
+test('a due reminder is one card whichever of announce and list comes first', async () => {
   const h = new Harness();
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment('c-42', '交报销单')] });
   assert.equal(h.source.announce(reminderDue(9)), true);
@@ -488,7 +488,20 @@ test('StackSourceTests.testADueReminderIsOneCardWhicheverOfAnnounceAndListComesF
   assert.equal(h.cards.filter((c) => c.commitment_id === 'c-43').length, 1);
 });
 
-test('StackSourceTests.testAHiddenDueReminderGoesToMacOSWithItsCommitmentAndOpensTheReminders', () => {
+test('an announcement whose seq comes again after a feed reload takes its old card\'s place: one card, not two', () => {
+  const h = new Harness();
+  h.source.start(h.feed);
+  try {
+    assert.equal(h.source.announce(reminderDue(9)), true);
+    for (const s of h.feed.live) s.onReload?.();
+    assert.equal(h.source.announce(reminderDue(9, { origin: 'c-43' })), true);
+    assert.deepEqual(h.cards.filter((c) => c.id === 'announce-9').map((c) => c.commitment_id), ['c-43']);
+  } finally {
+    h.source.stop();
+  }
+});
+
+test('a hidden due reminder goes to a system notification with its commitment and opens the reminders', () => {
   const h = new Harness();
   h.hidden = true;
   assert.equal(h.source.announce(reminderDue(9)), true);
@@ -498,7 +511,7 @@ test('StackSourceTests.testAHiddenDueReminderGoesToMacOSWithItsCommitmentAndOpen
   assert.equal(h.source.notificationPath('announce-9'), '/overview?focus=reminders');
 });
 
-test('StackSourceTests.testAListedReminderCarriesItsCommitmentOnTheCardAndInItsNotification', async () => {
+test('a listed reminder carries its commitment on the card and in its notification', async () => {
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
@@ -510,7 +523,7 @@ test('StackSourceTests.testAListedReminderCarriesItsCommitmentOnTheCardAndInItsN
   assert.equal(h.card('rem-c1')!.commitment_id, 'c1');
 });
 
-test('StackSourceTests.testReminderCardsAPageGetsAreNotReportedSeen', async () => {
+test('reminder cards a page gets are not reported seen', async () => {
   const h = new Harness();
   h.listen();
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
@@ -525,7 +538,7 @@ test('StackSourceTests.testReminderCardsAPageGetsAreNotReportedSeen', async () =
   assert.deepEqual(h.seen, [], 'the page that draws a card reports it');
 });
 
-test('StackSourceTests.testADueReminderCardPushedToAPageNamesItsCommitments', () => {
+test('a due reminder card pushed to a page names its commitments', () => {
   const h = new Harness();
   h.listen();
   assert.equal(h.source.announce(reminderDue(9, { origin: 'a', ids: ['a', 'b'] })), true);
@@ -533,7 +546,7 @@ test('StackSourceTests.testADueReminderCardPushedToAPageNamesItsCommitments', ()
   assert.deepEqual(cards.find((c) => c.id === 'announce-9')!.commitment_ids, ['a', 'b']);
 });
 
-test('StackSourceTests.testAReminderNothingShowsIsNotSeen', async () => {
+test('a reminder nothing shows is not seen', async () => {
   const h = new Harness();
   h.listen();
   h.notify.modes.reminder = 'silent';
@@ -546,7 +559,7 @@ test('StackSourceTests.testAReminderNothingShowsIsNotSeen', async () => {
   assert.deepEqual(h.seen, []);
 });
 
-test('StackSourceTests.testADueReminderNotificationIsSeenOnlyOnceMacOSAddsIt', async () => {
+test('a due reminder system notification is seen only once the system adds it', async () => {
   const h = new Harness();
   h.hidden = true;
   assert.equal(h.source.announce(reminderDue(9, { origin: 'a', ids: ['a', 'b'] })), true);
@@ -559,7 +572,7 @@ test('StackSourceTests.testADueReminderNotificationIsSeenOnlyOnceMacOSAddsIt', a
   assert.deepEqual(h.seen, ['/commitments/a/seen', '/commitments/b/seen']);
 });
 
-test('StackSourceTests.testAListedReminderSentToMacOSIsSeenOnlyOnceMacOSAddsIt', async () => {
+test('a listed reminder sent to a system notification is seen only once the system adds it', async () => {
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
@@ -573,7 +586,7 @@ test('StackSourceTests.testAListedReminderSentToMacOSIsSeenOnlyOnceMacOSAddsIt',
   assert.deepEqual(h.seen, ['/commitments/c1/seen']);
 });
 
-test('StackSourceTests.testAHiddenReminderFollowsTheReminderNotifySetting', async () => {
+test('a hidden reminder follows the reminder notify setting', async () => {
   const h = new Harness();
   h.hidden = true;
   h.notify.modes.reminder = 'silent';
@@ -582,7 +595,7 @@ test('StackSourceTests.testAHiddenReminderFollowsTheReminderNotifySetting', asyn
   assert.deepEqual(h.posted, [], 'a reminder is P3, not an approval');
 });
 
-test('StackSourceTests.testTheStackPanelGetsNoIdsOfChatWindowCards', async () => {
+test('the stack panel gets no ids of chat window cards', async () => {
   const h = new Harness();
   h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
   await h.source.refresh();
@@ -590,7 +603,7 @@ test('StackSourceTests.testTheStackPanelGetsNoIdsOfChatWindowCards', async () =>
   assert.deepEqual(h.ids.at(-1), [], 'a reminder shows in the chat window, so the stack stays closed');
 });
 
-test('StackDecisionsTests.testCollapsingAReminderOnlyFoldsIt', async () => {
+test('collapsing a reminder only folds it', async () => {
   const h = new Harness();
   await h.load({ commitments: [commitment()] });
   h.decisions().collapse('rem-c1');
@@ -600,7 +613,7 @@ test('StackDecisionsTests.testCollapsingAReminderOnlyFoldsIt', async () => {
 
 // MARK: Deliveries
 
-test('StackSourceTests.testReviewCardCarriesTheDeliveryRevisionAndReportsPresentedOnce', async () => {
+test('review card carries the delivery revision and reports presented once', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow()] });
   h.transport.set('POST', `/agent/deliveries/${DID}/presented`, { delivery: delivery({ revision: 6, state: 'presented', presented: 1_000_000 }) });
@@ -671,7 +684,7 @@ test('a delivery card leaves once its delivery is accepted or rejected', async (
   assert.equal(h.card(`d-${DID}`), undefined);
 });
 
-test('StackSourceTests.testPresentedWaitsForAPageToShowTheCard', async () => {
+test('presented waits for a page to show the card', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow()] });
   await h.source.refresh();
@@ -682,7 +695,7 @@ test('StackSourceTests.testPresentedWaitsForAPageToShowTheCard', async () => {
   await until(() => h.transport.count('POST', `/agent/deliveries/${DID}/presented`) === 1, 'presented');
 });
 
-test('StackSourceTests.testOnlyAJustProducedDeliveryOpensADeliveryCard', async () => {
+test('only a just produced delivery opens a delivery card', async () => {
   const h = new Harness();
   h.listen();
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed', delivery: delivery({ state: 'presented', presented: 999_800 }) })] });
@@ -704,7 +717,7 @@ test('StackSourceTests.testOnlyAJustProducedDeliveryOpensADeliveryCard', async (
   assert.equal(h.card(`d-${DID}`), undefined);
 });
 
-test('StackSourceTests.testDeliveriesAreReadPastTheFirstPage', async () => {
+test('deliveries are read past the first page', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [], next_cursor: 'eyJ2IjoxfQ==' });
   h.transport.set('GET', '/agent/tasks?limit=50&cursor=eyJ2IjoxfQ%3D%3D', { tasks: [taskRow()], next_cursor: null });
@@ -712,7 +725,7 @@ test('StackSourceTests.testDeliveriesAreReadPastTheFirstPage', async () => {
   assert.ok(h.card(`r-${DID}`));
 });
 
-test('StackSourceTests.testCollapseSendsNoticesErrorsAndDeliveriesToHistoryAndOnlyFoldsWaitingCards', async () => {
+test('collapse sends notices errors and deliveries to history and only folds waiting cards', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1')] });
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' })] });
@@ -727,7 +740,7 @@ test('StackSourceTests.testCollapseSendsNoticesErrorsAndDeliveriesToHistoryAndOn
   assert.equal(h.card(`d-${DID}`), undefined, 'an archived delivery does not come back');
 });
 
-test('StackSourceTests.testWhileSheIsHiddenADeliveryOrReminderGoesToMacOSInsteadOfTheStack', async () => {
+test('while she is hidden a delivery or reminder goes to a system notification instead of the stack', async () => {
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' })] });
@@ -759,7 +772,7 @@ test('a delivery whose system notification was not added takes its card on the s
   assert.equal(h.posted.length, 1, 'posted once');
 });
 
-test('StackSourceTests.testANotificationSentAwayOpensItsTaskOrTheReminders', async () => {
+test('a notification sent away opens its task or the reminders', async () => {
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' })] });
@@ -770,7 +783,7 @@ test('StackSourceTests.testANotificationSentAwayOpensItsTaskOrTheReminders', asy
   assert.equal(h.source.notificationPath('announce-1'), null);
 });
 
-test('StackSourceTests.testAFullscreenAppSendsDeliveriesToMacOSButKeepsWaitingCards', async () => {
+test('a fullscreen app sends deliveries to a system notification but keeps waiting cards', async () => {
   const h = new Harness();
   h.fullscreen = true;
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' }),
@@ -781,7 +794,7 @@ test('StackSourceTests.testAFullscreenAppSendsDeliveriesToMacOSButKeepsWaitingCa
   assert.deepEqual(h.postedIds, [`d-${DID}`]);
 });
 
-test('StackSourceTests.testWithoutSystemNotificationsADeliveryKeepsItsCardWhileSheIsHidden', async () => {
+test('without system notifications a delivery keeps its card while she is hidden', async () => {
   const h = new Harness();
   h.hidden = true;
   h.notify.systemNotifications = false;
@@ -796,7 +809,7 @@ const reviewDecision = (kind: string, o: { revision?: number; note?: string; tas
 const presentedRow = (cid = 'job:j1', o: { job?: string | null; task?: string | null } = {}) =>
   taskRow(cid, { ...o, delivery: delivery({ state: 'presented', presented: 999_800 }) });
 
-test('StackDecisionsTests.testAcceptSendsTheDeliveryRevision', async () => {
+test('accept sends the delivery revision', async () => {
   const h = new Harness();
   await h.load({ tasks: [presentedRow()] });
   h.transport.set('POST', '/agent/tasks/job%3Aj1/accept', { task: {}, delivery: {} });
@@ -810,7 +823,7 @@ test('StackDecisionsTests.testAcceptSendsTheDeliveryRevision', async () => {
   assert.equal(h.card(`r-${DID}`)!.receipt, '已接受当前版本');
 });
 
-test('StackDecisionsTests.testRejectWithANoteResumesTheJob', async () => {
+test('reject with a note resumes the job', async () => {
   const h = new Harness();
   await h.load({ tasks: [presentedRow()] });
   h.transport.set('POST', '/agent/tasks/job%3Aj1/reject', { task: {}, delivery: {} });
@@ -821,7 +834,7 @@ test('StackDecisionsTests.testRejectWithANoteResumesTheJob', async () => {
   assert.equal(h.card(`r-${DID}`)!.receipt, '已驳回：按项目分组');
 });
 
-test('StackDecisionsTests.testRejectWithANoteContinuesALedgerTask', async () => {
+test('reject with a note continues a ledger task', async () => {
   const h = new Harness();
   await h.load({ tasks: [presentedRow('task:t5', { job: null, task: 't5' })] });
   h.transport.set('POST', '/agent/tasks/task%3At5/reject', { task: {}, delivery: {} });
@@ -831,7 +844,7 @@ test('StackDecisionsTests.testRejectWithANoteContinuesALedgerTask', async () => 
   assert.deepEqual(h.posts[1]!.json, { text: '补上测试' });
 });
 
-test('StackDecisionsTests.testAnEmptyNoteRejectsOnly and testANoteThatDoesNotArriveIsPartial', async () => {
+test('an empty note rejects only and a note that does not arrive is partial', async () => {
   const h = new Harness();
   await h.load({ tasks: [presentedRow()] });
   h.transport.set('POST', '/agent/tasks/job%3Aj1/reject', { task: {}, delivery: {} });
@@ -850,7 +863,7 @@ test('StackDecisionsTests.testAnEmptyNoteRejectsOnly and testANoteThatDoesNotArr
 
 // MARK: Coding reviews
 
-test('StackSourceTests.testCodingReviewsComeFromTheTaskLedgerExceptCharacterWork', async () => {
+test('coding reviews come from the task ledger except character work', async () => {
   const h = new Harness();
   h.transport.set('GET', '/tasks', { tasks: [codingTask(), codingTask('t8', { target: 'character' }), codingTask('t7', { state: 'running' })] });
   await h.source.refresh(false);
@@ -865,7 +878,7 @@ test('StackSourceTests.testCodingReviewsComeFromTheTaskLedgerExceptCharacterWork
   assert.equal(h.source.pendingCount, 1);
 });
 
-test('StackDecisionsTests.testCodingReviewsUseTheLedgerRoutes', async () => {
+test('coding reviews use the ledger routes', async () => {
   const h = new Harness();
   await h.load({ coding: [codingTask(), codingTask('t8')] });
   h.transport.set('POST', '/tasks/t9/accept', { ok: true });
@@ -884,7 +897,7 @@ test('StackDecisionsTests.testCodingReviewsUseTheLedgerRoutes', async () => {
 
 // MARK: Native cards
 
-test('StackSourceTests.testTheVoiceBaseCardFollowsTheVoiceState', () => {
+test('the voice base card follows the voice state', () => {
   const h = new Harness();
   h.listen();
   const wire = (reason: string | null, fraction?: number) => ({ provider: 'remote-ws', state: 'cold', reason, retry_after_s: null,
@@ -914,7 +927,7 @@ test('StackSourceTests.testTheVoiceBaseCardFollowsTheVoiceState', () => {
   assert.equal(h.card('voice-base')!.phase, 'downloading');
 });
 
-test('StackSourceTests.testTheVoiceBaseAskSaysSizeAndSourcesAndStaysAwayOnceClosed', () => {
+test('the voice base ask says size and sources and stays away once closed', () => {
   const h = new Harness();
   h.listen();
   const ask = (bytes_total: number, sources = ['github.com', 'huggingface.co']) => ({ provider: 'local-gsv', state: 'cold',
@@ -947,7 +960,7 @@ test('StackSourceTests.testTheVoiceBaseAskSaysSizeAndSourcesAndStaysAwayOnceClos
   assert.equal(h.card('voice-base')!.phase, 'downloading');
 });
 
-test('StackSourceTests.testTheRecognitionModelAskStaysUntil下载Or以后再说, its result leaves like the others', async () => {
+test('the recognition model ask stays until 下载 or 以后再说, its result leaves like the others', async () => {
   const h = new Harness();
   h.listen();
   let downloads = 0;
@@ -991,7 +1004,7 @@ test('StackSourceTests.testTheRecognitionModelAskStaysUntil下载Or以后再说,
   assert.equal(h.history[0]!.title, '要下载语音识别模型');
 });
 
-test('StackSourceTests.testATimedCardLeavesOnTimeWhileTheFeedHasNothingLiveToPoll', async (c) => {
+test('a timed card leaves on time while the feed has nothing live to poll', async (c) => {
   const h = new Harness();
   h.listen();
   h.source.start(h.feed);
@@ -1005,7 +1018,7 @@ test('StackSourceTests.testATimedCardLeavesOnTimeWhileTheFeedHasNothingLiveToPol
   h.source.stop();
 });
 
-test('StackSourceTests.testAVoiceResultStaysTwoAndAHalfSecondsAndMicDeniedStaysUntilClosed', () => {
+test('a voice result stays two and a half seconds and mic denied stays until closed', () => {
   const h = new Harness();
   h.listen();
   h.source.setVoiceHint({ kind: 'listening', levels: [0.2], elapsed: 1.6, text: '提醒我开会' });
@@ -1053,7 +1066,7 @@ test('StackSourceTests.testAVoiceResultStaysTwoAndAHalfSecondsAndMicDeniedStaysU
   assert.deepEqual(h.ids.at(-1), []);
 });
 
-test('StackSourceTests.testADropIsACardOfItsPathsNamesHandlesAndKindsOnly', () => {
+test('a drop is a card of its paths names handles and kinds only', () => {
   const h = new Harness();
   h.listen();
   h.source.addDrop([{ kind: 'file', path: '/Users/someone/Desktop/周报.md', handle: 'H1' }, { kind: 'file', path: '/Users/someone/Desktop/a.png', handle: 'H2' },
@@ -1090,7 +1103,7 @@ function polled(every: number) {
   return { transport, source, polls: () => transport.count('GET', '/approvals') };
 }
 
-test('StackSourcePollTests.testNothingIsPolledWhileSystemPaused', async () => {
+test('nothing is polled while system paused', async () => {
   const { transport, source, polls } = polled(20);
   source.start(null);
   try {
@@ -1106,7 +1119,7 @@ test('StackSourcePollTests.testNothingIsPolledWhileSystemPaused', async () => {
   }
 });
 
-test('StackSourcePollTests.testTheEndOfAPauseReadsAtOnce', async () => {
+test('the end of a pause reads at once', async () => {
   const { source, polls } = polled(30_000);
   source.start(null);
   try {
@@ -1119,7 +1132,7 @@ test('StackSourcePollTests.testTheEndOfAPauseReadsAtOnce', async () => {
   }
 });
 
-test('StackSourcePollTests.testAPauseAtStartWaitsForItsEnd', async () => {
+test('a pause at start waits for its end', async () => {
   const { transport, source, polls } = polled(20);
   source.setSystemPaused(true);
   source.start(null);

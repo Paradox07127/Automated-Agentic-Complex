@@ -7,7 +7,7 @@ export type { NoteContent };
 
 /** The part of an Electron `Notification` this uses. */
 export interface ShownNote {
-  on(event: 'show' | 'click', listener: () => void): unknown;
+  on(event: 'show' | 'click' | 'close', listener: () => void): unknown;
   on(event: 'failed', listener: (event: unknown, error: string) => void): unknown;
   show(): void;
   close(): void;
@@ -36,7 +36,7 @@ export async function notificationsGranted(status: () => Promise<Record<string, 
 
 export class SystemNotifier {
   private readonly ports: NotifierPorts;
-  /** Posted and not withdrawn, clicked or refused; Electron takes a notification away once its object is collected. */
+  /** Posted and not withdrawn, clicked, closed or refused; Electron takes a notification away once its object is collected. */
   private readonly held = new Map<string, ShownNote>();
 
   constructor(ports: NotifierPorts) {
@@ -57,6 +57,7 @@ export class SystemNotifier {
       this.ports.openMain(session === null ? clickRoute(note, this.ports.notificationPath(note.id))
         : mainRoute('/overview', [['sel', session], ['focus', `task-${session}`]]));
     });
+    shown.on('close', () => { this.held.delete(note.id); });
     const showed = await new Promise<boolean>((resolve) => {
       shown.on('show', () => resolve(true));
       shown.on('failed', () => {

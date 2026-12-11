@@ -6,20 +6,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { handle } from '../src/common/bridge.ts';
+import { type Handler, handle } from '../src/common/bridge.ts';
 import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
 import { checkRequest, HandleRequired, isExportPath, isWellFormed, RouteTable, swapHandles } from '../src/common/routes.ts';
+import type { ServiceView } from '../src/common/runtime.ts';
 import { canonicalHotkey, current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection, schema, snapshot, webHotkey } from '../src/common/settings.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
+import { bundleBuild } from '../src/main/ops/app.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { reloadAvatar } from '../src/main/ops/holding.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { writeObject } from '../src/main/ops/settings.ts';
+import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import { fileFilter, localPath } from '../src/main/platform/index.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
@@ -180,7 +183,7 @@ test('right Ctrl alone is a hot key on Windows only, and only for 按住说话; 
   assert.equal((snapshot({ voice_hotkey: 'right_control' }, null, true, 'windows') as { saved: Record<string, unknown> }).saved.hk_ptt, '右⌃');
 });
 
-function context(dir: string): OpsContext {
+function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
   return {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
     store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
@@ -188,7 +191,13 @@ function context(dir: string): OpsContext {
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => '/picked/file', pickFolder: async () => '/picked', pickPackage: async () => null, saveFile: async () => true },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
+    ...extra,
   };
+}
+
+async function callOp(ops: ReadonlyMap<string, Handler<PageSession>>, op: string, args: unknown[] = [], page = new PageSession(() => {}),
+  surface: 'main' | 'onboarding' = 'main') {
+  return handle(surface, page0, { op, args }, ops, page);
 }
 
 test('复制诊断信息 is a summary: version, build, platform, process states, error codes with their counts, no free text', async () => {
@@ -1178,6 +1187,25 @@ test('a save of an agentd setting puts every live value to agentd and needs no r
   }
 });
 
+test('a save of 开机启动 without an agentd client still sets the login item, and one the system refuses is not applied', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'login-'));
+  try {
+    writeFileSync(join(dir, 'config.json'), '{}');
+    let on = false, takes = true;
+    const sets: boolean[] = [];
+    const loginItem = { enabled: () => on, set: (v: boolean) => { sets.push(v); if (takes) on = v; } };
+    const ops = registry({ ...context(dir), loginItem }), page = new PageSession(() => {});
+    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
+    assert.deepEqual(await call('settings.save', { login: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.equal(on, true);
+    takes = false;
+    assert.deepEqual(await call('settings.save', { login: false }), { ok: true, value: { restart: 'none', notApplied: ['login'] } });
+    assert.deepEqual(sets, [true, false]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a save whose effect throws fails alone: the next save still writes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'queue-'));
   try {
@@ -1300,6 +1328,235 @@ test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors s
     const second = await send() as { ok: true; value: { status: number } };
     assert.equal(second.value.status, 201);
     assert.ok(!page.picked.has(handleId), 'handle consumed on 2xx');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the settings page restarts agentd once, 2 s after the last save of a row the backend takes at start, and not for other rows', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ plugins: { light_ai: false } }));
+    let restarts = 0;
+    const main = registry(context(dir, { surface: 'main',
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) } }));
+    assert.deepEqual(await callOp(main, 'settings.save', [{ 'plugins.computer_use': true }], undefined, 'main'),
+      { ok: true, value: { restart: 'backend', notApplied: [] } });
+    t.mock.timers.tick(1500);
+    assert.deepEqual(await callOp(main, 'settings.save', [{ 'plugins.light_ai': true }], undefined, 'main'),
+      { ok: true, value: { restart: 'backend', notApplied: [] } });
+    t.mock.timers.tick(1999);
+    assert.equal(restarts, 0, 'a save within 2 s of the last one waits for it');
+    t.mock.timers.tick(1);
+    assert.equal(restarts, 1);
+    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
+    t.mock.timers.tick(2000);
+    assert.equal(restarts, 1, 'a row agentd reads live needs no restart');
+    await callOp(main, 'settings.save', [{ 'plugins.computer_use': false }], undefined, 'main');
+    assert.deepEqual(await callOp(main, 'supervisor.restart', ['agentd'], undefined, 'main'), { ok: true, value: null });
+    t.mock.timers.tick(2000);
+    assert.equal(restarts, 2, '立即重启后台 drops the restart a save started');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a save from the main window tells the other windows once, and a save that changes nothing tells no one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({}));
+    const told: string[][] = [];
+    const main = registry(context(dir, { surface: 'main', settingsChanged: (keys) => { told.push(keys); } }));
+    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(told, [['mute']]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.action quit quits the app through its port', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    let quits = 0;
+    const ops = registry(context(dir, { surface: 'main', quit: () => { quits += 1; } }));
+    assert.deepEqual(await callOp(ops, 'app.action', ['quit'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(quits, 1);
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['quit'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'quit' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.action adjust_camera opens the camera overlay through its port', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    let opened = 0;
+    const ops = registry(context(dir, { surface: 'main', adjustCamera: () => { opened += 1; return true; } }));
+    assert.deepEqual(await callOp(ops, 'app.action', ['adjust_camera'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(opened, 1);
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main', adjustCamera: () => false })), 'app.action', ['adjust_camera'], undefined, 'main'),
+      { ok: false, error: { code: 'failed', detail: '角色未显示或当前角色不支持调整镜头' } });
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['adjust_camera'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'adjust_camera' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.action check_updates runs 检查更新 through its port; it fails where this run checks for no updates', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    let checks = 0;
+    const ops = registry(context(dir, { surface: 'main', checkUpdates: () => { checks += 1; } }));
+    assert.deepEqual(await callOp(ops, 'app.action', ['check_updates'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(checks, 1);
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['check_updates'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'check_updates' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.action open_onboarding opens the guide through its port', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    let opened = 0;
+    const ops = registry(context(dir, { surface: 'main', openOnboarding: () => { opened += 1; } }));
+    assert.deepEqual(await callOp(ops, 'app.action', ['open_onboarding'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(opened, 1);
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['open_onboarding'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'open_onboarding' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.openQuickInput opens the desktop 快速输入; without config it fails', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    let opened = 0;
+    const ops = registry(context(dir, { surface: 'main', openQuickInput: () => { opened += 1; } }));
+    assert.deepEqual(await callOp(ops, 'app.openQuickInput', [], undefined, 'main'), { ok: true, value: null });
+    assert.equal(opened, 1);
+    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main', openQuickInput: null })), 'app.openQuickInput', [], undefined, 'main'),
+      { ok: false, error: { code: 'failed', detail: '快速输入不可用（配置异常）' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.info carries the build commit the shell read; without it empty', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    const info = async (app: OpsContext['app']) => {
+      const r = await callOp(registry(context(dir, { surface: 'main', app })), 'app.info', [], undefined, 'main');
+      return (r as { ok: true; value: Record<string, unknown> }).value.buildGit;
+    };
+    assert.equal(await info({ version: '0', os: 'test', buildGit: 'abc1234' }), 'abc1234');
+    assert.equal(await info({ version: '0', os: 'test' }), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.info gives the hook installer\'s dry run and install steps when the shell has the command', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    const steps = async (library: OpsContext['library']) => {
+      const r = await callOp(registry(context(dir, { surface: 'main', library })), 'app.info', [], undefined, 'main');
+      return (r as { ok: true; value: Record<string, unknown> }).value.hookInstallSteps;
+    };
+    const cmd = "'/py' '/agentd/tools/install_hooks.py' --hook-script '/s/bin/agentic-complex-hook'";
+    assert.deepEqual(await steps({ catalog: null, launched: '', characterName: '', hookCommand: cmd,
+      runTool: async () => ({ last: '', status: 0, stderr: '' }), rosterChanged: () => {} }), [
+      { label: '预览将修改的项', command: `${cmd} --dry-run`, terminal: true },
+      { label: '确认并执行安装', command: cmd, terminal: true },
+    ]);
+    assert.deepEqual(await steps(null), [], 'config.json did not load');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('app.info reads the dev deployment\'s dev-receipt.json at each call; one without its four fields is none', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    const dev = join(dir, 'current');
+    mkdirSync(dev);
+    const info = async () => {
+      const r = await callOp(registry(context(dir, { surface: 'main', config: { path: join(dir, 'config.json'), supportDir: dir, devResources: dev } })),
+        'app.info', [], undefined, 'main');
+      const v = (r as { ok: true; value: Record<string, unknown> }).value;
+      return [v.source, v.devCommit, v.devDirty, v.devUiHash, v.devAgentdHash];
+    };
+    assert.deepEqual(await info(), ['dev', '', false, '', ''], 'no receipt yet');
+    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify({ commit: 'abc', dirty: true, ui_sha256: 'u', agentd_sha256: 'a', part: 'web' }));
+    assert.deepEqual(await info(), ['dev', 'abc', true, 'u', 'a']);
+    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify({ commit: 'abc', dirty: true, ui_sha256: 'u' }));
+    assert.deepEqual(await info(), ['dev', '', false, '', ''], 'agentd_sha256 missing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('复制诊断 works while config.json does not load, from the logs the launch error went to', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    writeFileSync(join(dir, 'config.json'), '{');
+    mkdirSync(join(dir, 'logs'));
+    writeFileSync(join(dir, 'logs', 'companion.log'), 'CONFIG_ERROR config.json unreadable: JSON 无效\n');
+    let copied = '';
+    const ops = registry(context(dir, { surface: 'main', config: { path: join(dir, 'config.json'), supportDir: null, devResources: null },
+      clipboard: { writeText: (text) => { copied = text; } } }));
+    assert.deepEqual(await callOp(ops, 'app.action', ['copy_diagnostics'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(copied.split('\n').at(-1), '错误行数：companion.log 1，agentd.log 0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the build number is the packaged app\'s Info.plist CFBundleVersion, else ?', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    assert.equal(bundleBuild(null), '?', 'not packaged');
+    assert.equal(bundleBuild(dir), '?', 'no Info.plist');
+    writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>A</string></dict></plist>');
+    assert.equal(bundleBuild(dir), '?', 'no CFBundleVersion');
+    writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleVersion</key>\n\t<string>20261120.141852</string>\n</dict>\n</plist>');
+    assert.equal(bundleBuild(dir), '20261120.141852');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('复制诊断 lists the renderer\'s real state beside agentd\'s', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
+  try {
+    mkdirSync(join(dir, 'logs'));
+    let copied = '';
+    const ops = registry(context(dir, {
+      surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: 'exit 3' }) },
+    }));
+    assert.ok((await callOp(ops, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
+    assert.deepEqual(copied.split('\n').slice(3, 7), ['子进程', 'agentd: running', 'avatar: failed(?)', '']);
+    assert.equal(copied.split('\n')[0], 'Agentic Complex 0 (?)');
+    const view = (id: string): ServiceView => (id === 'tts' ? { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null }
+      : { mode: 'url', state: null, pid: null, detail: null, reachable: null });
+    const tunneled = registry(context(dir, {
+      surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },
+      services: { view, start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }),
+        restart: async () => ({ ok: true, line: null }), saved: () => {} },
+    }));
+    assert.ok((await callOp(tunneled, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
+    assert.deepEqual(copied.split('\n').slice(6, 8), ['tts: external', '']);
+    const built = registry(context(dir, { surface: 'main', clipboard: { writeText: (text) => { copied = text; } }, app: { version: '1.2', os: 'test', build: '77' } }));
+    assert.ok((await callOp(built, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
+    assert.equal(copied.split('\n')[0], 'Agentic Complex 1.2 (77)');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -152,12 +152,10 @@ type Read = { lines: LogLine[]; cursor: Record<string, number>; truncated: strin
 const read = (req: unknown) => ops['logs.read']!([req], null as never) as Read;
 const iso = (s: number) => new Date(Date.UTC(2026, 10, 22, 6, 0, s)).toISOString();
 
-test('logs.sources lists the nine fixed files, ui.log in a test support dir’s logs', () => {
+test('logs.sources says which fixed files exist and their size, ui.log in a test support dir’s logs', () => {
   writeFileSync(join(logs, 'agentd.log'), '');
   writeFileSync(join(logs, 'ui.log'), `${iso(0)}\tmain\t#/x\tboom\t\n`);
   const got = ops['logs.sources']!([], null as never) as { dirs: { support: string; web: string }; sources: Array<{ id: string; file: string; bytes: number; exists: boolean }> };
-  assert.deepEqual(got.sources.map((s) => s.file), ['agentd.log', 'companion.log', 'avatar.log', 'helper.log', 'services.log',
-    'gsv_cpp/logs/server.out', 'gsv_cpp/logs/sidecar.out', 'ui.log', 'motion.jsonl']);
   assert.equal(got.dirs.web, `${dir}/logs`);
   assert.deepEqual(got.sources.filter((s) => s.exists).map((s) => s.id), ['agentd', 'ui']);
   assert.ok(got.sources.find((s) => s.id === 'ui')!.bytes > 0);

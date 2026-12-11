@@ -132,7 +132,7 @@ export function appOps(ctx: OpsContext): Ops {
           });
           ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build ?? '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
             errorCodeCounts(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
-            errorLineCounts(readText(logPath(support, 'companion')), readText(logPath(support, 'agentd')))));
+            errorLineCounts(readTail(logPath(support, 'companion'), 256 * 1024), readTail(logPath(support, 'agentd'), 256 * 1024))));
           return null;
         }
         case 'test_approval_card':

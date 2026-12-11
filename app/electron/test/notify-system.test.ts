@@ -166,6 +166,14 @@ test('withdraw: closes the held notifications it names, once; a clicked one is n
   assert.deepEqual(h.notes.map((n) => n.closed), [1, 0, 0]);
 });
 
+test('withdraw: a notification the user closed in the system is no longer held', async () => {
+  const h = new Harness();
+  await h.notifier.post(note({ id: 'a' }));
+  h.notes[0]!.emit('close', {});
+  h.notifier.withdraw(['a']);
+  assert.equal(h.notes[0]!.closed, 0);
+});
+
 test('with StackSource: a hidden avatar\'s reminder goes to a notification, is seen once shown, and its click opens the reminders', async () => {
   const h = new Harness();
   const calls: string[] = [];

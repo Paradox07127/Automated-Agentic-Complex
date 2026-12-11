@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComputerUsePanelState } from '../src/common/computer-control.ts';
+import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import { type Notify, StackDecisions, StackSource, TEST_APPROVAL_ID } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
@@ -293,6 +294,33 @@ test('a malformed /approvals row is a failed read: the cards stay, polling and r
   }
 });
 
+test('with a feed that had nothing live at start, an approval the feed brings is read again after 30 s', async (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = new Harness();
+  let push: (e: StreamEvent) => void = () => {};
+  const feed: EventSource = { subscribe: (_after, onEvent) => { push = onEvent; return () => {}; } };
+  const settle = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
+  const reads = () => h.transport.calls.filter((x) => x.path === '/approvals').length;
+  h.source.start(feed);
+  try {
+    await settle();
+    assert.equal(reads(), 1);
+    c.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(reads(), 1, 'nothing live: no safety read');
+    h.transport.set('GET', '/approvals', { approvals: [approval()] });
+    push({ event: 'approval', id: null, data: '{}' });
+    await settle();
+    assert.ok(h.card('a1'));
+    assert.equal(reads(), 2);
+    c.mock.timers.tick(30_000);
+    await settle();
+    assert.equal(reads(), 3, 'the 30 s read of a live approval');
+  } finally {
+    h.source.stop();
+  }
+});
+
 test('the settings test approval shows and settles locally', async () => {
   const h = new Harness();
   await h.source.refresh();
@@ -384,7 +412,7 @@ test('collapse sends notices and errors to history and only folds waiting cards'
   assert.throws(() => decisions.collapse('nope'), { code: 'invalid_args' });
 });
 
-test('StackSourceTests.testAvatarLoadingFollowsTheHostAndAFailureWaitsForTheUser', () => {
+test('avatar loading follows the host and a failure waits for the user', () => {
   const h = new Harness();
   h.listen();
   h.source.setAvatarLoading({ kind: 'loading', character: '示例甲', title: '正在加载动作' });
@@ -422,7 +450,7 @@ test('the avatar loading card carries a failure\'s code and detail', () => {
     title: '角色包缺少它要用的动作文件', code: 'pack_clip_missing', detail: 'missing clip idle_01', at: h.now });
 });
 
-test('StackSourceTests.testALookReceiptLastsTwoSeconds', () => {
+test('a look receipt lasts two seconds', () => {
   const h = new Harness();
   h.listen();
   h.source.addLookReceipt('Terminal — endfield-companion');
@@ -445,7 +473,7 @@ function panel(phase: ComputerUsePanelState['phase'], o: Partial<ComputerUsePane
     showsPermissionChoices: true, canResume: false, challenge: null, ...o };
 }
 
-test('StackSourceTests.testComputerUseIsAResidentCardThatFoldsAndGoesToHistoryWhenTheSessionEnds', () => {
+test('computer use is a resident card that folds and goes to history when the session ends', () => {
   const h = new Harness();
   h.listen();
   h.source.setComputerUse(panel('disabled'));

@@ -111,6 +111,7 @@ export function settingsOps(ctx: OpsContext): Ops {
   const apply = async (effects: ReturnType<typeof planSave>['effects']): Promise<string[]> => {
     const failed: string[] = [];
     for (const effect of effects) {
+      if (effect.kind !== 'loginItem' && !ctx.agentd) continue;
       if (effect.kind === 'revoke') {
         const s = await status('POST', '/context/privacy/sync', { revoke: [effect.revoke] });
         if (s !== 200) {
@@ -220,7 +221,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       else if (effect.kind === 'weather') ctx.saved?.weather?.();
       else if (effect.kind === 'language') ctx.saved?.language?.();
     }
-    const failed = plan.effects.length === 0 || !ctx.agentd ? [] : await apply(plan.effects);
+    const failed = plan.effects.length === 0 ? [] : await apply(plan.effects);
     ctx.settingsChanged?.(Object.keys(plan.write));
     return { restart: plan.restart, notApplied: idsOfKeys(failed) };
   };

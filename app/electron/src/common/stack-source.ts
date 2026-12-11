@@ -133,6 +133,11 @@ const speechFailure = (reason: unknown) => i18n.t(typeof reason === 'string' && 
 /** Where a click on a reminder's system notification lands. */
 const REMINDERS_PATH = '/overview?focus=reminders';
 export const HIDDEN_POLL_MS = 5_000;
+/** With a feed, `/approvals` and `/tasks` are read this often, only while an approval or coding card is live or agentd has not
+ *  answered since it went away. */
+const SAFETY_POLL_MS = 30_000;
+/** As many as FeedSource replays. */
+const ANNOUNCED_KEEP = 512;
 
 const titleOf = (a: Approval) => `${a.tool_name ?? ''}: ${a.tool_summary ?? ''}`;
 
@@ -229,7 +234,7 @@ export class StackSource implements EventSource {
   private entries = new Map<string, Entry>();
   private order: string[] = [];
   private history: Json[] = [];
-  /** Results of announcements already handled, by `seq`; the feed and the bubble both hand them over. */
+  /** Results of the last ANNOUNCED_KEEP announcements handled, by `seq`: the feed's, and the settings test message's. */
   private announced = new Map<number, boolean>();
   /** Progress announcement ids per agentd slot, so a terminal one takes them back. */
   private progress = new Map<string, string[]>();
@@ -320,8 +325,7 @@ export class StackSource implements EventSource {
           this.timer = null;
           return;
         }
-        const safetyMs = 30_000;
-        this.timer = setTimeout(() => this.poll(false), safetyMs);
+        this.timer = setTimeout(() => this.poll(false), SAFETY_POLL_MS);
         return;
       }
       const interval = this.options.pollInterval ?? 1000;
@@ -414,7 +418,17 @@ export class StackSource implements EventSource {
         await this.refresh().catch(() => {});
       } while (this.again);
       this.refreshing = false;
+      this.resumePoll();
     })();
+  }
+
+  /** With a feed the 30 s read stops while nothing is live; an approval or coding card a feed event brought starts it again,
+   *  replacing the next step of a poll still reading. */
+  private resumePoll(): void {
+    if (!this.running || this.systemPaused || !this.hasFeed || this.options.pollInterval != null || this.timer !== null
+      || !this.hasActiveApprovalsOrTasks()) return;
+    this.pollGen += 1;
+    this.timer = setTimeout(() => this.poll(false), SAFETY_POLL_MS);
   }
 
   /** 404, or a 503 for a store agentd runs without (`no_tasks`, `no_commitments`; any 503 for `/approvals`), means none of
@@ -677,6 +691,7 @@ export class StackSource implements EventSource {
     if (known !== undefined) return known;
     const handled = this.place(a);
     this.announced.set(a.seq, handled);
+    if (this.announced.size > ANNOUNCED_KEEP) this.announced.delete(this.announced.keys().next().value!);
     this.publish();
     return handled;
   }
@@ -746,8 +761,8 @@ export class StackSource implements EventSource {
     if (kind !== 'error' && a.detail != null) card.body = a.detail;
     const entry = this.entry({ kind: 'notice' }, card, now, a.headline, 'announce', id);
     entry.until = until;
+    if (!this.entries.has(id)) this.order.push(id);
     this.entries.set(id, entry);
-    this.order.push(id);
     if (mode === 'sound') this.options.playSound();
     return true;
   }

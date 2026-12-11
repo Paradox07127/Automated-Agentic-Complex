@@ -73,9 +73,12 @@ export class BridgeFailure extends Error {
 /** One op's main-process side: `args` has null for each argument the page left out; resolves to the JSON value. */
 export type Handler<P = unknown> = (args: unknown[], page: P) => unknown;
 
+/** Handler failure codes that are the user's or the privacy rules' answer, not a fault. */
+const UNREPORTED: ReadonlySet<string> = new Set(['declined', 'blocked']);
+
 /** `message` is the page's `{op, args}`. An op without a handler is
  *  `not_implemented`; a handler's thrown error other than `BridgeFailure` is `failed`. `report` gets each handler failure's op
- *  and code, never its arguments or detail. */
+ *  and code, never its arguments or detail, except the UNREPORTED codes. */
 export function handle<P>(surface: Surface, sender: Sender, message: unknown, handlers: ReadonlyMap<string, Handler<P>> = new Map(),
   page?: P, report?: (op: string, code: string) => void): Reply | Promise<Reply> {
   if (!sender.mainFrame) return fail('forbidden_frame', 'not the main frame');
@@ -91,7 +94,7 @@ export function handle<P>(surface: Surface, sender: Sender, message: unknown, ha
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
       const reply = e instanceof BridgeFailure ? fail(e.code, e.detail) : fail('failed', e instanceof Error ? e.message : String(e));
-      if (!reply.ok) report?.(op, reply.error.code);
+      if (!reply.ok && !UNREPORTED.has(reply.error.code)) report?.(op, reply.error.code);
       return reply;
     }
   })();

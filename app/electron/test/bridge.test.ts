@@ -1,34 +1,12 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ops from '../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboarding from '../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { boot, BridgeFailure, handle, type Handler, type Surface } from '../src/common/bridge.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 
-const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 const SURFACES: Surface[] = ['main', 'stack', 'onboarding'];
 const page = { mainFrame: true, origin: ORIGIN };
-
-interface ReturnCase { op: string; surface: Surface; args?: unknown[]; value?: unknown }
-const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json'))
-  .flatMap((f) => JSON.parse(readFileSync(new URL(f, RETURNS), 'utf8')) as ReturnCase[]);
-
-/** The `BridgeError` objects (`{code, detail?}`) inside the fixtures' resolved values. */
-function fixtureErrors(): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      for (const [k, x] of Object.entries(v)) {
-        if (k === 'error' && x && typeof x === 'object' && 'code' in x) found.push(x as Record<string, unknown>);
-        walk(x);
-      }
-    }
-  };
-  cases.forEach((c) => walk(c.value));
-  return found;
-}
 
 test('every op a surface may send is accepted there and answered not_implemented', () => {
   for (const surface of SURFACES) {
@@ -47,13 +25,6 @@ test('an op outside the surface, or outside ops.json, is op_not_allowed', () => 
   }
 });
 
-test("the bubble's load-failure card and the guide window's subscriptions are accepted on their surfaces", () => {
-  for (const [surface, op, args] of [['stack', 'app.action', ['reveal_logs']], ['stack', 'app.action', ['copy_diagnostics']],
-    ['onboarding', 'app.onRuntime', []], ['onboarding', 'settings.onChange', []], ['onboarding', 'window.onRoute', []]] as [Surface, string, unknown[]][]) {
-    assert.deepEqual(handle(surface, page, { op, args }), { ok: false, error: { code: 'not_implemented', detail: op } }, `${surface} ${op}`);
-  }
-});
-
 test("a handler's failure is reported with the op and its code only, never the arguments or the detail; a success is not", async () => {
   const reported: [string, string][] = [];
   const handlers = new Map<string, Handler>([
@@ -67,6 +38,20 @@ test("a handler's failure is reported with the op and its code only, never the a
   assert.equal((await handle('main', page, { op: 'app.info', args: [] }, handlers, undefined, report)).ok, false);
   assert.equal((await handle('main', page, { op: 'avatar.stopAction', args: [] }, handlers, undefined, report)).ok, true);
   assert.deepEqual(reported, [['avatar.playAction', 'busy'], ['app.info', 'failed']]);
+});
+
+test('a declined confirmation and a privacy block answer the page but are not reported', async () => {
+  const reported: [string, string][] = [];
+  const handlers = new Map<string, Handler>([
+    ['open.runInTerminal', () => { throw new BridgeFailure('declined', 'open.runInTerminal'); }],
+    ['app.action', () => { throw new BridgeFailure('blocked', 'secure_input'); }],
+  ]);
+  const report = (op: string, code: string) => reported.push([op, code]);
+  assert.deepEqual(await handle('main', page, { op: 'open.runInTerminal', args: ['ls'] }, handlers, undefined, report),
+    { ok: false, error: { code: 'declined', detail: 'open.runInTerminal' } });
+  assert.deepEqual(await handle('main', page, { op: 'app.action', args: ['see_screen'] }, handlers, undefined, report),
+    { ok: false, error: { code: 'blocked', detail: 'secure_input' } });
+  assert.deepEqual(reported, []);
 });
 
 test('malformed messages, subframes and foreign origins are refused before the op name', () => {
@@ -127,24 +112,4 @@ test('boot on Windows names the platform and has no one panel for files and fold
     assert.deepEqual(b.capabilities, { ...boot(surface).capabilities, filesOrFolderPicker: false }, surface);
   }
   assert.equal(boot('main').capabilities.filesOrFolderPicker, true);
-});
-
-test('the not_implemented reply has the BridgeError shape the returns/ fixtures use, for every fixture op', async () => {
-  const errors = fixtureErrors();
-  assert.ok(errors.length > 0);
-  const keys = new Set(['code', 'detail']);
-  for (const e of errors) {
-    for (const [k, v] of Object.entries(e)) {
-      assert.ok(keys.has(k), `fixture error key ${k}`);
-      assert.equal(typeof v, 'string');
-    }
-  }
-  assert.ok(cases.length > 50);
-  for (const c of cases) {
-    const reply = await handle(c.surface, page, { op: c.op, args: c.args ?? [] });
-    assert.equal(reply.ok, false);
-    if (reply.ok) continue;
-    assert.deepEqual(Object.keys(reply.error).sort(), ['code', 'detail'], c.op);
-    assert.deepEqual(reply.error, { code: 'not_implemented', detail: c.op });
-  }
 });

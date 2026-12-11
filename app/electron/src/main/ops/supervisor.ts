@@ -9,7 +9,6 @@ import type { SlotState } from '../../common/runtime.ts';
 import { CpuSampler } from './avatar.ts';
 import type { Ops, OpsContext } from './context.ts';
 
-/** A slot's state as text, `external` included. */
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it. */
 export function coalescedRestart(run: () => void, ms = 2000): { restart(): void; restartSoon(): void } {
@@ -18,6 +17,7 @@ export function coalescedRestart(run: () => void, ms = 2000): { restart(): void;
   return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(restart, ms); } };
 }
 
+/** A slot's state as text, `external` included. */
 export function slotText(state: SlotState): string {
   return state.kind === 'external' ? 'external' : stateText(state);
 }
@@ -150,13 +150,17 @@ export async function systemUsage(ctx: Pick<OpsContext, 'helper'> & UsagePorts, 
 
 export function supervisorOps(ctx: OpsContext): Ops {
   // One sampler per process across this surface's reads.
-  const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), tts_api: new CpuSampler(), tts_openai: new CpuSampler(),
-    motion: new CpuSampler(), mocap: new CpuSampler(), llm: new CpuSampler(), voice: new CpuSampler(), voiceText: new CpuSampler() };
+  const samplers = new Map<ProcessChild, CpuSampler>();
+  const samplerOf = (child: ProcessChild): CpuSampler => {
+    let sampler = samplers.get(child);
+    if (!sampler) samplers.set(child, sampler = new CpuSampler());
+    return sampler;
+  };
   return {
     'supervisor.state': () => {
       ctx.processHistory?.sampleIfDue?.();
       return Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
-        [child, { ...processState(state, pid, usageOf(ctx, samplers[child], pid)), history: ctx.processHistory?.of(child) ?? [] }]));
+        [child, { ...processState(state, pid, usageOf(ctx, samplerOf(child), pid)), history: ctx.processHistory?.of(child) ?? [] }]));
     },
     'supervisor.usage': () => systemUsage(ctx),
     'supervisor.restart': ([target]) => {

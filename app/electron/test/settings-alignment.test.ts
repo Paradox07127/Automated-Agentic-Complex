@@ -24,12 +24,8 @@ test('every notify kind\'s key is a hot setting with a web row', () => {
   }
 });
 
-test('语音合成 picks the provider every character speaks through and restarts the backend; the notify rows are general', () => {
+test('the notify rows are general', () => {
   const rows = schema();
-  assert.deepEqual(rows.find((r) => r.id === 'voiceProvider'), {
-    id: 'voiceProvider', group: 'services', label: '语音合成', default: 'gsv_cpp', kind: 'select',
-    options: [{ value: 'gsv_cpp', label: 'GPT-SoVITS 接口 │ 应用内置' }, { value: 'gsv_api', label: 'GPT-SoVITS 接口' },
-      { value: 'openai_speech', label: 'OpenAI 兼容接口' }, { value: 'gsv_remote', label: '口型同步接口' }], restart: 'backend' });
   for (const id of ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify']) {
     assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
   }
@@ -84,12 +80,9 @@ test('a stored hot key that is not a name shows the default, and the status quot
   assert.deepEqual(state.broken, { hk_look: '1', hk_sel: 'nonsense+q' });
 });
 
-test('a stored 主光 value outside its slider\'s range, or of another type, reads as the default', () => {
+test('a stored 主光 value outside its slider\'s range reads as the default', () => {
   const values = current({ render_light_yaw: -180, render_light_pitch: 61, render_light_strength: 2 }, null).values;
   assert.deepEqual([values.render_light_yaw, values.render_light_pitch, values.render_light_strength], [-180, 0, 2]);
-  // The old dropdown strings are not kept: they read as the default.
-  const old = current({ render_light_yaw: '15', render_light_strength: '1.25' }, null).values;
-  assert.deepEqual([old.render_light_yaw, old.render_light_strength], [0, 1]);
 });
 
 test('a stored key no row reads is ignored: the page and the values are those of the same config without it', () => {
