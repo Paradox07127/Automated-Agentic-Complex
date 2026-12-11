@@ -411,14 +411,14 @@
       }
     },
     "behavior": {
-      "idle": "待機",
+      "idle": "アイドル",
       "relax": "リラックス",
       "fidget": "小さな仕草",
       "think": "思考",
       "wait": "待つ",
       "react": "リアクション",
       "yawn": "あくび",
-      "sleep": "眠る",
+      "sleep": "睡眠",
       "fly": "空中アーツ",
       "guard": "警戒"
     },

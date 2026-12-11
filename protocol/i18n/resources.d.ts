@@ -3624,14 +3624,14 @@ export interface Resources {
         }
       },
       "behavior": {
-        "idle": "待机",
+        "idle": "空闲",
         "relax": "放松",
         "fidget": "小动作",
         "think": "思考",
         "wait": "等待",
         "react": "反应",
         "yawn": "打哈欠",
-        "sleep": "睡着",
+        "sleep": "睡觉",
         "fly": "空中施术",
         "guard": "戒备"
       },
