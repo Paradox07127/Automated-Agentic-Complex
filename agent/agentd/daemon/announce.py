@@ -162,8 +162,11 @@ class AnnounceMixin:
             return ()  # _schedules_due returns at once
         marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
                   store.revision)
+        offstage = self.gate.stage == "offstage"
+        if offstage and self._reports_retry_at != float("inf"):
+            self._reports_retry_at = 0.0  # no timed retry while she is hidden; tried once she is shown again
         if store.next_due() <= store.clock() or marker != self._reports_marker \
-                or time.monotonic() >= self._reports_retry_at:
+                or not offstage and time.monotonic() >= self._reports_retry_at:
             return marker
         return None
 
@@ -338,7 +341,8 @@ class AnnounceMixin:
             def recheck(character=character, epoch=epoch, ident=job['job_id']):
                 _, current_epoch = self.sync_privacy()
                 return current_epoch == epoch and character == self.character and not self.resetting \
-                    and not self.closing and self.quiet_until is None and self.character_agent is controller \
+                    and not self.closing and self.quiet_until is None and not self._text_only('announce') \
+                    and self.character_agent is controller \
                     and self.gate.check('job_report', level='P1') in (None, *COUNTED) \
                     and controller.jobs.store.get(ident) is not None
 

@@ -124,11 +124,9 @@ class Gate:
                 return self._quiet
             rows = dict(self.db.execute("SELECT key, value FROM proactive_settings"
                                         " WHERE key IN ('quiet_enabled', 'quiet_minute_ranges')").fetchall())
-        if "quiet_enabled" not in rows:
+        if "quiet_minute_ranges" not in rows:  # set_quiet writes both keys; a store without the ranges reads as unset
             return self._quiet
-        # Old whole-hour ranges are not migrated; their switch still holds.
-        ranges = json.loads(rows["quiet_minute_ranges"]) if "quiet_minute_ranges" in rows else self._quiet[1]
-        return rows["quiet_enabled"] == "true", ranges
+        return rows["quiet_enabled"] == "true", json.loads(rows["quiet_minute_ranges"])
 
     @property
     def quiet(self):
@@ -367,6 +365,20 @@ class Gate:
             return "companion_off"
         if category in self.muted and level != "P1":
             return "muted"
+        reason = self._user_reason(level)
+        if reason is not None:
+            return reason
+        if self._in_quiet_hours(now):
+            return "quiet_hours"
+        return self._own_reason(category, level, subject, value)
+
+    def user_reason(self, level=None):
+        """The reason a non-P0 candidate at level is refused for what the user is doing or where she stands (meeting,
+        stage, focus, speaking, typing, fullscreen), or None; counts, holds and reports nothing."""
+        with self._settings_lock:
+            return self._user_reason(level)
+
+    def _user_reason(self, level):
         if self.meeting or self.meeting_manual:
             return "meeting"
         if self.stage in ("offstage", "quiet"):
@@ -379,9 +391,7 @@ class Gate:
             return "typing"
         if self.fullscreen and level != "P1":
             return "fullscreen"
-        if self._in_quiet_hours(now):
-            return "quiet_hours"
-        return self._own_reason(category, level, subject, value)
+        return None
 
     def own_reason(self, category, level=None, subject=None, value=1.0):
         """The reason a non-P0 candidate is refused for what it is (dismissed, said, low_value), whatever the user

@@ -255,7 +255,9 @@ class IntegrationRoutesTest(unittest.TestCase):
         gate = self.server.gate
         for field, value, reason in (("visible", False, "hidden"), ("stage", "quiet", "quiet"),
                                      ("stage", "offstage", "offstage"), ("meeting", True, "meeting"),
-                                     ("meeting_manual", True, "meeting"), ("fullscreen", True, "fullscreen")):
+                                     ("meeting_manual", True, "meeting"), ("focus", True, "focus"),
+                                     ("user_speaking", True, "user_speaking"), ("typing", True, "typing"),
+                                     ("fullscreen", True, "fullscreen")):
             with self.subTest(reason=reason):
                 was = self.server.avatar[field] if field == "visible" else getattr(gate, field)
                 if field == "visible":
@@ -268,6 +270,9 @@ class IntegrationRoutesTest(unittest.TestCase):
                     self.server.avatar[field] = was
                 else:
                     setattr(gate, field, was)
+        gate.stage, gate.meeting = "offstage", True  # the meeting is answered before the stage
+        self.assertEqual(self.call("POST", "/integration/motion", {"phrase": "nods her head"}),
+                         (200, {"accepted": False, "reason": "meeting"}))
         self.assertEqual(offered, [])
 
     def test_motion_checks_its_body(self):

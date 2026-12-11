@@ -2514,6 +2514,47 @@ class JobReportTests(IntegrationFixture):
     def test_a_finished_job_is_shown_not_said_in_quiet_hours(self):
         self.assert_shown_not_said(lambda: self.server.gate.set_quiet(True, [[0, 12], [12, 0]]))
 
+    def test_a_finished_job_waits_while_muted_and_is_said_after_unmute(self):
+        _, job = self.handed_off()
+        self.server.speech = test_server.FakeRelay()
+        self.server.muted = True
+        with patch.object(self.server, 'claim_line', wraps=self.server.claim_line) as claim:
+            self.server._schedules_due()
+            self.settled()
+            claim.assert_not_called()
+            self.assertFalse(self.told(job))
+            self.server.muted = False
+            self.server._schedules_due()
+            self.settled()
+        claim.assert_called_once()
+        spoken = [call for call in self.server.speech.calls if call[0] == 'speak' and call[1] == 'job-report-' + job['job_id']]
+        self.assertTrue(spoken)
+        self.assertTrue(self.told(job))
+
+    def tick(self):
+        marker = self.server._schedules_waiting()
+        if marker is not None:
+            self.server._schedules_due(marker)
+
+    def test_a_report_held_while_she_is_hidden_is_tried_when_she_is_shown_not_on_a_timer(self):
+        from daemon import announce
+        self.handed_off()
+        self.server.gate.stage = 'offstage'
+        produced, start = [], time.monotonic()
+        real = self.controller.deliveries.produce
+        with patch.object(self.controller.deliveries, 'produce',
+                          side_effect=lambda *a, **k: produced.append(1) or real(*a, **k)):
+            self.tick()
+            self.assertEqual(len(produced), 1)
+            for step in range(1, 5):
+                with patch.object(announce.time, 'monotonic', return_value=start + step * announce.RITUAL_EVERY):
+                    self.tick()
+            self.assertEqual(len(produced), 1)
+            self.server.gate.stage = 'normal'
+            with patch.object(announce.time, 'monotonic', return_value=start + 4 * announce.RITUAL_EVERY + 1):
+                self.tick()
+            self.assertEqual(len(produced), 2)
+
 
 class RuntimeAutoSelectTests(test_server.FeedServerCase):
     def setUp(self):

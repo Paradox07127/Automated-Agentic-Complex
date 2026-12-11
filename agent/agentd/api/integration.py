@@ -141,11 +141,10 @@ def _motion(h, body):
     if phrase is None or type(seconds) not in (int, float) or not MOTION_SECONDS[0] <= seconds <= MOTION_SECONDS[1]:
         return h.json(400, {"error": "invalid_payload"})
     server = h.server
-    motion, gate = getattr(server, "motion", None), server.gate
+    motion = getattr(server, "motion", None)
     if motion is None:
         return h.json(503, {"error": "no_motion"})
-    refused = "hidden" if not server.avatar["visible"] else gate.stage if gate.stage in ("offstage", "quiet") \
-        else "meeting" if gate.meeting or gate.meeting_manual else "fullscreen" if gate.fullscreen else None
+    refused = "hidden" if not server.avatar["visible"] else server.gate.user_reason()
     if refused is not None:
         return h.json(200, {"accepted": False, "reason": refused})
     played = motion.gesture(phrase, seconds, server.turn_generation, new_trace_id(), remember=False)

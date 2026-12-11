@@ -249,6 +249,25 @@ class GateTest(unittest.TestCase):
         g.meeting_manual = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
 
+    def test_user_reason_is_what_the_user_is_doing_not_her_own_talking_rules(self):
+        g = self.gate()
+        g.set_quiet(True, [[0, 12 * 60], [12 * 60, 0]])
+        g.enabled = False
+        g.set_muted({"comment"})
+        self.assertIsNone(g.user_reason())
+        for field, value, reason in (("fullscreen", True, "fullscreen"), ("typing", True, "typing"),
+                                     ("user_speaking", True, "user_speaking"), ("focus", True, "focus"),
+                                     ("stage", "quiet", "quiet"), ("stage", "offstage", "offstage"),
+                                     ("meeting", True, "meeting")):
+            with self.subTest(reason=reason):
+                setattr(g, field, value)
+                self.assertEqual(g.user_reason(), reason)
+        self.assertEqual(g.user_reason(level="P1"), "meeting")
+        g.meeting = False
+        self.assertEqual(g.user_reason(level="P1"), "offstage")
+        g.stage = "normal"
+        self.assertEqual((g.user_reason(), g.user_reason(level="P1")), ("focus", "user_speaking"))
+
     def test_muted_kind_is_blocked_until_unmuted(self):
         g = self.gate()
         g.set_muted({"comment"})
@@ -338,6 +357,12 @@ class GateDayStoreTest(unittest.TestCase):
         self.addCleanup(db.close)
         return Gate(enabled=True, db=db)
 
+    def test_a_store_with_the_switch_but_no_minute_ranges_reads_as_unset(self):
+        with contextlib.closing(open_store(self.path)) as db, db:
+            db.executemany("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
+                           [("quiet_enabled", "true"), ("quiet_ranges", "[[23, 7]]")])
+        self.assertEqual(self.gate().quiet_settings, (False, [[22 * 60, 8 * 60]]))
+
     def days(self):
         with contextlib.closing(sqlite3.connect(self.path)) as db:
             return [row[0] for row in db.execute("SELECT day FROM gate_day ORDER BY day")]
@@ -404,16 +429,6 @@ class GateDayStoreTest(unittest.TestCase):
         again = self.gate()
         self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23 * 60, 7 * 60]]), []))
         self.assertIsNone(again.check("comment", NOON.replace(hour=23)))
-
-    def test_stored_whole_hour_quiet_ranges_read_as_the_default_and_keep_the_switch(self):
-        for enabled, quiet, reason in (("true", [[22 * 60, 8 * 60]], "quiet_hours"), ("false", [], None)):
-            with self.subTest(enabled=enabled):
-                with contextlib.closing(open_store(self.path)) as db, db:
-                    db.executemany("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
-                                   [("quiet_enabled", enabled), ("quiet_ranges", "[[23, 7]]")])
-                g = self.gate()
-                self.assertEqual((g.quiet_settings, g.quiet), ((enabled == "true", [[22 * 60, 8 * 60]]), quiet))
-                self.assertEqual(g.check("comment", NOON.replace(hour=23)), reason)
 
     def test_only_the_last_seven_days_are_kept(self):
         g, now = self.gate(), datetime.datetime.now()
