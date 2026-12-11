@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Btn } from '../../ui';
+import ids from '../../../../protocol/ids.json' with { type: 'json' };
 import { manualEntry } from './manual';
 import styles from './HelpPanel.module.css';
 
@@ -13,6 +14,12 @@ const linked = (href: string) => {
   return m ? manualEntry(m[1]!) : undefined;
 };
 
+/** The public page of a link to a docs/ page outside the manual (`../../troubleshooting.md#…`), in the repository the app updates from. */
+const published = (href: string) => {
+  const m = /^(?:\.\.\/)+([\w.-]+\.md(?:#.*)?)$/.exec(href);
+  return m ? `${ids.urls.update_repo}/blob/main/docs/${m[1]}` : undefined;
+};
+
 function inline(text: string, open: (id: string) => void, key: string): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
@@ -23,8 +30,10 @@ function inline(text: string, open: (id: string) => void, key: string): ReactNod
     at = m.index + whole.length;
     if (bold != null) out.push(<strong key={k}>{bold}</strong>);
     else {
-      const to = linked(href!);
-      out.push(to ? <Btn key={k} variant="link" onClick={() => open(to.id)}>{label}</Btn> : label);
+      const to = linked(href!), page = to ? undefined : published(href!);
+      if (to) out.push(<Btn key={k} variant="link" onClick={() => open(to.id)}>{label}</Btn>);
+      else if (page) out.push(<Btn key={k} variant="link" onClick={() => window.open(page, '_blank')}>{label}</Btn>);
+      else out.push(label);
     }
   }
   out.push(text.slice(at));
@@ -34,7 +43,8 @@ function inline(text: string, open: (id: string) => void, key: string): ReactNod
 type Kind = 'ul' | 'ol' | 'p';
 const kindOf = (line: string): Kind => (BULLET.test(line) ? 'ul' : NUMBERED.test(line) ? 'ol' : 'p');
 
-/** A manual entry's body: paragraphs, **bold**, `- ` and `1. ` lists; a link to another entry opens it through `open`. */
+/** A manual entry's body: paragraphs, **bold**, `- ` and `1. ` lists; a link to another entry opens it through `open`, a link to another
+ * docs/ page opens its public page in the browser. */
 export function ManualBody({ text, open }: { text: string; open: (id: string) => void }) {
   const blocks: Array<{ kind: Kind; lines: string[] }> = [];
   for (const para of text.split(/\n\s*\n/)) {

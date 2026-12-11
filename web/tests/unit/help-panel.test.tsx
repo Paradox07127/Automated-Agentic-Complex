@@ -89,8 +89,10 @@ describe('HelpPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '她不说话或没声音' }));
     expect(screen.getByRole('heading', { name: '她不说话或没声音' })).toBeTruthy();
     expect(document.querySelectorAll('[data-entry-open="no-voice"] ol li')).toHaveLength(3);
-    // The link to troubleshooting.md is outside the manual: its words stay, as text.
-    expect(document.querySelector('[data-entry-open="no-voice"]')?.textContent).toContain('再看排障 › 声音。');
+    // troubleshooting.md is outside the manual: its link opens the public page in the browser.
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: '排障 › 声音' }));
+    expect(open).toHaveBeenCalledWith('https://github.com/Paradox07127/Automated-Agentic-Complex/blob/main/docs/troubleshooting.md#声音', '_blank');
   });
 
   it('closes and jumps to the entry’s target from 带我去', () => {
