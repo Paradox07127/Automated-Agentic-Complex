@@ -76,7 +76,7 @@ describe('CharGroup', () => {
   });
 
   it('opens 调整镜头 from the camera section and toasts the shell\'s refusal', async () => {
-    const action = vi.spyOn(getBridge().app, 'action').mockResolvedValueOnce().mockRejectedValueOnce(new Error('角色未显示或当前角色不支持调整镜头'));
+    const action = vi.spyOn(getBridge().app, 'action').mockResolvedValueOnce().mockRejectedValueOnce({ code: 'failed', detail: '角色未显示或当前角色不支持调整镜头' });
     try {
       view('render');
       const btn = await screen.findByRole('button', { name: '调整镜头' });
@@ -84,7 +84,7 @@ describe('CharGroup', () => {
       await waitFor(() => expect(action).toHaveBeenCalledWith('adjust_camera'));
       expect(toast).not.toHaveBeenCalled();
       fireEvent.click(btn);
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('角色未显示或当前角色不支持调整镜头', expect.anything()));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('调整镜头未完成：角色未显示或当前角色不支持调整镜头', expect.anything()));
     } finally {
       action.mockRestore();
     }
