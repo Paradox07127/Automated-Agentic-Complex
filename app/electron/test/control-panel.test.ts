@@ -13,7 +13,7 @@ const VISIBLE = { x: 0, y: 0, w: 1440, h: 875 };
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: VISIBLE },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
 
-test('ComputerUseDisplayText.clean: redacted, whitespace runs as one space, cut to the limit with an ellipsis', () => {
+test('displayText: redacted, whitespace runs as one space, cut to the limit with an ellipsis', () => {
   assert.equal(displayText('  write\n to   a@b.com  ', 180), 'write to [邮箱已遮蔽]');
   assert.equal(displayText('token=abc123 rest', 180), 'token=[已遮蔽] rest');
   assert.equal(displayText('一二三四五', 3), '一二三…');
@@ -26,13 +26,13 @@ test('ComputerUseDisplayText.clean: redacted, whitespace runs as one space, cut 
   assert.deepEqual(shown.scopeChips, ['窗口 640', '会话 abcdefghijklmnopqrstu…', '10分钟', 'four']);
 });
 
-test('BubbleController.headRect: her body\'s top quarter on her head\'s screen; without her, 16 pt in from the main screen\'s top right', () => {
+test('headAnchor: her body\'s top quarter on her head\'s screen; without her, 16 pt in from the main screen\'s top right', () => {
   assert.deepEqual(headAnchor({ x: 1600, y: 100, w: 200, h: 400 }, SCREENS),
     { head: { x: 1600, y: 400, w: 200, h: 100 }, visible: SCREENS[1].visibleFrame });
   assert.deepEqual(headAnchor(null, SCREENS), { head: { x: 1424, y: 859, w: 0, h: 0 }, visible: VISIBLE });
 });
 
-test('ComputerUsePanelPlacement.frame: 336 wide over her head, below it without room, a shown panel keeps its top', () => {
+test('panelFrame: 336 wide over her head, below it without room, a shown panel keeps its top', () => {
   const head = { x: 600, y: 400, w: 200, h: 100 };
   assert.deepEqual(panelFrame(head, VISIBLE, 300, null, { x: 0, y: 0 }), { x: 532, y: 512, w: PANEL_WIDTH, h: 300 });
   assert.deepEqual(panelFrame(head, VISIBLE, 100, null, { x: 0, y: 0 }).h, 220);

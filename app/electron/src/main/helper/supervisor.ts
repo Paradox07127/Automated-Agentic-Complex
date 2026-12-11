@@ -62,6 +62,8 @@ export class HelperSupervisor {
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
   private readonly watches = new Map<string, { op: string; params: Record<string, unknown> }>();
   private readonly watchSeq = new Map<string, number>();
+  /** Who wants `input.watch` on: the helper has one input watch for all of them. */
+  private readonly inputWatchers = new Set<string>();
 
   constructor(options: HelperOptions) {
     this.options = options;
@@ -86,8 +88,14 @@ export class HelperSupervisor {
     this.launch();
   }
 
-  /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request). */
-  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperReply> {
+  /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
+   *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one. */
+  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperReply> {
+    if (op === 'input.watch') {
+      if (params.enabled === true) this.inputWatchers.add(watcher);
+      else this.inputWatchers.delete(watcher);
+      if (params.enabled !== true && this.inputWatchers.size > 0) return Promise.resolve({ ok: true, result: { watching: true } });
+    }
     const watch = watchOf(op, params);
     const seq = watch === null ? 0 : (this.watchSeq.get(watch.key) ?? 0) + 1;
     if (watch !== null) this.watchSeq.set(watch.key, seq);

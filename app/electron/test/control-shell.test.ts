@@ -83,7 +83,7 @@ test("each helper hello asks control.listen for this platform's endpoint of the 
     await settle(30);
     const endpoint = { endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) };
     assert.deepEqual(h.sent('control.listen'), [endpoint]);
-    assert.deepEqual(h.sent('input.watch'), [{ enabled: true }]);
+    assert.deepEqual(h.sent('input.watch'), []);
     // A restarted helper has no endpoint (the supervisor does not replay control.listen).
     h.control!.helper(false);
     h.control!.helper(true);

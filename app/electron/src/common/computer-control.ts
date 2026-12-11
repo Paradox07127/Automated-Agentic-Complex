@@ -1,7 +1,6 @@
 // Computer control's rules: the grants, their budget and lifetimes, the interruption tickets, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
-import type { ShellPlatform } from './config.ts';
 import { i18n, tKey } from './i18n.ts';
 import { asObject } from './json.ts';
 import type { Point, Rect as PlaceRect, ScreenInfo } from './placement.ts';
@@ -152,7 +151,7 @@ export class ControlConsent {
   }
 
   /** Spends one act of the control budget. */
-  consumeControl(_text: boolean): void {
+  consumeControl(): void {
     this.controlActionsLeft = Math.max(0, this.controlActionsLeft - 1);
     if (this.controlActionsLeft === 0) this.permissions.delete('control');
   }
@@ -271,7 +270,7 @@ export function displayText(raw: string, limit: number): string {
   return points.length > limit ? `${points.slice(0, limit).join('')}…` : safe;
 }
 
-/** ComputerUsePanelState.forDisplay: what the panel, the stack card and `computerUse.onState` are given. */
+/** What the panel, the stack card and `computerUse.onState` are given. */
 export function displayState(s: ComputerUsePanelState): ComputerUsePanelState {
   return { ...s, targetApp: s.targetApp === null ? null : displayText(s.targetApp, 48), action: displayText(s.action, 180),
     scopeChips: s.scopeChips.slice(0, 4).map((c) => displayText(c, 24)) };
@@ -377,10 +376,8 @@ export function scrollDelta(v: unknown): number {
   return Math.max(-600, Math.min(600, n));
 }
 
-/** `desktop_act`'s actions per platform: both helpers click and scroll with input tagged so their input watch skips it. */
-export const ACTIONS: Readonly<Record<ShellPlatform, readonly string[]>> = {
-  mac: ['press', 'set_value', 'type', 'click', 'scroll'], windows: ['press', 'set_value', 'type', 'click', 'scroll'],
-};
+/** `desktop_act`'s actions: both helpers click and scroll with input tagged so their input watch skips it. */
+export const ACTIONS: readonly string[] = ['press', 'set_value', 'type', 'click', 'scroll'];
 export const ACTION_GAP_SECONDS = 0.25;
 export const WAIT_SECONDS = 180;
 export const TEXT_BYTES = 4096;

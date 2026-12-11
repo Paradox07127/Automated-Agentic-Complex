@@ -228,6 +228,27 @@ test('after a restart the watches in effect are asked for again, one per watch_i
   }
 });
 
+test('input.watch is on while any watcher wants it: one stopping leaves it on, also after a restart; the last one turns it off', async () => {
+  const s = setup();
+  const watches = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params.enabled);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await s.helper.request('input.watch', { enabled: true }, undefined, 'mouse');
+    await s.helper.request('input.watch', { enabled: true }, undefined, 'control');
+    assert.equal((await s.helper.request('input.watch', { enabled: false }, undefined, 'mouse')).ok, true);
+    assert.deepEqual(watches(), [true, true]);
+    await s.helper.request('apps.running');
+    assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
+    await until(2, () => watches().length === 3);
+    assert.deepEqual(watches(), [true, true, true]);
+    await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
+    assert.deepEqual(watches(), [true, true, true, false]);
+  } finally {
+    await s.done();
+  }
+});
+
 test('without a watch in effect a restart asks for nothing but hello, also when it was stopped while no helper ran', async () => {
   const s = setup();
   try {

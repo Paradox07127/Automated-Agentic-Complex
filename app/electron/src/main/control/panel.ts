@@ -69,7 +69,7 @@ export class ControlPanel {
     return false;
   }
 
-  private ensureWindow(): BrowserWindow | null {
+  private ensureWindow(): BrowserWindow {
     if (this.win && !this.win.isDestroyed()) return this.win;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
@@ -102,7 +102,6 @@ export class ControlPanel {
     if (this.o.webDesktop() && CARD_PHASES.has(state.phase)) return this.hide();
     if (this.dismissed || !(raise || this.shown)) return;
     const win = this.ensureWindow();
-    if (!win) return;
     this.place();
     win.showInactive();
     this.shown = true;

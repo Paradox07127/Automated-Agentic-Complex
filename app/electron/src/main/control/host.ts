@@ -3,7 +3,6 @@
 // (src/common/computer-control.ts), and only then does the helper observe, act or read. One request runs at a time; a Stop, a cancel or the user's own input interrupts at once and is cleaned up after it.
 import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import {
   ACTION_GAP_SECONDS, ACTIONS, actParams, appRefusal, canRequest, chooseApp, type ComputerUsePanelState, type ComputerUsePhase,
   computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption, type ControlPermission, type ControlRequest,
@@ -15,11 +14,10 @@ import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
-import { shellPlatform } from '../platform/index.ts';
 
 export interface ControlPorts {
-  /** `signal`'s abort sends C12 `cancel` for the request in flight. */
-  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer> };
+  /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
+  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
   /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
   endpoint: string;
   /** config.json's `computer_use` plug-in now; false while config.json fails to load. */
@@ -57,7 +55,6 @@ export class ControlHost {
    *  never brings a hidden one forward. */
   onPanel: (state: ComputerUsePanelState, raise: boolean) => void = () => {};
   private readonly ports: ControlPorts;
-  private readonly actions: readonly string[];
   private readonly consent = new ControlConsent();
   private readonly interruption = new ControlInterruption();
   private pending: Challenge | null = null;
@@ -67,7 +64,10 @@ export class ControlHost {
   private userPaused = false;
   private active = false;
   private lastActionAt = 0;
+  /** This host's `input.watch`, held while a grant is live; available once the running helper confirmed it. */
+  private inputHeld = false;
   private inputMonitorAvailable = false;
+  private inputAsk = 0;
   private system: { ax: boolean | null; screen: boolean | null } = { ax: null, screen: null };
   private names = new Map<number, string | null>();
   private panel: ComputerUsePanelState = initialPanelState();
@@ -84,9 +84,8 @@ export class ControlHost {
   /** The `control.act` at the helper now; every interruption aborts it. */
   private acting: AbortController | null = null;
 
-  constructor(ports: ControlPorts, platform: ShellPlatform = shellPlatform()) {
+  constructor(ports: ControlPorts) {
     this.ports = ports;
-    this.actions = ACTIONS[platform];
   }
 
   /** What the panel shows now. */
@@ -94,7 +93,7 @@ export class ControlHost {
     return this.panel;
   }
 
-  /** Asks the helper for the endpoint and the input monitor. */
+  /** Asks the helper for the endpoint. */
   start(): Promise<void> {
     return this.listen();
   }
@@ -139,7 +138,7 @@ export class ControlHost {
   stop(): Promise<void> {
     this.stopped = true;
     this.cancelExpiry?.();
-    void this.ports.helper.request('input.watch', { enabled: false });
+    if (this.inputHeld) void this.watchInput(false);
     return this.stopWith(MESSAGES.closed);
   }
 
@@ -172,7 +171,6 @@ export class ControlHost {
       await this.ports.helper.request('permissions.request', { kind: 'screenRecording' });
       return this.enqueue(() => this.publish('waitingPermission', MESSAGES.systemPermission));
     }
-    if (!this.inputMonitorAvailable) await this.watchInput();
     return this.enqueue(async () => {
       if (this.pending !== challenge) return this.publish('waitingPermission', i18n.t('appMain:control.targetUpdatedCheck'));
       const fresh = this.ports.enabled() ? await this.resolve({ pid: challenge.target.pid, window_id: challenge.target.windowId }).catch(() => null) : null;
@@ -183,6 +181,7 @@ export class ControlHost {
         return this.publish('paused', i18n.t('appMain:control.revokedByStop'));
       }
       this.consent.grant(challenge.session, fresh.target, permission, this.now());
+      await this.syncInputWatch();
       this.snapshots.clear();
       this.publish(this.userPaused ? 'paused' : 'ready', this.userPaused ? i18n.t('appMain:control.grantedPaused') : i18n.t('appMain:control.granted'));
       this.notify();
@@ -376,7 +375,7 @@ export class ControlHost {
     const status: Record<string, unknown> = {
       enabled, ax_trusted: system.ax, screen_capture: system.screen, session_granted: live, paused: this.userPaused && c.sessionId === session,
       permissions: live ? PERMISSIONS.filter((p) => granted.has(p)) : [], input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER,
-      actions: [...this.actions],
+      actions: [...ACTIONS],
     };
     const target = asObject(params.target);
     if (enabled && target) status.windows = await this.statusTargets(target);
@@ -451,7 +450,7 @@ export class ControlHost {
     if (this.userPaused) throw new ControlError('user_paused', 'userTookInput');
     if (this.interruption.isStopped) throw new ControlError('stopped', 'userStopped');
     if (permission === 'control' && !this.inputMonitorAvailable) {
-      await this.watchInput();
+      await this.watchInput(true);
       if (!this.inputMonitorAvailable) {
         throw new ControlError('input_monitor_unavailable', 'inputMonitor');
       }
@@ -500,7 +499,7 @@ export class ControlHost {
     if (this.now() - this.lastActionAt < ACTION_GAP_SECONDS) throw new ControlError('action_cooldown', 'cooldown');
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
-    if (!this.actions.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: this.actions.join(' / ') });
+    if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
     if ((action === 'click' || action === 'scroll') && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
     }
@@ -515,10 +514,10 @@ export class ControlHost {
     const acting = this.acting = new AbortController();
     const r = await this.call('control.act', helperParams, acting.signal).catch((e: unknown) => {
       // Only the helper's own refusal says nothing was done; after a timeout, an exit or a stop the action may have run.
-      if (e instanceof ControlError && (e.code === 'native_error' || e.code === 'stopped')) this.consumeSnapshot(text);
+      if (e instanceof ControlError && (e.code === 'native_error' || e.code === 'stopped')) this.consumeSnapshot();
       throw e;
     }).finally(() => { this.acting = null; });
-    this.consumeSnapshot(text);
+    this.consumeSnapshot();
     this.lastActionAt = this.now();
     const effect = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';
     // A desktop mutation invalidates every old target reference. Verify starts from a fresh observation.
@@ -543,8 +542,8 @@ export class ControlHost {
     return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok };
   }
 
-  private consumeSnapshot(text: boolean): void {
-    this.consent.consumeControl(text);
+  private consumeSnapshot(): void {
+    this.consent.consumeControl();
     this.consent.invalidateSnapshots();
     this.snapshots.clear();
   }
@@ -609,6 +608,7 @@ export class ControlHost {
       challenge: p?.id ?? null,
     }, raise);
     this.scheduleExpiryRefresh();
+    void this.syncInputWatch();
   }
 
   private update(next: ComputerUsePanelState, raise = true): void {
@@ -683,17 +683,26 @@ export class ControlHost {
     return system;
   }
 
-  private async watchInput(): Promise<void> {
-    const r = await this.ports.helper.request('input.watch', { enabled: true });
-    this.inputMonitorAvailable = r.ok;
+  /** Input is watched while a grant is live: a revoke, a release and an expiry each publish, which ends it. */
+  private syncInputWatch(): Promise<void> {
+    const live = this.consent.nextExpiry(this.now()) !== null;
+    return live === this.inputHeld ? Promise.resolve() : this.watchInput(live);
+  }
+
+  /** Only the latest ask's answer counts. */
+  private async watchInput(on: boolean): Promise<void> {
+    this.inputHeld = on;
+    this.inputMonitorAvailable = false;
+    const ask = ++this.inputAsk;
+    const r = await this.ports.helper.request('input.watch', { enabled: on }, undefined, 'control');
     if (!r.ok) this.ports.log(`computer control: input.watch failed code=${r.error.code}`);
+    if (ask === this.inputAsk) this.inputMonitorAvailable = on && r.ok;
   }
 
   private async listen(): Promise<void> {
     const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
     if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
-    // While computer use is off no input is watched; a grant starts the monitor.
-    if (this.ports.enabled()) await this.watchInput();
+    // No input is watched before a grant; a grant starts the monitor.
     await this.systemPermissions();
   }
 }

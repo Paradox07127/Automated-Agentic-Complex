@@ -5,7 +5,7 @@ import { EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
   actParams, appRefusal, canRequest, chooseApp, computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption,
   type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialPanelState, observedElements, okResponse,
-  requestedInteger, type RunningApp, sameFrame, sameTarget, scrollDelta, targetJSON, titleRefusal, validSession,
+  requestedInteger, type RunningApp, sameFrame, sameTarget, scrollDelta, titleRefusal, validSession,
 } from '../src/common/computer-control.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -65,7 +65,7 @@ test('control allows 20 acts within 120 s and snapshots last 60 s', () => {
   c.grant('s1', T, 'control', NOW);
   for (let i = 0; i < CONSENT.controlActions; i += 1) {
     assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'none');
-    c.consumeControl(false);
+    c.consumeControl();
   }
   assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
   const d = new ControlConsent();
@@ -78,7 +78,7 @@ test('control allows 20 acts within 120 s and snapshots last 60 s', () => {
 test('a text write spends 1 action and keeps the control grant', () => {
   const c = new ControlConsent();
   c.grant('s1', T, 'control', NOW);
-  c.consumeControl(true);
+  c.consumeControl();
   assert.equal(c.controlActionsLeft, CONSENT.controlActions - 1);
   assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'none');
 });
@@ -270,11 +270,6 @@ test('observedElements: text only when asked, redacted and at most 512 character
   const [withText] = observedElements([{ ...raw[0], title: 'x'.repeat(600) }], true);
   assert.equal(withText.value, 'mail [邮箱已遮蔽]');
   assert.equal([...(withText.title as string)].length, 512);
-});
-
-test('targetJSON is the wire shape', () => {
-  assert.deepEqual(targetJSON(T), { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000,
-    bounds: { x: 0, y: 25, width: 800, height: 600 } });
 });
 
 test('computerUseState: the allowed scopes and whether a session is at work', () => {

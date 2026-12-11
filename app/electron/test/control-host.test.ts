@@ -1,11 +1,10 @@
 // The computer control host (src/main/control/host.ts): its request handling, on a fake
-// platform helper whose `control.listen` serves a real Unix socket in a temp dir (as the helper's ControlListen.swift
-// does), a fake socket client in agentd's place and a fake clock. Nothing here observes, acts on or reads a real window.
+// platform helper that hands agentd's requests to the host as `control.request` events and returns the host's
+// `control.respond` answers in agentd's place, and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { createConnection, createServer, type Server, type Socket } from 'node:net';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
@@ -13,22 +12,20 @@ import type { StreamEvent } from '../src/common/page.ts';
 import type { BrowserWindow } from 'electron';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { i18n } from '../src/common/i18n.ts';
-import type { ShellPlatform } from '../src/common/config.ts';
 import { ControlHost } from '../src/main/control/host.ts';
 import { ControlPanel } from '../src/main/control/panel.ts';
+import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
-import { settle } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-/** The control socket is a Unix socket and the host macOS-only so far (README, 电脑控制). */
-const UNIX_SOCKET = process.platform === 'win32' ? "the fake helper's control.listen serves a Unix socket, macOS's control transport" : false;
-
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>, signal?: AbortSignal) => HelperAnswer | Promise<HelperAnswer>);
+type Answer = HelperAnswer | ((params: Record<string, unknown>, signal?: AbortSignal, watcher?: string) => HelperAnswer | Promise<HelperAnswer>);
 type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string } };
 
 const OWN = 50;
@@ -46,8 +43,26 @@ const WINDOWS = [
 ];
 const TARGET = { pid: 702, window_id: 640 };
 
+/** A helper process with one input watch for all its clients, as the real ones have; the op `watching` reads it. */
+const WATCHING_HELPER = String.raw`
+let on = false, buffer = '';
+const send = (m) => process.stdout.write(JSON.stringify({ v: 1, ...m }) + '\n');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  for (let n = buffer.indexOf('\n'); n !== -1; n = buffer.indexOf('\n')) {
+    const { id, op, params } = JSON.parse(buffer.slice(0, n));
+    buffer = buffer.slice(n + 1);
+    if (op === 'hello') send({ id, ok: true, result: { protocol: 1, platform: 'macos', ops: [], events: [] } });
+    else if (op === 'input.watch') { on = params.enabled === true; send({ id, ok: true, result: { watching: on } }); }
+    else if (op === 'watching') send({ id, ok: true, result: { watching: on } });
+    else if (op === 'shutdown') { send({ id, ok: true, result: {} }); process.exit(0); }
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+`;
 
-async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; blacklist?: BlacklistRules; platform?: ShellPlatform } = {}) {
+
+async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; blacklist?: BlacklistRules } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
   const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
@@ -55,9 +70,9 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   const state = { enabled: o.enabled ?? true, blacklist: o.blacklist ?? NO_RULES };
   const requests: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
-  let server: Server | null = null;
   let lastConn = 0;
-  const conns = new Map<number, Socket>();
+  /** agentd's waiting requests by the helper's connection id. */
+  const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
   let host: ControlHost | null = null;
   const helper: Record<string, Answer> = {
@@ -80,44 +95,24 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     },
     'control.act': (p) => ok({ effect: p.action === 'set_value' ? 'confirmed' : 'unverifiable' }),
     'control.read': ok({ value: 'hello', title: 'To' }),
-    // ControlListen.swift in miniature: a 0700 directory, one request per connection.
-    'control.listen': async (p) => {
-      if (server) return err('already_running');
-      const path = p.endpoint as string;
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      const s = server = createServer((socket) => {
-        let data = '';
-        socket.on('data', (chunk) => {
-          data += chunk.toString('utf8');
-          const at = data.indexOf('\n');
-          if (at < 0) return;
-          const request = JSON.parse(data.slice(0, at)) as Record<string, unknown>;
-          lastConn += 1;
-          conns.set(lastConn, socket);
-          host?.event('control.request', { conn: lastConn, request });
-        });
-        socket.on('error', () => {});
-      });
-      await new Promise<void>((r) => s.listen(path, r));
-      chmodSync(path, 0o600);
-      return ok({ endpoint: path });
-    },
+    'control.listen': (p) => ok({ endpoint: p.endpoint }),
+    // One answer per connection, as JSON on the wire.
     'control.respond': (p) => {
-      const socket = conns.get(p.conn as number);
-      if (!socket) return err('conn_gone');
-      conns.delete(p.conn as number);
-      socket.end(`${JSON.stringify(p.response)}\n`);
+      const reply = replies.get(p.conn as number);
+      if (!reply) return err('conn_gone');
+      replies.delete(p.conn as number);
+      reply(JSON.parse(JSON.stringify(p.response)) as Reply);
       return ok({ sent: true });
     },
     ...o.helper,
   };
   host = new ControlHost({
     helper: {
-      request: async (op, params = {}, signal) => {
+      request: async (op, params = {}, signal, watcher) => {
         requests.push([op, params]);
         const a = helper[op];
         if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params, signal) : a;
+        return typeof a === 'function' ? a(params, signal, watcher) : a;
       },
     },
     endpoint,
@@ -132,21 +127,19 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     },
     newId: () => `id-${++ids}`,
     log: (line) => logs.push(line),
-  }, o.platform ?? 'mac');
+  });
   void host.start();
   const states: unknown[] = [];
   host.events.subscribe(null, (e: StreamEvent) => states.push(JSON.parse(e.data)));
   await settle(40);
 
-  /** agentd's client (tool_gateway/computer_use.py): one JSON line, one line back. */
+  /** agentd's client (tool_gateway/computer_use.py) through the helper: one JSON request on a new connection, one answer back. */
   const ask = (method: string, params: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<Reply> =>
-    new Promise((resolve, reject) => {
-      const socket = createConnection(endpoint);
-      let data = '';
-      socket.on('data', (chunk) => { data += chunk.toString('utf8'); });
-      socket.on('end', () => { try { resolve(JSON.parse(data) as Reply); } catch (e) { reject(e); } });
-      socket.on('error', reject);
-      socket.write(`${JSON.stringify({ id: `r-${method}`, method, params, session_id: 's1', ...extra })}\n`);
+    new Promise((resolve) => {
+      lastConn += 1;
+      replies.set(lastConn, resolve);
+      const request = JSON.parse(JSON.stringify({ id: `r-${method}`, method, params, session_id: 's1', ...extra })) as Record<string, unknown>;
+      host!.event('control.request', { conn: lastConn, request });
     });
   const advance = async (ms: number) => {
     clock += ms;
@@ -176,35 +169,33 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   const sent = (op: string) => requests.filter(([o]) => o === op);
   const cleanup = () => {
     void host!.stop();
-    server?.close();
     rmSync(support, { recursive: true, force: true });
   };
   return { host, ask, advance, grant, granted, sent, requests, states, logs, state, endpoint, helper, cleanup,
     get clock() { return clock; } };
 }
 
-test('start: control.listen on <support>/run/computer-control.sock, then the input monitor', { skip: UNIX_SOCKET }, async () => {
+test('start: control.listen on the endpoint; no input is watched before a grant', async () => {
   const h = await setup();
   try {
     assert.deepEqual(h.sent('control.listen')[0][1], { endpoint: h.endpoint });
-    assert.ok(h.endpoint.endsWith('/run/computer-control.sock'));
-    assert.deepEqual(h.sent('input.watch')[0][1], { enabled: true });
+    assert.deepEqual(h.sent('input.watch'), []);
   } finally { h.cleanup(); }
 });
 
-test('desktop_status: the switches, the grant of this session and the target app\'s windows without titles', { skip: UNIX_SOCKET }, async () => {
+test('desktop_status: the switches, the grant of this session and the target app\'s windows without titles', async () => {
   const h = await setup();
   try {
     const r = await h.ask('desktop_status', { target: { bundle_id: 'com.apple.TextEdit' } });
     assert.deepEqual(r.result, { enabled: true, ax_trusted: true, screen_capture: true, session_granted: false, paused: false,
-      permissions: [], input_monitor_ready: true, driver: 'endfield-native-ax-v1', actions: ['press', 'set_value', 'type', 'click', 'scroll'],
+      permissions: [], input_monitor_ready: false, driver: 'endfield-native-ax-v1', actions: ['press', 'set_value', 'type', 'click', 'scroll'],
       windows: [{ window_id: 640, pid: 702, bundle_id: 'com.apple.TextEdit', bounds: WINDOWS[0].bounds }] });
     assert.equal((await h.ask('desktop_status', { target: {} })).error?.code, 'target_required');
     assert.equal((await h.ask('desktop_status', { target: { pid: OWN } })).error?.code, 'target_ambiguous');
   } finally { h.cleanup(); }
 });
 
-test('desktop_status while computer use is off: disabled, and the grant is revoked', { skip: UNIX_SOCKET }, async () => {
+test('desktop_status while computer use is off: disabled, and the grant is revoked', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -218,7 +209,7 @@ test('desktop_status while computer use is off: disabled, and the grant is revok
   } finally { h.cleanup(); }
 });
 
-test('desktop_status while computer use is off lists no windows of the target', { skip: UNIX_SOCKET }, async () => {
+test('desktop_status while computer use is off lists no windows of the target', async () => {
   const h = await setup({ enabled: false });
   try {
     const r = await h.ask('desktop_status', { target: { bundle_id: 'com.apple.TextEdit' } });
@@ -229,7 +220,7 @@ test('desktop_status while computer use is off lists no windows of the target', 
   } finally { h.cleanup(); }
 });
 
-test('desktop_status lists no blacklisted app and no window whose title is refused', { skip: UNIX_SOCKET }, async () => {
+test('desktop_status lists no blacklisted app and no window whose title is refused', async () => {
   const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
   try {
     assert.equal((await h.ask('desktop_status', { target: { bundle_id: 'com.apple.Notes' } })).error?.code, 'blacklisted');
@@ -238,7 +229,7 @@ test('desktop_status lists no blacklisted app and no window whose title is refus
   } finally { h.cleanup(); }
 });
 
-test('without a grant nothing is observed: permission_required and the panel asks', { skip: UNIX_SOCKET }, async () => {
+test('without a grant nothing is observed: permission_required and the panel asks', async () => {
   const h = await setup();
   try {
     const r = await h.ask('desktop_observe', TARGET);
@@ -250,7 +241,7 @@ test('without a grant nothing is observed: permission_required and the panel ask
   } finally { h.cleanup(); }
 });
 
-test('the grant button without a request asks for one and grants nothing', { skip: UNIX_SOCKET }, async () => {
+test('the grant button without a request asks for one and grants nothing', async () => {
   const h = await setup();
   try {
     await h.grant('observation');
@@ -259,7 +250,7 @@ test('the grant button without a request asks for one and grants nothing', { ski
   } finally { h.cleanup(); }
 });
 
-test('a click grants only the challenge the panel showed: a newer request\'s window is shown instead', { skip: UNIX_SOCKET }, async () => {
+test('a click grants only the challenge the panel showed: a newer request\'s window is shown instead', async () => {
   const h = await setup();
   try {
     assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'permission_required');
@@ -278,7 +269,7 @@ test('a click grants only the challenge the panel showed: a newer request\'s win
   } finally { h.cleanup(); }
 });
 
-test('observe after the grant: the helper reads, text only when granted, redacted', { skip: UNIX_SOCKET }, async () => {
+test('observe after the grant: the helper reads, text only when granted, redacted', async () => {
   const h = await setup();
   try {
     const id = await h.granted(['observation']);
@@ -299,7 +290,7 @@ test('observe after the grant: the helper reads, text only when granted, redacte
   } finally { h.cleanup(); }
 });
 
-test('an image needs its own grant and forwards PNG or JPEG mime_type from helper', { skip: UNIX_SOCKET }, async () => {
+test('an image needs its own grant and forwards PNG or JPEG mime_type from helper', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -315,7 +306,7 @@ test('an image needs its own grant and forwards PNG or JPEG mime_type from helpe
   } finally { h.cleanup(); }
 });
 
-test('a system permission that does not apply (Windows) counts as given: the grants go through', { skip: UNIX_SOCKET }, async () => {
+test('a system permission that does not apply (Windows) counts as given: the grants go through', async () => {
   const h = await setup({ helper: { 'permissions.status': ok({ accessibility: 'notApplicable', screenRecording: 'notApplicable',
     microphone: 'granted', automation: 'notApplicable', inputMonitoring: 'notApplicable' }) } });
   try {
@@ -326,7 +317,7 @@ test('a system permission that does not apply (Windows) counts as given: the gra
   } finally { h.cleanup(); }
 });
 
-test('act: needs the control grant, sends the checked action, spends one of 20', { skip: UNIX_SOCKET }, async () => {
+test('act: needs the control grant, sends the checked action, spends one of 20', async () => {
   const h = await setup();
   try {
     let id = await h.granted(['observation']);
@@ -349,7 +340,7 @@ test('act: needs the control grant, sends the checked action, spends one of 20',
   } finally { h.cleanup(); }
 });
 
-test('act: an old snapshot is stale after an action, and acts are 250 ms apart', { skip: UNIX_SOCKET }, async () => {
+test('act: an old snapshot is stale after an action, and acts are 250 ms apart', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -362,7 +353,7 @@ test('act: an old snapshot is stale after an action, and acts are 250 ms apart',
   } finally { h.cleanup(); }
 });
 
-test('act: a text write needs the text grant and keeps the remaining control budget', { skip: UNIX_SOCKET }, async () => {
+test('act: a text write needs the text grant and keeps the remaining control budget', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -381,7 +372,7 @@ test('act: a text write needs the text grant and keeps the remaining control bud
   } finally { h.cleanup(); }
 });
 
-test('act: a failed control.act does not consume the action budget', { skip: UNIX_SOCKET }, async () => {
+test('act: a failed control.act does not consume the action budget', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -396,7 +387,7 @@ test('act: a failed control.act does not consume the action budget', { skip: UNI
   } finally { h.cleanup(); }
 });
 
-test('act: bad points and elements are refused before the helper', { skip: UNIX_SOCKET }, async () => {
+test('act: bad points and elements are refused before the helper', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -410,7 +401,7 @@ test('act: bad points and elements are refused before the helper', { skip: UNIX_
 });
 
 for (const [lng, shown] of [['en', 'The point must be inside the allowed window'], ['ja', '座標は許可されたウィンドウ内でなければなりません']]) {
-  test(`a refused act: the panel says why in ${lng}, agentd still reads Chinese`, { skip: UNIX_SOCKET }, async () => {
+  test(`a refused act: the panel says why in ${lng}, agentd still reads Chinese`, async () => {
     await i18n.changeLanguage(lng);
     const h = await setup();
     try {
@@ -426,21 +417,7 @@ for (const [lng, shown] of [['en', 'The point must be inside the allowed window'
   });
 }
 
-test('Windows: click and scroll are advertised and go to the helper as control.act', { skip: UNIX_SOCKET }, async () => {
-  const h = await setup({ platform: 'windows' });
-  try {
-    assert.deepEqual((await h.ask('desktop_status')).result?.actions, ['press', 'set_value', 'type', 'click', 'scroll']);
-    await h.granted(['observation', 'control']);
-    for (const action of ['click', 'scroll']) {
-      const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
-      assert.ok((await h.ask('desktop_act', { snapshot_id: id, action, x: 10, y: 10, delta_y: 5 })).result);
-      await h.advance(300);
-    }
-    assert.deepEqual(h.sent('control.act').map((s) => s[1].action), ['click', 'scroll']);
-  } finally { h.cleanup(); }
-});
-
-test('the control grant runs out after 120 s and the task grant after 600 s', { skip: UNIX_SOCKET }, async () => {
+test('the control grant runs out after 120 s and the task grant after 600 s', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -455,7 +432,7 @@ test('the control grant runs out after 120 s and the task grant after 600 s', { 
   } finally { h.cleanup(); }
 });
 
-test('a snapshot older than 60 s is stale', { skip: UNIX_SOCKET }, async () => {
+test('a snapshot older than 60 s is stale', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -466,7 +443,7 @@ test('a snapshot older than 60 s is stale', { skip: UNIX_SOCKET }, async () => {
   } finally { h.cleanup(); }
 });
 
-test('blacklisted apps and window titles, browsers and this shell are never observed', { skip: UNIX_SOCKET }, async () => {
+test('blacklisted apps and window titles, browsers and this shell are never observed', async () => {
   const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
   try {
     assert.equal((await h.ask('desktop_observe', { pid: 800, window_id: 77 })).error?.code, 'blacklisted');
@@ -483,7 +460,7 @@ test('blacklisted apps and window titles, browsers and this shell are never obse
   } finally { h.cleanup(); }
 });
 
-test('a window whose title is not readable is not observed while the blacklist has title rules', { skip: UNIX_SOCKET }, async () => {
+test('a window whose title is not readable is not observed while the blacklist has title rules', async () => {
   // windows.list's CG titles are null without Screen Recording; the AX observation would still read the window.
   const untitled = (p: Record<string, unknown>) => ok({ windows: WINDOWS.filter((w) => w.pid === p.pid).map((w) => ({ ...w, title: null })) });
   const h = await setup({ helper: { 'windows.list': untitled } });
@@ -498,7 +475,7 @@ test('a window whose title is not readable is not observed while the blacklist h
   } finally { h.cleanup(); }
 });
 
-test('a window title blacklisted after the observation is neither acted on nor read', { skip: UNIX_SOCKET }, async () => {
+test('a window title blacklisted after the observation is neither acted on nor read', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'text', 'control']);
@@ -510,7 +487,7 @@ test('a window title blacklisted after the observation is neither acted on nor r
   } finally { h.cleanup(); }
 });
 
-test('an app blacklisted after the grant is not acted on', { skip: UNIX_SOCKET }, async () => {
+test('an app blacklisted after the grant is not acted on', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -521,7 +498,7 @@ test('an app blacklisted after the grant is not acted on', { skip: UNIX_SOCKET }
   } finally { h.cleanup(); }
 });
 
-test('a moved window is target_changed only for coordinate actions, not element actions', { skip: UNIX_SOCKET }, async () => {
+test('a moved window is target_changed only for coordinate actions, not element actions', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -534,7 +511,7 @@ test('a moved window is target_changed only for coordinate actions, not element 
   } finally { h.cleanup(); }
 });
 
-test('Stop revokes at once: an act waiting on the helper sends nothing after it', { skip: UNIX_SOCKET }, async () => {
+test('Stop revokes at once: an act waiting on the helper sends nothing after it', async () => {
   let release: () => void = () => {};
   const h = await setup();
   try {
@@ -563,7 +540,7 @@ for (const [name, interrupt] of [
   ['desktop_cancel', (h: Awaited<ReturnType<typeof setup>>) => void h.ask('desktop_cancel')],
   ['revoking a permission', (h: Awaited<ReturnType<typeof setup>>) => void h.host.grant('observation', h.host.state.challenge)],
 ] as const) {
-  test(`${name} while control.act is at the helper cancels it there, and its late success is not one`, { skip: UNIX_SOCKET }, async () => {
+  test(`${name} while control.act is at the helper cancels it there, and its late success is not one`, async () => {
     const h = await setup();
     let signal: AbortSignal | undefined, release: () => void = () => {};
     try {
@@ -587,7 +564,7 @@ for (const [name, interrupt] of [
   });
 }
 
-test('revoking a granted permission from the panel takes effect for the next request', { skip: UNIX_SOCKET }, async () => {
+test('revoking a granted permission from the panel takes effect for the next request', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -599,7 +576,7 @@ test('revoking a granted permission from the panel takes effect for the next req
   } finally { h.cleanup(); }
 });
 
-test('the user\'s own input pauses the task; acts are user_paused until 继续, then need a fresh observation', { skip: UNIX_SOCKET }, async () => {
+test('the user\'s own input pauses the task; acts are user_paused until 继续, then need a fresh observation', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -617,7 +594,7 @@ test('the user\'s own input pauses the task; acts are user_paused until 继续, 
   } finally { h.cleanup(); }
 });
 
-test('a second 继续 right after the first keeps the grant it resumed', { skip: UNIX_SOCKET }, async () => {
+test('a second 继续 right after the first keeps the grant it resumed', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -633,7 +610,7 @@ test('a second 继续 right after the first keeps the grant it resumed', { skip:
   } finally { h.cleanup(); }
 });
 
-test('without the input monitor nothing is acted on; retrying dynamically succeeds once input.watch works', { skip: UNIX_SOCKET }, async () => {
+test('without the input monitor nothing is acted on; retrying dynamically succeeds once input.watch works', async () => {
   let watchOk = false;
   const h = await setup({ helper: { 'input.watch': () => (watchOk ? ok({ watching: true }) : err('permission_denied')) } });
   try {
@@ -648,7 +625,41 @@ test('without the input monitor nothing is acted on; retrying dynamically succee
   } finally { h.cleanup(); }
 });
 
-test('mouse_up does not trigger userIntervened', { skip: UNIX_SOCKET }, async () => {
+test('a grant holds the input monitor: another watcher stopping (the character hidden) leaves it on, as desktop_status says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cc-helper-'));
+  writeFileSync(join(dir, 'helper.cjs'), WATCHING_HELPER);
+  const supervisor = new HelperSupervisor({ executable: process.execPath, prefix: [join(dir, 'helper.cjs')], supportDir: dir, clientVersion: 'test' });
+  const watching = async () => {
+    const r = await supervisor.request('watching');
+    return r.ok && r.result.watching === true;
+  };
+  supervisor.start();
+  try {
+    assert.ok(await until(10, () => supervisor.state.kind === 'running'));
+    const h = await setup({ helper: { 'input.watch': (p, signal, watcher) => supervisor.request('input.watch', p, signal, watcher) } });
+    try {
+      // MouseDowns watches while the character is shown.
+      await supervisor.request('input.watch', { enabled: true }, undefined, 'mouse');
+      await h.granted(['observation', 'control']);
+      await supervisor.request('input.watch', { enabled: false }, undefined, 'mouse');
+      assert.equal(await watching(), true);
+      assert.equal((await h.ask('desktop_status')).result?.input_monitor_ready, true);
+      const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+      assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
+      // The grant given back, nobody watches.
+      assert.deepEqual((await h.ask('desktop_release')).result, { released: true });
+      await settle(40);
+      assert.equal(await watching(), false);
+      assert.equal((await h.ask('desktop_status')).result?.input_monitor_ready, false);
+    } finally { h.cleanup(); }
+  } finally {
+    await supervisor.stop();
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('mouse_up does not trigger userIntervened', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -659,7 +670,7 @@ test('mouse_up does not trigger userIntervened', { skip: UNIX_SOCKET }, async ()
   } finally { h.cleanup(); }
 });
 
-test('another session is desktop_busy while one holds the grant', { skip: UNIX_SOCKET }, async () => {
+test('another session is desktop_busy while one holds the grant', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -668,7 +679,7 @@ test('another session is desktop_busy while one holds the grant', { skip: UNIX_S
   } finally { h.cleanup(); }
 });
 
-test('verify: reads the element and compares, after the text grant', { skip: UNIX_SOCKET }, async () => {
+test('verify: reads the element and compares, after the text grant', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -689,7 +700,7 @@ test('verify: reads the element and compares, after the text grant', { skip: UNI
   } finally { h.cleanup(); }
 });
 
-test('the helper not running: native_error, and the panel says the tool did not finish', { skip: UNIX_SOCKET }, async () => {
+test('the helper not running: native_error, and the panel says the tool did not finish', async () => {
   const h = await setup();
   try {
     h.helper['apps.running'] = err('helper_exited');
@@ -700,7 +711,7 @@ test('the helper not running: native_error, and the panel says the tool did not 
   } finally { h.cleanup(); }
 });
 
-test('a helper timeout in an act is native_error and the action is not retried', { skip: UNIX_SOCKET }, async () => {
+test('a helper timeout in an act is native_error and the action is not retried', async () => {
   const h = await setup({ helper: { 'control.act': err('helper_timeout') } });
   try {
     await h.granted(['observation', 'control']);
@@ -710,7 +721,7 @@ test('a helper timeout in an act is native_error and the action is not retried',
   } finally { h.cleanup(); }
 });
 
-test('an act that timed out at the helper may have acted: its snapshot is stale and it spends one of 20', { skip: UNIX_SOCKET }, async () => {
+test('an act that timed out at the helper may have acted: its snapshot is stale and it spends one of 20', async () => {
   const h = await setup({ helper: { 'control.act': err('helper_timeout') } });
   try {
     await h.granted(['observation', 'control']);
@@ -729,7 +740,7 @@ test('an act that timed out at the helper may have acted: its snapshot is stale 
   } finally { h.cleanup(); }
 });
 
-test('helper failures come back as the control error codes', { skip: UNIX_SOCKET }, async () => {
+test('helper failures come back as the control error codes', async () => {
   const h = await setup({ helper: { 'control.observe': err('permission_denied') } });
   try {
     await h.ask('desktop_observe', TARGET);
@@ -738,7 +749,7 @@ test('helper failures come back as the control error codes', { skip: UNIX_SOCKET
   } finally { h.cleanup(); }
 });
 
-test('wait_for_permission: the observe waits for the grant, then answers', { skip: UNIX_SOCKET }, async () => {
+test('wait_for_permission: the observe waits for the grant, then answers', async () => {
   const h = await setup();
   try {
     const waiting = h.ask('desktop_observe', TARGET, { wait_for_permission: true });
@@ -749,7 +760,7 @@ test('wait_for_permission: the observe waits for the grant, then answers', { ski
   } finally { h.cleanup(); }
 });
 
-test('wait_for_permission times out after 180 s', { skip: UNIX_SOCKET }, async () => {
+test('wait_for_permission times out after 180 s', async () => {
   const h = await setup();
   try {
     const waiting = h.ask('desktop_observe', TARGET, { wait_for_permission: true });
@@ -761,7 +772,7 @@ test('wait_for_permission times out after 180 s', { skip: UNIX_SOCKET }, async (
   } finally { h.cleanup(); }
 });
 
-test('wait_for_resume: a paused act is never replayed; after 继续 it asks for a fresh observation', { skip: UNIX_SOCKET }, async () => {
+test('wait_for_resume: a paused act is never replayed; after 继续 it asks for a fresh observation', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -775,7 +786,7 @@ test('wait_for_resume: a paused act is never replayed; after 继续 it asks for 
   } finally { h.cleanup(); }
 });
 
-test('desktop_cancel stops the session at once; another session cannot cancel it', { skip: UNIX_SOCKET }, async () => {
+test('desktop_cancel stops the session at once; another session cannot cancel it', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -787,7 +798,7 @@ test('desktop_cancel stops the session at once; another session cannot cancel it
   } finally { h.cleanup(); }
 });
 
-test('desktop_release gives the grant back without leaving it stopped', { skip: UNIX_SOCKET }, async () => {
+test('desktop_release gives the grant back without leaving it stopped', async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -798,7 +809,7 @@ test('desktop_release gives the grant back without leaving it stopped', { skip: 
   } finally { h.cleanup(); }
 });
 
-test('bad requests: unknown methods, missing sessions, computer use off', { skip: UNIX_SOCKET }, async () => {
+test('bad requests: unknown methods, missing sessions, computer use off', async () => {
   const h = await setup();
   try {
     assert.equal((await h.ask('desktop_drag')).error?.code, 'unknown_method');
@@ -809,7 +820,7 @@ test('bad requests: unknown methods, missing sessions, computer use off', { skip
   } finally { h.cleanup(); }
 });
 
-test('a new helper is asked for the endpoint again, and old snapshots are dropped', { skip: UNIX_SOCKET }, async () => {
+test('a new helper is asked for the endpoint again, and old snapshots are dropped', async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -822,7 +833,7 @@ test('a new helper is asked for the endpoint again, and old snapshots are droppe
   } finally { h.cleanup(); }
 });
 
-test('a request of a helper that went ends without an answer, and never answers the new helper\'s same conn', { skip: UNIX_SOCKET }, async () => {
+test('a request of a helper that went ends without an answer, and never answers the new helper\'s same conn', async () => {
   const h = await setup();
   try {
     const request = { id: 'old', method: 'desktop_observe', session_id: 's1', params: TARGET, wait_for_permission: true };
@@ -839,7 +850,7 @@ test('a request of a helper that went ends without an answer, and never answers 
   } finally { h.cleanup(); }
 });
 
-test('computerUse.state, computerUse.stop and computerUse.onState over the host', { skip: UNIX_SOCKET }, async () => {
+test('computerUse.state, computerUse.stop and computerUse.onState over the host', async () => {
   assert.throws(() => computerUseOps({} as OpsContext)['computerUse.state']([], {} as never), /not_implemented/);
   const h = await setup();
   try {
@@ -860,7 +871,7 @@ test('computerUse.state, computerUse.stop and computerUse.onState over the host'
   }
 });
 
-test('the panel: waiting for a choice, the page grants, agentd acts, the page stops', { skip: UNIX_SOCKET }, async () => {
+test('the panel: waiting for a choice, the page grants, agentd acts, the page stops', async () => {
   const h = await setup();
   try {
     const shown: string[] = [];
@@ -911,14 +922,14 @@ test('the panel: waiting for a choice, the page grants, agentd acts, the page st
   }
 });
 
-test('the host publishes display text, and a release updates the panel without raising it', { skip: UNIX_SOCKET }, async () => {
+test('the host publishes display text, and a release updates the panel without raising it', async () => {
   const name = `Text   ${'A'.repeat(60)}`;
   const h = await setup({ helper: { 'apps.running': ok({ apps: [{ ...APPS[0], name }] }) } });
   try {
     const raises: boolean[] = [];
     h.host.onPanel = (_s, raise) => raises.push(raise);
     assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'permission_required');
-    // ComputerUsePanelState.forDisplay: whitespace runs as one space, 48 code points and an ellipsis.
+    // displayState: whitespace runs as one space, 48 code points and an ellipsis.
     assert.equal(h.host.state.targetApp, `Text ${'A'.repeat(43)}…`);
     assert.equal(raises.at(-1), true);
     assert.deepEqual((await h.ask('desktop_release')).result, { released: false });

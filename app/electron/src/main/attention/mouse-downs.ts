@@ -4,7 +4,8 @@
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
 export interface MouseDownPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  /** `watcher`: HelperSupervisor.request's, whose `input.watch` stays on while another watcher wants it. */
+  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
   /** Seconds. */
@@ -55,7 +56,7 @@ export class MouseDowns {
     if (!this.running || this.requestPending || this.watched === this.wanted) return;
     const enabled = this.wanted, generation = this.generation;
     this.requestPending = true;
-    void this.ports.helper.request('input.watch', { enabled }).then((r) => {
+    void this.ports.helper.request('input.watch', { enabled }, undefined, 'mouse').then((r) => {
       if (generation !== this.generation) return;
       this.requestPending = false;
       if (r.ok) {
