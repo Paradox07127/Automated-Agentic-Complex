@@ -105,7 +105,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 账本
 
-`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。表名和列不变，旧版 agentd 共用同一状态目录。
+`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|

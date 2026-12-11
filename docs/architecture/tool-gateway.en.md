@@ -105,7 +105,7 @@ An app-owned session uses its session ID as the native session ID. Each turn rel
 
 ## Effect ledger
 
-`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, and `reconcile`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it. The table and columns are shared with older agentd versions that use the same state directory.
+`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, and `reconcile`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it.
 
 | Writer | Tool | `run_id` | Receipt |
 |---|---|---|---|
