@@ -3,18 +3,17 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireKernelModels, WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { runtimeView, SettingsCtx, type RuntimeView, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
+import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
 import { effortOptions, modelOptions, ROUTES, runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { useKernelActions } from '../../src/pages/settings/useKernelActions';
 import { getPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -40,34 +39,10 @@ const runtime = (routes: Partial<WireRuntimePublic['routes']> = {}): RuntimeView
 let native: Native;
 
 function Harness({ children, view }: { children: ReactNode; view: RuntimeView }) {
-  const model = useSettingsModel({}, { native, runtime: view.wire });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime: view,
-    runtimeChecking: false,
-    recheckRuntime: async () => view,
-    models: null,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost native={native} runtime={view} recheckPerms={async () => 'denied'}>
       {children}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 

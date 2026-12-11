@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { runtimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
@@ -25,16 +25,11 @@ let diag = diagView(null);
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
 function Harness({ children }: { children: ReactNode }) {
-  const model = useSettingsModel({}, { native, runtime: WIRE });
-  const runtime = runtimeView(WIRE);
-  const ctx: SettingsCtxValue = {
-    model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
-    caps: window.agenticComplex!.capabilities, native, runtime, runtimeChecking: false,
-    recheckRuntime: async () => runtime, models: null, diag,
-    blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
-    recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
-  };
-  return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
+  return (
+    <SettingsHost native={native} runtime={runtimeView(WIRE)} diag={diag}>
+      {children}
+    </SettingsHost>
+  );
 }
 
 beforeEach(async () => {

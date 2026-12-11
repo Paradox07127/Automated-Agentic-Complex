@@ -6,20 +6,19 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
-import { PERMISSIONS, WIRE_DIAG_CONNECTIONS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { WIRE_DIAG_CONNECTIONS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { LeaveGuard } from '../../src/pages/settings/LeaveGuard';
 import type { Native } from '../../src/pages/settings/native';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings/groups/Services';
 import { ServicesData } from '../../src/pages/settings/groups/ServicesData';
 import { joinCommand, splitCommand } from '../../src/pages/settings/servicesDraft';
 import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
 configure({ asyncUtilTimeout: 3000 });
@@ -38,35 +37,11 @@ let diag: WireDiagSlice | null;
 let agentdOff = false;
 
 function Harness({ children }: { children: ReactNode }) {
-  const model = useSettingsModel({}, { native, runtime: null });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime: null,
-    runtimeChecking: false,
-    recheckRuntime: async () => null,
-    models: null,
-    diag: diagView(diag),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage,
-  };
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost native={native} agentdOff={agentdOff} diag={diagView(diag)} goPage={goPage} recheckPerms={async () => 'denied'}>
       {children}
       <ApplyBar />
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 

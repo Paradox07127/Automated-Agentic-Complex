@@ -5,19 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { runtimeView, SettingsCtx, type RuntimeView, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
+import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import type { ModelInit } from '../../src/pages/settings/model';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { SearchResults } from '../../src/pages/settings/SearchResults';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -33,37 +32,12 @@ const runtimeSnap = async (): Promise<RuntimeView> => runtimeView(await runtimeW
 
 let native: Native;
 let wire: WireRuntimePublic;
-const DIAG = diagView(null);
 
 function Harness({ children, init = {}, runtime = null, agentdOff = false, noRuntime = false }: { children: ReactNode; init?: ModelInit; runtime?: RuntimeView | null; agentdOff?: boolean; noRuntime?: boolean }) {
-  const model = useSettingsModel(init, { native, runtime: noRuntime ? null : (runtime?.wire ?? wire) });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: null,
-    diag: DIAG,
-    blacklist: null,
-    scopes: null,
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost native={native} runtime={noRuntime ? null : (runtime ?? runtimeView(wire))} init={init} agentdOff={agentdOff} scopes={null} recheckPerms={async () => 'denied'}>
       {children}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 

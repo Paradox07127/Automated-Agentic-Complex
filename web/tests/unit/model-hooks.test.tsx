@@ -3,12 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AppInfo, AgenticComplexBridge } from '../../src/bridge/protocol';
-import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_OBSERVATION } from '../../src/mock/fixtures';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_OBSERVATION } from '../../src/mock/fixtures';
 import { diagView } from '../../src/pages/settings/diag';
 import { HookRows } from '../../src/pages/settings/groups/Hooks';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -18,33 +17,10 @@ const HOOKS = { claude: { installed: false, last_at: null } };
 const DIAG = diagView({ gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: HOOKS, connections: WIRE_DIAG_CONNECTIONS, observation: WIRE_OBSERVATION });
 
 function Harness() {
-  const model = useSettingsModel({}, { native: null, runtime: null });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native: null,
-    runtime: null,
-    runtimeChecking: false,
-    recheckRuntime: async () => null,
-    models: null,
-    diag: DIAG,
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'granted',
-    goRow: () => {},
-    goPage: () => {},
-  };
   return (
-    <SettingsCtx.Provider value={ctx}>
+    <SettingsHost diag={DIAG}>
       <HookRows />
-    </SettingsCtx.Provider>
+    </SettingsHost>
   );
 }
 
