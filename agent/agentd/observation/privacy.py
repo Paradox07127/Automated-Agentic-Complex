@@ -8,7 +8,9 @@ import os
 from pathlib import Path
 import threading
 import time
+from infra.settings_generated import SETTINGS
 
+SPECS = {entry["key"]: entry for entry in SETTINGS}
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 _PARSED = {}  # path -> ((st_ino, st_mtime_ns, st_size), body) of its last good read; callers only read the body
 _PARSED_LOCK = threading.Lock()
@@ -39,17 +41,32 @@ def _saved(path):
     raise ValueError("changing policy")
 
 
-def saved_value(path, key, default):
-    """The saved value of key, default when the file lacks it; None when the file is unreadable."""
+def setting(body, key):
+    """config.json body's value of key, the table's default when it lacks the key or holds one its control cannot take."""
+    spec, value = SPECS[key], body.get(key)
+    kind = spec["kind"]
+    fits = type(value) is bool if kind == "toggle" else value in spec["options"] if kind in ("choice", "dropdown") \
+        else type(value) in (int, float) and spec["min"] <= value <= spec["max"] if kind == "slider" else isinstance(value, str)
+    return value if fits else spec["default"]
+
+
+def saved_settings(path, keys):
+    """{key: setting} of the file at path, or of an absent one (path None); OSError or ValueError when unreadable."""
+    body = {} if path is None else _saved(path)
+    return {key: setting(body, key) for key in keys}
+
+
+def saved_value(path, key):
+    """The saved setting of key; None when the file is unreadable."""
     try:
-        return _saved(path).get(key, default)
+        return saved_settings(path, (key,))[key]
     except (OSError, ValueError, TypeError):
         return None
 
 
-def saved_switch(path, key, *, default=False):
-    """Whether the saved key is true; unreadable files always fail closed."""
-    return saved_value(path, key, default) is True
+def saved_switch(path, key):
+    """Whether the saved setting of key is on; unreadable files always fail closed."""
+    return saved_value(path, key) is True
 
 
 def saved_consent(path, capabilities):
@@ -57,12 +74,13 @@ def saved_consent(path, capabilities):
         return dict(capabilities), "focused"
     try:
         body = _saved(path)
-        return {"window_text": bool(capabilities["window_text"] and body.get("share_window_text") is True
-                                    and body.get("screen_context_level", "focused") in ("focused", "window")),
-                "page_text": bool(capabilities["page_text"] and body.get("share_page_text") is True),
-                "screenshots": bool(capabilities["screenshots"] and body.get("share_screenshots") is True),
-                "typed_text": bool(capabilities["typed_text"] and body.get("share_typed_text") is True),
-                "agent_sessions": bool(capabilities.get("agent_sessions", False) and body.get("share_agent_sessions", False) is True)}, body.get("screen_context_level", "focused")
+        level = setting(body, "screen_context_level")
+        return {"window_text": bool(capabilities["window_text"] and setting(body, "share_window_text")
+                                    and level in ("focused", "window")),
+                "page_text": bool(capabilities["page_text"] and setting(body, "share_page_text")),
+                "screenshots": bool(capabilities["screenshots"] and setting(body, "share_screenshots")),
+                "typed_text": bool(capabilities["typed_text"] and setting(body, "share_typed_text")),
+                "agent_sessions": bool(capabilities.get("agent_sessions", False) and setting(body, "share_agent_sessions"))}, level
     except (OSError, ValueError, TypeError):
         return dict.fromkeys(capabilities, False), "status"
 

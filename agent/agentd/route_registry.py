@@ -608,6 +608,8 @@ REGISTRY = (
           owner=SERVER, action="_switches_put", summary="Behavior switches"),
     Route("PUT", "/settings/live", UI, "native_only", (),
           owner=SERVER, action="_live_settings_put", summary="Apply the saved launch settings without restarting"),
+    Route("POST", "/settings/changed", UI, "native_only", (),
+          owner=SERVER, action="_settings_changed_post", summary="Read the settings config.json now holds"),
     Route("PUT", "/avatar/visibility", UI, "host_only", (),
           owner=SERVER, action="_avatar_put", summary="Whether the character is shown"),
     Route("PUT", "/character/state/switch", UI, "native_only", (),

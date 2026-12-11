@@ -277,8 +277,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.use_motion(self.motion_chooser(self.character))
         # the one performance on a user.return; greet_on_resume is the shell's saved setting
-        self.returning = Return(self.spatial, lambda: self.privacy_config is None
-                                or saved_switch(self.privacy_config, "greet_on_resume", default=True),
+        self.returning = Return(self.spatial, lambda: saved_switch(self.privacy_config, "greet_on_resume"),
                                 clock=lambda: self.clock())
         self.spatial.consumed.seen = self.returning.ended
         self.proactive = None  # Proactive; sees every stored heartbeat

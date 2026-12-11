@@ -239,6 +239,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [] },
   { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [] },
   { method: 'PUT', path: '/settings/live', templates: ['/settings/live'], class: 'native_only', surfaces: [] },
+  { method: 'POST', path: '/settings/changed', templates: ['/settings/changed'], class: 'native_only', surfaces: [] },
   { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [] },
   { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [] },
   { method: 'PUT', path: '/memory/paused', templates: ['/memory/paused'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },

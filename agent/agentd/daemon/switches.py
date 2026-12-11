@@ -5,7 +5,12 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
+from observation.privacy import saved_settings
 from infra.localtime import wall
+
+# What apply_saved_settings takes from config.json: apply_live_settings's settings but the display language.
+SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
+              "share_typed_text", "share_agent_sessions", "share_screenshots", "voice_volume")
 
 
 class SwitchesMixin:
@@ -73,6 +78,12 @@ class SwitchesMixin:
                     self.cancel_turn("context_cleared")
                 self.consent.applied(revoked, read)
         return permissions, epoch
+
+    def apply_saved_settings(self, ui_language):
+        """config.json's live settings (protocol/settings), in effect from now on as apply_live_settings puts them;
+        OSError or ValueError, nothing changed, when the file is unreadable."""
+        saved = saved_settings(self.privacy_config, SAVED_LIVE)
+        self.apply_live_settings({**saved, "ui_language": ui_language})
 
     def apply_live_settings(self, settings):
         """PUT /settings/live (body checked by the route): each setting as its launch argument sets it at startup, in

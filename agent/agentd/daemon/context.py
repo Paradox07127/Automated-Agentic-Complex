@@ -80,7 +80,7 @@ class ContextMixin:
         if self.facing_decisions is not None:
             controller = self.character_agent
             cid, generation, consent = self.character, self.turn_generation, self.consent.snapshot()[1]
-            facing_mode = 'auto' if self.privacy_config is None else saved_value(self.privacy_config, 'render_facing_mode', 'auto')
+            facing_mode = saved_value(self.privacy_config, 'render_facing_mode')
             valid = lambda: controller is not None and not self.closing and not self.resetting \
                 and self.quiet_until is None \
                 and self.character == cid and self.turn_generation == generation \

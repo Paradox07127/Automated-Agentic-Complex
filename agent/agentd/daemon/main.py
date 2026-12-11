@@ -21,6 +21,7 @@ from character.binding import Bindings, effective
 from observation.blacklist import Blacklist
 from brain import characters
 from observation.capture import CaptureManager
+from observation.privacy import saved_settings
 from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
@@ -29,6 +30,7 @@ from tool_gateway.computer_use import ComputerControlConfig, endpoint_path
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
 from daemon.lifecycle import reset_local_data
+from daemon.switches import SAVED_LIVE
 from traces.trace_store import TURN_TRACE
 from personal.episodes import Episodes
 from components.index import Index as ComponentIndex
@@ -236,6 +238,13 @@ def parse_args(argv=None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
     if not 0 <= args.voice_volume <= 1:
         parser.error("--voice-volume: expected a number from 0 to 1")
+    if args.privacy_config is not None:
+        try:
+            saved = saved_settings(args.privacy_config, SAVED_LIVE)
+        except (OSError, ValueError):
+            saved = {}  # the flags stand; the sharing switches still fail closed where consent reads the file
+        for key, value in saved.items():
+            setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)

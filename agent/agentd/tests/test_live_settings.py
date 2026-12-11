@@ -198,5 +198,63 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertEqual((permissions["page_text"], permissions["typed_text"]), (False, True))
 
 
+
+class SettingsChangedTest(LiveSettingsTest):
+    """POST /settings/changed: agentd reads what config.json now says, a missing key as its table default."""
+
+    def notice(self, body):
+        payload = json.dumps(body).encode()
+        head = (f"POST /settings/changed HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer {support.UI}\r\n"
+                f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode()
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.rfile, handler.wfile = io.BytesIO(head + payload), io.BytesIO()
+        handler.handle_one_request()
+        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        return int(headers.split()[1]), json.loads(response)
+
+    def saved(self, text):
+        path = self.tmp / "config.json"
+        path.write_text(text, encoding="utf-8")
+        self.server.privacy_config = str(path)
+
+    def test_a_change_notice_applies_what_config_json_now_says(self):
+        followed = []
+        self.server.character_agent.reply_language = SimpleNamespace(follow=followed.append)
+        self.saved(json.dumps({"mute": True, "interaction_preset": "quiet", "voice_volume": 0.5, "proactive_speech": False}))
+        self.assertEqual(self.notice({"ui_language": "en"}), (200, {"ok": True}))
+        self.assertEqual(followed, ["en"])
+        s = self.server
+        self.assertEqual((s.muted, s.interaction.name, s.voice_volume, s.gate.enabled, s.ui_language),
+                         (True, "quiet", 0.5, False, "en"))
+
+    def test_a_missing_key_or_a_value_its_control_cannot_take_reads_as_the_default(self):
+        self.put(mute=True, interaction_preset="active", voice_volume=0.2)
+        self.saved(json.dumps({"interaction_preset": "unlimited", "voice_volume": 3}))
+        self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
+        s = self.server
+        self.assertEqual((s.muted, s.interaction.name, s.voice_volume), (False, "balanced", 1))
+
+    def test_at_startup_config_json_decides_the_live_settings_over_the_flags(self):
+        from daemon.main import parse_args
+        self.saved(json.dumps({"mute": True, "voice_volume": 0.4, "share_page_text": True, "redact_sensitive": False}))
+        args = parse_args(["--privacy-config", self.server.privacy_config, "--voice-volume", "0.9", "--proactive"])
+        self.assertEqual((args.mute, args.voice_volume, args.share_page_text, args.redact, args.proactive,
+                          args.interaction_preset), (True, 0.4, True, False, True, "balanced"))
+        self.saved("{not json")
+        args = parse_args(["--privacy-config", self.server.privacy_config, "--voice-volume", "0.9"])
+        self.assertEqual((args.voice_volume, args.share_page_text), (0.9, False))
+
+    def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
+        self.put(mute=True)
+        before = self.state()
+        self.saved("{not json")
+        self.assertEqual(self.notice({"ui_language": "en"}), (409, {"error": "settings_unreadable"}))
+        self.saved("{}")
+        for body in ({}, {"ui_language": "fr"}, {"ui_language": "en", "mute": False}, []):
+            with self.subTest(body=body):
+                self.assertEqual(self.notice(body), (400, {"error": "invalid_settings"}))
+        self.assertEqual(self.state(), before)
+
 if __name__ == "__main__":
     unittest.main()

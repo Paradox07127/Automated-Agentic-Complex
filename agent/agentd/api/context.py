@@ -50,7 +50,7 @@ class ContextInputMixin:
                      and all(number(v) and v >= 0 for v in body["input"].values()))):
             return self._json(400, {"error": "invalid_coarse"})
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
-        if "input" in body and config is not None and not saved_switch(config, "sense_input_counts", default=True):
+        if "input" in body and not saved_switch(config, "sense_input_counts"):
             body = {k: v for k, v in body.items() if k != "input"}
         user_now = self.server.user_now
         user_now.coarse(body)
@@ -95,7 +95,7 @@ class ContextInputMixin:
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")):
             return self._json(400, {"error": "invalid_attention"})
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
-        if "input" in body and config is not None and not saved_switch(config, "sense_input_counts", default=True):
+        if "input" in body and not saved_switch(config, "sense_input_counts"):
             body = {k: v for k, v in body.items() if k != "input"}
         if not store.ingest(body):
             return self._json(200, {})

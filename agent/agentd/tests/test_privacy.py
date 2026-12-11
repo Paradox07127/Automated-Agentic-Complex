@@ -15,7 +15,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, saved_consent, saved_switch
+from observation.privacy import ConsentPolicy, saved_consent, saved_switch, saved_value
 from daemon.agentd_server import AgentdServer
 from infra.store import checkpoint, open_store
 from personal.episodes import Episodes
@@ -388,41 +388,48 @@ class ConsentPolicyTest(unittest.TestCase):
                     path.write_text(json.dumps(saved), encoding='utf-8')
                     self.assertIs(saved_consent(path,capabilities)[0]['agent_sessions'],expected)
 
+    def test_a_saved_value_missing_or_unfit_for_its_control_is_the_table_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'config.json'
+            path.write_text(json.dumps({'render_facing_mode': 'up', 'screen_context_level': 'window'}), encoding='utf-8')
+            self.assertEqual([saved_value(path, key) for key in ('render_facing_mode', 'screen_context_level', 'greet_on_resume')],
+                             ['auto', 'window', True])
+
     def test_a_saved_switch_is_on_only_when_its_key_is_true(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.json'
-            self.assertIs(saved_switch(path,'cloud_summary'),False)
-            for text,expected in ((json.dumps({'cloud_summary':True}),True),(json.dumps({'cloud_summary':False}),False),
-                                  (json.dumps({}),False),(json.dumps({'cloud_summary':'yes'}),False),('{',False)):
+            self.assertIs(saved_switch(path,'share_actions'),False)
+            for text,expected in ((json.dumps({'share_actions':True}),True),(json.dumps({'share_actions':False}),False),
+                                  (json.dumps({}),False),(json.dumps({'share_actions':'yes'}),False),('{',False)):
                 with self.subTest(text=text):
                     path.write_text(text, encoding='utf-8')
-                    self.assertIs(saved_switch(path,'cloud_summary'),expected)
+                    self.assertIs(saved_switch(path,'share_actions'),expected)
 
     def test_an_unchanged_config_is_not_read_again(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'config.json';path.write_text(json.dumps({'share_typed_text':True,'cloud_summary':True}), encoding='utf-8')
+            path=Path(folder)/'config.json';path.write_text(json.dumps({'share_typed_text':True,'share_actions':True}), encoding='utf-8')
             capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':True}
             with patch('observation.privacy.json.load',wraps=json.load) as load:
                 for _ in range(5):
                     self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],True)
-                    self.assertIs(saved_switch(path,'cloud_summary'),True)
+                    self.assertIs(saved_switch(path,'share_actions'),True)
                 self.assertEqual(load.call_count,1)
-                path.write_text(json.dumps({'share_typed_text':False,'cloud_summary':True}), encoding='utf-8')
+                path.write_text(json.dumps({'share_typed_text':False,'share_actions':True}), encoding='utf-8')
                 self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],False)
                 self.assertEqual(load.call_count,2)
                 path.unlink()
-                self.assertIs(saved_switch(path,'cloud_summary'),False)
+                self.assertIs(saved_switch(path,'share_actions'),False)
 
     def test_changing_policy_denies_until_a_stable_read_not_the_earlier_grant(self):
         import os
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'config.json'
-            path.write_text(json.dumps({'cloud_summary': True}), encoding='utf-8')
-            self.assertIs(saved_switch(path, 'cloud_summary'), True)
-            path.write_text(json.dumps({'cloud_summary': True, 'share_screenshots': False}), encoding='utf-8')
+            path.write_text(json.dumps({'share_actions': True}), encoding='utf-8')
+            self.assertIs(saved_switch(path, 'share_actions'), True)
+            path.write_text(json.dumps({'share_actions': True, 'share_screenshots': False}), encoding='utf-8')
             real_fstat = os.fstat
             with patch('observation.privacy.os.fstat',
                        side_effect=lambda fd: NS(st_ino=-1, st_mtime_ns=-1, st_size=real_fstat(fd).st_size)):
-                self.assertIs(saved_switch(path, 'cloud_summary'), False)
-            self.assertIs(saved_switch(path, 'cloud_summary'), True)
+                self.assertIs(saved_switch(path, 'share_actions'), False)
+            self.assertIs(saved_switch(path, 'share_actions'), True)

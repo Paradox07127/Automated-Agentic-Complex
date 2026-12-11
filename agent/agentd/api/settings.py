@@ -150,6 +150,17 @@ class SettingsMixin:
         self.server.apply_live_settings(body)
         self._json(200, {"ok": True})
 
+    def _settings_changed_post(self, body):
+        """POST /settings/changed {"ui_language"}: the shell saved config.json; what agentd takes from it is in effect
+        when it answers 200. ui_language is the display language the shell resolved its saved value to."""
+        if not isinstance(body, dict) or set(body) != {"ui_language"} or body["ui_language"] not in SUPPORTED:
+            return self._json(400, {"error": "invalid_settings"})
+        try:
+            self.server.apply_saved_settings(body["ui_language"])
+        except (OSError, ValueError):
+            return self._json(409, {"error": "settings_unreadable"})
+        self._json(200, {"ok": True})
+
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
         self._json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
