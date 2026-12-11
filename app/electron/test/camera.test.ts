@@ -109,7 +109,7 @@ test('camera model: 半身 clamps pitch to ±30, a zoom in divides its distance,
     { bust_camera_yaw: 3, bust_camera_pitch: -25, bust_camera_distance: 1.5, bust_camera_fov: 40 });
 });
 
-test('camera model: savedCamera and liveRenderPayload read config.json as AvatarRenderOptions does', () => {
+test('camera model: savedCamera and liveRenderPayload read config.json as the renderer reads its launch arguments', () => {
   assert.deepEqual(savedCamera({}), { yaw: 0, pitch: 0, zoom: 1 });
   assert.deepEqual(savedCamera({ render_camera_yaw: -12.3, render_camera_pitch: 25, render_camera_zoom: 2.5 }), { yaw: -12.5, pitch: 0, zoom: 2.5 });
   // Only numbers and zooms in 1…4.
@@ -190,6 +190,21 @@ test('CameraCloseupDriver: the session panel asks for the close-up after 0.8 s a
   assert.deepEqual(link.sent, [true, true, false]);
   driver.stop();
   assert.deepEqual(clock.pending, []);
+});
+
+test('CameraCloseupDriver: with the setting off and none held, a shown panel schedules no check; refresh reads the setting again', () => {
+  const clock = new Clock(), link = closeupLink();
+  let setting: unknown = 'off', reads = 0;
+  const driver = new CameraCloseupDriver({ setting: () => { reads++; return setting; }, link, avatarPid: () => 7, now: clock.now,
+    schedule: clock.schedule });
+  driver.panel(true);
+  assert.deepEqual(clock.pending, []);
+  clock.advance(5);
+  assert.equal(reads, 1);
+  setting = 'session';
+  driver.refresh();
+  assert.deepEqual(link.sent, [true]);
+  driver.stop();
 });
 
 test('CameraCloseupDriver: without camera_free, a connection or a delivered line nothing is taken as sent', () => {

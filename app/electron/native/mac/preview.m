@@ -193,9 +193,14 @@ static void Hello(mach_port_t port) {
 
 /** Queue only: the kernel's dead-name notification carries one more reference to the name. */
 static void DeadName(mach_port_name_t name) {
-  if (name == MACH_PORT_NULL || name != host) return;
+  if (name == MACH_PORT_NULL) return;
   mach_port_type_t type = 0;
   if (mach_port_type(mach_task_self(), name, &type) != KERN_SUCCESS || !(type & MACH_PORT_TYPE_DEAD_NAME)) return;
+  // A host ForgetHost dropped after this notification was queued: only the notification's reference is left.
+  if (name != host) {
+    mach_port_deallocate(mach_task_self(), name);
+    return;
+  }
   mach_port_deallocate(mach_task_self(), name);
   mach_port_deallocate(mach_task_self(), name);
   host = MACH_PORT_NULL;

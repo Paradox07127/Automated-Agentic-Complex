@@ -530,7 +530,16 @@ const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 /** The preview's transport to the renderer. */
 const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? nativeAddon.mac : new PipeTransport({
   addon: nativeAddon.pipe, name: previewPipePath(config!.supportDir, process.pid), log: (line) => log(line),
-  gpu: async () => { await gpuReported; return activeDevice(await app.getGPUInfo('complete')); },
+  gpu: async () => {
+    // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('no GPU info within 10000 ms')), 10_000); });
+    try {
+      return await Promise.race([(async () => { await gpuReported; return activeDevice(await app.getGPUInfo('complete')); })(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 });
 /** The character page's live preview; none without a renderer link or the preview's rendezvous. */
 const preview = (() => {

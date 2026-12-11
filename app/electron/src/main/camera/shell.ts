@@ -53,10 +53,11 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const camera = new AvatarCamera(ports);
   ports.overlay = o.overlay?.(camera) ?? null;
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
+  const unlink = o.link.on((e) => { if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh(); });
   const poses = linkPoses({ link: o.link, configPath: o.configPath, log: o.log });
   return {
     camera, closeup, poses, poseActions: poseMenuActions(poses, o.log),
     mainWindow: (win) => watchSessionsShown(win, (shown) => closeup.panel(shown)),
-    stop: () => closeup.stop(),
+    stop: () => { unlink(); closeup.stop(); },
   };
 }

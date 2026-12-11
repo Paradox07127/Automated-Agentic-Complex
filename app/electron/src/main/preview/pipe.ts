@@ -41,7 +41,6 @@ export const MAX_LINE = 8192;
 const MAX_PENDING = 16;
 const SLOTS = 3;
 const DXGI_FORMAT_B8G8R8A8_UNORM = 87;
-export const ADAPTER_MISMATCH = '预览用的显卡和界面不同';
 const CONNECTED = JSON.stringify({ event: 'connected' });
 const DISCONNECTED = JSON.stringify({ event: 'disconnected' });
 const LUID = /^[0-9a-f]{8}:[0-9a-f]{8}$/;
@@ -152,7 +151,7 @@ export class PipeTransport implements PreviewAddon {
     this.started = true;
     this.pending = [];
     if (this.peer?.adapter === 'same') this.options.addon.write(this.peer.connection, CONNECTED);
-    else if (this.peer?.adapter === 'other') this.endStarted(ADAPTER_MISMATCH);
+    else if (this.peer?.adapter === 'other') this.endStarted('preview_adapter_mismatch');
   }
 
   send(json: string): boolean {
@@ -219,7 +218,7 @@ export class PipeTransport implements PreviewAddon {
         peer.adapter = 'other';
         const listed = adapters.map((a) => `${a.luid}=${[a.vendorId, a.deviceId, a.subSysId, a.revision].join('/')}${a.software ? '(software)' : ''}`);
         this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu=${gpu ? [gpu.vendorId, gpu.deviceId, gpu.subSysId, gpu.revision].join('/') : 'none'} adapters=${listed.join(',')}`);
-        this.endStarted(ADAPTER_MISMATCH);
+        this.endStarted('preview_adapter_mismatch');
         return;
       }
       peer.adapter = 'same';
@@ -228,6 +227,11 @@ export class PipeTransport implements PreviewAddon {
       this.options.addon.write(connection, CONNECTED);
       for (const json of this.pending) this.options.addon.write(connection, json);
       this.pending = [];
+    }, (e: unknown) => {
+      if (this.peer !== peer) return;
+      peer.adapter = 'other';
+      this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu unknown: ${e instanceof Error ? e.message : String(e)}`);
+      this.endStarted('preview_adapter_mismatch');
     });
   }
 

@@ -35,6 +35,7 @@ export function buildPreviewAddonWin(out) {
     ].join('\r\n') + '\r\n');
     execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit' });
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    // The compiler that just exited may still hold its files for a moment (EPERM, EBUSY).
+    rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 }

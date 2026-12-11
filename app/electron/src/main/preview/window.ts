@@ -47,7 +47,6 @@ export class WindowPreview implements PreviewView {
   private rect: PreviewRect | null = null;
   /** The page's last view: one sent before the first show reaches the session that show attaches. */
   private lastView: CameraView | null = null;
-  private readonly inFlight = new Set<PreviewSurface>();
   readonly progress = new PushSource('progress');
   readonly position = new PushSource('position');
 
@@ -160,19 +159,16 @@ export class WindowPreview implements PreviewView {
   private async present(win: BrowserWindow, surface: PreviewSurface, done: (drawn: boolean) => void): Promise<void> {
     let drawn = false;
     let imported: Electron.SharedTextureImported;
-    // Holding `surface` keeps its IOSurfaceRef alive until the GPU is through with the texture; an NT handle lives with its ring.
-    this.inFlight.add(surface);
+    // Electron holds the IOSurface itself, or duplicates the NT handle, when it imports a shared texture.
     const handle = this.options.platform === 'windows' ? { ntHandle: surface.handle } : { ioSurface: surface.handle };
     try {
       imported = sharedTexture.importSharedTexture({
         textureInfo: { pixelFormat: 'bgra', codedSize: { width: surface.width, height: surface.height }, handle },
         allReferencesReleased: () => {
-          this.inFlight.delete(surface);
           done(drawn);
         },
       });
     } catch (e) {
-      this.inFlight.delete(surface);
       this.options.log(`character preview import failed: ${e instanceof Error ? e.message : String(e)}`);
       return done(false);
     }

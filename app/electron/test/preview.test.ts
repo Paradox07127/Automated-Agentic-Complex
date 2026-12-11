@@ -745,7 +745,7 @@ const sender = { mainFrame: true, origin: ORIGIN };
 const call = (preview: PreviewHost | null, op: string, args: unknown[] = []) =>
   handle('main', sender, { op, args }, new Map(Object.entries(previewOps({ preview } as unknown as OpsContext))));
 
-test('without a preview host (Windows) the seven ops answer not_implemented, after the sequence and view argument checks', async () => {
+test('without a preview host the seven ops answer not_implemented, after the sequence and view argument checks', async () => {
   for (const [op, args] of [['avatar.preview.show', [{ x: 0, y: 0, w: 10, h: 10 }]], ['avatar.preview.hide', []],
     ['avatar.preview.sequence', [{ clips: ['a'], blend_s: [] }]], ['avatar.preview.onProgress', [1]],
     ['avatar.preview.view', [{ turn: 0, zoom: 1 }]], ['avatar.preview.control', [{ op: 'pause' }]], ['avatar.preview.onPosition', [1]]] as const) {

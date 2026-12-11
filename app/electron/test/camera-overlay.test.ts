@@ -22,7 +22,7 @@ function mode(value: CameraValue, closeupZoom: number | null = null, framing: Fr
   return { m, live, commits, cancels, finished: () => finished };
 }
 
-test('AvatarCameraModelTests.testDragTurnsIntoYawAndPitch and testScrollAndPinchMultiplyTheZoom', () => {
+test('camera mode: a drag turns yaw and pitch, scroll and pinch multiply the zoom', () => {
   const a = mode({ yaw: 10, pitch: 0, zoom: 1 });
   a.m.drag(20, -10);
   near(a.m.value.yaw, 10 + 20 * K);
@@ -40,7 +40,7 @@ test('AvatarCameraModelTests.testDragTurnsIntoYawAndPitch and testScrollAndPinch
   near(b.m.value.zoom!, 2.5);
 });
 
-test('AvatarCameraModelTests.testValuesStayInTheirRanges, testButtonsSetTheZoomAndReset and testCloseupWaitsForTheHostsZoom', () => {
+test('camera mode: values stay in their ranges, 全身, 近景 and 复位 set the zoom, 近景 waits for the host\'s close-up zoom', () => {
   const a = mode({ yaw: 500, pitch: -90, zoom: 9 });
   assert.deepEqual(a.m.value, { yaw: 180, pitch: -20, zoom: 4 });
   a.m.drag(1e6, 1e6);
@@ -65,7 +65,7 @@ test('AvatarCameraModelTests.testValuesStayInTheirRanges, testButtonsSetTheZoomA
   assert.equal(c.m.value.zoom, 1.5);
 });
 
-test('AvatarCameraModelTests.testCancelGoesBackToTheEntryValues, testCancelWithoutAMoveSendsNothing and testCommitRoundsToHalfDegrees', () => {
+test('camera mode: cancel goes back to the entry values and sends nothing without a move, commit rounds to half degrees', () => {
   const entry = { yaw: -37.5, pitch: 8, zoom: 2 };
   const a = mode(entry);
   a.m.drag(40, 10);
@@ -114,7 +114,7 @@ test('半身 camera mode: pitch to ±30, scroll and pinch bring the camera neare
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
 
-test('AvatarCameraLayout.area: her visual box grown by 24 pt, in the top-left space of the visible frame', () => {
+test('camera area: her visual box grown by 24 pt, in the top-left space of the visible frame', () => {
   assert.deepEqual(cameraArea({ x: 1600, y: 100, w: 200, h: 400 }, SCREENS[1]!.visibleFrame), { x: 136, y: 526, width: 248, height: 448 });
 });
 

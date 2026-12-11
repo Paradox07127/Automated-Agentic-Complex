@@ -5,7 +5,7 @@
 export const CLOSEUP_TIMING = {
   enterDelay: 0.8,
   exitDelay: 3,
-  /** How often the link and the setting are read again while a close-up is wanted or held. */
+  /** How often the link and the setting are read again while the setting is on or a close-up is held. */
   poll: 1,
 } as const;
 
@@ -17,6 +17,7 @@ export class CameraCloseupPolicy {
   /** The last value `link` took; a new link may still hold a `true` an earlier one took (same avatar process). */
   private sentOn = false;
   private sentLink: number | null = null;
+  private enabled = false;
 
   /** `setting` is the config value; `link` names the handshaken avatar connection, null without one; `capable` is both
    *  sides listing `camera_free`. Returns the `closeup` to send now, null for nothing; call `sent` once it is delivered. */
@@ -25,10 +26,11 @@ export class CameraCloseupPolicy {
       this.visible = panelVisible;
       this.visibleChangedAt = now;
     }
+    this.enabled = setting === 'session';
     const delay = this.visible ? CLOSEUP_TIMING.enterDelay : CLOSEUP_TIMING.exitDelay;
     if (this.visible !== this.wanted && now - this.visibleChangedAt >= delay) this.wanted = this.visible;
     if (link === null || !capable) return null;
-    const target = setting === 'session' && this.wanted;
+    const target = this.enabled && this.wanted;
     if (target !== this.sentOn || (link !== this.sentLink && (target || this.sentOn))) return target;
     return null;
   }
@@ -38,9 +40,10 @@ export class CameraCloseupPolicy {
     this.sentLink = link;
   }
 
-  /** When to call `update` again; null while the panel is hidden and no close-up is wanted or held. */
+  /** When to call `update` again; null while no close-up is held and the setting is off or the panel is hidden and none
+   *  is wanted. */
   nextCheck(now: number): number | null {
-    if (!this.visible && !this.wanted && !this.sentOn) return null;
+    if (!this.sentOn && (!this.enabled || (!this.visible && !this.wanted))) return null;
     const next = now + CLOSEUP_TIMING.poll;
     if (this.visible === this.wanted) return next;
     return Math.min(next, this.visibleChangedAt + (this.visible ? CLOSEUP_TIMING.enterDelay : CLOSEUP_TIMING.exitDelay));

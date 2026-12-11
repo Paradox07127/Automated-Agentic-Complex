@@ -35,6 +35,11 @@ export class CameraCloseupDriver {
     this.step();
   }
 
+  /** After a link hello or loss, or a change of the setting: with the setting off nothing polls them. */
+  refresh(): void {
+    this.step();
+  }
+
   stop(): void {
     this.cancel?.();
     this.cancel = null;

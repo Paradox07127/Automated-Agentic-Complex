@@ -3,7 +3,6 @@
 // `resume` after, `ack` once the GPU is through with a frame, frames of an older `load_id` dropped (and acked).
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
-import { ADAPTER_MISMATCH } from './pipe.ts';
 
 /** A frame's `surface` as the transport (native/mac/preview.m, pipe.ts) hands it over. */
 export interface PreviewSurface {
@@ -123,11 +122,10 @@ const NOT_SENT: Failure = { code: 'preview_disconnected', detail: 'request not s
 const CODE = /^[a-z][a-z0-9_]*$/;
 
 /** The failure of an `error` or `disconnected` event: a `reason` that is a code with its `detail`, else `generic` with the reason as
- *  its detail; the pipe's adapter mismatch is preview_adapter_mismatch. */
+ *  its detail. */
 function eventFailure(m: Record<string, unknown>, generic: Failure): Failure {
   const f = failureOf(m);
   if (f === null) return generic;
-  if (f.code === ADAPTER_MISMATCH) return { code: 'preview_adapter_mismatch', detail: ADAPTER_MISMATCH };
   return CODE.test(f.code) ? f : { code: generic.code, detail: detailOf(f.code) ?? generic.detail ?? f.code };
 }
 

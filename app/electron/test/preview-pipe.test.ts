@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromiumSwitches } from '../src/main/platform/index.ts';
-import { activeDevice, ADAPTER_MISMATCH, type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
+import { activeDevice, type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import { PreviewFailure, PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
 import { hostPipePath, previewPipePath } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';
@@ -67,12 +67,13 @@ class FakePipe implements PipeAddon {
 
 interface Got { message: Message; surface: PreviewSurface | null; sequence: number }
 
-function transport(gpu: GpuDevice | null = GPU) {
-  const pipe = new FakePipe();
-  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1', gpu: async () => gpu, log: () => {} });
+function transport(gpu: GpuDevice | null | (() => Promise<GpuDevice | null>) = GPU) {
+  const pipe = new FakePipe(), logs: string[] = [];
+  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1',
+    gpu: typeof gpu === 'function' ? gpu : async () => gpu, log: (line) => logs.push(line) });
   const got: Got[] = [];
   const listen = (json: string, surface: PreviewSurface | null, sequence: number) => { got.push({ message: JSON.parse(json) as Message, surface, sequence }); };
-  return { t, pipe, got, listen };
+  return { t, pipe, got, listen, logs };
 }
 
 const hello = (luid = LUID) => ({ event: 'hello', luid });
@@ -158,11 +159,11 @@ test('a hello on another adapter, or none that is the GPU process\'s alone, give
     pipe.lines(c, hello(k.luid));
     await settle();
     assert.equal(pipe.written.length, 0, JSON.stringify(k));
-    assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: ADAPTER_MISMATCH }]);
+    assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: 'preview_adapter_mismatch' }]);
     pipe.lines(c, { event: 'loaded' });
     t.start('s', listen);
     await settle();
-    assert.deepEqual(got.map((g) => g.message.reason), [ADAPTER_MISMATCH, ADAPTER_MISMATCH], 'again at the next start');
+    assert.deepEqual(got.map((g) => g.message.reason), ['preview_adapter_mismatch', 'preview_adapter_mismatch'], 'again at the next start');
     assert.equal(pipe.written.length, 0);
   }
 });
@@ -173,7 +174,18 @@ test('under the session, an adapter mismatch fails the load with the page\'s rea
   const s = new PreviewSession<PreviewSurface>({ transport: t, service: t.rendezvous()!, presenter, log: () => {} });
   const loaded = s.load(selection());
   pipe.lines(pipe.connect(), hello());
-  await assert.rejects(loaded, new PreviewFailure('preview_adapter_mismatch', ADAPTER_MISMATCH));
+  await assert.rejects(loaded, new PreviewFailure('preview_adapter_mismatch'));
+});
+
+test('a GPU process that gives no device fails the adapter check: the page hears why and the log says what failed', async () => {
+  const { t, pipe, got, listen, logs } = transport(() => Promise.reject(new Error('gpu info timed out')));
+  t.start('s', listen);
+  assert.equal(t.send('{"op":"load"}'), true);
+  pipe.lines(pipe.connect(), hello());
+  await settle();
+  assert.equal(pipe.written.length, 0);
+  assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: 'preview_adapter_mismatch' }]);
+  assert.ok(logs.some((l) => l.includes('gpu info timed out')), logs.join('\n'));
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {

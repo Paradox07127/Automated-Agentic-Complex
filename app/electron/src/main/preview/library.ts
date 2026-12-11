@@ -3,6 +3,7 @@
 // relative to the entry that holds the reference.
 import { statSync } from 'node:fs';
 import { posix } from 'node:path';
+import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
 import { loadCatalogCharacter, readEntryJson } from '../catalog.ts';
@@ -20,31 +21,30 @@ export interface MotionLibrary {
 
 type Json = Record<string, unknown>;
 
-class MotionError extends Error {}
-
-/** The library entry's package, or null when the catalog has no such character. */
+/** The library entry's package, or null when the catalog has no such character; throws a BridgeFailure of an errors.json code
+ *  when the package has nothing the preview can play. */
 export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform): MotionLibrary | null {
-  const onDocument = () => new MotionError('motion_document');
+  const onDocument = () => new BridgeFailure('invalid_package', 'a package document is not a JSON object');
   const character = loadCatalogCharacter(catalog, characterID, { onNonObject: onDocument });
   if (!character) return null;
   const { package: pkg, json: def } = character;
   const read = (name: string) => {
-    if (!entryNameOk(name)) throw new MotionError('motion_path_escape');
+    if (!entryNameOk(name)) throw new BridgeFailure('missing_or_escaping_file', `entry ${name} is outside the package`);
     return readEntryJson(pkg, name, onDocument);
   };
   const reference = (owner: string, raw: unknown) => {
-    if (!isObject(raw) || typeof raw.file !== 'string') throw new MotionError('motion_reference');
+    if (!isObject(raw) || typeof raw.file !== 'string') throw new BridgeFailure('invalid_package', `a reference in ${owner} names no file`);
     const name = posix.join(posix.dirname(owner), raw.file);
     return { name, document: read(name) };
   };
   const render = isObject(def.components) ? def.components.render : undefined;
   if (!isObject(render) || !isObject(render.native_bundle) || typeof render.native_bundle.file !== 'string') {
-    throw new MotionError('text_only_package');
+    throw new BridgeFailure('preview_pack_load_failed', 'a text-only package: character.json names no native_bundle');
   }
   const bundle = render.native_bundle.file;
   const native = read(bundle);
   const role = (Array.isArray(native.characters) ? native.characters : []).find((c: unknown) => isObject(c) && c.id === characterID);
-  if (!isObject(role)) throw new MotionError('motion_role');
+  if (!isObject(role)) throw new BridgeFailure('invalid_package', `${bundle} lists no character ${characterID}`);
   const archive = reference(bundle, role.actor_archive).document;
   const { name: packName, document: pack } = reference(bundle, role.presentation);
   const section = (name: string, file: string): Json | null => {
@@ -74,7 +74,7 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
   }
   // efw previews only a character whose bundle entry names its frame table.
   if (platform === 'windows' && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
-    throw new MotionError('motion_vulkan_frame');
+    throw new BridgeFailure('pack_frame_missing', `${bundle} names no vulkan_frame for ${characterID}`);
   }
   const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
   return { package: pkg.path, overlay, character: characterID, clips };
