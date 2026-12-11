@@ -205,7 +205,7 @@ test('stop pushes offline once', async () => {
   h.listen();
   h.source.stop();
   h.source.stop();
-  assert.deepEqual(h.pushes.at(-1), { error: { code: 'offline', detail: '后台已断开' } });
+  assert.deepEqual(h.pushes.at(-1), { error: { code: 'offline', detail: '后台服务未运行' } });
   assert.equal(h.pushes.filter((p) => p.error).length, 1);
 });
 
@@ -255,7 +255,7 @@ test('while agentd is gone the shell\'s own cards still push, marked offline; wi
   h.source.setAvatarLoading({ kind: 'hidden' });
   h.source.setComputerUse(null);
   h.source.collapse('n1');
-  assert.deepEqual(h.pushes.at(-1), { error: { code: 'offline', detail: '后台已断开' } });
+  assert.deepEqual(h.pushes.at(-1), { error: { code: 'offline', detail: '后台服务未运行' } });
   assert.equal(h.pushes.filter((p) => p.error).length, 2);
 });
 

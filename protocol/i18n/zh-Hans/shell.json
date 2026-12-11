@@ -1,8 +1,8 @@
 {
   "listSep": "、",
-  "agentdOffline": "后台服务已断开",
+  "agentdOffline": "后台服务未运行",
   "switches": {
-    "harnessBridge": "外部执行内核接入（Codex / Claude Code / ACP）",
+    "harnessBridge": "外部内核接入（Codex / Claude Code / ACP）",
     "offReason": "已关闭：请在设置中开启「{{name}}」"
   },
   "desktop": {
@@ -57,8 +57,8 @@
     },
     "recheck": {
       "label": "重新检测内核",
-      "words": "kernel runtime recheck 运行时 执行内核",
-      "noEngine": "重新检测失败：未选中执行内核",
+      "words": "kernel runtime recheck 运行时 内核",
+      "noEngine": "重新检测失败：未选中内核",
       "notSignedIn": "已重新检测：{{name}} 未登录",
       "notReady": "已重新检测：{{name}} 尚未就绪",
       "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",

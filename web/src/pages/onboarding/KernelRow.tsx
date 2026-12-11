@@ -5,7 +5,7 @@ import { SetRow } from '../settings/SetRow';
 import { backendReachable } from './useGuideBackend';
 import { kernelId, type GuideSettings } from './useGuideSettings';
 
-/** 执行内核: Pi inside the app, or a kernel the user already signed in to on this machine; only when there is such a kernel. */
+/** 内核: Pi inside the app, or a kernel the user already signed in to on this machine; only when there is such a kernel. */
 export function KernelRow({ g }: { g: GuideSettings }) {
   const { t } = useTranslation('onboarding');
   const { kernels, kernel, pickKernel } = g;

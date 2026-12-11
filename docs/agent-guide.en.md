@@ -80,7 +80,7 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 examples
 
 `python3 -I tools/qa/gate.py --profile public` runs every suite of the public repository and needs no private assets or GPU. After changing documents or moving directories, also run `python3 -I tools/qa/check_paths.py --links`. Profiles and caching are in [Development and release · Gate](development.en.md).
 
-## Dev console
+## Dev Console
 
 ```sh
 python3 -I tools/dev/dev_console.py

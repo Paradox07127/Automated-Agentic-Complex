@@ -27,11 +27,11 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
   - **Screen Reading** (`Settings › 感知`): reads the screen, selected text, or clipboard only when triggered by hotkey.
   - **Agent Sessions** (`Settings › 感知`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
   - **Daily Brief** (`Settings › 感知`): generates scheduled daily and weekly briefings from screen awareness records.
-  - **External Kernel Bridge** (`Settings › 内核`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
+  - **External AI Engines** (`Settings › 内核`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
   - **Tasks & Schedules** (`Settings › 能力`): background tasks and recurring schedules scoped to user-authorized folders.
   - **Computer Use** (`Settings › 能力`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
   - **External Access** (`Settings › 能力`): allows other local agents to talk to the character via MCP or CLI.
-  - **Motion Generation** (`Settings › 能力`): calls an external motion service to synthesize character animations from text prompts.
+  - **Motion Generation** (`Settings › 能力`): calls an external motion generation service to synthesize character animations from text prompts.
   - **Motion Capture** (`Settings › 能力`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
 
 ### Settings Groups Overview
@@ -44,8 +44,8 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | **交流 (Communication)** | Voice plug-in toggle, text-only vs. spoken output, global speech volume, TTS status, proactive frequency, and quiet hours |
 | **能力 (Capabilities)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
 | **感知 (Awareness)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
-| **内核 (Kernel)** | Light AI & external kernel plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
-| **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion service, mocap service, OpenAI-compatible LLM service, and downloadable components |
+| **内核 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
+| **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion generation service, mocap service, OpenAI-compatible LLM service, and downloadable components |
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
 | **数据 (Data)** | Retention periods, storage locations, local data cleanup, and reset to defaults |
 | **关于 (About)** | Version info, copy structured diagnostic summary, open log directory, re-run first-run setup, font licenses, and developer mode toggle |
@@ -61,23 +61,23 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | Dispatch an agent session | Launch Claude Code or Codex with a chosen working directory and permission mode from **Tasks**, **Briefing**, or **Home** quick actions. |
 | Reminders & schedules | Ask the character to set a reminder; due reminders pop up as desktop bubbles (appearing marks a one-shot reminder seen/done). Snooze, edit, or cancel via chat or **Briefing**. Configure recurring or session-triggered schedules on **Tasks**. |
 
-### Kernels, Accounts & Per-Purpose Routing
+### AI Engines, Accounts & Per-Purpose Routing
 
-Configure the active execution kernel under **Settings › 内核 (Kernel)**:
+Configure the active AI Engine under **Settings › 内核 (AI Engine)**:
 
 - **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › 内核 › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › 服务**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
-- **Local Codex / Claude Code / ACP agents** (requires **External Kernel Bridge**): executables are auto-detected or chosen manually; accounts reuse each CLI's own login by default (Codex can also use API credentials).
+- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected or chosen manually; accounts reuse each CLI's own login by default (Codex can also use API credentials).
 
-With **Developer mode** and **External Kernel Bridge** both enabled, **Settings › 内核 › 模型** unlocks per-purpose routing to assign distinct kernels, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / kernel default).
+With **Developer mode** and **External AI Engines** both enabled, **Settings › 内核 › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
 
-Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across kernel switches. See [Character kernels](architecture/agentd.en.md#character-kernels).
+Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across AI Engine switches. See [Character AI Engines](architecture/agentd.en.md#character-ai-engines).
 
 ### Web Access
 
 Configure online access under **Settings › 能力 › 联网**:
 
 - **Off**: no web search or page fetching.
-- **Search only (default)**: enables web search. Uses the active kernel's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
+- **Search only (default)**: enables web search. Uses the active AI Engine's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
 - **Search & fetch**: also allows fetching web pages (each new host requires per-call approval).
 
 ### Token & Cost Controls
@@ -159,7 +159,7 @@ Replies are spoken by the provider chosen under **Settings › 服务 › 语音
 ### Privacy & Local Storage
 
 - Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
-- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving kernel and credentials) under **Settings › 数据**.
+- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › 数据**.
 - API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 
 ### Computer Use & External Access
@@ -203,9 +203,9 @@ All global shortcuts can be customized under **Settings › 快捷键 (Shortcuts
 
 ## Runtime & Diagnostics (Early-Stage Troubleshooting)
 
-When diagnosing rendering issues, unwired controls, kernel errors, or unexpected token usage (ideally alongside an AI coding assistant):
+When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpected token usage (ideally alongside an AI coding assistant):
 
-- **Developer mode**: enable under **Settings › 关于 › 排障** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), **Character › Motion › Chain** (`编排`), and per-purpose kernel routing. You can also re-run **First-run setup** from the same section.
+- **Developer mode**: enable under **Settings › 关于 › 排障** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), **Character › Motion › Chain** (`编排`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
 - **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
 - **Standard troubleshooting tools** (no developer mode required): open the logs directory or **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › 关于 › 排障**.
 

@@ -1,7 +1,7 @@
 {
   "source": {
-    "text": "User Input",
-    "voice": "User Voice",
+    "text": "Text",
+    "voice": "Voice",
     "desktop": "Desktop Input",
     "gift": "User Interaction",
     "proactive": "Proactive",
@@ -341,7 +341,7 @@
   },
   "list": {
     "readFailed": "Can’t read chat turns",
-    "agentdDown": "The background service is disconnected.",
+    "agentdDown": "The background service isn’t running.",
     "none": "No chat turns in the last 24 hours",
     "toChat": "Go to Chat",
     "noMatch": "No matching turns",

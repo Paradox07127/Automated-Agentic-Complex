@@ -264,11 +264,11 @@ describe('tasks: continue, session message, approvals, questions, goals', () => 
     expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/goals/${G1}`, body: { expected_version: g.revision, state: 'paused' } }]);
   });
 
-  it('offline says 后台已断开', async () => {
+  it('offline says 后台服务未运行', async () => {
     install((method) => (method === 'POST' ? { status: 0, body: null, error: { code: 'offline' } } : null));
     const d = deps();
     await createTasksActions(d).goal(pick(GOALS, G1), 'pause');
-    expect(d.push).toHaveBeenCalledWith('后台服务已断开', { severity: 'danger' });
+    expect(d.push).toHaveBeenCalledWith('后台服务未运行', { severity: 'danger' });
   });
 });
 

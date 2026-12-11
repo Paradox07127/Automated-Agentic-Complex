@@ -113,7 +113,7 @@ describe('settings › 服务 cards', () => {
 
   it('show each service\'s name, who uses it, its 接法 and its lamp on the head, with nothing to open', () => {
     draw(MIXED, MIXED_RT);
-    const who: Array<[string, string, string]> = [['动作服务', '用于生成角色动作', '本机命令'], [LLM, 'Pi 选择「兼容 API」时使用', '地址']];
+    const who: Array<[string, string, string]> = [['动作生成服务', '用于生成角色动作', '本机命令'], [LLM, 'Pi 选择「兼容 API」时使用', '地址']];
     for (const [name, use, mode] of who) {
       expect(head(name).textContent).toContain(use);
       expect(picked(name)).toBe(mode);
@@ -122,9 +122,9 @@ describe('settings › 服务 cards', () => {
     expect(head(VOICE).textContent).toContain('所有角色共用，切换角色时换成该角色的声线');
     expect(pickedVoice()).toBe('SSH');
     expect(lamp(VOICE)).toBe('运行中');
-    expect(lamp('动作服务')).toBe('启动失败');
-    expect(card('动作服务').textContent).toContain('进程退出，代码 1');
-    expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} SSH 主机`, `${SYNC} 启动脚本`, '动作服务 地址', '动作服务 命令', '动作服务 工作目录', `${LLM} 地址`]);
+    expect(lamp('动作生成服务')).toBe('启动失败');
+    expect(card('动作生成服务').textContent).toContain('进程退出，代码 1');
+    expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} SSH 主机`, `${SYNC} 启动脚本`, '动作生成服务 地址', '动作生成服务 命令', '动作生成服务 工作目录', `${LLM} 地址`]);
   });
 
   it('light the picked voice interface by whether it answers, and no lamp on another service that is off', () => {
@@ -133,7 +133,7 @@ describe('settings › 服务 cards', () => {
     expect(lamp(VOICE)).toBeNull();
     expect(providerLamp('sync')).toBe('就绪');
     expect(providerLamp('gsv')).toBeNull();
-    expect(lamp('动作服务')).toBeNull();
+    expect(lamp('动作生成服务')).toBeNull();
     cleanup();
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.unreachable } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts: { ...OFF, mode: 'url', url: 'http://10.0.0.5:9880' } }, NONE);
@@ -144,7 +144,7 @@ describe('settings › 服务 cards', () => {
     const url = (reachable: boolean | null): RuntimeService => ({ mode: 'url', state: null, pid: null, detail: null, reachable });
     draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7870' },
       llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' } }, { ...NONE, motion: url(true), mocap: url(false), llm: url(null) });
-    expect(lamp('动作服务')).toBe('可连接');
+    expect(lamp('动作生成服务')).toBe('可连接');
     expect(lamp('动捕服务')).toBe('连不上');
     expect(lamp(LLM)).toBe('检测中');
   });
@@ -159,7 +159,7 @@ describe('settings › 服务 cards', () => {
       fireEvent.click(b);
     }
     expect([p.onStop, p.onRestart, p.onLogs].map((f) => (f as Mock).mock.calls)).toEqual([[['tts']], [['tts']], [['tts']]]);
-    fireEvent.click(within(head('动作服务')).getByRole('button', { name: '启动动作服务' }));
+    fireEvent.click(within(head('动作生成服务')).getByRole('button', { name: '启动动作生成服务' }));
     expect(p.onStart).toHaveBeenCalledWith('motion');
     expect(within(head(LLM)).queryAllByRole('button')).toHaveLength(0);
   });
@@ -173,8 +173,8 @@ describe('settings › 服务 cards', () => {
     expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} SSH 主机`, `${SYNC} 启动脚本`]);
     await pickVoice('本机命令');
     expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} 命令`, `${SYNC} 工作目录`]);
-    await pick('动作服务', '本机命令');
-    await pick('动作服务', '关闭');
+    await pick('动作生成服务', '本机命令');
+    await pick('动作生成服务', '关闭');
     expect(fields()).toEqual([`${SYNC} 地址`, `${SYNC} 命令`, `${SYNC} 工作目录`]);
     expect(screen.getAllByRole('button', { name: '保存' }).map((x) => x.closest('[data-row]')?.getAttribute('data-row'))).toEqual(['ttsToken']);
   });
@@ -182,16 +182,16 @@ describe('settings › 服务 cards', () => {
   it('show a change as one draft on the head and in the bottom bar, and apply it whole there; no 保存 of their own', async () => {
     const save = vi.spyOn(window.agenticComplex!.services, 'save');
     draw(MIXED, MIXED_RT);
-    await pick('动作服务', '关闭');
-    expect(picked('动作服务')).toBe('关闭');
-    expect(head('动作服务').textContent).toContain('未应用 │ 当前：本机命令');
+    await pick('动作生成服务', '关闭');
+    expect(picked('动作生成服务')).toBe('关闭');
+    expect(head('动作生成服务').textContent).toContain('未应用 │ 当前：本机命令');
     // The lamp still says what runs: the saved record.
-    expect(lamp('动作服务')).toBe('启动失败');
+    expect(lamp('动作生成服务')).toBe('启动失败');
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 1 项');
     // The only 保存 left are the secrets', which go to agentd at once; the motion card on 关 shows none.
     expect(screen.getAllByRole('button', { name: '保存' }).map((b) => b.closest('[data-row]')?.getAttribute('data-row'))).toEqual(['ttsToken', 'svc_llm_key']);
-    await pick('动作服务', '本机命令');
-    expect(head('动作服务').textContent).not.toContain('未应用');
+    await pick('动作生成服务', '本机命令');
+    expect(head('动作生成服务').textContent).not.toContain('未应用');
     await pick(LLM, '关闭');
     await apply();
     expect(save).toHaveBeenCalledWith('llm', OFF_URL(MIXED.llm));
@@ -200,9 +200,9 @@ describe('settings › 服务 cards', () => {
   it('send the command split on whitespace but not inside quotes, and show argv the same way', async () => {
     const save = vi.spyOn(window.agenticComplex!.services, 'save');
     draw(MIXED, MIXED_RT);
-    const cmd = screen.getByRole('textbox', { name: '动作服务 命令' }) as HTMLInputElement;
+    const cmd = screen.getByRole('textbox', { name: '动作生成服务 命令' }) as HTMLInputElement;
     expect(cmd.value).toBe('python3 -m motion.serve --name "my model"');
-    type('动作服务 命令', `  ./run.sh   --dir "/a b/c"  'say "hi"' "" `);
+    type('动作生成服务 命令', `  ./run.sh   --dir "/a b/c"  'say "hi"' "" `);
     await apply();
     expect(save).toHaveBeenCalledWith('motion', { ...MIXED.motion, command: ['./run.sh', '--dir', '/a b/c', 'say "hi"', ''] });
   });
@@ -249,15 +249,15 @@ describe('settings › 服务 cards', () => {
     await act(async () => {});
     const off = (name: string, rowId: string, button: string) => within(within(card(name)).getByRole('group', { name: rowId })).getByRole('button', { name: button }).getAttribute('aria-disabled');
     fireEvent.change(within(card('语音合成')).getByLabelText('令牌', { selector: 'input' }), { target: { value: 'b-token' } });
-    fireEvent.change(within(card('动作服务')).getByLabelText('动作服务令牌', { selector: 'input' }), { target: { value: 'm-token' } });
+    fireEvent.change(within(card('动作生成服务')).getByLabelText('动作生成服务令牌', { selector: 'input' }), { target: { value: 'm-token' } });
     fireEvent.change(within(card(LLM)).getByLabelText('自建模型接口 API Key', { selector: 'input' }), { target: { value: 'llm-0123456789' } });
-    expect([off('语音合成', '令牌', '保存'), off('语音合成', '测试连接', '测试'), off('动作服务', '令牌', '保存'), off(LLM, 'API Key', '保存')]).toEqual([null, null, null, null]);
+    expect([off('语音合成', '令牌', '保存'), off('语音合成', '测试连接', '测试'), off('动作生成服务', '令牌', '保存'), off(LLM, 'API Key', '保存')]).toEqual([null, null, null, null]);
     type(`${SYNC} 地址`, 'http://127.0.0.1:9881');
-    type('动作服务 工作目录', '/Users/me/motion2');
+    type('动作生成服务 工作目录', '/Users/me/motion2');
     type(`${LLM} 地址`, 'http://10.0.0.6:8000/v1');
-    expect([off('语音合成', '令牌', '保存'), off('语音合成', '测试连接', '测试'), off('动作服务', '令牌', '保存'), off(LLM, 'API Key', '保存')]).toEqual(['true', 'true', 'true', 'true']);
+    expect([off('语音合成', '令牌', '保存'), off('语音合成', '测试连接', '测试'), off('动作生成服务', '令牌', '保存'), off(LLM, 'API Key', '保存')]).toEqual(['true', 'true', 'true', 'true']);
     request.mockClear();
-    for (const [name, rowId, button] of [['语音合成', '令牌', '保存'], ['语音合成', '测试连接', '测试'], ['动作服务', '令牌', '保存'], [LLM, 'API Key', '保存']] as const)
+    for (const [name, rowId, button] of [['语音合成', '令牌', '保存'], ['语音合成', '测试连接', '测试'], ['动作生成服务', '令牌', '保存'], [LLM, 'API Key', '保存']] as const)
       await click(within(within(card(name)).getByRole('group', { name: rowId })).getByRole('button', { name: button }));
     expect(request.mock.calls.filter((c) => c[0] !== 'GET')).toEqual([]);
   });
@@ -371,16 +371,16 @@ describe('settings › 服务 cards', () => {
     expect((within(card(VOICE)).getByLabelText('API Key', { selector: 'input' }) as HTMLInputElement).value).toBe('');
   });
 
-  it('after a switch of interface, says 重启后台后生效 in place of the lamp and the test until the backend restarts', async () => {
+  it('after a switch of interface, says 重启后台服务后生效 in place of the lamp and the test until the backend restarts', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
     expect(providerLamp('gsv')).toBe('就绪');
     await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
-    expect(providerLamp('openai')).toBe('重启后台后生效');
+    expect(providerLamp('openai')).toBe('重启后台服务后生效');
     const test = within(card(VOICE)).getByRole('group', { name: '测试连接' });
     expect(within(test).queryByRole('button', { name: '测试' })).toBeNull();
-    expect(test.textContent).toContain('重启后台后生效');
+    expect(test.textContent).toContain('重启后台服务后生效');
   });
 
   it('a motion or mocap service whose plug-in is off says so, with nothing to start', () => {
@@ -389,7 +389,7 @@ describe('settings › 服务 cards', () => {
     const local: RuntimeService = { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null };
     draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'local', url: 'http://127.0.0.1:7870', command: ['run'] } },
       { ...NONE, motion: url, mocap: local });
-    expect(lamp('动作服务')).toBe('未启用：功能已关闭');
+    expect(lamp('动作生成服务')).toBe('未启用：功能已关闭');
     expect(lamp('动捕服务')).toBe('未启用：功能已关闭');
     expect(within(head('动捕服务')).queryByRole('button', { name: '启动动捕服务' })).toBeNull();
   });
@@ -526,11 +526,11 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     await click(within(tts).getByRole('button', { name: `重启${SYNC}` }));
     expect(restart).toHaveBeenCalledWith('tts');
     expect(toast()).toBe(`已重启${SYNC}`);
-    await click(within(head('动作服务')).getByRole('button', { name: '启动动作服务' }));
+    await click(within(head('动作生成服务')).getByRole('button', { name: '启动动作生成服务' }));
     expect(start).toHaveBeenCalledWith('motion');
     start.mockResolvedValueOnce({ ok: false, error: 'plugin_off', line: null });
-    await click(within(head('动作服务')).getByRole('button', { name: '启动动作服务' }));
-    expect(toast()).toBe('未能启动动作服务：所需功能已关闭，请在「能力」中开启');
+    await click(within(head('动作生成服务')).getByRole('button', { name: '启动动作生成服务' }));
+    expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「能力」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
   });

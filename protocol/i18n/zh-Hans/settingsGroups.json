@@ -26,7 +26,7 @@
     "defaultModel": "默认模型",
     "modelsFetched_other": "已获取模型列表：{{count}} 个可用",
     "modelsFetchFailed": "未能获取模型列表：{{error}}",
-    "restartToApply": "重启后台后生效",
+    "restartToApply": "重启后台服务后生效",
     "reconnect": "重新连接",
     "loginStartFailed": "未能发起登录：{{error}}",
     "loginPendingBrowser": "请在浏览器中完成登录后返回",
@@ -120,7 +120,7 @@
       "info": "仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
     },
     "featuresSection": "功能",
-    "motionService": "动作服务",
+    "motionService": "动作生成服务",
     "mocapService": "动捕服务",
     "perm": {
       "section": "系统权限",
@@ -153,7 +153,7 @@
     "saveFailed": "未能保存 API Key：{{error}}",
     "removeTitle": "确认移除 {{name}} 的 API Key？",
     "removeWarning": "此操作将立即删除密钥且不可撤销",
-    "removeNote": "使用该密钥的执行内核将停止工作，直至重新配置。",
+    "removeNote": "使用该密钥的内核将停止工作，直至重新配置。",
     "removed": "已移除 API Key",
     "removeFailed": "未能移除 API Key：{{error}}",
     "replace": "替换",
@@ -243,7 +243,7 @@
         "agentd": "后台服务",
         "shell": "界面",
         "voice": "语音",
-        "motion": "动作服务",
+        "motion": "动作生成服务",
         "mocap": "动捕服务",
         "llm": "模型服务",
         "others": "其他程序"
@@ -364,7 +364,7 @@
     "language": "语言",
     "replyLang": {
       "desc": "角色回复、念出回复和识别你说话都用这种语言",
-      "info": "跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由执行内核自身配置决定，识别说话用界面语言。"
+      "info": "跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由内核自身配置决定，识别说话用界面语言。"
     },
     "desktop": "桌面显示",
     "switchTitleDesc": "切换角色时在所在屏幕中央短暂展示角色名称标题",
@@ -417,13 +417,13 @@
   },
   "kernel": {
     "pickSection": "选择内核",
-    "pickInfo": "执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
-    "offHint": "开启后可设置执行内核、账号与模型",
+    "pickInfo": "内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
+    "offHint": "开启后可设置内核、账号与模型",
     "readingState": "正在读取内核状态…",
     "ai": {
       "descOn": "开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行",
       "descOff": "关闭后，角色将停止回复消息且不记录新对话",
-      "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部执行内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
+      "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
       "notRead": "尚未读取设置"
     },
     "loginHead": "登录",
@@ -441,11 +441,11 @@
       "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
       "api_key": "使用下方保存的 API Key（按用量计费）",
       "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
-      "own": "使用执行内核自身登录状态",
+      "own": "使用内核自身登录状态",
       "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
-    "mainModelDesc": "留空时使用执行内核默认模型",
+    "mainModelDesc": "留空时使用内核默认模型",
     "pickAcpFirst": "请先选择 ACP 智能体",
     "perMillion": "每百万 Token",
     "capsSection": "用量上限",
@@ -639,7 +639,7 @@
     "notSaved": "没有保存「{{label}}」：{{error}}",
     "unreadTitle": "{{label}}：还没读到后台的设置",
     "unread": "未读到",
-    "agentdOffRo": "后台服务没有运行，这一项暂时只读",
+    "agentdOffRo": "后台服务未运行，这一项暂时只读",
     "awarenessFold": "窗口文本、屏幕读取粒度、网页正文、输入文本、操作时间线",
     "wintextDesc": "读取前台窗口中可见的文本内容",
     "grain": {
@@ -672,39 +672,39 @@
   "secrets": {
     "motionFail": {
       "busy": "服务繁忙",
-      "no_service": "未配置动作服务",
-      "ensure_failed": "未能启动动作服务",
+      "no_service": "未配置动作生成服务",
+      "ensure_failed": "未能启动动作生成服务",
       "unsupported_motion_format": "服务未声明兼容的动作格式",
       "invalid_motion_skeleton": "骨架格式无效",
       "invalid_motion_format": "返回值非有效动作数据",
       "retarget_failed": "未能重定向到当前角色"
     },
-    "motionTokenDeleted": "已删除动作服务令牌",
+    "motionTokenDeleted": "已删除动作生成服务令牌",
     "mocapTokenDeleted": "已删除动捕服务令牌",
     "motionOn": "已开启对话实时动作生成",
-    "motionOff": "已切换为仅使用角色自带动作",
+    "motionOff": "已切换为仅使用角色动作",
     "motionSaveFailed": "未能更新动作生成设置：{{error}}",
     "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
     "needPlugin": "需先在「能力 › 动作生成」开启功能",
-    "needService": "需先在上方配置并应用动作服务",
-    "backendOn": "已开启：对话中角色库未覆盖的动作将由动作服务实时生成",
-    "backendOff": "关闭：对话仅使用角色自带动作，动作服务仅用于手动试播",
+    "needService": "需先在上方配置并应用动作生成服务",
+    "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
+    "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
     "realtime": "对话实时动作生成",
     "realtimeInfo": "开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。",
     "ambient": "空闲时想新动作",
     "ambientDesc": "你不忙时，角色偶尔自己想一个新的小动作；只在接通电源时",
-    "ambientInfo": "会在后台使用动作模型，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
+    "ambientInfo": "会在后台使用动作生成服务，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
     "ambientNeedRealtime": "需先开启上方的「对话实时动作生成」",
     "ambientOn": "角色空闲时会想新动作了",
     "ambientOff": "角色空闲时不再想新动作",
     "tokenStored": "令牌仅保存于后台服务，不予回显",
-    "motionTokenInfo": "令牌仅保存于后台服务；更改动作服务地址后将自动清除旧令牌。",
-    "motionTokenLabel": "动作服务令牌",
+    "motionTokenInfo": "令牌仅保存于后台服务；更改动作生成服务地址后将自动清除旧令牌。",
+    "motionTokenLabel": "动作生成服务令牌",
     "mocapTokenStored": "令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
     "mocapTokenLabel": "动捕服务令牌",
     "mocapOff": "视频动捕未开启",
     "llmKeyLabel": "自建模型接口 API Key",
-    "llmNeedPi": "需将执行内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
+    "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
     "llmNotUsed": "Pi 当前未使用该接口"
   },
   "services": {
@@ -778,7 +778,7 @@
     "engineInfo": "第一次需要时会先问你，再下载约 2.6 GB 的底模。",
     "gsvVariant": {
       "desc": "快速出声快；细腻每句计算更多，出声更慢",
-      "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
+      "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台服务后生效。"
     },
     "base": "底模",
     "baseAsk": "未下载 │ {{ask}}",

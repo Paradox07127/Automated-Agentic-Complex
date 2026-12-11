@@ -1,4 +1,4 @@
-// A handler that fails inside agentd answers 500 internal_error: the page says which call failed, never「后台已断开」.
+// A handler that fails inside agentd answers 500 internal_error: the page says which call failed, never「后台服务未运行」.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { AgentdCallError } from '../../src/bridge/agentd';

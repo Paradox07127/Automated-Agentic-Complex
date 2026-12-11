@@ -18,8 +18,8 @@ labels: bug
 
 - Commit / 提交号:
 - OS and hardware / 系统和机型:
-- How you run it (dev console or built app) / 运行方式（开发面板或打包的 app）:
-- Kernel and model service / 内核和模型服务:
+- How you run it (Dev Console or built app) / 运行方式（开发控制台或打包的 app）:
+- AI Engine and model service / 内核和模型服务:
 
 **Logs / 日志**
 

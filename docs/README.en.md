@@ -7,7 +7,7 @@ This directory holds public, current-state documentation organized into end-user
 ## Using the App
 
 - [User manual (Chinese)](manual/README.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
-- [Product guide](product.en.md): control panel pages, all 12 modular plug-ins, desktop interaction, kernels, memory, voice, privacy, and troubleshooting.
+- [Product guide](product.en.md): control panel pages, all 12 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Release components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, downloadable components, and macOS/Windows packaging layouts.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
 - [Deploying the voice service](guides/tts-deploy.en.md): self-hosting the GPT-SoVITS lip-sync voice service, uploading voice packs, and URL/SSH/local connections.
@@ -18,14 +18,14 @@ This directory holds public, current-state documentation organized into end-user
 
 - [Repository and runtime architecture](architecture/overview.en.md): public directory layout, process topology, external services, and release structure.
 - [Electron shell and platform helper](architecture/shell.en.md): main process, transparent desktop overlays, `ac-helper`, privacy and computer-use rules, hotkeys, and Windows specifics (the 3D renderer is a closed-source component not included in the public repository).
-- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable kernels, built-in `gsv.cpp` voice engine, downloadable components, and observation briefs.
+- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable AI Engines, built-in `gsv.cpp` voice engine, downloadable components, and observation briefs.
 - [Web UI](architecture/web-ui.en.md): React frontend layout, visual guidelines, URL demo states, fake bridge, and automated checks.
 - [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, native computer-use authorization panel, leases, and revocation.
-- [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion service, and video motion capture service.
+- [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.
 - [Speech synthesis service](architecture/voice.en.md): external GPT-SoVITS service endpoints, voice-pack format, lip-sync cues, and cancellation.
 
 ## Development & Packaging
 
-- [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the dev console, hard rules, and where troubleshooting starts.
+- [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the Dev Console, hard rules, and where troubleshooting starts.
 - [Development and releases](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), verification gates, and release packaging.
 - [Harness runtime packaging](components.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).

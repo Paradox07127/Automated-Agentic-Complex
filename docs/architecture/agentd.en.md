@@ -29,8 +29,8 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
 | `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`); a `POST /trace/events` batch from the shell holds at most 200 events (`trace_store.BATCH_MAX`), and a larger one gets 413 `{"error": "too_many"}` with none of its events stored |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
-| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character kernel (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
-| `character_agent/` | The main character conversation and swappable kernels; see "Character kernels" |
+| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character AI Engine (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
+| `character_agent/` | The main character conversation and swappable AI Engines; see "Character AI Engines" |
 | `tools/` | Standalone scripts: `install_hooks.py`, `tts_token.py`, the desktop-control MCP facade for own sessions `computer_use_mcp.py`, the outside-agent CLI `agentic_complex.py` |
 | `tests/` | unittest tests, fake CLIs (`fakes/`), fixtures (`fixtures/`), and the shared `support.py` |
 
@@ -77,7 +77,7 @@ On SIGTERM, SIGINT, or exit of the process that started it (`--exit-with-parent`
 
 ## Models and credentials
 
-- `model-settings.json` stores connection settings and credential references. `chatgpt-auth.json` stores the install identity, account registrations, scopes, and expiry. Provider keys, OAuth tokens, and the motion and TTS service tokens use the login Keychain on macOS and current-user DPAPI on Windows. Both JSON files live under `--state-dir` and are written atomically with mode 0600. HTTP read endpoints and the UI never return credentials. The motion service token and the compatible API key belong to the endpoint agentd started with (`--motion-url`, `--llm-url` with `--motion-ssh-host`, `--llm-ssh-host`): when it differs from the last start, agentd deletes that credential first.
+- `model-settings.json` stores connection settings and credential references. `chatgpt-auth.json` stores the install identity, account registrations, scopes, and expiry. Provider keys, OAuth tokens, and the motion and TTS service tokens use the login Keychain on macOS and current-user DPAPI on Windows. Both JSON files live under `--state-dir` and are written atomically with mode 0600. HTTP read endpoints and the UI never return credentials. The motion generation service token and the compatible API key belong to the endpoint agentd started with (`--motion-url`, `--llm-url` with `--motion-ssh-host`, `--llm-ssh-host`): when it differs from the last start, agentd deletes that credential first.
 - Without saved settings the provider is `chatgpt`. A saved change affects later requests only.
 - ChatGPT subscription: sign-in happens in the system browser; the callback checks state, PKCE (S256), the ID token, and the nonce. Inference is allowed only when the grant includes `chatgpt.tokens.use.direct`. Refreshes are serialized per connection under a file lock. Subscription tokens go only to `https://api.openai.com/v1`; Codex app login files are never read or reused. Signing out tries to revoke the remote refresh token.
 - OpenAI and compatible APIs: the base URL must be https, or http on the local machine (localhost, 127.0.0.1, ::1). The output limit defaults to 4096 tokens and can be set to 128–32768. DeepSeek uses the fixed official address `https://api.deepseek.com` and needs a key.
@@ -89,7 +89,7 @@ Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite
 
 - Direct Anthropic API: a call is priced only when the model rate is known, usage and cache writes are complete, and the response confirms the standard service tier, standard speed, and the global or us region; the us region costs 1.1 times as much.
 - Direct DeepSeek API: with complete usage, a call is priced at the Flash or Pro rates for input, cache hits, and output; on weekdays from 01 to 04 and from 06 to 10 UTC the price doubles.
-- Catalog cost estimates reported by the Pi kernel are used as given. Subscriptions, proxies, and other unknown rates are not priced.
+- Catalog cost estimates reported by the Pi AI Engine are used as given. Subscriptions, proxies, and other unknown rates are not priced.
 
 The amounts estimate what agentd can verify; they are not provider bills. External CLI sessions are not counted.
 
@@ -219,7 +219,7 @@ Installation and use for users are in the [browser extension](../guides/browser-
 - The judge evaluates whether changed text needs an image. The default rule escalates when both AX and OCR yield fewer than 200 readable characters. Window events trigger new text reads and explicit requests read on demand.
 - Screenshot limits: at least 30 s apart, at most 20 in any rolling hour and 200 in any rolling 24 hours.
 - Continuous observation stores window text, screenshots, and session hook payloads in a shared store with tiered retention: screenshots are kept 2 hours, text and full metadata 24 hours, after which the metadata keeps only a few keys, and a frame's hash row 30 days; strings over 4096 characters in hook payloads keep only their first and last 2048; analyses and cited work events are kept 30 days. `capture.jsonl` records why each request was made, refused, or uploaded; `capture-judge.jsonl` records the judgements with only the app, source, and character count.
-- `--share-window-text`: the live context includes text received from the focused window in the last 300 s. `--share-screenshots`: only then are image requests sent, and the character kernel's model describes the images; while off, `POST /look` returns 409 `vision_off`.
+- `--share-window-text`: the live context includes text received from the focused window in the last 300 s. `--share-screenshots`: only then are image requests sent, and the character AI Engine's model describes the images; while off, `POST /look` returns 409 `vision_off`.
 
 ## Interaction presets
 
@@ -240,31 +240,31 @@ These are per-module throttles, not one token or cost cap.
 - `sessions.lifecycle.SessionRun` covers the startup phase before the CLI handshake. Stop, shutdown, and reset all latch the cancel; a process built late is closed.
 - `infra.store.DataLifecycle` declares a reset policy for every table in the shared SQLite stores; a new unclassified table makes a reset return 500 `reset_schema_unclassified`. `memory_settings`, `capture_budget`, and `model_usage` are kept, so clearing data neither resets the user's pause switch nor bypasses budgets.
 
-## Character kernels
+## Character AI Engines
 
-`character_agent/` runs the main character conversation. Ordinary conversation is reasoned, tool-called, and checked directly by the selected kernel; outside dispatch the user asks for explicitly still goes through own sessions. The bundled Pi (default), a local Codex, a local Claude Code, and local agents through ACP share one set of product tools, tasks, and semantic services. If the native kernel is unavailable, the call fails explicitly. The persona card sets identity and voice; the current tools and grants set what she can actually do.
+`character_agent/` runs the main character conversation. Ordinary conversation is reasoned, tool-called, and checked directly by the selected AI Engine; outside dispatch the user asks for explicitly still goes through own sessions. The bundled Pi (default), a local Codex, a local Claude Code, and local agents through ACP share one set of product tools, tasks, and semantic services. If the native AI Engine is unavailable, the call fails explicitly. The persona card sets identity and voice; the current tools and grants set what she can actually do.
 
 ### Layout
 
 - `services/`: product domain services (storage, goals and tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
-- `harness/`: each kernel's config, discovery, isolation, transport, and runner subprocess (including `pi_runner.mjs`); depends only on `services/`.
+- `harness/`: each AI Engine's config, discovery, isolation, transport, and runner subprocess (including `pi_runner.mjs`); depends only on `services/`.
 - `routes/`: the package's HTTP routes; depend only on `services/`.
 - Root: `integration.py`, `runtime.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
 
 ### Data and execution boundaries
 
 - `integration.py` connects the current card, lore, memory, history, episodes, reminders, behavior observations, file scopes, and desktop permissions to the runtime.
-- `runtime.py` manages the lifecycle of character runs, tasks, and checkpoints; `harness/codex_runner.py`, `pi_runner.mjs`, `acp_runner.py`, and `claude_runner.py` run the model loop through their SDK or protocol and exchange frames with agentd through `harness/transport.py`. With `AGENTD_FRAME_LOG` set, `harness/transport.py` appends every frame agentd and a runner exchange to that JSONL file (values of keys such as `api_key` and `token` become `[redacted]`; strings over 256 KiB are cut; past 64 MiB the file becomes `.1` and a new one starts); a failed write loses that record only. Only the dev console sets it; the installed app does not.
+- `runtime.py` manages the lifecycle of character runs, tasks, and checkpoints; `harness/codex_runner.py`, `pi_runner.mjs`, `acp_runner.py`, and `claude_runner.py` run the model loop through their SDK or protocol and exchange frames with agentd through `harness/transport.py`. With `AGENTD_FRAME_LOG` set, `harness/transport.py` appends every frame agentd and a runner exchange to that JSONL file (values of keys such as `api_key` and `token` become `[redacted]`; strings over 256 KiB are cut; past 64 MiB the file becomes `.1` and a new one starts); a failed write loses that record only. Only the Dev Console sets it; the installed app does not.
 - `services/knowledge.py` searches the personal profile and history by source and permission. Dependencies carry versions and hashes, so deleting a memory, revoking a permission, or changing an input invalidates old context.
-- `services/workspace.py` reaches only the input and output directories the user chose in settings; it accepts only the input files `READ_SUFFIXES` lists (UTF-8 text, docx, xlsx, pptx and images), which the kernel reads with its own tools, writes artifacts only in the UTF-8 text formats of `TEXT_SUFFIXES`, and refuses directory escape, symbolic links, and overwriting source files. Each artifact belongs to a run and records its check results.
-- `services/store.py` stores its own Run, Event, Effect, and Checkpoint records. The character, product history, long-term memory, and task IDs belong to no vendor transcript; vendor-native sessions do not move between kernels.
+- `services/workspace.py` reaches only the input and output directories the user chose in settings; it accepts only the input files `READ_SUFFIXES` lists (UTF-8 text, docx, xlsx, pptx and images), which the AI Engine reads with its own tools, writes artifacts only in the UTF-8 text formats of `TEXT_SUFFIXES`, and refuses directory escape, symbolic links, and overwriting source files. Each artifact belongs to a run and records its check results.
+- `services/store.py` stores its own Run, Event, Effect, and Checkpoint records. The character, product history, long-term memory, and task IDs belong to no vendor transcript; vendor-native sessions do not move between AI Engines.
 - Her final answer reuses the existing text, intent marker, speech, playback settlement, and history pipeline; a foreground run checks its results before it delivers the answer.
 
-### Kernel selection and discovery
+### AI Engine selection and discovery
 
-- In 设置 › 内核 (Settings › Kernel) the user picks the kernel, sign-in source, model, and data scope. Without saved settings Pi is used; only when Pi is unavailable does it fall back to a signed-in local Codex.
+- In 设置 › 内核 (Settings › AI Engine) the user picks the AI Engine, sign-in source, model, and data scope. Without saved settings Pi is used; only when Pi is unavailable does it fall back to a signed-in local Codex.
 - Pi ships with the app; the packaged app finds `node/bin/node` and `pi-runtime/` through `--harness-site harness.pi=DIR`. Codex and Claude Code use local installs only.
-- The ACP kernel drives a local ACP v1 agent over stdio: the selectable agents are listed in `harness/acp_registry.json`, installed ones are found through `LOCAL_COMMANDS` in `harness/acp_agents.py`, and missing ones can run through npx or uvx. The agent manages its own sign-in and model connection; Agentic Complex's tools reach it over stdio MCP.
+- The ACP AI Engine drives a local ACP v1 agent over stdio: the selectable agents are listed in `harness/acp_registry.json`, installed ones are found through `LOCAL_COMMANDS` in `harness/acp_agents.py`, and missing ones can run through npx or uvx. The agent manages its own sign-in and model connection; Agentic Complex's tools reach it over stdio MCP.
 - Codex uses the App Server stdio adapter with product dynamic tools; Codex manages its own sign-in and Agentic Complex copies no token.
 - Automatic discovery checks only known CLI entry points or an executable the user picked. Version numbers are diagnostic only; at start the adapter checks the SDK interfaces, isolation options, effective config, and actual tools, and returns a specific error when a capability the turn needs is missing, without loosening the tool boundary.
 - Discovery results are cached for 30 seconds; a change in the executable's real path, inode, size, or modification time invalidates them at once. A full discovery probes at most 4 entry points in parallel.
@@ -272,15 +272,15 @@ These are per-module throttles, not one token or cost cap.
 
 ### Tools, MCP, Skills, and questions
 
-`services/interactions.py` manages persistent questions, answer versions, and one-time approvals. In conversations the kernel uses its own tools, MCP servers, and Skills; Pi reads the user's own Pi config (see `pi-runtime/RUNTIME.md`). agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
+`services/interactions.py` manages persistent questions, answer versions, and one-time approvals. In conversations the AI Engine uses its own tools, MCP servers, and Skills; Pi reads the user's own Pi config (see `pi-runtime/RUNTIME.md`). agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
 
 ### Tasks, cancellation, and resumption
 
 - Ordinary chat creates no task. A file task starts with `task_plan`, then reads sources, writes files, and calls `artifact_read` and `artifact_verify`; the server then reads the actual bytes to check them. Acceptance conditions given by the user or the API cannot be weakened by the model; a task that passed only structural checks goes to "needs review".
-- Switching kernels cancels the foreground run, invalidates old internal semantic tasks, and closes the old main session; background tasks already started keep their original kernel and continue.
+- Switching AI Engines cancels the foreground run, invalidates old internal semantic tasks, and closes the old main session; background tasks already started keep their original AI Engine and continue.
 - While the foreground is busy, what the user types or says is answered by a side session and also sent into the foreground run through C8 `steer`, so the foreground model sees it after its current tool call (Claude accepts it only while a tool runs; when refused, only the side reply remains). Temporary conversations are not sent.
-- Continuing from a task card gives the same task ID a new run ID; the new kernel reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. An unknown desktop effect is never replayed automatically.
-- Proactive greetings use the selected kernel with knowledge reads open; gift and ritual turns can additionally request facing and read receipts, but get no file, desktop, memory, or background work permissions. Temporary conversations cannot write files or act on the desktop and write no long-term history.
+- Continuing from a task card gives the same task ID a new run ID; the new AI Engine reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. An unknown desktop effect is never replayed automatically.
+- Proactive greetings use the selected AI Engine with knowledge reads open; gift and ritual turns can additionally request facing and read receipts, but get no file, desktop, memory, or background work permissions. Temporary conversations cannot write files or act on the desktop and write no long-term history.
 - `reminders_list`, `reminder_create`, and `reminder_update` let the character create, cancel, reschedule, complete or snooze reminders through the reminder store, on the user's own words: one-time, repeating daily or on weekdays, or triggered when a session finishes or waits for approval; writes have persistent idempotency receipts and changes check the revision. Reminders work only while the app runs.
 - `focus_start`, `focus_status`, and `focus_stop` start, read and end the focus session on the user's own words (「陪我专注 25 分钟」): while it runs only urgent notices reach the user, and at its end she suggests a break with a count-only recap. They are offered only while `light_ai` is on, never on her own lines.
 
@@ -293,23 +293,23 @@ These are per-module throttles, not one token or cost cap.
 
 ### Observation briefs
 
-- `services/observation_briefs.py` builds daily and weekly briefs from continuous observation's cited work events, item summaries, and activity segments: development details, recurring problems and improvements, suggested next steps, and coverage gaps. The semantic task can run on the Codex, Pi, ACP, or Claude kernel.
+- `services/observation_briefs.py` builds daily and weekly briefs from continuous observation's cited work events, item summaries, and activity segments: development details, recurring problems and improvements, suggested next steps, and coverage gaps. The semantic task can run on the Codex, Pi, ACP, or Claude AI Engine.
 - Every verbatim quote is checked; a recurring problem needs at least two independent instances that do not overlap in time. Suggestions create no goals, background work, or long-term facts.
 - By default, after 09:00 in the system time zone, it produces the previous day's daily brief and the weekly brief of the last complete week (Monday to Sunday); the switch, hour, and IANA time zone are settable. Nothing runs while the app is not running; a restart catches up only the latest complete period. Empty data calls no model; after a failure it waits at least an hour before trying again. Briefs are kept at most 30 days.
 - The first packet holds 12000 characters for a daily brief and 22000 for a weekly one; a brief gets 120 seconds and at most 12 turns at medium reasoning, and at most 3 brief calls run per day.
 
 ### Memory and generation log
 
-- The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected kernel through `SemanticService`, with no fallback to a separate model API.
+- The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected AI Engine through `SemanticService`, with no fallback to a separate model API.
 - A whole user utterance, or the text of an explicit memory request, can become a user assertion; other automatically extracted facts are candidates that take effect only after confirmation.
 - `MemoryTurn.commit_extraction` commits items, facts, source cursors, and log receipts in the same transaction while the caller holds the memory lock; if the record was cleared or invalidated, everything rolls back.
 - The generation log records the full request, visible output, capabilities, tool arguments and results, candidates, and commit or rejection reasons; hidden chains of thought are not stored. Details are kept 48 hours and metadata 30 days; forgetting, revocation, or reset clears them earlier.
 
 ### Continuous observation
 
-`services/observation.py` is the resident understanding service: native AX walks run in time slices and resume, full text and tree nodes are stored in content-addressed chunks, screenshots keep their pixels, and OCR keeps text with coordinates. Understanding runs on its own schedule, 120 seconds and at most 16 tool calls each time, within any narrower limits of the selected kernel's settings. The `observation_status`, `search`, `read`, `changes`, `image`, and `refresh` tools serve observation, the main conversation, and briefs alike; `refresh` only requests a capture and never clicks, types, scrolls, or activates a window. The analysis queue is persistent, and an unchanged revision is not reasoned over again.
+`services/observation.py` is the resident understanding service: native AX walks run in time slices and resume, full text and tree nodes are stored in content-addressed chunks, screenshots keep their pixels, and OCR keeps text with coordinates. Understanding runs on its own schedule, 120 seconds and at most 16 tool calls each time, within any narrower limits of the selected AI Engine's settings. The `observation_status`, `search`, `read`, `changes`, `image`, and `refresh` tools serve observation, the main conversation, and briefs alike; `refresh` only requests a capture and never clicks, types, scrolls, or activates a window. The analysis queue is persistent, and an unchanged revision is not reasoned over again.
 
-### New kernel adapters
+### New AI Engine adapters
 
 An adapter implements `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`, which yields the events `ready`, `text_delta`, `tool_started`, `tool_finished`, `result`, and `error`, plus `interrupt`, `invalidate`, and `close`. `tool_started` uses the `args` field and `tool_finished` uses `result`; both keep the real `tool_call_id` and go to the product services through `tool_handler.call_with_context`. Cancellation must not block on a tool lock that waits for user consent; late tool writes are checked again against the run and generation. An own-session resume mechanism must never be the only copy of product memory.
 
@@ -318,14 +318,14 @@ A new adapter also states its model and provider range, entry version, credentia
 ### Limits
 
 - File deliveries support only the UTF-8 text formats in `TEXT_SUFFIXES` of `services/workspace.py` (documents, data, config, logs, source code, and scripts); no Office files or images.
-- Internal image understanding hands images to the selected kernel through `observation_image`, granted per turn; logs keep only the read event and a hash.
+- Internal image understanding hands images to the selected AI Engine through `observation_image`, granted per turn; logs keep only the read event and a hash.
 - The product desktop tools are Agentic Complex's own text and AX bridge, not Claude's or Codex's Computer Use; `desktop_task` is described in the [tool gateway](tool-gateway.en.md).
 - Codex supports no hard dollar budget; tool-call counts and time limits are used instead.
 - Settings show `capabilities.features`; an implementation flag does not replace checking versions, accounts, and real tasks.
 
-## Pi kernel
+## Pi AI Engine
 
-The Pi kernel uses a pinned `@earendil-works/pi-coding-agent` (version in `character_agent/pi-runtime/package.json`) and needs Node 22.19.0 or later. The lock files, license manifest, isolation, and budget rules are in [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md), which every install copies into the runtime directory.
+The Pi AI Engine uses a pinned `@earendil-works/pi-coding-agent` (version in `character_agent/pi-runtime/package.json`) and needs Node 22.19.0 or later. The lock files, license manifest, isolation, and budget rules are in [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md), which every install copies into the runtime directory.
 
 To install the runtime for a source checkout:
 

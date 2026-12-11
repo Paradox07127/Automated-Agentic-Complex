@@ -85,7 +85,7 @@ describe('menus, ⌘K and the hotkeys', () => {
     expect(page.hint).toBe('已关闭');
     expect(page.run).toEqual({ kind: 'nav', target: { page: 'overview' } });
     expect(items.find((i) => i.key === 'look')?.run).toEqual({ kind: 'off', reason: '已关闭：请在设置中开启「屏幕识读」' });
-    expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'off', reason: '已关闭：请在设置中开启「外部执行内核接入（Codex / Claude Code / ACP）」' });
+    expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'off', reason: '已关闭：请在设置中开启「外部内核接入（Codex / Claude Code / ACP）」' });
     const all = { ...DEFAULT_PLUGINS, daily_brief: true, screen_reading: true, harness_bridge: true };
     const on = paletteItems('', visibleRoutes(false), undefined, {}, {}, all);
     expect(on.find((i) => i.key === 'page-overview')?.hint).toBe('');

@@ -157,7 +157,7 @@ describe(' 观察: 外发总览', () => {
         <SeeGroup />
       </Harness>,
     );
-    expect(plate().textContent).toContain('→ 执行内核');
+    expect(plate().textContent).toContain('→ 内核');
   });
 
   // Boolean rows use the game's 开 | 关 switch: one control, a click flips it.

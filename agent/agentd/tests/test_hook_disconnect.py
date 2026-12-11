@@ -82,7 +82,7 @@ class HookDisconnectTest(unittest.TestCase):
         self.addCleanup(setattr, self.server, 'character_agent', None)
         for setting, detail in (('en', "The background service has not found this tool's settings file yet; "
                                        "restart it and try again"),
-                                ('zh-Hans', '后台尚未定位此工具的配置文件，请重启后台后重试')):
+                                ('zh-Hans', '后台尚未定位此工具的配置文件，请重启后台服务后重试')):
             with self.subTest(setting=setting):
                 self.server.character_agent = SimpleNamespace(
                     reply_language=ReplyLanguage(), settings=SimpleNamespace(snapshot=lambda: {'reply_language': setting}))

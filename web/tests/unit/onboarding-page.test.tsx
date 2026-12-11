@@ -301,8 +301,8 @@ describe('onboarding page', () => {
     const row = () => document.querySelector('[data-row="kernel"]') as HTMLElement;
     await waitFor(() => expect(row()).toBeTruthy());
     const pick = async (name: string) => {
-      fireEvent.click(within(row()).getByRole('button', { name: '执行内核' }));
-      fireEvent.click(within(await screen.findByRole('listbox', { name: '执行内核' })).getByRole('option', { name }));
+      fireEvent.click(within(row()).getByRole('button', { name: '内核' }));
+      fireEvent.click(within(await screen.findByRole('listbox', { name: '内核' })).getByRole('option', { name }));
     };
     await pick('DeepSeek Harness（本机）');
     await waitFor(() =>
@@ -324,8 +324,8 @@ describe('onboarding page', () => {
     await within(guide()).findByText('未能读取账号配置，账号配置暂为只读');
     const row = () => document.querySelector('[data-row="kernel"]') as HTMLElement;
     await waitFor(() => expect(row()).toBeTruthy());
-    fireEvent.click(within(row()).getByRole('button', { name: '执行内核' }));
-    fireEvent.click(within(await screen.findByRole('listbox', { name: '执行内核' })).getByRole('option', { name: 'Codex（本机）' }));
+    fireEvent.click(within(row()).getByRole('button', { name: '内核' }));
+    fireEvent.click(within(await screen.findByRole('listbox', { name: '内核' })).getByRole('option', { name: 'Codex（本机）' }));
     await waitFor(() => expect(runtimePuts).toEqual([{ backend: 'codex', runtime_source: 'local', auth_source: 'existing_login' }]));
     expect(within(guide()).getByRole('button', { name: '测试' }).getAttribute('aria-disabled')).toBe('true');
   });

@@ -7,7 +7,7 @@
     "sendFailed": "送信失敗：{{reason}}"
   },
   "agentd": {
-    "offline": "未接続：バックグラウンドサービスに接続できません",
+    "offline": "バックグラウンドサービスが停止しています",
     "unreachable": "バックグラウンドに接続できません",
     "notRunning": "バックグラウンドサービスが停止しています",
     "noResponse": "バックグラウンドサービスが応答しません",
@@ -68,7 +68,7 @@
       "other": "お知らせ"
     },
     "offlineCap": "未接続",
-    "offlineTip": "未接続：バックグラウンドサービスに接続できません。クリックで再起動",
+    "offlineTip": "バックグラウンドサービスが停止しています。クリックで再起動",
     "waiting_other": "承認待ち {{count}} 件",
     "waitingCap": "承認待ち {{count}}",
     "reminders_other": "リマインダー {{count}} 件",

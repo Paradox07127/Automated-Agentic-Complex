@@ -7,7 +7,7 @@
       "invalid_limit": "条数超出范围",
       "not_found": "后台没有这个接口"
     },
-    "offline": "后台已断开",
+    "offline": "后台服务未运行",
     "notSent": "请求没有发出",
     "status": "后台返回 {{status}}",
     "noReason": "没有给出原因"
@@ -192,11 +192,11 @@
   },
   "generate": {
     "reason": {
-      "invalid": "动作模型不接受这段描述，换个说法再试",
-      "offline": "后台没有连上",
-      "setup": "动作服务没有设置好或连不上，去「设置 › 服务 › 动作服务」检查",
-      "busy": "动作服务正在启动或正忙，稍后再试",
-      "generate_failed": "动作服务出错了，换个描述或稍后再试",
+      "invalid": "动作生成服务不接受这段描述，换个说法再试",
+      "offline": "后台服务未运行",
+      "setup": "动作生成服务没有设置好或连不上，去「设置 › 服务 › 动作生成服务」检查",
+      "busy": "动作生成服务正在启动或正忙，稍后再试",
+      "generate_failed": "动作生成服务出错了，换个描述或稍后再试",
       "retarget_failed": "生成的动作套不到这个角色身上"
     },
     "play": "播放生成的动作",
@@ -235,7 +235,7 @@
       "add": "没能加入动作表：{{reason}}"
     },
     "reason": {
-      "offline": "后台没有连上",
+      "offline": "后台服务未运行",
       "plugin_off": "动作生成已关闭",
       "unknown_motion": "这个动作已经不在了",
       "library_full": "收藏已满，最多 200 个",
@@ -589,7 +589,7 @@
     "stateFailed": "读取角色状态失败：{{reason}}",
     "rereading": "正在重新读取…",
     "agentd": "后台服务",
-    "agentdDown": "后台服务已断开，当前显示断开前的角色状态与参数{{at}}",
+    "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
     "recordedAt": "（记录时间：{{time}}）",
     "reconnecting": "正在重新连接后台服务…"
   },

@@ -8,5 +8,5 @@ export const IconBtnDemos: Array<{ name: string; props: IconBtnProps }> = [
   { name: 'expanded', props: { icon: 'more', label: '更多操作', expanded: true } },
   { name: 'round', props: { icon: 'plus', label: '新建', shape: 'round' } },
   { name: 'disabled', props: { icon: 'refresh', label: '重新检测', disabled: true } },
-  { name: 'disabled-reason', props: { icon: 'refresh', label: '重新检测', disabled: true, disabledReason: '后台没有运行' } },
+  { name: 'disabled-reason', props: { icon: 'refresh', label: '重新检测', disabled: true, disabledReason: '后台服务未运行' } },
 ];

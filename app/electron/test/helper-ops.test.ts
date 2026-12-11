@@ -222,7 +222,7 @@ test('open.jumpToSession activates the session\'s app or process, and says why w
   const gone = setup({ helper: new FakeHelper({ 'apps.activate': err('process_gone') }), sessions });
   assert.equal(failure(await gone.call('open.jumpToSession', ['pid'])).detail, '未找到进程 4321 所属应用');
   assert.equal(failure(await off.call('open.jumpToSession', ['nope'])).detail, '未找到该会话');
-  assert.equal(failure(await setup({ sessionsStatus: 500 }).call('open.jumpToSession', ['pid'])).detail, '后台服务无响应，暂时无法跳转');
+  assert.equal(failure(await setup({ sessionsStatus: 500 }).call('open.jumpToSession', ['pid'])).detail, '后台服务没有响应，暂时无法跳转');
   assert.deepEqual(failure(await off.call('open.jumpToSession', [''])), { code: 'invalid_args', detail: 'session id' });
 });
 

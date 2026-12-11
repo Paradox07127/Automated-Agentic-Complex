@@ -174,7 +174,7 @@ describe('diag page', () => {
 
   it('error: agentd gone shows the alert with 重启后台服务 and disables 暂停', async () => {
     mount('state=error');
-    const alert = (await screen.findByText('后台服务无响应')).closest('[role="alert"]') as HTMLElement;
+    const alert = (await screen.findByText('后台服务没有响应')).closest('[role="alert"]') as HTMLElement;
     expect(within(alert).getByRole('button', { name: /重启后台服务/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '暂停' }).getAttribute('aria-disabled')).toBe('true');
   });

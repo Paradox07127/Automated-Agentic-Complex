@@ -1,6 +1,6 @@
 {
   "listSep": "、",
-  "agentdOffline": "バックグラウンドサービスとの接続が切れました",
+  "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
     "harnessBridge": "外部AIエンジン接続（Codex / Claude Code / ACP）",
     "offReason": "OFF：設定で「{{name}}」をONにしてください"

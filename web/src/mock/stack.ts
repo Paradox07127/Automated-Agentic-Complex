@@ -132,7 +132,7 @@ const downloading: DesktopStackCard = {
 const NATIVE_SCENARIOS = new Set(['desktop', 'desktop-progress', 'desktop-recovering', 'role-approval-danger', 'role-approval-agentd']);
 
 /** What native pushes on the card channel while agentd is not running. */
-const OFFLINE: BridgeError = { code: 'offline', detail: '后台已断开' };
+const OFFLINE: BridgeError = { code: 'offline', detail: '后台服务未运行' };
 
 const history: StackHistoryEntry[] = [
   { id: 'h-review-v1', at: at(14, 22), title: '整理本周提交周报 v1 · 已退回', card: { ...pendingCards().find((c) => c.kind === 'review')!, id: 'h-r1' } },

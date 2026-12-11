@@ -13,7 +13,7 @@ The **app data directory** below is the shell's support directory:
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion` | `~/Library/Application Support/AgenticComplex/agentd` | `~/Library/Logs/AgenticComplex` |
 | Windows | `%APPDATA%\Agentic Complex` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
 
-config.json lives in the app data directory; its `support_dir` and `agentd_state_dir` move the first two directories elsewhere, and with another `support_dir` the page log moves to `<app data directory>/logs`. The dev console uses directories of its own; see [Development and release](development.en.md).
+config.json lives in the app data directory; its `support_dir` and `agentd_state_dir` move the first two directories elsewhere, and with another `support_dir` the page log moves to `<app data directory>/logs`. The Dev Console uses directories of its own; see [Development and release](development.en.md).
 
 In `<app data directory>/logs/`:
 
@@ -79,7 +79,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Conversation and models
 
 - A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code: the class of the model service's error (`quota_exhausted` balance or quota used up, `rate_limited`, `provider_overloaded`, `provider_error` internal error, `auth_expired`, `access_denied`, `context_too_long`, `model_unavailable`, `request_rejected`, `refusal`), or `timeout`, `network`, `cli_exit_<n>`, `unknown` and others. Services put the same class under different HTTP statuses (an empty balance is 402 at DeepSeek and 429 at OpenAI, Kimi and Zhipu), so the error text decides the class and the status only when the text is not recognized.
-- Open **Settings › 内核** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi kernel, its 模型 section has 测试连接 (test connection).
+- Open **Settings › 内核** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its 模型 section has 测试连接 (test connection).
 - `network`: check the network and **Settings › 服务 › 代理**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › 内核 › 用量上限**.
 - The backend does not answer (the interface says the backend is disconnected): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. In developer mode, **Settings › 关于 › 后台服务** has 重启后台服务 (restart backend).
 - To see what the character was given and which tools it called in a turn, read `trace_events` as above.

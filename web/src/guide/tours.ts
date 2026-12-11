@@ -130,7 +130,7 @@ export const TOURS: readonly GuideTour[] = [
     page: 'settings',
     kind: 'strong',
     start: { page: 'settings', group: 'kernel' },
-    // 当前执行内核 shows only while AI 对话 is on.
+    // 当前内核 shows only while AI 对话 is on.
     steps: [
       { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
       { target: 'set-kcur', speaker: 'tip', next: true },

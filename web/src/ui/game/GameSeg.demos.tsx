@@ -63,7 +63,7 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
       options: [
         { value: 'voice', label: '出声' },
         { value: 'text', label: '只显示文字' },
-        { value: 'off', label: '不回答', disabled: true, title: '后台服务没有运行' },
+        { value: 'off', label: '不回答', disabled: true, title: '后台服务未运行' },
       ],
     },
   },

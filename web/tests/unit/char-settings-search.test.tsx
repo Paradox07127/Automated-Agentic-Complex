@@ -74,10 +74,10 @@ describe('settings search · rows the destination draws', () => {
     expect(titles().filter((t) => t === '水平旋转')).toHaveLength(1);
   });
 
-  it('finds the kernel picker while 外部执行内核接入 is off, as 内核 draws it', async () => {
+  it('finds the kernel picker while 外部内核接入 is off, as 内核 draws it', async () => {
     await search('选择内核');
     await screen.findByRole('list', { name: /搜索结果/ });
-    expect(titles()).toContain('执行内核');
+    expect(titles()).toContain('内核');
   });
 
   it('has no result of its own for a draft set by another row, which its words find instead', () => {

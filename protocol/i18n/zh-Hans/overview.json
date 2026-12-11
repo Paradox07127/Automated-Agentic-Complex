@@ -11,7 +11,7 @@
     "today": "今日",
     "refreshFailed": "刷新失败",
     "lostUnauthorized": "后台服务拒绝访问",
-    "lostNoResponse": "后台服务无响应",
+    "lostNoResponse": "后台服务没有响应",
     "offlineTitle": "后台服务",
     "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
     "reread": "重新读取",
@@ -98,7 +98,7 @@
     },
     "cost": {
       "name": "模型用量费用（按记账日）",
-      "src": "对话、执行内核与记忆整理消耗"
+      "src": "对话、内核与记忆整理消耗"
     },
     "code": {
       "name": "智能体会话",
@@ -367,7 +367,7 @@
       "resume": "恢复",
       "copy": "复制",
       "terminal": "在终端运行",
-      "recheck": "检测执行内核"
+      "recheck": "检测内核"
     },
     "jumped": "已切换至终端：{{agent}} │ {{title}}",
     "snoozed_other": "已延后 {{count}} 分钟",
@@ -379,11 +379,11 @@
     "quietOff": "已退出免打扰",
     "copied": "已复制：{{value}}",
     "ranInTerminal": "已在终端运行命令：{{value}}，完成登录后请点击「重新检测」",
-    "rechecked": "已完成执行内核检测"
+    "rechecked": "已完成内核检测"
   },
   "err": {
     "client": "客户端未完成该操作",
-    "offline": "后台服务已断开",
+    "offline": "后台服务未运行",
     "refused": "客户端拒绝了该请求",
     "unfinished": "客户端未完成该请求",
     "unauthorized": "后台服务拒绝访问",

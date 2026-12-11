@@ -206,7 +206,7 @@ test('a release while speech.model is read opens no microphone and shows 按住�
 });
 
 test('a refused /say shows the short recovery for a role runtime, the code\'s sentence, or 没发出去', () => {
-  assert.equal(rejectedHint('native_login_required', 'codex'), '执行内核未登录：请在终端运行 codex login');
+  assert.equal(rejectedHint('native_login_required', 'codex'), '内核未登录：请在终端运行 codex login');
   assert.equal(rejectedHint('local_runtime_missing', null), '未检测到 Codex CLI 或 ACP 智能体');
   assert.equal(rejectedHint('switching', null), '正在切换角色，消息未发送');
   assert.equal(rejectedHint('whatever', null), HINT.notSent);

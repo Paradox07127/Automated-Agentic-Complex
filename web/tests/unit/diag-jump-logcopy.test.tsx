@@ -97,7 +97,7 @@ describe('诊断 jumps to where a problem is fixed', () => {
     const base = window.agenticComplex!;
     window.agenticComplex = { ...base, agentd: { ...base.agentd, request: async () => ({ status: 0, body: null, error: { code: 'offline' } }) } };
     mount('');
-    const bar = (await screen.findByText('后台服务无响应')).closest('[role="alert"]') as HTMLElement;
+    const bar = (await screen.findByText('后台服务没有响应')).closest('[role="alert"]') as HTMLElement;
     fireEvent.click(within(bar).getByRole('button', { name: '日志' }));
     expect(window.location.hash).toBe('#/diag?tab=logs&src=agentd');
   });

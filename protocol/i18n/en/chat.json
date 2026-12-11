@@ -22,7 +22,7 @@
     "noRun": "No task is running"
   },
   "readBanner": {
-    "disconnected": "The background service is disconnected: chats and tasks show the last data read",
+    "disconnected": "The background service isn’t running: chats and tasks show the last data read",
     "openDiag": "Open Diagnostics →",
     "readFailed": "Couldn’t load the chat history",
     "errorCode": "Error code",
@@ -31,7 +31,7 @@
   "load": {
     "conversations": "Couldn’t load chats",
     "tasks": "Couldn’t load tasks",
-    "offline": "{{what}}: the background service is disconnected",
+    "offline": "{{what}}: the background service isn’t running",
     "withReason": "{{what}}: {{reason}}",
     "noResponse": "The background service isn’t responding",
     "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Awareness"
@@ -343,7 +343,7 @@
     "switch_timeout": "Switching the Operator timed out before it finished loading",
     "not_stopped": "The background service didn’t stop the task: its state may have changed",
     "unfinished": "The action didn’t finish",
-    "offline": "The background service is disconnected",
+    "offline": "The background service isn’t running",
     "kernelNotReady": "The AI Engine isn’t ready",
     "refused": "The background service refused the request"
   }

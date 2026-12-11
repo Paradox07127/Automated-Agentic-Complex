@@ -351,7 +351,7 @@
     },
     "since": "Since 00:00 today",
     "live": "Live",
-    "offline": "Background service disconnected │ Pipeline data shows the cached state from before",
+    "offline": "Background service not running │ Pipeline data shows the cached state from before",
     "stationDetail": "Station Details"
   }
 }

@@ -13,7 +13,7 @@ app 里的每条失败都带一个稳定的错误码。界面显示这个码对�
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion` | `~/Library/Application Support/AgenticComplex/agentd` | `~/Library/Logs/AgenticComplex` |
 | Windows | `%APPDATA%\Agentic Complex` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
 
-config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir` 可以把前两个目录换到别处，换了 `support_dir` 时页面日志改在 `<应用数据目录>/logs`。开发面板用的是另一套目录，见[开发与发行](development.md#开发运行dev-console)。
+config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir` 可以把前两个目录换到别处，换了 `support_dir` 时页面日志改在 `<应用数据目录>/logs`。开发控制台用的是另一套目录，见[开发与发行](development.md#开发运行dev-console)。
 
 `<应用数据目录>/logs/` 里：
 
@@ -81,7 +81,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 - 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是模型服务报错的类别（`quota_exhausted` 余额或额度不足、`rate_limited` 限流、`provider_overloaded` 服务过载、`provider_error` 服务内部出错、`auth_expired`、`access_denied`、`context_too_long`、`model_unavailable`、`request_rejected`、`refusal`），或 `timeout`、`network`、`cli_exit_<n>`、`unknown` 等。各家服务把同一类错误放在不同的 HTTP 状态码下（例如余额不足：DeepSeek 是 402，OpenAI、Kimi、智谱是 429），所以按报错原文分类，原文认不出时才看状态码。
 - 先到 **设置 › 内核** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 内核在「模型」区有「测试连接」。
 - `network`：检查网络和 **设置 › 服务 › 代理**。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › 内核 › 用量上限**。
-- 后台服务没有响应（界面显示「后台服务已断开」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。开发者模式下 **设置 › 关于 › 后台服务** 有「重启后台服务」。
+- 后台服务没有响应（界面显示「后台服务未运行」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。开发者模式下 **设置 › 关于 › 后台服务** 有「重启后台服务」。
 - 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
 
 ### 声音

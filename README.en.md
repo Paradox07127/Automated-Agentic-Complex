@@ -32,7 +32,7 @@
 > **Experimental Project · Early Development**
 >
 > This is an **unofficial, experimental fan project for development and learning**, not finished consumer software. You may encounter rendering glitches, unexpected API/token costs, or incomplete features.
-> - Background awareness, daily briefs, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › 内核 (Kernel)** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer mode** under **Settings › 关于**) is recommended for troubleshooting.
+> - Background awareness, daily briefs, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › 内核 (AI Engine)** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer mode** under **Settings › 关于**) is recommended for troubleshooting.
 > - **Assets & open-source boundary**: Neither this repository nor official releases include **any game assets, character packages, personas, or voice weights**. The 3D renderer is closed source and ships only as prebuilt binaries in official releases; building from this public repo runs characters in text-only mode.
 
 ---
@@ -44,7 +44,7 @@
 - **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, climbing/sitting on window tops, edge leaning, automatic step-aside, fullscreen & screen-recording protection, transparent-background Photo Mode, and live quality/AA/lighting/DOF/camera/weather tuning.
 - **Characters, Appearances, Motion & MMD**: Self-contained character packages with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
 - **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **GPT-SoVITS (`gsv.cpp`)** synthesis from package voice models (downloads the shared base model on first use after consent, or imports from a local folder), plus standard GPT-SoVITS, OpenAI TTS, and self-hosted lip-sync TTS services. Never falls back silently to OS speech.
-- **Switchable-Kernel Personal Agent**: 3D watch-face Home and full control panel; bundled **Pi** kernel (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
+- **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
 - **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Chrome MV3 extension, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. Allow-list mode is default; incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
 
 ---
@@ -55,13 +55,13 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 
 | Plug-in | Default | Settings Group | Purpose |
 | --- | :---: | --- | --- |
-| **Light AI (Chat & Memory)** | On | Kernel | Character chat, long-term memory & proactive speech |
+| **Light AI (Chat & Memory)** | On | AI Engine | Character chat, long-term memory & proactive speech |
 | **Voice** | On | Communication | Spoken replies & push-to-talk voice input |
 | **Screen Awareness** | Off | Awareness | Local foreground window & activity summaries |
 | **Screen Reading** | Off | Awareness | On-demand screen, selection, or clipboard reading |
 | **Agent Sessions** | Off | Awareness | Local Claude Code / Codex log tracking & desktop approvals |
 | **Daily Brief** | Off | Awareness | Scheduled daily & weekly activity briefings |
-| **External Kernel Bridge** | Off | Kernel | Switch execution to local Claude Code, Codex, or ACP |
+| **External AI Engines** | Off | AI Engine | Switch execution to local Claude Code, Codex, or ACP |
 | **Tasks & Schedules** | Off | Capabilities | Background tasks & recurring schedules in scoped folders |
 | **Computer Use** | Off | Capabilities | Per-window authorized inspection & native UI actions |
 | **External Access** | Off | Capabilities | Let other local agents talk to the character via MCP/CLI |
@@ -90,7 +90,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 **Quick Start**:
 1. Download the installer for your OS from [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases).
 2. Complete or skip the first-run setup assistant, then import compatible character packages under **Character › 角色管理 (Manage)**.
-3. Configure a model API key or sign-in under **Settings › 内核 (Kernel)** (bundled Pi works out of the box); enable optional plug-ins as needed.
+3. Configure a model API key or sign-in under **Settings › 内核 (AI Engine)** (bundled Pi works out of the box); enable optional plug-ins as needed.
 
 See the [Product guide](docs/product.en.md) for full usage details and shortcuts, and [Release components](docs/components.en.md) for installation and upgrades.
 
@@ -125,8 +125,8 @@ This project builds on, integrates, or takes inspiration from the following open
 
 ### Agent, Awareness & Desktop Shell
 
-- **[Pi](https://github.com/earendil-works/pi)**: Default bundled agent execution kernel powering tool loops and multi-provider LLM routing.
-- **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**: Open protocols used for external kernel bridging and local multi-agent integration.
+- **[Pi](https://github.com/earendil-works/pi)**: Default bundled AI Engine powering tool loops and multi-provider LLM routing.
+- **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**: Open protocols used for external AI Engine bridging and local multi-agent integration.
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**: Reference for attention timeline heartbeat merging, window transitions, and active/AFK interval rules.
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**: Cross-platform desktop shell, Windows setup installer, and in-app delta updates for macOS and Windows.
 

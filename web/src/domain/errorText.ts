@@ -101,7 +101,7 @@ function statusText(status: number): string {
 }
 
 /**
- * agentd is up but its handler failed (`internal_error`, or a 5xx other than 503 with no code): 「后台出错：<接口>」, never「后台已断开」.
+ * agentd is up but its handler failed (`internal_error`, or a 5xx other than 503 with no code): 「后台出错：<接口>」, never「后台服务未运行」.
  * null for anything else, so a 5xx with its own code keeps that code's sentence.
  */
 export function serverFaultText(f: { status: number; code?: string | null; body?: unknown }): string | null {

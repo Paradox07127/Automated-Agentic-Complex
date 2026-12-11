@@ -24,9 +24,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SETUP = '动作服务没有设置好或连不上，去「设置 › 服务 › 动作服务」检查';
-const BUSY = '动作服务正在启动或正忙，稍后再试';
-const FAILED = '动作服务出错了，换个描述或稍后再试';
+const SETUP = '动作生成服务没有设置好或连不上，去「设置 › 服务 › 动作生成服务」检查';
+const BUSY = '动作生成服务正在启动或正忙，稍后再试';
+const FAILED = '动作生成服务出错了，换个描述或稍后再试';
 const RETARGET = '生成的动作套不到这个角色身上';
 
 const READS: Array<[string, string]> = [
@@ -35,8 +35,8 @@ const READS: Array<[string, string]> = [
   ['generate_failed', FAILED],
   ['a_reason_not_known_yet', FAILED],
   ['retarget_failed', RETARGET],
-  ['offline', '后台没有连上'],
-  ['invalid', '动作模型不接受这段描述，换个说法再试'],
+  ['offline', '后台服务未运行'],
+  ['invalid', '动作生成服务不接受这段描述，换个说法再试'],
 ];
 
 const motionOn = () => {

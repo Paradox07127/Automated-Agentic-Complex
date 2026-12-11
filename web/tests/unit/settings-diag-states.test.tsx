@@ -68,7 +68,7 @@ describe('settings error state', () => {
     // A disabled switch keeps the cause as its hidden description for screen readers.
     expect(screen.getAllByText('读取设置失败，这一组暂不能修改').filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
     expect(document.body.textContent).not.toContain('不可用：');
-    expect(document.body.textContent).not.toContain('后台服务没有运行');
+    expect(document.body.textContent).not.toContain('后台服务未运行');
     expect(radios.map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
   });
 });

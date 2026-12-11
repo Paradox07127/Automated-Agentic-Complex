@@ -42,7 +42,7 @@
 - Vite's answers carry a dev CSP: scripts and styles allow `'unsafe-inline'`, and `connect-src` admits vite's HMR websocket. Start vite with `EF_DEV_HMR_PORT=<port>` (`web/vite.config.ts`), because the scheme URL has no port.
 - Each page document logs one line `DEV_WEB <page> <- <vite url> <status>` in `companion.log`.
 
-`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's 退出 (Quit) does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows and registers no global hot key. The dev console passes both by default; see [development and releases](../development.en.md#local-development-dev-console).
+`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's 退出 (Quit) does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows and registers no global hot key. The Dev Console passes both by default; see [development and releases](../development.en.md#local-development-dev-console).
 
 ## Launch from the app bundle
 
@@ -79,7 +79,7 @@ On macOS a left click on the menu bar icon opens or closes the console; a right 
 
 ## Character page preview
 
-On macOS the main window's character page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the dev console takes the same path as the packaged app. When the renderer is not running or the connection drops, the character page preview reports 预览服务断开了 (preview service disconnected) and the page falls back to a still portrait.
+On macOS the main window's character page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app. When the renderer is not running or the connection drops, the character page preview reports 预览服务断开了 (preview service disconnected) and the page falls back to a still portrait.
 
 The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. Windows has no preview channel yet, and `avatar.preview.*` answers `not_implemented`.
 
@@ -159,7 +159,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 ## External services
 
-TTS (`tts`), the motion service Kimodo (`motion`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the 服务 (Services) group in Settings edits.
+TTS (`tts`), the motion generation service Kimodo (`motion`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the 服务 (Services) group in Settings edits.
 
 - Fields: `mode`, `url`, `ssh_host`, `start_script`, `command` (an argv array), `cwd`. A missing field takes its default; an unknown field or a field of the wrong type makes config.json fail validation (`serviceRecord` in `src/common/config.ts`).
 - `mode` picks one of four ways to connect: `off` disables the service; `url` connects straight to `url` and the shell starts no process; `ssh` forwards the port of `url` over SSH; `local` has the shell run `command` on this machine.

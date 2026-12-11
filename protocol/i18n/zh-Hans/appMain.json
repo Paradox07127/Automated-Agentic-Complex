@@ -127,7 +127,7 @@
     "importMotion": "导入动作",
     "chooseBgm": "选择背景音乐",
     "chooseBgmMessage": "可选：和动作一起播放的音频；取消则不带背景音乐导入",
-    "cleanupUnconfirmed": "后台未连接或未确认清理结果",
+    "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
     "importPacks": "导入角色",
     "importPacksMessage": "选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选",
     "noPacks": "所选位置没有角色包",
@@ -182,7 +182,7 @@
   "open": {
     "artifactGone": "文件可能已被移动、删除或替换，请让角色重新检查结果。",
     "notFound": "找不到该文件或文件夹",
-    "backendDown": "后台服务无响应，暂时无法跳转",
+    "backendDown": "后台服务没有响应，暂时无法跳转",
     "noSession": "未找到该会话",
     "noJump": "当前会话无可用跳转方式",
     "confirmRun": "确认在终端运行以下命令？\n\n{{command}}",

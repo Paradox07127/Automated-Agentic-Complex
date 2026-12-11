@@ -80,13 +80,13 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 样例校验
 
 `python3 -I tools/qa/gate.py --profile public` 跑公开仓库的全部套件，不需要私有素材或 GPU。改了文档或搬了目录后再跑 `python3 -I tools/qa/check_paths.py --links`。档位和缓存见[开发与发行 · 门禁](development.md#门禁)。
 
-## 开发面板
+## 开发控制台
 
 ```sh
 python3 -I tools/dev/dev_console.py
 ```
 
-它起 vite 热更新（`127.0.0.1:5190`）和真 Electron 外壳，外壳监督 agentd（端口 `48790`）和 helper；面板在 `http://127.0.0.1:48780/`，可以按组件换工作树、看日志和 agentd 的追踪。`--check` 起一次就停，打印一行通过或失败。开发版的设置、数据和日志在 `.local/cache/dev-console/`，不碰已安装 app 的目录。全部参数见[开发与发行 · 开发运行](development.md#开发运行dev-console)。
+它起 vite 热更新（`127.0.0.1:5190`）和真 Electron 外壳，外壳监督 agentd（端口 `48790`）和 helper；开发控制台在 `http://127.0.0.1:48780/`，可以按组件换工作树、看日志和 agentd 的追踪。`--check` 起一次就停，打印一行通过或失败。开发版的设置、数据和日志在 `.local/cache/dev-console/`，不碰已安装 app 的目录。全部参数见[开发与发行 · 开发运行](development.md#开发运行dev-console)。
 
 ## 硬规则
 

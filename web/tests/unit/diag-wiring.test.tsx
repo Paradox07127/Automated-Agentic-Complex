@@ -164,13 +164,13 @@ describe('diag page', () => {
     await waitFor(() => expect(document.querySelector('[data-nav-target="diag-render"]')?.textContent).toMatch(/^60\s*fps/));
   });
 
-  it('an offline /diag/state is 后台服务无响应, not raw JSON', async () => {
+  it('an offline /diag/state is 后台服务没有响应, not raw JSON', async () => {
     window.agenticComplex = {
       ...window.agenticComplex!,
       agentd: { ...window.agenticComplex!.agentd, request: async () => ({ status: 0, body: null, error: { code: 'offline' } }) },
     };
     await mount();
-    const fail = (await screen.findByText('后台服务无响应')).closest('[role="alert"]');
+    const fail = (await screen.findByText('后台服务没有响应')).closest('[role="alert"]');
     expect(fail).not.toBeNull();
     expect(fail?.textContent).not.toMatch(/[{}]/);
     expect(screen.getAllByText(/已断开/).length).toBeGreaterThan(0);
@@ -191,7 +191,7 @@ describe('diag turns', () => {
     expect(document.querySelector('button[aria-label^="记忆提取 │ "]')?.getAttribute('aria-label')).toBe('记忆提取 │ 次数在记忆管线页');
   });
 
-  it('a failed /trace/turns read says so in 管道, not 后台服务无响应', async () => {
+  it('a failed /trace/turns read says so in 管道, not 后台服务没有响应', async () => {
     const base = window.agenticComplex!;
     window.agenticComplex = {
       ...base,
@@ -202,7 +202,7 @@ describe('diag turns', () => {
     };
     await mount('&tab=flow');
     await waitFor(() => expect(screen.getByRole('region', { name: '管道' }).textContent).toContain('无法读取轮次：'));
-    expect(document.body.textContent).not.toContain('后台服务无响应');
+    expect(document.body.textContent).not.toContain('后台服务没有响应');
   });
 
   it('a live input.received re-reads the turn list', async () => {

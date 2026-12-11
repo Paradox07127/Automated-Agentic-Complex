@@ -196,7 +196,7 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
     expect(s.bars[0]).toMatchObject({ phase: 'thinking', text: '' });
     s = tick(s, 2);
     expect(s.bars[0]).toMatchObject({ id: 't', phase: 'error', error: NO_REPLY, left: ERROR_MS });
-    expect(failOf(s.bars[0]!)).toEqual({ reason: '后台服务无响应', next: null });
+    expect(failOf(s.bars[0]!)).toEqual({ reason: '后台服务没有响应', next: null });
     s = tick(s, ERROR_MS);
     expect(s.bars[0]?.phase).toBe('fading');
     s = tick(s, FADE_MS);

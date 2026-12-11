@@ -238,7 +238,7 @@
     "lookReceipt": "読み取り済み：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",
-    "offline": "バックグラウンドサービスとの接続が切れました",
+    "offline": "バックグラウンドサービスが停止しています",
     "resumeNotice": "回答を保存しました │ メインウィンドウで続行できます",
     "accepted": "このバージョンを承認しました",
     "rejected": "差し戻し済み",

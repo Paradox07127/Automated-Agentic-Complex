@@ -570,7 +570,7 @@ describe('chat actions', () => {
     ]);
     await a.answer(q, { scope: ['包含'] });
     actions[0]!.onClick?.();
-    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('当前执行内核尚未登录') && m.includes('「设置 › 内核」'))).toBe(true));
+    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('当前内核尚未登录') && m.includes('「设置 › 内核」'))).toBe(true));
   });
 
   it('a first line with no conversation opens one for her character with POST /conversations {character_id}', async () => {
@@ -604,11 +604,11 @@ describe('chat actions', () => {
     expect(lists).toBe(1);
   });
 
-  it('says 后台已断开 only for offline, 已在其他位置更新 for a conflict', () => {
-    expect(reasonOf(new AgentdCallError(0, 'offline', undefined, null, 'offline'))).toBe('后台服务已断开');
+  it('says 后台服务未运行 only for offline, 已在其他位置更新 for a conflict', () => {
+    expect(reasonOf(new AgentdCallError(0, 'offline', undefined, null, 'offline'))).toBe('后台服务未运行');
     expect(reasonOf(new AgentdCallError(409, 'version_conflict', undefined, { error: 'version_conflict' }, 'x'))).toBe('已在其他位置更新');
     expect(reasonOf(new AgentdCallError(0, 'route_class', undefined, null, 'x'))).toBe('请求未获应用批准');
-    expect(reasonOf(new AgentdCallError(503, 'native_login_required', undefined, { error: 'native_login_required', runtime: 'codex' }, 'x'))).toBe('执行内核未就绪');
+    expect(reasonOf(new AgentdCallError(503, 'native_login_required', undefined, { error: 'native_login_required', runtime: 'codex' }, 'x'))).toBe('内核未就绪');
   });
 });
 

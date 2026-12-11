@@ -95,8 +95,8 @@ describe('character state reset', () => {
     expect(failure(e)).toEqual({ kind: 'conflict', text: '已在其他位置更新' });
   });
 
-  it('says 后台已断开 only for offline, and no raw JSON for other codes', () => {
-    expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'offline')).text).toBe('后台已断开');
+  it('says 后台服务未运行 only for offline, and no raw JSON for other codes', () => {
+    expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'offline')).text).toBe('后台服务未运行');
     expect(failure(new AgentdCallError(0, 'route_class', undefined, null, 'x')).kind).toBe('other');
     expect(failure(new AgentdCallError(503, 'no_state', undefined, { error: 'no_state' }, 'x')).text).toBe('还没有状态');
     expect(failure(new AgentdCallError(500, 'http_500', undefined, { error: 1 }, 'x')).text).not.toContain('{');

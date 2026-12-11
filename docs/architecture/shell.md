@@ -42,7 +42,7 @@
 - vite 的回答带开发 CSP：脚本和样式加 `'unsafe-inline'`，`connect-src` 放开 vite 的 HMR websocket。vite 要带 `EF_DEV_HMR_PORT=<端口>` 启动（`web/vite.config.ts`），因为协议 URL 里没有端口。
 - 每个页面文档在 `companion.log` 记一行 `DEV_WEB <页面> <- <vite 地址> <状态>`。
 
-`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键。开发面板默认带这两个参数，见[开发与发行](../development.md#开发运行dev-console)。
+`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键。开发控制台默认带这两个参数，见[开发与发行](../development.md#开发运行dev-console)。
 
 ## 从 app 包启动
 
@@ -159,7 +159,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 ## 外置服务
 
-TTS（`tts`）、动作服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「服务」组改写它。
+TTS（`tts`）、动作生成服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「服务」组改写它。
 
 - 字段：`mode`、`url`、`ssh_host`、`start_script`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。
 - 四种接法由 `mode` 决定：`off` 关闭；`url` 直连 `url`，外壳不起进程；`ssh` 经 SSH 转发 `url` 的端口；`local` 由外壳在本机运行 `command`。

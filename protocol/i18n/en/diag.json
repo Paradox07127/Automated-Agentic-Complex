@@ -2,8 +2,8 @@
   "shared": {
     "agentd": "Background Service",
     "agentdNotResponding": "Background service not responding",
-    "agentdDisconnected": "Background service disconnected",
-    "agentdGone": "Background service disconnected",
+    "agentdDisconnected": "Background service not running",
+    "agentdGone": "Background service not running",
     "renderHost": "Render host",
     "restart": "Restart",
     "restartAvatar": "Restart Operator Process",
@@ -122,7 +122,7 @@
         "sub": "Connects to the OpenAI-compatible interface"
       },
       "motion": {
-        "name": "Motion Service",
+        "name": "Motion Generation Service",
         "sub": "Connects to the motion generation service"
       },
       "mocap": {
@@ -258,7 +258,7 @@
     },
     "copyDiag": "Copy Diagnostics",
     "restartAll": "Restart All…",
-    "stateGone": "Can’t read the internal state while the background service is disconnected",
+    "stateGone": "Can’t read the internal state while the background service isn’t running",
     "stateGoneSince": "Last recorded at {{time}}; it is read again once the background service restarts",
     "stateGoneHint": "It is read again once the background service restarts",
     "voice": {
@@ -335,7 +335,7 @@
     },
     "runtime": {
       "name": "AI Engine",
-      "gone": "Background service disconnected; can’t read the AI Engine’s state",
+      "gone": "Background service not running; can’t read the AI Engine’s state",
       "ok": "AI Engine check passed",
       "unreadable": "Can’t read the AI Engine’s state",
       "go": "Settings › AI Engine"
@@ -351,7 +351,7 @@
     },
     "voice": {
       "go": "Settings › Communication",
-      "gone": "Background service disconnected; can’t read the voice state",
+      "gone": "Background service not running; can’t read the voice state",
       "retryIn_one": "Retrying on its own in {{count}} second; text replies only until then",
       "retryIn_other": "Retrying on its own in {{count}} seconds; text replies only until then",
       "textOnly": "Showing text replies only for now",
@@ -365,7 +365,7 @@
       "go": "View Pipeline",
       "turns": "Turns",
       "stoppedAt": "Stopped at {{time}}",
-      "gone": "Background service disconnected; showing the last cached data",
+      "gone": "Background service not running; showing the last cached data",
       "hasFails": "Has Failures",
       "worst_one": "“{{node}}” failed {{count}} time",
       "worst_other": "“{{node}}” failed {{count}} times",
@@ -641,8 +641,8 @@
     "readAt": "Read at <b>{{time}}</b>",
     "stateFailed": "Couldn’t read the Operator’s state: {{why}}",
     "hostNotResponding": "the Operator’s render process isn’t responding",
-    "disconnectedAt": "Background service disconnected │ state and decisions stopped at {{time}}",
-    "disconnectedBefore": "Background service disconnected │ state and decisions stopped before the disconnect"
+    "disconnectedAt": "Background service not running │ state and decisions stopped at {{time}}",
+    "disconnectedBefore": "Background service not running │ state and decisions stopped before the disconnect"
   },
   "errors": {
     "title": "Errors",

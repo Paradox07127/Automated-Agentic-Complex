@@ -548,7 +548,7 @@ describe('语音状态', () => {
     render(<Harness d={withTts(WIRE_TTS.cold)}><SpeakGroup /></Harness>);
     request.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline' } } as never);
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
-    expect(screen.getByTestId('toast').textContent).toBe('重新连接语音合成失败：后台已断开');
+    expect(screen.getByTestId('toast').textContent).toBe('重新连接语音合成失败：后台服务未运行');
     expect(row()?.textContent).toContain('冷启动（第一句会慢）');
   });
 });
@@ -611,7 +611,7 @@ describe('联网 › 搜索服务', () => {
     render(<Harness d={searching()}><ActGroup /></Harness>);
     await act(async () => {});
     const row = document.querySelector('[data-row="webSearchProvider"]') as HTMLElement;
-    expect(row.textContent).toContain('读取失败：后台已断开');
+    expect(row.textContent).toContain('读取失败：后台服务未运行');
     await click(within(row).getByRole('button', { name: '重试' }));
     expect(screen.getByRole('button', { name: '搜索服务' })).toBeTruthy();
   });
@@ -724,7 +724,7 @@ describe('AI 对话 over the AI tab', () => {
     unmount();
     setPlugins({ 'plugins.light_ai': false });
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(screen.getByText('开启后可设置执行内核、账号与模型')).toBeTruthy();
+    expect(screen.getByText('开启后可设置内核、账号与模型')).toBeTruthy();
     expect(document.querySelector('[data-row="svc"]')).toBeNull();
     expect(screen.queryByRole('region', { name: '模型' })).toBeNull();
     expect(screen.queryByRole('region', { name: '当前内核' })).toBeNull();
@@ -753,7 +753,7 @@ describe('资料范围 with picked handles', () => {
 
 describe('errors', () => {
   it('reads offline as disconnected and a conflict code as changed elsewhere, never raw codes', () => {
-    expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'x')).text).toBe('后台已断开');
+    expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'x')).text).toBe('后台服务未运行');
     expect(failure(new AgentdCallError(409, 'version_conflict', undefined, {}, 'x'))).toEqual({ text: '已在其他位置更新', conflict: true });
     expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台没有接受这次修改');
   });

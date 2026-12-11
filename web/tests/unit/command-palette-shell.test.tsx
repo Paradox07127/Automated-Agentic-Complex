@@ -143,7 +143,7 @@ describe('⌘K stop', () => {
     await stopTask(job);
     spy.mockResolvedValueOnce({ status: 404, body: { error: 'unknown_character_task' }, error: { code: 'unknown_character_task', detail: 'unknown_character_task' } });
     await stopTask(character);
-    expect(toast.mock.calls.map((c) => c[0])).toEqual(['停止失败：后台服务已断开', '停止失败：该记录已不存在，请刷新后查看']);
+    expect(toast.mock.calls.map((c) => c[0])).toEqual(['停止失败：后台服务未运行', '停止失败：该记录已不存在，请刷新后查看']);
   });
 });
 

@@ -163,7 +163,7 @@ describe('kernel readiness reasons', () => {
 
   it('an unknown code reads as a plain sentence; the code stays off screen', () => {
     render(<Harness d={{ ...d, runtime: unready('codex', 'brand_new_reason') }}><KernelGroup /></Harness>);
-    expect(screen.getByText('未就绪：后台服务报告该执行内核暂不可用')).toBeTruthy();
+    expect(screen.getByText('未就绪：后台服务报告该内核暂不可用')).toBeTruthy();
     expect(document.body.textContent).not.toContain('brand_new_reason');
   });
 });

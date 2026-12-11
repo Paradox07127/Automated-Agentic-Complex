@@ -62,7 +62,7 @@
 - [派发任务与定时任务](tasks/dispatch-tasks.md)
 - [电脑操作](tasks/computer-use.md)
 - [外部智能体接入](tasks/external-agents.md)
-- [外部执行内核接入](tasks/other-kernels.md)
+- [外部内核接入](tasks/other-kernels.md)
 
 ## 画面与行为
 

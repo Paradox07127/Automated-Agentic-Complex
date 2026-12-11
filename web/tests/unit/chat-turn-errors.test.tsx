@@ -90,7 +90,7 @@ describe('a failed chat turn says why and what to do next', () => {
     const thread = await mount();
     const row = await send(thread, '你好', 1);
     fail(emit, 1, 'bundled_cli_missing', { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' });
-    expect(await within(row).findByText(/内置执行内核文件不完整/)).toBeTruthy();
+    expect(await within(row).findByText(/内置内核文件不完整/)).toBeTruthy();
   });
 
   it('an unknown code shows the backend public_message', async () => {

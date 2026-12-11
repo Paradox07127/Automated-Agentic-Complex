@@ -1,7 +1,7 @@
 {
   "source": {
-    "text": "用户输入",
-    "voice": "用户语音",
+    "text": "文本",
+    "voice": "语音",
     "desktop": "桌面输入",
     "gift": "用户交互",
     "proactive": "主动发起",
@@ -296,7 +296,7 @@
     "copiedLines_other": "已复制 {{count}} 行",
     "readFailed": "读取失败",
     "live": "实时",
-    "agentdDown": "后台服务已断开",
+    "agentdDown": "后台服务未运行",
     "noEvents": "该轮次未保留追踪事件",
     "pickTurn": "请选择轮次查看执行轨迹",
     "turnHere": "此处将显示单轮执行轨迹",
@@ -323,7 +323,7 @@
   },
   "list": {
     "readFailed": "无法读取对话轮次",
-    "agentdDown": "后台服务已断开。",
+    "agentdDown": "后台服务未运行。",
     "none": "近 24 小时无对话轮次",
     "toChat": "前往对话",
     "noMatch": "无符合条件的轮次",

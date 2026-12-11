@@ -76,7 +76,7 @@
       "interaction_expired": "This request has expired; start it again",
       "approval_expired": "This request has expired; start it again",
       "invalid_answers": "The answer format is invalid; fill it in again",
-      "offline": "The background service is disconnected",
+      "offline": "The background service isn’t running",
       "declined": "The app didn’t approve the request",
       "unclassified_route": "The app didn’t approve the request",
       "route_class": "The app didn’t approve the request",

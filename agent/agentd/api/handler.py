@@ -49,7 +49,7 @@ PAUSED_INPUTS = ("/context/attention", "/context/events", "/context/timeline", "
                  "/context/image")
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
-    "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台后重试",
+    "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台服务后重试",
                 "hook_settings_unreadable_or_changed": "配置无法解析或正在被其他程序修改，请重新检查后重试",
                 "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试"},
     "en": {"hook_file_unavailable":

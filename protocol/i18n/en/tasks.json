@@ -86,7 +86,7 @@
     "pickEach": "Choose an answer for each question",
     "incomplete": "Couldn’t finish the action",
     "incompleteWith": "Couldn’t finish the action: {{message}}",
-    "offline": "Background Service disconnected",
+    "offline": "Background service not running",
     "nothingToStop": "This task has no run to stop",
     "cannotNote": "This task can’t take more instructions",
     "copyCode": "Copy Error Code",

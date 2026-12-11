@@ -12,8 +12,8 @@
   "effectTag": {
     "backend": {
       "name": "后台",
-      "title": "修改后须重启后台生效",
-      "pendingTitle": "已保存，重启后台后生效"
+      "title": "修改后须重启后台服务生效",
+      "pendingTitle": "已保存，重启后台服务后生效"
     },
     "character": {
       "name": "角色",

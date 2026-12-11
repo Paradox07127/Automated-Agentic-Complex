@@ -732,7 +732,7 @@ describe('快速输入 under the bubble', () => {
     const box = await openInput();
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
     const kernel = (await screen.findByRole('alert')).textContent ?? '';
-    expect(kernel).toContain('执行内核尚未在应用内登录，请前往「设置 › 内核」登录后重试');
+    expect(kernel).toContain('内核尚未在应用内登录，请前往「设置 › 内核」登录后重试');
     expect(kernel).not.toContain('product_login_required');
     say.mockResolvedValue({ ok: false, reason: 'rejected', status: 409, code: 'ambiguous_task' });
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));

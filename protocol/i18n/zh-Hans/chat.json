@@ -22,7 +22,7 @@
     "noRun": "没有执行中的任务"
   },
   "readBanner": {
-    "disconnected": "后台服务已断开：对话和任务显示上次读到的数据",
+    "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
     "openDiag": "查看诊断 →",
     "readFailed": "对话记录读取失败",
     "errorCode": "错误码",
@@ -31,7 +31,7 @@
   "load": {
     "conversations": "读取对话失败",
     "tasks": "读取任务失败",
-    "offline": "{{what}}：后台服务已断开",
+    "offline": "{{what}}：后台服务未运行",
     "withReason": "{{what}}：{{reason}}",
     "noResponse": "后台服务没有响应",
     "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
@@ -55,7 +55,7 @@
     "removeFile": "移除 {{name}}",
     "removeLook": "移除屏幕识读",
     "cancelNoMem": "取消「此轮不记录」",
-    "kernelNotReady": "执行内核未就绪",
+    "kernelNotReady": "内核未就绪",
     "kernelNameNotReady": "{{name}} 未就绪",
     "kernelLink": "设置 › 内核",
     "recheck": "重新检测",
@@ -284,9 +284,9 @@
     "swapFailed": "未能切换出场角色",
     "swapped": "已切换「{{name}}」出场",
     "activateFailed": "未能切换对话",
-    "kernelReady": "执行内核已就绪",
-    "mainKernelNotReady": "重新检测：主执行内核仍未就绪",
-    "kernelNotReady": "重新检测：执行内核仍未就绪",
+    "kernelReady": "内核已就绪",
+    "mainKernelNotReady": "重新检测：主内核仍未就绪",
+    "kernelNotReady": "重新检测：内核仍未就绪",
     "acceptFailed": "未能接受",
     "rejectFailed": "驳回未生效",
     "accepted": "已接受 v{{version}}",
@@ -311,8 +311,8 @@
     "unknown_conversation": "对话已不存在",
     "invalid_text": "内容为空或超过 8000 字符",
     "invalid_title": "标题长度须为 1–80 个字符",
-    "native_harness_required": "当前执行内核不支持排入后台任务",
-    "character_runtime_unavailable": "执行内核未启动",
+    "native_harness_required": "当前内核不支持排入后台任务",
+    "character_runtime_unavailable": "内核未启动",
     "invalid_answers": "每个问题均须作答",
     "invalid_approval": "审批仅支持允许或拒绝",
     "approval_expired": "审批已过期",
@@ -335,8 +335,8 @@
     "switch_timeout": "切换角色超时，尚未完成加载",
     "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
     "unfinished": "操作未完成",
-    "offline": "后台服务已断开",
-    "kernelNotReady": "执行内核未就绪",
+    "offline": "后台服务未运行",
+    "kernelNotReady": "内核未就绪",
     "refused": "后台服务拒绝了该请求"
   }
 }

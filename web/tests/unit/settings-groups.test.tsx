@@ -651,7 +651,7 @@ describe('rows for 简报时间 and 代理', () => {
       await act(async () => void fireEvent.blur(field));
       expect(check).toHaveBeenLastCalledWith('socks5://127.0.0.1:1080');
       await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'socks5://127.0.0.1:1080' }));
-      await waitFor(() => expect(row('proxy').textContent).toContain('重启后台后生效'));
+      await waitFor(() => expect(row('proxy').textContent).toContain('重启后台服务后生效'));
       expect(row('proxy').textContent).not.toContain('须以 http://');
     });
 
@@ -764,8 +764,8 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.click(testConnection);
       expect(await screen.findByText('通过 │ 生成延迟 1480 ms │ SOMA adapter')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: '移除' }));
-      await waitFor(() => expect(screen.getByLabelText('动作服务令牌')).toBeTruthy());
-      fireEvent.change(screen.getByLabelText('动作服务令牌'), { target: { value: ' draft ' } });
+      await waitFor(() => expect(screen.getByLabelText('动作生成服务令牌')).toBeTruthy());
+      fireEvent.change(screen.getByLabelText('动作生成服务令牌'), { target: { value: ' draft ' } });
       fireEvent.click(testConnection);
       await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
     });

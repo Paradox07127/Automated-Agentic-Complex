@@ -28,7 +28,7 @@
       "light_ai": "AI Chat is off in Settings › AI Engine, so personal memories aren’t recorded or organized."
     },
     "unlinkedTitle": "Background Service",
-    "unlinked": "The background service is disconnected, so memories can’t be read or written. Restart the background service to recover."
+    "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover."
   },
   "toast": {
     "conflict": "it was updated elsewhere and has been read again",
@@ -47,7 +47,7 @@
       "clear": "Couldn’t clear: {{reason}}"
     },
     "exportReason": {
-      "offline": "the background service is disconnected",
+      "offline": "the background service isn’t running",
       "unsupported": "this window can’t save files",
       "failed": "the file couldn’t be saved"
     },

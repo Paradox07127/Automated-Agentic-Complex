@@ -17,7 +17,7 @@
     "offlineReason": "{{lost}}; below is cached data read at {{time}}",
     "reread": "Read Again",
     "refreshed": "Data refreshed",
-    "stillOffline": "The background service is still not connected; keeping the data read last time",
+    "stillOffline": "The background service still isn’t running; keeping the data read last time",
     "restarting": "Restarting the background service…",
     "restartFailed": "Couldn’t restart the background service; try restarting the app",
     "runningOff": "“Tasks & Schedules” and “Agent Sessions” are both off in Settings, so running Operator tasks, agent sessions and scheduled tasks are not shown here.",
@@ -411,7 +411,7 @@
   },
   "err": {
     "client": "The app didn’t finish this action",
-    "offline": "The background service is disconnected",
+    "offline": "The background service isn’t running",
     "refused": "The app refused this request",
     "unfinished": "The app didn’t finish this request",
     "unauthorized": "The background service refused access",

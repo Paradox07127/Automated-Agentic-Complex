@@ -61,7 +61,7 @@
 | **屏幕识读** | 关闭 | 设置 › 感知 | 按快捷键读取当前屏幕、选中文字或剪贴板 |
 | **智能体会话** | 关闭 | 设置 › 感知 | 跟踪本机 Claude Code / Codex 会话进度与桌面审批 |
 | **每日简报功能** | 关闭 | 设置 › 感知 | 按时根据屏幕感知记录生成日报与周报 |
-| **外部执行内核接入** | 关闭 | 设置 › 内核 | 切换本机 Claude Code、Codex 或 ACP 智能体 |
+| **外部内核接入** | 关闭 | 设置 › 内核 | 切换本机 Claude Code、Codex 或 ACP 智能体 |
 | **派发任务与定时任务** | 关闭 | 设置 › 能力 | 在授权文件夹内执行后台长任务与定时任务 |
 | **电脑操作** | 关闭 | 设置 › 能力 | 在逐窗口授权的原生应用窗口内观察与执行操作 |
 | **外部智能体接入** | 关闭 | 设置 › 能力 | 允许本机其他智能体经 MCP 或 CLI 与角色交互 |
@@ -125,8 +125,8 @@ flowchart LR
 
 ### 智能体、感知与桌面框架
 
-- **[Pi](https://github.com/earendil-works/pi)**：应用内置的默认智能体执行内核，承担工具循环与多模型服务商接入。
-- **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**：外部执行内核桥接与本机多智能体外部接入所遵循的开放协议。
+- **[Pi](https://github.com/earendil-works/pi)**：应用内置的默认智能体内核，承担工具循环与多模型服务商接入。
+- **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**：外部内核桥接与本机多智能体外部接入所遵循的开放协议。
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**：屏幕注意力时间线的心跳合并、窗口切换与活跃/AFK 区间算法参考。
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**：跨平台桌面外壳、Windows 安装向导与双平台应用内增量更新方案。
 
@@ -139,7 +139,7 @@ flowchart LR
 
 ### 动作、三维导入与视频动捕
 
-- **[NVIDIA Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/)**：可选文本生成动作服务（SOMA-30）参考后端与根轨迹/末端约束格式。
+- **[NVIDIA Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/)**：可选动作生成服务（SOMA-30）参考后端与根轨迹/末端约束格式。
 - **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)**、**[NVlabs GEM-X](https://github.com/NVlabs/GEM-X)**、**[FAH](https://github.com/noahcao/FAH)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**：可选视频动捕服务（`mocap/`）的身体姿态、3D 手指与面部/视线追踪后端。
 - **[ufbx](https://github.com/ufbx/ufbx)**：外部 FBX 动作导入解析库。
 - **[Contact-Aware Retargeting](https://openaccess.thecvf.com/content/ICCV2021/html/Villegas_Contact-Aware_Retargeting_of_Skinned_Motion_ICCV_2021_paper.html)**：角色骨架重定向与桌面窗沿接触约束的算法参考。

@@ -96,7 +96,7 @@ describe('管线页签', () => {
 
   it('with the backend gone it says so and every station reads 读不到', async () => {
     mountAt(PipelineView, '&state=error');
-    expect((await screen.findAllByText(/后台服务已断开/, {}, T)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/后台服务未运行/, {}, T)).length).toBeGreaterThan(0);
     for (const tab of screen.getAllByRole('tab')) expect(tab.getAttribute('aria-label')).toContain('读取失败');
   });
 

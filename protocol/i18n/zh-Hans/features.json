@@ -224,7 +224,7 @@
     "unreachable": "不可达",
     "reason": {
       "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-      "noEntry": "执行内核入口不可用，请更新 CLI 工具后点击「重新检测」",
+      "noEntry": "内核入口不可用，请更新 CLI 工具后点击「重新检测」",
       "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
     },
     "runLead": "在终端执行",

@@ -1,6 +1,6 @@
 {
   "listSep": ", ",
-  "agentdOffline": "Background service disconnected",
+  "agentdOffline": "Background service not running",
   "switches": {
     "harnessBridge": "External AI Engines (Codex / Claude Code / ACP)",
     "offReason": "Off: turn on “{{name}}” in Settings"

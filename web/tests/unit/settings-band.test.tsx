@@ -43,7 +43,7 @@ describe('能力 band saved on, backend not yet running it', () => {
     await mount('&group=privacy', 'coding_sessions');
     await waitFor(() => expect(row('agent_sessions')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
-    expect(band.textContent).toContain('重启后台后生效');
+    expect(band.textContent).toContain('重启后台服务后生效');
     const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart');
     await act(async () => void fireEvent.click(within(band).getByRole('button', { name: '重启后台服务' })));
     expect(restart).toHaveBeenCalledWith('agentd');
@@ -52,7 +52,7 @@ describe('能力 band saved on, backend not yet running it', () => {
   it('keeps a band running and saved on without the mark', async () => {
     await mount('&group=privacy');
     await waitFor(() => expect(row('agent_sessions')).not.toBeNull());
-    expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后台后生效');
+    expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后台服务后生效');
     expect(within(row('plugins.coding_sessions')!).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 

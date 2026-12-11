@@ -54,7 +54,7 @@ export const PowerStateDemos: Array<{ name: string; props: PowerStateProps }> = 
       hud: true,
       title: '后台没有响应',
       reason: '角色听不到你，也不会回消息',
-      action: { label: '重启后台', onClick: () => {} },
+      action: { label: '重启后台服务', onClick: () => {} },
       children: INPUT,
     },
   },

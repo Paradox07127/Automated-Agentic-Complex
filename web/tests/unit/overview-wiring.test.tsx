@@ -139,7 +139,7 @@ describe('overview reads', () => {
     const e = await readSnapshot(null, true).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(AgentdCallError);
     expect(errText(e)).toBe('后台服务处理出错（500）');
-    expect(errText(new AgentdCallError(0, 'offline', undefined, null, 'offline'))).toBe('后台服务已断开');
+    expect(errText(new AgentdCallError(0, 'offline', undefined, null, 'offline'))).toBe('后台服务未运行');
   });
 });
 
@@ -257,7 +257,7 @@ describe('overview writes', () => {
     await waitFor(() => expect(runtimeOf(client.getQueryData(RUNTIME_KEY)!).kernel?.runtime.id).toBe('codex'));
     expect(spy.mock.calls).toEqual([['GET', '/character/runtime?refresh=1', undefined]]);
     expect(refetch).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith('已完成执行内核检测');
+    expect(toast).toHaveBeenCalledWith('已完成内核检测');
     spy.mockClear();
     act(() => hook.result.current.onKernel('switch', 'pi'));
     expect(go).toHaveBeenCalledWith({ page: 'settings', group: 'kernel' });

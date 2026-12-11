@@ -159,7 +159,7 @@ describe('chat: kernel not ready', () => {
       },
     ]);
     const thread = await mountChat('&demo=kernel');
-    const title = await within(thread).findByText('执行内核未就绪');
+    const title = await within(thread).findByText('内核未就绪');
     const block = title.closest<HTMLElement>('[role="alert"]')!;
     expect(block.textContent).toContain('Codex 未就绪');
     expect(within(block).getByRole('link', { name: '设置 › 内核' }).getAttribute('href')).toBe('#/settings?group=kernel');
@@ -207,13 +207,13 @@ describe('chat: kernel not ready', () => {
       },
     ]);
     const thread = await mountDefault();
-    await within(thread).findByText('执行内核未就绪');
+    await within(thread).findByText('内核未就绪');
     loggedIn = true;
     act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
-    await waitFor(() => expect(within(thread).queryByText('执行内核未就绪')).toBeNull());
+    await waitFor(() => expect(within(thread).queryByText('内核未就绪')).toBeNull());
     focusManager.setFocused(undefined);
   });
 
@@ -233,10 +233,10 @@ describe('chat: kernel not ready', () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(100));
     const thread = screen.getByRole('region', { name: '消息' });
-    expect(within(thread).getByText('执行内核未就绪')).toBeTruthy();
+    expect(within(thread).getByText('内核未就绪')).toBeTruthy();
     started = true;
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(within(thread).queryByText('执行内核未就绪')).toBeNull();
+    expect(within(thread).queryByText('内核未就绪')).toBeNull();
   });
 
   const piRuntime = (error: string | null) => ({ ...WIRE_RUNTIME, backend: 'pi' as const, ready: false, error, selected_runtime: null });
@@ -247,13 +247,13 @@ describe('chat: kernel not ready', () => {
     const notice = (await within(thread).findByText(/尚无可用模型|无可用模型/)).closest<HTMLElement>('[role="status"]')!;
     expect(notice.textContent).toContain('未接入');
     expect(within(notice).getByRole('button', { name: /前往配置/ })).toBeTruthy();
-    expect(within(thread).queryByText('执行内核未就绪')).toBeNull();
+    expect(within(thread).queryByText('内核未就绪')).toBeNull();
   });
 
   it('Pi not ready for another reason keeps the kernel block, without the no-model notice', async () => {
     bridgeWith([idle, { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: piRuntime(null) }) }]);
     const thread = await mountDefault();
-    expect(await within(thread).findByText('执行内核未就绪')).toBeTruthy();
+    expect(await within(thread).findByText('内核未就绪')).toBeTruthy();
     expect(within(thread).queryByText(/尚无可用模型|无可用模型/)).toBeNull();
   });
 });

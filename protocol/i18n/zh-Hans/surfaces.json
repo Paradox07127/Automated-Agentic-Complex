@@ -7,11 +7,11 @@
     "sendFailed": "发送失败：{{reason}}"
   },
   "agentd": {
-    "offline": "未接入：无法连接后台服务",
+    "offline": "后台服务未运行",
     "unreachable": "连不上后台",
     "notRunning": "后台服务未运行",
-    "noResponse": "后台服务无响应",
-    "kernelNotReady": "执行内核未就绪"
+    "noResponse": "后台服务没有响应",
+    "kernelNotReady": "内核未就绪"
   },
   "bubble": {
     "kind": {
@@ -68,7 +68,7 @@
       "other": "提示"
     },
     "offlineCap": "未接入",
-    "offlineTip": "未接入：无法连接后台服务，点击重启",
+    "offlineTip": "后台服务未运行，点击重启",
     "waiting_other": "待批准 {{count}} 项",
     "waitingCap": "待批准 {{count}}",
     "reminders_other": "提醒 {{count}} 条",

@@ -7,7 +7,7 @@
       "invalid_limit": "Too many entries requested",
       "not_found": "The background service doesn’t offer this"
     },
-    "offline": "The background service is disconnected",
+    "offline": "The background service isn’t running",
     "notSent": "The request wasn’t sent",
     "status": "The background service returned {{status}}",
     "noReason": "No reason given"
@@ -196,11 +196,11 @@
   },
   "generate": {
     "reason": {
-      "invalid": "The motion model didn’t accept this description; try wording it differently",
-      "offline": "The background service isn’t connected",
-      "setup": "The motion service isn’t set up or can’t be reached; check it in Settings › Services › Motion Service",
-      "busy": "The motion service is starting up or busy; try again in a moment",
-      "generate_failed": "The motion service ran into a problem; try another description or try again later",
+      "invalid": "The motion generation service didn’t accept this description; try wording it differently",
+      "offline": "The background service isn’t running",
+      "setup": "The motion generation service isn’t set up or can’t be reached; check it in Settings › Services › Motion Generation Service",
+      "busy": "The motion generation service is starting up or busy; try again in a moment",
+      "generate_failed": "The motion generation service ran into a problem; try another description or try again later",
       "retarget_failed": "The generated motion doesn’t fit this Operator"
     },
     "play": "Playing the generated motion",
@@ -239,7 +239,7 @@
       "add": "Couldn’t add to the Motion List: {{reason}}"
     },
     "reason": {
-      "offline": "The background service isn’t connected",
+      "offline": "The background service isn’t running",
       "plugin_off": "Motion generation is off",
       "unknown_motion": "This motion is gone",
       "library_full": "Favorites are full (200 at most)",
@@ -609,7 +609,7 @@
     "stateFailed": "Couldn’t read the Operator state: {{reason}}",
     "rereading": "Reloading…",
     "agentd": "Background Service",
-    "agentdDown": "The background service is disconnected; showing the Operator’s state and settings from before{{at}}",
+    "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
     "recordedAt": " (recorded at {{time}})",
     "reconnecting": "Reconnecting to the background service…"
   },

@@ -5,7 +5,7 @@ import styles from './BottomBar.module.css';
 export interface BottomBarZones {
   /** Key hints, filters, a tool page's range switch. */
   lead?: ReactNode;
-  /** One line of state: 未应用 3 项, 后台已断开. Read out when it changes. */
+  /** One line of state: 未应用 3 项, 后台服务未运行. Read out when it changes. */
   status?: ReactNode;
   /** Page-level actions, the main one last. */
   actions?: ReactNode;

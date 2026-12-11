@@ -7,7 +7,7 @@
     "sendFailed": "Couldn't send: {{reason}}"
   },
   "agentd": {
-    "offline": "Not connected: can't reach the background service",
+    "offline": "Background service not running",
     "unreachable": "Can't reach the background service",
     "notRunning": "The background service isn't running",
     "noResponse": "The background service isn't responding",
@@ -69,7 +69,7 @@
       "other": "Notice"
     },
     "offlineCap": "Offline",
-    "offlineTip": "Not connected: can't reach the background service. Click to restart.",
+    "offlineTip": "Background service not running. Click to restart.",
     "waiting_one": "{{count}} awaiting approval",
     "waiting_other": "{{count}} awaiting approval",
     "waitingCap": "Approve {{count}}",

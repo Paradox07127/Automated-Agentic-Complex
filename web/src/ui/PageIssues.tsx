@@ -24,7 +24,7 @@ const BannerAtCtx = createContext<ReadonlyMap<string | null, number>>(new Map())
 
 /** 页级错误去重：同一原因在页顶只出一条 ErrBar，区块里只留时间签；断开时页顶不写，交给外壳横幅。 */
 export interface PageIssuesProps {
-  /** 后台已断开：区块只加时间签 */
+  /** 后台服务未运行：区块只加时间签 */
   offline?: boolean;
   /** 断开时页面自己的横幅写的数据时间（epoch ms） */
   at?: number;

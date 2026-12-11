@@ -119,7 +119,7 @@ describe('error codes in banners and toasts', () => {
     const text = failMessage(new AgentdCallError(500, 'mystery_code', undefined, null, 'mystery_code'));
     expect(text).not.toContain('mystery_code');
     expect(text).toMatch(/[一-鿿]/);
-    expect(failMessage(new AgentdCallError(503, 'character_runtime_unavailable', undefined, null, ''))).toBe('执行内核尚未启动');
+    expect(failMessage(new AgentdCallError(503, 'character_runtime_unavailable', undefined, null, ''))).toBe('内核尚未启动');
   });
 });
 

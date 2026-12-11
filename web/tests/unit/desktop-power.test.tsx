@@ -79,7 +79,7 @@ describe('控制台 offline', () => {
   it('puts nothing over her card; the 后台 cell shows the plug mark and opens its 诊断 row', async () => {
     const restart = open();
     const openMain = vi.spyOn(window.agenticComplex!.window, 'openMain').mockImplementation(() => {});
-    expect(screen.queryByRole('status', { name: '后台服务无响应' })).toBeNull();
+    expect(screen.queryByRole('status', { name: '后台服务没有响应' })).toBeNull();
     await waitFor(() => expect(screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')).not.toBeNull());
     const cell = screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')!.closest('button[data-failed]') as HTMLButtonElement;
     expect(cell.textContent).toContain('后台');
@@ -142,7 +142,7 @@ describe('快速输入', () => {
 
   it('opens as 未接入 while agentd is away, with 重启后台', async () => {
     const m = mount({ presence: { offline: true } });
-    const status = await screen.findByRole('status', { name: '后台服务无响应' });
+    const status = await screen.findByRole('status', { name: '后台服务没有响应' });
     expect(status.textContent).toContain('未接入');
     fireEvent.click(within(status).getByRole('button', { name: /重启后台/ }));
     expect(m.restart).toHaveBeenCalledWith('agentd');

@@ -136,7 +136,7 @@
       "models_unavailable": "内核没有提供模型列表"
     },
     "noNative": "原生设置服务没有响应",
-    "offline": "后台已断开",
+    "offline": "后台服务未运行",
     "refused": "后台没有接受这次修改"
   },
   "perms": {
@@ -193,7 +193,7 @@
   "marks": {
     "attention": "需要注意",
     "deletes": "关掉会删数据",
-    "restart": "⟳ 重启后台后生效",
+    "restart": "⟳ 重启后台服务后生效",
     "draft": "未应用"
   },
   "helper": {
@@ -215,7 +215,7 @@
   },
   "controls": {
     "days": "天",
-    "offReason": "后台服务没有运行，这一项暂时只读",
+    "offReason": "后台服务未运行，这一项暂时只读",
     "unreadTip": "{{label}}：还没读到后台的设置",
     "unread": "未读到"
   },
@@ -232,14 +232,14 @@
     "attention": {
       "voice": "语音合成未连接",
       "perm": "{{perm}}未授予",
-      "engine": "执行内核未就绪",
+      "engine": "内核未就绪",
       "group": "有需要注意的设置（{{list}}）"
     },
-    "agentdRo": "后台服务未连接，该分组暂为只读",
+    "agentdRo": "后台服务未运行，该分组暂为只读",
     "configOpened": "已打开配置文件",
     "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件",
     "agentdTitle": "后台服务",
-    "agentdOff": "后台服务已断开，执行内核相关配置暂为只读",
+    "agentdOff": "后台服务未运行，内核相关配置暂为只读",
     "openConfig": "打开配置文件"
   },
   "deleteConfirm": {
@@ -314,8 +314,8 @@
     "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
     "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
     "readOnly": "AI 设置暂时只读",
-    "agentdDown": "后台服务没有运行",
-    "restartNow": "立即重启后台",
+    "agentdDown": "后台服务未运行",
+    "restartNow": "立即重启后台服务",
     "applying": "正在应用",
     "resetPage": "恢复本页默认（{{n}}）",
     "saving": "正在保存更改",
@@ -511,8 +511,8 @@
     "brief_weekly": "启用每周简报",
     "briefHour": "简报生成时间",
     "exclude": "排除名单与允许名单",
-    "kcur": "当前执行内核 │ 重新检测",
-    "kernel": "执行内核",
+    "kcur": "当前内核 │ 重新检测",
+    "kernel": "内核",
     "acpAgent": "ACP 智能体",
     "svc": "模型提供方",
     "apiBase": "API 地址",
@@ -529,7 +529,7 @@
     "reasoning": "思考",
     "mainModel": "主会话模型",
     "mainEffort": "主会话强度",
-    "routes": "按用途分配执行内核",
+    "routes": "按用途分配内核",
     "piApproval": "写文件或运行命令前请求批准",
     "maxCost": "单次运行费用上限",
     "runsrc": "运行来源",
@@ -540,10 +540,10 @@
     "unpricedOut": "未计价模型输出单价",
     "workspace": "工作区",
     "exe": "可执行文件",
-    "svc_motion": "动作服务",
+    "svc_motion": "动作生成服务",
     "motionBackend": "对话实时动作生成",
     "motionAmbient": "空闲时想新动作",
-    "motionToken": "动作服务令牌",
+    "motionToken": "动作生成服务令牌",
     "svc_mocap": "动捕服务",
     "mocapToken": "动捕服务令牌",
     "svc_llm": "自建模型接口（兼容 API）",
@@ -579,7 +579,7 @@
       "coding_sessions": "Claude Code Codex 会话 日志 审批",
       "daily_brief": "简报 今日 周报 工作记录",
       "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号",
-      "harness_bridge": "执行内核桥接 Claude Code Codex ACP 内核"
+      "harness_bridge": "内核桥接 Claude Code Codex ACP 内核"
     },
     "mute": "静音 只显示文字 仅文字 语音 语音播报",
     "voice_volume": "音量 声音大小 响度 大声 小声 语音",
@@ -754,7 +754,7 @@
     "about-you": "档案"
   },
   "runtimeError": {
-    "native_login_required": "尚未登录该执行内核",
+    "native_login_required": "尚未登录该内核",
     "missing_api_key": "尚未保存该服务的 API Key",
     "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
     "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
@@ -769,10 +769,10 @@
     "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › 内核 点击「重新检测」",
     "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
     "local_runtime_missing": "未找到本机可执行文件",
-    "bundled_runtime_missing": "应用未内置该执行内核",
+    "bundled_runtime_missing": "应用未内置该内核",
     "runtime_missing": "未安装",
     "plugin_off": "需重启后台服务后生效",
-    "runtime_discovery_pending": "正在检测本地执行内核…",
+    "runtime_discovery_pending": "正在检测本地内核…",
     "runtime_probe_pending": "正在检查所选可执行文件…",
     "character_context_unavailable": "角色对话上下文尚未就绪",
     "product_login_required": "尚未在应用内登录该内核，或登录已过期",
@@ -781,7 +781,7 @@
     "login_pending": "已有登录流程进行中，请先完成或取消",
     "login_denied": "登录未完成：已在浏览器取消或未授权",
     "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-    "login_rejected": "执行内核拒绝发起登录，请更新该工具后重试",
+    "login_rejected": "内核拒绝发起登录，请更新该工具后重试",
     "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
     "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
     "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
@@ -799,7 +799,7 @@
     "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
     "secret_store_unavailable": "系统凭据存储无法访问",
     "credential_permissions": "无法读取本地凭据文件",
-    "runtime_settings_unreadable": "无法读取执行内核配置文件",
+    "runtime_settings_unreadable": "无法读取内核配置文件",
     "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
     "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
     "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
@@ -807,10 +807,10 @@
     "credentials_missing": "该连接尚未配置 API Key",
     "pi_model_unavailable": "Pi 未找到所选模型",
     "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-    "sdk_startup_timeout": "执行内核启动超时，请重新检测",
+    "sdk_startup_timeout": "内核启动超时，请重新检测",
     "pi_runner_error": "Pi 运行异常，请重新检测",
     "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
-    "unknown": "后台服务报告该执行内核暂不可用"
+    "unknown": "后台服务报告该内核暂不可用"
   },
   "runtimeFix": {
     "apiKey": "填写 API Key",
@@ -827,7 +827,7 @@
   "band": {
     "light_ai": {
       "desc": "让角色能和你对话、记住你说过的事，并在合适的时候主动搭话。",
-      "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选执行内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。"
+      "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。"
     },
     "voice": {
       "desc": "让角色念出回答，按住快捷键对角色说话。",
@@ -871,7 +871,7 @@
     },
     "harness_bridge": {
       "desc": "改用本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-      "tip": "开启后可将执行内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
+      "tip": "开启后可将内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
     }
   }
 }

@@ -1,9 +1,9 @@
 {
   "shared": {
     "agentd": "后台服务",
-    "agentdNotResponding": "后台服务无响应",
-    "agentdDisconnected": "后台服务已断开",
-    "agentdGone": "后台已断开",
+    "agentdNotResponding": "后台服务没有响应",
+    "agentdDisconnected": "后台服务未运行",
+    "agentdGone": "后台服务未运行",
     "renderHost": "渲染宿主",
     "restart": "重启",
     "restartAvatar": "重启角色进程",
@@ -111,7 +111,7 @@
       "tts": { "name": "口型同步接口", "sub": "连接口型同步接口" },
       "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
       "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
-      "motion": { "name": "动作服务", "sub": "连接动作生成服务" },
+      "motion": { "name": "动作生成服务", "sub": "连接动作生成服务" },
       "mocap": { "name": "动捕服务", "sub": "连接视频动捕服务" },
       "llm": { "name": "模型服务", "sub": "连接兼容模型服务" }
     },
@@ -152,11 +152,11 @@
       "unreachable": "无法连接 TTS 服务",
       "bad_stream": "TTS 返回的音频流损坏",
       "empty_stream": "TTS 未返回音频",
-      "runtime_missing": "执行内核未安装",
-      "local_runtime_missing": "未找到本地执行内核程序",
+      "runtime_missing": "内核未安装",
+      "local_runtime_missing": "未找到本地内核程序",
       "bundled_runtime_missing": "应用内置内核不完整",
-      "runtime_discovery_pending": "正在检测执行内核",
-      "runtime_probe_pending": "正在检查执行内核程序",
+      "runtime_discovery_pending": "正在检测内核",
+      "runtime_probe_pending": "正在检查内核程序",
       "local_node_missing": "未找到本地 Node.js",
       "runtime_version_not_verified": "内核兼容性检查未通过",
       "runtime_protocol_unavailable": "角色入口不可用",
@@ -238,7 +238,7 @@
     },
     "copyDiag": "复制诊断信息",
     "restartAll": "全部重启…",
-    "stateGone": "后台服务断开时无法读取内部状态",
+    "stateGone": "后台服务未运行时无法读取内部状态",
     "stateGoneSince": "最后记录时间为 {{time}}，重启后台服务后将重新读取",
     "stateGoneHint": "重启后台服务后将重新读取",
     "voice": {
@@ -310,8 +310,8 @@
       "linkOk": "连接正常"
     },
     "runtime": {
-      "name": "执行内核",
-      "gone": "后台服务已断开，无法读取内核状态",
+      "name": "内核",
+      "gone": "后台服务未运行，无法读取内核状态",
       "ok": "内核检测通过",
       "unreadable": "无法读取内核状态",
       "go": "设置 › 内核"
@@ -326,7 +326,7 @@
     },
     "voice": {
       "go": "设置 › 交流",
-      "gone": "后台服务已断开，无法读取语音状态",
+      "gone": "后台服务未运行，无法读取语音状态",
       "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
       "textOnly": "当前仅展示文字回复",
       "reconnect": "重新连接",
@@ -339,7 +339,7 @@
       "go": "查看链路",
       "turns": "轮",
       "stoppedAt": "停于 {{time}}",
-      "gone": "后台服务已断开，以下为最后缓存的数据",
+      "gone": "后台服务未运行，以下为最后缓存的数据",
       "hasFails": "存在失败",
       "worst_other": "「{{node}}」失败 {{count}} 次",
       "noFails": "近 1 小时无失败"
@@ -588,8 +588,8 @@
     "readAt": "读取于 <b>{{time}}</b>",
     "stateFailed": "读取角色状态失败：{{why}}",
     "hostNotResponding": "角色渲染进程无响应",
-    "disconnectedAt": "后台服务已断开 │ 状态与决策停于 {{time}}",
-    "disconnectedBefore": "后台服务已断开 │ 状态与决策停于 断开前"
+    "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
+    "disconnectedBefore": "后台服务未运行 │ 状态与决策停于 断开前"
   },
   "errors": {
     "title": "错误",

@@ -141,7 +141,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ### 启用与授权
 
-1. 设置 › 能力 › 功能 › 「电脑操作」（`config.json` 的 `plugins.computer_use`，默认 `false`），保存并重启后台，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
+1. 设置 › 能力 › 功能 › 「电脑操作」（`config.json` 的 `plugins.computer_use`，默认 `false`），保存并重启后台服务，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
 2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题。
 3. 首次观察时角色头顶弹出授权小窗，最多等 `native_wait`。用户核对应用、窗口号、会话后，分别选择允许观察控件、读取文字、截图、执行操作；系统的辅助功能或屏幕录制授权不代替本次任务授权。系统权限只在点对应许可时才请求；截图另外需要屏幕录制。
 4. 观察返回快照和元素引用；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
@@ -163,7 +163,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 `app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,panel,shell}.ts` 管理许可、打断与授权小窗；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
 
-关闭：在设置里关掉开关并重启后台，新会话就不再收到桌面工具；要立即停，用头顶「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
+关闭：在设置里关掉开关并重启后台服务，新会话就不再收到桌面工具；要立即停，用头顶「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
 
 ### 合成窗口验收
 

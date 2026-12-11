@@ -60,7 +60,7 @@ export interface Resources {
         "working": "角色正在处理上一轮对话，请稍候",
         "speaking": "角色正在说话，请稍后再试",
         "switching": "正在切换角色，请稍后再试",
-        "noEngine": "执行内核尚未就绪",
+        "noEngine": "内核尚未就绪",
         "nothingToPlay": "本次没有可播放的回应",
         "noResponse": "未能收到角色回应，请稍后再试"
       },
@@ -136,10 +136,10 @@ export interface Resources {
         "locale_unsupported": "当前语言不支持语音识别"
       },
       "recovery": {
-        "codexLogin": "执行内核未登录：请在终端运行 codex login",
-        "claudeLogin": "执行内核未登录：请在终端运行 claude auth login",
+        "codexLogin": "内核未登录：请在终端运行 codex login",
+        "claudeLogin": "内核未登录：请在终端运行 claude auth login",
         "runtimeMissing": "未检测到 Codex CLI 或 ACP 智能体",
-        "protocolUnavailable": "执行内核协议不可用，请更新 CLI 后重新检测"
+        "protocolUnavailable": "内核协议不可用，请更新 CLI 后重新检测"
       },
       "rejected": {
         "no_reminder_time": "未识别到提醒时间，请重新说明",
@@ -240,7 +240,7 @@ export interface Resources {
       "lookReceipt": "已识读：{{title}}",
       "drop": "拖给角色",
       "dropItems_other": "{{count}} 项",
-      "offline": "后台已断开",
+      "offline": "后台服务未运行",
       "resumeNotice": "回答已保存 │ 可在主窗口继续",
       "accepted": "已接受当前版本",
       "rejected": "已驳回",
@@ -390,7 +390,7 @@ export interface Resources {
       "importMotion": "导入动作",
       "chooseBgm": "选择背景音乐",
       "chooseBgmMessage": "可选：和动作一起播放的音频；取消则不带背景音乐导入",
-      "cleanupUnconfirmed": "后台未连接或未确认清理结果",
+      "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "importPacks": "导入角色",
       "importPacksMessage": "选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选",
       "noPacks": "所选位置没有角色包",
@@ -445,7 +445,7 @@ export interface Resources {
     "open": {
       "artifactGone": "文件可能已被移动、删除或替换，请让角色重新检查结果。",
       "notFound": "找不到该文件或文件夹",
-      "backendDown": "后台服务无响应，暂时无法跳转",
+      "backendDown": "后台服务没有响应，暂时无法跳转",
       "noSession": "未找到该会话",
       "noJump": "当前会话无可用跳转方式",
       "confirmRun": "确认在终端运行以下命令？\n\n{{command}}",
@@ -634,7 +634,7 @@ export interface Resources {
         "invalid_limit": "条数超出范围",
         "not_found": "后台没有这个接口"
       },
-      "offline": "后台已断开",
+      "offline": "后台服务未运行",
       "notSent": "请求没有发出",
       "status": "后台返回 {{status}}",
       "noReason": "没有给出原因"
@@ -819,11 +819,11 @@ export interface Resources {
     },
     "generate": {
       "reason": {
-        "invalid": "动作模型不接受这段描述，换个说法再试",
-        "offline": "后台没有连上",
-        "setup": "动作服务没有设置好或连不上，去「设置 › 服务 › 动作服务」检查",
-        "busy": "动作服务正在启动或正忙，稍后再试",
-        "generate_failed": "动作服务出错了，换个描述或稍后再试",
+        "invalid": "动作生成服务不接受这段描述，换个说法再试",
+        "offline": "后台服务未运行",
+        "setup": "动作生成服务没有设置好或连不上，去「设置 › 服务 › 动作生成服务」检查",
+        "busy": "动作生成服务正在启动或正忙，稍后再试",
+        "generate_failed": "动作生成服务出错了，换个描述或稍后再试",
         "retarget_failed": "生成的动作套不到这个角色身上"
       },
       "play": "播放生成的动作",
@@ -862,7 +862,7 @@ export interface Resources {
         "add": "没能加入动作表：{{reason}}"
       },
       "reason": {
-        "offline": "后台没有连上",
+        "offline": "后台服务未运行",
         "plugin_off": "动作生成已关闭",
         "unknown_motion": "这个动作已经不在了",
         "library_full": "收藏已满，最多 200 个",
@@ -1216,7 +1216,7 @@ export interface Resources {
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
       "agentd": "后台服务",
-      "agentdDown": "后台服务已断开，当前显示断开前的角色状态与参数{{at}}",
+      "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
       "recordedAt": "（记录时间：{{time}}）",
       "reconnecting": "正在重新连接后台服务…"
     },
@@ -1408,7 +1408,7 @@ export interface Resources {
       "noRun": "没有执行中的任务"
     },
     "readBanner": {
-      "disconnected": "后台服务已断开：对话和任务显示上次读到的数据",
+      "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
       "openDiag": "查看诊断 →",
       "readFailed": "对话记录读取失败",
       "errorCode": "错误码",
@@ -1417,7 +1417,7 @@ export interface Resources {
     "load": {
       "conversations": "读取对话失败",
       "tasks": "读取任务失败",
-      "offline": "{{what}}：后台服务已断开",
+      "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务没有响应",
       "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
@@ -1441,7 +1441,7 @@ export interface Resources {
       "removeFile": "移除 {{name}}",
       "removeLook": "移除屏幕识读",
       "cancelNoMem": "取消「此轮不记录」",
-      "kernelNotReady": "执行内核未就绪",
+      "kernelNotReady": "内核未就绪",
       "kernelNameNotReady": "{{name}} 未就绪",
       "kernelLink": "设置 › 内核",
       "recheck": "重新检测",
@@ -1670,9 +1670,9 @@ export interface Resources {
       "swapFailed": "未能切换出场角色",
       "swapped": "已切换「{{name}}」出场",
       "activateFailed": "未能切换对话",
-      "kernelReady": "执行内核已就绪",
-      "mainKernelNotReady": "重新检测：主执行内核仍未就绪",
-      "kernelNotReady": "重新检测：执行内核仍未就绪",
+      "kernelReady": "内核已就绪",
+      "mainKernelNotReady": "重新检测：主内核仍未就绪",
+      "kernelNotReady": "重新检测：内核仍未就绪",
       "acceptFailed": "未能接受",
       "rejectFailed": "驳回未生效",
       "accepted": "已接受 v{{version}}",
@@ -1697,8 +1697,8 @@ export interface Resources {
       "unknown_conversation": "对话已不存在",
       "invalid_text": "内容为空或超过 8000 字符",
       "invalid_title": "标题长度须为 1–80 个字符",
-      "native_harness_required": "当前执行内核不支持排入后台任务",
-      "character_runtime_unavailable": "执行内核未启动",
+      "native_harness_required": "当前内核不支持排入后台任务",
+      "character_runtime_unavailable": "内核未启动",
       "invalid_answers": "每个问题均须作答",
       "invalid_approval": "审批仅支持允许或拒绝",
       "approval_expired": "审批已过期",
@@ -1721,8 +1721,8 @@ export interface Resources {
       "switch_timeout": "切换角色超时，尚未完成加载",
       "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
       "unfinished": "操作未完成",
-      "offline": "后台服务已断开",
-      "kernelNotReady": "执行内核未就绪",
+      "offline": "后台服务未运行",
+      "kernelNotReady": "内核未就绪",
       "refused": "后台服务拒绝了该请求"
     }
   };
@@ -1831,9 +1831,9 @@ export interface Resources {
   "diag": {
     "shared": {
       "agentd": "后台服务",
-      "agentdNotResponding": "后台服务无响应",
-      "agentdDisconnected": "后台服务已断开",
-      "agentdGone": "后台已断开",
+      "agentdNotResponding": "后台服务没有响应",
+      "agentdDisconnected": "后台服务未运行",
+      "agentdGone": "后台服务未运行",
       "renderHost": "渲染宿主",
       "restart": "重启",
       "restartAvatar": "重启角色进程",
@@ -1951,7 +1951,7 @@ export interface Resources {
           "sub": "连接 OpenAI 兼容接口"
         },
         "motion": {
-          "name": "动作服务",
+          "name": "动作生成服务",
           "sub": "连接动作生成服务"
         },
         "mocap": {
@@ -2000,11 +2000,11 @@ export interface Resources {
         "unreachable": "无法连接 TTS 服务",
         "bad_stream": "TTS 返回的音频流损坏",
         "empty_stream": "TTS 未返回音频",
-        "runtime_missing": "执行内核未安装",
-        "local_runtime_missing": "未找到本地执行内核程序",
+        "runtime_missing": "内核未安装",
+        "local_runtime_missing": "未找到本地内核程序",
         "bundled_runtime_missing": "应用内置内核不完整",
-        "runtime_discovery_pending": "正在检测执行内核",
-        "runtime_probe_pending": "正在检查执行内核程序",
+        "runtime_discovery_pending": "正在检测内核",
+        "runtime_probe_pending": "正在检查内核程序",
         "local_node_missing": "未找到本地 Node.js",
         "runtime_version_not_verified": "内核兼容性检查未通过",
         "runtime_protocol_unavailable": "角色入口不可用",
@@ -2086,7 +2086,7 @@ export interface Resources {
       },
       "copyDiag": "复制诊断信息",
       "restartAll": "全部重启…",
-      "stateGone": "后台服务断开时无法读取内部状态",
+      "stateGone": "后台服务未运行时无法读取内部状态",
       "stateGoneSince": "最后记录时间为 {{time}}，重启后台服务后将重新读取",
       "stateGoneHint": "重启后台服务后将重新读取",
       "voice": {
@@ -2158,8 +2158,8 @@ export interface Resources {
         "linkOk": "连接正常"
       },
       "runtime": {
-        "name": "执行内核",
-        "gone": "后台服务已断开，无法读取内核状态",
+        "name": "内核",
+        "gone": "后台服务未运行，无法读取内核状态",
         "ok": "内核检测通过",
         "unreadable": "无法读取内核状态",
         "go": "设置 › 内核"
@@ -2174,7 +2174,7 @@ export interface Resources {
       },
       "voice": {
         "go": "设置 › 交流",
-        "gone": "后台服务已断开，无法读取语音状态",
+        "gone": "后台服务未运行，无法读取语音状态",
         "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
         "reconnect": "重新连接",
@@ -2187,7 +2187,7 @@ export interface Resources {
         "go": "查看链路",
         "turns": "轮",
         "stoppedAt": "停于 {{time}}",
-        "gone": "后台服务已断开，以下为最后缓存的数据",
+        "gone": "后台服务未运行，以下为最后缓存的数据",
         "hasFails": "存在失败",
         "worst_other": "「{{node}}」失败 {{count}} 次",
         "noFails": "近 1 小时无失败"
@@ -2452,8 +2452,8 @@ export interface Resources {
       "readAt": "读取于 <b>{{time}}</b>",
       "stateFailed": "读取角色状态失败：{{why}}",
       "hostNotResponding": "角色渲染进程无响应",
-      "disconnectedAt": "后台服务已断开 │ 状态与决策停于 {{time}}",
-      "disconnectedBefore": "后台服务已断开 │ 状态与决策停于 断开前"
+      "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
+      "disconnectedBefore": "后台服务未运行 │ 状态与决策停于 断开前"
     },
     "errors": {
       "title": "错误",
@@ -2506,13 +2506,13 @@ export interface Resources {
         "refusal": "模型拒绝了这次请求，请调整请求内容",
         "tool_failed": "工具执行失败，请检查操作后重试",
         "usage_cap": "已达到用量上限，请稍后再试或调整用量设置",
-        "native_login_required": "当前执行内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › 内核」重新检测",
-        "bundled_cli_missing": "内置执行内核文件不完整，请重新安装应用",
-        "bundled_runtime_missing": "应用未内置该执行内核，请在「设置 › 内核」切换运行来源",
-        "runtime_protocol_unavailable": "执行内核入口不可用，请更新工具后在「设置 › 内核」重新检测",
-        "api_error": "执行内核调用失败，请在「设置 › 内核」重新检测",
+        "native_login_required": "当前内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › 内核」重新检测",
+        "bundled_cli_missing": "内置内核文件不完整，请重新安装应用",
+        "bundled_runtime_missing": "应用未内置该内核，请在「设置 › 内核」切换运行来源",
+        "runtime_protocol_unavailable": "内核入口不可用，请更新工具后在「设置 › 内核」重新检测",
+        "api_error": "内核调用失败，请在「设置 › 内核」重新检测",
         "pi_connection_missing": "尚未配置模型连接，请前往「设置 › 内核」填写 API Key",
-        "product_login_required": "执行内核尚未在应用内登录，请前往「设置 › 内核」登录后重试",
+        "product_login_required": "内核尚未在应用内登录，请前往「设置 › 内核」登录后重试",
         "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › 内核」重新检测",
         "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › 内核」填写",
         "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › 内核」重新检测",
@@ -2520,8 +2520,8 @@ export interface Resources {
         "character_context_unavailable": "角色资料尚未就绪，请稍后重试",
         "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › 内核」选择",
         "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › 内核」重新检测",
-        "runtime_version_not_verified": "执行内核版本未通过兼容检查，请更新后在「设置 › 内核」重新检测",
-        "no_llm": "执行内核尚未就绪",
+        "runtime_version_not_verified": "内核版本未通过兼容检查，请更新后在「设置 › 内核」重新检测",
+        "no_llm": "内核尚未就绪",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
         "version_conflict": "该记录已更新，请刷新后重试",
@@ -2550,12 +2550,12 @@ export interface Resources {
         "unauthorized": "后台服务拒绝访问",
         "resetting": "后台服务正在重置，请稍后重试",
         "shutting_down": "后台服务正在退出",
-        "character_runtime_unavailable": "执行内核尚未启动",
+        "character_runtime_unavailable": "内核尚未启动",
         "delivery_store_unavailable": "任务交付记录暂不可用",
         "interaction_expired": "该请求已过期，请重新发起",
         "approval_expired": "该请求已过期，请重新发起",
         "invalid_answers": "回答格式无效，请重新填写",
-        "offline": "后台服务已断开",
+        "offline": "后台服务未运行",
         "declined": "请求未获应用批准",
         "unclassified_route": "请求未获应用批准",
         "route_class": "请求未获应用批准",
@@ -3471,7 +3471,7 @@ export interface Resources {
       "unreachable": "不可达",
       "reason": {
         "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-        "noEntry": "执行内核入口不可用，请更新 CLI 工具后点击「重新检测」",
+        "noEntry": "内核入口不可用，请更新 CLI 工具后点击「重新检测」",
         "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
       },
       "runLead": "在终端执行",
@@ -4015,7 +4015,7 @@ export interface Resources {
       },
       "teach-model": {
         "1": "这是 AI 对话的开关。开着时我才能和你聊天，记住你说过的事。还关着就先打开。",
-        "2": "这是我现在用的执行内核。没准备好时，这里会写缺什么，点旁边的链接去登录或选账号。",
+        "2": "这是我现在用的内核。没准备好时，这里会写缺什么，点旁边的链接去登录或选账号。",
         "3": "连上模型后，到「对话」页跟我说句话试试。",
         "title": "连接模型"
       }
@@ -4127,7 +4127,7 @@ export interface Resources {
         "light_ai": "已在「设置 › 内核」中关闭「AI 对话」，暂不记录或整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
-      "unlinked": "后台服务已断开，无法读取或写入记忆；请重启后台服务后恢复。"
+      "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
     },
     "toast": {
       "conflict": "已在其他位置更新，已重新读取",
@@ -4146,7 +4146,7 @@ export interface Resources {
         "clear": "未能清空：{{reason}}"
       },
       "exportReason": {
-        "offline": "后台服务已断开",
+        "offline": "后台服务未运行",
         "unsupported": "当前窗口不支持保存文件",
         "failed": "文件保存失败"
       },
@@ -5465,7 +5465,7 @@ export interface Resources {
       "today": "今日",
       "refreshFailed": "刷新失败",
       "lostUnauthorized": "后台服务拒绝访问",
-      "lostNoResponse": "后台服务无响应",
+      "lostNoResponse": "后台服务没有响应",
       "offlineTitle": "后台服务",
       "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
       "reread": "重新读取",
@@ -5552,7 +5552,7 @@ export interface Resources {
       },
       "cost": {
         "name": "模型用量费用（按记账日）",
-        "src": "对话、执行内核与记忆整理消耗"
+        "src": "对话、内核与记忆整理消耗"
       },
       "code": {
         "name": "智能体会话",
@@ -5821,7 +5821,7 @@ export interface Resources {
         "resume": "恢复",
         "copy": "复制",
         "terminal": "在终端运行",
-        "recheck": "检测执行内核"
+        "recheck": "检测内核"
       },
       "jumped": "已切换至终端：{{agent}} │ {{title}}",
       "snoozed_other": "已延后 {{count}} 分钟",
@@ -5833,11 +5833,11 @@ export interface Resources {
       "quietOff": "已退出免打扰",
       "copied": "已复制：{{value}}",
       "ranInTerminal": "已在终端运行命令：{{value}}，完成登录后请点击「重新检测」",
-      "rechecked": "已完成执行内核检测"
+      "rechecked": "已完成内核检测"
     },
     "err": {
       "client": "客户端未完成该操作",
-      "offline": "后台服务已断开",
+      "offline": "后台服务未运行",
       "refused": "客户端拒绝了该请求",
       "unfinished": "客户端未完成该请求",
       "unauthorized": "后台服务拒绝访问",
@@ -6253,7 +6253,7 @@ export interface Resources {
       },
       "since": "今日 00:00 起",
       "live": "实时",
-      "offline": "后台服务已断开 │ 管线数据显示断开前缓存状态",
+      "offline": "后台服务未运行 │ 管线数据显示断开前缓存状态",
       "stationDetail": "工位详情"
     }
   };
@@ -6265,7 +6265,7 @@ export interface Resources {
     "daily_brief": "每日简报",
     "coding_sessions": "智能体会话",
     "personal_agent": "派发任务与定时任务",
-    "harness_bridge": "外部执行内核接入",
+    "harness_bridge": "外部内核接入",
     "computer_use": "电脑操作",
     "external_access": "外部智能体接入",
     "motion_generation": "动作生成",
@@ -6409,7 +6409,7 @@ export interface Resources {
         "models_unavailable": "内核没有提供模型列表"
       },
       "noNative": "原生设置服务没有响应",
-      "offline": "后台已断开",
+      "offline": "后台服务未运行",
       "refused": "后台没有接受这次修改"
     },
     "perms": {
@@ -6466,7 +6466,7 @@ export interface Resources {
     "marks": {
       "attention": "需要注意",
       "deletes": "关掉会删数据",
-      "restart": "⟳ 重启后台后生效",
+      "restart": "⟳ 重启后台服务后生效",
       "draft": "未应用"
     },
     "helper": {
@@ -6488,7 +6488,7 @@ export interface Resources {
     },
     "controls": {
       "days": "天",
-      "offReason": "后台服务没有运行，这一项暂时只读",
+      "offReason": "后台服务未运行，这一项暂时只读",
       "unreadTip": "{{label}}：还没读到后台的设置",
       "unread": "未读到"
     },
@@ -6505,14 +6505,14 @@ export interface Resources {
       "attention": {
         "voice": "语音合成未连接",
         "perm": "{{perm}}未授予",
-        "engine": "执行内核未就绪",
+        "engine": "内核未就绪",
         "group": "有需要注意的设置（{{list}}）"
       },
-      "agentdRo": "后台服务未连接，该分组暂为只读",
+      "agentdRo": "后台服务未运行，该分组暂为只读",
       "configOpened": "已打开配置文件",
       "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件",
       "agentdTitle": "后台服务",
-      "agentdOff": "后台服务已断开，执行内核相关配置暂为只读",
+      "agentdOff": "后台服务未运行，内核相关配置暂为只读",
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
@@ -6587,8 +6587,8 @@ export interface Resources {
       "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
       "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
       "readOnly": "AI 设置暂时只读",
-      "agentdDown": "后台服务没有运行",
-      "restartNow": "立即重启后台",
+      "agentdDown": "后台服务未运行",
+      "restartNow": "立即重启后台服务",
       "applying": "正在应用",
       "resetPage": "恢复本页默认（{{n}}）",
       "saving": "正在保存更改",
@@ -6784,8 +6784,8 @@ export interface Resources {
       "brief_weekly": "启用每周简报",
       "briefHour": "简报生成时间",
       "exclude": "排除名单与允许名单",
-      "kcur": "当前执行内核 │ 重新检测",
-      "kernel": "执行内核",
+      "kcur": "当前内核 │ 重新检测",
+      "kernel": "内核",
       "acpAgent": "ACP 智能体",
       "svc": "模型提供方",
       "apiBase": "API 地址",
@@ -6802,7 +6802,7 @@ export interface Resources {
       "reasoning": "思考",
       "mainModel": "主会话模型",
       "mainEffort": "主会话强度",
-      "routes": "按用途分配执行内核",
+      "routes": "按用途分配内核",
       "piApproval": "写文件或运行命令前请求批准",
       "maxCost": "单次运行费用上限",
       "runsrc": "运行来源",
@@ -6813,10 +6813,10 @@ export interface Resources {
       "unpricedOut": "未计价模型输出单价",
       "workspace": "工作区",
       "exe": "可执行文件",
-      "svc_motion": "动作服务",
+      "svc_motion": "动作生成服务",
       "motionBackend": "对话实时动作生成",
       "motionAmbient": "空闲时想新动作",
-      "motionToken": "动作服务令牌",
+      "motionToken": "动作生成服务令牌",
       "svc_mocap": "动捕服务",
       "mocapToken": "动捕服务令牌",
       "svc_llm": "自建模型接口（兼容 API）",
@@ -6852,7 +6852,7 @@ export interface Resources {
         "coding_sessions": "Claude Code Codex 会话 日志 审批",
         "daily_brief": "简报 今日 周报 工作记录",
         "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号",
-        "harness_bridge": "执行内核桥接 Claude Code Codex ACP 内核"
+        "harness_bridge": "内核桥接 Claude Code Codex ACP 内核"
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
       "voice_volume": "音量 声音大小 响度 大声 小声 语音",
@@ -7027,7 +7027,7 @@ export interface Resources {
       "about-you": "档案"
     },
     "runtimeError": {
-      "native_login_required": "尚未登录该执行内核",
+      "native_login_required": "尚未登录该内核",
       "missing_api_key": "尚未保存该服务的 API Key",
       "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
       "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
@@ -7042,10 +7042,10 @@ export interface Resources {
       "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › 内核 点击「重新检测」",
       "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
       "local_runtime_missing": "未找到本机可执行文件",
-      "bundled_runtime_missing": "应用未内置该执行内核",
+      "bundled_runtime_missing": "应用未内置该内核",
       "runtime_missing": "未安装",
       "plugin_off": "需重启后台服务后生效",
-      "runtime_discovery_pending": "正在检测本地执行内核…",
+      "runtime_discovery_pending": "正在检测本地内核…",
       "runtime_probe_pending": "正在检查所选可执行文件…",
       "character_context_unavailable": "角色对话上下文尚未就绪",
       "product_login_required": "尚未在应用内登录该内核，或登录已过期",
@@ -7054,7 +7054,7 @@ export interface Resources {
       "login_pending": "已有登录流程进行中，请先完成或取消",
       "login_denied": "登录未完成：已在浏览器取消或未授权",
       "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-      "login_rejected": "执行内核拒绝发起登录，请更新该工具后重试",
+      "login_rejected": "内核拒绝发起登录，请更新该工具后重试",
       "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
       "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
       "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
@@ -7072,7 +7072,7 @@ export interface Resources {
       "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
       "secret_store_unavailable": "系统凭据存储无法访问",
       "credential_permissions": "无法读取本地凭据文件",
-      "runtime_settings_unreadable": "无法读取执行内核配置文件",
+      "runtime_settings_unreadable": "无法读取内核配置文件",
       "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
       "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
       "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
@@ -7080,10 +7080,10 @@ export interface Resources {
       "credentials_missing": "该连接尚未配置 API Key",
       "pi_model_unavailable": "Pi 未找到所选模型",
       "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-      "sdk_startup_timeout": "执行内核启动超时，请重新检测",
+      "sdk_startup_timeout": "内核启动超时，请重新检测",
       "pi_runner_error": "Pi 运行异常，请重新检测",
       "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
-      "unknown": "后台服务报告该执行内核暂不可用"
+      "unknown": "后台服务报告该内核暂不可用"
     },
     "runtimeFix": {
       "apiKey": "填写 API Key",
@@ -7100,7 +7100,7 @@ export interface Resources {
     "band": {
       "light_ai": {
         "desc": "让角色能和你对话、记住你说过的事，并在合适的时候主动搭话。",
-        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选执行内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。"
+        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。"
       },
       "voice": {
         "desc": "让角色念出回答，按住快捷键对角色说话。",
@@ -7144,7 +7144,7 @@ export interface Resources {
       },
       "harness_bridge": {
         "desc": "改用本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-        "tip": "开启后可将执行内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
+        "tip": "开启后可将内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
       }
     }
   };
@@ -7176,7 +7176,7 @@ export interface Resources {
       "defaultModel": "默认模型",
       "modelsFetched_other": "已获取模型列表：{{count}} 个可用",
       "modelsFetchFailed": "未能获取模型列表：{{error}}",
-      "restartToApply": "重启后台后生效",
+      "restartToApply": "重启后台服务后生效",
       "reconnect": "重新连接",
       "loginStartFailed": "未能发起登录：{{error}}",
       "loginPendingBrowser": "请在浏览器中完成登录后返回",
@@ -7270,7 +7270,7 @@ export interface Resources {
         "info": "仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
       },
       "featuresSection": "功能",
-      "motionService": "动作服务",
+      "motionService": "动作生成服务",
       "mocapService": "动捕服务",
       "perm": {
         "section": "系统权限",
@@ -7303,7 +7303,7 @@ export interface Resources {
       "saveFailed": "未能保存 API Key：{{error}}",
       "removeTitle": "确认移除 {{name}} 的 API Key？",
       "removeWarning": "此操作将立即删除密钥且不可撤销",
-      "removeNote": "使用该密钥的执行内核将停止工作，直至重新配置。",
+      "removeNote": "使用该密钥的内核将停止工作，直至重新配置。",
       "removed": "已移除 API Key",
       "removeFailed": "未能移除 API Key：{{error}}",
       "replace": "替换",
@@ -7393,7 +7393,7 @@ export interface Resources {
           "agentd": "后台服务",
           "shell": "界面",
           "voice": "语音",
-          "motion": "动作服务",
+          "motion": "动作生成服务",
           "mocap": "动捕服务",
           "llm": "模型服务",
           "others": "其他程序"
@@ -7514,7 +7514,7 @@ export interface Resources {
       "language": "语言",
       "replyLang": {
         "desc": "角色回复、念出回复和识别你说话都用这种语言",
-        "info": "跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由执行内核自身配置决定，识别说话用界面语言。"
+        "info": "跟随对话：按你最近一条消息的语言回复、念出和识别，还没有对话时用界面语言。按内核设置：回复语言交由内核自身配置决定，识别说话用界面语言。"
       },
       "desktop": "桌面显示",
       "switchTitleDesc": "切换角色时在所在屏幕中央短暂展示角色名称标题",
@@ -7567,13 +7567,13 @@ export interface Resources {
     },
     "kernel": {
       "pickSection": "选择内核",
-      "pickInfo": "执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
-      "offHint": "开启后可设置执行内核、账号与模型",
+      "pickInfo": "内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
+      "offHint": "开启后可设置内核、账号与模型",
       "readingState": "正在读取内核状态…",
       "ai": {
         "descOn": "开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行",
         "descOff": "关闭后，角色将停止回复消息且不记录新对话",
-        "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部执行内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
+        "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
         "notRead": "尚未读取设置"
       },
       "loginHead": "登录",
@@ -7591,11 +7591,11 @@ export interface Resources {
         "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
         "api_key": "使用下方保存的 API Key（按用量计费）",
         "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
-        "own": "使用执行内核自身登录状态",
+        "own": "使用内核自身登录状态",
         "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
       },
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
-      "mainModelDesc": "留空时使用执行内核默认模型",
+      "mainModelDesc": "留空时使用内核默认模型",
       "pickAcpFirst": "请先选择 ACP 智能体",
       "perMillion": "每百万 Token",
       "capsSection": "用量上限",
@@ -7789,7 +7789,7 @@ export interface Resources {
       "notSaved": "没有保存「{{label}}」：{{error}}",
       "unreadTitle": "{{label}}：还没读到后台的设置",
       "unread": "未读到",
-      "agentdOffRo": "后台服务没有运行，这一项暂时只读",
+      "agentdOffRo": "后台服务未运行，这一项暂时只读",
       "awarenessFold": "窗口文本、屏幕读取粒度、网页正文、输入文本、操作时间线",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
@@ -7822,39 +7822,39 @@ export interface Resources {
     "secrets": {
       "motionFail": {
         "busy": "服务繁忙",
-        "no_service": "未配置动作服务",
-        "ensure_failed": "未能启动动作服务",
+        "no_service": "未配置动作生成服务",
+        "ensure_failed": "未能启动动作生成服务",
         "unsupported_motion_format": "服务未声明兼容的动作格式",
         "invalid_motion_skeleton": "骨架格式无效",
         "invalid_motion_format": "返回值非有效动作数据",
         "retarget_failed": "未能重定向到当前角色"
       },
-      "motionTokenDeleted": "已删除动作服务令牌",
+      "motionTokenDeleted": "已删除动作生成服务令牌",
       "mocapTokenDeleted": "已删除动捕服务令牌",
       "motionOn": "已开启对话实时动作生成",
-      "motionOff": "已切换为仅使用角色自带动作",
+      "motionOff": "已切换为仅使用角色动作",
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
       "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
       "needPlugin": "需先在「能力 › 动作生成」开启功能",
-      "needService": "需先在上方配置并应用动作服务",
-      "backendOn": "已开启：对话中角色库未覆盖的动作将由动作服务实时生成",
-      "backendOff": "关闭：对话仅使用角色自带动作，动作服务仅用于手动试播",
+      "needService": "需先在上方配置并应用动作生成服务",
+      "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
+      "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
       "realtime": "对话实时动作生成",
       "realtimeInfo": "开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。",
       "ambient": "空闲时想新动作",
       "ambientDesc": "你不忙时，角色偶尔自己想一个新的小动作；只在接通电源时",
-      "ambientInfo": "会在后台使用动作模型，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
+      "ambientInfo": "会在后台使用动作生成服务，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
       "ambientNeedRealtime": "需先开启上方的「对话实时动作生成」",
       "ambientOn": "角色空闲时会想新动作了",
       "ambientOff": "角色空闲时不再想新动作",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
-      "motionTokenInfo": "令牌仅保存于后台服务；更改动作服务地址后将自动清除旧令牌。",
-      "motionTokenLabel": "动作服务令牌",
+      "motionTokenInfo": "令牌仅保存于后台服务；更改动作生成服务地址后将自动清除旧令牌。",
+      "motionTokenLabel": "动作生成服务令牌",
       "mocapTokenStored": "令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
       "mocapTokenLabel": "动捕服务令牌",
       "mocapOff": "视频动捕未开启",
       "llmKeyLabel": "自建模型接口 API Key",
-      "llmNeedPi": "需将执行内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
+      "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
       "llmNotUsed": "Pi 当前未使用该接口"
     },
     "services": {
@@ -7928,7 +7928,7 @@ export interface Resources {
       "engineInfo": "第一次需要时会先问你，再下载约 2.6 GB 的底模。",
       "gsvVariant": {
         "desc": "快速出声快；细腻每句计算更多，出声更慢",
-        "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台后生效。"
+        "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台服务后生效。"
       },
       "base": "底模",
       "baseAsk": "未下载 │ {{ask}}",
@@ -8287,9 +8287,9 @@ export interface Resources {
   };
   "shell": {
     "listSep": "、",
-    "agentdOffline": "后台服务已断开",
+    "agentdOffline": "后台服务未运行",
     "switches": {
-      "harnessBridge": "外部执行内核接入（Codex / Claude Code / ACP）",
+      "harnessBridge": "外部内核接入（Codex / Claude Code / ACP）",
       "offReason": "已关闭：请在设置中开启「{{name}}」"
     },
     "desktop": {
@@ -8344,8 +8344,8 @@ export interface Resources {
       },
       "recheck": {
         "label": "重新检测内核",
-        "words": "kernel runtime recheck 运行时 执行内核",
-        "noEngine": "重新检测失败：未选中执行内核",
+        "words": "kernel runtime recheck 运行时 内核",
+        "noEngine": "重新检测失败：未选中内核",
         "notSignedIn": "已重新检测：{{name}} 未登录",
         "notReady": "已重新检测：{{name}} 尚未就绪",
         "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
@@ -8429,11 +8429,11 @@ export interface Resources {
       "sendFailed": "发送失败：{{reason}}"
     },
     "agentd": {
-      "offline": "未接入：无法连接后台服务",
+      "offline": "后台服务未运行",
       "unreachable": "连不上后台",
       "notRunning": "后台服务未运行",
-      "noResponse": "后台服务无响应",
-      "kernelNotReady": "执行内核未就绪"
+      "noResponse": "后台服务没有响应",
+      "kernelNotReady": "内核未就绪"
     },
     "bubble": {
       "kind": {
@@ -8490,7 +8490,7 @@ export interface Resources {
         "other": "提示"
       },
       "offlineCap": "未接入",
-      "offlineTip": "未接入：无法连接后台服务，点击重启",
+      "offlineTip": "后台服务未运行，点击重启",
       "waiting_other": "待批准 {{count}} 项",
       "waitingCap": "待批准 {{count}}",
       "reminders_other": "提醒 {{count}} 条",
@@ -8880,7 +8880,7 @@ export interface Resources {
         "archived": "会话已归档",
         "start_failed": "智能体工具启动失败",
         "character_busy": "角色正在执行，请稍后再试",
-        "personal_runtime_required": "执行内核尚未就绪",
+        "personal_runtime_required": "内核尚未就绪",
         "checkpoint_missing": "未找到可继续的断点进度",
         "invalid_payload": "请求参数不完整",
         "invalid_answers": "每个问题均须作答",
@@ -8899,7 +8899,7 @@ export interface Resources {
       "pickEach": "请为每个问题选择一项回答",
       "incomplete": "操作未完成",
       "incompleteWith": "操作未完成：{{message}}",
-      "offline": "后台服务已断开",
+      "offline": "后台服务未运行",
       "nothingToStop": "这项任务没有可停止的运行",
       "cannotNote": "这项任务不能补充要求",
       "copyCode": "复制错误码",
@@ -9299,8 +9299,8 @@ export interface Resources {
   };
   "trace": {
     "source": {
-      "text": "用户输入",
-      "voice": "用户语音",
+      "text": "文本",
+      "voice": "语音",
       "desktop": "桌面输入",
       "gift": "用户交互",
       "proactive": "主动发起",
@@ -9595,7 +9595,7 @@ export interface Resources {
       "copiedLines_other": "已复制 {{count}} 行",
       "readFailed": "读取失败",
       "live": "实时",
-      "agentdDown": "后台服务已断开",
+      "agentdDown": "后台服务未运行",
       "noEvents": "该轮次未保留追踪事件",
       "pickTurn": "请选择轮次查看执行轨迹",
       "turnHere": "此处将显示单轮执行轨迹",
@@ -9622,7 +9622,7 @@ export interface Resources {
     },
     "list": {
       "readFailed": "无法读取对话轮次",
-      "agentdDown": "后台服务已断开。",
+      "agentdDown": "后台服务未运行。",
       "none": "近 24 小时无对话轮次",
       "toChat": "前往对话",
       "noMatch": "无符合条件的轮次",
@@ -9681,8 +9681,8 @@ export interface Resources {
     "effectTag": {
       "backend": {
         "name": "后台",
-        "title": "修改后须重启后台生效",
-        "pendingTitle": "已保存，重启后台后生效"
+        "title": "修改后须重启后台服务生效",
+        "pendingTitle": "已保存，重启后台服务后生效"
       },
       "character": {
         "name": "角色",

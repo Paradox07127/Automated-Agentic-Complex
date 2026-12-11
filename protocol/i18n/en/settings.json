@@ -136,7 +136,7 @@
       "models_unavailable": "The AI Engine didn’t provide a model list"
     },
     "noNative": "The settings service isn’t responding",
-    "offline": "Background service disconnected",
+    "offline": "Background service not running",
     "refused": "The background service didn’t accept this change"
   },
   "perms": {
@@ -237,11 +237,11 @@
       "engine": "AI Engine not ready",
       "group": "Settings need attention ({{list}})"
     },
-    "agentdRo": "The background service isn’t connected, so this group is read-only for now",
+    "agentdRo": "The background service isn’t running, so this group is read-only for now",
     "configOpened": "Opened the config file",
     "configCannotOpen": "The config file can’t be opened directly here",
     "agentdTitle": "Background Service",
-    "agentdOff": "The background service is disconnected, so AI Engine settings are read-only for now",
+    "agentdOff": "The background service isn’t running, so AI Engine settings are read-only for now",
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
@@ -550,10 +550,10 @@
     "unpricedOut": "Output Price for Unpriced Models",
     "workspace": "Workspace",
     "exe": "Executable",
-    "svc_motion": "Motion Service",
+    "svc_motion": "Motion Generation Service",
     "motionBackend": "Live Motion Generation in Chat",
     "motionAmbient": "New Motions While Idle",
-    "motionToken": "Motion Service Token",
+    "motionToken": "Motion Generation Service Token",
     "svc_mocap": "Motion Capture Service",
     "mocapToken": "Motion Capture Service Token",
     "svc_llm": "Self-Hosted Model API (Compatible API)",

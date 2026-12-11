@@ -433,6 +433,6 @@ describe('deliver', () => {
     await ready.a.recheck();
     const chatOff = await deps({ push: (m) => void pushed.push(m), reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: runtime(false) } }, []);
     await chatOff.a.recheck();
-    expect(pushed).toEqual(['执行内核已就绪', '重新检测：主执行内核仍未就绪']);
+    expect(pushed).toEqual(['内核已就绪', '重新检测：主内核仍未就绪']);
   });
 });
