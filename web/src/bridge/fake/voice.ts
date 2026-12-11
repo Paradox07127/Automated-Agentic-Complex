@@ -22,7 +22,7 @@ const PROFILES: WireVoiceProfile[] = [
 /** The package's own model for the built-in engine: its reference clips in her language, the first the default. */
 const PACKAGE_PROFILES: WireVoiceProfile[] = [
   {
-    id: '', variant: 'v5turbo', postprocess: null, defaults: { temperature: 1, top_k: 15, sample_steps: 4, cfg_rate: 0 }, default_reference_id: 'reference-1', version: '20261130.1',
+    id: '', variant: 'v5turbo', postprocess: null, defaults: { temperature: 1, top_k: 15, sample_steps: null, cfg_rate: null }, default_reference_id: 'reference-1', version: '20261130.1',
     references: REFERENCES.map((r, i) => ({ ...r, id: `reference-${i + 1}` })),
   },
 ];
