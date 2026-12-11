@@ -4,7 +4,6 @@ export type TaskAction =
   | { kind: 'reject'; deliveryId: string; note: string; useCurrentKernel: boolean }
   | { kind: 'continue'; note: string; useCurrentKernel: boolean }
   | { kind: 'stop' }
-  | { kind: 'open_pending'; pendingId: string }
   /** The task's turn on 诊断 › 对话轮次; the turn list when the task has no run. */
   | { kind: 'open_timeline' }
   | { kind: 'jump_terminal'; sessionId: string }

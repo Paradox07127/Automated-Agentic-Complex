@@ -36,7 +36,7 @@ describe('session state words', () => {
     const task = { id: 'tk-1', title: '修 HostLink', source: 'ext', target: 'claude', created_at: now - 60_000, updated_at: now } as unknown as Task;
     const view = { tasks: [task], sessions: [], pending: [], goals: [], effective: { 'tk-1': 'running' }, activeRuns: {} } as unknown as TasksView;
     const read = (activeRuns: TasksView['activeRuns']) => {
-      const cards = buildCards({ ...view, activeRuns }, undefined, now);
+      const cards = buildCards({ ...view, activeRuns }, now);
       return cards[0]!.stateText;
     };
     expect(read({ 'tk-1': { state: 'running_tool', tool: 'Bash' } as ActiveRun })).toBe('工具执行中 │ Bash');

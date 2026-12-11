@@ -15,7 +15,7 @@ import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
 import type { WireSession } from '../../src/domain/wire';
 import { TasksPage } from '../../src/pages/tasks/Page';
-import type { TasksListPage } from '../../src/data/tasksBase';
+import type { TasksBase, TasksListPage } from '../../src/data/tasksBase';
 import { pluginsOn, pluginsReset } from './plugins';
 import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
@@ -26,7 +26,6 @@ import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/mo
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
 import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { kernelName, loadSessionLines, loadTaskExtras, useTasksFeed, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
-import type { TasksBase } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
 

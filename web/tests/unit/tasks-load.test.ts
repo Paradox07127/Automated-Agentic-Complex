@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdConnection, AgentdResponse } from '../../src/bridge/protocol';
-import { loadPending, loadRestOfList, loadTasksList } from '../../src/data/tasksBase';
+import { classify, loadPending, loadRestOfList, loadTasksBase, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
 import { WIRE_DELIVERIES, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { T6 } from '../../src/mock/fixtures/ids';
-import { classify, loadTaskExtras, loadTasksBase, TasksLoadError } from '../../src/pages/tasks/useTasksData';
+import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
 
 /** Fake bridge whose agentd answers `override(path)` when it returns a response, else the normal mock. */
 function install(conn: AgentdConnection, override: (path: string) => AgentdResponse<unknown> | null = () => null) {

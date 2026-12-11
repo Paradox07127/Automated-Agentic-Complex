@@ -48,10 +48,10 @@ describe('tasks and pending', () => {
     expect(typed.dispatch).not.toHaveProperty('title');
   });
 
-  it('fromInteraction: first question fills title/options, no deadline is null, job maps to its task', () => {
+  it('fromInteraction: questions keep their options, no deadline is null, job maps to its task', () => {
     const q = fromInteraction(one(WIRE_INTERACTIONS, (x) => x.request_id === Q1), NOW);
     expect(q).toMatchObject({ id: Q1, task_id: T1, conversation_id: C1, revision: 1, expires_at: null, seconds_left: null, resolved: false });
-    expect(q.options).toEqual(['包含', '不包含', '单列一节']);
+    expect(q.questions[0]?.options.map((o) => o.label)).toEqual(['包含', '不包含', '单列一节']);
     expect(q.since).toBe(at(14, 27, 40));
     const ap = fromInteraction(WIRE_INTERACTION_APPROVAL, NOW);
     expect(ap.interaction_kind).toBe('approval');

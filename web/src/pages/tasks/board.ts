@@ -42,8 +42,8 @@ function statusOf(t: Task, view: TasksView): { status: CardStatus; text: string;
   return { status: 'tool', text: run?.tool ? i18next.t('tasks:board.toolRunning', { tool: run.tool }) : i18next.t('common:status.inProgress'), since: null };
 }
 
-/** Cards of the task rows active today; `_board` stays an empty slot for the callers that still pass it. */
-export function buildCards(view: TasksView, _board: undefined, now: number): BoardCard[] {
+/** Cards of the task rows active today. */
+export function buildCards(view: TasksView, now: number): BoardCard[] {
   const today = localMidnight(now);
   const out: BoardCard[] = [];
   for (const t of view.tasks) {

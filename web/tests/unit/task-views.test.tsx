@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
 import { ArtifactList } from '../../src/features/delivery';
 import { RejectBox, TaskDrawer } from '../../src/features/task';
 import { activeRunOf, DELIVERIES, NOW, pick, TASKS } from '../../src/mock/fixtures';
 import { DLV_T1_V2, T1 } from '../../src/mock/fixtures/ids';
+import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 
 afterEach(cleanup);
 
@@ -72,5 +75,46 @@ describe('reject and drawer', () => {
     expect(screen.queryByText('接受这一版')).toBeNull();
     expect(screen.queryByText('重新交派')).toBeNull();
     expect(screen.queryByRole('button', { name: '继续' })).toBeNull();
+  });
+});
+
+describe('the viewed receipt watches the delivery itself', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('in the chat drawer, the 产物 rows, not the whole drawer', () => {
+    const nodes: Element[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      observe(n: Element) {
+        nodes.push(n);
+      }
+      disconnect() {}
+    });
+    render(<TaskDrawer task={pick(TASKS, T1)} effective="waiting" now={NOW} delivery={v2} onReceipt={vi.fn()} />);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]!.tagName).not.toBe('ASIDE');
+    expect(nodes[0]!.textContent).toContain('产物');
+    expect(nodes[0]!.closest('aside')).not.toBeNull();
+  });
+});
+
+describe('a delivery whose checks failed', () => {
+  const wire = {
+    ...WIRE_DELIVERIES[0]!, delivery_version: 1, generation: 42, revision: 1,
+    state: 'produced' as const, decided_at: null, presented_at: null, viewed_at: null, outcome: 'failed',
+    artifacts: [{ ...WIRE_DELIVERIES[0]!.artifacts[0]!, self_checked: true, validation: { ok: false, checks: [{ check: 'calculation', ok: false, column: 'net' }] } }],
+  };
+  const delivery = fromDelivery(wire);
+
+  it('shows failed checks and repair, without creating a review or claiming the first delivery is v43', () => {
+    const task = fromTaskRow({ ...WIRE_TASK_ROWS[0]!, canonical_task_id: wire.canonical_task_id, state: 'failed', delivery: wire, run_id: wire.run_id });
+    const view = deriveView({ tasks: [task], deliveries: [delivery], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false, offline: false }, emptyLocal());
+    expect(view.pending).toEqual([]);
+    expect(effectiveState(task, { pending: [{ task_id: task.id }] })).toBe('failed');
+    expect(delivery.version).toBe(1);
+    render(<TaskDrawer task={task} effective="failed" now={Date.now()} delivery={delivery} />);
+    expect(screen.queryByRole('button', { name: '接受这一版' })).toBeNull();
+    expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
+    expect(screen.queryByText('已在运行 · 还没有计划')).toBeNull();
+    expect(screen.queryByText('✓ 这一版已退回')).toBeNull();
   });
 });

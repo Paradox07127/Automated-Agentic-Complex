@@ -205,12 +205,13 @@ export interface QuestionItem {
   options: Array<{ label: string; description?: string }>;
 }
 
-/** `/agent/interactions` request. `title` and `options` repeat the first question for older readers. */
+/** `/agent/interactions` request. `title` is the first question's text. */
 export interface Question extends PendingBase {
   kind: 'question';
   revision: number;
   interaction_kind: 'question' | 'approval';
   state: 'pending' | 'answered' | 'resuming';
+  /** At least one: agentd refuses an ask without questions. */
   questions: QuestionItem[];
   run_id: string;
   job_id: string | null;
@@ -223,7 +224,6 @@ export interface Question extends PendingBase {
   danger_rule?: string | null;
   approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
   conversation_id: string | null;
-  options: string[];
   /** Null means no deadline ("不限时"). */
   seconds_left: number | null;
 }

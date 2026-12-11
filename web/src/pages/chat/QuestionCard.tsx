@@ -107,13 +107,13 @@ interface ApprovalChoiceProps {
 /** Approval answers come from the product offer; no free text. */
 function ApprovalChoice({ question, selected, onSelect, onAnswer, onCancel }: ApprovalChoiceProps) {
   const { t } = useTranslation(['chat', 'common']);
-  const item = question.questions[0];
-  const id = item?.id ?? 'decision';
-  const options = (item ? item.options.map((o) => o.label) : question.options).filter((o) => o !== PROTOCOL.answers.allow_session);
+  const item = question.questions[0]!;
+  const id = item.id;
+  const options = item.options.map((o) => o.label).filter((o) => o !== PROTOCOL.answers.allow_session);
   const allowSession = question.approval_answers?.includes('allow_session') && !question.dangerous && !question.danger_rule;
   return (
     <>
-      <p className={qc.qtitle}>{item?.question ?? question.title}</p>
+      <p className={qc.qtitle}>{item.question}</p>
       <div className={qc.aopts} role="listbox" aria-label={t('question.options')}>
         {options.map((o) => (
           <OptionRow key={o} label={o} selected={o === selected} onClick={() => onSelect(o === selected ? null : o)} />

@@ -21,8 +21,8 @@ import { codeText, conflictText, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import type { PushToast } from '../../shell/toast';
+import { navigate } from '../../shell/nav';
 import { nextAfter, stopMark, type TasksLocal, type TasksView } from './model';
-import { navigate } from './params';
 import { sendOpened } from './deliveryCalls';
 
 export interface ActionDeps {
@@ -33,8 +33,6 @@ export interface ActionDeps {
   order: string[];
   /** After a decision: the item that took the decided one's place. */
   select: (id: string | null) => void;
-  /** Failure code the demo forces on delivery decisions. */
-  failCode: DecideFailCode | null;
   setDecideFail: (c: DecideFailCode | null) => void;
   setBusy: (b: boolean) => void;
   askStop: (ids: string[]) => void;
@@ -193,14 +191,12 @@ export function createTasksActions(d: ActionDeps) {
   const decide = async (task: Task, a: Extract<TaskAction, { kind: 'accept' | 'reject' }>) => {
     const delivery = d.view.deliveries.find((x) => x.id === a.deliveryId);
     if (!delivery) return;
-    // `?fail=` picks the mock's failure demo; it never goes to agentd.
-    const demo = d.failCode && !window.agenticComplex ? d.failCode : null;
     const id = seg(task.id);
     const body = deliveryDecision(delivery);
     d.setBusy(true);
     try {
-      if (a.kind === 'accept') await (demo ? post(`/agent/tasks/${id}/accept?fail=${demo}`, body) : post(`/agent/tasks/${id}/accept`, body));
-      else await (demo ? post(`/agent/tasks/${id}/reject?fail=${demo}`, body) : post(`/agent/tasks/${id}/reject`, body));
+      if (a.kind === 'accept') await post(`/agent/tasks/${id}/accept`, body);
+      else await post(`/agent/tasks/${id}/reject`, body);
     } catch (e) {
       d.setBusy(false);
       const code = e instanceof AgentdCallError ? e.code : '';
@@ -264,9 +260,6 @@ export function createTasksActions(d: ActionDeps) {
         return;
       case 'stop':
         d.askStop([task.id]);
-        return;
-      case 'open_pending':
-        d.select(a.pendingId);
         return;
       case 'open_timeline':
         // 对话轮次 selects a turn by its run id (the running generation's, else the task's own); without one, the turn list.

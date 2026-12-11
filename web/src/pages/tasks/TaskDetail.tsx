@@ -38,10 +38,10 @@ const CHIP: Record<'wait' | 'run' | 'done' | 'err' | 'off', [NonNullable<PillPro
 
 /** The option a role approval's answer names: its own 允许 / 拒绝 label, or `allow_session`. */
 function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
-  const item = q.questions[0];
-  const labels = item ? item.options.map((o) => o.label) : q.options;
+  const item = q.questions[0]!;
+  const labels = item.options.map((o) => o.label);
   const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? PROTOCOL.answers[v]);
-  return { [item?.id ?? '']: [pick] };
+  return { [item.id]: [pick] };
 }
 
 export interface TaskDetailProps {

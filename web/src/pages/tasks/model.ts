@@ -18,7 +18,7 @@ import {
   type Session,
   type Task,
 } from '../../domain';
-import type { TasksBase } from './useTasksData';
+import type { TasksBase } from '../../data/tasksBase';
 
 export interface TasksLocal {
   /** Approvals and questions already decided here. */

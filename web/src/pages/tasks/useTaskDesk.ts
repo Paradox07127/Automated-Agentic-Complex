@@ -66,7 +66,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const push = useToast();
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
-  const cards = useMemo(() => (view ? sortCards(buildCards(view, undefined, now)) : []), [view, now]);
+  const cards = useMemo(() => (view ? sortCards(buildCards(view, now)) : []), [view, now]);
   const order = cards.flatMap((c) => (c.taskId ? [c.taskId] : []));
 
   const actions = view
@@ -77,7 +77,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         order,
         // The selection stays on the task after a decision; the page moves it when the task leaves the tab.
         select: () => setDecideFail(null),
-        failCode: null,
         setDecideFail,
         setBusy,
         askStop: setStopIds,

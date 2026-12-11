@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import type { TasksBase } from '../../src/data/tasksBase';
 import type { Approval, Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
 import { A2, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
@@ -14,11 +15,9 @@ import { CreateDialog } from '../../src/pages/tasks/CreateDialog';
 import { draftFor } from '../../src/pages/tasks/CreateForm';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
-import { TaskDrawer } from '../../src/features/task';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
-import type { TasksBase } from '../../src/pages/tasks/useTasksData';
-import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
-import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { fromDelivery } from '../../src/domain';
+import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
 import { useState } from 'react';
 import { useDeliveryVisibility } from '../../src/features/delivery';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
@@ -235,15 +234,6 @@ describe('the viewed receipt watches the delivery itself', () => {
     expect(getComputedStyle(node).display).not.toBe('contents');
     expect(within(node).getByRole('group', { name: '产物' })).toBeTruthy();
   });
-
-  it('in the chat drawer, the 产物 rows, not the whole drawer', () => {
-    const nodes = observed();
-    render(<TaskDrawer task={pick(TASKS, T1)} effective="waiting" now={NOW} delivery={pick(DELIVERIES, DLV_T1_V2)} onReceipt={vi.fn()} />);
-    expect(nodes).toHaveLength(1);
-    expect(nodes[0]!.tagName).not.toBe('ASIDE');
-    expect(nodes[0]!.textContent).toContain('产物');
-    expect(nodes[0]!.closest('aside')).not.toBeNull();
-  });
 });
 
 describe('create dialog', () => {
@@ -287,19 +277,6 @@ const wire = { ...WIRE_DELIVERIES[0]!, delivery_version: 1, generation: 42, revi
   artifacts: [{ ...WIRE_DELIVERIES[0]!.artifacts[0]!, self_checked: true,
     validation: { ok: false, checks: [{ check: 'calculation', ok: false, column: 'net' }] } }] };
 const delivery = fromDelivery(wire);
-
-it('shows failed checks and repair, without creating a review or claiming the first delivery is v43', () => {
-  const task = fromTaskRow({ ...WIRE_TASK_ROWS[0]!, canonical_task_id:wire.canonical_task_id, state:'failed', delivery:wire, run_id:wire.run_id });
-  const view = deriveView({ tasks:[task],deliveries:[delivery],sessions:[],approvals:[],questions:[],goals:[],activeRuns:{},roleMissing:false,offline:false },emptyLocal());
-  expect(view.pending).toEqual([]);
-  expect(effectiveState(task,{pending:[{ task_id:task.id }]})).toBe('failed');
-  expect(delivery.version).toBe(1);
-  render(<TaskDrawer task={task} effective="failed" now={Date.now()} delivery={delivery} />);
-  expect(screen.queryByRole('button',{name:'接受这一版'})).toBeNull();
-  expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
-  expect(screen.queryByText('已在运行 · 还没有计划')).toBeNull();
-  expect(screen.queryByText('✓ 这一版已退回')).toBeNull();
-});
 
 describe('delivery receipts follow visibility', () => {
   afterEach(() => vi.mocked(sendReceipt).mockReset());
