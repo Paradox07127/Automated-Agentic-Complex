@@ -88,13 +88,10 @@ class IngestRacesTest(test_server.FeedServerCase):
                          [("prompt", None, 4)])
 
     def test_session_rows_without_coding_session_sharing_keep_nothing(self):
-        titles = []
-        self.server.agent_meta = type("Meta", (), {"session": lambda _, *args: titles.append(args) or {"title": "t"}})()
         self.log("PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})
         self.log("Stop", last_assistant_message="the secret plan")
         self.log("SubagentStop", last_assistant_message="the secret plan")
         self.assertEqual(self.server.attention.db.execute("SELECT * FROM events_raw").fetchall(), [])
-        self.assertEqual(titles, [])
 
     def test_an_event_from_a_blacklisted_bundle_keeps_no_row(self):
         self.server.share_agent_sessions = True

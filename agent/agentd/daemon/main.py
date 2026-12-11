@@ -13,7 +13,6 @@ import threading
 from fsutil import atomic_write_json
 from api.handler import C6_CONTRACT
 from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL, HarnessError
-from sessions.registry import AgentMeta
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
 from observation.timeline import Timeline
@@ -593,8 +592,6 @@ def main(secret_store=None):
     from character_agent.services.semantic import SemanticJudge
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
-    if plugins.on("coding_sessions"):
-        server.agent_meta = AgentMeta()
     if awareness or plugins.on("screen_reading"):
         server.capture = build_capture(server.feed, attention, None, state_dir,
                                        args.share_window_text, args.share_screenshots, budget_db=store_db, budget_lock=store_lock)

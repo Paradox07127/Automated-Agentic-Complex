@@ -596,13 +596,3 @@ def agent_state(registry_snapshot, pending, recent_terminals, now):
         if times:
             return {"state": state, "since": min(times), "count": len(times)}
     return {"state": "idle", "since": None, "count": 0}
-
-
-def _text(value):
-    return value if isinstance(value, str) and value else None
-
-
-class AgentMeta:
-    def session(self, source, session_id, transcript_path=None, hook_title=None):
-        """{"title"}: the hook's session_title, None without one."""
-        return {"title": _text(hook_title)}

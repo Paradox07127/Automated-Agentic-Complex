@@ -168,9 +168,8 @@ class IngestMixin:
             permissions = self.consent.snapshot()[0]
         if not (plugins.on("coding_sessions") and permissions["agent_sessions"]):
             return
-        meta = {"title": None} if self.agent_meta is None else \
-            self.agent_meta.session(event.source, event.session_id, body.get("transcript_path"), body.get("session_title"))
-        session = {**event.to_dict(), "title": meta["title"]}
+        title = body.get("session_title")
+        session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
         if signals is not None and self._signals_allowed(session):
             signals.on_hook(event, body)

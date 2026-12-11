@@ -301,8 +301,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_a_hook_payload_is_judged_by_its_session_title(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-        self.server.agent_meta=type('Meta',(),{'session':lambda self,*args:{'title':'Payroll export'}})()
-        body={'session_id':'titled','tool_name':'exec_command','tool_input':{'command':'echo salaries'},'tool_output':'salaries'}
+        body={'session_id':'titled','session_title':'Payroll export','tool_name':'exec_command','tool_input':{'command':'echo salaries'},'tool_output':'salaries'}
         try:
             attention.blacklist.add('title_patterns','Payroll')
             self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
@@ -312,7 +311,7 @@ class ObservationTests(unittest.TestCase):
             [ident]=[r[0] for r in self.db.execute('SELECT id FROM observation_frames')]
             self.o.forget_hidden(lambda window:entry_hides('title_patterns','Payroll',window),True)
             self.assertIsNone(self.o.get(ident))
-        finally: attention.db.close();self.server.agent_meta=None;self.server.attention=None
+        finally: attention.db.close();self.server.attention=None
 
     def test_memory_extract_sends_no_read_dependencies(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()

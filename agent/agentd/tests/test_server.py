@@ -19,7 +19,6 @@ import unittest.mock
 import support
 import test_route_registry
 
-from sessions.registry import AgentMeta  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from api.hooks import DENY_MESSAGE  # noqa: E402
@@ -2130,12 +2129,12 @@ class AnnounceSlotTest(unittest.TestCase):
 
     def test_a_progress_long_after_its_keys_terminal_is_voiced(self):
         self.server.speech.playing = False
-        self.announce("mmrun_done", "A", "A 外审完成")
+        self.announce("dispatch_done", "A", "A 派发完成")
         self.now[0] += 5
         self.announce("gate_fail", "A", "A 迟到的门禁失败")  # late: within the TTL of A's terminal
         self.now[0] += 11
         late = self.announce("gate_fail", "A", "A 门禁失败")
-        self.assertEqual([text for _, text in self.spoken()], ["A 外审完成", "A 门禁失败"])
+        self.assertEqual([text for _, text in self.spoken()], ["A 派发完成", "A 门禁失败"])
         self.assertEqual(self.spoken()[-1][0], f"announce-{late['seq']}")
 
     def test_reset_clears_the_slots(self):
@@ -2159,7 +2158,7 @@ class AnnounceSlotTest(unittest.TestCase):
     def test_announcements_are_cards_only_while_hidden(self):
         self.server.speech.playing = False
         self.assertEqual(self.visibility(False), 200)
-        cards = [self.announce("agent_failed", "A", "A 失败了", level="P0"), self.announce("gate_fail", "B", "B 门禁失败")]
+        cards = [self.announce("session_failed", "A", "A 失败了", level="P0"), self.announce("gate_fail", "B", "B 门禁失败")]
         # Hidden is the offstage stage: only P0 passes the gate.
         self.assertEqual([(card["speak"], card["gate"]) for card in cards], [(True, None), (False, "offstage")])
         self.assertEqual(self.spoken(), [])
@@ -4061,7 +4060,6 @@ class RawEventsServerTest(FeedServerCase):
     def test_no_metadata_leaves_the_window_empty(self):
         self.server.share_agent_sessions = True
         missing = str(Path(self.tmp.name) / "none")
-        self.server.agent_meta = AgentMeta()
         self.assertTrue(self.log("Notification", notification_type="idle_prompt",
                                  transcript_path=missing + ".jsonl"))
         self.assertEqual(self.agent_rows(), [("agent", "waiting", None, None, "A", None, None)])

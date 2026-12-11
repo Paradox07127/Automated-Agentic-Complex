@@ -335,9 +335,10 @@ class AgentSessionsRevocationTest(unittest.TestCase):
         return [e['kind'] for e in self.attention.recent_events(0)]
 
     def test_a_revocation_after_the_consent_check_keeps_no_row(self):
-        def revoke(*_):
-            self.save(False);self.server.sync_privacy();return {"title":None}
-        self.server.agent_meta=NS(session=revoke)
+        paused=self.server.observation_paused
+        def revoke():
+            self.save(False);self.server.sync_privacy();return paused()
+        self.server.observation_paused=revoke
         self.hook('UserPromptSubmit',prompt='SYNTHETIC_PROMPT')
         self.server.share_agent_sessions=True;self.save(True);self.server.sync_privacy()
         self.hook('PostToolUse',tool_name='exec_command',tool_input={'command':'echo x'})

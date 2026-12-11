@@ -20,7 +20,6 @@ from observation.blacklist import Blacklist  # noqa: E402
 from sessions import tail  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
-from sessions.registry import AgentMeta  # noqa: E402
 from support import deny_blacklist, enable_plugins, request, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
@@ -77,7 +76,6 @@ class SessionLogIsolationTest(unittest.TestCase):
                                    attention=self.attention, tick_interval=1000)
         self.worker = serve_in_thread(self.server)
         self.addCleanup(self.close)
-        self.server.agent_meta = AgentMeta()
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
         self.observed = []  # every body the observation store was given
@@ -291,16 +289,6 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.append(self.claude_dir / "new.jsonl", claude_prompt("new", "NEW claude"))
         self.discover()
         self.assertEqual(self.prompts(), {"AFTER claude", "AFTER codex", "NEW claude"})
-
-
-class HookOnlyHistoryTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.native=Path(self.tmp.name)/'native.jsonl';self.native.write_text('NATIVE-HISTORY-CANARY', encoding='utf-8')
-        self.server=SimpleNamespace(agent_meta=AgentMeta())
-
-    def test_metadata_is_only_the_hook_title(self):
-        self.assertEqual(self.server.agent_meta.session('claude','old',str(self.native),'Live title'),{'title':'Live title'})
 
 
 if __name__ == "__main__":

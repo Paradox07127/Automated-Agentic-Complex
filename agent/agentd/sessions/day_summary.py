@@ -35,12 +35,6 @@ def parse(raw):
             "attributes": attributes if isinstance(attributes, dict) else {}}
 
 
-# Announcement kinds that end what they report on; every other kind is progress.
-TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
-                      "session_failed", "agent_failed", "mmrun_done", "task_expired", "task_interrupted",
-                      "reminder_set", "reminder_due", "reminder_missed"})
-
-
 @functools.lru_cache(maxsize=64)
 def project_root(cwd):
     """The directory the harness names cwd's ledger folder after: a git worktree's main tree root, else cwd itself.

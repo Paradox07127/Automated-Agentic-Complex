@@ -9,7 +9,6 @@ from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.summary import Summarizer
 from personal.commitments import awaited
-from sessions.day_summary import TERMINAL
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
 from brain.language import localized
@@ -20,6 +19,10 @@ FAILURES = LoopFailures(LOG)
 DIAG_EVERY = 1.0  # seconds between checks for a changed /diag/state while a stream is open
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
 COUNTED = ("said",)  # the gate reason a slot's own admission sets off
+# Announcement kinds that end what they report on; every other kind is progress.
+TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
+                      "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
+                      "reminder_missed"})
 RITUAL_EVERY = 30.0  # seconds between checks for pending rituals the clock alone changed (see ritual_check)
 EXPIRE_EVERY = 60.0  # seconds between timeline expiries, which otherwise run only when records come in
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result

@@ -233,7 +233,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._hides = []  # the same for her hidden spans
         self.correction = None  # PUT /context/activity: {"activity", "until", "focus_id"}, or None
         self.user_state = UserState()
-        self.agent_meta = None  # AgentMeta: hook sessions' titles; None knows none
         self._state_lock = threading.Lock()  # activity() read to update vs forget_user_state()
         self.episodes = None  # Episodes; None keeps no episodes
         self.worklog = None  # WorkLog; None keeps no work memory

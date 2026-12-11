@@ -753,7 +753,7 @@ class SignalWiringTest(unittest.TestCase):
     def test_hook_filter_runs_before_old_kind_filter_and_signal_suppresses_musing(self):
         enable_plugins(self, "coding_sessions")
         server = NS(attention=None, signals=NS(on_hook=lambda *args: hooks.append(args)),
-                    observation_paused=lambda: False, agent_meta=None,
+                    observation_paused=lambda: False,
                     consent=NS(lock=threading.Lock(), snapshot=lambda: ({'agent_sessions': True}, 0)),
                     _signals_allowed=lambda row: allowed[0])
         hooks, allowed = [], [True]
