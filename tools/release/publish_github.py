@@ -24,7 +24,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import component_index
-# app/electron/build.mjs's update repository, whose releases a packaged app checks.
+# The update repository a packaged app checks (protocol/ids.json urls.update_repo).
 DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
 
 

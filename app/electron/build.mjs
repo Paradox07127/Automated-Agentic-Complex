@@ -15,7 +15,8 @@ const git = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, e
 const localProfile = join(repo, 'private/release/release.json');
 const profile = process.env.AAC_RELEASE_PROFILE || (existsSync(localProfile) ? localProfile : join(repo, 'app/packaging/release.json'));
 const uiArt = JSON.parse(readFileSync(profile, 'utf8')).ui_art ?? '';
-// The GitHub repository whose stable releases update a packaged app; a test build points AAC_UPDATE_REPO at another one.
+// The GitHub repository whose stable releases update a packaged app (protocol/ids.json urls.update_repo); a test build
+// points AAC_UPDATE_REPO at another one.
 const updateRepo = process.env.AAC_UPDATE_REPO || 'https://github.com/Paradox07127/Automated-Agentic-Complex';
 
 // velopack loads its native .node from its own directory, so it stays in node_modules (package_windows.py ships it).
