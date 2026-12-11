@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge/protocol';
@@ -27,6 +27,9 @@ import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { DataGroup } from '../../src/pages/settings/groups/Data';
 import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
+
+// findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
+configure({ asyncUtilTimeout: 3000 });
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());

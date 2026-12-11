@@ -83,7 +83,12 @@ const NO_READ: Record<Target, string> = {
 
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const bridge = getBridge();
-  const [vals, setVals] = useState<Vals>(() => ({ ...init.vals }));
+  const [vals, setVals] = useState<Vals>(() => ({
+    ...init.vals,
+    ...src.native?.saved,
+    ...(src.runtime && runtimeVals(src.runtime)),
+    ...(src.models && modelVals(src.models)),
+  }));
   const [draft, setDraft] = useState<Vals>(() => ({ ...init.draft }));
   // A demo's own pending rows are not stored.
   const stored = useRef(init.pending === undefined);

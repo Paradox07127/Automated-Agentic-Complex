@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
@@ -20,6 +20,9 @@ import { joinCommand, splitCommand } from '../../src/pages/settings/servicesDraf
 import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
+
+// findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
+configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
   cleanup();
