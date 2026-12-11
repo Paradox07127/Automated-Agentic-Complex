@@ -212,7 +212,7 @@ def dataset(root, rate=RATE):
     poses, groups, clip_names = [], [], []
     skipped, check = {}, dict(position=0., rotation_deg=0., samples=0)
     for name, clip in _clips(root, manifest):
-        # An installed package's clips lack curve_provenance; a time window keeps its source_time_range.
+        # An installed package's clip keeps only curve_provenance.kind; a time window keeps its source_time_range.
         source = FOREIGN[1] if clip.get('source_time_range') else clip.get('curve_provenance', {}).get('kind')
         if source in FOREIGN:
             skipped.setdefault(source, []).append(name)

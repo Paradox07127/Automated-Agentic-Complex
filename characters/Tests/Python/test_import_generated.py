@@ -148,7 +148,7 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertEqual(len(rules(self.doc,humanoid)),8)
         self.assertEqual([share for _,share in rules(other,other_map)],[share for _,share in rules(self.doc,humanoid)])
     def testASecondaryFitLeavesOutTimeWindowsOfAnInstalledPackage(self):
-        """An installed package's clips lack curve_provenance; a window still names its source_time_range."""
+        """A window still names its source_time_range where the package keeps no curve_provenance."""
         root=self.root/'package';put=lambda name,doc:((root/name).parent.mkdir(parents=True,exist_ok=True),
                                                       (root/name).write_text(json.dumps(doc),encoding='utf-8'))
         put('presentation.json',dict(animation=dict(data=[dict(file='animation/humanoid.json')])))
