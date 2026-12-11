@@ -96,7 +96,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 最后一个 run 结束后再过 `IDLE_RELEASE` 释放；期间同一对话有新 run 开始则取消计时。另一个对话的 run 开始时立即释放旧对话的租约。
 - 取消（上表的 `desktop_cancel` 原因）立即撤销，不等计时。
 - Companion 同一时间只持有一个授权；新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免下一个 run 撞上 `desktop_busy`。
-- 普通桌面工具不支持 `include_image`（返回 `image_bridge_unavailable`）；返回的文字经出口过滤，图像字段被丢弃。`desktop_task` 的内部 `computer_call` 通过同一租约传递图片，图片只留内存，不进 trace。
+- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃；结果顶层带图（`include_image`）时，返回一段 JSON 文字加一个 PNG 图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约传递图片，图片只留内存，不进 trace。
 - `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机返回授权类错误时立即以 `grant_required` 结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
 
 ### own 会话的桌面授权
@@ -141,7 +141,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ### 启用与授权
 
-1. 设置 › 能力 › 功能 › 「电脑操作」（配置键 `computer_use_enabled`，默认 `false`），保存并重启后台，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
+1. 设置 › 能力 › 功能 › 「电脑操作」（`config.json` 的 `plugins.computer_use`，默认 `false`），保存并重启后台，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
 2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题。
 3. 首次观察时角色头顶弹出授权小窗，最多等 `native_wait`。用户核对应用、窗口号、会话后，分别选择允许观察控件、读取文字、截图、执行操作；系统的辅助功能或屏幕录制授权不代替本次任务授权。系统权限只在点对应许可时才请求；截图另外需要屏幕录制。
 4. 观察返回快照和元素引用；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
@@ -155,7 +155,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 - 坐标动作要求目标在前台，并检查命中的控件属于同一窗口。后台优先用 AX 语义；应用不接受时返回拒绝，不自动抢焦点。
 - 每次观察最多导出 80 个控件、排队 128 个节点、4000 字标题与值，AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截授权的窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
 - 密码和安全控件、系统安全输入、应用与标题黑名单都会拦下。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
-- 快照 15 秒过期，动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。宿主是最终授权者，模型不能自己授予权限。
+- 快照 60 秒过期（`CONSENT.snapshotSeconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。宿主是最终授权者，模型不能自己授予权限。
 - 本机端点由 helper 的 `control.listen` 建立，只收同一系统账户的连接：macOS 上是 `<支持目录>/run/` 下 0700 目录里的 socket，并核对对端 UID；Windows 上是只给本用户 DACL 的命名管道，并核对客户端 SID。这防不住同一系统账户下的恶意程序。
 - 这些授权只约束桌面桥。CLI 原有的 shell 和其他 MCP 能力仍由它自己的 sandbox 和审批设置管理。
 

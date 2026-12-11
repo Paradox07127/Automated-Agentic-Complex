@@ -98,7 +98,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 上限：
 
-- 动作、音乐和表情片段单段最长 360 秒（`take.MAX_SECONDS`、`motion_tool.MAX_SECONDS`），导入后统一 30 fps。
+- 动作、音乐和表情片段单段最长 360 秒（`motion_import/take.py` 的 `MAX_SECONDS`，`motion_tool.py` 导入 VMD 前也按它检查），导入后统一 30 fps。
 - ZIP 文件 512 MiB；一个 ZIP 或一个文件夹最多 256 个文件、合计 1 GiB。
 - 文件大小：VMD、BVH 64 MiB，glTF/GLB/VRMA 256 MiB，背景音乐 256 MiB。
 - 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；BVH 最多 512 个关节。

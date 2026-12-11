@@ -50,7 +50,8 @@
 - `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`）和 protocol/i18n 的文字表（zh-Hans 按全部规则，en、ja 按与语言无关的规则），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。`src/` 和 `app/electron/src/` 下的 `.ts`、`.tsx` 出现中文或日文字符串也判红；演示数据（`src/mock/`、`*.demos.ts(x)`）和要原样比对的中文（`UNMIGRATED` 清单，各写明原因）除外。随后 `scripts/i18n.mjs` 检查三种语言的键和占位一致、`resources.d.ts` 是最新的。
 - `tests/e2e/style-guard.spec.ts` 在亮、暗两种系统外观下打开每个页面的全部 demo 和桌面浮层，检查：可见中文不小于 12px、任何文字不小于 11px；页内元素没有投影（`role=dialog/menu/tooltip`、`[data-overlay]` 和浮层卡片除外；无模糊、无偏移的描边环和内描边不算）；每个视图用 accent 作背景的可见元素不超过 2 个，可见的黄色主按钮不超过 1 个。组件目录挂载页逐个组件打开，同一组件的 demo 并排，只查字号和投影。新浮层加 `data-overlay` 才能带阴影。失败信息逐条列出 `<页面>-<demo>: <规则> <元素>`。
 - `main.tsx` 把只读的路由清单挂在 `window.__EF_ROUTES__`（id、path、demos），smoke 测试从这里读各页的 demo。
-- vitest 关掉了 `fsModuleCache`（`vite.config.ts`）：持久的转换缓存看不到新加进 `src/mock/index.ts` 的 `import.meta.glob` 的文件。
+- `check:ui`（`scripts/check-ui.mjs`）按文件数 `src/pages`、`src/features`、`src/surfaces`、`src/shell`、`src/ui`、`src/charts` 里的界面偏差：带 className 或 style 的裸 `<button` 和 `role="button"`、px 字号、颜色字面量、px 间距和 px 圆角；任一计数和 `scripts/check-ui.baseline.json` 不同就失败，所以基线只降不升（`--write-baseline` 按现有代码重写基线）。测试和 demo 不计。
+- vitest 的持久转换缓存看不到新加进 `src/mock/index.ts` 的 `import.meta.glob` 的文件，所以 `vite.config.ts` 的 `mock-glob-cache-key` 插件把 `src/mock` 的文件列表加进这个文件的缓存键。
 
 ## 目录
 
@@ -71,12 +72,12 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）
-scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
+scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-contract.ts
 ```
 
 ## 加页面
 
-`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（页头中文标题）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`group`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
+`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`group`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
 
 ## 组件目录
 
@@ -110,11 +111,11 @@ export const routes: MockRoute[] = [
 
 演示代码是 `src/mock/**`、`src/bridge/fake/**`、`*.demos.ts(x)` 和 `src/pages/*/demos.ts`。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
 
-`npm run check:boundary` 检查这条规则。固定的例外写在 `scripts/check-boundary.mjs` 里并注明理由；还没迁走的文件列在 `scripts/check-boundary.allow`，修好一个就删掉它那一行（已不再违规的条目也算失败）。
+`npm run check:boundary` 检查这条规则。固定的例外写在 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 里并注明理由；其余越界的 import 都按 `文件:行` 列出并以 1 退出。
 
 ## 字体许可
 
-Noto Sans SC（`@fontsource/noto-sans-sc`）和 Saira（`@fontsource-variable/saira`，带 wdth、wght 轴的可变字体）都是 SIL Open Font License 1.1，许可原文在各包的 `LICENSE`。Noto Sans SC 只引 400、500、600 三个字重；Saira 只引 `wdth.css`。字体都随构建打包，不走 Google Fonts。
+界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的各个 `--ef-font-*` 都先用它，再退到 PingFang SC 和系统字体。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
 
 ## 路由契约
 

@@ -28,7 +28,7 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 - 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys,oracle}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
 - `verify` 和 `prune` 接受解开的包（包根有 `character.json`，引用写从包根起的条目名）或 `build` 写出的 bundle 目录。有打包文件没有任何运行时文档引用到时，`verify` 报错；导入报告 `provenance/*.json`（服装、VMD、动作导入）按名字被读取，算作引用到。它还检查默认外观下默认动作完全备好；调用方用 `required` 传入其他外观时，这些外观也要备好：换装工具传入武器开关的两个外观。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
 - frame graph 不是 `neutral_package.emit_metal` 的写法时，`build` 拒绝；Windows 打包器按这种写法把它拆成中性包。改 frame graph 的工具用 `write_neutral` 按这种写法写回。包里不带中性包。
-- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。`build` 不写它。条目有它时，对包目录的 `verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，每条 blob 记录的名字通过 `blob_name_ok`，指向角色目录里一个列出的文件，且 SHA-256 和大小与记录相符。写入方把帧表头的 `scene_sha256` 和 `manifest_sha256` 写成全零，没有读者检查它们。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
+- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。`build` 不写它。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，表头记的长度与文件相符、各表都在文件内，每条 blob 记录的名字通过 `blob_name_ok` 并指向角色目录里一个列出的文件。blob 记录只有名字和大小，没有 SHA-256；大小由 Windows 渲染器加载时检查。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
 - 私有渲染器里的 `host_inputs.py`（不在本仓库）校验包，然后打印宿主现有的启动参数，不启动任何东西。JSON 里的 `argv` 可直接用于 `subprocess.run([host, *argv, ...])`，不经 shell。角色 id 取自包目录，没有内置角色列表；未知 id 报错。
 
 ## 动作生成服务
@@ -38,8 +38,8 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` |
-| `backend_ardy.py` | ARDY 与 Qwen3-8B（或外部 HTTP 文本编码服务 `MOTION_TEXT_ENCODER_URL`）的加载和生成 |
-| `text_encoder_mlx.py` | Apple Silicon MLX 4-bit Qwen3-8B + 线性投影层轻量文本编码服务（约 4.1 GB 内存，配合 `MOTION_TEXT_ENCODER_URL` 使用） |
+| `backend_ardy.py` | ARDY 与 Qwen3-8B（或 `server.py --text-encoder-url` 指定的外部 HTTP 文本编码服务）的加载和生成 |
+| `text_encoder_mlx.py` | Apple Silicon MLX 8-bit（内存 16 GB 及以下的 Mac 用 6-bit）Qwen3-8B + 线性投影层轻量文本编码服务（配合 `server.py --text-encoder-url` 使用） |
 | `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
 | `geometry-prompts.json` | 启动时预编码的几何提示词（`--warm-prompts`） |
 | `bench.py`、`latency.py` | 验收基准和经 agentd 的端到端延迟测量 |
@@ -52,7 +52,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
   --warm-prompts motion/geometry-prompts.json
 ```
 
-后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION`（ARDY 也可用 `MOTION_TEXT_ENCODER_URL` 外接轻量文本编码服务）和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
+后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION`（ARDY 也可用 `server.py --text-encoder-url` 外接轻量文本编码服务）和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
 
 ## 视频动捕服务（可选扩展）
 

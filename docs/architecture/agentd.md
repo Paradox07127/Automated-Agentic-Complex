@@ -27,7 +27,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
-| `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`） |
+| `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`）；外壳经 `POST /trace/events` 送来的事件一批最多 200 条（`trace_store.BATCH_MAX`），超过时整批回 413 `{"error": "too_many"}`，一条也不存 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
 | `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记、确定性命令（`parser`）、出站遮蔽（`egress`） |
 | `character_agent/` | 角色主会话与可替换内核，见「角色内核」 |
@@ -190,7 +190,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## 注意力时间线
 
-存储在 `<state-dir>/attention.sqlite`，保留 7 天。合并规则照 ActivityWatch：
+存储在 `<state-dir>/attention.sqlite`，保留 7 天；其中原始事件表 `events_raw`（AX 事件和 hook 提示词）只保留 48 小时。合并规则照 ActivityWatch：
 
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
@@ -218,7 +218,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
 - 窗口事件触发文本更新，显式识读按需查询。文本变化后由 judge 判断是否需要图像，默认规则在 AX 和 OCR 的可读文字都少于 200 字时升级。
 - 截图上限：间隔 ≥ 30 s，滚动 1 小时 ≤ 20 张，滚动 24 小时 ≤ 200 张。
-- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：完整源保留 48 小时，hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源和字数。
+- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源和字数。
 - `--share-window-text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。`--share-screenshots`：才发图片请求，图交给角色内核的模型描述；关着时 `POST /look` 回 409 `vision_off`。
 
 ## 交互档位

@@ -94,8 +94,8 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 ## 平台 helper 与权限
 
 - 系统的权限框写的是 app（helper 的责任进程），不是 helper。从终端启动 helper 时，授权算在终端上。
-- `permissions.status` 把 helper 的读数换成网页的取值（`src/main/ops/permissions.ts`）：`notApplicable` 换成 `unsupported`；屏幕录制和辅助功能没允许时一律是 `notDetermined`，因为系统分不出拒绝和没问过。通知权限 Electron 读不到，总是 `unsupported`。
-- `permissions.openSettings` 打开系统设置的对应页。macOS 上屏幕录制和辅助功能两页先调一次 helper 的 `permissions.request`，app 才会出现在那一页的列表里。Windows 上只有麦克风一页（`ms-settings:privacy-microphone`），其他页回 `failed`。
+- `permissions.status` 把 helper 的读数换成网页的取值（`src/main/ops/permissions.ts`）：`notApplicable` 换成 `unsupported`；屏幕录制和辅助功能没允许时一律是 `notDetermined`，因为系统分不出拒绝和没问过。通知权限 Electron 读不到，由 helper 读：macOS 上是 app 的通知授权，`permissions.request` 由 helper 弹出系统询问（helper 不在 `.app` 里运行时读数是 `notApplicable`）；Windows 上是 app 的 toast 设置，关掉时是 `denied`，`permissions.request` 回 `unsupported`，只能在系统设置里改。Windows 上网页只列麦克风和通知两项。
+- `permissions.openSettings` 打开系统设置的对应页。macOS 上屏幕录制和辅助功能两页先调一次 helper 的 `permissions.request`，app 才会出现在那一页的列表里。Windows 上只有麦克风（`ms-settings:privacy-microphone`）和通知（`ms-settings:notifications`）两页，其他页回 `failed`。
 
 ## 坐标系
 

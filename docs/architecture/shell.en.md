@@ -94,8 +94,8 @@ The main process imports each frame's IOSurface with `sharedTexture.importShared
 ## Platform helper and permissions
 
 - System permission prompts name the app (the helper's responsible process), not the helper. A helper started from a terminal gets the terminal's grants.
-- `permissions.status` maps the helper's readings to the page's values (`src/main/ops/permissions.ts`): `notApplicable` becomes `unsupported`; Screen Recording and Accessibility read `notDetermined` until granted, because the system cannot tell a refusal from a grant never asked. Electron cannot read the notification grant, so it is always `unsupported`.
-- `permissions.openSettings` opens the matching system settings page. On macOS the Screen Recording and Accessibility pages first call the helper's `permissions.request` once, so the app appears in that page's list. Windows has only the microphone page (`ms-settings:privacy-microphone`); other pages answer `failed`.
+- `permissions.status` maps the helper's readings to the page's values (`src/main/ops/permissions.ts`): `notApplicable` becomes `unsupported`; Screen Recording and Accessibility read `notDetermined` until granted, because the system cannot tell a refusal from a grant never asked. Electron cannot read the notification grant; the helper does: on macOS it is the app's notification grant, and `permissions.request` has the helper show the system prompt (a helper running outside a `.app` reads `notApplicable`); on Windows it is the app's toast setting, `denied` when turned off, and `permissions.request` answers `unsupported`, so it changes only in system Settings. On Windows the page lists only the microphone and notifications.
+- `permissions.openSettings` opens the matching system settings page. On macOS the Screen Recording and Accessibility pages first call the helper's `permissions.request` once, so the app appears in that page's list. Windows has only the microphone page (`ms-settings:privacy-microphone`) and the notifications page (`ms-settings:notifications`); other pages answer `failed`.
 
 ## Coordinate spaces
 

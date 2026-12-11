@@ -27,7 +27,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `components/` | Downloadable components: the catalog (`index`), the store of installed components and its install jobs (`store`); the routes are in `api/components.py` |
 | `models/` | ChatGPT sign-in (`model_auth`), model settings (`model_backends`), usage and cost (`usage`), the capability snapshot (`capabilities`) |
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
-| `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`) |
+| `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`); a `POST /trace/events` batch from the shell holds at most 200 events (`trace_store.BATCH_MAX`), and a larger one gets 413 `{"error": "too_many"}` with none of its events stored |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
 | `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character kernel (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
 | `character_agent/` | The main character conversation and swappable kernels; see "Character kernels" |
@@ -190,7 +190,7 @@ This assumes agentd runs with `--port 48800 --state-dir /tmp/agentd-test/state`.
 
 ## Attention timeline
 
-Stored in `<state-dir>/attention.sqlite` and kept for 7 days. The merge rules follow ActivityWatch:
+Stored in `<state-dir>/attention.sqlite` and kept for 7 days, except the raw event table `events_raw` (AX events and hook prompts), kept for 48 hours. The merge rules follow ActivityWatch:
 
 - A heartbeat with the same data in the same bucket that arrives within 5 s of the end of the previous span extends that span; a gap longer than 5 s counts as unknown and is not filled from the previous state. When the window changes, the previous span extends to the switch time.
 - AFK: `idle_s` ≥ 180, a locked screen, or sleep.
@@ -218,7 +218,7 @@ Installation and use for users are in the [browser extension](../guides/browser-
 - Before sending text or a screenshot, the shell checks the blacklist, `secure_input`, and private windows and sends nothing on a match; agentd's own drop is a second check. Once a window is found blacklisted, private, or under `secure_input`, agentd sends it no more requests.
 - The judge evaluates whether changed text needs an image. The default rule escalates when both AX and OCR yield fewer than 200 readable characters. Window events trigger new text reads and explicit requests read on demand.
 - Screenshot limits: at least 30 s apart, at most 20 in any rolling hour and 200 in any rolling 24 hours.
-- Continuous observation stores window text, screenshots, and session hook payloads in a shared store with tiered retention: full sources are kept 48 hours, and strings over 4096 characters in hook payloads keep only their first and last 2048; analyses and cited work events are kept 30 days. `capture.jsonl` records why each request was made, refused, or uploaded; `capture-judge.jsonl` records the judgements with only the app, source, and character count.
+- Continuous observation stores window text, screenshots, and session hook payloads in a shared store with tiered retention: screenshots are kept 2 hours, text and full metadata 24 hours, after which the metadata keeps only a few keys, and a frame's hash row 30 days; strings over 4096 characters in hook payloads keep only their first and last 2048; analyses and cited work events are kept 30 days. `capture.jsonl` records why each request was made, refused, or uploaded; `capture-judge.jsonl` records the judgements with only the app, source, and character count.
 - `--share-window-text`: the live context includes text received from the focused window in the last 300 s. `--share-screenshots`: only then are image requests sent, and the character kernel's model describes the images; while off, `POST /look` returns 409 `vision_off`.
 
 ## Interaction presets

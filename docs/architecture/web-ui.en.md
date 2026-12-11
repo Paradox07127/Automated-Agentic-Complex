@@ -50,7 +50,8 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - `check:copy` (`scripts/check-copy.mjs`) scans the on-screen strings (string literals, JSX text, CSS `content:`) in `src/pages`, `src/features`, `src/surfaces`, `src/ui` and `src/charts`, and the protocol/i18n tables (zh-Hans by every rule, en and ja by the language-neutral ones); any banned content above is listed as `file:line` and the script exits 1. A Chinese or Japanese string in a `.ts` or `.tsx` file under `src/` or `app/electron/src/` fails too, except in demo data (`src/mock/`, `*.demos.ts(x)`) and in Chinese that other code compares as it is (the `UNMIGRATED` list, each with its reason). `scripts/i18n.mjs` then checks that the three languages have the same keys and placeholders and that `resources.d.ts` is current.
 - `tests/e2e/style-guard.spec.ts` opens every demo of every page and the desktop panels under both the light and dark system appearance and checks: visible Chinese text is at least 12px and all text at least 11px; in-page elements have no drop shadow (except `role=dialog/menu/tooltip`, `[data-overlay]` and panel cards; rings and inset strokes with no blur and no offset do not count); each view has at most two visible elements with an accent background and at most one visible yellow primary button. The component catalog mount opens one component at a time with its demos side by side, checked for type size and shadows only. A new overlay needs `data-overlay` to carry a shadow. Failures list `<page>-<demo>: <rule> <element>` one per line.
 - `main.tsx` puts a read-only route list on `window.__EF_ROUTES__` (id, path, demos); the smoke test reads each page's demos from it.
-- vitest turns off `fsModuleCache` (`vite.config.ts`): the persistent transform cache misses files newly matched by the `import.meta.glob` in `src/mock/index.ts`.
+- `check:ui` (`scripts/check-ui.mjs`) counts UI drift per file in `src/pages`, `src/features`, `src/surfaces`, `src/shell`, `src/ui` and `src/charts`: bare `<button`s with a className or style and `role="button"`, px font sizes, colour literals, px spacing and px radii; any count that differs from `scripts/check-ui.baseline.json` fails, so the baseline only goes down (`--write-baseline` rewrites it from the current code). Tests and demos are not counted.
+- vitest's persistent transform cache misses files newly matched by the `import.meta.glob` in `src/mock/index.ts`, so the `mock-glob-cache-key` plugin in `vite.config.ts` adds the file list of `src/mock` to that file's cache key.
 
 ## Layout
 
@@ -71,12 +72,12 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)
-scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
+scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-contract.ts
 ```
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the Chinese page header title), `en` (for ⌘K search only, never on screen), `order`, `group`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order`, `group`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
 
 ## Component catalog
 
@@ -110,11 +111,11 @@ Shared mock data (`src/mock/fixtures/`):
 
 Demo code is `src/mock/**`, `src/bridge/fake/**`, `*.demos.ts(x)` and `src/pages/*/demos.ts`. Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
-`npm run check:boundary` checks this rule. Fixed exceptions live in `scripts/check-boundary.mjs` with their reasons; files not yet moved are listed in `scripts/check-boundary.allow`; delete a file's line once it is fixed (an entry that no longer violates the rule also fails).
+`npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
 
 ## Font licences
 
-Noto Sans SC (`@fontsource/noto-sans-sc`) and Saira (`@fontsource-variable/saira`, a variable font with wdth and wght axes) are both under the SIL Open Font License 1.1; the licence text is in each package's `LICENSE`. Noto Sans SC is imported in the 400, 500 and 600 weights only; Saira only through `wdth.css`. Both ship with the build and never load from Google Fonts.
+The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; every `--ef-font-*` in `src/design/tokens.css` names it first, then falls back to PingFang SC and the system fonts. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
 
 ## Route contract
 

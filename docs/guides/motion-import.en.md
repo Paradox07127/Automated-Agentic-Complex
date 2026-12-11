@@ -98,7 +98,7 @@ With `--format auto` (the default), `detect` in `motion_import/formats.py` check
 
 Limits:
 
-- One motion, music track or face clip is at most 360 seconds (`take.MAX_SECONDS`, `motion_tool.MAX_SECONDS`); imports are 30 fps.
+- One motion, music track or face clip is at most 360 seconds (`MAX_SECONDS` in `motion_import/take.py`, which `motion_tool.py` also checks a VMD against before importing it); imports are 30 fps.
 - A ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
 - File size: VMD and BVH 64 MiB, glTF/GLB/VRMA 256 MiB, background music 256 MiB.
 - Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; BVH has at most 512 joints.
