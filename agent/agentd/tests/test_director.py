@@ -567,6 +567,25 @@ class BodyStateTest(DirectedCase):
                 self.do("walk")
                 self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
 
+    def test_a_short_walk_steps_to_a_side_with_room_and_walks_back_every_third_time(self):
+        state = body()
+        state["places"]["walk"].update(free_left=0, free_right=100)
+        self.spatial.body_state.update(state)
+        for n in range(6):
+            self.do("walk")
+            walk = self.sent[-1]
+            target = walk["target"]
+            self.assertEqual((walk["type"], target["kind"], target["side"], target["returns"]),
+                             ("short_walk", "step", "right", n % 3 == 2))
+            self.assertTrue(0.5 <= target["strides"] <= 3.3)
+            self.receipt(walk["behavior_id"], "completed")
+        self.assertValid()
+        state = body(rev=2)
+        state["places"]["walk"].update(free_left=0, free_right=0)
+        self.spatial.body_state.update(state)
+        self.do("walk")
+        self.assertEqual(len(self.sent), 6, "no side has room for a step")
+
     def test_a_walk_refused_busy_goes_again_at_the_poll_the_body_state_reports_her_free(self):
         self.spatial.body_state.update(body("seat"))
         self.busy = {"short_walk"}
@@ -1189,7 +1208,7 @@ class ReceiptLevelTest(DirectedCase):
         heard, on_ended = [], self.spatial.director.on_ended
 
         def hear(record, *args):
-            heard.append((record["behavior"]["type"], args[:-1], self.spatial.busy_on("short_walk", None, self.now)))
+            heard.append((record["behavior"]["type"], args[:-1], self.spatial.busy_on("short_walk", record["behavior"]["target"], self.now)))
             on_ended(record, *args)
         self.spatial.director.on_ended = hear
         self.busy = {"short_walk"}

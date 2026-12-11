@@ -195,7 +195,9 @@ class SpatialCase(unittest.TestCase):
         self.spatial.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
 
     def shape(self, messages=None):
-        return [(m["type"], m["target"], (m["trigger"]["source"], m["trigger"]["event"]), m["replaces"])
+        """Each message's type, target ("step" for a short walk's step, whose strides are drawn), trigger and replaces."""
+        return [(m["type"], "step" if m["target"] is not None and m["target"]["kind"] == "step" else m["target"],
+                 (m["trigger"]["source"], m["trigger"]["event"]), m["replaces"])
                 for m in (self.sent if messages is None else messages)]
 
     def ids(self):
@@ -270,7 +272,7 @@ class ScenarioTest(SpatialCase):
         self.do("walk")
         self.assertEqual(self.shape(), [("idle", None, ("tick", "routine:idle"), None),
                                         ("observe", window(101), ("tick", "routine:observe"), None),
-                                        ("short_walk", None, ("tick", "routine:walk"), None)])
+                                        ("short_walk", "step", ("tick", "routine:walk"), None)])
         self.assertEqual(self.ids(), ["b-7-1", "b-7-2", "b-7-3"])
         self.assertTrue(all(0 <= m["priority"] == 0 and 0.4 <= m["intensity"] <= 0.7 for m in self.sent))
         self.assertTrue(all(m["turn_generation"] == 3 for m in self.sent))
@@ -374,7 +376,7 @@ class ScenarioTest(SpatialCase):
         self.do("walk")
         walk = self.sent[0]
         self.step(typing=True)
-        self.assertEqual(self.shape(), [("short_walk", None, ("tick", "routine:walk"), None),
+        self.assertEqual(self.shape(), [("short_walk", "step", ("tick", "routine:walk"), None),
                                         ("accompany", None, ("user", "typing"), walk["behavior_id"])])
         accompany = self.sent[1]
         self.assertEqual((accompany["priority"], accompany["intensity"], accompany["channels"]),
@@ -508,7 +510,7 @@ class ExitTest(SpatialCase):
         self.step()
         accompany, walk = self.ids()
         self.assertEqual(self.shape(), [("accompany", None, ("user", "typing"), None),
-                                        ("short_walk", None, ("tick", "routine:walk"), None)])
+                                        ("short_walk", "step", ("tick", "routine:walk"), None)])
         self.step(typing=True)  # the typing row's behavior already runs: nothing new replaces the walk
         self.assertEqual(self.ids(), [accompany, walk])
         self.assertEqual(self.cancels(), [(walk, "exit", "user_typing")])
@@ -733,7 +735,7 @@ class UnsupportedTest(SpatialCase):
             self.tick()
         self.assertEqual(len(self.sent), 51)
         self.assertNotIn("short_walk", self.types()[1:])
-        self.assertEqual(self.spatial.diag()["unsupported"], {"short_walk": 50})  # seconds since its answer
+        self.assertEqual(self.spatial.diag()["unsupported"], {"short_walk@step": 50})  # seconds since its answer
         self.now += 7200
         self.tick()
         self.assertNotIn("short_walk", self.types()[1:], "however long")
@@ -955,8 +957,11 @@ class ActivityTest(SpatialCase):
                     self.with_state(12)
                 self.use(Prefer("idle", fraction=0.0))  # the state's weights would draw idle too
                 self.do("walk", activity="reading")
-                self.receipt(self.ids()[0], "blocked", "no_room")  # its retarget follows the activity
-                self.assertEqual(self.shape()[1:], [("observe", window(101), ("receipt", "blocked:no_room"), None)])
+                self.receipt(self.ids()[0], "blocked", "no_room")  # a step with no room goes to her other side
+                self.assertEqual(self.shape()[1:], [("short_walk", "step", ("receipt", "blocked:no_room"), None)])
+                self.assertNotEqual(self.sent[1]["target"]["side"], self.sent[0]["target"]["side"])
+                self.receipt(self.ids()[1], "blocked", "no_room")  # no room on either side: its retarget follows the activity
+                self.assertEqual(self.shape()[2:], [("observe", window(101), ("receipt", "blocked:no_room"), None)])
                 self.assertValid()
 
 
@@ -1819,7 +1824,7 @@ class HostCapabilityTest(SpatialCase):
             self.step(ROUND)
         sent = {(m['type'], (m['target'] or {}).get('kind')) for m in self.sent}
         self.assertFalse({('sit', 'window'), ('climb_window_top', 'window')} & sent)
-        self.assertTrue({('sit', None), ('short_walk', None)} <= sent)
+        self.assertTrue({('sit', None), ('short_walk', 'step')} <= sent)
         self.assertEqual(self.spatial.diag()['unsupported'], {})  # filtered up front, not rejected
         self.assertValid()
 
@@ -4387,7 +4392,7 @@ class HandoverTest(SpatialCase):
 
 class BodyHolderTest(SpatialCase):
     """The renderer's body_state against the chooser's performs and the proposals refused busy."""
-    PLACES = {"floor_seat": True, "window_tops": [], "edges": [], "walk": None}
+    PLACES = {"floor_seat": True, "window_tops": [], "edges": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
     run_clock, performs, choose = HandoverTest.run_clock, HandoverTest.performs, HandoverTest.choose
     flush = HandoverTest.flush
 

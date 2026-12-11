@@ -64,6 +64,8 @@ REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
 TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
+STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
+RETURN_EVERY = 3  # every this many short walks, she walks back to where she began
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
 RETURN_FACE = 10.0  # seconds she faces the user on a return
@@ -239,6 +241,10 @@ class Director:
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
         self._dropped_at = -math.inf  # clock time the user's last drag of her ended
+        self._steps = 0  # short walk steps that ran
+        # the next step's side, strides and return, kept until one runs: a target that changed at each poll would never
+        # match the one refused busy or blocked
+        self._step = None
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
         # Behavior, which publishes it with her mood. Without facts she has no body activity.
         self.facts, self.behavior = None, None
@@ -336,6 +342,12 @@ class Director:
         restless fidget's place leaves that fidget to the pack (_trigger), and the edge walk's
         end parks her unless it was lost or rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
+        target = record["behavior"]["target"]
+        if target is not None and target["kind"] == "step" and outcome == "blocked" and self._step:
+            self._step = {**self._step, "side": "left" if target["side"] == "right" else "right"}  # no room on that side
+        elif target is not None and target["kind"] == "step" and outcome != "rejected":
+            self._steps += 1
+            self._step = None
         if self.state is not None and record["state_id"] is not None:
             self.state.on_event("behavior_ended", behavior_id=record["state_id"],
                                 type=record["behavior"]["type"], outcome=outcome)
@@ -910,8 +922,13 @@ class Director:
         """Random-tick type -> the targets it may take now."""
         window_id = s["window_id"]
         on = lambda side=None: {"kind": "window", "window_id": window_id, "side": side}  # noqa: E731
-        targets = {"idle": [None], "observe": [], "short_walk": [None], "sit": [None],
-                   "hold_window_edge": [], "climb_window_top": []}
+        places = self.port.body_state.places
+        roomy = [side for side in ("left", "right") if places is None or places["walk"][f"free_{side}"] > 0]
+        if not self._step or self._step["side"] not in roomy:
+            self._step = roomy and {"side": self.rng.choice(roomy), "strides": round(self.rng.uniform(*STRIDES), 2),
+                                    "returns": (self._steps + 1) % RETURN_EVERY == 0}
+        targets = {"idle": [None], "observe": [], "short_walk": [{"kind": "step", **self._step}] if self._step else [],
+                   "sit": [None], "hold_window_edge": [], "climb_window_top": []}
         if window_id is not None:
             targets["observe"].append(on())
             targets["sit"].append(on())
@@ -920,7 +937,6 @@ class Director:
             targets["hold_window_edge"] += [on(side) for side in sides]
             targets["climb_window_top"].append(on())
         # the Dock or taskbar is a window top she sits on once the body_state lists it; she never climbs it
-        places = self.port.body_state.places
         if places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
             targets["sit"].append({"kind": "window", "window_id": DOCK_WINDOW_ID, "side": None})
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
