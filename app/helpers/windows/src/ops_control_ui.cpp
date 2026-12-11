@@ -47,7 +47,9 @@ constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // the walk's ow
 constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
 constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
-constexpr int64_t kScrollLimit = 600;  // |delta_y|, as on macOS
+constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
+// Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
+constexpr double kLinePixels = 100.0 / 3.0;
 
 std::wstring wide(const std::string& text) {
     if (text.empty()) return {};
@@ -447,8 +449,16 @@ INPUT mouse_input(DWORD flags, LONG dx = 0, LONG dy = 0, DWORD data = 0) {
     return in;
 }
 
+// The wheel turn (120 a notch) that scrolls `pixels` at the user's wheel-scroll lines; page scrolling or none counts as
+// Windows' default of 3 lines.
+LONG wheel_turn(int64_t pixels) {
+    UINT lines = 0;
+    if (!SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0) || lines == 0 || lines == WHEEL_PAGESCROLL) lines = 3;
+    return static_cast<LONG>(std::lround(static_cast<double>(pixels) * WHEEL_DELTA / (lines * kLinePixels)));
+}
+
 // An absolute move to p, aimed at the middle of its pixel of desk (the virtual screen), then the primary button's
-// down and up (swapped: the right one is primary) for a click, or a wheel turn of delta_y (120 a notch, positive up),
+// down and up (swapped: the right one is primary) for a click, or a wheel turn of delta_y pixels (positive up),
 // clamped, for a scroll.
 std::vector<INPUT> input_records(bool click, POINT p, const RECT& desk, bool swapped, int64_t delta_y) {
     int64_t width = std::max<int64_t>(1, desk.right - desk.left), height = std::max<int64_t>(1, desk.bottom - desk.top);
@@ -460,7 +470,7 @@ std::vector<INPUT> input_records(bool click, POINT p, const RECT& desk, bool swa
         records.push_back(mouse_input(swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN));
         records.push_back(mouse_input(swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP));
     } else {
-        LONG turn = static_cast<LONG>(std::max(-kScrollLimit, std::min(kScrollLimit, delta_y)));
+        LONG turn = wheel_turn(std::max(-kScrollLimit, std::min(kScrollLimit, delta_y)));
         records.push_back(mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(turn)));
     }
     return records;

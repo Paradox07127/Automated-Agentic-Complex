@@ -81,7 +81,8 @@ a click or scroll without x and y, a scroll without delta_y, a point outside the
 refused; one on the password edit, under the second window moved over the first, or with a window of another process
 (OTHER_APP) in front is occluded_target or foreground_required; after those refusals the same snapshot's click in the window's middle is
 unverifiable and records an absolute move there (virtual desktop, normalized) and the primary button's down and up, and
-ends the snapshot; a scroll records the move and a wheel turn of delta_y, clamped to 600; every record carries
+ends the snapshot; a scroll records the move and a wheel turn of delta_y pixels, clamped to 600, at 100/3 px a line
+and the user's wheel-scroll lines a notch of 120; every record carries
 INPUT_MARKER. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
@@ -2114,7 +2115,10 @@ def desktop_input(exe, checks, window, target):
     got = ask('control.act', snapshot_id=snap, action='click', **middle)
     checks.expect(code(got) == 'stale_snapshot' and sent(0) == [], 'desktop control.act click ends its snapshot',
                   f'answer {got!r:.300}')
-    for asked, turned in ((-3, -3), (2000, 600)):
+    lines = ctypes.c_uint(0)
+    user32().SystemParametersInfoW(0x0068, 0, ctypes.byref(lines), 0)  # SPI_GETWHEELSCROLLLINES
+    notch = (lines.value if lines.value not in (0, 0xFFFFFFFF) else 3) * 100 / 3
+    for asked, turned in ((-80, round(-80 * 120 / notch)), (2000, round(600 * 120 / notch))):
         got = ask('control.act', snapshot_id=snapshot(), action='scroll', delta_y=asked, **middle)
         scroll = sent(2)
         checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(scroll) == 2 and moved(scroll[0])
