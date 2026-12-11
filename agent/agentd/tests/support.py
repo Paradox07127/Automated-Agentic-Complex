@@ -70,6 +70,9 @@ def serve_in_thread(server):
     return thread
 
 
+HANG = 60.0  # s: a bound only a hang reaches; waits for work that ends on its own use it, not a guess of how long the work takes
+
+
 def wait_for(predicate, timeout=5.0, step=0.02):
     """The last truthy predicate() within timeout seconds (checked once more at the deadline), else False."""
     deadline = time.monotonic() + timeout

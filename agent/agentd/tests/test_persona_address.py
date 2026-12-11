@@ -118,7 +118,7 @@ class ServerAddressTest(test_server.FeedServerCase):
     def ritual_text(self):
         status, _ = self.request("POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00"})
         self.assertEqual(status, 202)
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + support.HANG
         while (self.server._live_lines or not self.rows) and time.monotonic() < deadline:
             time.sleep(0.01)
         [(text, _)] = self.server.mouth.calls

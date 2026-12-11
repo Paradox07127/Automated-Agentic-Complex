@@ -16,7 +16,7 @@ from infra.store import open_store  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
+from support import enable_plugins, serve_in_thread, wait_for, HANG  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -68,7 +68,7 @@ class CommitmentServerTest(unittest.TestCase):
                 status, body = self.request("POST", "/say", {"text": text})
                 self.assertEqual(status, 202, body)
                 self.assertIn("run_id", body)
-                self.assertTrue(wait_for(lambda: not self.server._live_lines, timeout=2.0))
+                self.assertTrue(wait_for(lambda: not self.server._live_lines, timeout=HANG))
         self.assertEqual(self.server.commitments.list(), [])
 
     def test_without_commitments_a_due_tick_is_a_noop(self):
@@ -611,7 +611,7 @@ class SignalOfferServerTest(unittest.TestCase):
         self.assertEqual(self.feed('announce'), [])
         status, body = self.server.say(thought['reply'], reply_to={'kind': 'thought', 'id': thought['id']})
         self.assertEqual(status, 202)
-        wait_for(lambda: not self.server._live_lines, timeout=2.0)
+        wait_for(lambda: not self.server._live_lines, timeout=HANG)
         [log] = worklog.db.execute('SELECT outcome FROM proactive_log WHERE id = ?', (thought['id'],)).fetchall()
         self.assertEqual(log[0], 'accepted')
 

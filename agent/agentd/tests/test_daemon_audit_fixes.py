@@ -52,7 +52,7 @@ class HiddenWhileWritingTest(server_tests.FeedServerCase):
         self.server.mouth = SimpleNamespace(stream=stream, history=[])
         recheck = lambda: asked.append(self.server.avatar["visible"]) or self.server.avatar["visible"]  # noqa: E731
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）", recheck))
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual(asked, [True, False])
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertTrue(lines[-1]["cancelled"])
@@ -71,7 +71,7 @@ class LineConversationTest(server_tests.FeedServerCase):
             switched.append(history.conversations.create()["id"])  # the user went on in a new conversation
             return False
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）", recheck, scripted=("greeting_back", "回来啦。")))
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual([(turn["turn_id"], turn["state"]) for turn in history.conversations.turns(started)["turns"]],
                          [("p-1", "cancelled")])
         self.assertEqual(history.conversations.turns(switched[0])["turns"], [])

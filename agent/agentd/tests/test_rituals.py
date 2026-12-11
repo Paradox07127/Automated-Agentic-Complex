@@ -275,7 +275,7 @@ class ReturnWelcomeTapTest(unittest.TestCase):
 
     def tap(self):
         kind = support.request(self, "POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00"})[1]["kind"]
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + support.HANG
         while self.server._live_lines and time.monotonic() < deadline:  # the line settles before the store closes
             time.sleep(0.01)
         return kind

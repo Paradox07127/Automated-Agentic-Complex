@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
+from support import deny_blacklist, HANG  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import LESS_STEP, Gate  # noqa: E402
@@ -1575,7 +1575,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
             thread.join(5)
         self.assertEqual(sorted(ok for _, ok in claimed), [False, True])
         [winner] = [line_id for line_id, ok in claimed if ok]
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]

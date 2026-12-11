@@ -19,7 +19,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.history import History
-from support import enable_plugins
+from support import enable_plugins, HANG
 from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
@@ -61,7 +61,7 @@ class DispatchToolTests(unittest.TestCase):
         return session
 
     def settled(self):
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(0.005)
         self.assertFalse(self.server._live_lines)

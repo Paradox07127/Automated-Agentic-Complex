@@ -13,6 +13,7 @@ from traces.trace_store import TraceStore
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from test_plugin_routes import request
+from support import HANG
 
 
 class ChatRouteTests(unittest.TestCase):
@@ -100,7 +101,7 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIsNone(answer.error)
         self.assertTrue(spare.calls)
         self.assertGreater(spare.closed, 0)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG
         while self.c._side_spare is None and time.monotonic() < deadline:
             time.sleep(.01)
         self.assertEqual(len(self.sessions), 3)
@@ -120,7 +121,7 @@ class ChatRouteTests(unittest.TestCase):
 
     def test_a_character_switch_closes_the_old_spare_and_prewarms_for_the_new_character(self):
         from daemon import main as daemon
-        daemon.warm_chat(self.c).join(5)
+        daemon.warm_chat(self.c).join(HANG)
         main, spare = self.sessions
         started, start = [], self.c.on_configured
         self.c.on_configured = lambda: started.append(start()) or started[-1]
@@ -128,19 +129,19 @@ class ChatRouteTests(unittest.TestCase):
         self.assertGreater(main.closed, 0)
         self.assertGreater(spare.closed, 0)
         self.assertEqual(len(started), 1)
-        started[0].join(5)
+        started[0].join(HANG)
         self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
 
     def test_claude_code_prewarms_at_agentd_start_and_again_after_a_character_switch(self):
         from daemon import main as daemon
         self.c.configure({'backend': 'claude', 'runtime_source': 'local'})
-        daemon.warm_chat(self.c).join(5)
+        daemon.warm_chat(self.c).join(HANG)
         self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
         started, start = [], self.c.on_configured
         self.c.on_configured = lambda: started.append(start()) or started[-1]
         self.assertTrue(self.server.set_character('birch'))
         self.assertTrue(all(session.closed for session in self.sessions[:2]))
-        started[0].join(5)
+        started[0].join(HANG)
         self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
         self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
 
@@ -159,17 +160,17 @@ class ChatRouteTests(unittest.TestCase):
         def held(definitions):
             session = factory(definitions)
             if len(self.sessions) == 2:  # the spare the prewarm below starts for aster
-                session.prewarm.side_effect = lambda: (entered.set(), release.wait(5))
+                session.prewarm.side_effect = lambda: (entered.set(), release.wait(HANG))
             return session
         self.c.session_factory_override = held
         hooks = []
         self.c.on_configured = lambda: hooks.append(None)
         warm = threading.Thread(target=self.c.prewarm)
         warm.start()
-        self.assertTrue(entered.wait(5))
+        self.assertTrue(entered.wait(HANG))
         self.assertTrue(self.server.set_character('birch'))
         release.set()
-        warm.join(5)
+        warm.join(HANG)
         old = self.sessions[1]
         self.assertGreater(old.closed, 0)
         self.assertEqual(hooks, [None])
@@ -207,12 +208,12 @@ class ChatRouteTests(unittest.TestCase):
         def answer(session, prompt, options):
             session.interrupt_hook = release.set
             started.set()
-            release.wait(2)
+            release.wait(HANG)
             yield from chat(session, prompt, options)
 
         self.script = answer
         status, body = self.server.say('hi')
-        self.assertTrue(started.wait(2))
+        self.assertTrue(started.wait(HANG))
         try:
             self.c.cancel_conversation(self.server.history.conversations.active, body['run_id'], body['generation'])
             self.assertTrue(release.wait(.2))
@@ -247,7 +248,7 @@ class ChatRouteTests(unittest.TestCase):
         self.assertFalse(any(owned))
 
     def wait_settled(self):
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + HANG
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(.005)
         self.assertFalse(self.server._live_lines)
@@ -258,12 +259,12 @@ class StartupPrewarmTests(unittest.TestCase):
         from daemon import main as daemon
         agent = SimpleNamespace(on_configured=None, prewarm=Mock(
             side_effect=[None, ValueError('runtime_changed'), ValueError('runtime_unavailable')]))
-        daemon.warm_chat(agent).join(5)
+        daemon.warm_chat(agent).join(HANG)
         self.assertEqual(agent.prewarm.call_count, 1)
         with self.assertNoLogs(daemon.LOG):
-            agent.on_configured().join(5)
+            agent.on_configured().join(HANG)
         with self.assertLogs(daemon.LOG) as logged:
-            agent.on_configured().join(5)
+            agent.on_configured().join(HANG)
         self.assertIn('runtime_unavailable', logged.output[0])
         self.assertEqual(agent.prewarm.call_count, 3)
 

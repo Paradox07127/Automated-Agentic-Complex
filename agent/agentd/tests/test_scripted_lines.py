@@ -35,7 +35,7 @@ class ScriptedLinesTest(unittest.TestCase):
         self.server.characters.load_card = lambda cid: self.card
 
     def delivered(self, line_id):
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         lines = [item["data"] for item in self.server.feed.since(0)
                  if item["event"] == "line" and item["data"]["line_id"] == line_id]
         self.assertTrue(lines and lines[-1]["final"] and not lines[-1]["cancelled"], lines)

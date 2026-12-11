@@ -14,7 +14,7 @@ from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
-from support import enable_plugins, until
+from support import enable_plugins, until, HANG
 import test_character_agent_integration as integration
 
 READ = {'companion_mode', 'quiet_enabled', 'quiet_ranges', 'muted', 'mutable_kinds', 'paused_until', 'quiet_until',
@@ -162,7 +162,7 @@ class ReplyLanguageChangeTests(integration.IntegrationFixture):
         self.gates['TASK'].set()
         _, final = self.reply_of(response, task['line_id'])
         self.assertEqual((final['error'], final['cancelled']), (None, False))
-        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.line('next turn')
         self.assertIs(self.controller.runtime, runtime)
 

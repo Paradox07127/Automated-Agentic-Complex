@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until  # noqa: E402
+from support import until, HANG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
@@ -257,7 +257,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         self.script = self.desktop_script
         self.line('查一下这个窗口')
         a = self.conversation()
-        until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
+        until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=HANG)
         self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
         b = self.conversation()
         self.assertNotEqual(a, b)
@@ -282,7 +282,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         self.controller.cancel('turn_cancelled')
         until(self, lambda: (session, 'desktop_cancel') in calls, timeout=3)
         hold.set()
-        until(self, lambda: not self.server._live_lines, timeout=3)
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
         self.assertNotIn((session, 'desktop_release'), calls)
         self.assertEqual(self.controller.tools.desktop.held(), {})
 
@@ -304,7 +304,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         self.assertEqual(self.request('POST', '/say', {'text': '顺便看看窗口'})[0], 202)
         until(self, lambda: len(results) == 2, timeout=3)
         hold.set()
-        until(self, lambda: not self.server._live_lines, timeout=3)
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
         self.assertEqual([r['error']['code'] for r in results], ['tool_not_available'] * 2)
         self.assertEqual(calls, [])
         self.assertEqual(self.controller.tools.desktop.held(), {})

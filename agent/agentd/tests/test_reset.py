@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import add_episode, deny_blacklist, HANG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -675,7 +675,7 @@ class ResetTest(unittest.TestCase):
         status, body = self.server.reset(timeout=0.2)
         self.assertEqual((status, body["rows"]["history_turns"], body["rows"]["trace_events"]), (200, 0, 0))
         release.set()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertFalse(self.server._live_lines)
@@ -727,7 +727,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.server.reset(timeout=0.2)[0], 200)
         after = self.server.feed.since(0)[-1]["seq"] if self.server.feed.since(0) else 0
         release.set()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertFalse(self.server._live_lines)
