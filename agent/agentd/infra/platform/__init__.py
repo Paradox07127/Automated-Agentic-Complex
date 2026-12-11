@@ -85,6 +85,8 @@ long_path(path)                    the str to open path's files by: on Windows w
                                    past MAX_PATH without the system's long-path switch; elsewhere path unchanged.
 plain_path(path)                   the str of path without that prefix, for what leaves agentd (another process's
                                    argument, a log line, a response).
+plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix taken out of the paths in it, for an error
+                                   message the user reads; on other platforms text unchanged.
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
@@ -95,6 +97,7 @@ on_ac_power()                      read_ac_power's answer, read again at most ev
 import ntpath
 import os
 import platform
+import re
 import shlex
 import sys
 import time
@@ -130,6 +133,15 @@ def windows_plain_path(path):
     return text[4:] if text.startswith("\\\\?\\") else text
 
 
+# The \\?\ (or \\?\UNC\) prefix written with single backslashes, or doubled as repr() writes them in an OSError's text.
+LONG_PREFIX = re.compile(r"(\\\\?)\1\?\1(UNC\1)?")
+
+
+def windows_plain_text(text):
+    r"""text with the \\?\ prefixes of the paths in it taken out, as windows_plain_path does for one path."""
+    return LONG_PREFIX.sub(lambda m: m.group(1) * 2 if m.group(2) else "", text)
+
+
 def windows_pipe_name(path):
     name = path[len(PIPE_PREFIX):]
     return (path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX and bool(name) and "\\" not in name and "\0" not in path
@@ -137,12 +149,13 @@ def windows_pipe_name(path):
 
 
 if sys.platform == "win32":
-    long_path, plain_path = windows_long_path, windows_plain_path
+    long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
     def command_line(cmd): return cmd
     private_ipc_endpoint = windows_pipe_name
 else:
     def long_path(path): return os.fspath(path)
     def plain_path(path): return os.fspath(path)
+    def plain_text(text): return text
     def command_line(cmd): return shlex.split(cmd)
 
 if sys.platform == "win32":
@@ -175,7 +188,7 @@ def on_ac_power(clock=time.monotonic):
 __all__ = ["child_environment", "clone_file", "command_line", "connect_ipc", "connect_ipc_until", "connect_tcp",
            "dir_lock_path", "dir_may_be_locked", "interrupt_socket", "launch_desktop_app", "lock_dir",
            "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
-           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_ipc_endpoint",
+           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "plain_text", "private_ipc_endpoint",
            "private_mode", "read_ac_power",
            "release_group", "secret_store", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
            "sync_directory", "track_group", "unlock_file", "user_app_dir", "watch_parent"]

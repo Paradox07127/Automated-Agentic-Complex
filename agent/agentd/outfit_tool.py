@@ -19,7 +19,7 @@ sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
 from character.outfit_reasons_generated import IMPORT_REASONS
 from character_library import Library, PackageError, read_json, relative, write_json
-from infra.platform import lock_file
+from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress
 
@@ -163,7 +163,7 @@ def locked(library, package, build, progress=lambda stage, fraction: None, recor
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another outfit import is running in " + str(library.root))
+        except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
         stage = stages / package.id
         shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
         # key_text reads the live overlay, so it is taken before the build.

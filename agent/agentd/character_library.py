@@ -33,7 +33,7 @@ import unicodedata
 import zipfile
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
-from infra.platform import lock_file, long_path, open_private_file, plain_path, sync_directory
+from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
 
 # The package file format: characters/packaging in a checkout, the app's runtime/content beside agentd in a release.
 _AGENTD = Path(__file__).resolve().parent
@@ -102,7 +102,7 @@ def package_failure(error):
     """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
     it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
     if isinstance(error, CatalogSyncUnconfirmed): return "catalog_sync_unconfirmed", error.character
-    message = " ".join(str(error).split())
+    message = " ".join(plain_text(str(error)).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
     else: code, detail = "invalid_package", message if isinstance(error, PackageError) else f"{type(error).__name__}: {message}"
@@ -610,7 +610,7 @@ class Library:
         try:
             sync_directory(self.root)
         except OSError as error:
-            report(f"library prune deferred: catalog directory sync failed: {error}")
+            report(f"library prune deferred: catalog directory sync failed: {plain_text(str(error))}")
             return "skipped"
 
         def remove(path):
@@ -618,7 +618,7 @@ class Library:
                 if _plain_entry(path, stat.S_ISDIR): shutil.rmtree(path)
                 elif path.is_symlink() or path.exists(): path.unlink()
             except OSError as error:
-                if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {error}")
+                if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
         for top, kept, keep_imports in (("packages", named, False), ("user", overlays, True)):
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
@@ -1033,7 +1033,7 @@ def reapply(target, base, previous, work):
             outfit_tool.graft(current, previous, output, [appearance])
         except import_errors as error:
             shutil.rmtree(work / ("outfit-%d" % n), ignore_errors=True)
-            failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, error)))
+            failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, plain_text(str(error)))))
         else: overlay = output; applied.append(("outfit", appearance))
     for n, entry in enumerate(takes):
         sources = motions.parent
@@ -1049,14 +1049,14 @@ def reapply(target, base, previous, work):
                 foot_lock=options["tracks"]["body"]["foot_lock"] if options else True)
         except import_errors as error:
             shutil.rmtree(work / ("motion-%d" % n), ignore_errors=True)
-            failures.append((("motion", entry), "%s: %s" % (type(error).__name__, error)))
+            failures.append((("motion", entry), "%s: %s" % (type(error).__name__, plain_text(str(error)))))
         else:
             overlay = output; applied.append(("motion", entry))
             entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
     if overlay is not None:
         try: target.publish_overlay(base.id, overlay, built_from=built_from)
         except ValueError as error:
-            failures += [(record, "publish_failed: %s" % error) for record in applied]
+            failures += [(record, "publish_failed: %s" % plain_text(str(error))) for record in applied]
     when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     for (kind, record), reason in failures:
         print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)

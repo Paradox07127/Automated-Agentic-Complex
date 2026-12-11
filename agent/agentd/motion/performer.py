@@ -24,7 +24,7 @@ import uuid
 
 import fsutil
 from infra import plugins, service_ensure
-from infra.platform import new_group_options
+from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
 from motion import catalog
 from motion.provider import HttpMotionProvider, ServiceError
@@ -447,7 +447,7 @@ class Performer:
         try:
             return json.loads(lines[-1])
         except (IndexError, ValueError):  # killed before its result line
-            return {"ok": False, "reason": "internal", "detail": done.stderr[-500:]}
+            return {"ok": False, "reason": "internal", "detail": plain_text(done.stderr[-500:])}
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one

@@ -382,6 +382,15 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(library.snapshot()["characters"], [])
         self.assertFalse((library.root / "packages").exists())
 
+    def test_a_failure_shows_a_windows_library_path_without_its_long_path_prefix(self):
+        from infra.platform import windows_plain_text
+        missing = FileNotFoundError(2, "No such file or directory", "\\\\?\\D:\\library\\packages\\aster\\card.json")
+        with mock.patch("character_library.plain_text", windows_plain_text):  # as on Windows, where the root has \\?\
+            code, detail = package_failure(missing)
+        self.assertEqual(code, "invalid_package")
+        self.assertNotIn("?", detail)
+        self.assertIn("D:\\\\library\\\\packages", detail)
+
     def test_a_package_larger_than_the_free_disk_space_writes_nothing(self):
         import errno
         library = Library(self.root / "library")
