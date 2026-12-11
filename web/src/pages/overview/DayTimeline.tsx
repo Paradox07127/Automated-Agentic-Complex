@@ -166,7 +166,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   const d = useEpisodeSheet(flags, ref?.date ?? dayKey(pageNow()));
   // The blacklist is 屏幕感知's: agentd refuses it while that is off.
   const excludeOff = usePlugins().screen_awareness ? null : offReason('screen_awareness');
-  const act = useActions(() => {});
+  const act = useActions();
   const [evidence, setEvidence] = useState<string | null>(null);
   const rank = useMemo(() => rankFromSummary(d.apps), [d.apps]);
   const e = d.episodes.find((x) => x.id === ref?.id) ?? null;

@@ -6,8 +6,6 @@ import { del, post, put } from '../../src/bridge/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { toast } from '../../src/shell/toast';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
-import { DIAG_STATE_KEY } from '../../src/data/diag';
-import { DIAG_STATE } from '../../src/mock/diag';
 import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -18,7 +16,7 @@ const EPISODE = { id: 'ep-1', start: 0, end: 60_000, title: '修 HostLink', apps
 function mount(qc = createQueryClient()) {
   const out: { act: ObserveActions | null } = { act: null };
   function Probe() {
-    out.act = useActions(() => {});
+    out.act = useActions();
     return <>{out.act.confirmNode}</>;
   }
   render(
@@ -41,51 +39,18 @@ afterEach(() => {
 });
 
 describe('observe actions', () => {
-  it('resume writes the pause off before it says so', async () => {
-    const actions = mount();
-    vi.mocked(put).mockResolvedValueOnce({ paused_until: null });
-    act(() => actions().resume());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已恢复观察', {}));
-    expect(put).toHaveBeenCalledWith('/observation/paused', expect.anything());
-  });
-
-  it('resume\'s reply outlives a /diag/state read under way and keeps the snapshot\'s read time', async () => {
-    const qc = createQueryClient();
-    const paused = { ...DIAG_STATE, observation: { ...DIAG_STATE.observation, paused_until: '2026-11-30T15:00:00+08:00' } };
-    qc.setQueryData(DIAG_STATE_KEY, paused, { updatedAt: 1000 });
-    let answer = () => {};
-    void qc.fetchQuery({ queryKey: DIAG_STATE_KEY, queryFn: () => new Promise<typeof paused>((r) => (answer = () => r(paused))) });
-    const actions = mount(qc);
-    vi.mocked(put).mockResolvedValueOnce({ paused_until: null });
-    act(() => actions().resume());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已恢复观察', {}));
-    await act(async () => answer());
-    expect(qc.getQueryData<typeof paused>(DIAG_STATE_KEY)?.observation.paused_until).toBeNull();
-    expect(qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt).toBe(1000);
-  });
-
   it('offers 撤销 for an exclusion only when the rule was added now', async () => {
     const actions = mount();
     vi.mocked(post).mockResolvedValueOnce({ added: false, deleted: { events: 0, context: 0, observations: 0 } });
-    act(() => actions().addRule('app', 'Code'));
+    act(() => actions().exclude('Code'));
+    act(() => screen.getByRole('button', { name: '排除此应用' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(lastOpts()).toEqual({});
     vi.mocked(post).mockResolvedValueOnce({ added: true, deleted: { events: 0, context: 0, observations: 0 } });
-    act(() => actions().addRule('app', 'Code'));
+    act(() => actions().exclude('Code'));
+    act(() => screen.getByRole('button', { name: '排除此应用' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
-    expect(lastOpts()?.action?.label).toBe('撤销');
-  });
-
-  it('offers 撤销 for a removal only when the rule was there', async () => {
-    const actions = mount();
-    const rule = { field: 'app_names', kind: 'app', value: 'Code' } as const;
-    vi.mocked(del).mockResolvedValueOnce({ removed: false });
-    act(() => actions().removeRule(rule));
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(lastOpts()).toEqual({});
-    vi.mocked(del).mockResolvedValueOnce({ removed: true });
-    act(() => actions().removeRule(rule));
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(post).toHaveBeenLastCalledWith('/blacklist', { field: 'app_names', value: 'Code', delete_existing: false });
     expect(lastOpts()?.action?.label).toBe('撤销');
   });
 

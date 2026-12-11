@@ -22,9 +22,6 @@
     },
     "blocked": "ブロック済み │ {{reason}}"
   },
-  "rule": {
-    "title": "ウィンドウタイトルに「{{value}}」を含む"
-  },
   "errors": {
     "unknown_fact": "この項目はすでに存在しません",
     "no_episodes": "アクティビティ記録がOFFです",
@@ -168,32 +165,15 @@
     "header": "オペレーターのAIエンジンが生成。ユーザーの発言、アシスタントの主張、確認の証拠はそれぞれ区別して記しています。"
   },
   "actions": {
-    "range": {
-      "last15m": "直近15分",
-      "lastHour": "直近1時間",
-      "today": "今日"
-    },
     "failed": {
-      "resume": "再開しませんでした：{{reason}}",
-      "add": "追加しませんでした：{{reason}}",
       "exclude": "除外しませんでした：{{reason}}",
       "undo": "元に戻しませんでした：{{reason}}",
-      "remove": "削除しませんでした：{{reason}}",
       "correct": "訂正しませんでした：{{reason}}",
       "reject": "否定しませんでした：{{reason}}",
-      "clear": "消去しませんでした：{{reason}}",
-      "pause": "一時停止しませんでした：{{reason}}"
+      "clear": "消去しませんでした：{{reason}}"
     },
-    "resumed": "観察を再開しました",
     "added": "除外リストに追加しました：{{rule}}",
     "undone": "元に戻しました",
-    "paused": "観察を一時停止しました │ {{until}}",
-    "clearTitle": "{{range}}の観察記録を消去しますか？",
-    "clearNote": "この期間のスクリーンショット、ウィンドウの文字、アクティビティセグメントが削除されます。これらの記録から生まれた記憶もまとめて削除されます。",
-    "clearWarning": "消去後は元に戻せません",
-    "cleared": "{{range}}の観察記録を消去しました",
-    "clearedFacts_other": "{{range}}の観察記録を消去しました │ 記憶 {{count}} 件も削除",
-    "clearFailed": "消去できませんでした：{{reason}}",
     "deleteTitle": "セグメント「{{title}}」を削除しますか？",
     "deleteNoteUnknown": "このセグメントの要約が削除され、関連する記憶も削除されます。",
     "deleteNoteFacts_other": "このセグメントの要約が削除され、ここから生まれた記憶 {{count}} 件もまとめて削除されます。",
@@ -205,7 +185,6 @@
     "excludeTitle": "{{app}}を除外しますか？",
     "excludeNote": "今後、{{app}}が前面にある間はスクリーンショットを撮らず、ウィンドウの文字も読みません。既存の記録は残り、除外リストから外せます。",
     "excludeConfirm": "このアプリを除外",
-    "removed": "削除しました：{{rule}}",
     "correctionUndone": "訂正を取り消しました",
     "corrected": "訂正しました：{{label}} │ 1時間はこの理解で進めます",
     "rejected": "記録しました：現在のタスクは「{{task}}」ではありません",

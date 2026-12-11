@@ -75,7 +75,7 @@ export function PipelineView() {
   const mem = useMemory({ enabled: reads });
   const interp = useInterp(reads && !empty, day);
   const runs = useRuns(reads && !empty);
-  const act = useActions(() => {});
+  const act = useActions();
 
   const offline = state === 'error' || [diag, mem, interp, runs].some((q) => offlineOf(q.error));
   const diagData: Partial<WireDiagState> | undefined = empty ? NO_DIAG : diag.data;

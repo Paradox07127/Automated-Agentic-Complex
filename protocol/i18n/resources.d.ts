@@ -5030,9 +5030,6 @@ export interface Resources {
       },
       "blocked": "已拦截 │ {{reason}}"
     },
-    "rule": {
-      "title": "窗口标题含「{{value}}」"
-    },
     "errors": {
       "unknown_fact": "该条目已不存在",
       "no_episodes": "活动记录未开启",
@@ -5176,32 +5173,15 @@ export interface Resources {
       "header": "角色内核生成；用户原话、助手声明和检查证据分别标注。"
     },
     "actions": {
-      "range": {
-        "last15m": "最近 15 分钟",
-        "lastHour": "最近 1 小时",
-        "today": "今天"
-      },
       "failed": {
-        "resume": "没有恢复：{{reason}}",
-        "add": "没有加入：{{reason}}",
         "exclude": "没有排除：{{reason}}",
         "undo": "没有撤销：{{reason}}",
-        "remove": "没有移除：{{reason}}",
         "correct": "没有更正：{{reason}}",
         "reject": "没有否认：{{reason}}",
-        "clear": "没有清除：{{reason}}",
-        "pause": "没有暂停：{{reason}}"
+        "clear": "没有清除：{{reason}}"
       },
-      "resumed": "已恢复观察",
       "added": "已加入排除名单：{{rule}}",
       "undone": "已撤销",
-      "paused": "观察已暂停 │ {{until}}",
-      "clearTitle": "清除{{range}}的观察记录？",
-      "clearNote": "该时段内的截图、窗口文字和活动片段将被删除。由这些记录生成的记忆也会一并删除。",
-      "clearWarning": "清除后无法恢复",
-      "cleared": "已清除{{range}}的观察记录",
-      "clearedFacts_other": "已清除{{range}}的观察记录 │ 连带删除 {{count}} 条记忆",
-      "clearFailed": "清除失败：{{reason}}",
       "deleteTitle": "删除片段「{{title}}」？",
       "deleteNoteUnknown": "该片段的摘要将被删除，相关记忆亦将删除。",
       "deleteNoteFacts_other": "该片段的摘要将被删除，由其生成的 {{count}} 条记忆亦将一并删除。",
@@ -5213,7 +5193,6 @@ export interface Resources {
       "excludeTitle": "排除 {{app}}？",
       "excludeNote": "此后 {{app}} 位于前台时，不截图、不读取窗口文字。已有记录保留，可在排除名单中移除。",
       "excludeConfirm": "排除此应用",
-      "removed": "已移除：{{rule}}",
       "correctionUndone": "已撤销更正",
       "corrected": "已更正：{{label}} │ 一小时内按此理解",
       "rejected": "已记录：当前任务不是「{{task}}」",

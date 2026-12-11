@@ -3,7 +3,7 @@ import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { callErrorText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { activityLabel, isoToMs, secToMs, type BlacklistField, type Fact, type WireDiagState } from '../../domain';
+import { activityLabel, isoToMs, secToMs, type Fact, type WireDiagState } from '../../domain';
 
 export const KEY = {
   task: ['observe', 'task'],
@@ -142,21 +142,6 @@ export function taskGuessOf(w: WireTaskUnderstanding | undefined): TaskGuess | n
 
 /** Facts whose evidence cites this episode (`episode:{id}@{date}`). */
 export const memoriesOf = (facts: ReadonlyArray<Fact>, id: string): Fact[] => facts.filter((f) => f.evidence.some((r) => r.startsWith(`episode:${id}@`)));
-
-export type ExKind = 'app' | 'site' | 'title';
-export interface ExRule {
-  field: BlacklistField;
-  kind: ExKind;
-  value: string;
-}
-
-export const FIELD_OF: Record<ExKind, BlacklistField> = {
-  app: 'app_names',
-  site: 'domains',
-  title: 'title_patterns',
-};
-
-export const ruleLabel = (r: ExRule) => (r.kind === 'title' ? i18next.t('observe:rule.title', { value: r.value }) : r.value);
 
 const reasons = (): Readonly<Record<string, string>> => ({
   unknown_fact: i18next.t('observe:errors.unknown_fact'),
