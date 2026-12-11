@@ -1,6 +1,6 @@
-"""gsv_server's HTTP API and command line over the resident MLX engine, so agentd's gsv_cpp provider drives it
-unchanged: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le mono WAV, PCM per segment),
-GET --list-devices output in gsv_server's format."""
+"""gsv_server's HTTP API and command line over the resident MLX engine; agentd's gsv_api provider (--voice-provider
+gsv_api --tts_api-url) speaks through it: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le
+mono WAV, PCM per segment), GET --list-devices output in gsv_server's format."""
 import argparse
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

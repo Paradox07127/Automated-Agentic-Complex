@@ -2,8 +2,6 @@
   "upstream": {
     "repo": "https://github.com/KakaruHayate/gsv.cpp",
     "tag": "v0.1.3",
-    "commit": "5737e83f38be3342c72e111f094b4f923871ca8f",
-    "archive": "https://codeload.github.com/KakaruHayate/gsv.cpp/tar.gz/5737e83f38be3342c72e111f094b4f923871ca8f",
     "files_sha256": "2511711dfab8dfcdcbb9220efb362b542e9864171c030aedbd76d806c9682f8a"
   },
   "patches": {

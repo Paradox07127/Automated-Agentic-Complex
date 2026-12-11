@@ -91,6 +91,7 @@ def install(root,voice_id,body_path,pretrained_dir):
             except (AttributeError,KeyError,TypeError) as error:raise PackError('invalid_pack',f'voice.json: {error!r}') from error
             if pack['voice_id']!=voice_id:raise PackError('voice_id_mismatch',f'the pack is {pack["voice_id"]}')
             (target/'voice.json').write_bytes(manifest);seen=set()
+            # PUT /voices is an external upload: each member's bytes and sha256 and the base sha256 are checked once, here.
             for member in members:
                 need(member.isreg(),f'{member.name} is not a regular file')
                 need(member.name in files and member.name not in seen,f'{member.name} is not listed in voice.json or repeats')

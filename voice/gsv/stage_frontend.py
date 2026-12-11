@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Stage gsv.cpp's text sidecar for the app: tools/text_sidecar.py and the frontend/ it imports, at the upstream commit
-frontend.lock.json pins, with patches/frontend/*.patch applied, the two nltk zips g2p_en looks for in nltk_data/ and the
+"""Stage gsv.cpp's text sidecar for the app: tools/text_sidecar.py and the frontend/ it imports, at the gsv.cpp commit
+lock.json pins, with patches/frontend/*.patch applied, the two nltk zips g2p_en looks for in nltk_data/ and the
 upstream licenses in LICENSES/.
 
 Usage: python3 -I voice/gsv/stage_frontend.py <out_dir>   (out_dir must be absent or empty)
@@ -21,6 +21,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOCK = HERE / 'frontend.lock.json'
+GSV_LOCK = HERE / 'lock.json'
 PATCHES = HERE / 'patches' / 'frontend'
 CACHE = ROOT / '.local' / 'cache' / 'gsv-frontend'
 
@@ -58,15 +59,16 @@ def fetch(url, dest, want):
 
 
 def upstream_files(lock):
-    """{path: bytes} of the sidecar files and licenses at the pinned commit, from the cached source archive."""
+    """{path: bytes} of the sidecar files and licenses at lock.json's gsv.cpp commit, from the cached source archive."""
     up = lock['upstream']
-    archive = CACHE / f'gsv.cpp-{up["commit"]}.tar.gz'
+    commit = json.loads(GSV_LOCK.read_text(encoding='utf-8'))['gsv.cpp']['commit']
+    archive = CACHE / f'gsv.cpp-{commit}.tar.gz'
     if not archive.exists():
         archive.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(f'{up["archive"]}', timeout=300) as r:
+        with urllib.request.urlopen(f'{up["repo"]}/archive/{commit}.tar.gz', timeout=300) as r:
             archive.with_name(archive.name + '.part').write_bytes(r.read())
         archive.with_name(archive.name + '.part').replace(archive)
-    prefix = f'gsv.cpp-{up["commit"]}/'
+    prefix = f'gsv.cpp-{commit}/'
     files = {}
     with tarfile.open(archive) as tar:
         for member in tar.getmembers():

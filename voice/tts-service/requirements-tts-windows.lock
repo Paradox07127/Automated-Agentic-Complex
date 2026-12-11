@@ -1,6 +1,7 @@
-# Resolved for CPython 3.10, x86_64 Windows, torch cu128 from GPT-SoVITS 1b47ca07 requirements.txt and extra-req.txt plus resampy==0.4.3,
-# constrained to the versions in requirements-tts.lock:
-# uv pip compile requirements.in -c <requirements-tts.lock pins> --generate-hashes --python-version 3.10 --python-platform x86_64-pc-windows-msvc --torch-backend cu128
+# Resolved for CPython 3.10, x86_64 Windows, torch cu128 from requirements.in, constrained to the versions in
+# requirements-tts.lock; linux-pins.txt is that lock's name==version lines:
+# grep -E '^[A-Za-z0-9]' requirements-tts.lock | cut -d' ' -f1 > linux-pins.txt
+# uv pip compile requirements.in -c linux-pins.txt --generate-hashes --python-version 3.10 --python-platform x86_64-pc-windows-msvc --torch-backend cu128
 absl-py==2.5.1 \
     --hash=sha256:286e71c82c1a38e75bbcf185f9b37d0305ad7786535107cb49bf4df9ff2e1f95 \
     --hash=sha256:721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8

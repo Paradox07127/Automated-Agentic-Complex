@@ -130,6 +130,16 @@ C2 不限于 GPT-SoVITS（校验器 `protocol/C2-speech-stream/validate.py`）�
 
 客户端断开后，合成在下一次写出时、下一个语义 token（T2S 每步的 `ar_predict_layer`）之前或下一个 CFM 步之前停下，然后释放 GPU 锁，排队的下一个请求接着做。已经排进 GPU 队列的计算会先跑完。迟到的 MFA 回复直接丢弃。
 
+## MLX 版 gsv 服务
+
+`voice/mlx/gsv_mlx_server.py` 在 Apple Silicon 上用 MLX 跑 gsv.cpp 的模型，HTTP 接口和命令行与 gsv.cpp 的 `gsv_server` 相同（`GET /health`、`GET /set_gpt_weights`、`POST /tts`）。依赖按 `voice/mlx/requirements.lock`（Python 3.12）装：
+
+```sh
+cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <令牌>] [--allow-path <目录>]
+```
+
+`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`；给了 `--allow-path` 时 `ref_audio_path` 必须在其中某个目录下。agentd 以语音来源 `gsv_api` 连它：`--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`。
+
 ## 测试
 
 单测只需要 numpy，不需要 torch 或 kalpy：

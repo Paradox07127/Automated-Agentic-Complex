@@ -130,6 +130,16 @@ C2 is not limited to GPT-SoVITS (validator `protocol/C2-speech-stream/validate.p
 
 After the client disconnects, synthesis stops at the next write, before the next semantic token (`ar_predict_layer` in each T2S step), or before the next CFM step. It then releases the GPU lock and the next queued request starts. Work already queued on the GPU runs to completion first. Late MFA replies are dropped.
 
+## MLX gsv service
+
+`voice/mlx/gsv_mlx_server.py` runs gsv.cpp's models with MLX on Apple Silicon, with the same HTTP API and command line as gsv.cpp's `gsv_server` (`GET /health`, `GET /set_gpt_weights`, `POST /tts`). Its packages install from `voice/mlx/requirements.lock` (Python 3.12):
+
+```sh
+cd voice/mlx && python -I gsv_mlx_server.py --models <gsv base directory> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <token>] [--allow-path <dir>]
+```
+
+`--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; with `--allow-path`, `ref_audio_path` must lie under one of those directories. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
+
 ## Tests
 
 The unit tests need numpy only, not torch or kalpy:
