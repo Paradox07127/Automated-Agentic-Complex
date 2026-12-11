@@ -819,11 +819,10 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.budget.today(), {"used": 0, "reserved": 0, "released": 1, "limit": 200})
 
     def test_recent_focus_window_text_only_when_shared(self):
-        plain = self.manager()  # no model backend: --share-window-text is off
+        plain = self.manager()  # --share-window-text is off
         plain.text(text(CODE, LONG))
         self.assertIsNone(plain.window_text())
-        m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
-                           self.log, clock=lambda: self.now, rules=self.rules, backend=CountingRules())
+        m = self.manager(share_text=True)
         m.text(text(CODE, "x" * 5000))
         self.assertEqual(m.window_text(), {"app": "Code", "title": "server.py", "text": "x" * 5000})
         self.focus = dict(KEYCHAIN)
@@ -839,9 +838,7 @@ class CaptureTest(unittest.TestCase):
 
     def test_forget_since_drops_later_requests_view_and_window_text(self):
         notes = {"window_id": 4, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "n"}
-        m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
-                           self.log, clock=lambda: self.now, rules=self.rules, backend=CountingRules(),
-                           vision=FakeVision())
+        m = self.manager(FakeVision(), share_text=True)
         m.text(text(notes, LONG))
         m.text(text(CODE, "x" * 10))
         [early] = list(m.observations)
@@ -1487,21 +1484,23 @@ class CaptureServerTest(unittest.TestCase):
         self.assertIn("Could not see the user's window this time (reason: capture_failed)", sent)
         self.assertNotIn("The user's window, just looked at", sent)
 
-    def test_hidden_a_failure_report_closes_its_request_and_an_image_is_still_refused(self):
+    def test_hiding_her_withdraws_the_open_image_and_ocr_requests(self):
         manager, _ = self.start_with_persistent_budget()
+        self.assertEqual(self.post("/context/text", text(CODE, "x" * 10)), (202, {"accepted": True}))
+        [ocr] = [r for r in self.requests() if r["mode"] == "ocr"]
         _, refused = self.post("/look", {})
         _, uploaded = self.post("/look", {})
         self.assertEqual(manager.budget.today()["reserved"], 2)
         self.server.set_avatar(False, "user")
+        self.assertEqual([manager.result(r["request_id"]) for r in (ocr, refused, uploaded)], ["cancelled"] * 3)
+        self.assertEqual(manager.budget.today()["reserved"], 0)
         self.assertEqual(self.post("/context/image", {"request_id": refused["request_id"], "window_id": 2, "url_host": None,
                                                       "error": "permission_denied"}),
-                         (200, {"request_id": refused["request_id"], "status": "declined"}))
-        self.assertNotEqual(manager.result(refused["request_id"]), "pending")
-        self.assertEqual(manager.budget.today()["reserved"], 1)
+                         (404, {"error": "unknown_request"}))
         self.assertEqual(self.post("/context/image", {"request_id": uploaded["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()}),
                          (200, {"paused": True}))
-        self.assertEqual(manager.result(uploaded["request_id"]), "pending")
+        self.assertEqual(manager.result(uploaded["request_id"]), "cancelled")
         self.assertEqual(manager.budget.today()["used"], 0)
         self.assertIsNone(manager.view())
 

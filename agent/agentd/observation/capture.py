@@ -167,8 +167,8 @@ class Budget:
 
 
 class CaptureManager:
-    def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, backend=None, vision=None,
-                 judge_log=None, budget_db=None, budget_lock=None, spawn=None, share_text=None, app_category=None):
+    def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, vision=None,
+                 judge_log=None, budget_db=None, budget_lock=None, spawn=None, share_text=False, app_category=None):
         """focus() returns the scrubbed focus window or None; judgment always uses local rules.
         app_category(window) -> the window's declared app category or None; None takes the focus window's.
         vision.describe(image, user) -> text for PNG or JPEG bytes, or None for no image requests at all;
@@ -178,7 +178,7 @@ class CaptureManager:
         self.spawn, self.app_category = spawn, app_category
         rules = rules or RulesBackend(RULES)
         self.judge = Judge(rules, judge_log, clock=clock)
-        self.share_text = backend is not None if share_text is None else bool(share_text)
+        self.share_text = bool(share_text)
         self.vision = vision
         self.budget = Budget(clock, db=budget_db, lock=budget_lock)
         self.windows = {}  # window_id -> {"meta", "hash", "ocr_for", "block": None|"secure_input"|"incognito"}
@@ -642,6 +642,15 @@ class CaptureManager:
             self.budget.release(request_id)
             self._settle(request_id, "cancelled", reason)
             return True
+
+    def withdraw(self, reason):
+        """Every image and OCR request still waiting for the shell is cancelled with reason."""
+        with self._lock:
+            for request_id in list(self.open):
+                self.cancel(request_id, reason)
+            for request_id, record in self.observations.items():
+                if record["mode"] == "ocr":
+                    self._settle(request_id, "cancelled", reason)
 
     def clear(self):
         """DELETE /attention: a policy change; requests in flight are cancelled, views and texts dropped."""

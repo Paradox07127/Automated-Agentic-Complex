@@ -97,6 +97,8 @@ class CharacterSwitchMixin:
                 for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
                     line.set()
                 self._swap_held(cid, mouth)
+        if self.thoughts is not None:
+            self.thoughts.forget()
         if self._follow_voice():
             self.voice.warm()
         return True
@@ -298,6 +300,8 @@ class CharacterSwitchMixin:
                     detail = exception_detail(error)
                     LOG.error("character commit to %s failed: %s", switch["to"], detail)
                     return 500, {"error": "commit_failed", "detail": detail}
+        if self.thoughts is not None:
+            self.thoughts.forget()
         if self._follow_voice():
             self.voice.warm()
         return 200, dict(done)
@@ -342,11 +346,12 @@ class CharacterSwitchMixin:
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.user_now.set_overrides(hidden=not visible)
         if getattr(self, "spatial", None) is not None:
-            self.spatial._motion_wake.set()
             self.spatial.wake()
         if self.desk is not None:
             self.desk.span("visible", visible)
         voiced = self._voiced
         if hiding and voiced is not None and not self._user_started(voiced[0]):
             self._cut("hide")
+        if hiding and self.capture is not None:
+            self.capture.withdraw("paused")
         return dict(self.avatar)

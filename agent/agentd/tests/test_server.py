@@ -500,6 +500,24 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("DELETE", "/characters/aster/state"), (200, {"deleted": 1}))
         self.assertEqual((causes("aster"), state.snapshot()["causes"]), ([], []))
 
+    def test_a_character_switch_drops_the_thought_asked_for_before_it(self):
+        from character.thoughts import Thoughts
+        from test_thoughts import FakeSemantic
+        jobs, published = [], []
+        self.server.character = "aster"
+        self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: published.append(data), FakeSemantic(),
+                                        spawn=jobs.append, presence=lambda: "present")
+        self.server.thoughts.notice("started")
+        self.assertTrue(self.server.set_character("birch"))
+        jobs.pop()()  # the old character's thought
+        self.assertEqual(published, [])
+        self.server.thoughts.notice("started")
+        status, opened = self.server.prepare_switch("aster")
+        self.assertEqual(status, 200, opened)
+        self.assertEqual(self.server.commit_switch(opened["switch_id"])[0], 200)
+        jobs.pop()()
+        self.assertEqual(published, [])
+
     def test_switch_off_keeps_recording_but_neutralises_weights(self):
         state = self.server.state = SayTest.her_state(self, 1, walks=2)  # 01:00, energy 0.2: tired
         state.on_event("dispatch_done")
@@ -4709,10 +4727,9 @@ class ContextEditTest(FeedServerCase):
                 self.assertEqual(self.clear(kind), (200, {"type": kind, "cleared": False, "cancelled_line": False}))
 
     def test_clear_view_and_window_text(self):
-        from test_capture import CountingRules
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
                                              lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None,
-                                             clock=lambda: self.now, backend=CountingRules(),
+                                             clock=lambda: self.now, share_text=True,
                                              vision=SimpleNamespace(describe=lambda png, user: "一段看图描述"))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "窗口里的私密文字",
                                                                 "source": "ax"})[0], 202)
