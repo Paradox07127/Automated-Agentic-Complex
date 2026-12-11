@@ -9,7 +9,7 @@ import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { ResizeOverlayWindow } from '../src/main/placement/resize-overlay.ts';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
-/** AvatarLayerTests: her size at 100 % and her frame at `scale`, y up. */
+/** Her size at 100 % and her frame at `scale`, y up. */
 const base = { w: 120, h: 200 };
 const frame = (scale: number, x = 700, y = 300): Rect => ({ x, y, w: base.w * scale, h: base.h * scale });
 const foot = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y });
@@ -46,7 +46,7 @@ test('the 地面高度 row keeps her line in 0 to half the visible frame, and se
   assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 300, 'the entry line too');
 });
 
-test('AvatarLayerTests.testDoneCancelRestore', () => {
+test('resize: 完成 commits once and finishes, cancel puts scale, frame and ground back, restore goes to 100 % on the same foot', () => {
   const done = mode(frame(1), 1, 2, 10);
   done.m.set(1.5);
   done.m.setGround(64);
@@ -74,7 +74,7 @@ test('AvatarLayerTests.testDoneCancelRestore', () => {
   assert.deepEqual([restore.m.frame.w, restore.m.frame.h], [base.w, base.h]);
 });
 
-test('RenderControlsTests.testWindowResizePreviewUsesTheSameVisibleScreenLimitAsTheAvatar', () => {
+test('resize: the window preview stops at the same visible screen limit as her own scale', () => {
   const { m, changes } = mode({ x: 100, y: 0, w: 270, h: 390 }, 0.5, 1050 / 780);
   m.set(2);
   near(m.scale, 1050 / 780);
@@ -235,7 +235,7 @@ test('in the window viewport the page is told it is not fullscreen and the large
   }
 });
 
-test('AvatarLayerTests.testControllerKeysAndOutsideClick: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
+test('resize keys and clicks: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
   const o = overlayWith();
   o.overlay.begin();
   const panel = { x: 1000, y: 600, width: 260, height: 140 };

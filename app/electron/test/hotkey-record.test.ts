@@ -55,7 +55,7 @@ function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac
   return { ...w, timers, asked, recorder };
 }
 
-test('HotkeyName.name: modifiers in order and the physical key; a letter, digit or Space needs ⌃, ⌥ or ⌘, a function key does not', () => {
+test('hot key name: modifiers in order and the physical key; a letter, digit or Space needs ⌃, ⌥ or ⌘, a function key does not', () => {
   assert.equal(recordedHotkey(key('KeyH', 'ca')), 'control+option+h');
   assert.equal(recordedHotkey(key('Space', 'msac')), 'control+option+shift+command+space');
   assert.equal(recordedHotkey(key('Digit7', 'm')), 'command+7');
@@ -68,7 +68,7 @@ test('HotkeyName.name: modifiers in order and the physical key; a letter, digit 
   assert.equal(recordedHotkey(key('Numpad1', 'c')), null);
 });
 
-test('WebHotkeyCapture.feed: the first hot key ends the recording and is kept from the page; other keys are kept from it too, modifiers and key ups are not', { timeout: 10_000 }, async () => {
+test('recording: the first hot key ends the recording and is kept from the page; other keys are kept from it too, modifiers and key ups are not', { timeout: 10_000 }, async () => {
   const s = setup();
   const recorded = s.recorder.record(false);
   assert.equal(s.press(key('ControlLeft', 'c')), false);
@@ -83,7 +83,7 @@ test('WebHotkeyCapture.feed: the first hot key ends the recording and is kept fr
   assert.equal(s.timers[0]!.cancelled, true);
 });
 
-test('WebHotkeyCapture.record: null on Esc, after 15 s, when another recording starts, when the page goes, and with no main window', { timeout: 10_000 }, async () => {
+test('recording: null on Esc, after 15 s, when another recording starts, when the page goes, and with no main window', { timeout: 10_000 }, async () => {
   const esc = setup();
   const byEsc = esc.recorder.record(false);
   assert.equal(esc.press(key('Escape')), true);
@@ -125,7 +125,7 @@ test('WebHotkeyCapture.record: null on Esc, after 15 s, when another recording s
   assert.equal(await setup({ noWindow: true }).recorder.record(false), null);
 });
 
-test('HotkeyName.rightOption: right Option pressed and released alone, with no modifier held on release (input.modifiers), only where allowed', { timeout: 10_000 }, async () => {
+test('hot key name: right Option pressed and released alone, with no modifier held on release (input.modifiers), only where allowed', { timeout: 10_000 }, async () => {
   const s = setup();
   const recorded = s.recorder.record(true);
   assert.equal(s.press(key('AltRight', 'a')), false);
@@ -178,7 +178,7 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
   assert.equal(await notAllowed, 'control+option+s');
 });
 
-test('HotkeyName.rightControl: on Windows right Ctrl pressed and released alone is right_control, right Alt still right_option; not on macOS', { timeout: 10_000 }, async () => {
+test('hot key name: on Windows right Ctrl pressed and released alone is right_control, right Alt still right_option; not on macOS', { timeout: 10_000 }, async () => {
   const s = setup({ platform: 'windows' });
   const recorded = s.recorder.record(true);
   assert.equal(s.press(key('ControlRight', 'c')), false);
@@ -263,7 +263,7 @@ test('HotkeyRecorder.record attaches to an explicit target WebContents even when
   assert.equal(await pending, 'control+option+k');
 });
 
-test('WebSettings.current: a stored hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
+test('settings: a stored hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
   const s = settings({ refused: { hotkey_click_through: 'control+option+p', hotkey_quick_input: 'control+option+space' } });
   try {
     writeFileSync(s.path, JSON.stringify({ hotkey_click_through: 'control+option+p' }));

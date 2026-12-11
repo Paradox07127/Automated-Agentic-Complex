@@ -74,7 +74,7 @@ export type Positions = Record<string, Record<string, Point>>;
 /** placements.json (fullscreen viewport only): character → display key → the last placement. */
 export type Placements = Record<string, Record<string, { x: number; y: number; scale: number }>>;
 
-/** JSONDecoder's all or nothing: one malformed entry and the whole file reads as empty. */
+/** All or nothing: one malformed entry and the whole file reads as empty. */
 function decode<T>(v: unknown, keys: string[]): Record<string, Record<string, T>> {
   if (!isObject(v)) return {};
   const out: Record<string, Record<string, T>> = {};

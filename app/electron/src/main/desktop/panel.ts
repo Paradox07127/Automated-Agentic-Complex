@@ -45,6 +45,9 @@ const IDLE_WINDOW_MS = 12_000;
 /** The wheel and the console open often and load slowly cold: their hidden windows stay this long. */
 const COMMAND_IDLE_WINDOW_MS = 10 * 60_000;
 const THAW_DELAY_MS = 400;
+/** A page that crashed is loaded again at most this many times within CRASH_WINDOW_MS. */
+const CRASH_RELOADS = 3;
+const CRASH_WINDOW_MS = 60_000;
 const SIZE_STEP = 2;
 /** Pointer travel (pt) past which a press in a drag region drags; a shorter one is a click on the page. */
 const DRAG_SLOP = 4;
@@ -162,7 +165,9 @@ export class DesktopPanel implements FollowPanel {
       this.clipPath = '';
       this.clipCss = null;
     });
-    // A crashed page loads again; until it reports regions and the owner's frame, the panel is hidden.
+    // A crashed page loads again; until it reports regions and the owner's frame, the panel is hidden. A window whose page
+    // crashes more than CRASH_RELOADS times within CRASH_WINDOW_MS stays blank until it is reaped or made again.
+    let crashes: number[] = [];
     contents.on('render-process-gone', () => {
       page.end();
       this.alive = false;
@@ -173,6 +178,9 @@ export class DesktopPanel implements FollowPanel {
       this.keyOnShow = false;
       this.commandRequested = false;
       this.hide('page gone');
+      const now = Date.now();
+      crashes = [...crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
+      if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
       if (!win.isDestroyed()) void win.loadURL(this.o.url);
     });
     // A left mouse down in a drag region does not reach the page: once the pointer travels past DRAG_SLOP it drags the panel

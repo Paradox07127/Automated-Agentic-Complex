@@ -79,10 +79,10 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
   return { win: win as unknown as BrowserWindow, calls };
 }
 
-function panel(route: string, win: BrowserWindow) {
+function panel(route: string, win: BrowserWindow | (() => BrowserWindow), log: (line: string) => void = () => {}) {
   return new DesktopPanel({ kind: route === '/cmd' ? 'cmd' : 'bubble', route, url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win, toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
-    cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {} });
+    makeWindow: typeof win === 'function' ? win : () => win, toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
+    cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log });
 }
 
 test('overlay: on Windows her bubble shows without taking focus; 快速输入 turns focusable to take the keyboard', () => {
@@ -141,5 +141,29 @@ test('overlay: a panel whose page crashed loads it again, hidden and without the
   assert.equal(p.isShown, false);
   p.setInteractiveRegions([], []);
   assert.equal(p.isShown, false, 'no region of the crashed page shows it');
+  p.stop();
+});
+
+test('overlay: a page that crashes a fourth time within 60 s is not loaded again; a new window loads its crashes afresh', () => {
+  let loads = 0;
+  const made = () => {
+    const w = fakeWindow(overlayOptions('mac'));
+    Object.assign(w.win, { loadURL: async () => { loads += 1; } });
+    return w.win;
+  };
+  let win = made();
+  const lines: string[] = [];
+  const p = panel('/bubble', () => win, (line) => lines.push(line));
+  p.start();
+  const crash = () => win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  for (let i = 0; i < 4; i += 1) crash();
+  assert.equal(loads, 1 + 3);
+  assert.equal(lines.filter((l) => l.includes('not loaded again')).length, 1);
+  p.stop();
+  win = made();
+  loads = 0;
+  p.start();
+  crash();
+  assert.equal(loads, 1 + 1);
   p.stop();
 });

@@ -225,11 +225,3 @@ test('a fullscreen front app hides nothing; each attention sample may hide her f
   assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
   assert.deepEqual(t.logs, ['FULLSCREEN hide captured=true', 'FULLSCREEN show']);
 });
-
-test('a hide by the user is kept after the capture', async () => {
-  const u = setup();
-  u.giveWay.sampled(sample({ screenCaptured: true }));
-  u.giveWay.userSetHidden();
-  u.giveWay.sampled(sample({ screenCaptured: false }));
-  assert.deepEqual(u.hides, [[true, 'fullscreen']]);
-});

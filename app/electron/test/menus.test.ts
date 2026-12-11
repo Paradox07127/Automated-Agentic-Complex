@@ -270,7 +270,7 @@ const status = (s: Partial<MenuBarStatus> = {}): MenuBarStatus => ({ agentdConne
   pendingApprovals: 0, recording: false, avatarHidden: false, switching: false, observationPaused: false, meetingMode: false,
   clickThroughAll: false, quietUntil: null, ...s });
 
-test('menus: the icon state follows MenuBarIconState.resolve', () => {
+test('menus: the icon state follows the key held, then failures, then what waits on the user, then modes', () => {
   assert.equal(iconState(status()), 'normal');
   assert.equal(iconState(status({ pendingApprovals: 2 })), 'pendingApproval');
   assert.equal(iconState(status({ agentdConnected: false, pendingApprovals: 2 })), 'error');

@@ -132,7 +132,7 @@ export function shownFrame(frame: Rect, visible: boolean, minimized: boolean, oc
   return visible && !minimized && !occluded ? frame : null;
 }
 
-/** HostLinkFraming.capsuleBounds over C3 `hit_capsules` items; null when none is well formed. */
+/** The bounds of the well-formed capsules among C3 `hit_capsules` items; null when none is well formed. */
 export function capsuleBounds(capsules: unknown): Rect | null {
   if (!Array.isArray(capsules)) return null;
   let box: Rect | null = null;

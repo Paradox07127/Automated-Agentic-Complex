@@ -7,14 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { controlEndpoint } from '../src/common/agentd.ts';
+import { computerUseState } from '../src/common/computer-control.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { StackSource } from '../src/common/stack-source.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellControl } from '../src/main/control/shell.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
-import { settle } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 
@@ -156,4 +158,70 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     utimesSync(h.configPath, new Date(), new Date(Date.now() + 5000));
     assert.equal(await h.status(2), true);
   } finally { h.done(); }
+});
+
+test('computer control: each published state reaches the stack card and computerUseActive', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'control-'));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  const configPath = join(dir, 'config.json');
+  writeFileSync(configPath, JSON.stringify({ plugins: { computer_use: true } }));
+  const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), notify: () => ({ modes: {} }), avatarHidden: () => false,
+    frontFullscreen: () => false, playSound: () => {} });
+  const phases: [string, boolean][] = [];
+  const asked: string[] = [];
+  const respond: Record<string, unknown>[] = [];
+  const control = shellControl({
+    argv: ['electron', '.'],
+    helper: {
+      request: async (op, params = {}) => {
+        asked.push(op);
+        if (op === 'control.listen') return ok({ endpoint: params.endpoint });
+        if (op === 'input.watch') return ok({ watching: params.enabled === true });
+        if (op === 'permissions.status') return ok({ accessibility: 'granted', screenRecording: 'granted' });
+        if (op === 'control.respond') {
+          respond.push(params);
+          return ok({ sent: true });
+        }
+        if (op === 'apps.running') return ok({ apps: [{ pid: 800, name: 'Notes', app_id: 'com.example.notes', launched_at: 2000 }] });
+        if (op === 'windows.list') return ok({ windows: [{ window_id: 77, pid: 800, bounds: { x: 0, y: 0, width: 9, height: 9 }, layer: 0, title: 'a' }] });
+        return { ok: false, error: { code: 'unsupported' } };
+      },
+    },
+    supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
+    log: () => {},
+    onState: (s) => {
+      stack.setComputerUse(s);
+      phases.push([s.phase, computerUseState(s).active]);
+    },
+  });
+  try {
+    const observe = (conn: number) => control!.event('control.request', { conn,
+      request: { id: `r${conn}`, method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
+    control!.helper(true);
+    // The hello's last step asks the system permissions.
+    assert.ok(await until(5, () => asked.includes('permissions.status')));
+    observe(1);
+    assert.ok(await until(5, () => respond.length === 1), 'the observe without a grant is answered');
+    assert.deepEqual(phases.at(-1), ['waitingPermission', false]);
+    assert.deepEqual(stack.snapshot().cards, []);
+    await control!.grant('observation', control!.state.challenge);
+    assert.ok(await until(5, () => phases.at(-1)?.[0] === 'ready'));
+    // The fake helper has no control.observe: observing, then failed.
+    const seen: { phase: string; cards: unknown[] }[] = [];
+    const before = phases.length;
+    const was = stack.setComputerUse.bind(stack);
+    stack.setComputerUse = (s) => {
+      was(s);
+      seen.push({ phase: s?.phase ?? 'none', cards: stack.snapshot().cards.map((c) => c.id) });
+    };
+    observe(2);
+    assert.ok(await until(5, () => phases.length > before && phases.at(-1)?.[0] === 'failed'));
+    assert.deepEqual(phases.slice(before), [['observing', true], ['failed', false]]);
+    assert.deepEqual(seen, [{ phase: 'observing', cards: ['computer-use'] }, { phase: 'failed', cards: [] }]);
+    assert.equal(stack.snapshot().history[0]!.title, '电脑操作');
+    assert.equal(computerUseState(control!.state).active, false);
+  } finally {
+    await control?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -39,7 +39,7 @@ function tempDir(prefix = 'e2b-p-'): { dir: string; done: () => void } {
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('WindowPlacementTests: the default is the main screen bottom-right with margins; the fullscreen anchor 200 in on the bottom', () => {
+test('window placement: the default is the main screen bottom-right with margins; the fullscreen anchor 200 in on the bottom', () => {
   assert.deepEqual(defaultOrigin(size, [main]), { x: 1056, y: 94 });
   assert.deepEqual(defaultOrigin(size, [main, side]), { x: 1056, y: 94 });
   assert.equal(defaultOrigin(size, []), null);
@@ -48,7 +48,7 @@ test('WindowPlacementTests: the default is the main screen bottom-right with mar
   assert.deepEqual(defaultAnchor(main.visibleFrame), { x: 1240, y: 70 });
 });
 
-test('WindowPlacementTests: remembered per character and display, clamped into the visible frame, the default when the display is gone', () => {
+test('window placement: remembered per character and display, clamped into the visible frame, the default when the display is gone', () => {
   let p = withPosition({}, 'aster', frame(1600, 300), [main, side], byId)!;
   p = withPosition(p, 'aster', frame(100, 200), [main, side], byId)!;
   assert.deepEqual(p.aster, { 2: { x: 1600, y: 300 }, 1: { x: 100, y: 200 } });
@@ -67,7 +67,7 @@ test('WindowPlacementTests: remembered per character and display, clamped into t
   assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main], byId), { x: 1056, y: 94 });
 });
 
-test('HostLinkTests: a placement without a numeric x, y, scale or display_id is rejected', () => {
+test('placement message: a placement without a numeric x, y, scale or display_id is rejected', () => {
   const base = { v: 1, type: 'placement', x: 1200, y: 70, scale: 1, display_id: 1, reason: 'drag' };
   for (const key of ['x', 'y', 'scale', 'display_id']) {
     assert.deepEqual(readPlacement({ ...base, [key]: undefined }), { rejected: 'missing_field' }, key);
@@ -83,7 +83,7 @@ test("the launch argument is printf's %.1f,%.1f,%.3f, ties to even", () => {
     ['0.2', '0.3', '-0.2', '2', '4', '-0.0', '1.000']);
 });
 
-test('AppliedPlacementTests: viewports persist to separate stores across a restart; an unknown viewport writes neither', () => {
+test('applied placement: viewports persist to separate stores across a restart; an unknown viewport writes neither', () => {
   const t = tempDir();
   try {
     const store = new PlacementFiles(t.dir);
@@ -112,7 +112,7 @@ test('AppliedPlacementTests: viewports persist to separate stores across a resta
   }
 });
 
-test('a malformed file reads as empty, as a failed JSONDecoder decode, and moves to <name>.unreadable before a save', async () => {
+test('a malformed file reads as empty, all or nothing, and moves to <name>.unreadable before a save', async () => {
   const t = tempDir();
   try {
     const positions = JSON.stringify({ aster: { 1: { x: 1, y: 2 } }, birch: { 1: { x: 'a', y: 2 } } });
@@ -262,7 +262,7 @@ test('the first window_frame after a hello sends the window to its remembered or
   }
 });
 
-test('HostLinkTests: a fullscreen drag end records no window position; a window one records its last frame', () => {
+test('drag end: a fullscreen drag end records no window position; a window one records its last frame', () => {
   const s = placer();
   try {
     s.link.hello();
@@ -354,7 +354,7 @@ test('placements are remembered by the applied viewport: fullscreen per display 
   }
 });
 
-test('AvatarScaleRequests: the first value is the baseline, each change sends one set_placement {scale}, a reported scale is the new baseline', () => {
+test('scale requests: the first value is the baseline, each change sends one set_placement {scale}, a reported scale is the new baseline', () => {
   const s = placer();
   try {
     s.link.hello();
@@ -409,7 +409,7 @@ test('调整大小 starts on her window frame or her fullscreen anchor at the re
   }
 });
 
-test('HostLinkTests.testResizeCommitKeepsThePreviewFrame and testResizePreviewUpdatesActualPlacement: the window moves its bottom centre onto the preview\'s and takes the scale, remembered on 完成; fullscreen sends the scale alone', () => {
+test('resize preview and commit: the window moves its bottom centre onto the preview\'s and takes the scale, remembered on 完成; fullscreen sends the scale alone', () => {
   const preview = { x: 100, y: 50, w: 675, h: 975 };
   const s = placer();
   try {
@@ -613,7 +613,7 @@ const away: KeepClearRect = { kind: 'text_input', frame: { x: 600, y: 600, w: 20
 const kc = (kind: KeepClearKind, x: number, y: number, w = 20, h = 20): KeepClearRect => ({ kind, frame: { x, y, w, h } });
 const sentId = (o: ReturnType<KeepClearState['update']>) => (o !== null && o !== 'drop' ? o.send.id : null);
 
-test('KeepClearTests: settle, typing pause, each id once, cooldown, dialog skips it, drop, block, margin, priority', () => {
+test('keep clear: settle, typing pause, each id once, cooldown, dialog skips it, drop, block, margin, priority', () => {
   let s = new KeepClearState();
   assert.equal(s.update([field], body, Infinity, false, 0), null);
   assert.equal(s.update([field], body, Infinity, false, 1.1), null);
@@ -670,7 +670,7 @@ test('KeepClearTests: settle, typing pause, each id once, cooldown, dialog skips
   assert.equal(keepClearId([kc('dialog', 100, 200, 1385, 770), kc('caret', -48, -16, 2, 18)]), 'kc-eca86e5813b793c3', 'halves round away from 0');
 });
 
-test('WindowKeepClearTests and capsule bounds: a hidden, minimised or covered window is no rect; capsules give her box', () => {
+test('keep clear windows and capsule bounds: a hidden, minimised or covered window is no rect; capsules give her box', () => {
   const f = { x: 100, y: 200, w: 1385, h: 770 };
   assert.equal(shownFrame(f, false, false, false), null);
   assert.equal(shownFrame(f, true, true, false), null);

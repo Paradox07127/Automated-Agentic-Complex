@@ -202,7 +202,7 @@ export class RitualTap {
 /** Config.json `avatar_click` `quick_input` opens 快速输入 besides the ritual tap. */
 export const opensQuickInput = (value: unknown): boolean => value === 'quick_input';
 
-/** ISO8601DateFormatter with the current time zone: `2026-11-20T09:05:00+08:00`. `offset` is Date.getTimezoneOffset's. */
+/** An ISO 8601 time with the current time zone's offset: `2026-11-20T09:05:00+08:00`. `offset` is Date.getTimezoneOffset's. */
 export function localIso(ms: number, offset: number): string {
   const d = new Date(ms - offset * 60_000), p = (n: number) => String(n).padStart(2, '0');
   const zone = offset === 0 ? 'Z' : `${offset > 0 ? '-' : '+'}${p(Math.floor(Math.abs(offset) / 60))}:${p(Math.abs(offset) % 60)}`;

@@ -1,5 +1,5 @@
 // The desktop commands' global hot keys (src/main/hotkeys/shell.ts, GlobalHotkeys in src/common/desktop-hotkey.ts) wired as
-// index.ts wires them; the 屏幕识读 receipt and the computer control state on the stack. A fake globalShortcut, a fake platform
+// index.ts wires them, and the 屏幕识读 receipt. A fake globalShortcut, a fake platform
 // helper and a fake agentd: no real hot key is registered and nothing reads the real system's windows or clipboard.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,16 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
-import { computerUseState } from '../src/common/computer-control.ts';
 import type { CmdMode } from '../src/common/desktop-layout.ts';
 import { GlobalHotkeys, HOTKEY_IDS, type SelectionCommand } from '../src/common/desktop-hotkey.ts';
-import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { StackSource } from '../src/common/stack-source.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { lookReceipt, shellContext } from '../src/main/context/shell.ts';
-import { shellControl } from '../src/main/control/shell.ts';
 import { shellHotkeys, unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
 import { settle } from './wait.ts';
 
@@ -318,67 +315,4 @@ test('--no-attention (test and host runs) registers no hot key; without a captur
     t.hotkeys!.saved('hotkey_selection', 'control+option+d');
     assert.deepEqual(t.shortcut.calls, shown);
   } finally { t.done(); }
-});
-
-test('computer control: each published state reaches the stack card and computerUseActive', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'control-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
-  const configPath = join(dir, 'config.json');
-  writeFileSync(configPath, JSON.stringify({ plugins: { computer_use: true } }));
-  const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), notify: () => ({ modes: {} }), avatarHidden: () => false,
-    frontFullscreen: () => false, playSound: () => {} });
-  const phases: [string, boolean][] = [];
-  const respond: Record<string, unknown>[] = [];
-  const control = shellControl({
-    argv: ['electron', '.'],
-    helper: {
-      request: async (op, params = {}) => {
-        if (op === 'control.listen') return ok({ endpoint: params.endpoint });
-        if (op === 'input.watch') return ok({ watching: params.enabled === true });
-        if (op === 'permissions.status') return ok({ accessibility: 'granted', screenRecording: 'granted' });
-        if (op === 'control.respond') {
-          respond.push(params);
-          return ok({ sent: true });
-        }
-        if (op === 'apps.running') return ok({ apps: [{ pid: 800, name: 'Notes', app_id: 'com.example.notes', launched_at: 2000 }] });
-        if (op === 'windows.list') return ok({ windows: [{ window_id: 77, pid: 800, bounds: { x: 0, y: 0, width: 9, height: 9 }, layer: 0, title: 'a' }] });
-        return { ok: false, error: { code: 'unsupported' } };
-      },
-    },
-    supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
-    log: () => {},
-    onState: (s) => {
-      stack.setComputerUse(s);
-      phases.push([s.phase, computerUseState(s).active]);
-    },
-  });
-  try {
-    const observe = (conn: number) => control!.event('control.request', { conn,
-      request: { id: `r${conn}`, method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
-    control!.helper(true);
-    await settle(30);
-    observe(1);
-    await settle(30);
-    assert.deepEqual(phases.at(-1), ['waitingPermission', false]);
-    assert.deepEqual(stack.snapshot().cards, []);
-    await control!.grant('observation', control!.state.challenge);
-    await settle(30);
-    // The fake helper has no control.observe: observing, then failed.
-    const seen: { phase: string; cards: unknown[] }[] = [];
-    const before = phases.length;
-    const was = stack.setComputerUse.bind(stack);
-    stack.setComputerUse = (s) => {
-      was(s);
-      seen.push({ phase: s?.phase ?? 'none', cards: stack.snapshot().cards.map((c) => c.id) });
-    };
-    observe(2);
-    await settle(30);
-    assert.deepEqual(phases.slice(before), [['observing', true], ['failed', false]]);
-    assert.deepEqual(seen, [{ phase: 'observing', cards: ['computer-use'] }, { phase: 'failed', cards: [] }]);
-    assert.equal(stack.snapshot().history[0]!.title, '电脑操作');
-    assert.equal(computerUseState(control!.state).active, false);
-  } finally {
-    await control?.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

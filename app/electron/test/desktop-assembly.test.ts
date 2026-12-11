@@ -16,7 +16,6 @@ import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
-import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
 
 /** The tokens of the presents sent. */
@@ -52,7 +51,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 }
 
 /** An assembly on fake windows with `extra` arguments until `done`, with config.json in a temporary support dir. */
-function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; marks?: TurnMarks; mouse?: () => { x: number; y: number };
+function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
   recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
@@ -86,7 +85,6 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     unregister: () => {},
     baseOps: new Map(),
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
-    ...(o.marks && { marks: o.marks }),
     feed: o.feed ?? null,
     notify: () => ({ modes: { done: 'card', waiting: 'card', error: 'card', brief: 'card', reminder: 'card' }, systemNotifications: false }),
     sample: () => ({ now: performance.now() / 1000, body: o.body ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
@@ -105,12 +103,15 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     openMain: (route) => calls.push(`openMain ${route}`),
     log: () => {},
   });
-  /** What `route`'s page got on `op` (subscribed now), as the parsed `data` of each push. */
-  const watch = (route: string, op: string) => {
-    const got: unknown[] = [];
-    const entry = pages.get(route)!;
-    const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) got.push(JSON.parse(payload.data)); });
-    entry.ops.get(op)!([7], page);
+  const heard = new Map<number, unknown[]>();
+  let subscriptions = 0;
+  /** One page document, for `watch`es that subscribe from the same page. */
+  const page = () => new PageSession((sub, _stream, _kind, payload) => { if (payload) heard.get(sub)?.push(JSON.parse(payload.data)); });
+  /** What `route`'s page got on `op` (subscribed now), as the parsed `data` of each push; a new page unless `from` is given. */
+  const watch = (route: string, op: string, from = page()) => {
+    const got: unknown[] = [], id = ++subscriptions;
+    heard.set(id, got);
+    pages.get(route)!.ops.get(op)!([id], from);
     return got;
   };
   const watchState = () => {
@@ -125,7 +126,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, calls, bounds, watch, watchState, call, done, dir };
+  return { desktop, calls, bounds, page, watch, watchState, call, done, dir };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -460,6 +461,20 @@ test('a bubble page that remounts while 快速输入 is open hears the open comm
   h.done();
 });
 
+test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const h = setup(['--no-attention']);
+  h.desktop.start();
+  h.desktop.notice('角色在忙，等这一轮做完');
+  t.mock.timers.tick(10_000);
+  const page = h.page();
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand', page), [{ kind: 'notice', text: '角色在忙，等这一轮做完' }]);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand', page), [{ kind: 'notice', text: '角色在忙，等这一轮做完' }],
+    'each of its subscriptions hears it');
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+  h.done();
+});
+
 test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds her while it is open', () => {
   const seen: boolean[] = [];
   const h = setup(['--no-attention'], { dockChanged: () => seen.push(h.desktop.holdsWalks) });
@@ -578,23 +593,6 @@ test('说话 on the hover buttons runs the push-to-talk port and keeps them whil
   bare.done();
 });
 
-test('desktop.say goes out with an Idempotency-Key and marks the line agentd took', async () => {
-  const sent: Record<string, string>[] = [], marks: string[] = [];
-  const h = setup(['--no-attention'], {
-    request: async (_method, path, _json, headers) => {
-      if (path === '/say') sent.push(headers ?? {});
-      return { status: 202, body: JSON.stringify({ line_id: 'l1', trace_id: 't1', generation: 1 }) };
-    },
-    marks: new TurnMarks((kind) => { marks.push(kind); }),
-  });
-  h.desktop.start();
-  h.desktop.open('input');
-  assert.deepEqual(await h.call('/cmd', 'desktop.say', [{ text: '你好', attachWindow: false, noMemory: false }]), { ok: true });
-  assert.match(sent[0]!['Idempotency-Key']!, /^[0-9a-f-]{36}$/);
-  assert.deepEqual(marks, ['ui.submitted', 'ui.ack']);
-  h.done();
-});
-
 /** A setup whose mouse downs `press` at `at` (placement space), with `route`'s centre given as a point there. */
 function pressing() {
   let listener: (() => void) | null = null, at = { x: -500, y: -500 };
@@ -620,7 +618,7 @@ function openCmd(h: ReturnType<typeof pressing>, mode: 'ring' | 'input') {
   h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 300 }]]);
 }
 
-test('a mouse down outside the wheel closes it, one in its panel does not; input stays (DesktopCoordinator.mouseDown)', () => {
+test('a mouse down outside the wheel closes it, one in its panel does not; input stays', () => {
   const h = pressing();
   h.desktop.start();
   assert.equal(h.listening(), false);

@@ -94,7 +94,7 @@ export function processStatus(configFailed: boolean, agentd: ChildState, avatar:
 export type MenuBarIconState = 'normal' | 'pendingApproval' | 'recording' | 'error' | 'restarting' | 'hidden' | 'switching'
   | 'observationPaused' | 'meetingMode' | 'clickThroughAll' | 'quiet';
 
-/** MenuBarIconState.resolve: the key the user holds, then failures, then what waits on the user, then modes. */
+/** The menu bar icon's state: the key the user holds, then failures, then what waits on the user, then modes. */
 export function iconState(s: MenuBarStatus): MenuBarIconState {
   if (s.recording) return 'recording';
   if (s.childFailed) return 'error';

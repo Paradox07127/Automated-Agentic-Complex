@@ -135,17 +135,24 @@ export class DesktopAssembly {
   };
   private readonly recent = new PushSource('recent');
   private readonly unread = new UnreadLines();
+  /** The commands that woke the hidden bubble; each `desktop.onCommand` of the first page to subscribe after hears them. */
   private bubbleStartup: DesktopCommand[] = [];
-  private bubbleStartupUntil = 0;
-  private readonly bubbleCommands: EventSource = {
-    subscribe: (afterSeq, onEvent) => {
-      const cancel = this.command.subscribe(afterSeq, onEvent);
-      if (Date.now() < this.bubbleStartupUntil) {
-        for (const command of this.bubbleStartup) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
-      } else if (this.follow.quickInputOpen) onEvent({ event: 'command', id: null, data: '{"kind":"open","mode":"input"}' });
-      return cancel;
-    },
-  };
+  /** That page: a page of another document drops them. */
+  private bubbleStartupPage: { page: PageSession; generation: number } | null = null;
+  /** `command` for the bubble's page `page`, which also gets the commands that woke it. */
+  private bubbleCommands(page: PageSession): EventSource {
+    return {
+      subscribe: (afterSeq, onEvent) => {
+        const cancel = this.command.subscribe(afterSeq, onEvent);
+        const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
+        if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
+        if (this.bubbleStartup.length > 0) {
+          for (const command of this.bubbleStartup) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
+        } else if (this.follow.quickInputOpen) onEvent({ event: 'command', id: null, data: '{"kind":"open","mode":"input"}' });
+        return cancel;
+      },
+    };
+  }
   private readonly consoleCommands: EventSource = {
     subscribe: (afterSeq, onEvent) => {
       const cancel = this.consoleCommand.subscribe(afterSeq, onEvent);
@@ -505,7 +512,7 @@ export class DesktopAssembly {
     if (!this.panels.bubble.loaded) this.bubbleStartup = [];
     if (commands.length > 0 && !this.panels.bubble.isShown) {
       this.bubbleStartup = commands;
-      this.bubbleStartupUntil = Date.now() + 4000;
+      this.bubbleStartupPage = null;
     }
     if (!this.panels.bubble.loaded) this.panels.bubble.start();
     this.syncPresenceDemand();
@@ -710,7 +717,8 @@ export class DesktopAssembly {
       ['stack.onCards', watch('stack.onCards', this.source)],
       ['desktop.onState', watch('desktop.onState', this.state)],
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],
-      ['desktop.onCommand', watch('desktop.onCommand', kind === 'console' ? this.consoleCommands : kind === 'cmd' ? this.cmdCommands : kind === 'bubble' ? this.bubbleCommands : this.command)],
+      ['desktop.onCommand', (args, page) => watch('desktop.onCommand', kind === 'console' ? this.consoleCommands : kind === 'cmd' ? this.cmdCommands
+        : kind === 'bubble' ? this.bubbleCommands(page) : this.command)(args, page)],
       ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
       ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {

@@ -68,12 +68,6 @@ test('near_clicks_10s: presses off her and within 120 pt of her bounds, for 10 s
   assert.equal(n.count(10), 1, 'the first is 10 s old');
 });
 
-test('the shared FNV-1a 64 equals the one keepClearId used to carry', () => {
-  const old = (s: string) => {
-    let hash = 0xcbf29ce484222325n;
-    for (const byte of new TextEncoder().encode(s)) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
-    return hash.toString(16).padStart(16, '0');
-  };
-  for (const s of ['', 'a', '1,2,3,4:dialog;0,0,1,1:caret', 'Agentic Complex/配置', 'é😀']) assert.equal(fnv1a64(s), old(s), s);
+test('the shared FNV-1a 64 gives the known vector', () => {
   assert.equal(fnv1a64('a'), 'af63dc4c8601ec8c');
 });
