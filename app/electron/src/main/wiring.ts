@@ -68,13 +68,13 @@ export function currentCharacterOf(switcher: { readonly current: string | null }
   return switcher?.current ?? link?.currentCharacter ?? (launched === '' ? null : launched);
 }
 
-/** config.json's `notify_*` and `system_notifications` with their defaults. While `quiet` (免打扰) an approval
- *  that would sound only shows its card. */
+/** config.json's `notify_*` and `system_notifications` with their defaults. While `quiet` (免打扰) a card that would
+ *  sound only shows. */
 export function notifySettings(s: Record<string, unknown>, quiet: boolean): { modes: Record<'done' | 'waiting' | 'error' | 'brief' | 'reminder', NotifyMode>;
   systemNotifications: boolean; } {
-  const values = current(settingValues(s), null).values, mode = (key: string) => values[key] as NotifyMode;
-  const waiting = mode('notify_approval');
-  return { modes: { done: mode('notify_done'), waiting: quiet && waiting === 'sound' ? 'card' : waiting, error: mode('notify_error'),
+  const values = current(settingValues(s), null).values;
+  const mode = (key: string) => (quiet && values[key] === 'sound' ? 'card' : values[key] as NotifyMode);
+  return { modes: { done: mode('notify_done'), waiting: mode('notify_approval'), error: mode('notify_error'),
     brief: mode('notify_brief'), reminder: mode('notify_reminder') }, systemNotifications: values.system_notifications as boolean };
 }
 
