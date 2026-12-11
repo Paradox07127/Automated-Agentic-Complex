@@ -744,7 +744,7 @@ const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader();
 const residentMB = processUsage?.residentMB ?? null;
 /** supervisor.state samples on demand and shares the history across surfaces. */
 const processHistory = new ProcessHistory({
-  platform: shellPlatform(), cpuSeconds, residentMB, services: services && { view: (id) => services.get(id)!.view },
+  cpuSeconds, residentMB, services: services && { view: (id) => services.get(id)!.view },
   voicePids: () => voicePids,
   supervisor: supervisor && { state: () => supervisor.state, pid: () => supervisor.pid, avatar: () => rendererState, avatarPid: () => renderer?.pid },
 });

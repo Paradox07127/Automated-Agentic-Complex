@@ -5,7 +5,6 @@ import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ServiceId } from '../../common/config.ts';
 import type { SlotState } from '../../common/runtime.ts';
-import { residentMBReader } from '../platform/index.ts';
 import { CpuSampler } from './avatar.ts';
 import type { Ops, OpsContext } from './context.ts';
 
@@ -32,14 +31,13 @@ export function processState(state: SlotState, pid: number | undefined,
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
 export type ProcessChild = 'agentd' | 'avatar' | ServiceId | 'voice' | 'voiceText';
-/** What ProcessHistory and supervisor.state read: OpsContext's processes, CPU reader and platform. */
+/** What ProcessHistory and supervisor.state read: OpsContext's processes and readers. */
 interface UsagePorts {
   supervisor?: Pick<NonNullable<OpsContext['supervisor']>, 'state' | 'pid' | 'avatar' | 'avatarPid'> | null;
   services?: Pick<NonNullable<OpsContext['services']>, 'view'> | null;
   voicePids?: OpsContext['voicePids'];
   cpuSeconds?: OpsContext['cpuSeconds'];
   residentMB?: OpsContext['residentMB'];
-  platform?: OpsContext['platform'];
 }
 
 /** agentd, the renderer, the services that have a state and the voice engine's processes agentd names, in supervisor.state's
@@ -56,14 +54,10 @@ function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefin
     ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services, ...voice];
 }
 
-/** CPU (percent of one core since the sampler's last read) and memory of `pid`; helper first, else platform/index.ts
- *  `residentMBReader` (absent platform is macOS). */
+/** CPU (percent of one core since the sampler's last read) and memory of `pid`. */
 function usageOf(ctx: UsagePorts, sampler: CpuSampler, pid: number | undefined): { cpuPercent: number | null; memoryMB: number | null } {
   const share = sampler.sample(pid, pid === undefined || !ctx.cpuSeconds ? null : ctx.cpuSeconds(pid), performance.now() / 1000);
-  const { platform = 'mac' } = ctx;
-  const memoryMB = pid === undefined ? null
-    : ctx.residentMB !== undefined ? (ctx.residentMB ? ctx.residentMB(pid) : null)
-    : residentMBReader(platform)?.(pid) ?? null;
+  const memoryMB = pid === undefined || !ctx.residentMB ? null : ctx.residentMB(pid);
   return { cpuPercent: share === null ? null : share * 100, memoryMB };
 }
 

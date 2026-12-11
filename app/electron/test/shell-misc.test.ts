@@ -9,9 +9,8 @@ import type { HelperReply } from '../src/main/helper/client.ts';
 import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
-import { cpuSecondsReader, psCpuSeconds, psResidentMB } from '../src/main/platform/index.ts';
+import { cpuSecondsReader, psCpuSeconds } from '../src/main/platform/index.ts';
 
-const PS = process.platform === 'win32' ? "ps is macOS's" : false;
 
 /** `supervisor.state` over a running agentd and avatar with these pids and CPU seconds. */
 function state(ctx: Partial<OpsContext>) {
@@ -20,14 +19,14 @@ function state(ctx: Partial<OpsContext>) {
   return () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
 }
 
-test('supervisor.state: CPU as a percent of one core since the last read, null on the first; no pid, no reading', { skip: PS }, async () => {
+test('supervisor.state: CPU as a percent of one core since the last read, null on the first; no pid, no reading', async () => {
   let seconds = 10;
-  const read = state({ cpuSeconds: () => seconds });
+  const read = state({ cpuSeconds: () => seconds, residentMB: () => 64 });
   const before = performance.now();
   const first = read();
   const afterFirst = performance.now();
   assert.equal(first.agentd!.cpuPercent, null);
-  assert.ok(typeof first.agentd!.memoryMB === 'number' && first.agentd!.memoryMB > 1, `memory ${first.agentd!.memoryMB}`);
+  assert.equal(first.agentd!.memoryMB, 64);
   assert.deepEqual([first.avatar!.cpuPercent, first.avatar!.memoryMB, first.avatar!.pid], [null, null, null]);
   await new Promise((r) => setTimeout(r, 100));
   seconds += 0.05;
@@ -38,8 +37,8 @@ test('supervisor.state: CPU as a percent of one core since the last read, null o
   assert.ok(share >= least && share <= most, `cpu ${share} outside ${least}..${most}`);
 });
 
-test('supervisor.state on Windows has no memory; without a CPU reader no CPU', () => {
-  const read = state({ platform: 'windows', cpuSeconds: null });
+test('supervisor.state without a memory reader has no memory; without a CPU reader no CPU', () => {
+  const read = state({ cpuSeconds: null });
   read();
   const s = read();
   assert.deepEqual([s.agentd!.cpuPercent, s.agentd!.memoryMB, s.agentd!.state], [null, null, 'running']);
@@ -172,12 +171,6 @@ test('the voice engine\'s gsv_server and text sidecar are sampled while agentd n
   // agentd restarted: the shell forgets the pids until /diag/state names them again.
   pids = null;
   assert.deepEqual(Object.keys(state()), ['agentd', 'avatar']);
-});
-
-test('psResidentMB reads a process\'s resident memory in MB; a gone process is null', { skip: PS }, () => {
-  const mb = psResidentMB(process.pid);
-  assert.ok(mb !== null && mb > 1 && mb < 100_000, `memory ${mb}`);
-  assert.equal(psResidentMB(99_999_999), null);
 });
 
 test("current screen: her placement's display in the fullscreen viewport, else the screen under her window's bottom middle", () => {

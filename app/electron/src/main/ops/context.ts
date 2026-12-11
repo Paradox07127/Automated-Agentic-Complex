@@ -72,7 +72,7 @@ export interface OpsContext {
   avatar?: AvatarHost | null;
   /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
   cpuSeconds?: ((pid: number) => number | null) | null;
-  /** A process's resident memory in MB, null when unreadable; absent falls back to macOS `ps`. */
+  /** A process's resident memory in MB, null when unreadable; null or absent leaves `memoryMB` null. */
   residentMB?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */
   voicePids?: (() => VoicePids | null) | null;

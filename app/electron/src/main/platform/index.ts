@@ -139,25 +139,9 @@ export function psCpuSeconds(pid: number): number | null {
   return Number.isFinite(seconds) ? Number(m[1] ?? 0) * 86400 + seconds : null;
 }
 
-/** Memory as macOS's `ps -o rss=` gives it (resident KiB), in MB; null when gone or unreadable. */
-export function psResidentMB(pid: number): number | null {
-  let out: string;
-  try {
-    out = execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    return null;
-  }
-  return /^\d+$/.test(out) ? Number(out) / 1024 : null;
-}
-
 /** A process's CPU seconds without the helper: `ps` on macOS; Windows has none. */
 export function cpuSecondsReader(platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
   return platform === 'mac' ? psCpuSeconds : null;
-}
-
-/** A process's resident MB without the helper: `ps` on macOS; Windows has none. */
-export function residentMBReader(platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
-  return platform === 'mac' ? psResidentMB : null;
 }
 
 /** No Dock icon on macOS. */
