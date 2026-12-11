@@ -222,6 +222,14 @@ class MergeNeedsPassTest(unittest.TestCase):
         self.git('checkout', '-q', '-b', 'side')
         self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
 
+    def test_a_receipt_being_written_or_removed_is_skipped(self):
+        (self.receipts / 'x.json').write_text('')
+        result = self.hook('git merge --ff-only work')
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('GATE PASS', result.stderr)
+        self.receipt('b', self.tip, 'PASS')
+        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

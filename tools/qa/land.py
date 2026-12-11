@@ -8,8 +8,8 @@ On GATE PASS it takes the one-slot `land` lock of tools/platform/fifo_lock.py an
 checkout to the gated commit if main is still its ancestor, else rebases and gates again ahead of the waiting gate runs
 (the result cache reruns only what the new base changed). It queues like gate.py: run it in the background.
 Exit codes: 0 landed, 1 gate red, 2 rebase conflict (left for the session to resolve), 3 main moved in each of N
-rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, main not checked out there, or the
-merge failed with main unmoved).
+rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree changed during the
+gate, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
 """
 import argparse
 import json

@@ -55,7 +55,7 @@ STATE_DIR = RUN / 'agentd-state'
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
 # Where tools/platform/gpu-lock.sh keeps the gpu lock.
-LOCK_DIR = MAIN / '.local/cache'
+LOCK_DIR = fifo_lock.lock_dir()
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 SHELL_ARGS = ['--no-push-to-talk', '--no-attention']
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.

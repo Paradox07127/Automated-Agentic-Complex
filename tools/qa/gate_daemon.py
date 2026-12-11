@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The one gate runner: verifies each new main commit in its own checkout and keeps refs/endfield/green.
 
-Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> | pack [--profile FILE] [--local] |
-       release [--profile FILE]
+Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> |
+       pack [--profile FILE] [--local] [--beta] | release [--profile FILE]
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  installs the git reference-transaction hook of tools/qa/main_moved.py and starts serve in the background unless
@@ -28,13 +28,15 @@ serve   runs two tiers on two threads; each wakes every POLL_S s, and at once wh
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
         it only with a PASS commit or release receipt for that commit. The app ships no characters.
         --local signs without notarizing: an app for this Mac only.
+        --beta packs on the beta update channel: it updates from beta and regular releases.
         --profile <file> builds with that release profile (AAC_RELEASE_PROFILE, which the fingerprint, the dirty check,
         the receipts and packaging read); without a PASS receipt of its fingerprint, it runs `gate.py --profile commit`
         on main in the runner checkout first (FAIL reruns once) and builds only when that passes.
 wait    blocks until the commit profile has judged a main commit with <base>..<tip> in it (a lone sha is sha^..sha),
         reading events.jsonl every WAIT_S s, then prints a RUNNER line, the red suites' logs and the commits since green:
-        exit 0 PASS, 1 RED (a suite turned red with them in main), 2 BLOCKED (every red suite was red before they landed), 3 when the runner stops. A session runs it in the background after it
-        fast-forwards main, so that the exit wakes it.
+        exit 0 PASS, 1 RED (a suite turned red with them in main), 2 BLOCKED (every red suite was red before they landed), 3 when the runner stops,
+        4 when <base>..<tip> names no commit to wait for (base is not an ancestor of tip, or tip is not on main). A session
+        runs it in the background after it fast-forwards main, so that the exit wakes it.
 release runs `gate.py --profile release` on main in the runner checkout; only to publish or close a phase.
         FAIL reruns once on the same commit (a second PASS is recorded as flaky). --profile as for pack.
 State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log, logs/, and landed.jsonl, where
@@ -76,7 +78,7 @@ MAIN = 'refs/heads/main'
 # Seconds without keyboard or mouse input before the mac profile, which takes the GPU and opens windows, may run.
 IDLE_S = 300
 # The fifo_lock locks status lists.
-LOCKS = ['runner', 'runner-mac', 'gate', 'gpu', 'private-build']
+LOCKS = ['runner', 'runner-mac', 'gate', 'gpu', 'private-build', 'pack']
 # Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE, voice/gsv/stage_frontend.py's);
 # link makes them in the main checkout first.
 SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend']
@@ -619,14 +621,17 @@ def mac_note(daemon):
 
 def wait(daemon, commits):
     base, tip = commits.split('..', 1) if '..' in commits else (f'{commits}^', commits)
-    tip = git(daemon.root, 'rev-parse', '--verify', f'{tip}^{{commit}}')
+    tip = rev(daemon.root, tip)
+    if not tip:
+        print(f'gate-daemon wait: {commits} names no commit', file=sys.stderr)
+        return 4
     if subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', base, tip]).returncode:
         print(f'gate-daemon wait: {base} is not an ancestor of {tip[:12]}', file=sys.stderr)
-        return 2
+        return 4
     mine = git(daemon.root, 'rev-list', '--reverse', f'{base}..{tip}').split()
     if not mine or subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', tip, MAIN]).returncode:
         print(f'gate-daemon wait: {commits} names no commit on main', file=sys.stderr)
-        return 2
+        return 4
     while True:
         found = verdict(daemon, tip, mine)
         if found:

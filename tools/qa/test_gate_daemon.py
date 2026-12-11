@@ -637,8 +637,11 @@ class GateDaemonTest(unittest.TestCase):
         self.git('checkout', '-q', 'main')
         tip = self.commit_file('one', 'x', 'one')
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(gate_daemon.wait(self.daemon, f'{other}..{tip}'), 2)
+            self.assertEqual(gate_daemon.wait(self.daemon, f'{other}..{tip}'), 4)
+            self.assertEqual(gate_daemon.wait(self.daemon, other), 4)
+            self.assertEqual(gate_daemon.wait(self.daemon, f'{tip}^..0123456789ab'), 4)
         self.assertIn('is not an ancestor of', err.getvalue())
+        self.assertIn('names no commit on main', err.getvalue())
 
     def test_ensure_keeps_a_hook_it_did_not_install(self):
         hook = self.repo / '.git/hooks/reference-transaction'

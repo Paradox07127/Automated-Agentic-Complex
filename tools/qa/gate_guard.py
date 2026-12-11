@@ -84,11 +84,18 @@ def unpassed_merge(command, cwd):
         tip = git('rev-parse', '--verify', '-q', f'{match[2]}^{{commit}}').stdout.strip()
         if git('branch', '--show-current').stdout.strip() != 'main' or not tip:
             continue
-        trees = [line[9:] for line in git('worktree', 'list', '--porcelain').stdout.splitlines()
-                 if line.startswith('worktree ')]
-        for tree in trees:
-            for path in Path(tree, '.local/gate-receipts/dev').glob('*.json'):
-                receipt = json.loads(path.read_text())
+        # Most worktrees link .local/gate-receipts to one shared store.
+        stores = {Path(line[9:], '.local/gate-receipts/dev').resolve()
+                  for line in git('worktree', 'list', '--porcelain').stdout.splitlines() if line.startswith('worktree ')}
+        for store in stores:
+            # gate-receipt.json copies a per-run receipt; gate.py writes and prunes the others while this reads them.
+            for path in store.glob('*.json'):
+                if path.name == 'gate-receipt.json':
+                    continue
+                try:
+                    receipt = json.loads(path.read_text())
+                except (OSError, ValueError):
+                    continue
                 if receipt.get('head') == tip and receipt.get('result') == 'PASS':
                     break
             else:
@@ -117,7 +124,7 @@ def landed(hook):
     context = (f'main 已前进到 {tip[:12]}（{count} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
                f'`python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{tip[:12]}`：执行器的 commit 档对这些提交有结论时'
                f'它退出并唤醒你。退出码 0 是通过；1 是合入后有套件变红，输出里有日志路径和自 green 起的提交，读日志直接修；'
-               f'2 是这些套件合入前就红；3 是执行器停了。不要轮询。')
+               f'2 是这些套件合入前就红；3 是执行器停了；4 是参数不成立（main 上没有可等的提交）。不要轮询。')
     print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=context))))
     return 0
 
