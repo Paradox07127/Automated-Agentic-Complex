@@ -1,29 +1,19 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBridge, type CmdMode } from '../../bridge';
-import { useSystemTheme } from '../../shell/useSystemTheme';
-import { stackQuery } from '../stack/stackQuery';
 import { RingSlot } from './cmd/ring/RingSlot';
 import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
 import { useContentSize } from './hooks/useContentSize';
+import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
-import type { CommandSlotProps } from './types';
 import styles from './CmdRoot.module.css';
-
-/** 快速输入 opens in the bubble (`#/bubble`), so an `input` open shows nothing here. */
-const SLOTS: Partial<Record<CmdMode, ComponentType<CommandSlotProps>>> = { ring: RingSlot };
 
 /** `stack.html#/cmd`: her wheel, opened and closed by native commands; 控制台 has its own panel. */
 export function CmdRoot() {
-  const [q] = useState(stackQuery);
-  const still = q.get('still') === '1';
-  useSystemTheme(q.get('theme'));
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
+  useDeskPage();
 
   const anchor = useAnchor();
   const state = useDesktopState();
@@ -48,10 +38,10 @@ export function CmdRoot() {
   useContentSize(rootRef);
   useMountedLog('cmd');
 
-  const Slot = mode ? SLOTS[mode] : undefined;
+  // 快速输入 opens in the bubble (`#/bubble`), so an `input` open shows nothing here.
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="cmd" data-mode={mode ?? undefined}>
-      {Slot && <Slot anchor={anchor} state={state} presence={presence} command={command} close={() => {
+      {mode === 'ring' && <RingSlot anchor={anchor} state={state} presence={presence} command={command} close={() => {
         setMode(null);
         getBridge().window.close();
       }} />}

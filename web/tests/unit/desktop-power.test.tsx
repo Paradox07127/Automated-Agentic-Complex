@@ -10,7 +10,7 @@ import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { ComputerUseRoot } from '../../src/surfaces/desktop/ComputerUseRoot';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { dockItems } from '../../src/surfaces/desktop/DockRoot';
-import { PowerMark, PowerState } from '../../src/ui/game';
+import { PowerMark } from '../../src/ui/game';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -36,17 +36,6 @@ function stackBridge(): AgenticComplexBridge {
 }
 
 describe('PowerState on the desktop panels', () => {
-  it('hud marks the block, sizes its button md and keeps the content at full opacity', () => {
-    render(
-      <PowerState hud state="unlinked" mode="block" title="后台" reason="连不上" action={{ label: '重启后台', onClick: () => {} }}>
-        <p>内容</p>
-      </PowerState>,
-    );
-    const root = document.querySelector<HTMLElement>('[data-stub="PowerState"]')!;
-    expect(root.hasAttribute('data-hud')).toBe(true);
-    expect(within(screen.getByRole('status')).getByRole('button', { name: /重启后台/ }).className).toMatch(/md/);
-  });
-
   it('PowerMark draws the same plug or ring with its word, the reason as its tip', () => {
     render(<PowerMark state="unlinked" reason="无响应" />);
     const mark = document.querySelector<HTMLElement>('[data-stub="PowerMark"]')!;

@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
+import { stackQuery } from '../stack/stackQuery';
 import styles from './TitleRoot.module.css';
 
 /** `stack.html#/title?name=…&en=…`: 雷霆大字, the new character's name in the game's big white area title, shown still in the
  *  middle of the screen she stands on while a character switch runs. Native covers that screen, shows the page once it has
  *  loaded and closes it after the avatar shows her (at least 4 s, at most 12 s); the page takes no pointer and calls nothing. */
 export function TitleRoot() {
-  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  const q = stackQuery();
   const name = q.get('name') ?? '';
   const en = q.get('en') ?? '';
   // Gap between glyphs as a share of the screen width: wide for short names, near 0.2 % for long ones.

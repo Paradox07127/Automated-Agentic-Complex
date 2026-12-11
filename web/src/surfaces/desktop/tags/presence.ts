@@ -225,8 +225,8 @@ export interface ColumnInput {
   ritual?: Ritual | null;
 }
 
-export const PRIMARY_MAX = 3;
-export const AMBIENT_MAX = 4;
+const PRIMARY_MAX = 3;
+const AMBIENT_MAX = 4;
 /** Role states that count as her working. */
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
 /** A done session or run shows its tick this long. */

@@ -14,10 +14,9 @@ describe('decision receipt words', () => {
     ['zh-Hans', '已在别处处理', '已在别处处理'],
     ['en', '已在别处处理', 'Handled elsewhere'],
     ['ja', '已回答：本对话都允许', '回答済み：この会話ではすべて許可'],
-    ['en', '已取消这次提问', 'Question cancelled'],
   ])('in %s, the receipt %s reads %s', async (lang, text, shown) => {
     await act(() => i18n.changeLanguage(lang));
-    const kind = text.includes('取消') ? 'denied' : text.includes('允许') ? 'approved' : 'elsewhere';
+    const kind = text.includes('允许') ? 'approved' : 'elsewhere';
     const { container } = render(<DecisionReceipt outcome={{ kind, at: 0, text }} origin="own" />);
     expect(container.textContent).toContain(shown);
     if (lang !== 'zh-Hans') expect(container.textContent).not.toContain(text);

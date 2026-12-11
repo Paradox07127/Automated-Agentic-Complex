@@ -5,7 +5,6 @@ import { ApprovalCard, CONFIRM_MS } from '../../src/features/approval/ApprovalCa
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A3 } from '../../src/mock/fixtures/ids';
 import { stackScenario } from '../../src/mock/stack';
-import type { CardAction } from '../../src/surfaces/stack/actions';
 import type { StackCard } from '../../src/surfaces/stack/model';
 import { declinedToast, useStackActions } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
@@ -83,17 +82,6 @@ describe('useStackActions: confirmed', () => {
     expect(decideWith(danger, 'deny').mock.calls[0]).toHaveLength(2);
     vi.restoreAllMocks();
     expect(decideWith(safe, 'allow').mock.calls[0]).toHaveLength(2);
-  });
-
-  it('forwards an answer\'s confirmed as given, and infers none from a dangerous role approval', () => {
-    const decide = vi.spyOn(getBridge().stack, 'decide').mockResolvedValue(undefined);
-    const role = { id: 'q1', kind: 'question', at: 0, item: { id: 'q1', interaction_kind: 'approval', revision: 2, dangerous: true, questions: [] } } as unknown as StackCard;
-    const { result } = renderHook(() => useStackActions({ toast: () => {} }, () => role));
-    const answer: CardAction = { type: 'answer', id: 'q1', expected_version: 2, answers: { decision: ['允许'] }, text: '允许' };
-    result.current.act(answer);
-    result.current.act({ ...answer, confirmed: true } as CardAction);
-    expect(decide.mock.calls[0]).toHaveLength(2);
-    expect(decide.mock.calls[1]?.[2]).toEqual({ confirmed: true });
   });
 });
 

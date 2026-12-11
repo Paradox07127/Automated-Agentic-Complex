@@ -716,10 +716,6 @@
     "space": 4,
     "radius": 2
   },
-  "src/surfaces/stack/HudCardLooks.css": {
-    "fontPx": 1,
-    "space": 1
-  },
   "src/ui/Btn.module.css": {
     "color": 3,
     "space": 4,

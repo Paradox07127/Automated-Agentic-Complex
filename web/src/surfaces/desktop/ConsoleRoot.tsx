@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { useSystemTheme } from '../../shell/useSystemTheme';
-import { stackQuery } from '../stack/stackQuery';
 import { ConsoleSlot } from './cmd/console/ConsoleSlot';
 import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
 import { useContentSize } from './hooks/useContentSize';
+import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { logInfo } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
@@ -14,12 +13,7 @@ import styles from './ConsoleRoot.module.css';
 
 /** `stack.html#/console`: 控制台 under the menu bar item, in its own panel, opened and closed by its own native commands. */
 export function ConsoleRoot() {
-  const [q] = useState(stackQuery);
-  const still = q.get('still') === '1';
-  useSystemTheme(q.get('theme'));
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
+  useDeskPage();
 
   // The native host waits for this subscription even while the menu is closed.
   const anchor = useAnchor();

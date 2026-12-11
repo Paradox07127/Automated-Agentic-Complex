@@ -40,7 +40,7 @@ export function panelBeside(figure: Region, page: Size, panel: Size): Region & {
 /** The marked sizes over the 大小 slider, in percent. */
 export const SIZE_STOPS: readonly number[] = [75, 100, 125, 150];
 /** A dragged size this near a mark, in percent, lands on it. */
-export const SNAP_WITHIN = 3;
+const SNAP_WITHIN = 3;
 
 /** `percent` on the nearest of `stops` when it is within `within` of it, else as it is. */
 export function snapPercent(percent: number, stops: readonly number[] = SIZE_STOPS, within = SNAP_WITHIN): number {

@@ -1,7 +1,6 @@
 // One view of a stack approval, whether the broker (`/approvals`) or a role exact-call approval (`/agent/interactions` kind approval) asked.
-import { AGENT_NAME, type Approval, type ApprovalDispatch, type ApprovalOutcome, type Question, type QuestionItem, type StackCard } from '../../domain';
+import { AGENT_NAME, type Approval, type ApprovalDispatch, type ApprovalOutcome, type CardAction, type Question, type QuestionItem, type StackCard } from '../../domain';
 import i18next, { tKey } from '../../i18n';
-import { CANCEL_RECEIPT, type CardAction } from '../../surfaces/stack/actions';
 import { labelTable } from '../labelTable';
 // The shell's receipts: words exchanged with another process, not text this page shows in its own language.
 import PROTOCOL from './protocolWords.json';
@@ -56,12 +55,11 @@ export function isApprovalCard(card: StackCard): card is ApprovalStackItem {
 /** Receipts native and the stack write after a role approval; anything else is not an approval outcome. */
 const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   ...(PROTOCOL.receipts as Record<string, ApprovalOutcome['kind']>),
-  [CANCEL_RECEIPT]: 'denied',
 };
 
 /** The receipt words above by their key in `approval.receiptText`. */
 /** The receipt words above by their key in `approval.receiptText`. */
-const RECEIPT_TEXT: Record<string, string> = { ...PROTOCOL.receiptText, [CANCEL_RECEIPT]: 'cancelledAsk' };
+const RECEIPT_TEXT: Record<string, string> = { ...PROTOCOL.receiptText };
 
 /** A receipt in the display language; a reason agentd wrote in its own words stays as written. */
 export function receiptText(text: string): string {

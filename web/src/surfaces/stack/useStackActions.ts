@@ -10,13 +10,13 @@ import i18next from '../../i18n';
 import type { CardAction } from './actions';
 import { isStackApproval, type StackCard } from './model';
 
-export interface StackToast {
+interface StackToast {
   text: string;
   tone: Severity;
   action?: { label: string; onClick: () => void };
 }
 
-export interface StackUi {
+interface StackUi {
   toast: (t: StackToast | null) => void;
 }
 

@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { useSystemTheme } from '../../shell/useSystemTheme';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
-import { stackQuery } from '../stack/stackQuery';
 import { isStackApproval } from '../stack/model';
 import { doingOf } from './bubble/doing';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
+import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { logInfo } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
@@ -29,7 +28,7 @@ const REACH = 4 * SMALL + 3 * GAP - HIT;
 const TIP_W = 240;
 const TIP_GAP = 6;
 /** Her face, three primary marks and the state row, top down. */
-export const CHIP_COLUMN = { width: HIT, height: 4 * HIT + SMALL + 4 * GAP };
+const CHIP_COLUMN = { width: HIT, height: 4 * HIT + SMALL + 4 * GAP };
 /** The column at the panel's centre, with room for the row, the capsules and the tips on either side, and for a two-line tip below the row. */
 export const CHIP_PANEL = { width: HIT + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
 /** A screen read lights the eye this long. */
@@ -77,12 +76,7 @@ interface Item {
  */
 export function ChipRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [q] = useState(stackQuery);
-  const still = q.get('still') === '1';
-  useSystemTheme(q.get('theme'));
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
+  const still = useDeskPage();
 
   const anchor = useAnchor();
   const state = useDesktopState();

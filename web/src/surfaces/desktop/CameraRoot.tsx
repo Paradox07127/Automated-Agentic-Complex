@@ -16,13 +16,13 @@ const POINTS_PER_LINE = 10;
 const PITCH_MAX = { full: 20, bust: 30 } as const;
 
 /** `turn` brought into −180–180 by one whole turn; the cube's faces land at most one turn off. */
-export const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
+const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
 
 /** The cube's turn and tilt for `v`: a positive pitch looks down on her, as the cube's positive tilt shows its top. */
-export const cubeView = (v: CameraValue) => ({ turn: v.yaw, tilt: v.pitch });
+const cubeView = (v: CameraValue) => ({ turn: v.yaw, tilt: v.pitch });
 
 /** The camera `set` for the cube's `turn` and `tilt`, the tilt kept in the framing's pitch. */
-export const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
+const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
   ({ yaw: wrapYaw(turn), pitch: clampTo(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the

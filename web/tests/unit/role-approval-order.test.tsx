@@ -6,7 +6,6 @@ import { statusLabel } from '../../src/features/task/labels';
 import { approvalView, isApprovalCard } from '../../src/features/approval';
 import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_DANGER } from '../../src/mock/fixtures';
 import type { CardAction } from '../../src/surfaces/stack/actions';
-import { priorityOf } from '../../src/surfaces/stack/model';
 import { useStackActions } from '../../src/surfaces/stack/useStackActions';
 
 // A role approval ranks and answers like a broker approval.
@@ -30,13 +29,6 @@ function hook(card: StackCard) {
   const { result } = renderHook(() => useStackActions({ toast }, () => card));
   return { toast, result };
 }
-
-describe(' priority', () => {
-  it('a dangerous role approval is P0 and a plain one P1', () => {
-    expect(priorityOf(danger)).toBe(0);
-    expect(priorityOf(plain)).toBe(1);
-  });
-});
 
 describe(' answering a role approval', () => {
   const allow = (c: StackCard) => {

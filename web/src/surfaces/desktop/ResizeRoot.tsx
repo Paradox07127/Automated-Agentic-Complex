@@ -21,7 +21,7 @@ function bracketStyle(c: Corner, f: Region) {
 }
 
 /** The highest standing line, in page points: a third of the page. */
-export const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
+const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
  *  the brackets round her and one small card beside her: 大小 (box; slider under its marks, a drag near one lands on it) and

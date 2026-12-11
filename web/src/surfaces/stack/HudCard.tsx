@@ -24,22 +24,18 @@ export interface HudCardProps {
   eyebrow?: string;
   /** 优先级：左竖线配色和眉标编号，默认 2 */
   priority?: Priority;
-  alarm?: boolean;
 }
 
 /** States that ask the user to act keep the yellow block; any other state is a lamp. */
 const ASKS = new Set<VisualStateKey>(['awaiting_approval', 'awaiting_input', 'waiting_user', 'needs_review']);
 
-export function HudCard({ title, state, label, meta, onClose, footer, children, eyebrow, priority = 2, alarm }: HudCardProps) {
+export function HudCard({ title, state, label, meta, onClose, footer, children, eyebrow, priority = 2 }: HudCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
     <section
       className={styles.card}
       data-tone={state && stateVisual(state).tone}
       data-prio={priority}
-      data-alarm={alarm || undefined}
-      data-look={alarm ? 'fail' : undefined}
-      data-theme={alarm ? 'dark' : undefined}
       role="status"
       aria-label={label ?? title}
       tabIndex={0}
@@ -49,19 +45,12 @@ export function HudCard({ title, state, label, meta, onClose, footer, children, 
       {title != null && (
         <header className={styles.hd}>
           <span className={styles.art} data-art-slot="card-head" aria-hidden="true" />
-          {alarm && (
-            <span className={styles.tri} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          )}
-          {!alarm && eyebrow && (
+          {eyebrow && (
             <span className={styles.eyebrow} lang="en" aria-hidden="true">
               {eyebrow} // 0{priority + 1}
             </span>
           )}
-          {!alarm && !eyebrow && state && (ASKS.has(state) ? <StatusTag state={state} iconOnly /> : <StatusLamp state={state} />)}
+          {!eyebrow && state && (ASKS.has(state) ? <StatusTag state={state} iconOnly /> : <StatusLamp state={state} />)}
           <h3 className={styles.tt} title={title}>
             {title}
           </h3>

@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../domain';
 import i18next from '../../i18n';
 import { navRoute } from '../../shell/nav';
-import { useSystemTheme } from '../../shell/useSystemTheme';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
-import { stackQuery } from '../stack/stackQuery';
 import { useContentSize } from './hooks/useContentSize';
+import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
@@ -62,12 +61,7 @@ const LEFT_ROWS = new Set(['chat', 'talk']);
  */
 export function DockRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [q] = useState(stackQuery);
-  const still = q.get('still') === '1';
-  useSystemTheme(q.get('theme'));
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
+  useDeskPage();
 
   const state = useDesktopState();
   const presence = usePresence();

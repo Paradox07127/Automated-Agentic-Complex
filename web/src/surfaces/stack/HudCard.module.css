@@ -1,4 +1,3 @@
-@import './HudCardLooks.css';
 /* `stk` shell: HUD glass head and body, a 4px priority bar on the left, the structure line 10px outside it. */
 .card {
   --lc: var(--ef-line-strong);

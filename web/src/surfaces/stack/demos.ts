@@ -1,7 +1,7 @@
 // Screenshot-able card and session states of the desktop panels: open `stack.html#/hud?demo=<name>` (or `#/ring`, plus
 // `still=1`, `theme=light|dark`). Pure data so an e2e spec can import the list.
 
-export interface StackUiPreset {
+interface StackUiPreset {
   /** Mock scenario from `stackScenario()` that the fake bridge pushes to the page. */
   scenario: string;
   /** Presence session rows from `stackSessions()` instead of the shared fixtures. */

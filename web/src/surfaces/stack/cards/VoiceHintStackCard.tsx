@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
+import { formatElapsed } from '../../../domain';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
 import type { Act } from '../actions';
@@ -18,8 +19,6 @@ export interface VoiceHintStackCardProps {
   act: Act;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [retry, setRetry] = useState<{ state: 'idle' | 'busy' } | { state: 'failed'; what: 'download' | 'retry' | 'import'; text: string }>({ state: 'idle' });
@@ -31,7 +30,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
   const fraction = Math.max(0, Math.min(1, card.fraction ?? 0));
   const meta =
     card.phase === 'listening' && card.elapsed_s != null
-      ? `${pad(Math.floor(card.elapsed_s / 60))}:${pad(card.elapsed_s % 60)}`
+      ? formatElapsed(card.elapsed_s * 1000)
       : card.phase === 'downloading' && card.total_mb
         ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB`
         : undefined;

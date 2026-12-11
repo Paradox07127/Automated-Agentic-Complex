@@ -14,6 +14,9 @@ export interface ScopeAttachment {
 /** What native sends (or a drop stages) just before the open of 快速输入 it belongs to. */
 export type Attachment = Extract<DesktopCommand, { kind: 'selection' | 'selectionRefused' | 'window' }> | ScopeAttachment;
 
+/** /say takes at most 2000 characters (agentd api/speech.py MAX_SAY). */
+export const MAX_SAY = 2000;
+
 let stagedDrop: ScopeAttachment | null = null;
 
 /** Stages the dropped items for the next open of 快速输入. */
@@ -58,8 +61,8 @@ function withDrop(typed: string, a: ScopeAttachment): { chars: string[]; kept: n
           ? [i18next.t('surfaces:quickInput.drop.path', { path: i.path })]
           : [],
   );
-  // /say takes at most 2000 characters (agentd api/speech.py MAX_SAY); the dropped part gives way to the typed text.
-  return { chars: [...(lines.length ? `${typed}\n\n${i18next.t('surfaces:quickInput.drop.header')}\n${lines.join('\n')}` : typed)], kept: 2000 };
+  // The dropped part gives way to the typed text.
+  return { chars: [...(lines.length ? `${typed}\n\n${i18next.t('surfaces:quickInput.drop.header')}\n${lines.join('\n')}` : typed)], kept: MAX_SAY };
 }
 
 /** Attaches a selection as the quote of the typed `r`, or a drop's read scope and any dropped links, text or unreadable file paths. */

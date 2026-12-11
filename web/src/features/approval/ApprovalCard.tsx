@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome } from '../../domain';
+import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome, type CardAction } from '../../domain';
 import i18next from '../../i18n';
-import type { CardAction } from '../../surfaces/stack/actions';
 import { Btn, Fraction, Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
 import { labelTable } from '../labelTable';

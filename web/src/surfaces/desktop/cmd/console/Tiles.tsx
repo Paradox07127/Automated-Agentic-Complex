@@ -9,10 +9,10 @@ import styles from './ConsoleSlot.module.css';
 
 /** The main window's pages the popover opens, most used first; 快速输入 goes second. Copied from their route.ts, which the
  *  desktop panels must not import: the page registry reaches every page's agentd calls (npm run check:routes). */
-export const PAGES: readonly (Pick<PageRoute, 'title' | 'hotkey' | 'plugin' | 'pluginsAny'> & { id: Extract<PageId, 'chat' | 'tasks' | 'memory'>; icon: NonNullable<PageRoute['icon']> })[] = [
-  { id: 'chat', title: '对话', icon: 'send', hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'] },
-  { id: 'tasks', title: '任务', icon: 'clock', plugin: 'personal_agent' },
-  { id: 'memory', title: '记忆', icon: 'data', hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'] },
+export const PAGES: readonly (Pick<PageRoute, 'hotkey' | 'plugin' | 'pluginsAny'> & { id: Extract<PageId, 'chat' | 'tasks' | 'memory'>; icon: NonNullable<PageRoute['icon']> })[] = [
+  { id: 'chat', icon: 'send', hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'] },
+  { id: 'tasks', icon: 'clock', plugin: 'personal_agent' },
+  { id: 'memory', icon: 'data', hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'] },
 ];
 
 interface KeysProps {

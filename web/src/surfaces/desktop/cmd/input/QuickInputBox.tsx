@@ -6,6 +6,7 @@ import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn, TextArea } from '../../../../ui';
 import { CloseKey, PowerState, type PowerStateProps } from '../../../../ui/game';
 import styles from './QuickInputBox.module.css';
+import { MAX_SAY } from './selection';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
 
@@ -53,9 +54,6 @@ export interface QuickInputBoxProps {
 /** A keydown this soon after `compositionend` is the one that committed the candidate (WebKit fires it after the end). */
 const COMMIT_SLOP_MS = 50;
 
-/** agentd's `/say` limit (say_text), counted without the surrounding whitespace. */
-const MAX_TEXT = 2000;
-
 /** A refusal's sentence: the page's own, else the one for agentd's code and status. plugin_off stays out of codeText,
  *  whose callers tell it apart by the code failureText keeps for an unmapped one. */
 const refusalText = (f: SayFailure): string =>
@@ -63,14 +61,15 @@ const refusalText = (f: SayFailure): string =>
 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const tooLongText = t('quickInput.tooLong', { max: MAX_TEXT });
+  const tooLongText = t('quickInput.tooLong', { max: MAX_SAY });
   const ta = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const endedAt = useRef(-Infinity);
   const rows = Math.min(4, Math.max(1, p.text.split('\n').length));
   const body = p.prefix && p.text.startsWith(p.prefix) ? p.text.slice(p.prefix.length) : p.text;
   const said = body.trim() !== '' ? p.text.trim() : p.blank;
-  const tooLong = [...p.text.trim()].length > MAX_TEXT;
+  // agentd's say_text counts the text without its surrounding whitespace.
+  const tooLong = [...p.text.trim()].length > MAX_SAY;
   const send = () => {
     if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach, noMemory: p.noMemory });
   };

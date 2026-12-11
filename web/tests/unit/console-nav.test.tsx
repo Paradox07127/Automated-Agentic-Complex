@@ -112,7 +112,7 @@ describe('控制台 keys', () => {
   it('copy each page as its route.ts has it', () => {
     for (const p of PAGES) {
       const r = pageRoutes.find((x) => x.id === p.id)!;
-      expect(p).toEqual({ id: r.id, title: r.title, icon: r.icon, ...(r.hotkey ? { hotkey: r.hotkey } : {}), ...(r.plugin ? { plugin: r.plugin } : {}), ...(r.pluginsAny ? { pluginsAny: r.pluginsAny } : {}) });
+      expect(p).toEqual({ id: r.id, icon: r.icon, ...(r.hotkey ? { hotkey: r.hotkey } : {}), ...(r.plugin ? { plugin: r.plugin } : {}), ...(r.pluginsAny ? { pluginsAny: r.pluginsAny } : {}) });
     }
   });
 });
