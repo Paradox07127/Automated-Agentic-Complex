@@ -189,8 +189,7 @@
   "board": {
     "awaitingReview": "待复核",
     "toolRunning": "工具执行中 │ {{tool}}",
-    "idleFor": "空闲 │ {{time}}",
-    "session": "{{tool}} 会话"
+    "idleFor": "空闲 │ {{time}}"
   },
   "model": {
     "reviewSource": "角色任务 │ {{title}}"

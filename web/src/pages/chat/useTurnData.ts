@@ -6,14 +6,13 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { useMemory, type MemoryView } from '../../data/memory';
 import { isoWithOffset, type Fact, type FactUse } from '../../domain';
+import { DAY } from '../../domain/units';
 import type { WireTraceTurn } from '../../domain/wire';
 import { demo as slot } from './demoSlot';
 import type { ChatDemoSource } from './demoTypes';
 import type { TiMem } from './turnTrace';
 import { clock } from './useChatData';
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 /** trace_store.py PAGE_MAX. */
 const ROW_LIMIT = 200;
 
@@ -28,7 +27,7 @@ export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
   return useQuery({
     queryKey: ['chat-trace-rows', src ? src.rows.length : 'live'],
     queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
-      const rows = src ? src.rows : (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(clock() - DAY_MS))}&limit=${ROW_LIMIT}`)).turns;
+      const rows = src ? src.rows : (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(clock() - DAY))}&limit=${ROW_LIMIT}`)).turns;
       return new Map(rows.map((r) => [r.turn_id, r]));
     },
     enabled,

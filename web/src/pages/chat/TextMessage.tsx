@@ -114,7 +114,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, source, s
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       {first && <Head name={mine ? undefined : roleName} url={mine ? undefined : headUrl} />}
       <div className={styles.stack}>
-        <div className={styles.bub} data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+        <div className={styles.bub} data-bub="" data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
           {(text || streaming) && <MessageText text={text} streaming={streaming} />}
           {ended && <p className={styles.ended}>■ {ended}</p>}
         </div>

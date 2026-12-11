@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
+import { formatClock } from '../../../domain';
 import { installComponent, readComponents, refreshComponents, removeComponent } from '../../../bridge/agentd';
 import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../../bridge/components';
 import { Btn } from '../../../ui';
@@ -95,8 +96,7 @@ function indexText(body: WireComponents | null): string {
   if (index.state === 'failed') return i18next.t('settingsGroups:components.index.failed', { reason: indexReason(index.reason ?? '') });
   if (index.state === 'loading') return i18next.t('settingsGroups:components.index.reading');
   if (index.state === 'ready' && index.at !== null) {
-    const at = new Date(index.at);
-    return i18next.t('settingsGroups:components.index.updatedAt', { time: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` });
+    return i18next.t('settingsGroups:components.index.updatedAt', { time: formatClock(Date.parse(index.at)) });
   }
   return i18next.t('settingsGroups:shared.unread');
 }

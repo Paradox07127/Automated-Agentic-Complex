@@ -1,4 +1,5 @@
 import { formatClock, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
 
 /** Source words: short tag and full name, read in the display language; the key is `?src=`'s short form. */
@@ -61,9 +62,8 @@ export const isCandidate = (f: Fact) => f.state === 'candidate';
 /** memory.py STALE_AFTER: unused for 30 days. */
 export const isDormant = (f: Fact) => f.stale === true;
 
-const DAY_MS = 86_400_000;
 /** Whole calendar days from `then` to `now` (0 = same day). */
-export const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY_MS);
+export const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY);
 
 export const md = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 /** 「2026.11.04」. */

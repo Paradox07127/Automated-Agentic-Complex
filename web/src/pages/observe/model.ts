@@ -1,5 +1,6 @@
 // 观察页的派生计算：应用排名和分类色、片段内各应用分钟。
 import type { AppTime, Episode } from '../../domain';
+import { MINUTE } from '../../domain/units';
 
 export interface ObsSegment {
   id: string;
@@ -13,7 +14,6 @@ export interface ObsShot {
   app: string;
 }
 
-const MIN = 60_000;
 /** The server's own rest bucket in `/attention/summary`. */
 const REST_KEY = '其他';
 
@@ -29,7 +29,7 @@ export function rankFromSummary(apps: ReadonlyArray<AppTime>): AppRank {
 }
 
 /** Minutes of `s` inside [a, b]. */
-export const overlapMin = (s: { t0: number; t1: number }, a: number, b: number) => Math.max(0, (Math.min(b, s.t1) - Math.max(a, s.t0)) / MIN);
+export const overlapMin = (s: { t0: number; t1: number }, a: number, b: number) => Math.max(0, (Math.min(b, s.t1) - Math.max(a, s.t0)) / MINUTE);
 
 export const catOf = (rank: AppRank, app: string): Cat => {
   const i = rank.order.indexOf(app);

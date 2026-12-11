@@ -49,7 +49,7 @@ test('home: every raised face shares the tipped watch\'s 3D space (nothing betwe
     home.querySelector('[aria-label="工具"] button')!.setAttribute('disabled', '');
     return [...home.querySelectorAll('svg[class*="_top_"]')].flatMap((face) => {
       const out: string[] = [];
-      for (let e = face.parentElement; e && !/_tilt_/.test(e.className); e = e.parentElement) {
+      for (let e = face.parentElement; e && !e.hasAttribute('data-tilt'); e = e.parentElement) {
         const s = getComputedStyle(e);
         const why = [s.transformStyle !== 'preserve-3d' && 'flat', +s.opacity < 1 && 'opacity', s.filter !== 'none' && 'filter', s.overflow !== 'visible' && 'overflow'].filter(Boolean);
         if (why.length) out.push(`${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} ${why.join(',')}`);
@@ -78,7 +78,7 @@ test('home: the tipped face turns to the pointer on the next frame and is not st
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all');
   await expect(page.getByRole('button', { name: '角色', exact: true })).toBeVisible();
-  const tilt = page.locator('[data-page="home"] [class*="_tilt_"]');
+  const tilt = page.locator('[data-page="home"] [data-tilt]');
   const read = () => tilt.evaluate((e) => new Promise<string>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(getComputedStyle(e).transform)))));
   const rest = await read();
   await page.mouse.move(1300, 700);
@@ -93,7 +93,7 @@ test('home: with reduced motion the tipped face stays put under the pointer', as
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all');
   await expect(page.getByRole('button', { name: '角色', exact: true })).toBeVisible();
-  const tilt = page.locator('[data-page="home"] [class*="_tilt_"]');
+  const tilt = page.locator('[data-page="home"] [data-tilt]');
   const rest = await tilt.evaluate((e) => getComputedStyle(e).transform);
   await page.mouse.move(1300, 700);
   await page.mouse.move(1310, 710);

@@ -1,7 +1,8 @@
 // Time formatting shared by every readout. Inputs are epoch ms or durations in ms.
 import i18next from '../i18n';
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Two digits, zero-padded: `07`. */
+export const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** Local wall clock: `14:32`, or `14:32:04` with seconds. */
 export function formatClock(at: number, opts: { seconds?: boolean } = {}): string {

@@ -34,6 +34,21 @@ export function gpuMemoryText(platform: ShellPlatform = shellPlatform()): string
   return i18next.t(platform === 'windows' ? 'settingsGroups:components.load.gpuMemory' : 'settingsGroups:components.load.unifiedMemory');
 }
 
+/** The system's settings app, as the guide's permission rows and toasts name it: 「系统设置」 on macOS, 「设置」 on Windows. */
+export function systemSettingsText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'onboarding:perm.settingsWin' : 'onboarding:perm.settingsMac');
+}
+
+/** The push-to-talk row's note on the one key that may stand alone: right ⌥ on macOS, right Ctrl or Alt on Windows. */
+export function pttKeyText(platform: ShellPlatform = shellPlatform()): string {
+  return platform === 'windows' ? i18next.t('onboarding:voice.pttKeyWin') : i18next.t('onboarding:voice.pttKeyMac', { key: hotkeyText('右⌥', platform) });
+}
+
+/** Windows asks for the microphone only, so the guide's voice section says so there; macOS has no such note. */
+export function micOnlyText(platform: ShellPlatform = shellPlatform()): string | undefined {
+  return platform === 'windows' ? i18next.t('onboarding:voice.micOnly') : undefined;
+}
+
 /** 「在 Finder 中显示」 and its toasts name 资源管理器 on Windows. */
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
   return platform === 'windows' ? text.replace(i18next.t('shell:platform.mac.fileManager'), i18next.t('shell:platform.win.fileManager')) : text;

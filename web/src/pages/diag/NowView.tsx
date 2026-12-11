@@ -8,7 +8,7 @@ import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
 import { formatClock, formatDuration, type WireDiagState, type WireVoice } from '../../domain';
-import { isoToMsOrNull } from '../../domain/units';
+import { HOUR, isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -35,7 +35,6 @@ import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
 import styles from './Diag.module.css';
 
-const HOUR = 3_600_000;
 /** 回看: what already happened. */
 type BackTab = 'turns' | 'lanes' | 'behavior' | 'logs';
 export type Tab = DiagTab | BackTab;

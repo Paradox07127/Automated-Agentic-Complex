@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock, type Fact } from '../../domain';
+import { DAY } from '../../domain/units';
 import { Btn, Menu, Pill, TextArea } from '../../ui';
 import { useEvidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
@@ -8,13 +9,11 @@ import { Block, DetailHead, Kv, Lnk, PANEL, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
 
-const DAY_MS = 86_400_000;
-
 /** 她用到它: a 14-day ruler, one tick per day with uses (a count when more than one), today a yellow line. */
 function UseAxis({ spark, now }: { spark: number[]; now: number }) {
   const { t } = useTranslation('memory');
   const at = (i: number) => `${((i + 0.5) / 14) * 100}%`;
-  const day = (i: number) => new Date(now - (13 - i) * DAY_MS);
+  const day = (i: number) => new Date(now - (13 - i) * DAY);
   const label = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
   return (
     <div className={styles.ax} role="img" aria-label={t('detail.axisLabel', { count: sum(spark) })}>

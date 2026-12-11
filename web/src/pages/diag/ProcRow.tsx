@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
+import { MINUTE } from '../../domain/units';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
 import { ErrorNotice } from '../../ui/ErrorNotice';
@@ -11,7 +12,6 @@ import type { ProcSample } from './useProcSamples';
 import styles from './Proc.module.css';
 
 const GLYPH: Record<ProcKey, IconName> = { agentd: 'data', avatar: 'user', tts: 'sync', tts_api: 'sync', tts_openai: 'sync', motion: 'sync', mocap: 'sync', llm: 'sync', voice: 'voice', voiceText: 'keys' };
-const MIN = 60_000;
 /** Fits the row's shortest height. */
 const CHART_H = 96;
 
@@ -42,7 +42,7 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
   const t0 = samples[0]?.at ?? now;
   const peak = Math.max(0, ...pts.map(([, v]) => v ?? 0));
   const max = Math.max(bad * 1.15, peak * 1.05);
-  const mins = Math.max(1, Math.round((now - t0) / MIN));
+  const mins = Math.max(1, Math.round((now - t0) / MINUTE));
   const fmt = metric === 'cpu' ? cpuText : memText;
   const cpuL = stale ? null : levelOf(p.cpu_percent, lim.cpu);
   const memL = stale ? null : levelOf(p.memory_mb, lim.mem);

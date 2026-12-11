@@ -6,7 +6,7 @@ import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireRuntimePublic, WireTraceTurn } from '../../domain';
-import { DAY, isoWithOffset } from '../../domain/units';
+import { DAY, HOUR, isoWithOffset } from '../../domain/units';
 import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
 import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
@@ -98,8 +98,6 @@ export function useTurns(range: '24h' | '7d', enabled: boolean) {
 export function useFailEvents(ids: readonly string[]) {
   return useQueries({ queries: ids.map((id) => ({ queryKey: ['diag', 'turn', id], queryFn: () => get<WireTurnEvents>(`/trace/turns/${seg(id)}`), ...opts })) });
 }
-
-const HOUR = 3_600_000;
 
 /** The last hour of /trace/decisions: the coding-tool lane's sessions and approvals. */
 export function useDecisions(enabled: boolean) {

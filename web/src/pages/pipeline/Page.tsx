@@ -6,6 +6,7 @@ import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
 import { FACTS_KEY, useMemory } from '../../data/memory';
 import { dayKey, formatClock, localMidnight, type MemorySource, type WireDiagState } from '../../domain';
+import { DAY } from '../../domain/units';
 import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -30,7 +31,6 @@ import { RunSheet } from './RunSheet';
 import { StoreView } from './StoreView';
 import styles from './Pipeline.module.css';
 
-const DAY_MS = 86_400_000;
 /** The page clock's step: a waiting observation's bar moves once a second. */
 const TICK_MS = 1000;
 const noItem = () => {};
@@ -293,7 +293,7 @@ export function PipelineView() {
         <Unread onRetry={retry} message={t('page.unread.mem')} />
       );
     return facts ? (
-      <StoreView bySource={bySource} added={added} since={now - 13 * DAY_MS} selected={row} onSelect={setRow} onSource={(src) => go({ page: 'memory', view: 'about', src })} />
+      <StoreView bySource={bySource} added={added} since={now - 13 * DAY} selected={row} onSelect={setRow} onSource={(src) => go({ page: 'memory', view: 'about', src })} />
     ) : (
       <Unread onRetry={retry} message={t('page.unread.store')} />
     );

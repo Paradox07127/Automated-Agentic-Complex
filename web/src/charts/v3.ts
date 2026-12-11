@@ -22,7 +22,6 @@ export function seriesColors(list: ReadonlyArray<{ id?: string | number; color?:
 }
 
 export const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
-export const pad2 = (n: number) => String(n).padStart(2, '0');
 export const fmtN = (v: number | null | undefined) => (v == null ? '—' : Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(2));
 /** Chinese SVG text is set at 12 px, numbers at 11 px. */
 export const isZh = (s: unknown) => /[^\x00-\x7F]/.test(String(s));

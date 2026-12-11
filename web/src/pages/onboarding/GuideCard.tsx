@@ -1,4 +1,4 @@
-import { pad2 } from './copy';
+import { pad2 } from '../../domain/time';
 import styles from './GuideCard.module.css';
 
 interface GuideCardProps {

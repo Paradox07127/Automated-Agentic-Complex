@@ -34,7 +34,7 @@ import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc, Now, type RunItem } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, HELP, leftTiles, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, HELP, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -234,7 +234,7 @@ export function HomePage() {
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
       <div className={styles.stage} style={{ '--k': k, width: STAGE.w, height: STAGE.h } as CSSProperties}>
         <Stage3D w={STAGE.w} h={STAGE.h} perspective={PERSPECTIVE}>
-          <div ref={tilt} className={styles.tilt}>
+          <div ref={tilt} className={styles.tilt} data-tilt="">
           <div ref={hud} className={styles.hud} data-hud="" data-g="watch">
             <Floor />
             <Backdrop />
@@ -244,7 +244,7 @@ export function HomePage() {
             <Rings />
             <Logo />
             <div className={styles.layer} style={z(57)}>
-            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings)} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            {settings && <TopIcon box={TOP_ICON} icon="settings" label={pageTitle(settings)} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc

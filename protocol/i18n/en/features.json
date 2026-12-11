@@ -127,8 +127,7 @@
       "cancelledRequest": "Request cancelled",
       "expired": "Expired",
       "elsewhere": "Handled elsewhere",
-      "elsewhereOther": "Handled elsewhere",
-      "cancelledAsk": "Question cancelled"
+      "elsewhereOther": "Handled elsewhere"
     }
   },
   "delivery": {

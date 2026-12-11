@@ -874,7 +874,6 @@ export interface Resources {
       "offline": "角色进程未运行",
       "readOnly": "只读",
       "changed_other": "已修改 <num>{{count}}</num> 项",
-      "sparse": "今日播放较少",
       "noLoop": "当前版本角色暂不支持循环播放",
       "toOn": "关→开",
       "toOff": "开→关",
@@ -3373,8 +3372,7 @@ export interface Resources {
         "cancelledRequest": "已取消这个请求",
         "expired": "已过期",
         "elsewhere": "已在别处处理",
-        "elsewhereOther": "已在其他位置处理",
-        "cancelledAsk": "已取消这次提问"
+        "elsewhereOther": "已在其他位置处理"
       }
     },
     "delivery": {
@@ -6282,48 +6280,37 @@ export interface Resources {
     "listSep": "、",
     "groups": {
       "general": {
-        "label": "通用",
-        "desc": "调整界面外观、回复语言、桌面显示、开机启动与通知送达"
+        "label": "通用"
       },
       "behavior": {
-        "label": "行为",
-        "desc": "调整桌面角色的活动方式、窗口互动、触碰反应与头顶浮层（所有角色共用）"
+        "label": "行为"
       },
       "render": {
-        "label": "画面",
-        "desc": "调整桌面角色的画质、帧率、光照、阴影、镜头与天气（所有角色共用）"
+        "label": "画面"
       },
       "speak": {
-        "label": "交流",
-        "desc": "配置语音与主动交互策略"
+        "label": "交流"
       },
       "perm": {
-        "label": "能力",
-        "desc": "配置角色可执行的系统能力与所需系统权限"
+        "label": "能力"
       },
       "privacy": {
-        "label": "感知",
-        "desc": "管理屏幕读取范围与数据外发策略"
+        "label": "感知"
       },
       "kernel": {
-        "label": "内核",
-        "desc": "配置对话与任务使用的执行内核、账号及模型（所有角色共用）"
+        "label": "内核"
       },
       "services": {
-        "label": "服务",
-        "desc": "配置语音合成、动作与模型接口的连接及运行状态"
+        "label": "服务"
       },
       "keys": {
-        "label": "快捷键",
-        "desc": "配置系统全局快捷键"
+        "label": "快捷键"
       },
       "data": {
-        "label": "数据",
-        "desc": "管理数据保留周期、存储位置与本地数据清理"
+        "label": "数据"
       },
       "about": {
-        "label": "关于",
-        "desc": "查看版本信息与排障工具"
+        "label": "关于"
       }
     },
     "path": {
@@ -9015,8 +9002,7 @@ export interface Resources {
     "board": {
       "awaitingReview": "待复核",
       "toolRunning": "工具执行中 │ {{tool}}",
-      "idleFor": "空闲 │ {{time}}",
-      "session": "{{tool}} 会话"
+      "idleFor": "空闲 │ {{time}}"
     },
     "model": {
       "reviewSource": "角色任务 │ {{title}}"
@@ -9536,7 +9522,6 @@ export interface Resources {
       },
       "view": {
         "readFailed": "无法读取该时段的事件",
-        "noHistory": "后台服务暂不提供历史时段事件",
         "none_other": "近 {{count}} 分钟无动作事件",
         "board": "事件线",
         "range": "时间范围",
@@ -9637,7 +9622,6 @@ export interface Resources {
     "list": {
       "readFailed": "无法读取对话轮次",
       "agentdDown": "后台服务已断开。",
-      "agentdDownAt": "后台服务已断开，列表停于 {{at}}。",
       "none": "近 24 小时无对话轮次",
       "toChat": "前往对话",
       "noMatch": "无符合条件的轮次",

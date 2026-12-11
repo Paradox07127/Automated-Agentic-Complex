@@ -194,8 +194,7 @@
   "board": {
     "awaitingReview": "To Review",
     "toolRunning": "Running Tool │ {{tool}}",
-    "idleFor": "Idle │ {{time}}",
-    "session": "{{tool}} Session"
+    "idleFor": "Idle │ {{time}}"
   },
   "model": {
     "reviewSource": "Operator Task │ {{title}}"

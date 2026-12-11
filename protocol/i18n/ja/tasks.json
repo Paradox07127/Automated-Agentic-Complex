@@ -189,8 +189,7 @@
   "board": {
     "awaitingReview": "レビュー待ち",
     "toolRunning": "ツール実行中 │ {{tool}}",
-    "idleFor": "待機 │ {{time}}",
-    "session": "{{tool}} セッション"
+    "idleFor": "待機 │ {{time}}"
   },
   "model": {
     "reviewSource": "オペレータータスク │ {{title}}"

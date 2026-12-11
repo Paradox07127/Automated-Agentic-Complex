@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
+import { pad2 } from '../../domain/time';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -13,7 +14,7 @@ import page from '../settings/Page.module.css';
 import type { GroupId } from '../settings/registry';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
-import { backendIndicator, STEPS, STEP_IDS, pad2 } from './copy';
+import { backendIndicator, STEPS, STEP_IDS } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';

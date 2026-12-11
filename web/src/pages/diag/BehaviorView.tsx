@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, localMidnight } from '../../domain';
+import { DAY } from '../../domain/units';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, ErrBar, Spinner } from '../../ui';
@@ -16,8 +17,6 @@ import { Behavior, type Range } from './Behavior';
 import { why } from './useDiagActions';
 import styles from './Behavior.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
-
-const DAY = 24 * 3600_000;
 
 const startOf = (range: Range, now: number) => (range === 'today' ? localMidnight(now) : now - DAY);
 

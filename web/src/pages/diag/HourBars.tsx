@@ -1,13 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { formatMs, localMidnight, type Turn } from '../../domain';
+import { pad2 } from '../../domain/time';
+import { DAY, HOUR } from '../../domain/units';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { median } from '../pipeline/model';
 import styles from './Flow.module.css';
-
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export interface HourBucket {
   at: number;

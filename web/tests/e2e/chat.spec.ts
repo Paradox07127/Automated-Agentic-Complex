@@ -126,7 +126,7 @@ test('chat default: the inline task opens the 任务 tab in the right column, it
 // The user's bubble must stand out from the dialog plate, and its text must read on it.
 test('chat light: the user line bubble reads against the stream', async ({ page }) => {
   await page.goto('main.html#/chat?plugins=all&still=1&theme=light');
-  const line = page.locator('[data-kind="me"] [class*="_bub_"]').last();
+  const line = page.locator('[data-kind="me"] [data-bub]').last();
   await line.scrollIntoViewIfNeeded();
   const s = await line.evaluate((el) => {
     const c = getComputedStyle(el);

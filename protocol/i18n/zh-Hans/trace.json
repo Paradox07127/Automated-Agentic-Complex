@@ -224,7 +224,6 @@
     },
     "view": {
       "readFailed": "无法读取该时段的事件",
-      "noHistory": "后台服务暂不提供历史时段事件",
       "none_other": "近 {{count}} 分钟无动作事件",
       "board": "事件线",
       "range": "时间范围",
@@ -325,7 +324,6 @@
   "list": {
     "readFailed": "无法读取对话轮次",
     "agentdDown": "后台服务已断开。",
-    "agentdDownAt": "后台服务已断开，列表停于 {{at}}。",
     "none": "近 24 小时无对话轮次",
     "toChat": "前往对话",
     "noMatch": "无符合条件的轮次",

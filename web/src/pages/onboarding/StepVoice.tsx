@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import { saveVoiceToken } from '../../bridge/agentd';
-import { hotkeyText } from '../../bridge/platformText';
+import { hotkeyText, micOnlyText, pttKeyText, systemSettingsText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import { usePlugins } from '../../shell/plugins';
@@ -130,7 +130,7 @@ function YourVoice() {
       setRecording(false);
     }
   };
-  const settingsName = getBridge().platform === 'windows' ? t('perm.settingsWin') : t('perm.settingsMac');
+  const settingsName = systemSettingsText();
   const openSettings = async (p: PermRow) => {
     try {
       await bridge.permissions.openSettings(p.kind);
@@ -160,7 +160,7 @@ function YourVoice() {
       <SetRow
         id="hk_ptt"
         title={label}
-        desc={getBridge().platform === 'windows' ? t('voice.pttKeyWin') : t('voice.pttKeyMac', { key: hotkeyText('右⌥') })}
+        desc={pttKeyText()}
         control={
           <>
             <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} none={combo === ''} recording={recording} />
@@ -205,7 +205,6 @@ function YourVoice() {
 /** 03 声音: her voice and yours; the whole step folds while 和她对话 or the voice plug-in is off. */
 export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | null }) {
   const { t } = useTranslation('onboarding');
-  const windows = getBridge().platform === 'windows';
   const voice = usePlugins().voice;
   return (
     <Frame n={3}>
@@ -214,7 +213,7 @@ export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | 
           <SetSection title={t('voice.hers')}>
             <HerVoice her={her} />
           </SetSection>
-          <SetSection title={t('voice.yours')} right={windows ? t('voice.micOnly') : undefined}>
+          <SetSection title={t('voice.yours')} right={micOnlyText()}>
             <YourVoice />
           </SetSection>
         </>

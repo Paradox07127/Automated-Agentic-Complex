@@ -231,7 +231,6 @@
     },
     "view": {
       "readFailed": "Can’t read events for this period",
-      "noHistory": "The background service doesn’t provide past events yet",
       "none_one": "No motion events in the last {{count}} minute",
       "none_other": "No motion events in the last {{count}} minutes",
       "board": "Event Lanes",
@@ -343,7 +342,6 @@
   "list": {
     "readFailed": "Can’t read chat turns",
     "agentdDown": "The background service is disconnected.",
-    "agentdDownAt": "The background service is disconnected; the list stopped at {{at}}.",
     "none": "No chat turns in the last 24 hours",
     "toChat": "Go to Chat",
     "noMatch": "No matching turns",

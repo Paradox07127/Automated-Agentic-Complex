@@ -107,8 +107,8 @@ export function listMax(n: number): number {
 /** UpLineNode and BottonLineNode (387×30 at half size): fixed over and under the list, off the column's arc as in the game. */
 export const LIST_LINES = [box(arcX(LIST.top + 5) + 47, LIST.top + 5, 194, 15), box(arcX(LIST.bottom + 10) + 7, LIST.bottom + 10, 194, 15)] as const;
 
-/** TopLeftBtn1–3: settings, reminders, pending. */
-export const TOP_ICONS = [box(-326, -222, 52, 48), box(-270, -222, 52, 48), box(-214, -222, 52, 48)] as const;
+/** TopLeftBtn1: settings. */
+export const TOP_ICON: Box = box(-326, -222, 52, 48);
 
 /** The component status row, top centre over the ring. */
 export const STATUS: Box = box(0, -256, 316, 22);

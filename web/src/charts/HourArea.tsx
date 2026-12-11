@@ -1,9 +1,10 @@
 import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
+import { pad2 } from '../domain/time';
 import { ChartBox, Hatch, useChart, useSvgId, type ChartCommonProps } from './ChartBox';
 import { clamp } from './scale';
-import { cx, pad2 } from './v3';
+import { cx } from './v3';
 import s from './ChartBox.module.css';
 import a from './HourArea.module.css';
 

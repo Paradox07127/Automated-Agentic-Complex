@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type KeyboardEvent, type MouseEvent, typ
 import { Trans, useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useWidth';
 import { formatClock, type StateCause, type StatePoint } from '../../domain';
+import { HOUR } from '../../domain/units';
 import type { Beat, BeatSource } from './beats';
 import { BEAT_SOURCE, BEHAVIOR, CAUSE_SHORT, CAUSES } from '../../features/character/labels';
 import i18next from '../../i18n';
@@ -28,7 +29,6 @@ export interface StateDecisionChartProps {
   label: string;
 }
 
-const HOUR = 3600_000;
 const LANES: BeatSource[] = ['rules', 'hard'];
 const [L0, R, CT, LG, LH, AX] = [62, 8, 24, 10, 22, 22];
 const [V_MIN, V_MAX] = [-0.4, 1];

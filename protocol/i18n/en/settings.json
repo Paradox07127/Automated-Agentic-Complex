@@ -8,48 +8,37 @@
   "listSep": ", ",
   "groups": {
     "general": {
-      "label": "General",
-      "desc": "Theme, reply language, desktop display, startup and notifications"
+      "label": "General"
     },
     "behavior": {
-      "label": "Behavior",
-      "desc": "How the desktop Operator moves, plays with windows, reacts to touch and shows overlays (shared by all Operators)"
+      "label": "Behavior"
     },
     "render": {
-      "label": "Graphics",
-      "desc": "The desktop Operator’s graphics, frame rate, lighting, shadows, camera and weather (shared by all Operators)"
+      "label": "Graphics"
     },
     "speak": {
-      "label": "Communication",
-      "desc": "Voice and proactive interaction"
+      "label": "Communication"
     },
     "perm": {
-      "label": "Abilities",
-      "desc": "What the Operator can do on your computer and the system permissions it needs"
+      "label": "Abilities"
     },
     "privacy": {
-      "label": "Awareness",
-      "desc": "What screen reading covers and what data leaves this computer"
+      "label": "Awareness"
     },
     "kernel": {
-      "label": "AI Engine",
-      "desc": "The AI Engine, account and model for chat and tasks (shared by all Operators)"
+      "label": "AI Engine"
     },
     "services": {
-      "label": "Services",
-      "desc": "Connections and status of voice synthesis, motion and model APIs"
+      "label": "Services"
     },
     "keys": {
-      "label": "Shortcuts",
-      "desc": "System-wide shortcuts"
+      "label": "Shortcuts"
     },
     "data": {
-      "label": "Data",
-      "desc": "Data retention, storage location and clearing local data"
+      "label": "Data"
     },
     "about": {
-      "label": "About",
-      "desc": "Version info and troubleshooting tools"
+      "label": "About"
     }
   },
   "path": {

@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import { readConversations } from '../../data/conversations';
-import type { VisualStateKey } from '../../domain';
+import { formatClock, type VisualStateKey } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { ChatDemoSource } from '../chat/demoTypes';
@@ -105,10 +105,7 @@ export const inFilter = (f: ResFilter, s: Shape) => f === 'all' || (f === 'fail'
 
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-export const clockOf = (t: number, ms = false) => {
-  const d = new Date(t);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${ms ? `.${pad(d.getMilliseconds(), 3)}` : ''}`;
-};
+export const clockOf = (t: number, ms = false) => `${formatClock(t, { seconds: true })}${ms ? `.${pad(new Date(t).getMilliseconds(), 3)}` : ''}`;
 export const dayOf = (t: number) => {
   const d = new Date(t);
   return i18next.t('trace:date.day', { month: d.getMonth() + 1, date: d.getDate(), weekday: i18next.t(`trace:date.weekday.${WEEK[d.getDay()]!}`) });

@@ -247,7 +247,6 @@
     "offline": "オペレータープロセス停止中",
     "readOnly": "読み取り専用",
     "changed_other": "<num>{{count}}</num> 件変更",
-    "sparse": "今日の再生は少なめです",
     "noLoop": "このバージョンのオペレーターはまだループ再生に対応していません",
     "toOn": "OFF→ON",
     "toOff": "ON→OFF",

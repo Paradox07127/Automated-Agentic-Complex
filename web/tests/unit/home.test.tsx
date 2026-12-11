@@ -12,7 +12,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
-import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listKey, QUIT, STAGE, TOP_ICONS, type Box } from '../../src/pages/home/geometry';
+import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listKey, QUIT, STAGE, TOP_ICON, type Box } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { OPEN_PALETTE } from '../../src/shell/Layout';
@@ -430,7 +430,7 @@ describe('home geometry', () => {
   const boxes = (): Array<[string, Box]> => [
     ...leftTiles(4).map((k, i): [string, Box] => [`left ${i}`, k.box]),
     ...Array.from({ length: 10 }, (_, i): [string, Box] => [`right ${i}`, listKey(i, 0).box]),
-    ...TOP_ICONS.map((b, i): [string, Box] => [`top ${i}`, b]),
+    ['top', TOP_ICON],
     ['card', CARD],
     ...BAR_SLOTS.map((k, i): [string, Box] => [`slot ${i}`, k.box]),
     ['counters', COUNTERS],

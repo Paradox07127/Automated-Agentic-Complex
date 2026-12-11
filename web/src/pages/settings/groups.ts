@@ -6,13 +6,10 @@ const group = (id: GroupId) => ({
   get label() {
     return i18next.t(`settings:groups.${id}.label`);
   },
-  get desc() {
-    return i18next.t(`settings:groups.${id}.desc`);
-  },
 });
 
-/** Settings groups in tab order, by what the user comes for; `desc` says in one line what the tab holds. */
-export const SETTING_GROUPS: Array<{ id: GroupId; label: string; desc: string }> = [
+/** Settings groups in tab order, by what the user comes for. */
+export const SETTING_GROUPS: Array<{ id: GroupId; label: string }> = [
   group('general'),
   group('behavior'),
   group('render'),

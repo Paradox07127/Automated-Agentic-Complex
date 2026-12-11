@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatClock, fpsReadout, type RenderSample } from '../../domain';
-import { useThrottled } from '../../domain/useThrottled';
+import { useThrottled } from './useThrottled';
 import type { AvatarDetails } from '../../bridge/protocol';
 import { LineChart, type Pt } from '../../charts';
 import { RawFold } from '../../features/trace';

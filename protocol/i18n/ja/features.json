@@ -127,8 +127,7 @@
       "cancelledRequest": "このリクエストを取り消しました",
       "expired": "期限切れ",
       "elsewhere": "別の場所で処理済み",
-      "elsewhereOther": "別の場所で処理済み",
-      "cancelledAsk": "この質問を取り消しました"
+      "elsewhereOther": "別の場所で処理済み"
     }
   },
   "delivery": {

@@ -127,8 +127,7 @@
       "cancelledRequest": "已取消这个请求",
       "expired": "已过期",
       "elsewhere": "已在别处处理",
-      "elsewhereOther": "已在其他位置处理",
-      "cancelledAsk": "已取消这次提问"
+      "elsewhereOther": "已在其他位置处理"
     }
   },
   "delivery": {

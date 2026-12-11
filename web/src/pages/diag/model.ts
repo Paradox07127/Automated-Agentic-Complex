@@ -1,12 +1,12 @@
 // Diag view model: /trace/turns rows → the timeline, and the labels the panels share.
 import type { Turn, WireTraceTurn } from '../../domain';
+import { HOUR } from '../../domain/units';
 import { fromTraceTurn } from '../../domain/adapt';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 
 /** `/trace/turns` limit cap (trace_store.py PAGE_MAX). */
 export const TURN_LIMIT = 200;
-const HOUR = 3_600_000;
 
 export interface DiagTurns {
   start: number;
