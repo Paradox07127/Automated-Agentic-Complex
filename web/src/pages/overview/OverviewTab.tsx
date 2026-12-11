@@ -1,4 +1,4 @@
-// 每日简报 › 总览：今日一句、6 项读数（和近 7 天比在 ⓘ 里），左栏待批准（今天）、做完了和聊了什么，右栏在做（今天）、提醒和前一天的观察日报（关着时换成她这一天的一句）。
+// 每日简报 › 总览：今日一句、6 项读数（和近 7 天比在 ⓘ 里），左栏待处理（今天）、做完了和聊了什么，右栏在做（今天）、提醒和前一天的观察日报（关着时换成她这一天的一句）。
 // 做完了、聊了什么、观察日报和已提醒的提醒是折叠段，默认收起；有出错时自动打开。
 // 读数点开它数的那些：出错是这一天的出错列表，其余去各自的页面或页签。
 import { useState, type ReactNode } from 'react';
@@ -25,7 +25,7 @@ export interface OverviewTabProps extends BriefTabProps {
   isToday: boolean;
   /** 今日一句; undefined while it is read, null when the day has none. */
   line: DayLine | null | undefined;
-  /** 待批准, drawn only today with Agent 内核 or 智能体会话 on. */
+  /** 待处理, drawn only today with Agent 内核 or 智能体会话 on. */
   pending: ReactNode;
   /** 在做, drawn only today; false with its plug-ins off. */
   running: ReactNode;
@@ -33,7 +33,8 @@ export interface OverviewTabProps extends BriefTabProps {
   done: Array<{ task: Task; failed: boolean }> | undefined;
   /** Conversations touched that day; null when they could not be read, undefined while read. */
   convs: DayConv[] | null | undefined;
-  reminders: Reminder[];
+  /** The day's reminders; null when `/agent/snapshot` could not be read, undefined while read. */
+  reminders: Reminder[] | null | undefined;
   onTask: (id: string) => void;
   goPage: Go;
 }
@@ -183,10 +184,24 @@ export function OverviewTab(p: OverviewTabProps) {
   const her = day.her.lines[0];
   const latest = p.done?.[0];
   const lastConv = p.convs?.[0];
-  const ahead = p.reminders.filter((r) => !r.triggered);
-  const past = p.reminders.filter((r) => r.triggered);
-  // The ones already rung fold away only when the list is longer than a fold's 3 flat rows.
-  const foldPast = p.reminders.length > 3 && past.length > 0;
+  const reminders = (list: Reminder[]) => {
+    const ahead = list.filter((r) => !r.triggered);
+    const past = list.filter((r) => r.triggered);
+    // The ones already rung fold away only when the list is longer than a fold's 3 flat rows.
+    const foldPast = list.length > 3 && past.length > 0;
+    return list.length ? (
+      <div className={s.rows}>
+        {(foldPast ? ahead : list).map(reminderRow)}
+        {foldPast && (
+          <Fold id="reminded" label={t('ov.reminded')} count={past.length} summary={past.map((r) => `${r.title} ${formatClock(r.due_at)}`).join(' │ ')}>
+            <div className={s.rows}>{past.map(reminderRow)}</div>
+          </Fold>
+        )}
+      </div>
+    ) : (
+      <Empty inline title={t(isToday ? 'ov.remindersEmptyToday' : 'ov.remindersEmptyDay')} />
+    );
+  };
   return (
     <div className={s.ov} data-tab="ov">
       {/* The day's line on its title's row; that it is counted here, not written by her, is in the ⓘ. */}
@@ -284,19 +299,10 @@ export function OverviewTab(p: OverviewTabProps) {
         </div>
         <div className={s.col}>
           {isToday && work && p.running && <div className={s.pn} data-nav-target="running">{p.running}</div>}
-          <Panel title={t('ov.reminders')} count={p.reminders.length} nav="reminders">
-            {p.reminders.length ? (
-              <div className={s.rows}>
-                {(foldPast ? ahead : p.reminders).map(reminderRow)}
-                {foldPast && (
-                  <Fold id="reminded" label={t('ov.reminded')} count={past.length} summary={past.map((r) => `${r.title} ${formatClock(r.due_at)}`).join(' │ ')}>
-                    <div className={s.rows}>{past.map(reminderRow)}</div>
-                  </Fold>
-                )}
-              </div>
-            ) : (
-              <Empty inline title={t(isToday ? 'ov.remindersEmptyToday' : 'ov.remindersEmptyDay')} />
-            )}
+          <Panel title={t('ov.reminders')} count={p.reminders?.length} nav="reminders">
+            <Region q={{ status: p.reminders === undefined ? 'pending' : p.reminders ? 'success' : 'error', data: p.reminders ?? undefined }} what={t('ov.reminders')} reserve={{ rows: 3 }} isEmpty={() => false}>
+              {reminders}
+            </Region>
           </Panel>
           {sw.read ? (
             <ObsBrief date={day.date} />

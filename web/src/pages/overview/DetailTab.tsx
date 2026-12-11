@@ -17,8 +17,8 @@ const SWITCH_AT: Record<BriefSwitch, { group: string; item?: string }> = {
   scr: { group: 'privacy', item: 'plugins.screen_awareness' },
   read: { group: 'privacy' },
   shot: { group: 'privacy' },
-  code: { group: 'privacy' },
-  agent: { group: 'kernel', item: 'kernel' },
+  code: { group: 'privacy', item: 'plugins.coding_sessions' },
+  agent: { group: 'perm', item: 'plugins.personal_agent' },
   voice: { group: 'speak' },
 };
 

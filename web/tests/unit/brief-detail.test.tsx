@@ -5,6 +5,9 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { DEFAULT_PINS, ITEM_ORDER, ITEMS, type BriefDay, type BriefItemId } from '../../src/pages/overview/briefDay';
 import { DetailTab } from '../../src/pages/overview/DetailTab';
 
+const go = vi.hoisted(() => vi.fn());
+vi.mock('../../src/shell/nav', async (real) => ({ ...(await real<typeof import('../../src/shell/nav')>()), useGo: () => go }));
+
 const read = async (sw?: string) => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   const r = await bridge.agentd.request<BriefDay>('GET', `/brief/day?date=2026-11-20${sw == null ? '' : `&sw=${sw}`}`);
@@ -36,6 +39,12 @@ describe('brief detail tab', () => {
     const note = screen.getByText(/另有/);
     expect(note.textContent).toContain('屏幕感知');
     expect(screen.getByRole('button', { name: '前往设置' })).toBeTruthy();
+  });
+
+  it('前往设置 opens the first off switch’s own row', async () => {
+    show(await read('scr,read,shot,voice'));
+    fireEvent.click(screen.getByRole('button', { name: '前往设置' }));
+    expect(go).toHaveBeenCalledWith({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' });
   });
 
   it('stars an item through onPins', async () => {

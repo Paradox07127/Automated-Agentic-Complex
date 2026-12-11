@@ -38,8 +38,7 @@ interface Mark {
 }
 
 export interface LaneViewProps {
-  /** The stretch's events; null when agentd cannot read events by time. */
-  events: LaneEvent[] | null;
+  events: LaneEvent[];
   st: ChartStatus;
   now: number;
 }
@@ -52,7 +51,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
   const board = useRef<HTMLDivElement>(null);
   const t1 = now;
   const t0 = now - range * 60_000;
-  const all = useMemo(() => inWindow(events ?? [], t0, t1).sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall)), [events, t0, t1]);
+  const all = useMemo(() => inWindow(events, t0, t1).sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall)), [events, t0, t1]);
   const walk = useMemo(() => walkOf(all), [all]);
   const lanes = useMemo(() => lanesOf(all), [all]);
   const shown = lanes.filter((id) => !hidden.has(id));
@@ -140,7 +139,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
       />
     </li>
   );
-  const msg = st === 'error' ? tr('lanes.view.readFailed') : st === 'loading' ? null : events == null ? tr('lanes.view.noHistory') : all.length === 0 ? tr('lanes.view.none', { count: range }) : null;
+  const msg = st === 'error' ? tr('lanes.view.readFailed') : st === 'loading' ? null : all.length === 0 ? tr('lanes.view.none', { count: range }) : null;
   const status: [Shape, string] | null = picked ? (isIn(STATUS_IDS, picked.status) ? [STATUS[picked.status], tr(`lanes.status.${picked.status}`)] : ['unk', picked.status]) : null;
 
   return (

@@ -116,7 +116,7 @@ const FULL: OverviewScope = { snapshot: true, running: true, brief: true };
  * The overview's section reads (load.ts) plus the feed. Each section has its own query and shows as soon as it answers;
  * 待处理 reads `/agent/snapshot` alone. `state=loading` never reads (skeletons); `state=error` lets the first snapshot read
  * land and fails the refresh after it, so 待处理 shows its last data as stale, as a real failed refresh does.
- * `scope` lets Home read snapshot/running work from the plug-ins that own them even while 日报与简报 is off.
+ * `scope` lets Home read snapshot/running work from the plug-ins that own them even while 每日简报 is off.
  */
 export function useOverview(demo: string | null, state: DemoState | null, scope: OverviewScope = FULL) {
   const client = useQueryClient();

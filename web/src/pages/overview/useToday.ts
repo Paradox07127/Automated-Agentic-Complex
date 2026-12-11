@@ -9,9 +9,9 @@ import { usePlugins } from '../../shell/plugins';
 import { dayKey } from '../../domain';
 import type { RegionSource } from '../../ui';
 import { clock, readDay } from './load';
-import { loadBrief } from './loadBrief';
+import { loadBrief, type DayConv } from './loadBrief';
 import { joined } from './regions';
-import { dayLineFromL3, summaryText, timelineFromDay, timelineFromL1, type DayLine, type TimelineEntry, type WireDaySummary, type WireSessionSummary } from './today';
+import { dayLineFromL3, summaryText, timelineFromDay, timelineFromL1, type DayLine, type TimelineEntry, type WireSessionSummary } from './today';
 import type { useOverview } from './useOverview';
 
 
@@ -31,13 +31,13 @@ function rowsOf<T>(q: { isSuccess: boolean; isError: boolean; data?: T[] | undef
 }
 
 export interface TodayReads {
-  day: string;
   isToday: boolean;
   timeline: RegionSource<TimelineEntry[]>;
   summaries: WireSessionSummary[];
   /** Undefined while it is read. */
   dayLine: DayLine | null | undefined;
-  daySummary: WireDaySummary | null;
+  /** Another day's conversations; null when they could not be read, undefined while read or on today. */
+  pastConvs: DayConv[] | null | undefined;
 }
 
 /** `day` is the `day=` URL value; anything but YYYY-MM-DD reads today. */
@@ -94,11 +94,10 @@ export function useToday(ov: Overview, demo: string | null, state: DemoState | n
   const text = ov.q.data ? summaryText(ov.data, plugins.coding_sessions) : null;
   const local: DayLine | null | undefined = !isToday ? null : !ov.q.data ? undefined : text == null ? null : { text, origin: 'local', at: null };
   return {
-    day,
     isToday,
     timeline,
     summaries: l1Rows ?? [],
     dayLine: l3Line === undefined ? undefined : (l3Line ?? local),
-    daySummary: days?.find((d) => d.date === day && d.period === 'day') ?? null,
+    pastConvs: ob.data?.convs,
   };
 }

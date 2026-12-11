@@ -55,7 +55,7 @@ export function useConvTitles(enabled: boolean) {
 
 /** Who started a turn, by `input.received` source. */
 type SrcWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
-const SRC_WORD: Readonly<Record<string, SrcWord>> = {
+export const SRC_WORD: Readonly<Record<string, SrcWord>> = {
   text: 'text', voice: 'voice', desktop: 'desktop', quick: 'desktop', gift: 'gift', proactive: 'proactive', announce: 'proactive', ritual: 'proactive',
   tap: 'tap', background: 'background',
 };

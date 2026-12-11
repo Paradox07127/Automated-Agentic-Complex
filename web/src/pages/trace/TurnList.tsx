@@ -18,8 +18,6 @@ export interface TurnListProps {
   noOf: ReadonlyMap<string, number>;
   sel: string | null;
   st: ChartStatus;
-  /** When the list stopped updating, for the error line. */
-  stoppedAt: string | null;
   q: string;
   group: SrcGroup;
   res: ResFilter;
@@ -38,7 +36,7 @@ export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<s
   return rows.filter((r) => (group === 'all' || groupOf(r.source) === group) && inFilter(res, shapeOf(r)) && (!q || (r.head ?? '').includes(q) || (digits !== '' && String(noOf.get(r.turn_id)) === String(Number(digits)))));
 }
 
-export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
+export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
   const { t } = useTranslation(['trace', 'common']);
   const [shown, setShown] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
@@ -55,7 +53,7 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
       <Empty
         size="compact"
         title={t('list.readFailed')}
-        desc={stoppedAt ? t('list.agentdDownAt', { at: stoppedAt }) : t('list.agentdDown')}
+        desc={t('list.agentdDown')}
         action={<Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{t('common:actions.retry')}</Btn>}
       />
     );

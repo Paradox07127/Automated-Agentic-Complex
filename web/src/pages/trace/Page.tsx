@@ -15,6 +15,7 @@ import { intlLocale } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -77,6 +78,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const plugins = usePlugins();
   const off = state === 'loading' || state === 'empty';
   const live = !off && state !== 'error';
   const src = demoSource(demo);
@@ -114,7 +116,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const selTurn = selRow?.turn_id ?? selId;
   const no = selTurn ? (noOf.get(selTurn) ?? 0) : 0;
   const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
-  const items = useTurnItems(selRow, live && showsTurnDetail && src == null);
+  const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);
   const turn = useMemo(
     () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [], learned: learnedOf(src, selRow.turn_id) }) : null),
     [selRow, ev.data, items.data, facts.data, src],
@@ -342,7 +344,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             noOf={noOf}
             sel={selRow?.turn_id ?? selId}
             st={listSt}
-            stoppedAt={null}
             q={q}
             group={group}
             res={res}

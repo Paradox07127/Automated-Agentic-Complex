@@ -15,6 +15,7 @@ import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
 import { readBriefDay } from './briefDay';
 import { runRows } from './briefModel';
@@ -23,7 +24,6 @@ import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DetailTab } from './DetailTab';
 import { HerTab } from './HerTab';
 import { clock } from './load';
-import { loadBrief } from './loadBrief';
 import { useGo, useNow } from './nav';
 import { ErrorSheet, OverviewTab } from './OverviewTab';
 import { PauseReadout } from './PauseReadout';
@@ -98,12 +98,6 @@ export function OverviewPage() {
   const [sum, setSum] = useState<string | null>(null);
   useEffect(() => setSum(params.sum), [params.sum]);
   const sumRow = timeOn ? null : (todayReads.summaries.find((r) => r.id === sum) ?? null);
-  // Another day's conversations; the same query useToday reads for that day.
-  const pastQ = useQuery({
-    queryKey: ['today', demo, 'brief', date],
-    queryFn: () => loadBrief(new Date(`${date}T12:00:00`).getTime()),
-    enabled: state !== 'loading' && !isToday,
-  });
   const pending = useMemo(() => sortPending(snap.pending.filter((p) => !p.resolved && !a.decided[p.id])), [snap, a.decided]);
   const { setDecided, setLast } = a;
   useEffect(() => {
@@ -135,7 +129,7 @@ export function OverviewPage() {
     { kind: 'item', label: t('dnd.custom'), onSelect: () => setQuietCustom(true) },
     { kind: 'item', label: t('dnd.meeting'), checked: a.pause.meeting, onSelect: () => a.onPause('meeting', null) },
     { kind: 'sep' },
-    { kind: 'item', label: t('dnd.pauseObserve'), hint: t('dnd.now'), onSelect: () => a.onPause('observe', 60) },
+    { kind: 'item', label: t('dnd.pauseObserve'), hint: t('dnd.now'), disabled: !plugins.screen_awareness, reason: offReason('screen_awareness'), onSelect: () => a.onPause('observe', 60) },
   ];
   const paused = a.pause.paused_until != null || a.pause.quiet_until != null || a.pause.meeting;
   const [, mm = 0, dd = 0] = date.split('-').map(Number);
@@ -143,7 +137,7 @@ export function OverviewPage() {
   const day1 = new Date(`${shift(date, 1)}T00:00:00`).getTime();
   const inDay = (t: number) => t >= day0 && t < day1;
 
-  const dayConvs = isToday ? brief?.convs : pastQ.data?.convs;
+  const dayConvs = isToday ? brief?.convs : todayReads.pastConvs;
   const [errs, setErrs] = useState(false);
   const her = { open: () => put({ tab: 'char' }), to: snap.character.name ? t('links.her', { name: snap.character.name }) : t('links.herNoName') };
   const links: BriefTabProps['links'] = {
@@ -231,7 +225,7 @@ export function OverviewPage() {
             : undefined
         }
         convs={dayConvs}
-        reminders={snap.reminders.filter((r) => inDay(r.due_at)).sort((x, y) => x.due_at - y.due_at)}
+        reminders={q.data ? snap.reminders.filter((r) => inDay(r.due_at)).sort((x, y) => x.due_at - y.due_at) : q.isError ? null : undefined}
         onTask={(id) => go({ page: 'tasks', sel: id })}
         goPage={go}
       />

@@ -4,7 +4,7 @@ import { formatMs, isoToMs, secToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/turnTrace';
-import type { TextEvent } from './data';
+import { SRC_WORD, type TextEvent } from './data';
 import { isIn } from './lanes';
 
 export type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
@@ -58,10 +58,7 @@ const m = (t: string): Part => ({ t, k: 'm' });
 /** A translated sentence as parts: `<b>…</b>` bold, the rest plain. */
 const rich = (s: string): Part[] => s.split(/<b>(.*?)<\/b>/).flatMap((t, i): Part[] => (t === '' ? [] : [i % 2 ? { t, k: 'b' } : { t }]));
 
-type InputWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
-const INPUT: Readonly<Record<string, InputWord>> = { text: 'text', voice: 'voice', desktop: 'desktop', quick: 'desktop', gift: 'gift', proactive: 'proactive',
-  announce: 'proactive', ritual: 'proactive', tap: 'tap', background: 'background' };
-const inputName = (source: string) => (INPUT[source] ? i18next.t(`trace:steps.input.${INPUT[source]}`) : source);
+const inputName = (source: string) => (SRC_WORD[source] ? i18next.t(`trace:steps.input.${SRC_WORD[source]}`) : source);
 const JUDGE = ['speak', 'wait', 'silent', 'want_comment', 'useful', 'need_image', 'next_check'] as const;
 const judgeName = (id: string) => (isIn(JUDGE, id) ? i18next.t(`trace:steps.judgeAnswer.${id}`) : id);
 type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch';

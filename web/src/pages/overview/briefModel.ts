@@ -16,7 +16,7 @@ export type RunRow =
   | { k: 'code'; id: string; session: Session; started: number | null };
 
 /** Live coding sessions in 02 order; `started` is the session's first ledger time today when /day/segments has it. */
-export function codeRows(snap: OverviewSnapshot): Array<RunRow & { k: 'code' }> {
+function codeRows(snap: OverviewSnapshot): Array<RunRow & { k: 'code' }> {
   const starts = new Map(snap.day.segments.flatMap((g) => g.sessions.map((s) => [s.id, s.started_at] as const)));
   return snap.sessions
     .filter((s) => CODE_ORDER[s.state] != null)
