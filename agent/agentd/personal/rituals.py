@@ -13,6 +13,7 @@ from personal import festivals
 
 KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
+REPORT_TIME = (17, 30)  # local time of day the report is due
 SETTLED = ("completed", "interrupted")  # line states after which a kind is not offered again that day
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _MONTHS = {
@@ -91,7 +92,7 @@ class Rituals:
         something that may change pending(); arc(day) -> what was worked on local date day, or None;
         greeted(date) -> whether her return performance already welcomed the user on that local date, so the
         morning greeting is not due."""
-        self.report_time = (17, 30)  # local time of day the report is due
+        self.report_time = REPORT_TIME
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
         self.arc, self.greeted = arc, greeted or (lambda day: False)
         self._lock = threading.RLock() if lock is None else lock

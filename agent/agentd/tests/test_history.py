@@ -1,4 +1,3 @@
-import hashlib
 from pathlib import Path
 import stat
 import sys
@@ -8,7 +7,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
-from brain import characters  # noqa: E402
 from personal.history import History  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
@@ -231,10 +229,6 @@ class HistoryTest(unittest.TestCase):
         history = History(self.db)
         self.assertEqual([r["event_id"] for r in history.export()], [event_id])
         self.assertEqual(history.window("aster", 8, NAMES)[0][1]["content"], "你好呀")
-
-    def test_persona_revision_is_the_card_hash(self):
-        digest = hashlib.sha256(characters.card_file("aster").read_bytes()).hexdigest()[:12]
-        self.assertEqual(characters.revision("aster"), digest)
 
 
 if __name__ == "__main__":

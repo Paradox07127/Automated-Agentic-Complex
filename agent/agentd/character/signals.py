@@ -13,6 +13,7 @@ from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
 from character.thoughts import _thread, _typing
 from character_agent.services.semantic import room
+from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
 from sessions.events import _clip
 from sessions.registry import APPS, HISTORY, own_app_wait
@@ -97,7 +98,7 @@ REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on
 class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
-                 semantic=None, report_time=(17, 30), egress=None, spawn=_thread,
+                 semantic=None, report_time=REPORT_TIME, egress=None, spawn=_thread,
                  work_allowed=lambda row: True, absent=lambda: False):
         """presence() -> user_now's presence, whose present run a stalled task waits for; absent() -> user_now has an
         absence open; a signal that comes then waits for returned()."""

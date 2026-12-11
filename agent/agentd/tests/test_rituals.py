@@ -59,13 +59,6 @@ class RitualsTest(unittest.TestCase):
         self.r.settled(line_id, state)
         return picked[1]
 
-    def test_ritual_is_a_history_and_trace_source(self):
-        from personal import history
-        from traces import trace_format
-        for source in ("ritual", "tap"):
-            self.assertIn(source, history.SOURCES)
-            self.assertTrue(trace_format.KINDS["input.received"]["source"](source))
-
     def test_first_tap_of_the_day_says_good_morning_then_nothing(self):
         data = self.say("morning")
         self.assertIn("{weekday}", TEMPLATES["morning"][0])

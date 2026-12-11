@@ -153,6 +153,11 @@ class MemoryTest(unittest.TestCase):
             with self.assertRaises(KeyError):
                 edit()
 
+    def test_deleting_a_missing_fact_leaves_no_transaction_open(self):
+        with self.assertRaises(KeyError):
+            self.memory.delete("missing")
+        self.assertFalse(self.db.in_transaction)
+
     def test_a_deleted_fact_stays_suppressed_in_another_case_and_spacing(self):
         self.memory.delete(self.memory.add("I like Tea", "asserted_by_user"))
         self.assertTrue(self.memory._suppressed("i  like TEA"))

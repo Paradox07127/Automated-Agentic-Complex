@@ -13,6 +13,7 @@ import time
 from character_agent.services.memory_pipeline import HEDGE
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
+from personal.rituals import REPORT_TIME
 from personal.worklog import TASK_FIELDS, WorkLog
 from sessions.git_state import landed, snapshot
 
@@ -48,7 +49,6 @@ BACKFILL_HOUR = 4  # from this local hour the day before is summarized for good
 REFRESH = (3, 2 * 3600, 6)  # new summaries, seconds since the last refresh, refreshes a day: today's partial summary
 DAY_SESSIONS = (60, 200)  # latest summaries of a day the call sees, characters of each
 WEEK_DAY = 4  # Friday; after the report time on it the week is summarized
-REPORT_TIME = (18, 0)  # without rituals
 HEADLINE = 60
 OPEN_LOOPS = 5
 TOMORROW = 3
@@ -553,7 +553,7 @@ class WorkLogService:
         made = self.refreshed[1] if self.refreshed[0] == today.isoformat() else 0
         if len(fresh) >= REFRESH[0] and (row is None or now - row["generated_at"] >= REFRESH[1]) and made < REFRESH[2]:
             due.append(("day", today.isoformat(), True))
-        hour, minute = getattr(getattr(self.server, "rituals", None), "report_time", REPORT_TIME)
+        hour, minute = REPORT_TIME
         monday = today - datetime.timedelta(days=today.weekday())
         if local < datetime.datetime.combine(monday + datetime.timedelta(days=WEEK_DAY), datetime.time(hour, minute)):
             monday -= datetime.timedelta(days=7)

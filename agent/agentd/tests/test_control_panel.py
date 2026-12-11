@@ -71,7 +71,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(code, 200)
         return body['conversations']
 
-    def test_migrate_old_rows_restart_and_independent_windows(self):
+    def test_restart_keeps_the_active_conversation_and_independent_windows(self):
         self.record()
         first = self.conversations()[0]
         self.assertEqual(len(self.history.window(self.server.character, 10, {})), 1)
@@ -139,6 +139,39 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(len(self.conversations()), 1)
         self.assertNotEqual(self.conversations()[0]['id'], item['id'])
         self.assertEqual(self.history.db.execute('SELECT COUNT(*) FROM conversation_turns').fetchone()[0], 0)
+
+    def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
+        from character_agent.services.deliveries import DeliveryService
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+        from sessions.tasks import TaskLedger
+        conversation = self.conversations()[0]
+        runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
+        self.addCleanup(runs.close)
+        memory = Memory(self.history.db, lock=self.history.lock)
+        jobs = JobStore(memory)
+        task_db = open_store(self.path)
+        self.addCleanup(task_db.close)
+        tasks = TaskLedger(task_db)
+        deliveries = DeliveryService(memory, runs, tasks, jobs)
+        for ident, target in (('chat', 'character'), ('coding', 'codex')):
+            tasks.create(ident, target, self.tmp.name, ident.upper(), 'workspace_write')
+            for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+                tasks.transition(ident, state)
+        runs.begin('run-chat', conversation['id'], 'aster', 1, delivery_eligible=True)
+        runs.finish('run-chat', 'completed', task_id='chat', result={'artifacts': []})
+        deliveries.produce('run-chat')
+        done = jobs.submit('DONE', {'character_id': 'aster'}, conversation_id=conversation['id'])
+        jobs.claim()
+        jobs.settle(done['job_id'], 'needs_review', {'task_id': 'chat'}, expected_run_id=done['run_id'])
+        live = jobs.submit('LIVE', {'character_id': 'aster'}, conversation_id=conversation['id'])
+        self.history.clear()
+        count = lambda table: self.history.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+        self.assertEqual((count('personal_deliveries'), count('personal_delivery_events')), (0, 0))
+        self.assertEqual([r[0] for r in self.history.db.execute('SELECT run_id FROM personal_job_runs')], [live['run_id']])
+        self.assertIsNone(tasks.get('chat'))
+        self.assertEqual(task_db.execute("SELECT COUNT(*) FROM task_events WHERE task_id='chat'").fetchone()[0], 0)
+        self.assertIsNotNone(tasks.get('coding'))
 
     def test_send_only_to_active_and_only_valid_inputs(self):
         item = self.conversations()[0]
