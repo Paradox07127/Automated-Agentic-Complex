@@ -33,7 +33,6 @@ WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                         "stop looks like being stuck, hesitating or flipping back and forth, or when a long stretch of the "
                         "same thing calls for a breather. Answer yes when the value is greater, else no."}
 RESPONSE_WINDOW = 60.0  # seconds after a proactive line ends in which a /say answers it
-SUBJECT_MEMORY = 20  # comments whose subjects are not commented again
 ENDED = {"done": "finished", "error": "hit an error"}  # registry outcome kinds a back report names
 WAITING = {"awaiting_approval": "waiting for approval", "awaiting_input": "waiting for a reply"}
 SESSION_NAME_MAX = 60  # characters of a session name a back report quotes; the name comes from outside agentd
@@ -126,9 +125,7 @@ class Proactive:
         self._asked = None  # start of the focus run the judge was asked about
         self._held_dwell = None  # (focus start, local hold reason), suppress repeated skip notices
         self._present = False  # the last heartbeat had input within UNKNOWN_IDLE seconds
-        self._subjects = collections.deque(maxlen=SUBJECT_MEMORY)
         self._judge_lines = collections.OrderedDict()  # bounded local line -> judge id for explicit feedback
-        self._pending = None  # (line_id, subject) of the last started comment; voiced() takes its subject
         self.misses = 0  # proactive lines in a row that got no answer
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
         self.log = log
@@ -146,9 +143,6 @@ class Proactive:
             if self._open is not None:
                 self._missed()
             self._open = [line_id, None]
-            if self._pending is not None and self._pending[0] == line_id:
-                self._subjects.append(self._pending[1])
-                self._pending = None
 
     def said(self, reply_to=None):
         """A /say arrived: the user's turn, after which what she said may come up again. While the open line is still
@@ -186,8 +180,7 @@ class Proactive:
     def reset_feedback(self):
         with self._lock:
             self._judge_lines.clear()
-            self._pending = self._open = None
-            self._subjects.clear()
+            self._open = None
 
     def reset(self):
         """POST /reset and a consent revocation: the interpreter's work and the stuck run, window-derived, go."""
@@ -631,8 +624,6 @@ class Proactive:
         if not self._may_interrupt(scene):
             return "cannot_interrupt"
         subject = scene and (scene["subject"] or scene["focus_id"])
-        if subject is not None and subject in self._subjects:
-            return "same_subject"
         if self.busy():
             return "busy"
         return self.gate.check("comment", datetime.datetime.fromtimestamp(now), subject=subject,
@@ -747,15 +738,11 @@ class Proactive:
             reason = "focus_changed"
         elif _version(scene) != asked:
             reason = "activity_changed"
-        elif subject is not None and subject in self._subjects:
-            reason = "same_subject"
         else:
             # Counted only once the line is voiced: a refused, failed or cancelled line takes nothing.
             speak, reason = self._decide("comment", key, subject, self._may_interrupt(scene), retry)
         if speak:
             self._link_judge(key, judged["judge_id"])
-        if speak and subject is not None:
-            self._pending = (key, subject)  # before the claim: its line may be voiced before claim returns
         if speak and self.claim is not None:
             speak = self._claimed("comment", key, subject, self.claim(key, text, recheck, line_reason), retry)
             reason = None if speak else "busy"

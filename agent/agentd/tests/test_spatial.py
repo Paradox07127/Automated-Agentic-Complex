@@ -1058,12 +1058,9 @@ class VariantTest(SpatialCase):
                          [("sit", "read"), ("sit", "absent")])
         self.assertValid()
 
-    def test_typing_starts_no_sit(self):
-        for _ in range(20):
-            self.do("read", typing=True, activity="reading", window_id=None)
-        self.assertNotIn("sit", [m["type"] for m in self.sent])
-        self.do("read", typing=False)  # control: the sit she wanted starts once the user stops typing
-        self.assertEqual([m["type"] for m in self.sent], ["accompany", "sit"])
+    def test_typing_holds_back_no_sit_where_she_is(self):
+        self.do("read", typing=True, activity="reading", window_id=None)
+        self.assertEqual([(m["type"], m["target"]) for m in self.sent], [("accompany", None), ("sit", None)])
         self.assertValid()
 
 
@@ -1255,8 +1252,11 @@ def perform(generation):
 class ObserveRoutine:
     """A routine that picks an observe whenever one may start."""
 
-    def advance(self, now, sitting, away=False, rate=1.0):
+    def advance(self, now, sitting, away=False, rate=1.0, typing=False):
         pass
+
+    def urge_nod(self):
+        return False
 
     def doing(self, now):
         return None

@@ -1323,8 +1323,9 @@ class TypingNodTest(DirectedCase):
             self.assertEqual((nod["clip"], nod["channels"], nod["trigger"]["source"]),
                              ({"id": "nod"}, ["head", "left_hand", "right_hand"], "user"))
         times = [self.at[m["behavior_id"]] for m in nods]
-        self.assertGreaterEqual(times[0] - start, director.TYPING_NOD_AFTER)
-        self.assertTrue(all(45 <= b - a <= 91 for a, b in zip(times, times[1:])), times)
+        full = 60.0 / routine.NOD_RATE  # her nod need fills over this much typing
+        self.assertTrue(full - 2 <= times[0] - start <= full + 2, times)
+        self.assertTrue(all(full - 2 <= b - a <= full + 2 for a, b in zip(times, times[1:])), times)
         self.assertEqual([m["type"] for m in self.sent if "full_body" in m["channels"] and m["type"] != "perform"], [])
         self.assertEqual(self.spatial.chooser.semantic, "idle")
         self.assertValid()

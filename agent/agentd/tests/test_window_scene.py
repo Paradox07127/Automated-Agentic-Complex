@@ -215,28 +215,32 @@ class FullCoverTest(WindowSceneCase):
             self.sp.poll()
             self.assertNotEqual(self.sp.director.level, "give_way", at_s)
 
-    def test_a_give_way_refused_while_she_is_busy_is_asked_again_once_she_is_free(self):
+    def test_a_give_way_refused_while_she_is_busy_brings_her_in_front_by_the_full_limit_still_asked(self):
         for reason in ("busy", "walking"):
             with self.subTest(reason=reason):
                 self.setUp()
                 self.cover(COVER, steps=4)
                 self.now = 0.35
                 self.sp.window_scene.body_action("give_way", "refused", 640, reason)
-                for at_s in (0.5, 1.0, 2.0):
+                for at_s in (0.5, window_scene.FULL_LIMIT - 0.05):
                     reply = self.post(at_s, scene([COVER, REAR]))
                     self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
                                      ("full_cover_give_way", [640, 500], 640), f"behind, still asked at {at_s}")
-                self.answer("started", at=2.5)
-                reply = self.post(2.6, scene([COVER, REAR]))
-                self.assertEqual((reply["why"], reply["covered"]["window_id"]), ("full_cover_give_way", 640))
+                reply = self.post(window_scene.FULL_LIMIT, scene([COVER, REAR]))
+                self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
+                                 ("full_cover_front", [], 640), "in front, the give-way still asked for")
+                self.answer("started", at=1.5)
+                reply = self.post(1.6, scene([COVER, REAR]))
+                self.assertEqual((reply["mask"], reply["covered"]["window_id"]), ([], 640))
 
     def test_a_give_way_refused_while_she_is_busy_that_never_starts_ends_by_its_wait(self):
         self.cover(COVER, steps=4)
         self.now = 0.35
         self.sp.window_scene.body_action("give_way", "refused", 640, "walking")
+        self.assertEqual(self.post(window_scene.FULL_LIMIT, scene([COVER, REAR]))["why"], "full_cover_front")
         end = 0.35 + window_scene.GIVE_WAY_WAIT
-        self.assertEqual(self.post(end - 0.05, scene([COVER, REAR]))["why"], "full_cover_give_way")
-        self.assertEqual(self.post(end, scene([COVER, REAR]))["why"], "full_cover_front")
+        self.assertEqual(self.post(end - 0.05, scene([COVER, REAR]))["covered"]["window_id"], 640)
+        self.assertIsNone(self.post(end, scene([COVER, REAR]))["covered"])
 
     def test_a_full_cover_far_from_a_clear_spot_brings_her_in_front_at_dwell(self):
         replies = self.cover(FAR)
@@ -472,6 +476,13 @@ class PlayTest(WindowSceneCase):
                     self.assertAlmostEqual(before["recheck_s"], 0.01)
                 self.assertEqual(self.post(0.28, scene([w]))["pose"]["peek"], 0 if reduce else 0.5)
 
+    def test_she_peeks_and_gestures_through_a_drag_while_the_user_types(self):
+        w = upper(200)
+        self.walk_in([w], 0.0, 200, 1)
+        self.typing(True)
+        self.assertEqual(self.post(0.28, scene([w]))["pose"]["peek"], 0.5)
+        self.assertTrue(self.post(0.5, scene([w], her="dragging"))["drag_gesture"])
+
     def test_a_window_that_does_not_reach_her_middle_line_brings_no_peek(self):
         for right, peek in ((170, 0), (230, 0.73)):  # her middle line is x 200
             with self.subTest(right=right):
@@ -556,7 +567,7 @@ class PlayTest(WindowSceneCase):
                 self.typing(typing)
                 self.post(-1, scene([w]))
                 dropped = self.post(0.0, scene([w], her="dropped"))
-                admitted = push and not stay and not reduce and not typing
+                admitted = push and not stay and not reduce
                 self.assertEqual(dropped["push"] and (dropped["push"]["window_id"], dropped["push"]["direction"]),
                                  (640, -1) if admitted else None)
                 self.assertEqual(dropped["pose"]["push"], -1 if admitted else 0)

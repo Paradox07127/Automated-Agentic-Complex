@@ -47,6 +47,7 @@ BOREDOM_RATE, COMFORT_SEATED, COMFORT_STANDING, SOCIAL_RATE = 0.02, 0.05, -0.03,
 DROWSY_RATE = 0.05
 YAWN_HOURS = (23, 0, 1, 2, 3, 4)
 FIDGET_AT, FIDGET_EASE = 0.3, 0.1  # comfort under which she fidgets as she relaxes, and what a fidget gives back
+NOD_RATE = 1.0  # the nod need's growth per minute the user types on; full, she nods along
 # activity -> {need: weight}; unrest is 1 - comfort, tired is 1 - energy
 DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredom": 0.6, "unrest": 0.3},
           "quiet_sit": {"unrest": 0.6, "tired": 0.6}, "window_top": {"boredom": 0.7, "energy": 0.3},
@@ -131,7 +132,7 @@ class Routine:
         """state: her CharacterState (or StateView) for energy and the card's weights; None reads energy off the clock.
         Every call takes the caller's clock time."""
         self.state, self.rng = state, rng or random.Random()
-        self.needs = {"boredom": 0.3, "comfort": 0.6, "social": 0.3, "drowsy": 0.0}
+        self.needs = {"boredom": 0.3, "comfort": 0.6, "social": 0.3, "drowsy": 0.0, "nod": 0.0}
         self.share = SIT_TARGET  # her recent sitting share
         self.plan = None  # {name, act, since, at: the last doing() call, over: its time is up} of what she does now
         self._recent = deque(maxlen=RECENT)
@@ -142,9 +143,9 @@ class Routine:
         self._undo = None  # (needs, recent, treat) before the last activity started, which _withdraw() restores
         self._lock = threading.Lock()
 
-    def advance(self, now, sitting, away=False, rate=1.0):
+    def advance(self, now, sitting, away=False, rate=1.0, typing=False):
         """Time passes; sitting: whether she sits now (any seated behavior runs); away: the user is away; rate: the
-        interaction preset's need_rate."""
+        interaction preset's need_rate; typing: the user types on, else her nod need starts over."""
         with self._lock:
             if self._at is not None and now > self._at:
                 dt = min(now - self._at, 7200.0)
@@ -159,6 +160,7 @@ class Routine:
                     needs["drowsy"] = _clamp(needs["drowsy"] + DROWSY_RATE * (1.0 - energy) * minutes)
                 else:
                     needs["drowsy"] = 0.0  # rested by day: no yawn left over from the night
+                needs["nod"] = _clamp(needs["nod"] + NOD_RATE * minutes) if typing else 0.0
                 self.share = self.share * keep + (1.0 - keep) * float(sitting)
             self._at = now if self._at is None else max(self._at, now)
 
@@ -198,6 +200,14 @@ class Routine:
                 needs["comfort"] = _clamp(needs["comfort"] + FIDGET_EASE)
                 return "fidget"
             return None
+
+    def urge_nod(self):
+        """Whether her nod need, which grows while the user types on, is full; it is cleared at once."""
+        with self._lock:
+            if self.needs["nod"] >= 1.0:
+                self.needs["nod"] = 0.0
+                return True
+            return False
 
     def yawned(self):
         """Her yawn played: her drowsiness is gone."""

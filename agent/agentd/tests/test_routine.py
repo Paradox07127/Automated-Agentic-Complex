@@ -366,6 +366,19 @@ class HardScheduleTest(unittest.TestCase):
         tired.advance(local(12), False)
         self.assertGreater(tired.needs["drowsy"], 0, "tired by day she still grows drowsy")
 
+    def test_the_nod_need_grows_while_the_user_types_on_and_a_nod_or_a_pause_clears_it(self):
+        r = Routine(rng=random.Random(3))
+        full = 60.0 / routine.NOD_RATE
+        r.advance(0.0, False, typing=True)
+        r.advance(full - 1, False, typing=True)
+        self.assertFalse(r.urge_nod())
+        r.advance(full, False, typing=True)
+        self.assertEqual([r.urge_nod(), r.urge_nod()], [True, False], "a nod clears it")
+        r.advance(2 * full - 1, False, typing=True)
+        r.advance(2 * full, False)
+        r.advance(3 * full - 1, False, typing=True)
+        self.assertFalse(r.urge_nod(), "a pause in typing starts it over")
+
 
 class ActivityTest(unittest.TestCase):
     """The Director's body activity on a Spatial without a chooser, as her Behavior publishes it to the registry."""
@@ -591,7 +604,7 @@ class DayTest(unittest.TestCase):
     def test_the_no_interrupt_zone_holds(self):
         for over, banned in (({"fullscreen": True}, set(KINDS) - {"idle"}), ({"activity": "meeting"}, set(KINDS)),
                              ({"activity": "switching"}, set(KINDS)),
-                             ({"typing": True}, {"sit", "short_walk", "climb_window_top"})):
+                             ({"typing": True}, {"short_walk", "climb_window_top"})):
             with self.subTest(over=over):
                 sp = self.spatial(random.Random(3))
                 self.s.update(over)
@@ -599,6 +612,16 @@ class DayTest(unittest.TestCase):
                     self.now += 5.0
                     sp.poll()
                     self.assertFalse({b["type"] for b in sp.running() if b["trigger"]["source"] == "tick"} & banned)
+
+    def test_she_may_sit_down_where_she_is_while_the_user_types(self):
+        sp = self.spatial(random.Random(3))
+        self.s.update(typing=True)
+        sits = set()
+        for _ in range(720):
+            self.now += 5.0
+            sp.poll()
+            sits |= {b["behavior_id"] for b in sp.running() if b["type"] == "sit" and b["trigger"]["source"] == "tick"}
+        self.assertTrue(sits)
 
     def test_night_quiet_is_a_rest_and_no_routine(self):
         sp = self.spatial(random.Random(3))

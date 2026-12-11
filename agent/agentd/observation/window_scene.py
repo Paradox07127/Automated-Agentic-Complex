@@ -198,7 +198,6 @@ class WindowScene:
 
     def _decide(self, scene, ctx, now):
         """(reply, climb hint or None, whether her seat on a window ends)."""
-        quiet = ctx["reduce_motion"] or ctx["typing"]
         if scene is not None:
             self._track(scene)
             self._front_hold = {k: v for k, v in self._front_hold.items() if v == self._state(k)}
@@ -209,7 +208,7 @@ class WindowScene:
             self._partial, self._partial_since, self._partial_sent = False, None, None
             self._seat_since, self._seat_ended = None, False
             reply = _rest()
-            reply["drag_gesture"] = scene is not None and scene["play"] and not quiet
+            reply["drag_gesture"] = scene is not None and scene["play"] and not ctx["reduce_motion"]
             return reply, None, False
         if scene["her"] == "attached":
             return self._seated(scene, now)
@@ -279,7 +278,7 @@ class WindowScene:
         if scene["her"] == "dropped":
             anchor = next((w for w in windows if _intersection(w["frame"], body)), None)
             self._behind = False
-            if ctx["push"] and not ctx["stay"] and not ctx["reduce_motion"] and not ctx["typing"]:
+            if ctx["push"] and not ctx["stay"] and not ctx["reduce_motion"]:
                 for w in windows:
                     side = side_contact(body, w)
                     if side is None:
@@ -346,8 +345,8 @@ class WindowScene:
 
     def _full(self, scene, ctx, now, mask, reply, recheck):
         """The covered rule: True when it decides this reply. Her give-way lasts until the renderer refuses or ends it,
-        GIVE_WAY_WAIT after it started or refused it while her body was not free, or FULL_LIMIT into the cover when the
-        renderer does not answer."""
+        GIVE_WAY_WAIT after it started it, or FULL_LIMIT into the cover when the renderer does not answer or refused it
+        while her body was not free."""
         body = scene["body"]
         area = body["w"] * body["h"]
         overlaps = [r for r in (_intersection(w["frame"], body) for w in mask) if r is not None]
@@ -381,11 +380,11 @@ class WindowScene:
                 self._no_climb[target["window_id"]] = self._state(target["window_id"])
                 reply["covered"] = _covered(target)
                 answer = self._answer if self._sent == target["window_id"] else None
-                if answer is None and elapsed < FULL_LIMIT:
+                if (answer is None or answer["phase"] == "waiting") and elapsed < FULL_LIMIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                     return True
-                if answer is not None and answer["phase"] in ("started", "waiting") and now - answer["at"] < GIVE_WAY_WAIT:
+                if answer is not None and answer["phase"] == "started" and now - answer["at"] < GIVE_WAY_WAIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, GIVE_WAY_WAIT - (now - answer["at"])))
                     return True
@@ -474,7 +473,7 @@ class WindowScene:
         boundary = anchor["order"] + 1 if self._behind else 0
         if reply["why"] == "rest":
             reply["why"] = "behind" if self._behind else "front"
-        near = [] if ctx["reduce_motion"] or ctx["typing"] else [
+        near = [] if ctx["reduce_motion"] else [
             (w, s) for w in scene["windows"] if w["order"] <= anchor["order"] for s in [side_contact(body, w)] if s is not None]
         brace = self._brace
         if not near:

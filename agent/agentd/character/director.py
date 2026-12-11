@@ -63,8 +63,6 @@ REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
 TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
-TYPING_NOD_AFTER = 20.0  # seconds of a typing run before she may nod along
-TYPING_NOD = (45.0, 90.0)  # seconds from one typing nod to the next, uniform
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
@@ -240,8 +238,6 @@ class Director:
         self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
-        self._typing_since = None  # clock time the user's typing run began, None while they do not type
-        self._nod_at = -math.inf  # clock time before which no typing nod goes out
         self._dropped_at = -math.inf  # clock time the user's last drag of her ended
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
         # Behavior, which publishes it with her mood. Without facts she has no body activity.
@@ -396,15 +392,11 @@ class Director:
         self._track(s, now)
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
-                             rate=self.interaction.need_rate)
+                             rate=self.interaction.need_rate, typing=s["typing"])
         if s["typing"]:
             self._typing_off = None
-            if self._typing_since is None:
-                self._typing_since = now
-        else:
-            self._typing_since = None
-            if self._typing_off is None:
-                self._typing_off = now
+        elif self._typing_off is None:
+            self._typing_off = now
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:  # the need of the user and fullscreen as this poll's levels read them
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
@@ -746,14 +738,12 @@ class Director:
                           TYPING_GLANCE), s, now)
 
     def _typing_nod(self, s, now):
-        """Her routine's level only: once the user's typing run has held TYPING_NOD_AFTER, a nod over her upper body
-        (the acknowledge intent's clip, BodyPort.gesture), the next TYPING_NOD later; none over a meeting or while a
-        one-shot of hers or a one-shot perform on her base layer shows."""
-        since = self._typing_since
-        if since is None or now - since < TYPING_NOD_AFTER or now < self._nod_at or s.get("activity") == "meeting" \
-                or self._one_shot is not None or self.port.performing():
+        """Her routine's level only: a nod over her upper body (the acknowledge intent's clip, BodyPort.gesture) each
+        time her nod need is full (Routine.urge_nod); none over a meeting or while a one-shot of hers or a one-shot
+        perform on her base layer shows."""
+        if s.get("activity") == "meeting" or self._one_shot is not None or self.port.performing() \
+                or not self.routine.urge_nod():
             return
-        self._nod_at = now + self.rng.uniform(*TYPING_NOD)
         self.port.gesture("acknowledge")
 
     def _react(self, s, now, event):
@@ -775,7 +765,7 @@ class Director:
             spec = _spec(kind, target, "user", "activity:" + run["activity"], 1, channels, exits, intensity, lifetime,
                          variant=variant)
             # one the renderer rejected busy gives way to the next without a try
-            if kind == "observe" and s["window_id"] is None or kind == "sit" and s["typing"] \
+            if kind == "observe" and s["window_id"] is None \
                     or self.port.busy_on(kind, target, now, _key(spec)) or not self._reachable(kind, target) \
                     or not self.port.capable(kind, target, variant) or self.port.forbidden(kind, target, s["typing"]) \
                     or self._target_held(kind, target) or self._held(spec, s, now) is not None \
@@ -889,7 +879,7 @@ class Director:
         Switching or meeting: none this round; reading: observe the focus window when it can be."""
         if s.get("activity") in ("switching", "meeting"):
             return None
-        choices = self._choices(s, now, source)
+        choices = self._choices(s, now)
         kinds = [kind for kind in TICK_TYPES if choices[kind]]
         if not kinds:
             return None
@@ -919,24 +909,22 @@ class Director:
         return _spec(kind, target, source, event, 0, channels, exits, round(self.rng.uniform(*intensity), 2), lifetime,
                      variant=variant)
 
-    def _choices(self, s, now, source):
+    def _choices(self, s, now):
         """Random-tick type -> the targets it may take now."""
         window_id = s["window_id"]
         on = lambda side=None: {"kind": "window", "window_id": window_id, "side": side}  # noqa: E731
-        sit = source != "tick" or not s["typing"]  # the user types: a random tick starts no sit
-        targets = {"idle": [None], "observe": [], "short_walk": [None], "sit": [None] if sit else [],
+        targets = {"idle": [None], "observe": [], "short_walk": [None], "sit": [None],
                    "hold_window_edge": [], "climb_window_top": []}
         if window_id is not None:
             targets["observe"].append(on())
-            if sit:
-                targets["sit"].append(on())
+            targets["sit"].append(on())
             # with a body_state both sides, of which _free keeps the ones she reaches
             sides = ("left", "right") if self.port.body_state.known else (self.rng.choice(("left", "right")),)
             targets["hold_window_edge"] += [on(side) for side in sides]
             targets["climb_window_top"].append(on())
         # the Dock or taskbar is a window top she sits on once the body_state lists it; she never climbs it
         places = self.port.body_state.places
-        if sit and places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
+        if places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
             targets["sit"].append({"kind": "window", "window_id": DOCK_WINDOW_ID, "side": None})
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 
@@ -975,7 +963,7 @@ class Director:
         self._waiting = None
         if self.state is not None:
             self.state.advance(now)
-        choices = self._choices(s, now, "tick")
+        choices = self._choices(s, now)
         picked = self.routine.choose(now, [kind for kind in TICK_TYPES if choices[kind]],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
                                       "present": present, "guard": self.port.offers("guard"), "music": s.get("music")})

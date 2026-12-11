@@ -442,7 +442,7 @@ class ProactiveTest(unittest.TestCase):
         self.voice(claims[-1])
         self.run_for(1, SAFARI)
         self.run_for(DWELL + 1, CODE)
-        self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, None, "same_subject"])
+        self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, None, "said"])
 
     def test_one_subject_is_commented_once(self):
         self.with_scene()
@@ -452,7 +452,16 @@ class ProactiveTest(unittest.TestCase):
         self.scene.update(subject=None, focus_id="focus:3")  # no subject: the focus run names it
         self.run_for(DWELL + 1, CODE)
         self.run_for(DWELL + 1, SAFARI)
-        self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, "same_subject", None, "same_subject"])
+        self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, "said", None, "said"])
+        self.assertEqual(len(self.lines), 2)
+
+    def test_a_subject_may_be_commented_again_after_the_users_turn(self):
+        self.with_scene()
+        self.run_for(DWELL + 1, CODE)
+        self.p.said()  # the user's turn
+        self.scene["focus_id"] = "focus:2"
+        self.run_for(DWELL + 1, SAFARI)
+        self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, None])
         self.assertEqual(len(self.lines), 2)
 
     def test_judge_only_asks_timing_not_blindfolded_useful(self):
