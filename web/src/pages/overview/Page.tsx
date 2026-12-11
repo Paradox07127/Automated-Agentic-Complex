@@ -62,7 +62,7 @@ export function OverviewPage() {
   const ov = useOverview(demo, state);
   const { q, reads, data: snap, brief, activeRuns, lost } = ov;
   const now = useNow(snap.now, still);
-  const a = useOverviewActions(snap, now, go, toast, () => void q.refetch());
+  const a = useOverviewActions(snap, now, toast, () => void q.refetch());
   const loading = !q.data;
   const offline = !!q.data && snap.connection !== 'connected';
   // A failed refresh keeps the last data; its section tags the time it was read.
@@ -157,11 +157,10 @@ export function OverviewPage() {
   };
   const tabProps = (d: BriefTabProps['day']): BriefTabProps => ({
     day: d, pins, onPins: setPins, go: (t) => put({ tab: t }), links,
-    dayTimeline: { q: todayReads.timeline, summaries: todayReads.summaries, now, sum: params.sum },
   });
   const body = (d: BriefTabProps['day']) => {
     if (tab === 'char') return <HerTab {...tabProps(d)} />;
-    if (tab === 'tm') return <TimeTab {...tabProps(d)} />;
+    if (tab === 'tm') return <TimeTab {...tabProps(d)} dayTimeline={{ q: todayReads.timeline, summaries: todayReads.summaries, now, sum: params.sum, onJumpSession: a.onJumpSession }} />;
     if (tab === 'dt') return <DetailTab {...tabProps(d)} />;
     return (
       <OverviewTab

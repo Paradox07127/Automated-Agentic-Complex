@@ -221,20 +221,31 @@ describe('home right list keys', () => {
     }
   });
 
-  it('draws a page key dim at the list end while its plug-in is off, opening its switch; leaves 时间 out without 屏幕感知', async () => {
+  it('draws a page key dim at the list end while its plug-in is off, opening its switch', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
     const all = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    for (const name of ['定时', '回顾', '当日动态']) {
+    for (const name of ['定时', '回顾', '当日动态', '时间']) {
       const b = key(list, name);
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
       expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('感知'));
     }
     for (const name of ['档案', '外观', '能力']) expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
-    expect(within(list).queryByRole('button', { name: '时间' })).toBeNull();
     fireEvent.click(key(list, '回顾'));
+    expect(query().get('group')).toBe('privacy');
+    expect(query().get('item')).toBe('plugins.screen_awareness');
+  });
+
+  it('draws 时间 dim with 每日简报 on and 屏幕感知 off, opening the 屏幕感知 switch as 回顾 does', async () => {
+    pluginsOn('daily_brief');
+    setDevMode(false);
+    const list = await mount();
+    const b = key(list, '时间');
+    expect(b.hasAttribute('data-dormant')).toBe(true);
+    expect(key(list, '当日动态').hasAttribute('data-dormant')).toBe(false);
+    fireEvent.click(b);
     expect(query().get('group')).toBe('privacy');
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });

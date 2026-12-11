@@ -37,9 +37,10 @@ let runtimePuts: unknown[];
 /** `chatgpt`: agentd's settings are a signed-in ChatGPT subscription with no model saved, as agentd starts. */
 /** `local`: GET /character/local-kernels finds a signed-in Codex and DeepSeek Harness. */
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
+/** `kernelsGate`: GET /character/local-kernels answers once it resolves. */
 function install(
   over: Partial<OnboardingOps> = {},
-  opts: { testOk?: boolean; tokenSet?: boolean; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void>; accountFails?: boolean } = {},
+  opts: { testOk?: boolean; tokenSet?: boolean; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
@@ -63,6 +64,7 @@ function install(
       if (path === '/model/test' && opts.testGate) return opts.testGate.then(() => fake.agentd.request(method, path, body));
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
       if (opts.local && path === '/character/local-kernels') return Promise.resolve({ status: 200, body: { kernels: LOCAL_KERNELS } });
+      if (path === '/character/local-kernels' && opts.kernelsGate) return opts.kernelsGate.then(() => fake.agentd.request(method, path, body));
       if (opts.accountFails && method === 'GET' && path === '/model/settings')
         return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
       if (opts.chatgpt && path === '/model/settings') {
@@ -290,6 +292,19 @@ describe('onboarding page', () => {
     await act(async () => open());
     await act(async () => {});
     expect(within(guide()).queryByText(/^已连接 │ 耗时/)).toBeNull();
+  });
+
+  it('names a saved local kernel 读取中… until this machine’s kernels are read, then 「<name>（本机，未找到）」, never its internal id', async () => {
+    let answer = () => {};
+    install({}, { bridge: true, kernelsGate: new Promise<void>((r) => (answer = r)) });
+    mount();
+    await roster();
+    await toStep(2);
+    const picker = () => within(document.querySelector('[data-row="kernel"]') as HTMLElement).getByRole('button', { name: '执行内核' });
+    await waitFor(() => expect(picker().textContent).toContain('读取中…'));
+    expect(picker().textContent).not.toContain('codex');
+    await act(async () => answer());
+    await waitFor(() => expect(picker().textContent).toContain('Codex（本机，未找到）'));
   });
 
   it('a saved local kernel that is not signed in on this machine leaves 对话 unconfigured', async () => {

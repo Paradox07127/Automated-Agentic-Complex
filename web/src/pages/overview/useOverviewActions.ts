@@ -1,26 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import { isConflict, post, put, seg } from '../../bridge/agentd';
-import { completeReminder, snoozeReminder } from '../../data/reminders';
-import { refreshRuntime } from '../../data/runtime';
+import { isConflict, post, put } from '../../bridge/agentd';
 import { isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
 import { errText } from '../../features/error';
-import type { OverviewSnapshot, Pause, Reminder } from './load';
-import type { Go } from './nav';
+import type { OverviewSnapshot, Pause } from './load';
 import type { DecidedReceipt } from './PendingSection';
-import type { WireCommitment } from './wire';
 
 export type PauseKind = 'observe' | 'quiet' | 'meeting';
 
 /** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
 export type AnswerWord = (typeof PROTOCOL.answers)[keyof typeof PROTOCOL.answers];
 
-type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'snooze' | 'complete' | 'cancel' | 'pause' | 'resume' | 'copy' | 'terminal' | 'recheck';
+type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'pause' | 'resume';
 
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
@@ -37,12 +32,10 @@ export function nextMorning(now: number): number {
 }
 
 /** Local state and agentd calls behind every overview button; each one lands somewhere visible. */
-export function useOverviewActions(snap: OverviewSnapshot | undefined, now: number, go: Go, toast: PushToast, refetch: () => void) {
+export function useOverviewActions(snap: OverviewSnapshot | undefined, now: number, toast: PushToast, refetch: () => void) {
   const [decided, setDecided] = useState<Record<string, DecidedReceipt>>({});
   const [last, setLast] = useState<DecidedReceipt | null>(null);
-  const [gone, setGone] = useState<Record<string, true>>({});
   const [pause, setPause] = useState<Pause>(NO_PAUSE);
-  const qc = useQueryClient();
 
   // Only a new `/state` read resets the local pause; the page's other reads leave it alone.
   const read = snap?.pause;
@@ -147,32 +140,6 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     [toast, fail],
   );
 
-  const reminderDone = useCallback(
-    (r: Reminder, text: string) => () => {
-      setGone((g) => ({ ...g, [r.id]: true }));
-      toast(i18next.t('overview:act.line', { text, title: r.title }));
-    },
-    [toast],
-  );
-  const onSnooze = useCallback(
-    (r: Reminder, minutes: 10 | 60) => {
-      snoozeReminder(r.id, minutes).then(reminderDone(r, i18next.t('overview:act.snoozed', { count: minutes }))).catch(fail('snooze'));
-    },
-    [reminderDone, fail],
-  );
-  const onComplete = useCallback(
-    (r: Reminder) => {
-      completeReminder(r.id).then(reminderDone(r, i18next.t('common:status.completed'))).catch(fail('complete'));
-    },
-    [reminderDone, fail],
-  );
-  const onCancel = useCallback(
-    (r: Reminder) => {
-      post<{ commitment: WireCommitment }>(`/commitments/${seg(r.id)}/cancel`).then(reminderDone(r, i18next.t('overview:act.canceled'))).catch(fail('cancel'));
-    },
-    [reminderDone, fail],
-  );
-
   /** `minutes` is the length; 「到明早」 passes null and ends at the next 07:00. */
   const onPause = useCallback(
     (kind: PauseKind, minutes: number | null) => {
@@ -209,25 +176,5 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     [toast, fail],
   );
 
-  const onKernel = useCallback(
-    (action: 'copy' | 'terminal' | 'switch' | 'recheck', value?: string) => {
-      if (action === 'copy' && value) {
-        getBridge().clipboard.writeText(value).then(() => toast(i18next.t('overview:act.copied', { value }))).catch(fail('copy'));
-      } else if (action === 'terminal' && value) {
-        getBridge()
-          .open.runInTerminal(value)
-          .then(() => toast(i18next.t('overview:act.ranInTerminal', { value })))
-          .catch(fail('terminal'));
-      } else if (action === 'switch') {
-        go({ page: 'settings', group: 'kernel' });
-      } else if (action === 'recheck') {
-        refreshRuntime(qc)
-          .then(() => toast(i18next.t('overview:act.rechecked')))
-          .catch(fail('recheck'));
-      }
-    },
-    [toast, fail, go, qc],
-  );
-
-  return { decided, setDecided, last, setLast, gone, pause, onApprove, onAnswer, onReply, onJumpSession, onSnooze, onComplete, onCancel, onPause, onResume, onKernel };
+  return { decided, setDecided, last, setLast, pause, onApprove, onAnswer, onReply, onJumpSession, onPause, onResume };
 }

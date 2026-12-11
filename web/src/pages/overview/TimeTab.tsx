@@ -1,21 +1,21 @@
 // 简报「时间」页签（屏幕感知开着才挂载）：每小时在电脑前的分钟数、暂停和提醒，读数栏，这一天的时间线，截图配额或外发前遮蔽、她开口你回了两条胶囊，应用占比和网站。
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HourArea } from '../../charts';
 import { useDiagState } from '../../data/diag';
-import { formatClock } from '../../domain';
-import { useDemo } from '../../shell/demo';
+import { formatClock, type Session } from '../../domain';
 import { LoadBar } from '../../ui/game';
 import { hoursMinutes, ITEMS } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { DayTimeline, EpisodeSheet } from './DayTimeline';
 import { Bars, Big, dayClock, Panel } from './HerTab';
-import { useGo, useNow } from './nav';
+import { useGo } from './nav';
 import her from './HerTab.module.css';
 import st from './TimeTab.module.css';
 import type { TimelineEntry } from './today';
-import { useOverview } from './useOverview';
-import { useToday } from './useToday';
+
+/** The day's timeline, lifted from OverviewPage so TimeTab reuses its overview & today queries. */
+export type DayTimelineLift = Pick<ComponentProps<typeof DayTimeline>, 'q' | 'summaries' | 'now' | 'sum'> & { onJumpSession: (s: Session) => void };
 
 const dur = (min: number) => {
   const { h, m } = hoursMinutes(min);
@@ -59,23 +59,14 @@ const glyph = (d: string) => (
   </svg>
 );
 
-/** Fallback for standalone TimeTab mounts (e.g. unit tests) that do not pass `dayTimeline`. */
-function DayLineSelf({ date, partial }: { date: string; partial: boolean }) {
-  const { demo, state, still } = useDemo();
-  const ov = useOverview(demo, state);
-  const now = useNow(ov.data.now, still);
-  const today = useToday(ov, demo, state, date, now);
-  return <DayLine date={date} partial={partial} dayTimeline={{ q: today.timeline, summaries: today.summaries, now }} />;
-}
-
-/** The day's timeline: an episode opens its sheet here, a coding session on the briefing's 今日, a conversation in the chat. */
-function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolean; dayTimeline?: BriefTabProps['dayTimeline'] }) {
+/** The day's timeline: an episode opens its sheet here, a registered coding session its terminal, an own session its task, a conversation in the chat. */
+function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolean; dayTimeline: DayTimelineLift }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const go = useGo();
   const [ep, setEp] = useState<string | null>(null);
-  if (!dayTimeline) return <DayLineSelf date={date} partial={partial} />;
   const open = (e: TimelineEntry) => {
     if (e.open.ep) setEp(`${e.open.ep}@${date}`);
+    else if (e.open.session) dayTimeline.onJumpSession(e.open.session);
     else if (e.open.sel) go({ page: 'overview', sel: e.open.sel });
     else if (e.open.conv) go({ page: 'chat', conv: e.open.conv });
   };
@@ -88,7 +79,7 @@ function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolea
   );
 }
 
-export function TimeTab({ day, dayTimeline }: BriefTabProps) {
+export function TimeTab({ day, dayTimeline }: BriefTabProps & { dayTimeline: DayTimelineLift }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { items, focus, her: said } = day;
   const { hour, now } = dayClock(day);

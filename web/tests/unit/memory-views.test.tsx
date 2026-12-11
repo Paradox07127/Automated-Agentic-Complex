@@ -240,7 +240,7 @@ describe('记忆页', () => {
     const spy = vi.spyOn(bridge.agentd, 'request');
     mount('&view=about');
     const c2 = await screen.findByRole('region', { name: '待处理记忆：写代码时减少主动发言' }, { timeout: 3000 });
-    fireEvent.click(within(c2).getByRole('button', { name: '不属实' }));
+    fireEvent.click(within(c2).getByRole('button', { name: '不用记' }));
     const undo = await screen.findByRole('button', { name: '撤销' });
     fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
     await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && String(p).endsWith('/reject'))).toHaveLength(1));

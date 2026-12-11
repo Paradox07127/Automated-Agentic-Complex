@@ -33,7 +33,7 @@ export interface OverviewTabProps extends BriefTabProps {
   done: Array<{ task: Task; failed: boolean }> | undefined;
   /** Conversations touched that day; null when they could not be read, undefined while read. */
   convs: DayConv[] | null | undefined;
-  /** The day's reminders; null when `/agent/snapshot` could not be read, undefined while read. */
+  /** Today's reminders, shown only today; null when `/agent/snapshot` could not be read, undefined while read. */
   reminders: Reminder[] | null | undefined;
   onTask: (id: string) => void;
   goPage: Go;
@@ -199,7 +199,7 @@ export function OverviewTab(p: OverviewTabProps) {
         )}
       </div>
     ) : (
-      <Empty inline title={t(isToday ? 'ov.remindersEmptyToday' : 'ov.remindersEmptyDay')} />
+      <Empty inline title={t('ov.remindersEmptyToday')} />
     );
   };
   return (
@@ -299,11 +299,14 @@ export function OverviewTab(p: OverviewTabProps) {
         </div>
         <div className={s.col}>
           {isToday && work && p.running && <div className={s.pn} data-nav-target="running">{p.running}</div>}
-          <Panel title={t('ov.reminders')} count={p.reminders?.length} nav="reminders">
-            <Region q={{ status: p.reminders === undefined ? 'pending' : p.reminders ? 'success' : 'error', data: p.reminders ?? undefined }} what={t('ov.reminders')} reserve={{ rows: 3 }} isEmpty={() => false}>
-              {reminders}
-            </Region>
-          </Panel>
+          {/* The snapshot holds only armed reminders and those rung today, so a past day has none to show. */}
+          {isToday && (
+            <Panel title={t('ov.reminders')} count={p.reminders?.length} nav="reminders">
+              <Region q={{ status: p.reminders === undefined ? 'pending' : p.reminders ? 'success' : 'error', data: p.reminders ?? undefined }} what={t('ov.reminders')} reserve={{ rows: 3 }} isEmpty={() => false}>
+                {reminders}
+              </Region>
+            </Panel>
+          )}
           {sw.read ? (
             <ObsBrief date={day.date} />
           ) : (

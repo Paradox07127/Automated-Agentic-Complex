@@ -146,7 +146,7 @@
     "dormant": "Unused 30 days"
   },
   "keys": {
-    "vote": "Confirm / Edit / Not True",
+    "vote": "Confirm / Edit / Don’t Keep",
     "select": "Select",
     "tabs": "Switch Tab",
     "home": "Home"
@@ -346,7 +346,7 @@
     "result": {
       "keep": "Confirmed and remembered",
       "fix": "Edited and remembered",
-      "no": "Not true / Ignored"
+      "no": "Not kept"
     },
     "cardLabel": "Pending memory: {{text}}",
     "picked": "[Chosen]  {{result}}",
@@ -355,6 +355,6 @@
     "actions": "Confirm actions",
     "keep": "Confirm & Remember",
     "fix": "Edit First",
-    "deny": "Not True"
+    "deny": "Don’t Keep"
   }
 }

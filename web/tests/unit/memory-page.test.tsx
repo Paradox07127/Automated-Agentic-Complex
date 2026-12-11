@@ -99,7 +99,10 @@ describe('memory › 档案', () => {
     expect(plate.textContent).not.toContain('3月2日');
     expect(plate.textContent).not.toContain('上海');
     for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
-    for (const c of cards()) expect(within(within(c).getByRole('group', { name: '确认操作' })).getAllByRole('button').map((b) => b.textContent?.replace(/\d$/, ''))).toEqual(['确认并记住', '修改后记住', '不属实']);
+    for (const c of cards()) expect(within(within(c).getByRole('group', { name: '确认操作' })).getAllByRole('button').map((b) => b.textContent?.replace(/\d$/, ''))).toEqual(['确认并记住', '修改后记住', '不用记']);
+    // Each card's 确认并记住 is the primary key; 全部确认 at the head is secondary.
+    for (const c of cards()) expect(within(c).getByRole('button', { name: '确认并记住' }).getAttribute('data-variant')).toBe('primary');
+    expect(screen.getByRole('button', { name: /^全部确认（\d+ 条）/ }).getAttribute('data-variant')).toBe('secondary');
     expect(rows()).toEqual([]);
     // The head names the group and the explanation is behind its ⓘ.
     const asks = screen.getByRole('region', { name: '待处理' });
@@ -139,14 +142,14 @@ describe('memory › 档案', () => {
   it('不是这样 rejects only after the 4-second undo window; 撤销 keeps the card', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount();
-    fireEvent.click(within(await card('写代码时减少主动发言')).getByRole('button', { name: '不属实' }));
+    fireEvent.click(within(await card('写代码时减少主动发言')).getByRole('button', { name: '不用记' }));
     expect(await screen.findByText('已忽略该条，将不再记录')).toBeTruthy();
     expect(sent('POST', '/memory/facts/')).toEqual([]);
     act(() => void vi.advanceTimersByTime(UNDO_MS));
     await waitFor(() => expect(sent('POST', '/memory/facts/')).toEqual([['POST', `/memory/facts/${v31Id('c2')}/reject`, { expected_version: 1 }]]));
 
     const c1 = await card('周报按项目分组，不按日期');
-    fireEvent.click(within(c1).getByRole('button', { name: '不属实' }));
+    fireEvent.click(within(c1).getByRole('button', { name: '不用记' }));
     const undo = await waitFor(() => screen.getAllByRole('button', { name: '撤销' }).at(-1)!);
     fireEvent.click(undo);
     act(() => void vi.advanceTimersByTime(UNDO_MS));

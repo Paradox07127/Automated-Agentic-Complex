@@ -63,7 +63,7 @@ export const isCandidate = (f: Fact) => f.state === 'candidate';
 export const isDormant = (f: Fact) => f.stale === true;
 
 /** Whole calendar days from `then` to `now` (0 = same day). */
-export const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY);
+const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY);
 
 export const md = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 /** 「2026.11.04」. */

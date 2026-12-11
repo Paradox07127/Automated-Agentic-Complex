@@ -34,9 +34,8 @@ describe('route contract', () => {
   const show = (list: Issue[]) => list.map((i) => `${i.method} ${i.path} ${i.reason} ${i.module}`);
 
   it('sees calls made through the shared helpers in bridge/agentd.ts and data/tasksBase.ts', () => {
-    const at = (module: string) => scanned.requests.filter((r) => r.module === module).map((r) => `${r.method} ${r.path}`);
-    expect(at('src/shell/CmdPalette.tsx')).toEqual(expect.arrayContaining(['PUT /observation/quiet']));
-    expect(at('src/data/tasksBase.ts')).toEqual(expect.arrayContaining(['GET /tasks', 'GET /agent/runs', 'GET /approvals', 'GET /agent/interactions']));
+    const src = "import { put } from '../bridge/agentd';\nimport { part } from '../data/tasksBase';\nput('/observation/quiet', {});\npart('/agent/runs');\n";
+    expect(scanSource(src, 'src/shell/X.tsx').requests.map((r) => `${r.method} ${r.path}`)).toEqual(['PUT /observation/quiet', 'GET /agent/runs']);
     expect(scanned.dynamic.filter((d) => d.module === 'src/bridge/agentd.ts')).toEqual([]);
   });
 

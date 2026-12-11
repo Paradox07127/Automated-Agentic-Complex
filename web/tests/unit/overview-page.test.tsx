@@ -48,6 +48,19 @@ describe(' brief reads', () => {
     spy.mockRestore();
   });
 
+  it('a conversation whose turns could not be read says so, not 尚未回复', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation((method, path, body) =>
+      /^\/conversations\/[^/]+\/turns$/.test(path) ? Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } }) : dispatch(method, path, body));
+    const convs = (await loadBrief(NOW)).convs!;
+    expect(convs.length).toBeGreaterThan(0);
+    expect(convs.every((c) => c.last === undefined)).toBe(true);
+    const c = convs[0]!;
+    render(<RunningSection q={READY} rows={[{ k: 'conv', id: c.id, conv: c }]} convs={1} code={undefined} activeRuns={{}} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
+    expect(screen.getByText('未能读取回复')).toBeTruthy();
+    expect(screen.queryByText('尚未回复')).toBeNull();
+  });
+
   it('the role band line comes from /diag/state: app, body and observation sources', () => {
     expect(snap.role?.app).toBe('Terminal');
     expect(snap.role?.doing).toBe('坐着');
@@ -132,7 +145,7 @@ describe(' 01 待处理', () => {
     const request = vi.spyOn(getBridge().agentd, 'request').mockImplementation(() => new Promise(() => {}));
     const items = [pick(APPROVALS, A2)];
     function Harness() {
-      const a = useOverviewActions(undefined, NOW, noop, noop, noop);
+      const a = useOverviewActions(undefined, NOW, noop, noop);
       return <PendingSection q={READY} items={items} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={a.onApprove} onAnswer={a.onAnswer} onReply={a.onReply} onJumpSession={noop} />;
     }
     render(<QueryClientProvider client={createQueryClient()}><Harness /></QueryClientProvider>);
@@ -151,7 +164,7 @@ describe(' 01 待处理', () => {
       dispatch: { target: 'codex', cwd: '/w/p', prompt: '修好构建', source: 'text', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', verify_cmd: null, cwd_from: { source: 'explicit' } },
     };
     function Harness() {
-      const a = useOverviewActions(undefined, NOW, noop, noop, noop);
+      const a = useOverviewActions(undefined, NOW, noop, noop);
       return <PendingSection q={READY} items={[d]} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={a.onApprove} onAnswer={a.onAnswer} onReply={a.onReply} onJumpSession={noop} />;
     }
     render(<QueryClientProvider client={createQueryClient()}><Harness /></QueryClientProvider>);
@@ -222,6 +235,14 @@ describe(' 02 进行中', () => {
   it('without coding sessions a ghost row says so', () => {
     render(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
     expect(screen.getByText('当前没有智能体会话')).toBeTruthy();
+  });
+});
+
+describe(' 02 进行中 empty', () => {
+  it('with coding sessions off and nothing running it says so instead of an empty list', () => {
+    render(<RunningSection q={READY} rows={[]} convs={0} code={undefined} activeRuns={{}} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
+    expect(screen.getByRole('button', { name: /^进行中/ })).toBeTruthy();
+    expect(screen.getByText('现在没有进行中的事')).toBeTruthy();
   });
 });
 

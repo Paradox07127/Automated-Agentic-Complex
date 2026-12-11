@@ -10,8 +10,9 @@ import i18n from '../../src/i18n';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import type { BriefTabProps } from '../../src/pages/overview/briefTabs';
 import { HerTab } from '../../src/pages/overview/HerTab';
-import { TimeTab } from '../../src/pages/overview/TimeTab';
+import { TimeTab, type DayTimelineLift } from '../../src/pages/overview/TimeTab';
 import type { TimelineEntry } from '../../src/pages/overview/today';
+import type { Session } from '../../src/domain';
 
 afterEach(() => {
   cleanup();
@@ -37,6 +38,7 @@ const routed = (tab: ReactNode) => {
   );
 };
 const props = (day: BriefDay): BriefTabProps => ({ day, pins: DEFAULT_PINS, onPins: () => {}, go: () => {}, links: {} });
+const noLine: DayTimelineLift = { q: { status: 'success', data: [] }, summaries: [], now: 0, onJumpSession: () => {} };
 const panel = (name: string) => screen.queryByRole('region', { name });
 
 describe('brief her tab', () => {
@@ -95,10 +97,21 @@ describe('brief her tab', () => {
 
 describe('brief time tab', () => {
   it('lists sites when there are any', async () => {
-    routed(<TimeTab {...props(await read())} />);
+    routed(<TimeTab {...props(await read())} dayTimeline={noLine} />);
     expect(await screen.findByRole('region', { name: '11 月 20 日时间线' })).not.toBeNull();
     expect(panel('应用')).not.toBeNull();
     expect(panel('网站')).not.toBeNull();
+  });
+
+  it('jumps to the terminal of a registered coding session on the timeline', async () => {
+    const day = await read();
+    const jump = vi.fn();
+    const t0 = new Date(`${day.date}T10:00:00`).getTime();
+    const reg = { id: 'claude:x' } as Session;
+    const entry: TimelineEntry = { id: 'seg:x', t0, t1: t0 + 600_000, title: '修登录', source: 'claude', taskId: null, open: { session: reg }, origin: 'segment' };
+    routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000, onJumpSession: jump }} />);
+    fireEvent.click((await screen.findByText('修登录')).closest('[role="button"]')!);
+    expect(jump).toHaveBeenCalledWith(reg);
   });
 
   it('opens an episode of a past day on that day', async () => {
@@ -106,7 +119,7 @@ describe('brief time tab', () => {
     const spy = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const t0 = new Date(`${day.date}T10:00:00`).getTime();
     const entry: TimelineEntry = { id: 'ep:41', t0, t1: t0 + 600_000, title: '整理发布清单', source: 'app', taskId: null, open: { ep: '41' }, origin: 'episode' };
-    routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000 }} />);
+    routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000, onJumpSession: () => {} }} />);
     fireEvent.click((await screen.findByText('整理发布清单')).closest('[role="button"]')!);
     await waitFor(() => expect(spy.mock.calls.map(([, p]) => p)).toContain(`/episodes?date=${day.date}`));
   });
@@ -115,7 +128,7 @@ describe('brief time tab', () => {
     const day = await read();
     const focus = { ...day.focus, away_min: 8.774978999296824, longest: { start: day.focus.longest?.start ?? 0, minutes: 119.97 },
       apps: [{ name: 'Code', minutes: 85.57596764564514 }], sites: [{ host: 'example.com', minutes: 3.1192379037539166 }] };
-    routed(<TimeTab {...props({ ...day, focus, items: { ...day.items, fg: { ...day.items.fg, today: 35.73255178133647 } } })} />);
+    routed(<TimeTab {...props({ ...day, focus, items: { ...day.items, fg: { ...day.items.fg, today: 35.73255178133647 } } })} dayTimeline={noLine} />);
     await screen.findByRole('region', { name: '应用' });
     const shown = [document.body.textContent, ...[...document.querySelectorAll('[title],[aria-label]')].map((e) => `${e.getAttribute('title')} ${e.getAttribute('aria-label')}`)].join(' ');
     expect(shown).not.toMatch(/\d\.\d+ ?[hm]/);
@@ -127,7 +140,7 @@ describe('brief time tab', () => {
   it('drops the sites panel when sites are empty', async () => {
     const day = await read('scr');
     expect(day.focus.sites).toEqual([]);
-    routed(<TimeTab {...props(day)} />);
+    routed(<TimeTab {...props(day)} dayTimeline={noLine} />);
     expect(await screen.findByRole('region', { name: '应用' })).not.toBeNull();
     expect(panel('网站')).toBeNull();
   });

@@ -73,6 +73,12 @@ describe('总览 folds', () => {
     expect(within(panel).getAllByRole('button', { name: /^提醒 \d/ })).toHaveLength(4);
   });
 
+  it('a past day has no 提醒 panel: the snapshot holds no reminders rung on other days', async () => {
+    await draw({ isToday: false, reminders: [] });
+    expect(screen.queryByRole('region', { name: '提醒' })).toBeNull();
+    expect(document.body.textContent).not.toContain('当日无提醒事项');
+  });
+
   it('three reminders keep one list in time order', async () => {
     await draw({ reminders: [reminder(1, true), reminder(2, false), reminder(3, false)] });
     expect(within(sec('提醒')).queryByRole('button', { name: /^已提醒/ })).toBeNull();

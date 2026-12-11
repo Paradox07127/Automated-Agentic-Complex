@@ -136,7 +136,7 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
           <>
             <InfoTip>{t('votes.tip')}</InfoTip>
             <Btn
-              variant="primary"
+              variant="secondary"
               disabled={open.length === 0}
               disabledReason={t('votes.noneOpen')}
               onClick={() => {
@@ -225,7 +225,7 @@ function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardP
         </>
       ) : (
         <div className={styles.opts} role="group" aria-label={t('votes.actions')}>
-          <Btn variant="secondary" onClick={() => onDecide('keep')}>
+          <Btn variant="primary" onClick={() => onDecide('keep')}>
             {t('votes.keep')}
           </Btn>
           <Btn variant="secondary" onClick={() => onDraft(f.text)}>

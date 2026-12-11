@@ -2,7 +2,6 @@
 import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { ellipsize, secToMs, unhidden, type Session } from '../../domain';
 import i18next from '../../i18n';
-import { uuidOf } from '../tasks/board';
 import { codeCounts } from './briefModel';
 import type { OverviewSnapshot } from './load';
 import type { DayConv, DayEpisode } from './loadBrief';
@@ -19,7 +18,8 @@ export interface TimelineEntry {
   title: string;
   source: TodaySource;
   taskId: string | null;
-  open: { sel?: string; ep?: string; conv?: string; summary?: string };
+  /** Empty when the row opens nothing: a coding session the session registry does not list. */
+  open: { sel?: string; ep?: string; conv?: string; summary?: string; session?: Session };
   origin: 'l1' | 'episode' | 'segment' | 'conv';
 }
 
@@ -125,10 +125,9 @@ export function timelineFromDay(episodes: readonly DayEpisode[], segments: WireD
     for (const s of p.sessions) {
       if (s.started_at == null) continue;
       const reg = sessions.find((x) => !x.own && x.id.endsWith(`:${s.session_id}`));
-      const sel = reg?.task_id ?? `ses:${uuidOf(s.session_id) ?? s.session_id}`;
       const t1 = s.ended_at == null ? now : secToMs(s.ended_at);
       const source = reg?.target === 'codex' || reg?.id.startsWith('codex:') ? 'codex' : 'claude';
-      put({ id: `seg:${s.session_id}`, t0: secToMs(s.started_at), t1, title: short(reg?.title ?? i18next.t('overview:summary.projectSession', { name: p.name })), source, taskId: reg?.task_id ?? null, open: { sel }, origin: 'segment' });
+      put({ id: `seg:${s.session_id}`, t0: secToMs(s.started_at), t1, title: short(reg?.title ?? i18next.t('overview:summary.projectSession', { name: p.name })), source, taskId: reg?.task_id ?? null, open: reg ? { session: reg } : {}, origin: 'segment' });
     }
     for (const o of p.own) {
       const reg = sessions.find((x) => x.id === o.session_id);

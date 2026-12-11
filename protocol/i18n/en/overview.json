@@ -177,7 +177,6 @@
     "reminded": "Reminded",
     "notDue": "Not due yet",
     "remindersEmptyToday": "No reminders today",
-    "remindersEmptyDay": "No reminders this day",
     "herToday": "Operator Lines Today",
     "herDay": "Operator Lines This Day",
     "herMore": "View Operator Activity ›",
@@ -339,6 +338,7 @@
     "justStarted": "Just started",
     "quote": "“{{text}}”",
     "noReply": "No reply yet",
+    "repliesFailed": "Couldn’t read the replies",
     "minutesAgo_one": "<num>{{count}}</num> min ago",
     "minutesAgo_other": "<num>{{count}}</num> min ago",
     "turnNo": "Turn <num>{{n}}</num>",
@@ -355,6 +355,7 @@
     "schedulesOn": "Scheduled │ <num>{{n}}</num> on",
     "what": "work in progress",
     "noSessions": "No agent sessions right now",
+    "nothing": "Nothing in progress right now",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "restAria": "Other work in progress"
@@ -387,27 +388,15 @@
       "answer": "send the answer",
       "seen": "mark the session as read",
       "jump": "switch to the terminal",
-      "snooze": "snooze the reminder",
-      "complete": "complete the reminder",
-      "cancel": "cancel the reminder",
       "pause": "pause",
-      "resume": "resume",
-      "copy": "copy",
-      "terminal": "run it in the terminal",
-      "recheck": "check the AI Engine"
+      "resume": "resume"
     },
     "jumped": "Switched to the terminal: {{agent}} │ {{title}}",
-    "snoozed_one": "Snoozed {{count}} min",
-    "snoozed_other": "Snoozed {{count}} min",
-    "canceled": "Reminder canceled",
     "observePaused": "Observing paused for 1 hour",
     "quietOn": "Do Not Disturb is on",
     "meetingOn": "Do Not Disturb is on │ Meeting",
     "observeResumed": "Observing resumed",
-    "quietOff": "Do Not Disturb is off",
-    "copied": "Copied: {{value}}",
-    "ranInTerminal": "Ran the command in the terminal: {{value}}. After you sign in, click “Check Again”",
-    "rechecked": "AI Engine check finished"
+    "quietOff": "Do Not Disturb is off"
   },
   "err": {
     "client": "The app didn’t finish this action",
@@ -459,6 +448,7 @@
     }
   },
   "timeline": {
+    "unlisted": "Unregistered session; its terminal can’t be found",
     "source": {
       "role": "Operator Task",
       "own": "Session",

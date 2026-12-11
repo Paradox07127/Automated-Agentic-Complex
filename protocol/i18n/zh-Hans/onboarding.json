@@ -64,7 +64,9 @@
   },
   "kernel": {
     "pi": "Pi（内置）",
-    "local": "{{name}}（本机）"
+    "local": "{{name}}（本机）",
+    "reading": "读取中…",
+    "missing": "{{name}}（本机，未找到）"
   },
   "char": {
     "roster": "名册",

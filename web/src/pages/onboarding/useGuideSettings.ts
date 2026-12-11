@@ -10,7 +10,7 @@ import { toast } from '../../shell/toast';
 import { failure, readModels, saveRuntime, testModels } from '../settings/api';
 import type { SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
-import { SVC, targetOf, type Target } from '../settings/fields';
+import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
 import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
@@ -87,6 +87,8 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   // A result holds for the account read and the kernel it ran on; a change to either reads it as untested.
   const [tested, setTested] = useState<{ models: WireModelSettings | null; kernel: string; test: ModelTest } | null>(null);
   const [kernels, setKernels] = useState<LocalKernel[]>([]);
+  // /character/local-kernels answered once, listing or failing.
+  const [kernelsRead, setKernelsRead] = useState(false);
   const [savedKernel, setKernel] = useState('pi');
 
   const mockOffline = preview && demoAgentdOff(demo);
@@ -213,9 +215,13 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     if (!talks || !reachable || probed.current) return;
     probed.current = true;
     get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
-      (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
+      (r) => {
+        setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels);
+        setKernelsRead(true);
+      },
       (e: unknown) => {
         probed.current = false;
+        setKernelsRead(true);
         notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' });
       },
     );
@@ -307,6 +313,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     [guideModel, agentdOff, demo, bridge, native, models, view, reload, perms, recheckPerms, goRow],
   );
 
-  const service = local ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? kernel) : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
+  // A saved kernel the list does not hold: an ACP agent is named by its registry id, having no other name here.
+  const missing = () => i18next.t('onboarding:kernel.missing', { name: kernel.startsWith('acp:') ? kernel.slice(4) : (KERNEL_LABEL[kernel] ?? kernel) });
+  const service = local
+    ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? (kernelsRead ? missing() : i18next.t('onboarding:kernel.reading')))
+    : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
   return { ctx, backendStatus, accountError, talks, connected, configured, blocker, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
 }

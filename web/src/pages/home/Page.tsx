@@ -114,7 +114,7 @@ export function HomePage() {
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const toast = useToast();
-  const act = useOverviewActions(snap, now, go, toast, () => void q.refetch());
+  const act = useOverviewActions(snap, now, toast, () => void q.refetch());
   const [draft, setDraft] = useState<CreateDraft | null>(null);
   const [quitting, setQuitting] = useState(false);
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
@@ -168,8 +168,10 @@ export function HomePage() {
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
   const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
-    const { to, plugin } = k;
-    if ((k.dev && !dev) || (to && !listed(to.page)) || (k.id === 'time' && !plugins.screen_awareness)) return [];
+    const { to } = k;
+    // 时间 needs 屏幕感知 as well as 每日简报.
+    const plugin = k.id === 'time' && plugins.daily_brief ? 'screen_awareness' : k.plugin;
+    if ((k.dev && !dev) || (to && !listed(to.page))) return [];
     const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
     const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
     if (plugin && !plugins[plugin] && !cant) return [{ ...base, dormant: offReason(plugin), onClick: () => go(switchRoute(plugin)) }];

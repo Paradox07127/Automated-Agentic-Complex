@@ -165,7 +165,6 @@
     "reminded": "通知済み",
     "notDue": "まだ時間前",
     "remindersEmptyToday": "今日のリマインダーはありません",
-    "remindersEmptyDay": "この日のリマインダーはありません",
     "herToday": "オペレーターの今日の発言",
     "herDay": "オペレーターのこの日の発言",
     "herMore": "オペレーターの動向を見る ›",
@@ -314,6 +313,7 @@
     "justStarted": "開始直後",
     "quote": "「{{text}}」",
     "noReply": "まだ返答がありません",
+    "repliesFailed": "返信を読み込めませんでした",
     "minutesAgo_other": "<num>{{count}}</num> 分前",
     "turnNo": "<num>{{n}}</num> ターン目",
     "convLabel": "会話「{{title}}」、会話ページへ",
@@ -329,6 +329,7 @@
     "schedulesOn": "定期タスク │ <num>{{n}}</num> 件有効",
     "what": "進行中の作業",
     "noSessions": "現在エージェントセッションはありません",
+    "nothing": "今は進行中のことはありません",
     "more_other": "ほか {{count}} 件",
     "restAria": "その他の進行中タスク"
   },
@@ -360,26 +361,15 @@
       "answer": "回答の送信",
       "seen": "セッションの既読化",
       "jump": "ターミナルへの切り替え",
-      "snooze": "リマインダーの延期",
-      "complete": "リマインダーの完了",
-      "cancel": "リマインダーの取り消し",
       "pause": "一時停止",
-      "resume": "再開",
-      "copy": "コピー",
-      "terminal": "ターミナルでの実行",
-      "recheck": "AIエンジンの確認"
+      "resume": "再開"
     },
     "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}",
-    "snoozed_other": "{{count}} 分延期しました",
-    "canceled": "リマインダーを取り消しました",
     "observePaused": "観察を1時間停止しました",
     "quietOn": "サイレントにしました",
     "meetingOn": "サイレントにしました │ 会議中",
     "observeResumed": "観察を再開しました",
-    "quietOff": "サイレントを解除しました",
-    "copied": "コピーしました：{{value}}",
-    "ranInTerminal": "ターミナルでコマンドを実行しました：{{value}}。ログイン後に「再確認」を押してください",
-    "rechecked": "AIエンジンの確認が完了しました"
+    "quietOff": "サイレントを解除しました"
   },
   "err": {
     "client": "アプリがこの操作を完了しませんでした",
@@ -429,6 +419,7 @@
     }
   },
   "timeline": {
+    "unlisted": "未登録のセッションのため、ターミナルが見つかりません",
     "source": {
       "role": "オペレータータスク",
       "own": "依頼セッション",

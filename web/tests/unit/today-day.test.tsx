@@ -17,7 +17,8 @@ import { DayTimeline } from '../../src/pages/overview/DayTimeline';
 import { dayKey } from '../../src/domain/time';
 import { clock } from '../../src/pages/overview/load';
 import { OverviewPage } from '../../src/pages/overview/Page';
-import { timelineFromDay, timelineFromL1 } from '../../src/pages/overview/today';
+import { timelineFromDay, timelineFromL1, type TimelineEntry } from '../../src/pages/overview/today';
+import type { Session } from '../../src/domain';
 import type { DayEpisode } from '../../src/pages/overview/loadBrief';
 import { setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
@@ -86,6 +87,39 @@ describe('今天: timeline', () => {
     ] };
     const entries = timelineFromDay([], segments, [], [], at(14, 0)).filter((e) => e.origin === 'segment');
     expect(entries.map((e) => [e.id, e.t0, e.t1])).toEqual([['seg:4e481841-8e5d-451e-9894-66354085e863', t0 * 1000, (t0 + 1200) * 1000]]);
+  });
+
+  it('a coding session the registry lists opens its terminal; one it does not list opens nothing, never a task id', () => {
+    const sess = (session_id: string) => ({ session_id, started_at: at(9, 0) / 1000, ended_at: at(9, 10) / 1000, agents_done: 0, agents_failed: 0, last_gate: null, guard_blocks: 0 });
+    const listed = 'aaaaaaaa-0000-4000-8000-000000000001';
+    const unlisted = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const segments = { date: '2026-11-23', projects: [{ project: '/r', name: 'r', sessions: [sess(listed), sess(unlisted)], own: [] }] };
+    const reg: Session = { id: `claude:${listed}`, task_id: 'ext:1', kind: 'ext', own: false, target: 'claude', display_session: null, agent: 'Claude Code', title: '修登录', state: 'idle', since: 0, cwd: '/r' };
+    const entries = timelineFromDay([], segments, [], [reg], at(14, 0));
+    expect(entries.find((e) => e.id === `seg:${listed}`)!.open).toEqual({ session: reg });
+    expect(entries.find((e) => e.id === `seg:${unlisted}`)!.open).toEqual({});
+  });
+
+  it('an entry that opens nothing is a dimmed row that says why; one with a session jumps to its terminal', () => {
+    const jump = vi.fn();
+    const onOpen = vi.fn();
+    const reg = { id: 'claude:x' } as Session;
+    const entries: TimelineEntry[] = [
+      { id: 'seg:a', t0: at(9, 0), t1: at(9, 10), title: '没登记的会话', source: 'claude', taskId: null, open: {}, origin: 'segment' },
+      { id: 'seg:b', t0: at(10, 0), t1: at(10, 10), title: '登记过的会话', source: 'claude', taskId: null, open: { session: reg }, origin: 'segment' },
+    ];
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <DayTimeline q={{ status: 'success', data: entries }} summaries={[]} now={at(14, 0)} onOpen={(e) => (e.open.session ? jump(e.open.session) : onOpen(e))} />
+      </QueryClientProvider>,
+    );
+    const dead = document.querySelector<HTMLElement>('[data-entry="seg:a"]')!;
+    expect(dead.getAttribute('aria-disabled')).toBe('true');
+    expect(dead.textContent).toContain('未登记的会话，找不到它的终端');
+    fireEvent.click(dead);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-entry="seg:b"]')!);
+    expect(jump).toHaveBeenCalledWith(reg);
   });
 
   it('113 episodes merge same-app neighbours and show at most 30 rows, each with a time and a source icon', () => {

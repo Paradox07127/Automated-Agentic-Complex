@@ -63,6 +63,8 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
         }
         right={devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
         tip={e.title}
+        disabled={Object.keys(e.open).length === 0}
+        disabledReason={t('timeline.unlisted')}
         data-entry={e.id}
         data-source={e.source}
         onClick={onOpen}

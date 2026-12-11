@@ -120,7 +120,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
         icon="send"
         frame={c.busy ? 'run' : 'idle'}
         title={c.title}
-        meta={c.last ? tr('running.quote', { text: c.last }) : tr('running.noReply')}
+        meta={c.last ? tr('running.quote', { text: c.last }) : c.last === undefined ? tr('running.repliesFailed') : tr('running.noReply')}
         state={c.busy ? <StatusLamp state="running" label={stateText('working')} /> : <span className={styles.cap}><Trans t={tr} i18nKey="running.minutesAgo" count={ago} components={{ num: <span className="num" /> }} /></span>}
         cap={devMode && <Trans t={tr} i18nKey="running.turnNo" values={{ n: c.turn_count }} components={{ num: <span className="num" /> }} />}
         label={tr('running.convLabel', { title: c.title })}
@@ -249,6 +249,11 @@ export function RunningSection(p: RunningSectionProps) {
                 {p.code === 0 && (
                   <Cell>
                     <Empty inline title={t('running.noSessions')} />
+                  </Cell>
+                )}
+                {p.code === undefined && rows.length === 0 && (
+                  <Cell>
+                    <Empty inline title={t('running.nothing')} />
                   </Cell>
                 )}
               </ul>

@@ -4229,7 +4229,7 @@ export interface Resources {
       "dormant": "30 天未使用"
     },
     "keys": {
-      "vote": "确认 / 修改 / 不属实",
+      "vote": "确认 / 修改 / 不用记",
       "select": "选择",
       "tabs": "切页签",
       "home": "返回主页"
@@ -4420,7 +4420,7 @@ export interface Resources {
       "result": {
         "keep": "已确认记住",
         "fix": "修改并记住",
-        "no": "不属实 / 忽略"
+        "no": "不用记"
       },
       "cardLabel": "待处理记忆：{{text}}",
       "picked": "[已选]  {{result}}",
@@ -4429,7 +4429,7 @@ export interface Resources {
       "actions": "确认操作",
       "keep": "确认并记住",
       "fix": "修改后记住",
-      "deny": "不属实"
+      "deny": "不用记"
     }
   };
   "menus": {
@@ -5292,7 +5292,9 @@ export interface Resources {
     },
     "kernel": {
       "pi": "Pi（内置）",
-      "local": "{{name}}（本机）"
+      "local": "{{name}}（本机）",
+      "reading": "读取中…",
+      "missing": "{{name}}（本机，未找到）"
     },
     "char": {
       "roster": "名册",
@@ -5616,7 +5618,6 @@ export interface Resources {
       "reminded": "已提醒",
       "notDue": "未到时间",
       "remindersEmptyToday": "今日无提醒事项",
-      "remindersEmptyDay": "当日无提醒事项",
       "herToday": "角色今日发言",
       "herDay": "角色当日发言",
       "herMore": "查看角色动态 ›",
@@ -5765,6 +5766,7 @@ export interface Resources {
       "justStarted": "刚刚开始",
       "quote": "「{{text}}」",
       "noReply": "尚未回复",
+      "repliesFailed": "未能读取回复",
       "minutesAgo_other": "<num>{{count}}</num> 分钟前",
       "turnNo": "第 <num>{{n}}</num> 轮",
       "convLabel": "对话「{{title}}」，前往对话页",
@@ -5780,6 +5782,7 @@ export interface Resources {
       "schedulesOn": "定时任务 │ <num>{{n}}</num> 项启用",
       "what": "进行中的工作",
       "noSessions": "当前没有智能体会话",
+      "nothing": "现在没有进行中的事",
       "more_other": "另有 {{count}} 项",
       "restAria": "其余进行中任务"
     },
@@ -5811,26 +5814,15 @@ export interface Resources {
         "answer": "提交回答",
         "seen": "标记会话已读",
         "jump": "切换终端",
-        "snooze": "延后提醒",
-        "complete": "完成提醒",
-        "cancel": "取消提醒",
         "pause": "暂停",
-        "resume": "恢复",
-        "copy": "复制",
-        "terminal": "在终端运行",
-        "recheck": "检测内核"
+        "resume": "恢复"
       },
       "jumped": "已切换至终端：{{agent}} │ {{title}}",
-      "snoozed_other": "已延后 {{count}} 分钟",
-      "canceled": "已取消提醒",
       "observePaused": "已暂停观察 1 小时",
       "quietOn": "已进入免打扰",
       "meetingOn": "已进入免打扰 │ 开会",
       "observeResumed": "已恢复观察",
-      "quietOff": "已退出免打扰",
-      "copied": "已复制：{{value}}",
-      "ranInTerminal": "已在终端运行命令：{{value}}，完成登录后请点击「重新检测」",
-      "rechecked": "已完成内核检测"
+      "quietOff": "已退出免打扰"
     },
     "err": {
       "client": "客户端未完成该操作",
@@ -5880,6 +5872,7 @@ export interface Resources {
       }
     },
     "timeline": {
+      "unlisted": "未登记的会话，找不到它的终端",
       "source": {
         "role": "角色任务",
         "own": "派发的会话",

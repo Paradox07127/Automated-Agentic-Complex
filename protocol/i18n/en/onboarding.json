@@ -64,7 +64,9 @@
   },
   "kernel": {
     "pi": "Pi (Built-in)",
-    "local": "{{name}} (on this computer)"
+    "local": "{{name}} (on this computer)",
+    "reading": "Loading…",
+    "missing": "{{name}} (on this computer, not found)"
   },
   "char": {
     "roster": "Roster",

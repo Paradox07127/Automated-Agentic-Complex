@@ -22,7 +22,8 @@ export interface DayConv {
   updated_at: number;
   turn_count: number;
   turns: Array<{ t0: number; t1: number }>;
-  last: string | null;
+  /** null when no turn has a reply; undefined when its turns could not be read. */
+  last?: string | null;
 }
 
 /** The brief's reads; a null region could not be read and the rest still shows. */
@@ -56,7 +57,7 @@ async function readConvs(now: number): Promise<DayConv[] | null> {
     rows.map(async (c): Promise<DayConv> => {
       const r = await settle(get<{ turns: WireTurn[] }>(`/conversations/${seg(c.id)}/turns`));
       const turns = (r?.turns ?? []).filter((t) => dayKey(secToMs(t.started_at)) === today);
-      const last = [...(r?.turns ?? [])].reverse().find((t) => t.reply)?.reply ?? null;
+      const last = r ? ([...r.turns].reverse().find((t) => t.reply)?.reply ?? null) : undefined;
       return {
         id: c.id,
         title: c.title,

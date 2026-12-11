@@ -13,7 +13,6 @@ import { mockRoutes, type MockRoute } from '../../src/mock';
 import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, S_5E10, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { errText } from '../../src/features/error';
-import { RUNTIME_KEY } from '../../src/data/runtime';
 import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
 import { readDay, readRole, readRunning, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
@@ -152,13 +151,12 @@ async function snap(): Promise<OverviewSnapshot> {
 
 function actions(s: OverviewSnapshot, extra: MockRoute[] = []) {
   const spy = serve(extra);
-  const go = vi.fn();
   const toast = vi.fn();
   const refetch = vi.fn();
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const hook = renderHook(() => useOverviewActions(s, NOW, go, toast, refetch), { wrapper });
-  return { spy, go, toast, refetch, client, hook };
+  const hook = renderHook(() => useOverviewActions(s, NOW, toast, refetch), { wrapper });
+  return { spy, toast, refetch, client, hook };
 }
 
 describe('overview writes', () => {
@@ -197,30 +195,6 @@ describe('overview writes', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已继续执行'));
   });
 
-  it('snoozes by 10 or 60, completes and cancels reminders without a body', async () => {
-    const s = await snap();
-    const { spy, toast, hook } = actions(s);
-    const r = s.reminders.find((x) => !x.triggered)!;
-    act(() => hook.result.current.onSnooze(r, 10));
-    act(() => hook.result.current.onComplete(r));
-    act(() => hook.result.current.onCancel(r));
-    expect(spy).toHaveBeenCalledWith('POST', `/commitments/${r.id}/snooze`, { minutes: 10 });
-    expect(spy).toHaveBeenCalledWith('POST', `/commitments/${r.id}/complete`, undefined);
-    expect(spy).toHaveBeenCalledWith('POST', `/commitments/${r.id}/cancel`, undefined);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已延后 10 分钟：交报销单'));
-    await waitFor(() => expect(hook.result.current.gone[r.id]).toBe(true));
-  });
-
-  it('完成 on a one-time reminder agentd already fulfilled when it announced it counts as done, as on the desktop card', async () => {
-    const s = await snap();
-    const { toast, hook } = actions(s, [{ method: 'POST', path: '/commitments/:id/complete',
-      handler: () => ({ status: 409, body: { error: 'illegal_transition' } }) }]);
-    const r = s.reminders[0]!;
-    act(() => hook.result.current.onComplete(r));
-    await waitFor(() => expect(hook.result.current.gone[r.id]).toBe(true));
-    expect(toast).toHaveBeenCalledWith(`已完成：${r.title}`);
-  });
-
   it('pauses and resumes through the three PUT /observation routes and shows what agentd answered', async () => {
     const s = await snap();
     const { spy, hook } = actions(s);
@@ -249,20 +223,6 @@ describe('overview writes', () => {
     expect(nextMorning(new Date(2026, 9, 29, 6).getTime())).toBe(new Date(2026, 9, 29, 7).getTime());
   });
 
-  it('rechecks the kernel with GET /character/runtime?refresh=1 and switches by navigating only', async () => {
-    const s = await snap();
-    const { spy, go, toast, refetch, client, hook } = actions(s);
-    act(() => hook.result.current.onKernel('recheck'));
-    // The reply replaces the shared runtime entry the overview reads.
-    await waitFor(() => expect(runtimeOf(client.getQueryData(RUNTIME_KEY)!).kernel?.runtime.id).toBe('codex'));
-    expect(spy.mock.calls).toEqual([['GET', '/character/runtime?refresh=1', undefined]]);
-    expect(refetch).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith('已完成内核检测');
-    spy.mockClear();
-    act(() => hook.result.current.onKernel('switch', 'pi'));
-    expect(go).toHaveBeenCalledWith({ page: 'settings', group: 'kernel' });
-    expect(spy).not.toHaveBeenCalled();
-  });
 });
 
 describe('overview feed', () => {
