@@ -2,7 +2,7 @@ import type { OnboardingState, OnboardingStep } from '../../bridge';
 import type { TabStep } from '../../ui/Tabs';
 
 /** What a passed step still needs: 对话 an account that tested through, 声音 a permission the system refused. */
-export interface StepNeeds {
+interface StepNeeds {
   chat: boolean;
   voice: boolean;
 }

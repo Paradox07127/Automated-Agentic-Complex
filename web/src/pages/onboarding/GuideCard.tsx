@@ -1,7 +1,7 @@
 import { pad2 } from './copy';
 import styles from './GuideCard.module.css';
 
-export interface GuideCardProps {
+interface GuideCardProps {
   /** The step's number, drawn hollow and large; 0 while the guide reads. */
   n: number;
   title: string;

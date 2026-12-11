@@ -120,21 +120,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const reachable = backendReachable(backendStatus);
   const agentdOff = backendStatus === 'offline';
 
-  useEffect(() => {
-    let live = true;
-    bridge.settings.read().then(
-      (snap) => {
-        if (!live) return;
-        const saved = preview ? demoSaved(demo, snap.saved) : snap.saved;
-        setNative({ rows: {}, saved, statuses: snap.statuses });
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [bridge, preview, demo]);
-
   const permBridge = useMemo(
     () => (preview ? { ...bridge, permissions: { ...bridge.permissions, status: () => bridge.permissions.status().then((s) => demoPerms(demo, s)) } } : bridge),
     [bridge, preview, demo],
@@ -155,9 +140,25 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const model = useSettingsModel({ pending: [] }, { native, models, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
   const { setVals, notify, save } = model;
+
+  useEffect(() => {
+    let live = true;
+    bridge.settings.read().then(
+      (snap) => {
+        if (!live) return;
+        const saved = preview ? demoSaved(demo, snap.saved) : snap.saved;
+        setNative({ rows: {}, saved, statuses: snap.statuses });
+      },
+      () => live && notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger', persistent: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [bridge, preview, demo, notify]);
+
   const startedAt = useRef(view.agentdStartedAt);
   startedAt.current = view.agentdStartedAt;
-  // Every guide row saves at once: config.json rows through the shell (which allows only the guide's five), the account through agentd.
+  // Every guide row saves at once: config.json rows through the shell (which allows only the guide's settings), the account through agentd.
   const set = useCallback(
     (id: string, v: SettingValue) => {
       if (targetOf(id)) {
@@ -200,12 +201,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     let live = true;
     get<WireRuntimePublic>('/character/runtime').then(
       (r) => live && setKernel(r.backend === 'pi' ? 'pi' : kernelId(r)),
-      () => {},
+      (e: unknown) => live && notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
     );
     return () => {
       live = false;
     };
-  }, [talks, reachable]);
+  }, [talks, reachable, notify]);
   // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
   const probed = useRef(false);
   useEffect(() => {
@@ -213,11 +214,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     probed.current = true;
     get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
       (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
-      () => {
+      (e: unknown) => {
         probed.current = false;
+        notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' });
       },
     );
-  }, [talks, reachable, preview, demo]);
+  }, [talks, reachable, preview, demo, notify]);
 
   const pickKernel = useCallback(
     (id: string) => {

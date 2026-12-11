@@ -1,4 +1,4 @@
-import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchKey } from '../../ui/game';
@@ -14,8 +14,6 @@ export interface ListKey {
   hotkey?: string | undefined;
   /** Why this machine cannot do it: the key is disabled. */
   off?: string | undefined;
-  /** PowerMark compact: its plug-in is off, the key still opens the page. */
-  mark?: ReactNode;
   /** Its plug-in is off: drawn dim at the list's end, it opens the switch; the text says so on hover and to screen readers. */
   dormant?: string | undefined;
   /** A red dot on the key, and on the line over or under the list while the key is out of view. */
@@ -139,7 +137,6 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
               hotkey={key.hotkey}
               off={key.off}
               dormant={key.dormant}
-              mark={key.mark}
               dot={key.dot}
               clip={{ top: C.y + LIST.top - box.top, bottom: C.y + LIST.bottom - box.top, fade: LIST.fade }}
               out={out}

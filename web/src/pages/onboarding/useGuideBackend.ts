@@ -24,7 +24,7 @@ function failedCheck(error: unknown): GuideBackendStatus {
   return 'diagnosticsError';
 }
 
-/** The onboarding surface can read diagnostics, but has no feed connection or runtime subscription. */
+/** The onboarding surface has no feed connection; it polls diagnostics. */
 export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccount: boolean) => void) {
   const [status, setStatus] = useState<GuideBackendStatus>('checking');
   const [diag, setDiag] = useState<WireDiagState | null>(null);

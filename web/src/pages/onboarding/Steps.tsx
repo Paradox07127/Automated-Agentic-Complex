@@ -83,8 +83,9 @@ export function StepChar({ o }: { o: Onboarding }) {
   return (
     <Frame n={1}>
       <SetSection title={t('char.roster')}>
+        {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
         {list.length === 0 ? (
-          <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+          !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
         ) : (
           <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')}>
             {list.map((r) => (
@@ -134,8 +135,9 @@ const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 /** The saved service's 模型: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
  *  `missing` says on the row that no model holds 下一步. */
 function ModelRow({ connected, missing }: { connected: boolean; missing: boolean }) {
-  const { t } = useTranslation('onboarding');
-  const { models } = useSettings();
+  const { t } = useTranslation(['onboarding', 'ui']);
+  const { model, models } = useSettings();
+  const { notify } = model;
   const c = useControls();
   const saved = models?.provider;
   const [catalog, setCatalog] = useState<{ svc: string; list: WireCatalog } | null>(null);
@@ -145,12 +147,12 @@ function ModelRow({ connected, missing }: { connected: boolean; missing: boolean
     let live = true;
     readCatalog().then(
       (list) => live && setCatalog({ svc: saved, list }),
-      () => {},
+      (e: unknown) => live && notify({ message: t('ui:pageIssues.readFailed', { what: labelOf('chatModel'), reason: failure(e).text }), severity: 'danger' }),
     );
     return () => {
       live = false;
     };
-  }, [readable, saved]);
+  }, [readable, saved, notify, t]);
   const listed = catalog && catalog.svc === saved ? catalog.list.models : [];
   return (
     <SetRow

@@ -20,7 +20,7 @@ const rejected = (e: unknown): Failure => {
 /** prepare and commit are agentd's steps, avatar the renderer's. */
 const SWITCH_PART = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' } as const;
 
-export function opErrorText(e: unknown): string {
+function opErrorText(e: unknown): string {
   const err = (e ?? {}) as Partial<BridgeError>;
   const code = OP_CODES.find((c) => c === err.code);
   return code ? i18next.t(`onboarding:op.${code}`) : failureText({ status: 0, code: err.code ?? null, detail: err.detail ?? null }).text;
@@ -33,6 +33,8 @@ export interface Onboarding {
   s: OnboardingState | null;
   /** The roster; null until read or when the read fails. */
   characters: CharacterEntry[] | null;
+  /** Why the last roster read failed; null once it succeeds. */
+  rosterError: string | null;
   /** The active character of the roster. */
   current: CharacterEntry | null;
   readCharacters: () => void;
@@ -59,6 +61,7 @@ export function useOnboarding(): Onboarding {
   }, [flags.demo, flags.state]);
   const [s, setS] = useState<OnboardingState | null>(null);
   const [characters, setCharacters] = useState<CharacterEntry[] | null>(null);
+  const [rosterError, setRosterError] = useState<string | null>(null);
   const [reads, setReads] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<OpName | null>(null);
@@ -79,8 +82,12 @@ export function useOnboarding(): Onboarding {
     getBridge()
       .character.list()
       .then(
-        (list) => live && setCharacters(window.agenticComplex ? list : demoRoster(flags.demo, list)),
-        () => {},
+        (list) => {
+          if (!live) return;
+          setRosterError(null);
+          setCharacters(window.agenticComplex ? list : demoRoster(flags.demo, list));
+        },
+        (e: unknown) => live && setRosterError(i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: opErrorText(e) })),
       );
     return () => {
       live = false;
@@ -164,5 +171,5 @@ export function useOnboarding(): Onboarding {
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
-  return { s, characters, current, readCharacters, pick, importPackage, desk, hotkeys: state?.hotkeys ?? {}, loadError, busy, opError, run, reload };
+  return { s, characters, rosterError, current, readCharacters, pick, importPackage, desk, hotkeys: state?.hotkeys ?? {}, loadError, busy, opError, run, reload };
 }

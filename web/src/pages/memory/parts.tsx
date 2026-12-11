@@ -1,8 +1,9 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
 import { Barcode, MicroLabel } from '../../ui/game';
+import { useMaxWidth } from '../pipeline/narrow';
 import { SRC } from './model';
 import cells from './Cells.module.css';
 import styles from './parts.module.css';
@@ -36,19 +37,8 @@ export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) =
 /** The dark data panel's class, for a panel that lays out its own children. */
 export const PANEL = styles.pn;
 
-const NARROW = '(max-width: 1199px)';
-const mq = () => (typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null);
 /** Below 1200 px the detail column folds into a drawer that opens over the list. */
-export function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (on) => {
-      const m = mq();
-      m?.addEventListener('change', on);
-      return () => m?.removeEventListener('change', on);
-    },
-    () => mq()?.matches ?? false,
-  );
-}
+export const useNarrow = (): boolean => useMaxWidth(1199);
 
 /** Source mark: filled = 你说的, dot = 你确认的, half = 她看到的, dashed hatch = 她猜的; the word goes beside it. */
 export const SrcMark = ({ src }: { src: MemorySource }) => <i className={styles.sg} data-s={SRC[src].key} aria-hidden="true" />;

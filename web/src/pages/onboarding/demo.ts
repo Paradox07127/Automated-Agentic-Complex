@@ -7,7 +7,7 @@ import type { LocalKernel } from './useGuideSettings';
 
 /** The step each view opens on; the steps before it count as passed. */
 const STEP: Record<string, number> = {
-  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'agentd-off': 2, skip: 2,
+  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'agentd-off': 2,
   voice: 3, 'voice-novoice': 3, 'voice-granted': 3,
   done: 4,
 };

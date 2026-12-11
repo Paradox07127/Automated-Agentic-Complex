@@ -249,7 +249,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(12)}>
             <Disc
               title={snapshotOn ? t('common:status.pending') : t('page.now')}
-              urgent={pendingOn && q.data ? pending : []}
+              urgent={!pendingOn ? [] : q.data ? pending : q.isError ? null : []}
               report={report}
               running={runItems}
               act={act}

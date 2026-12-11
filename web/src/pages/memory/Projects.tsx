@@ -31,7 +31,7 @@ const STATUS: ReadonlyArray<{ id: Status; icon: GlyphName }> = [
 const AGENT: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' };
 
 /** Search over the title, goal and progress, as the fact list searches its text. */
-export function projectMatches(t: WorkTask, q: string): boolean {
+function projectMatches(t: WorkTask, q: string): boolean {
   const s = q.trim().toLowerCase();
   return !s || `${t.title} ${t.goal} ${t.progress}`.toLowerCase().includes(s);
 }

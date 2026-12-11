@@ -6,8 +6,8 @@ import { still } from '../character/charMotion';
 import styles from './Page.module.css';
 
 const IN = gameClips.guideMediaIn;
-/** Tracks on the layers that stay across page turns: the blur, the bottom ramp, the hint and the primary button. */
-const STAY = ['blur', 'ramp', 'hint', 'close'];
+/** Tracks on the layers that stay across page turns: the blur, the hint and the primary button. */
+const STAY = ['blur', 'hint', 'close'];
 const part = (keys: (k: string) => boolean, duration = IN.duration): GameClip => ({ ...IN, duration, tracks: IN.tracks.filter((t) => keys(t.key)) });
 const BACK_IN = part((k) => k !== 'close' && STAY.includes(k));
 const CLOSE_IN = part((k) => k === 'close');

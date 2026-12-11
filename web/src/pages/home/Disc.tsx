@@ -24,8 +24,8 @@ const DENY = PROTOCOL.answers.deny as AnswerLabel;
 export interface DiscProps {
   /** The disc's accessible name. */
   title: string;
-  /** What waits on the user now, most urgent first. */
-  urgent: readonly PendingItem[];
+  /** What waits on the user now, most urgent first; null when the first read failed. */
+  urgent: readonly PendingItem[] | null;
   /** Absent while 日报与简报 is off: nothing reads today's runs. */
   report: Report | null;
   /** What runs now; null while neither 智能体会话 nor 派发任务与定时任务 is on. */
@@ -172,8 +172,8 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
   const plugins = usePlugins();
   const tabs: Tab[] = ['pending', ...(running ? (['running'] as const) : [])];
   const [picked, setPicked] = useState<Tab | null>(null);
-  const tab = picked && tabs.includes(picked) ? picked : urgent.length > 0 || !running?.length ? 'pending' : 'running';
-  const count: Record<Tab, number | null> = { pending: urgent.length, running: running?.length ?? null };
+  const tab = picked && tabs.includes(picked) ? picked : !urgent || urgent.length > 0 || !running?.length ? 'pending' : 'running';
+  const count: Record<Tab, number | null> = { pending: urgent?.length ?? null, running: running?.length ?? null };
   // dir: which way the last turn went, for the panel's slide; swiped: the last drag turned (or tried to turn) the page,
   // so the click it ends in is not a press; wheel: the swipe so far, when it last moved and when it last turned.
   const [dir, setDir] = useState<1 | -1>(1);
@@ -219,7 +219,7 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
     turn(w.dx > 0 ? 1 : -1);
     wheel.current = { dx: 0, last: e.timeStamp, at: e.timeStamp };
   };
-  const [first, ...rest] = urgent;
+  const [first, ...rest] = urgent ?? [];
   if (idle)
     return (
       <section className={styles.disc} aria-label={title} data-g="map">
@@ -257,7 +257,7 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
             {rest.length > 0 && <DarkRow compact lead={<Icon name="hand" size={14} />} title={t('disc.moreWait', { count: rest.length })} onPress={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))} />}
           </>
         ) : (
-          <p className={styles.calm}>{t('disc.calm')}</p>
+          <p className={styles.calm}>{urgent ? t('disc.calm') : t('status.conn.failed')}</p>
         )}
       </div>
       {report && <ReportPlate {...report} />}

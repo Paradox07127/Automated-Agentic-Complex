@@ -19,7 +19,7 @@ export const backendIndicator = (status: GuideBackendStatus): { tone: VisualStat
   text: i18next.t(`onboarding:backend.${status}`),
 });
 
-export interface StepCopy {
+interface StepCopy {
   /** The step's key in the onboarding table: its cell's name, title and lead. */
   id: 'char' | 'chat' | 'voice' | 'done';
   icon: IconName;
