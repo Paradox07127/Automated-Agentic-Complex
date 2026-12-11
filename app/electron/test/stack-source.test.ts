@@ -1,5 +1,4 @@
-// The stack's approval and announcement cards (src/common/stack-source.ts) with the cases and values of StackSourceTests and
-// StackDecisionsTests that cover them.
+// The stack's approval and announcement cards (src/common/stack-source.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComputerUsePanelState } from '../src/common/computer-control.ts';

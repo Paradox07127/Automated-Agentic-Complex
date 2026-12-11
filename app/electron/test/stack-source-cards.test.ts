@@ -1,6 +1,5 @@
 // The stack's question, reminder, delivery, coding review, voice hint and drop cards, the resume notice, and the poll's
-// system pause (src/common/stack-source.ts, src/common/stack-cards.ts), with the cases and values of StackSourceTests,
-// StackDecisionsTests and StackSourcePollTests that cover them.
+// system pause (src/common/stack-source.ts, src/common/stack-cards.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
@@ -1092,7 +1091,7 @@ test('a Windows path dropped on her is named by its last segment', () => {
   assert.deepEqual((h.cards[0]!.items as Json[])[0], { kind: 'file', path: 'C:\\Users\\a\\b.txt', name: 'b.txt', handle: 'H1' });
 });
 
-// MARK: System pause (StackSourcePollTests)
+// MARK: System pause
 
 function polled(every: number) {
   const transport = new Transport();

@@ -45,7 +45,7 @@ export class ControlError extends Error {
   }
 }
 
-/** The grants' constants (user decision 10-31) and its snapshot limits. */
+/** The grants' constants and its snapshot limits. */
 export const CONSENT = { controlActions: 20, controlSeconds: 120, grantSeconds: 600, snapshotSeconds: 60, snapshotsKept: 16 } as const;
 
 /** No model output can create a grant. `snapshot` takes the helper's snapshot id. */

@@ -164,7 +164,7 @@ const listed = {
   ],
 };
 
-test('captureWindowNow: the listed window with the front sample’s browser state; a background browser window is unknown', () => {
+test('a window capture takes the listed window with the front sample’s browser state; a background browser window is unknown', () => {
   const windows = decodeWindows(listed);
   assert.equal(windows.length, 2);
   const front = windowNow(windows, 640, sample({ front: win({ urlHost: null }) }), false);
@@ -375,7 +375,7 @@ test('AgentdClient results: text 202 accepted or blocked, image 202, failure 200
   assert.deepEqual(lookResult({ status: 409, body: { error: 'blocked', reason: 'vision_off' } }), { kind: 'blocked', reason: 'vision_off' });
 });
 
-test('lookNow: the front title, else its app', () => {
+test('a look reads the front title, else its app', () => {
   assert.equal(lookTitle(sample()), 'notes.txt');
   assert.equal(lookTitle(sample({ front: win({ title: '' }) })), 'TextEdit');
   assert.equal(lookTitle(null), null);
