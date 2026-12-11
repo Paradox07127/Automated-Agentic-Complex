@@ -2,6 +2,7 @@
 unchanged: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le mono WAV, PCM per segment),
 GET --list-devices output in gsv_server's format."""
 import argparse
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -71,7 +72,7 @@ def main():
     if a.device == "cpu":
         mx.set_default_device(mx.cpu)
     mx.set_cache_limit(a.cache_mb << 20)
-    log_file = open(os.path.join(a.log_dir, "gsv_mlx_server.log"), "a") if a.log_dir and os.makedirs(
+    log_file = open(os.path.join(a.log_dir, "gsv_mlx_server.log"), "a", encoding="utf-8") if a.log_dir and os.makedirs(
         a.log_dir, exist_ok=True) is None else None
 
     def log(msg):
@@ -85,7 +86,6 @@ def main():
     engine = Engine(a.models, (host, int(port)), a.idle_unload, log, fix=a.postprocess == "fix")
     engine.ensure_loaded()
     allowed = [os.path.realpath(p) + os.sep for p in a.allow_path]
-    state = {"waiters": 0}
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -105,13 +105,14 @@ def main():
             self._json(code, {"code": code, "error": ec, "message": msg})
 
         def _authorized(self):
-            return not a.token or self.headers.get("Authorization", "") == "Bearer " + a.token
+            return not a.token or hmac.compare_digest(self.headers.get("Authorization", "").encode(),
+                                                      ("Bearer " + a.token).encode())
 
         def do_GET(self):
             url = urlsplit(self.path)
             if url.path == "/health":
                 return self._json(200, {"ok": True, "engine": "ready", "voice": engine.voice, "reloading": False,
-                                        "sidecar": engine.sidecar_alive(), "queue": 0, "waiters": state["waiters"]})
+                                        "sidecar": engine.sidecar_alive(), "queue": 0})
             if not self._authorized():
                 return self._error(401, "unauthorized", "missing or invalid token")
             if url.path in ("/set_gpt_weights", "/set_sovits_weights"):
@@ -141,7 +142,6 @@ def main():
             p["ref_audio_path"] = ref
             timing = {"text": 0.0, "ar": 0.0, "synth": 0.0, "tokens": 0}
             t0 = time.perf_counter()
-            state["waiters"] += 1
             try:
                 if p["stream"]:
                     self.send_response(200)
@@ -169,8 +169,6 @@ def main():
             except (BrokenPipeError, ConnectionResetError):
                 log("client disconnected")
                 return
-            finally:
-                state["waiters"] -= 1
             total = time.perf_counter() - t0
             log(f"tts voice={engine.voice} segs={timing.get('segments')} tokens={timing['tokens']} | "
                 f"ref {timing.get('ref', 0) * 1000:.0f} text {timing['text'] * 1000:.0f} ar {timing['ar'] * 1000:.0f} "

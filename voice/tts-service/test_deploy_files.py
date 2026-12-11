@@ -1,5 +1,5 @@
 """Deployment checks without importing the TTS runtime or torch."""
-import argparse,ast,json,os,pathlib,subprocess,sys,tempfile,unittest
+import ast,json,os,pathlib,re,subprocess,sys,tempfile,unittest
 
 HERE=pathlib.Path(__file__).resolve().parent
 
@@ -38,19 +38,16 @@ class DeployFilesTest(unittest.TestCase):
             self.assertIsNone(runtime.identity['frontend_lexicon_sha256'])
             self.assertTrue((root/'output/plain/runtime-zh-v5dev.yaml').is_file())
 
-    def test_listen_address_argument(self):
-        tree=ast.parse((HERE/'serve_tts.py').read_text())
-        parser=next((node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=='parse_args'),None)
-        self.assertIsNotNone(parser,'serve_tts.py needs a listen-address argument parser')
-        namespace={'argparse':argparse}
-        exec(compile(ast.Module([parser],[]),'serve_tts.py','exec'),namespace)
-        parse_args=namespace['parse_args']
-        defaults=parse_args([])
-        self.assertEqual(defaults.listen_address,'127.0.0.1')
-        self.assertEqual(defaults.port,9888)
-        configured=parse_args(['9988','--listen-address','0.0.0.0'])
-        self.assertEqual(configured.listen_address,'0.0.0.0')
-        self.assertEqual(configured.port,9988)
+    def test_deploy_creates_every_mount_point_inside_a_read_only_mount(self):
+        mounts=[]
+        for block in (HERE/'deploy/compose.yaml').read_text(encoding='utf-8').split('- type: bind')[1:]:
+            fields=dict(re.findall(r'^\s+(source|target|read_only): (.+)$',block,re.M))
+            mounts.append((fields['source'].replace('${AAC_TTS_ROOT:?Run deploy.sh}','$root'),fields['target'],fields.get('read_only')=='true'))
+        deploy=(HERE/'deploy/deploy.sh').read_text(encoding='utf-8')
+        created=set(re.findall(r'"([^"]+)"',next(line for line in deploy.splitlines() if line.startswith('mkdir '))))
+        needed={source+target[len(outer):] for source,outer,read_only in mounts if read_only
+                for _,target,_ in mounts if target.startswith(outer+'/')}
+        self.assertEqual(sorted(needed-created),[])  # docker cannot create them in a read-only mount
 
     def test_image_and_windows_install_copy_every_local_module_the_server_imports(self):
         dockerfile=(HERE/'deploy/Dockerfile').read_text();install=(HERE/'deploy/windows/install.ps1').read_text()

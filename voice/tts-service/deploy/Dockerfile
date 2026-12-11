@@ -15,8 +15,9 @@ RUN git clone https://github.com/RVC-Boss/GPT-SoVITS.git /opt/GPT-SoVITS \
 COPY voice/tts-service/requirements-tts.lock /tmp/requirements-tts.lock
 RUN python -m pip install --no-cache-dir --require-hashes --no-deps --no-binary=opencc --extra-index-url https://download.pytorch.org/whl/cu128 -r /tmp/requirements-tts.lock
 
-RUN rm -rf /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models \
-    && ln -s /srv/tts/pretrained_models /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models
+RUN rm -rf /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models /opt/GPT-SoVITS/GPT_SoVITS/text/G2PWModel \
+    && ln -s /srv/tts/pretrained_models /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models \
+    && ln -s /srv/tts/G2PWModel /opt/GPT-SoVITS/GPT_SoVITS/text/G2PWModel
 WORKDIR /opt/tts-service
 COPY voice/tts-service/serve_tts.py voice/tts-service/tts_runtime.py voice/tts-service/auth.py \
     voice/tts-service/model_residency.py voice/tts-service/segment_meta.py voice/tts-service/cues.py \

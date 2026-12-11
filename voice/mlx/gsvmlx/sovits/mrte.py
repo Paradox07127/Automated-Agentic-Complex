@@ -7,7 +7,7 @@ import math
 import mlx.core as mx
 import mlx.nn as nn
 
-from ..utils.layers import Conv1d, Conv1dGLU, LayerNormChannels, LinearNorm, Mish
+from ..utils.layers import Conv1d, Conv1dGLU, LinearNorm, Mish
 from .attentions import MultiHeadAttention
 
 

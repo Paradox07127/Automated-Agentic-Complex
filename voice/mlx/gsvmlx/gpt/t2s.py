@@ -153,44 +153,6 @@ class T2SBlock:
         out = self._linear(out, "out_w", "out_b")
         return out, k_cache, v_cache
 
-    def _attn_fastcache(self, x: mx.array, cache: dict | None, mask: mx.array | None,
-                        pos: int):
-        """Attention against a PREALLOCATED (B, H, T_max, D) KV buffer.
-
-        Identical math to _attn with an incrementally built cache: the buffer
-        holds the same values in the same order — new keys/values are written
-        at slot ``pos`` (slice update, no history copy) and attention reads
-        the lazy slice [.., :pos+1, ..]. The legacy path copies the whole
-        history per step (concatenate) and re-splits heads per step; this one
-        writes one slot and never re-touches history. Returns the same
-        attention output plus the (unchanged except slot pos) buffer dict.
-        """
-        b, t, d = x.shape
-        qkv = self._linear(x, "qkv_w", "qkv_b")
-        q, k, v = qkv[..., :d], qkv[..., d : 2 * d], qkv[..., 2 * d :]
-
-        def split_heads(t4: mx.array) -> mx.array:
-            return t4.reshape(b, t4.shape[1], self.num_heads, self.head_dim).transpose(0, 2, 1, 3)
-
-        if cache is None:
-            t_total = t
-            kh, vh = split_heads(k), split_heads(v)
-        else:
-            kh, vh = split_heads(k), split_heads(v)
-            cache["k"][:, :, pos : pos + t, :] = kh
-            cache["v"][:, :, pos : pos + t, :] = vh
-            kh = cache["k"][:, :, : pos + t, :]
-            vh = cache["v"][:, :, : pos + t, :]
-        qh = split_heads(q)
-        out = mx.fast.scaled_dot_product_attention(
-            qh, kh, vh, scale=1.0 / math.sqrt(self.head_dim),
-            mask=mask if mask is not None else None)
-        out = out.transpose(0, 2, 1, 3).reshape(b, t, d)
-        out = self._linear(out, "out_w", "out_b")
-        if cache is None:
-            return out, kh, vh
-        return out, cache, cache
-
     def run(self, x: mx.array, emb_cond: mx.array | None, mask: mx.array | None,
             k_cache: mx.array | KVBuffer | None, v_cache: mx.array | KVBuffer | None,
             prefill: bool):
@@ -204,17 +166,6 @@ class T2SBlock:
         x = self._ln(x + attn, 1, emb_cond)
         x = self._ln(self._mlp_residual(x), 2, emb_cond)
         return x, k_cache, v_cache
-
-    def run_fastcache(self, x: mx.array, emb_cond: mx.array | None,
-                      cache: dict | None, pos: int, mask: mx.array | None = None):
-        """Prefill (cache=None) or one decode step against a preallocated KV
-        buffer (see _attn_fastcache). Returns (x, cache_a, cache_b): prefill
-        yields the head-split kh/vh to be wrapped into padded buffers; a
-        decode step yields the updated cache dict in both slots."""
-        attn, c1, c2 = self._attn_fastcache(x, cache, mask, pos)
-        x = self._ln(x + attn, 1, emb_cond)
-        x = self._ln(x + self._mlp(x), 2, emb_cond)
-        return x, c1, c2
 
 
 class Text2SemanticDecoder:
@@ -254,16 +205,8 @@ class Text2SemanticDecoder:
     def infer(self, phones: mx.array, bert_feature: mx.array, prompt: mx.array,
               top_k: int = 15, top_p: float = 1.0, temperature: float = 1.0,
               repetition_penalty: float = 1.35, early_stop_num: int | None = None,
-              key: mx.array | None = None, fast_cache: bool = False) -> mx.array:
-        """Batch=1 AR decode with KV cache. Returns generated semantic tokens (1, T).
-
-        fast_cache=False (default) is the concat-cache path, bit-identical to
-        the verified streams (anchors/parity gates). fast_cache=True uses
-        preallocated buffers: strictly less memory traffic (wins at long T)
-        but SDPA over non-contiguous views takes a different fp16 kernel path,
-        which flips inverse-CDF near-ties -> different (equally valid) token
-        stream. Never enable it for anchor/parity runs.
-        """
+              key: mx.array | None = None) -> mx.array:
+        """Batch=1 AR decode with KV cache. Returns generated semantic tokens (1, T)."""
         early_stop_num = early_stop_num if early_stop_num is not None else self.early_stop_num
         if key is None:
             key = mx.random.key(0)
@@ -272,7 +215,7 @@ class Text2SemanticDecoder:
         y = prompt
         prefix_len = y.shape[1]
         cpu_sample_info = os.environ.get("GSOVITS_AR_CPU_SAMPLE_INFO", "1") == "1"
-        buffered_kv = not fast_cache and os.environ.get("GSOVITS_AR_TMAJOR_CACHE", "1") == "1"
+        buffered_kv = os.environ.get("GSOVITS_AR_TMAJOR_CACHE", "1") == "1"
         predict_weights = {}
 
         y_emb = self.ar_audio_embedding[y]
@@ -292,42 +235,17 @@ class Text2SemanticDecoder:
 
         k_cache: list = [None] * len(self.blocks)
         v_cache: list = [None] * len(self.blocks)
-        caches: list = [None] * len(self.blocks)
-        t_max = src_len + 1500  # decode loop is hard-capped at 1500 steps
         emb_cond = None
         for idx in range(1500):
-            if fast_cache:
+            for bi, block in enumerate(self.blocks):
                 if idx == 0:
-                    kh_list, vh_list = [], []
-                    for block in self.blocks:
-                        out, kh_i, vh_i = block.run_fastcache(
-                            out, emb_cond, None, 0, mask=causal)
-                        kh_list.append(kh_i)
-                        vh_list.append(vh_i)
-                    # one-time wrap into preallocated buffers (dtype follows
-                    # the computed k/v; slice writes afterwards, no copies)
-                    for bi in range(len(self.blocks)):
-                        kh, vh = kh_list[bi], vh_list[bi]
-                        kb = mx.zeros((1, kh.shape[1], t_max, kh.shape[3]), dtype=kh.dtype)
-                        kb[:, :, :src_len, :] = kh
-                        vb = mx.zeros((1, vh.shape[1], t_max, vh.shape[3]), dtype=vh.dtype)
-                        vb[:, :, :src_len, :] = vh
-                        caches[bi] = {"k": kb, "v": vb}
+                    out, k_cache[bi], v_cache[bi] = block.run(
+                        out, emb_cond, causal, k_cache[bi], v_cache[bi], prefill=True)
+                    if buffered_kv:
+                        k_cache[bi], v_cache[bi] = KVBuffer(k_cache[bi]), KVBuffer(v_cache[bi])
                 else:
-                    pos = src_len + idx - 1
-                    for bi, block in enumerate(self.blocks):
-                        out, caches[bi], _ = block.run_fastcache(
-                            out, emb_cond, caches[bi], pos)
-            else:
-                for bi, block in enumerate(self.blocks):
-                    if idx == 0:
-                        out, k_cache[bi], v_cache[bi] = block.run(
-                            out, emb_cond, causal, k_cache[bi], v_cache[bi], prefill=True)
-                        if buffered_kv:
-                            k_cache[bi], v_cache[bi] = KVBuffer(k_cache[bi]), KVBuffer(v_cache[bi])
-                    else:
-                        out, k_cache[bi], v_cache[bi] = block.run(
-                            out, emb_cond, None, k_cache[bi], v_cache[bi], prefill=False)
+                    out, k_cache[bi], v_cache[bi] = block.run(
+                        out, emb_cond, None, k_cache[bi], v_cache[bi], prefill=False)
             dtype = mx.result_type(out.dtype, self.ar_predict_layer_w.dtype)
             if dtype not in predict_weights:
                 predict_weights[dtype] = self.ar_predict_layer_w.astype(dtype)
@@ -349,9 +267,8 @@ class Text2SemanticDecoder:
             # without it the concat-cache graphs pile up O(T^2) lazy and
             # materialize as a multi-GB end-of-run spike.
             state = [y, sample, logits, out]
-            if not fast_cache:
-                state.extend(c.buffer if isinstance(c, KVBuffer) else c for c in k_cache)
-                state.extend(c.buffer if isinstance(c, KVBuffer) else c for c in v_cache)
+            state.extend(c.buffer if isinstance(c, KVBuffer) else c for c in k_cache)
+            state.extend(c.buffer if isinstance(c, KVBuffer) else c for c in v_cache)
             mx.eval(*state)
 
             # torch: stop when argmax(logits)==EOS OR sampled token==EOS
@@ -370,213 +287,6 @@ class Text2SemanticDecoder:
             out = emb_cond
 
         return y[:, prefix_len:]
-
-    def infer_batch(self, inputs: list, top_k: int = 15, top_p: float = 1.0,
-                    temperature: float = 1.0, repetition_penalty: float = 1.35,
-                    early_stop_num: int | None = None,
-                    uniforms: list | None = None) -> list:
-        """Batched AR decode over B independent segments (production-structure).
-
-        Each element of ``inputs`` is an ``(phones, bert_feature, prompt)``
-        tuple, exactly what :meth:`infer` takes per segment. Rows must share
-        equal (x_len + prefix_len); the prefill mask is built from the first
-        row. Per-row semantics mirror the serial loop: same op family/order
-        (fp16 matmul _linear fallback, SDPA, layer_norm), same uniform
-        consumption when ``uniforms[r][i]`` replays the serial per-row stream
-        (token-equality gate), and per-row EOS freeze (frozen rows pad their
-        prev with the last real token; their KV slot keeps receiving writes
-        that are never read back). Eval discipline matches fast_cache:
-        [y, sample, logits, out] only — KV buffers stay lazy.
-        Returns per-row token arrays like infer().
-        """
-        early_stop_num = early_stop_num if early_stop_num is not None else self.early_stop_num
-        B = len(inputs)
-        if B == 1:
-            ph, bt, pr = inputs[0]
-            return [self.infer(ph, bt, pr, top_k, top_p, temperature,
-                               repetition_penalty, early_stop_num=early_stop_num)]
-
-        xs = []
-        ys_np = []
-        x_lens = []
-        prefix_len = inputs[0][2].shape[1]
-        for ph, bt, pr in inputs:
-            x = self._text_embed(ph, bt)
-            assert pr.shape[1] == prefix_len, "infer_batch requires equal prompt lengths"
-            xs.append(x)
-            x_lens.append(x.shape[1])
-            ys_np.append(list(np.asarray(pr)[0]))
-
-        # ---- left-pad ragged rows to a common x_len (official semantics) ----
-        # Official infer_panel_batch_infer pads the EMBEDDED x on the LEFT
-        # with zeros; the padding mask hides pad columns from attention, so
-        # this is mathematically equivalent to per-row unpadded decode.
-        x_len = max(x_lens)
-        src_len = x_len + prefix_len
-        t_max = src_len + 1500
-        caches: list = [None] * len(self.blocks)
-        outs = []
-        for si, (ph, bt, pr) in enumerate(inputs):
-            x = xs[si]
-            xl = x_lens[si]
-            pad = x_len - xl
-            if pad:
-                x = mx.concatenate(
-                    [mx.zeros((1, pad, x.shape[2]), dtype=x.dtype), x], axis=1)
-            y_emb = self.ar_audio_embedding[pr]
-            y_pos = self.ar_audio_position.full(y_emb)
-            out = mx.concatenate([x, y_pos], axis=1)
-            # additive mask, official layout: pad columns invisible, causal
-            # within the visible (x, y) region. pad rows are computed but
-            # never read (same NaN-avoidance rationale as the official code).
-            x_rows = mx.concatenate(
-                [mx.zeros((x_len, x_len), mx.float32),
-                 mx.full((x_len, prefix_len), NEG_INF, mx.float32)], axis=1)
-            y_causal = mx.triu(mx.full((prefix_len, prefix_len), NEG_INF, mx.float32), k=1)
-            y_rows = mx.concatenate(
-                [mx.zeros((prefix_len, x_len), mx.float32), y_causal], axis=1)
-            causal = mx.concatenate([x_rows, y_rows], axis=0)[None, None]
-            if pad:
-                # mask out pad COLUMNS: queries may not attend left-pad slots
-                # (pad occupies the FIRST `pad` positions after left-padding)
-                col_block = mx.full((src_len, pad), NEG_INF, mx.float32)
-                rest = mx.zeros((src_len, src_len - pad), mx.float32)
-                pad_cols = mx.concatenate([col_block, rest], axis=1)
-                causal = mx.minimum(causal, pad_cols[None, None])
-            kh_list, vh_list = [], []
-            for block in self.blocks:
-                out, kh_i, vh_i = block.run_fastcache(out, None, None, 0, mask=causal)
-                kh_list.append(kh_i); vh_list.append(vh_i)
-            outs.append(out[:, -1:])
-            if si == 0:
-                for bi in range(len(self.blocks)):
-                    kh, vh = kh_list[bi], vh_list[bi]
-                    kb = mx.zeros((B, kh.shape[1], t_max, kh.shape[3]), dtype=kh.dtype)
-                    vb = mx.zeros((B, vh.shape[1], t_max, vh.shape[3]), dtype=vh.dtype)
-                    caches[bi] = {"k": kb, "v": vb}
-            for bi in range(len(self.blocks)):
-                caches[bi]["k"][si, :, :src_len, :] = kh_list[bi][0]
-                caches[bi]["v"][si, :, :src_len, :] = vh_list[bi][0]
-
-        # per-row decode mask: hide left-pad slots from decode-step
-        # attention (pad slots hold garbage K/V; serial rows have none).
-        row_pads = [x_len - l for l in x_lens]
-        if any(row_pads):
-            pad_mask = mx.concatenate(
-                [mx.concatenate(
-                    [mx.full((1, 1, 1, p), NEG_INF, mx.float32),
-                     mx.zeros((1, 1, 1, t_max - p), mx.float32)], axis=3)
-                 for p in row_pads], axis=0)
-        else:
-            pad_mask = None
-
-        out = mx.concatenate(outs, axis=0)  # (B, 1, D)
-        predict_w = self.ar_predict_layer_w.astype(
-            mx.result_type(out.dtype, self.ar_predict_layer_w.dtype))
-        finished = [False] * B
-        tok_rows = [[] for _ in range(B)]
-        u_idx = [0] * B
-        pos = src_len
-        L = prefix_len
-
-        # ---- per-step cost reduction: locals + incremental prev buffer ----
-        # prev_rows: one np int32 buffer per row, grown in place; padded view
-        # built once per step WITHOUT rebuilding python lists (O(1) append).
-        prev_rows = [np.asarray(ys_np[r], dtype=np.int32) for r in range(B)]
-        emb_table = self.ar_audio_embedding
-        pos_layer = self.ar_audio_position
-        blocks_local = self.blocks
-        sq_hd = 1.0 / math.sqrt(blocks_local[0].head_dim)
-        n_heads = blocks_local[0].num_heads
-        head_dim = blocks_local[0].head_dim
-        EOS = self.EOS
-        for idx in range(1500):
-            logits = out[:, -1] @ predict_w.T
-            if idx < 11:
-                logits = logits[:, :-1]
-            logits = logits.astype(mx.float32)
-
-            # batched sampling: one graph, ONE host sync
-            L = max(len(prev_rows[r]) for r in range(B))
-            prev_np = np.empty((B, L), dtype=np.int32)
-            for r in range(B):
-                pr = prev_rows[r]
-                if len(pr) < L:
-                    prev_np[r, :len(pr)] = pr
-                    prev_np[r, len(pr):] = pr[-1]
-                else:
-                    prev_np[r] = pr
-            prev = mx.array(prev_np)
-            lg = logits
-            if repetition_penalty != 1.0:
-                score = mx.take_along_axis(lg, prev, axis=-1)
-                score = mx.where(score < 0, score * repetition_penalty, score / repetition_penalty)
-                lg = mx.put_along_axis(lg, prev, score, axis=-1)
-            if top_p is not None and top_p < 1.0:
-                raise NotImplementedError("top_p batched path not yet gated")
-            lg = lg / max(temperature, 1e-5)
-            if top_k is not None and top_k > 0:
-                kth = mx.sort(lg, axis=-1)[:, -top_k][:, None]
-                lg = mx.where(lg < kth, NEG_INF, lg)
-            probs = mx.softmax(lg, axis=-1)
-            cdf = mx.cumsum(probs, axis=-1)
-            amax_all = mx.argmax(logits, axis=-1)
-            cdf_np = np.asarray(cdf)          # single pipeline sync per step
-            amax_np = np.asarray(amax_all)
-            samples = []
-            for r in range(B):
-                if finished[r]:
-                    tok_rows[r].append(tok_rows[r][-1])
-                    continue
-                if uniforms is not None:
-                    u = uniforms[r][u_idx[r]] if u_idx[r] < len(uniforms[r]) else np.random.random()
-                else:
-                    u = np.random.random()
-                u_idx[r] += 1
-                i = int(np.searchsorted(cdf_np[r], u, side='right').item())
-                i = min(i, probs.shape[-1] - 1)
-                tok_rows[r].append(i)
-                prev_rows[r] = np.append(prev_rows[r], i)
-                if int(amax_np[r]) == EOS or i == EOS:
-                    finished[r] = True
-            if all(finished):
-                break
-            if (len(tok_rows[0]) > early_stop_num):
-                break
-
-            emb_tok = mx.array([[t[-1]] for t in tok_rows], dtype=mx.int32)
-            emb = emb_table[emb_tok]
-            emb_cond = pos_layer.step(emb, prefix_len + idx)
-            x = emb_cond
-            b, t, d = x.shape
-            for bi, block in enumerate(blocks_local):
-                qkv = block._linear(x, "qkv_w", "qkv_b")
-                q, k, v = qkv[..., :d], qkv[..., d:2*d], qkv[..., 2*d:]
-                def split_heads(t4):
-                    return t4.reshape(b, t4.shape[1], n_heads, head_dim).transpose(0, 2, 1, 3)
-                kh, vh = split_heads(k), split_heads(v)
-                cache = caches[bi]
-                cache["k"][:, :, pos:pos+t, :] = kh
-                cache["v"][:, :, pos:pos+t, :] = vh
-                qh = split_heads(q)
-                o = mx.fast.scaled_dot_product_attention(
-                    qh, cache["k"][:, :, :pos+t, :], cache["v"][:, :, :pos+t, :],
-                    scale=sq_hd, mask=pad_mask[:, :, :, :pos+t] if pad_mask is not None else None)
-                o = o.transpose(0, 2, 1, 3).reshape(b, t, d)
-                attn = block._linear(o, "out_w", "out_b")
-                x = block._ln(x + attn, 1, None)
-                x = block._ln(x + block._mlp(x), 2, None)
-            out = x
-            mx.eval(out)  # fast_cache discipline: never eval KV buffers
-            pos += 1
-
-        results = []
-        for r in range(B):
-            toks = tok_rows[r]
-            if self.EOS in toks:
-                toks = toks[:toks.index(self.EOS)]  # trim at first EOS; frozen padding dropped
-            results.append(mx.array([toks], dtype=mx.int32))
-        return results
 
 
 def _sample(logits: mx.array, previous_tokens: mx.array, top_k: int, top_p: float,

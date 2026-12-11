@@ -1,4 +1,4 @@
-"""HTTP adapter for renderer clients. Audio timing is sample-clock RMS."""
+"""HTTP adapter for renderer clients. Mouth timing comes from cues.py (MRTE attention, then MFA)."""
 import argparse,asyncio,contextlib,gc,json,os,pathlib,queue,shutil,subprocess,threading,traceback,uuid
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
@@ -98,12 +98,12 @@ def engine_key(entry):return ('v5turbo',entry['game_lexicon']) if entry['variant
 # residency_key of the runtime loaded last.
 LAST_LOADED=ROOT/'voices/.last-loaded.json'
 def remember(key):
-    tmp=LAST_LOADED.with_name(LAST_LOADED.name+'.tmp');tmp.write_text(json.dumps(key));os.replace(tmp,LAST_LOADED)
+    tmp=LAST_LOADED.with_name(LAST_LOADED.name+'.tmp');tmp.write_text(json.dumps(key),encoding='utf-8');os.replace(tmp,LAST_LOADED)
 def preload():
     """Loads the runtime the last process used last while the caller is still speaking or thinking. Only that one: preload
     holds the GPU lock per model, and a request waiting behind more loads would start later than loading its own model."""
     if not LAST_LOADED.exists():return
-    key=tuple(json.loads(LAST_LOADED.read_text()))
+    key=tuple(json.loads(LAST_LOADED.read_text(encoding='utf-8')))
     # Nothing when that voice pack has been replaced or removed since.
     entry=next((e for e in registry().values() if residency_key(e)==key),None)
     if entry is None:return
@@ -220,7 +220,7 @@ async def install_voice(upload:HttpRequest,voice_id:str=Path(pattern=voice_packs
         try:unpacked=await anyio.to_thread.run_sync(voice_packs.install,ROOT,voice_id,tar,PRETRAINED)
         except voice_packs.PackError as error:return JSONResponse({'error':error.code,'detail':error.detail},PACK_STATUS[error.code])
         await anyio.to_thread.run_sync(swap,voice_id,unpacked)
-        path=ROOT/'voices'/voice_id;pack=json.loads((path/'voice.json').read_text())
+        path=ROOT/'voices'/voice_id;pack=json.loads((path/'voice.json').read_text(encoding='utf-8'))
         return {'voice_id':voice_id,'version':pack['version'],'languages':{lang:{'profiles':sorted(spec['profiles'])} for lang,spec in pack['languages'].items()},'bytes':voice_packs.size(path)}
     finally:
         if tar is not None:tar.unlink(missing_ok=True)
@@ -248,7 +248,7 @@ def speech_stream(request:SpeechRequest):
                 if runtime.segments.ready:raise ValueError('Recorded text segments without audio')
             cues.complete(result)
         except Exception as exc:
-            import traceback;traceback.print_exc()
+            traceback.print_exc()
             if not cancelled.is_set():cues.end_cancelled('error',message=str(exc))
         finally:
             if not cancelled.is_set():put(None)

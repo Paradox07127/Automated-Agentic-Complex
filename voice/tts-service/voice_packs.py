@@ -2,6 +2,8 @@
 import hashlib,json,os,pathlib,re,shutil,tarfile,uuid
 SCHEMA='endfield-voice-pack/v1'
 VOICE_ID=r'^[a-z0-9_-]{1,64}$'
+VERSION=r'^[0-9A-Za-z._-]{1,32}$'
+PROFILE=r'^[a-z0-9_-]{0,32}$'
 TURBO='gsv-v5-pretrained/s2Gv5turbo.pth'
 PARAMETERS={'temperature','top_k','text_split_method','cfg_rate','sample_steps'}
 MAX_MANIFEST=1<<20
@@ -13,7 +15,7 @@ class Entry(dict):
     def __init__(self,values,voice_id,lang,dir,references):super().__init__(values);self.voice_id,self.lang,self.dir,self.references=voice_id,lang,dir,references
 def packs(root):
     """(directory, voice.json) of each installed voice, by voice_id."""
-    return [(path.parent,json.loads(path.read_text())) for path in sorted((root/'voices').glob('*/voice.json')) if not path.parent.name.startswith('.')]
+    return [(path.parent,json.loads(path.read_text(encoding='utf-8'))) for path in sorted((root/'voices').glob('*/voice.json')) if not path.parent.name.startswith('.')]
 def installed(root):
     """Registry entries keyed <voice_id>:<lang>, or <voice_id>:<lang>@<profile> for a non-default profile."""
     entries={}
@@ -31,11 +33,11 @@ def sha256(path):
     return digest.hexdigest()
 def base_sha256(root,path):
     """sha256 of a pretrained file, cached in voices/.base-sha256.json by path, size and mtime."""
-    cache_path=root/'voices/.base-sha256.json';cache=json.loads(cache_path.read_text()) if cache_path.exists() else {}
+    cache_path=root/'voices/.base-sha256.json';cache=json.loads(cache_path.read_text(encoding='utf-8')) if cache_path.exists() else {}
     info=path.stat();key=f'{path}:{info.st_size}:{info.st_mtime_ns}'
     if key not in cache:
         cache[key]=sha256(path);cache_path.parent.mkdir(parents=True,exist_ok=True)
-        tmp=cache_path.with_name(cache_path.name+'.tmp');tmp.write_text(json.dumps(cache,indent=1));os.replace(tmp,cache_path)
+        tmp=cache_path.with_name(cache_path.name+'.tmp');tmp.write_text(json.dumps(cache,indent=1),encoding='utf-8');os.replace(tmp,cache_path)
     return cache[key]
 def need(ok,detail):
     if not ok:raise PackError('invalid_pack',detail)
@@ -52,7 +54,7 @@ def check(pack):
         need(item['file'] not in files,f'{item["file"]} is listed twice');files[item['file']]=item
     need(pack.get('schema')==SCHEMA,f'schema must be {SCHEMA}')
     need(isinstance(pack.get('voice_id'),str) and re.fullmatch(VOICE_ID,pack['voice_id']),'voice_id')
-    need(isinstance(pack.get('version'),str) and re.fullmatch(r'^[0-9A-Za-z._-]{1,32}$',pack['version']),'version')
+    need(isinstance(pack.get('version'),str) and re.fullmatch(VERSION,pack['version']),'version')
     need(isinstance(pack.get('base'),dict) and all(relative(k) and isinstance(v,str) and re.fullmatch('[0-9a-f]{64}',v) for k,v in pack['base'].items()),'base')
     need(isinstance(pack.get('languages'),dict) and pack['languages'] and set(pack['languages'])<={'zh','ja'},'languages must be a non-empty subset of zh, ja')
     for lang,spec in pack['languages'].items():
@@ -66,7 +68,7 @@ def check(pack):
         profiles=spec.get('profiles');need(isinstance(profiles,dict) and '' in profiles,f'{lang}.profiles needs the default profile ""')
         for name,profile in profiles.items():
             where=f'{lang}.profiles[{name!r}]'
-            need(re.fullmatch(r'^[a-z0-9_-]{0,32}$',name) and isinstance(profile,dict),where)
+            need(re.fullmatch(PROFILE,name) and isinstance(profile,dict),where)
             need(profile.get('variant') in ('v5dev','v5turbo') and profile.get('postprocess',0) in ('fix',None),f'{where}: variant and postprocess')
             need(isinstance(profile.get('inference_parameters'),dict) and set(profile['inference_parameters'])<=PARAMETERS,f'{where}: inference_parameters')
             need(profile['variant']!='v5dev' or 's2' in spec,f'{where}: v5dev needs the language\'s s2')

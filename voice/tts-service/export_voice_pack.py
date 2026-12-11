@@ -3,12 +3,13 @@ python3 export_voice_pack.py --root <training root> --spec <spec.json> --out <fi
 spec: {"voice_id","version","languages":{"zh":{"run","game_lexicon","default_reference_id","profiles":{"":{"variant","postprocess","inference_parameters"}}}}}"""
 import argparse,hashlib,io,json,os,pathlib,re,sys,tarfile,wave
 import yaml
-SCHEMA='endfield-voice-pack/v1';TURBO='gsv-v5-pretrained/s2Gv5turbo.pth'
-LANGUAGES={'chinese':'zh','japanese':'ja'};PARAMETERS={'temperature','top_k','text_split_method','cfg_rate','sample_steps'}
+import voice_packs
+from voice_packs import PARAMETERS,PROFILE,SCHEMA,TURBO,VERSION,VOICE_ID
+LANGUAGES={'chinese':'zh','japanese':'ja'}
 
 def need(ok,why):
     if not ok:raise SystemExit('export_voice_pack: '+why)
-def jsonl(path):return [json.loads(x) for x in pathlib.Path(path).read_text().splitlines()]
+def jsonl(path):return [json.loads(x) for x in pathlib.Path(path).read_text(encoding='utf-8').splitlines()]
 def digest(path):
     h=hashlib.sha256()
     with open(path,'rb') as f:
@@ -16,8 +17,8 @@ def digest(path):
     return h.hexdigest()
 
 def check_spec(spec):
-    need(isinstance(spec.get('voice_id'),str) and re.fullmatch(r'[a-z0-9_-]{1,64}',spec['voice_id']),'spec voice_id must match ^[a-z0-9_-]{1,64}$')
-    need(isinstance(spec.get('version'),str) and re.fullmatch(r'[0-9A-Za-z._-]{1,32}',spec['version']),'spec version must match ^[0-9A-Za-z._-]{1,32}$')
+    need(isinstance(spec.get('voice_id'),str) and re.fullmatch(VOICE_ID,spec['voice_id']),f'spec voice_id must match {VOICE_ID}')
+    need(isinstance(spec.get('version'),str) and re.fullmatch(VERSION,spec['version']),f'spec version must match {VERSION}')
     need(spec.get('languages') and set(spec['languages'])<={'zh','ja'},'spec languages must be a non-empty subset of zh, ja')
     for lang,ls in spec['languages'].items():
         need(isinstance(ls.get('run'),str) and re.fullmatch(r'[^/\\]+',ls['run']) and ls['run'] not in ('.','..'),f'{lang}: spec run must be a run directory name')
@@ -25,7 +26,7 @@ def check_spec(spec):
         need(ls.get('default_reference_id') is None or isinstance(ls['default_reference_id'],str),f'{lang}: spec default_reference_id must be a string or null')
         need(isinstance(ls.get('profiles'),dict) and '' in ls['profiles'],f'{lang}: spec profiles must include the default profile ""')
         for name,p in ls['profiles'].items():
-            need(re.fullmatch(r'[a-z0-9_-]{0,32}',name),f'{lang}: profile {name!r} must match ^[a-z0-9_-]{{0,32}}$')
+            need(re.fullmatch(PROFILE,name),f'{lang}: profile {name!r} must match {PROFILE}')
             need(set(p)=={'variant','postprocess','inference_parameters'},f'{lang}: profile {name!r} must have exactly variant, postprocess, inference_parameters')
             need(p['variant'] in ('v5dev','v5turbo') and p['postprocess'] in ('fix',None),f'{lang}: profile {name!r} variant must be v5dev or v5turbo and postprocess "fix" or null')
             need(isinstance(p['inference_parameters'],dict) and set(p['inference_parameters'])<=PARAMETERS,f'{lang}: profile {name!r} inference_parameters keys must be in {sorted(PARAMETERS)}')
@@ -45,7 +46,7 @@ def default_reference(root,run,manifest):
     return ref
 
 def select_s1(run):
-    cfg=yaml.safe_load((run/'s1.yaml').read_text())
+    cfg=yaml.safe_load((run/'s1.yaml').read_text(encoding='utf-8'))
     vals=jsonl(pathlib.Path(cfg['output_dir'])/'validation.jsonl');need(vals,f'{run.name}: s1 validation.jsonl is empty')
     e=min(vals,key=lambda r:r['val_total_loss'])['epoch']
     found=sorted(pathlib.Path(cfg['train']['half_weights_save_dir']).glob(f'*-e{e}.ckpt'))
@@ -60,7 +61,7 @@ def select_s2(run):
     return found[0],e
 
 def prove_s1(run,s1,pre):
-    evidence=json.loads((run/'gpt-weight-change.json').read_text())
+    evidence=json.loads((run/'gpt-weight-change.json').read_text(encoding='utf-8'))
     need(evidence['changed_tensors']>0,f'{run.name}: gpt-weight-change.json records no changed GPT tensor')
     import torch
     load=lambda path:torch.load(path,map_location='cpu',weights_only=True)['weight']
@@ -81,7 +82,7 @@ def prove_s2(repo,run,s2):
 def bank_references(root,run,default):
     bankpath=root/'data/adaptation-v1'/(run.name+'.json')
     if not bankpath.exists():return []
-    bank=json.loads(bankpath.read_text());need(bank['run']==run.name,f'{bankpath} belongs to run {bank["run"]}')
+    bank=json.loads(bankpath.read_text(encoding='utf-8'));need(bank['run']==run.name,f'{bankpath} belongs to run {bank["run"]}')
     refs=[r for r in bank['reference_bank'] if r['origin']=='frozen_training_split' and 3<=r['acoustic']['duration_seconds']<=9]
     for r in refs:need(r['character']==default['character'] and r['language']==default['language'],f'{bankpath}: reference {r["id"]} is not {default["character"]} {default["language"]}')
     return [{'id':r['id'],'wav':r['wav'],'wav_sha256':r['wav_sha256'],'text':r['text'],'duration_s':r['acoustic']['duration_seconds']} for r in refs]
@@ -93,7 +94,7 @@ def export(root,spec,out,pre):
         path=pathlib.Path(path);files[name]=path
         return {'file':name,'sha256':digest(path),'bytes':path.stat().st_size}
     for lang,ls in sorted(spec['languages'].items()):
-        run=root/'runs'/ls['run'];manifest=json.loads((run/'manifest.json').read_text())
+        run=root/'runs'/ls['run'];manifest=json.loads((run/'manifest.json').read_text(encoding='utf-8'))
         need(manifest.get('upstream_commit'),f'{run.name}: manifest.json has no upstream_commit');commits.add(manifest['upstream_commit'])
         variants={p['variant'] for p in ls['profiles'].values()}
         default=default_reference(root,run,manifest)
@@ -117,7 +118,8 @@ def export(root,spec,out,pre):
         entry['default_reference_id']=chosen;entry['profiles']=ls['profiles'];languages[lang]=entry
         summary[lang]={'run':run.name,'s1':str(s1),'s1_epoch':e1,'gpt_changed_tensors':changed,'s2':s2 and str(s2),'s2_epoch':e2,'lora_b_nonzero_tensors':nonzero,'references':len(refs),'default_reference_id':chosen}
     need(len(commits)==1,f'runs disagree on upstream_commit: {sorted(commits)}')
-    voice=json.dumps({'schema':SCHEMA,'voice_id':spec['voice_id'],'version':spec['version'],'gpt_sovits_commit':commits.pop(),'base':base,'languages':languages},ensure_ascii=False,indent=2).encode()
+    pack={'schema':SCHEMA,'voice_id':spec['voice_id'],'version':spec['version'],'gpt_sovits_commit':commits.pop(),'base':base,'languages':languages}
+    voice_packs.check(pack);voice=json.dumps(pack,ensure_ascii=False,indent=2).encode()
     tmp=out.with_name(out.name+'.tmp')
     def info(name,size):
         t=tarfile.TarInfo(name);t.size=size;t.mode=0o644;t.mtime=0;t.uid=t.gid=0;t.uname=t.gname='';return t
@@ -133,6 +135,6 @@ def main(argv=None):
     p.add_argument('--root',required=True,type=pathlib.Path);p.add_argument('--spec',required=True,type=pathlib.Path);p.add_argument('--out',required=True,type=pathlib.Path)
     p.add_argument('--pretrained',type=pathlib.Path,help='upstream pretrained_models (default <root>/GPT-SoVITS/GPT_SoVITS/pretrained_models)');a=p.parse_args(argv)
     root=a.root.resolve();pre=(a.pretrained or root/'GPT-SoVITS/GPT_SoVITS/pretrained_models').resolve()
-    print(json.dumps(export(root,json.loads(a.spec.read_text()),a.out.resolve(),pre),ensure_ascii=False),flush=True)
+    print(json.dumps(export(root,json.loads(a.spec.read_text(encoding='utf-8')),a.out.resolve(),pre),ensure_ascii=False),flush=True)
 
 if __name__=='__main__':main()

@@ -1,25 +1,16 @@
-"""GPT-SoVITS MLX inference pipeline (batch=1).
+"""GPT-SoVITS MLX model builders for the v5 engine: SynthesizerTrnV3 (decode_encp + CFM) and the
+v4/v5 HiFi-GAN vocoder (48 kHz, 100-mel 320 hop), plus the mel normalization around the CFM.
 
-Covers:
-- v2/v2Pro/v2ProPlus: SynthesizerTrn.decode (HiFi-GAN vocoder built-in, 32 kHz)
-- v3: decode_encp -> chunked CFM -> BigVGAN 24 kHz (100-mel 256x)
-- v4: decode_encp -> chunked CFM -> HiFi-GAN vocoder 48 kHz (100-mel 320 hop)
-
-Reference: TTS_infer_pack/TTS.py using_vocoder_synthesis / batched_infer.
+Reference: TTS_infer_pack/TTS.py using_vocoder_synthesis.
 """
 
 from __future__ import annotations
 
-import numpy as np
-
 import mlx.core as mx
-import mlx.nn as nn
 
-from .gpt.t2s import Text2SemanticDecoder
 from .io import eval_tree
 from .sovits.models_v3 import SynthesizerTrnV3
 from .sovits.dit import load_dit_params
-from .text.mel_frontend import mel_spectrogram, spectrogram
 
 SPEC_MIN = -12.0
 SPEC_MAX = 2.0
@@ -33,63 +24,8 @@ def denorm_spec(x: mx.array) -> mx.array:
     return (x + 1) / 2 * (SPEC_MAX - SPEC_MIN) + SPEC_MIN
 
 
-def resample_linear(x: np.ndarray, sr_in: int, sr_out: int) -> np.ndarray:
-    """Linear interpolation resample (numpy; good enough for 16k hubert input)."""
-    if sr_in == sr_out:
-        return x
-    n_out = int(len(x) * sr_out / sr_in)
-    idx = np.linspace(0, len(x) - 1, n_out)
-    return np.interp(idx, np.arange(len(x)), x).astype(np.float32)
-
-
 # ---------------------------------------------------------------------------
-# Model loading
-# ---------------------------------------------------------------------------
-
-def _prewarm_ar_batch(gpt: Text2SemanticDecoder) -> None:
-    """Shape-prewarm for batched AR (cold-start mitigation).
-
-    MLX compiles Metal kernels per shape-specialization: the first request
-    at a new batch width B pays a full compile wave inside its latency
-    (measured: B=8 first-run 5.74s vs warm 2.26s; warmup at B=2 covers only
-    B=2 shapes). MLX 0.32.2 has no persistent kernel cache, so the only
-    lever is running one tiny dummy decode per planned B at load time.
-    This also sizes the buffer pool and ramps GPU clocks before the first
-    real request. GSOVITS_AR_PREWARM="2,4,8" (comma list, "0" disables;
-    default off to keep CLI one-shot loads fast).
-    """
-    import os
-    import mlx.core as mx
-    spec = os.environ.get("GSOVITS_AR_PREWARM", "")
-    if not spec or spec == "0":
-        return
-    for token in spec.split(","):
-        token = token.strip()
-        if not token:
-            continue
-        try:
-            B = int(token)
-        except ValueError:
-            continue
-        if B < 1:
-            continue
-        try:
-            ph = mx.zeros((1, 8), mx.int32)
-            bt = mx.zeros((1, 1024, 8), mx.float32)
-            pr = mx.zeros((1, 4), mx.int32)
-            if B == 1:
-                # serial shapes: trace python paths + trigger the system
-                # MTLCompiler cache for mixed_gemv/SDPA first launches
-                gpt.infer(ph, bt, pr, fast_cache=True)
-            else:
-                gpt.infer_batch([(ph, bt, pr)] * B, uniforms=[[0.5] * 4] * B)
-        except Exception:
-            # prewarm is best-effort: never block model load
-            pass
-
-
-# ---------------------------------------------------------------------------
-# SoVITS v3/v4/v5 (SynthesizerTrnV3) + BigVGAN vocoder
+# SoVITS v3/v4/v5 (SynthesizerTrnV3) + HiFi-GAN vocoder
 # ---------------------------------------------------------------------------
 
 def _load_text_encoder_shared(ep, g, arrays):
@@ -203,56 +139,3 @@ def build_vocoder_v4(arrays, h):
     voc.conv_post.bias = g("conv_post.bias")
     eval_tree(voc)
     return voc
-
-
-# ---------------------------------------------------------------------------
-# v3/v4 chunked CFM decode (TTS.py using_vocoder_synthesis)
-# ---------------------------------------------------------------------------
-
-def _cfm_chunked_decode(model: SynthesizerTrnV3, fea_ref: mx.array, fea_todo: mx.array,
-                        mel2: mx.array, sample_steps: int,
-                        inference_cfg_rate: float, key: mx.array | None,
-                        T_ref: int, T_chunk: int, *, memory_efficient: bool = True) -> mx.array:
-    """Shared chunked CFM loop (using_vocoder_synthesis): crops the prompt to the
-    last T_ref frames, then slides chunk_len = T_chunk - T_min windows; each chunk's
-    CFM result beyond the prompt becomes the next prompt.
-
-    memory_efficient=True evaluates and frees each chunk as soon as the next
-    rolling prompt is sliced off (physical footprint = one chunk + running
-    result buffer) instead of retaining the whole chunk graph list; array
-    contents are identical.
-    """
-    T_min = min(mel2.shape[2], fea_ref.shape[2])
-    mel2 = mel2[:, :, :T_min]
-    fea_ref = fea_ref[:, :, :T_min]
-    if T_min > T_ref:
-        mel2 = mel2[:, :, -T_ref:]
-        fea_ref = fea_ref[:, :, -T_ref:]
-        T_min = T_ref
-    chunk_len = T_chunk - T_min
-    cfm_resss: list[mx.array] = []
-    idx = 0
-    while True:
-        fea_todo_chunk = fea_todo[:, :, idx : idx + chunk_len]
-        if fea_todo_chunk.shape[-1] == 0:
-            break
-        idx += chunk_len
-        fea = mx.concatenate([fea_ref, fea_todo_chunk], 2).transpose(0, 2, 1)
-        cfm_res = model.cfm.inference(
-            fea, mx.array([fea.shape[1]]), mel2, sample_steps,
-            inference_cfg_rate=inference_cfg_rate, key=key)
-        cfm_res = cfm_res[:, :, mel2.shape[2]:]
-        mel2 = cfm_res[:, :, -T_min:]
-        fea_ref = fea_todo_chunk[:, :, -T_min:]
-        if memory_efficient:
-            # Realize this chunk (and the DiT graphs behind it) now so the
-            # eager graph dies here instead of piling up across chunks; the
-            # rolling mel2/fea_ref slices keep their (now realized) buffers.
-            cfm_resss.append(cfm_res)
-            mx.eval(cfm_res)
-            fea = None
-            fea_todo_chunk = None
-            cfm_res = None
-        else:
-            cfm_resss.append(cfm_res)
-    return mx.concatenate(cfm_resss, 2)

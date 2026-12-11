@@ -1,74 +1,9 @@
-"""MLX weight loading: safetensors -> model param dicts with name mapping.
-
-Memory notes (task-3, footprint work): the legacy loader materialized the
-WHOLE file into a dict before model loaders copied arrays onto nn modules,
-so peak residency was source + copy simultaneously. The loader now returns
-a lazy mmap-backed mapping; tensors materialize on access and the backing
-dict holds only metadata until then. Model loaders call ``release`` (or
-just ``del`` the mapping) once ``eval_tree`` has realized the parameters.
-"""
+"""MLX model loading helper: ``eval_tree`` realizes a loaded model's arrays so the
+source arrays can be freed."""
 
 from __future__ import annotations
 
-import gc
-import json
-from collections.abc import Mapping
-
 import mlx.core as mx
-from safetensors import safe_open
-
-
-class MappedSafetensors(Mapping[str, mx.array]):
-    """Lazy, mmap-backed read-only safetensors mapping.
-
-    ``get``/``__getitem__`` materialize one tensor at a time from disk, so
-    loading never holds a second full copy of the weights in memory. Note
-    the tensor returned by one ``get`` call is NOT cached: model loaders
-    assign it straight onto module attributes (single owner), which keeps
-    residency equal to the live model. A cached dict would only add a
-    second reference and defeat the purpose.
-    """
-
-    def __init__(self, path: str):
-        self._path = path
-        self._file = safe_open(path, framework="mlx")
-        self._keys = tuple(self._file.keys())
-
-    def __getitem__(self, key: str) -> mx.array:
-        return self._file.get_tensor(key)
-
-    def __contains__(self, key: object) -> bool:
-        return key in self._keys
-
-    def __iter__(self):
-        return iter(self._keys)
-
-    def __len__(self) -> int:
-        return len(self._keys)
-
-    def get(self, key: str, default=None):
-        if key in self._keys:
-            return self._file.get_tensor(key)
-        return default
-
-    def keys(self):
-        return self._keys
-
-
-def load_mlx_safetensors(path: str) -> MappedSafetensors:
-    """Lazily mmap the file; callers iterate/``get`` per key (see class doc)."""
-    return MappedSafetensors(path)
-
-
-def release(*_discarded) -> None:
-    """Reclaim freed temporaries now.
-
-    Callers must first drop their own references (``del``) — the objects
-    passed here are not (cannot be) cleared. Frees the safetensors mmap
-    handles and any loader-created reference cycles promptly instead of at
-    some later allocation point.
-    """
-    gc.collect()
 
 
 def eval_tree(*roots) -> None:
@@ -111,9 +46,3 @@ def eval_tree(*roots) -> None:
         walk(r)
     if arrays:
         mx.eval(arrays)
-
-
-def load_config(path: str) -> dict:
-    with open(path) as f:
-        return json.load(f)
-

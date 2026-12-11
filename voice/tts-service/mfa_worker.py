@@ -74,7 +74,7 @@ def zh_prons(initial,final,tone):
 def zh_lexicon():
     """Token per GSV syllable+tone, e.g. 'zh_ong1' ('_' because MFA's tokenizer splits words at '.' and '-'); returns {token:[(n_init,phones)]}."""
     lex={}
-    for line in OPENCPOP.read_text().splitlines():
+    for line in OPENCPOP.read_text(encoding='utf-8').splitlines():
         initial,final=line.split('\t')[1].split(' ')
         for tone in '12345':lex[f'{initial}_{final}{tone}']=zh_prons(initial,final,tone)
     return lex
@@ -197,8 +197,8 @@ class Aligner:
                 if lang=='zh':self.n_init[(token,' '.join(phones))]=n
                 lines.append(token+'\t'+' '.join(phones))
         text='\n'.join(lines)+'\n'
-        if not dict_path.exists() or dict_path.read_text()!=text:
-            dict_path.write_text(text)
+        if not dict_path.exists() or dict_path.read_text(encoding='utf-8')!=text:
+            dict_path.write_text(text,encoding='utf-8')
             for f in ('L.fst','L_align.fst','words.txt','phones.txt'):(cache/f).unlink(missing_ok=True)
         lc=LexiconCompiler(disambiguation=False,silence_probability=params['silence_probability'],initial_silence_probability=params['initial_silence_probability'],
                            final_silence_correction=params['final_silence_correction'],final_non_silence_correction=params['final_non_silence_correction'],

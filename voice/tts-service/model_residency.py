@@ -1,4 +1,4 @@
-"""Conservative single-model residency and shared GPU admission, without importing torch."""
+"""Residency of up to MAX_MODELS runtimes and shared GPU admission, without importing torch."""
 import contextlib
 import os
 from pathlib import Path
@@ -34,7 +34,7 @@ def process_usage():
 
 
 def fields(path):
-    return dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+    return dict(line.split('=', 1) for line in path.read_text(encoding='utf-8').splitlines() if '=' in line)
 
 
 class GpuAdmission:
@@ -47,7 +47,7 @@ class GpuAdmission:
         if self.job:
             own = fields(self.job)
             if int(own.get('pid', 0)) != self.pid or int(own.get('peakMiB', 0)) < RESERVED_MIB:
-                raise GpuBudgetUnavailable('TTS requires its own registered single-model GPU reservation')
+                raise GpuBudgetUnavailable('TTS requires its own registered GPU reservation')
             used = self.usage()
             if not loading and used.get(self.pid, 0) > int(own['peakMiB']):
                 raise GpuBudgetUnavailable('TTS exceeded its registered GPU reservation')

@@ -177,7 +177,7 @@ class Engine:
         """{name: ar path} of every voices/<dir>/manifest.json."""
         found = {}
         for path in glob.glob(os.path.join(self.models_dir, "voices", "*", "manifest.json")):
-            doc = json.load(open(path))
+            doc = json.load(open(path, encoding="utf-8"))
             found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
         return found
 

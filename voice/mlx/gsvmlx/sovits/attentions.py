@@ -11,7 +11,7 @@ import math
 import mlx.core as mx
 import mlx.nn as nn
 
-from ..utils.layers import Conv1d, LayerNormChannels, convert_pad_shape, fused_add_tanh_sigmoid_multiply
+from ..utils.layers import Conv1d, LayerNormChannels, convert_pad_shape
 
 
 class MultiHeadAttention(nn.Module):

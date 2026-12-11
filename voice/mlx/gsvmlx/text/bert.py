@@ -13,7 +13,6 @@ Tokenizer: HF fast tokenizer via tokenizers library (pure rust, no torch).
 
 from __future__ import annotations
 
-import json
 import math
 
 import mlx.core as mx

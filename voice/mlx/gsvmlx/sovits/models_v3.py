@@ -9,8 +9,7 @@ from __future__ import annotations
 import mlx.core as mx
 import mlx.nn as nn
 
-from ..utils.layers import Conv1d, LayerNormChannels, WN, sequence_mask
-from .attentions import Encoder
+from ..utils.layers import Conv1d, WN, sequence_mask
 from .cfm import CFM, CFMV5
 from .dit import DiT
 from .models_v1v2 import _nearest_interp

@@ -7,7 +7,6 @@ compression C=1, clip_factor 1.0].
 
 from __future__ import annotations
 
-import math
 
 import numpy as np
 import mlx.core as mx

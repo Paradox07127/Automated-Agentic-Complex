@@ -33,25 +33,6 @@ def get_padding(kernel_size: int, dilation: int = 1) -> int:
     return (kernel_size - 1) * dilation // 2
 
 
-def intersperse(lst, item):
-    result = [item] * (len(lst) * 2 + 1)
-    result[1::2] = lst
-    return result
-
-
-def kl_divergence(m_p, logs_p, m_q, logs_q):
-    """All (B, C, T); returns (B, T)."""
-    m_q = mx.transpose(m_q, (0, 2, 1))
-    logs_q = mx.transpose(logs_q, (0, 2, 1))
-    m_p = mx.transpose(m_p, (0, 2, 1))
-    logs_p = mx.transpose(logs_p, (0, 2, 1))
-    return mx.sum(
-        logs_q - logs_p - 0.5
-        + 0.5 * (mx.exp(2 * logs_p) + (m_p - m_q) ** 2) * mx.exp(-2 * logs_q),
-        axis=1,
-    )
-
-
 def fused_add_tanh_sigmoid_multiply(input_a: mx.array, input_b: mx.array, n_channels: int) -> mx.array:
     """torch commons.fused_add_tanh_sigmoid_multiply: SUM inputs, then tanh/sigmoid halves."""
     in_act = input_a + input_b
@@ -67,27 +48,6 @@ def convert_pad_shape(pad_shape) -> list[tuple[int, int]]:
     reversed order; mx.pad wants natural order.)
     """
     return [(int(a), int(b)) for a, b in pad_shape]
-
-
-def generate_path(duration: mx.array, mask: mx.array) -> mx.array:
-    """duration: (B, 1, T_x); mask: (B, 1, T_y, T_x) -> path (B, 1, T_y, T_x)."""
-    b, _, t_y, t_x = mask.shape
-    cum_duration = mx.cumsum(duration, axis=-1)
-    cum_duration_flat = mx.reshape(cum_duration, (b * t_y,))
-    path = sequence_mask(cum_duration_flat, t_x)
-    path = mx.reshape(path, (b, t_y, t_x))
-    path = path.astype(mx.uint8)[:, None, :, :] * mask.astype(mx.uint8)
-    path = path.astype(mask.dtype)
-    # left-to-right exclusive cumsum along T_x
-    return mx.cumsum(path, axis=-1) - path
-
-
-# -- fused Metal kernels (training; default OFF; see train/metal_kernels.py) --
-_MK_FLAG = {"on": False}
-
-
-def _mk_enabled() -> bool:
-    return _MK_FLAG["on"]
 
 
 # ---------------------------------------------------------------------------
@@ -159,10 +119,6 @@ class Conv1d(nn.Module):
     def effective_weight(self, dtype):
         if self.weight_v is None:
             return self.weight.astype(dtype)
-        if _mk_enabled():
-            from ..train.metal_kernels import fused_wn_scale as _fwn
-            from .layers import Conv1d as _self  # noqa: F401 (type ref)
-            return _fwn(self.weight_g.reshape(-1), self.weight_v).astype(dtype)
         v32 = self.weight_v.astype(mx.float32)
         norm = mx.sqrt(mx.sum(v32 * v32, axis=(1, 2), keepdims=True))
         w = self.weight_g.reshape(-1)[:, None, None].astype(mx.float32) * v32 / norm
@@ -207,11 +163,6 @@ class ConvTranspose1d(nn.Module):
         """
         if self.weight_v is None:
             return self.weight.astype(dtype)
-        if _mk_enabled():
-            # kernel normalizes over trailing axes per OUT channel? NO:
-            # ConvTranspose norm is per IN channel (last axis in MLX layout).
-            # Use the chain (rare path: dec.ups x5 per fwd only).
-            pass
         v32 = self.weight_v.astype(mx.float32)
         norm = mx.sqrt(mx.sum(v32 * v32, axis=(0, 1), keepdims=True))
         w = v32 / norm * self.weight_g.reshape(1, 1, -1).astype(mx.float32)
@@ -334,11 +285,7 @@ class WN(nn.Module):
                 g_l = g[:, i * 2 * self.hidden_channels : (i + 1) * 2 * self.hidden_channels, :]
             else:
                 g_l = mx.zeros_like(x_in)
-            if _mk_enabled():
-                from ..train.metal_kernels import fused_gate as _fused_gate
-                acts = _fused_gate(x_in, g_l)
-            else:
-                acts = fused_add_tanh_sigmoid_multiply(x_in, g_l, self.hidden_channels)
+            acts = fused_add_tanh_sigmoid_multiply(x_in, g_l, self.hidden_channels)
             res_skip_acts = self.res_skip_layers[i](acts)
             if i < self.n_layers - 1:
                 res_acts = res_skip_acts[:, : self.hidden_channels, :]

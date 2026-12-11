@@ -1,13 +1,14 @@
-"""T2S cancel checkpoint on ar_predict_layer against fake accelerated GPT-SoVITS engines; run: python3 -m unittest test_t2s_cancel (no torch needed)."""
-import pathlib,queue,sys,threading,time,unittest
+"""tts_runtime.Runtime.synthesize's T2S cancel checkpoint on ar_predict_layer against a fake accelerated GPT-SoVITS engine, torch stubbed; run: python3 -m unittest test_t2s_cancel (no torch needed)."""
+import importlib,os,pathlib,queue,sys,tempfile,threading,time,types,unittest
+from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
-from segment_meta import ModuleHook,bind_accel_hook,wrap_infer_batch
+from segment_meta import ModuleHook,wrap_infer_batch
 
 TOKENS=200
 JOIN_SECONDS=2
 
-class Cancelled(Exception):pass
+class Chunk(list):dtype='int16'
 
 class FakeLinear:
     """Stands in for ar_predict_layer: calls counts every call, including one a pre-hook stops."""
@@ -31,9 +32,7 @@ class FakeT2SEngine:
     def add_request(self,tokens):
         session=Session(tokens);self.pending.put(session);return session
     def decode_step(self):
-        if self.waiting:
-            self.tts.before_bind()
-            self.bound+=self.waiting;self.waiting=[]
+        self.bound+=self.waiting;self.waiting=[]
         finished=[]
         for session in self.bound:
             self.decoder.ar_predict_layer(session.steps);session.steps+=1;self.tts.on_step(self.decoder.ar_predict_layer.calls)
@@ -66,83 +65,86 @@ class FakeAccelInference:
         return tokens
 
 class FakeTTS:
-    """TTS.run: t2s_accel is created on first use (TTS.py:1373-1382); on an exception it yields 16 kHz silence and only then reloads (TTS.py:1655-1666)."""
+    """TTS.run: t2s_accel is created on first use (TTS.py:1373-1382); on an exception it yields 16 kHz silence and only then reloads (TTS.py:1655-1666).
+    tokens: how many AR steps the next run decodes."""
     def __init__(self):
-        self.t2s_accel=None;self.reloads=0
-        self.on_step=lambda calls:None;self.before_bind=lambda:None
-    def run(self,tokens):
+        self.t2s_accel=None;self.reloads=0;self.tokens=0
+        self.on_step=lambda calls:None
+    def run(self,params):
         try:
             if self.t2s_accel is None:self.t2s_accel=FakeAccelInference(self)
             self.t2s_accel.prepare()
-            yield 48000,self.t2s_accel.infer_batch(tokens)
+            yield 48000,Chunk([1]*self.t2s_accel.infer_batch(self.tokens))
         except Exception:
-            yield 16000,0
+            yield 16000,Chunk([0])
             self.reloads+=1
             raise
 
-class FakeRuntime:
-    """tts_runtime.Runtime: the same hook, cancel check and consuming loop as synthesize."""
-    def __init__(self):
-        self.engine=FakeTTS();self.cancel=None
-        self.t2s_accel_hook=ModuleHook(lambda:self.engine.t2s_accel.decoder.ar_predict_layer,self.check_cancel,pre=True)
-    def check_cancel(self,module,args):
-        if self.cancel is not None and self.cancel.is_set():raise Cancelled()
-    def synthesize(self,tokens,cancel):
-        self.cancel=cancel;wrap_infer_batch(FakeAccelInference)
-        run=self.engine.run(tokens);bind_accel_hook(self.engine,self.t2s_accel_hook);chunks=[]
-        try:
-            for sr,chunk in run:
-                if cancel.is_set():raise Cancelled()
-                chunks.append(chunk)
-        finally:self.cancel=None;bind_accel_hook(None,None);run.close()
-        return chunks
-
-def start(runtime,tokens,cancel):
+def start(test,runtime,tokens,cancel):
     outcome={}
     def target():
-        try:outcome['chunks']=runtime.synthesize(tokens,cancel)
+        try:outcome['result']=test.synthesize(runtime,tokens,cancel)
         except Exception as error:outcome['error']=error
     thread=threading.Thread(target=target,daemon=True);thread.start()
     return thread,outcome
 
 class T2SCancelTest(unittest.TestCase):
+    def setUp(self):
+        repo=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        torch=types.ModuleType('torch');torch.set_num_threads=lambda n:None;torch.cuda=mock.Mock()
+        tts=types.ModuleType('TTS_infer_pack.TTS');tts.TTS=tts.TTS_Config=object
+        numpy=types.ModuleType('numpy');numpy.int16='int16';numpy.concatenate=lambda chunks:Chunk(x for c in chunks for x in c)
+        adapter=types.ModuleType('GPT_SoVITS.Accel.adapter');adapter.AccelInference=FakeAccelInference
+        stubs={'torch':torch,'numpy':numpy,'soundfile':types.ModuleType('soundfile'),'yaml':types.ModuleType('yaml'),'TTS_infer_pack':types.ModuleType('TTS_infer_pack'),'TTS_infer_pack.TTS':tts,
+               'GPT_SoVITS':types.ModuleType('GPT_SoVITS'),'GPT_SoVITS.Accel':types.ModuleType('GPT_SoVITS.Accel'),'GPT_SoVITS.Accel.adapter':adapter}
+        self.enterContext(mock.patch.dict(sys.modules,stubs))
+        self.enterContext(mock.patch.dict(os.environ,{'AAC_GPT_SOVITS':str(repo),'AAC_VOICE_ROOT':str(repo)}))
+        self.enterContext(mock.patch.object(sys,'path',list(sys.path)))
+        cwd=os.getcwd();self.addCleanup(os.chdir,cwd)
+        # gsv_shared reads the two paths when first imported; an earlier test module may have imported it already.
+        sys.modules.pop('gsv_shared',None);sys.modules.pop('tts_runtime',None);self.addCleanup(sys.modules.pop,'tts_runtime',None)
+        self.tts_runtime=importlib.import_module('tts_runtime')
+    def runtime(self):
+        """A Runtime on FakeTTS without __init__'s model loading; the accelerated decoder's hook is the one __init__ makes."""
+        runtime=object.__new__(self.tts_runtime.Runtime)
+        runtime.engine=FakeTTS();runtime.variant='v5turbo';runtime.lang='zh';runtime.voice=runtime.output=pathlib.Path('voice')
+        runtime.references={'a':{'id':'a','file':'zh/ref/a.wav','sha256':'x','text':'参考'}};runtime.default_reference_id='a'
+        runtime.identity={};runtime.load_seconds=0;runtime.cancel=None
+        runtime.segments=runtime.cancel_hook=runtime.t2s_hook=mock.Mock()
+        runtime.t2s_accel_hook=ModuleHook(lambda:runtime.engine.t2s_accel.decoder.ar_predict_layer,runtime.check_cancel,pre=True)
+        return runtime
+    def synthesize(self,runtime,tokens,cancel):
+        runtime.engine.tokens=tokens
+        return runtime.synthesize('你好','x',accelerated=True,cancel=cancel,keep_files=False)
     def test_cancel_at_token_k_stops_by_call_k_plus_1(self):
         for k in (1,5,50):
-            runtime=FakeRuntime();cancel=threading.Event()
+            runtime=self.runtime();cancel=threading.Event()
             runtime.engine.on_step=lambda calls,k=k:cancel.set() if calls==k else None
-            thread,outcome=start(runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)
+            thread,outcome=start(self,runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)
             self.assertFalse(thread.is_alive())
-            self.assertIsInstance(outcome.get('error'),Cancelled)
+            self.assertIsInstance(outcome.get('error'),self.tts_runtime.Cancelled)
             self.assertLessEqual(runtime.engine.t2s_accel.decoder.ar_predict_layer.calls,k+1)
             runtime.engine.t2s_accel.engine.stop.set()
     def test_hook_follows_a_rebuilt_decoder_once(self):
-        runtime=FakeRuntime();cancel=threading.Event()
-        runtime.synthesize(3,cancel);wrapped=FakeAccelInference.infer_batch
+        runtime=self.runtime();cancel=threading.Event()
+        self.synthesize(runtime,3,cancel);wrapped=FakeAccelInference.infer_batch
         wrap_infer_batch(FakeAccelInference);self.assertIs(FakeAccelInference.infer_batch,wrapped)
         accel=runtime.engine.t2s_accel;first=accel.decoder.ar_predict_layer
-        runtime.synthesize(3,cancel);self.assertEqual(len(first.pre_hooks),1)
+        self.synthesize(runtime,3,cancel);self.assertEqual(len(first.pre_hooks),1)
         accel.stale=True;accel.prepare();accel.infer_batch(3)
         second=accel.decoder.ar_predict_layer;self.assertIsNot(second,first)
         self.assertEqual(len(second.pre_hooks),0)
-        runtime.synthesize(3,cancel);runtime.synthesize(3,cancel)
+        self.synthesize(runtime,3,cancel);self.synthesize(runtime,3,cancel)
         self.assertEqual(len(second.pre_hooks),1)
         accel.engine.stop.set()
     def test_cancelled_request_skips_the_reload_and_the_engine_is_reused(self):
-        runtime=FakeRuntime();cancel=threading.Event();cancel.set()
-        thread,outcome=start(runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)
-        self.assertFalse(thread.is_alive());self.assertIsInstance(outcome.get('error'),Cancelled)
+        runtime=self.runtime();cancel=threading.Event();cancel.set()
+        thread,outcome=start(self,runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)
+        self.assertFalse(thread.is_alive());self.assertIsInstance(outcome.get('error'),self.tts_runtime.Cancelled)
         self.assertEqual(runtime.engine.reloads,0)
         accel=runtime.engine.t2s_accel;self.assertEqual(accel.decoder.ar_predict_layer.calls,1)
-        self.assertEqual(runtime.synthesize(TOKENS,threading.Event()),[TOKENS])
+        self.assertEqual([c['samples'] for c in self.synthesize(runtime,TOKENS,threading.Event())['chunks']],[TOKENS])
         self.assertIs(runtime.engine.t2s_accel,accel);self.assertEqual(runtime.engine.reloads,0)
         accel.engine.stop.set()
-    def test_raising_before_bind_hangs_the_request(self):
-        runtime=FakeRuntime();cancel=threading.Event();cancel.set()
-        runtime.engine.before_bind=lambda:runtime.check_cancel(None,())
-        thread,outcome=start(runtime,TOKENS,cancel);thread.join(.5)
-        self.assertTrue(thread.is_alive())
-        engine=runtime.engine.t2s_accel.engine;engine.stop.set()
-        for session in engine.waiting:session.queue.put(None)
-        thread.join(JOIN_SECONDS);self.assertFalse(thread.is_alive())
 
 if __name__=='__main__':unittest.main()
