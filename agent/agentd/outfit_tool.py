@@ -17,6 +17,7 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
+from character.outfit_reasons_generated import IMPORT_REASONS
 from character_library import Library, PackageError, read_json, relative, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
@@ -26,15 +27,6 @@ INDEX_SCHEMA = "endfield-outfit-imports/v1"
 # Each stage's share of the import's progress bar, in order: roughly its share of a timed outfit import.
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 # The importer's ValueError messages start with one of these reasons; any other message is a mod it cannot import.
-IMPORT_REASONS = ("unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped_component", "bone_out_of_range",
-                  "missing_channel", "texture_mismatch", "nothing_to_import", "not_this_character",
-                  "unsupported_texture_format", "unsupported_geometry", "geometry_invalid", "channel_unresolved",
-                  "geometry_too_large", "ambiguous_ini", "absent_template_mesh", "absent_template_submesh", "index_format",
-                  "unknown_bone", "duplicate_bone", "duplicate_submesh", "graph_store_missing", "skin_matrices_layout",
-                  "channel_size", "texture_size", "buffer_size", "mod_too_large", "duplicate_appearance",
-                  "invalid_mapping", "invalid_slot_hints", "invalid_lod1_bones", "invalid_mod_settings")
-
-
 @functools.cache
 def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""

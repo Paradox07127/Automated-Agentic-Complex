@@ -1,7 +1,4 @@
 // 外观的「导入」页签的黄色键调 character.importOutfit，进度卡跟着导入走；导入完「刚导入」横幅落在模组设置或外观最上面；导入的外观在外观页签的行上删除。
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +9,7 @@ import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
 import type { Toast } from '../../src/features/character/feedback';
+import { OUTFIT_IMPORT_REASONS } from '../../src/domain/outfitReasons.generated';
 import { OUTFIT_IMPORT_REASON, outfitImportReason, outfitImportUnknown, outfitImportWarning } from '../../src/features/character/labels';
 
 const noop = () => {};
@@ -420,17 +418,10 @@ describe('导入外观 · 要留意的地方', () => {
   });
 });
 
-/** IMPORT_REASONS of agent/agentd/outfit_tool.py, read from the file so a new code fails here until it has words. */
-const IMPORT_REASONS = [
-  ...readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../agent/agentd/outfit_tool.py'), 'utf8')
-    .match(/^IMPORT_REASONS = \(([^)]*)\)/m)![1]!
-    .matchAll(/"(\w+)"/g),
-].map((m) => m[1]!);
 
 describe('导入外观 · 失败原因', () => {
-  it('has words of its own for every IMPORT_REASONS code', () => {
-    expect(IMPORT_REASONS.length).toBeGreaterThan(30);
-    expect(IMPORT_REASONS.filter((code) => !(code in OUTFIT_IMPORT_REASON))).toEqual([]);
+  it('has words of its own for every code of protocol/outfit/import-reasons.json', () => {
+    expect(OUTFIT_IMPORT_REASONS.filter((code) => !(code in OUTFIT_IMPORT_REASON))).toEqual([]);
   });
 
   it('names the mod file or section a prefixed detail carries', () => {
