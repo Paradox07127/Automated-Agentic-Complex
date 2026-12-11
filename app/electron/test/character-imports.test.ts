@@ -882,16 +882,16 @@ test('character.importPackage install: a failed tool\'s reason is answered and r
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check()
-      : { last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
+      : { last: '', status: 2, stderr: 'progress line\nruntime_symlink: runtime/extra.bin\n' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
     const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] }) as
       { results: { id: string | null; outcome: string; reason?: string; detail?: string }[] };
     assert.deepEqual(reply.results.find((r) => r.id === 'aster'),
-      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
+      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'runtime_symlink', detail: 'runtime/extra.bin' });
     await flushLogs();
     const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
+    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'runtime_symlink', 'runtime/extra.bin']]);
   } finally {
     await f.done();
   }
