@@ -7,14 +7,13 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { Approval, Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
 import { A2, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
-import { createTasksActions, type ActionDeps } from '../../src/pages/tasks/actions';
+import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { CreateDialog } from '../../src/pages/tasks/CreateDialog';
 import { draftFor } from '../../src/pages/tasks/CreateForm';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
-import { TaskDetail } from '../../src/pages/tasks/TaskDetail';
 import { TaskDrawer } from '../../src/features/task';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
@@ -24,6 +23,7 @@ import { useState } from 'react';
 import { useDeliveryVisibility } from '../../src/features/delivery';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { useReceipts } from '../../src/pages/tasks/live';
+import { actionDeps as deps, mountTaskDetail } from './taskDetailMount';
 
 vi.mock('../../src/pages/tasks/deliveryCalls', async (original) => {
   const real = await original<typeof import('../../src/pages/tasks/deliveryCalls')>();
@@ -42,42 +42,28 @@ const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target:
 /** A role call approval of T3 that may be let through for the rest of the task. */
 const ROLE_ASK: Question & { interaction_kind: 'approval' } = { ...pick(QUESTIONS, Q1), id: 'q-role-ask', task_id: T3, conversation_id: null, interaction_kind: 'approval', approval_answers: ['allow', 'allow_session', 'deny'], preview_text: '{"tool": "read_file"}' };
 
-function view(over: Partial<TasksBase> = {}): TasksView {
-  const base: TasksBase = { tasks: TASKS, deliveries: DELIVERIES, sessions: [OWN], approvals: APPROVALS, questions: QUESTIONS, goals: GOALS, activeRuns: {}, roleMissing: false, ...over };
-  return deriveView(base, emptyLocal());
-}
+const base = (over: Partial<TasksBase> = {}): TasksBase => ({ tasks: TASKS, deliveries: DELIVERIES, sessions: [OWN], approvals: APPROVALS, questions: QUESTIONS, goals: GOALS, activeRuns: {}, roleMissing: false, ...over });
 
-function deps(v: TasksView): ActionDeps {
-  return { view: v, setLocal: vi.fn(), push: vi.fn(), order: [], select: vi.fn(), failCode: null, setDecideFail: vi.fn(), setBusy: vi.fn(), askStop: vi.fn(), retrySteps: vi.fn(), reload: vi.fn(), now: () => NOW, nativeOff: vi.fn() };
-}
+const view = (over: Partial<TasksBase> = {}): TasksView => deriveView(base(over), emptyLocal());
 
-function mount(id: string, v: TasksView = view()) {
-  const d = deps(v);
-  const desk = { view: v, actions: createTasksActions(d), local: emptyLocal(), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: d.push, retry: 0, busy: false, decideFail: null, nativeOff: {} } as unknown as TaskDesk;
-  const client = createQueryClient();
-  return render(
-    <QueryClientProvider client={client}>
-      <TaskDetail task={pick(v.tasks, id)} desk={desk} who="陈千语" convTitle={() => null} onGoChat={noop} note={false} onNote={noop} />
-    </QueryClientProvider>,
-  );
-}
+const mount = (id: string, over: Partial<TasksBase> = {}) => mountTaskDetail(pick(TASKS, id), base(over));
 
 describe('task detail: a decision sits in the step she waits on', () => {
-  it('a coding session approval offers 这次会话都允许; a role task approval offers 这个任务里都允许', () => {
+  it('a coding session approval offers 当前会话均允许; a role task approval offers 当前任务均允许', () => {
     const scoped = APPROVALS.map((a) => (a.id === A2 ? { ...a, scope_ok: true, dangerous: false, options: ['allow', 'allow_session', 'deny'] as Approval['options'] } : a));
-    const code = mount(T2, view({ approvals: scoped }));
+    const code = mount(T2, { approvals: scoped });
     const paper = code.container.querySelector('[data-focus-card]') as HTMLElement;
     expect(paper.closest('[data-s="waiting"], [data-s="in_progress"]')).not.toBeNull();
     expect(within(paper).getByRole('button', { name: '当前会话均允许' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
     cleanup();
-    mount(T3, view({ questions: [...QUESTIONS, ROLE_ASK] }));
+    mount(T3, { questions: [...QUESTIONS, ROLE_ASK] });
     expect(screen.getByRole('button', { name: '当前任务均允许' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '当前会话均允许' })).toBeNull();
   });
 
-  it('a role approval whose run belongs to a conversation offers 本对话都允许, the grant agentd keys by conversation', () => {
-    mount(T3, view({ questions: [...QUESTIONS, { ...ROLE_ASK, conversation_id: 'conv-1' }] }));
+  it('a role approval whose run belongs to a conversation offers 当前对话均允许, the grant agentd keys by conversation', () => {
+    mount(T3, { questions: [...QUESTIONS, { ...ROLE_ASK, conversation_id: 'conv-1' }] });
     expect(screen.getByRole('button', { name: '当前对话均允许' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
   });
@@ -85,13 +71,13 @@ describe('task detail: a decision sits in the step she waits on', () => {
   it('Esc on an approval paper denies nothing; ⏎ approves, and on a dangerous call it only says to use the mouse', () => {
     const onDecide = vi.fn();
     const onMouseOnly = vi.fn();
-    const { container, rerender } = render(<ApprovalPaper item={ROLE_ASK} kernelName="默认内核" scopeLabel="这个任务里都允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
+    const { container, rerender } = render(<ApprovalPaper item={ROLE_ASK} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
     const paper = container.querySelector('[data-focus-card]') as HTMLElement;
     fireEvent.keyDown(paper, { key: 'Escape' });
     expect(onDecide).not.toHaveBeenCalled();
     fireEvent.keyDown(paper, { key: 'Enter' });
     expect(onDecide).toHaveBeenLastCalledWith('allow', undefined);
-    rerender(<ApprovalPaper item={{ ...ROLE_ASK, dangerous: true }} kernelName="默认内核" scopeLabel="这个任务里都允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
+    rerender(<ApprovalPaper item={{ ...ROLE_ASK, dangerous: true }} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
     fireEvent.keyDown(container.querySelector('[data-focus-card]') as HTMLElement, { key: 'Enter' });
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(onMouseOnly).toHaveBeenCalledTimes(1);
@@ -99,7 +85,7 @@ describe('task detail: a decision sits in the step she waits on', () => {
   });
 
   it('a version waiting for review is one paper with 接受 v2 as the yellow button; an open question takes the yellow instead', () => {
-    const alone = mount(T1, view({ questions: [] }));
+    const alone = mount(T1, { questions: [] });
     const accept = screen.getByRole('button', { name: '接受 v2' });
     const paper = accept.closest('[data-theme="light"]') as HTMLElement;
     expect([...alone.container.querySelectorAll('[data-variant="primary"]')]).toEqual([accept]);
@@ -121,12 +107,12 @@ describe('task detail: a decision sits in the step she waits on', () => {
 
 describe('task detail: notes and messages', () => {
   const bottom = (task: TasksView['tasks'][number], v: TasksView) => {
-    const desk = { view: v, actions: createTasksActions(deps(v)), local: emptyLocal(), nativeOff: {} } as unknown as TaskDesk;
+    const desk = { view: v, actions: createTasksActions(deps(v)), nativeOff: {} } as unknown as TaskDesk;
     const p = { tab: 'run', empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, onDelete: noop } as unknown as BottomBarProps;
     return render(<BottomBar {...p} />);
   };
 
-  it('a running role job offers no 补一句, which agentd would refuse as job_not_resumable; a job waiting on her question does', () => {
+  it('a running role job offers no 补充说明, which agentd would refuse as job_not_resumable; a job waiting on her question does', () => {
     const v = view();
     const t3 = pick(v.tasks, T3);
     bottom({ ...t3, status: 'running' }, v);

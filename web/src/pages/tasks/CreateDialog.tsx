@@ -5,9 +5,7 @@ import { keyText } from '../../bridge/platformText';
 import type { Goal } from '../../domain';
 import type { PushToast } from '../../shell/toast';
 import { Btn, Dialog } from '../../ui';
-import { isPluginOff } from '../../shell/plugins';
-import { failMessage } from './actions';
-import { draftProblem, offText, submitDraft } from './create';
+import { dispatchFailText, draftProblem, pickFolder, submitDraft } from './create';
 import { CreateForm, type CreateDraft } from './CreateForm';
 
 export interface CreateDialogProps {
@@ -38,14 +36,9 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
   if (!draft) return null;
   const canPick = bridge.capabilities.nativeFilePicker;
   const problem = draftProblem(draft, canPick);
-  const pickFolder = async () => {
-    try {
-      const h = await bridge.files.pickFolder({ purpose: 'session_cwd' });
-      if (h) setDraft({ ...draft, cwd: h });
-      else push(t('page.pickFolder.none'));
-    } catch {
-      push(t('page.pickFolder.unsupported'), { severity: 'danger' });
-    }
+  const chooseFolder = async () => {
+    const h = await pickFolder(push);
+    if (h) setDraft({ ...draft, cwd: h });
   };
   const submit = async () => {
     if (problem || busy) return;
@@ -56,8 +49,8 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
       push(t('page.dispatched', { label: r.label }));
       onCreated(r.select);
     } catch (e) {
-      const text = isPluginOff(e) ? offText(draft.kind) : failMessage(e);
-      if (text !== null) push(t('page.dispatchFailed', { reason: text }), { severity: 'danger' });
+      const text = dispatchFailText(e, draft.kind);
+      if (text !== null) push(text, { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -79,7 +72,7 @@ export function CreateDialog({ draft, setDraft, goals, push, onCreated }: Create
         </>
       }
     >
-      <CreateForm draft={draft} onChange={setDraft} goals={goals} canPick={canPick} onPickFolder={() => void pickFolder()} />
+      <CreateForm draft={draft} onChange={setDraft} goals={goals} canPick={canPick} onPickFolder={() => void chooseFolder()} />
     </Dialog>
   );
 }

@@ -50,20 +50,26 @@ export interface Choice {
   label: string;
 }
 
-/** Scopes still in force and conversations not archived: what a task or schedule may read and report to. */
+/** Scopes still in force and conversations not archived: what a task or schedule may read and report to; a part whose read failed is null. */
 export function useContextOptions(enabled: boolean) {
   return useQuery({
     queryKey: ['schedule-context-options'],
     queryFn: async () => {
-      const [scopes, conversations] = await Promise.all([
+      const [scopes, conversations] = await Promise.allSettled([
         get<{ scopes: Array<WireScope & { files?: Array<{ path: string }> }> }>('/agent/scopes'),
         readConversations(),
       ]);
       return {
-        scopes: scopes.scopes
-          .filter((s) => !s.revoked && s.expires_at * 1000 > appNow())
-          .map((s): Choice & { expires: number } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at * 1000 })),
-        conversations: conversations.conversations.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') })),
+        scopes:
+          scopes.status === 'fulfilled'
+            ? scopes.value.scopes
+                .filter((s) => !s.revoked && s.expires_at * 1000 > appNow())
+                .map((s): Choice & { expires: number } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at * 1000 }))
+            : null,
+        conversations:
+          conversations.status === 'fulfilled'
+            ? conversations.value.conversations.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') }))
+            : null,
       };
     },
     enabled,

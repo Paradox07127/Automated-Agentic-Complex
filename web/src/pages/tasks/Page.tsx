@@ -16,7 +16,7 @@ import { TasksLoadError } from '../../data/tasksBase';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
 import { BottomBar, NewButton } from './Bottom';
-import { offText } from './create';
+import { dispatchFailText, pickFolder } from './create';
 import { draftFromSchedule, newDraft, problemOf, schedulePayload, sendNow, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { Logo, TypeIcon, Warn } from './Glyphs';
@@ -67,7 +67,7 @@ export function TasksPage() {
   const sched = useSchedules(state, true);
   const writes = useScheduleWrites(push);
   const opts = useContextOptions(state !== 'loading');
-  const convTitle = (id: string) => opts.data?.conversations.find((c) => c.id === id)?.label ?? null;
+  const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
   const now = desk.now;
 
@@ -88,13 +88,15 @@ export function TasksPage() {
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
   const waiting = view ? runGroups(view, desk.cards, who, now).some((g) => g.key === 'wait') : false;
   // 立即运行 waits only on what blocks it now: a scope no longer in force, not the last run's error.
-  const scopeGone = !!schedule?.scope_id && !!opts.data && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
+  const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
 
   const readError = tab === 'sched' ? sched.error : desk.list.first.error;
   // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
   const off = isPluginOff(readError);
   const listError = off ? null : readError;
-  const loading = state === 'loading' || (!listError && (tab === 'sched' ? sched.isPending : !desk.listReady));
+  // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
+  const settling = !!params.sel && !params.tab && (sched.isPending || !!desk.list.rest?.isPending);
+  const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending : !desk.listReady)));
   const errText = listError instanceof TasksLoadError ? listError.reason : listError ? (failMessage(listError) ?? listError.message) : null;
   // A failed approvals or questions read lists none of them; 进行中 says so. A part whose plug-in is off has nothing to list.
   const pendFail = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed ?? null) : null;
@@ -114,14 +116,9 @@ export function TasksPage() {
     setLeave(null);
   };
   const openNew = (kind: CreateKind, title?: string) => open(newDraft(kind, title));
-  const pickFolder = async () => {
-    try {
-      const h = await getBridge().files.pickFolder({ purpose: 'session_cwd' });
-      if (h && draft) setDraft({ ...draft, cwd: h });
-      else if (!h) push(t('page.pickFolder.none'));
-    } catch {
-      push(t('page.pickFolder.unsupported'), { severity: 'danger' });
-    }
+  const chooseFolder = async () => {
+    const h = await pickFolder(push);
+    if (h && draft) setDraft({ ...draft, cwd: h });
   };
   const submit = async () => {
     if (!draft || problem || busy) return;
@@ -142,8 +139,8 @@ export function TasksPage() {
         }
       }
     } catch (e) {
-      const text = isPluginOff(e) ? offText(draft.type) : failMessage(e);
-      if (text !== null) push(t('page.dispatchFailed', { reason: text }), { severity: 'danger' });
+      const text = dispatchFailText(e, draft.type);
+      if (text !== null) push(text, { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -274,7 +271,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes ?? null} conversations={opts.data?.conversations ?? null} canPick={canPick} onPickFolder={() => void pickFolder()} problem={problem} now={now} />
+    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes ?? null} conversations={opts.data?.conversations ?? null} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} />
   ) : schedule ? (

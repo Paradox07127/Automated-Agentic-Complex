@@ -6,13 +6,13 @@ import { Btn, Field, Fold, InfoTip, Select, TextArea } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import styles from './CreateForm.module.css';
 
-export type CreateKind = 'role' | 'code';
+export type DispatchKind = 'role' | 'code';
 
 /** own.py MODES. */
 export type CodeMode = 'read_only' | 'workspace_write';
 
 export interface CreateDraft {
-  kind: CreateKind;
+  kind: DispatchKind;
   title: string;
   brief: string;
   goalId: string;
@@ -28,7 +28,7 @@ export interface CreateDraft {
   scopeId: string | null;
 }
 
-export function draftFor(kind: CreateKind): CreateDraft {
+export function draftFor(kind: DispatchKind): CreateDraft {
   return {
     kind,
     title: '',
@@ -63,7 +63,7 @@ export function CreateForm({ draft, onChange, goals, canPick, onPickFolder }: Cr
       <GameSeg
         label={t('createForm.kind')}
         value={draft.kind}
-        onChange={(v) => set({ kind: v as CreateKind })}
+        onChange={(v) => set({ kind: v as DispatchKind })}
         options={[{ value: 'role', label: t('rows.roleTask') }, ...(codeOn ? [{ value: 'code', label: t('rows.codeSession') }] : [])]}
       />
       {draft.kind === 'role' && (

@@ -403,5 +403,5 @@ export function createTasksActions(d: ActionDeps) {
       d.reload();
     }, fail);
 
-  return { onTask, review, approve, answer, cancelQuestion, goal, stopNow, jump, revert };
+  return { onTask, review, approve, answer, cancelQuestion, goal, stopNow, revert };
 }

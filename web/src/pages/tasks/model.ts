@@ -24,17 +24,14 @@ export interface TasksLocal {
   /** Approvals and questions already decided here. */
   resolved: Record<string, true>;
   /** Delivery decisions taken here. */
-  decided: Record<string, { state: 'accepted' | 'rejected'; at: number; note?: string }>;
+  decided: Record<string, { state: 'accepted' | 'rejected'; at: number }>;
   /** Stop time per task; it holds while the snapshot still shows `stopMark`, what the stop ended. */
   stopped: Record<string, number>;
   stopMark: Record<string, string>;
-  /** Tasks created or re-dispatched here, newest first. */
-  created: Task[];
-  archived: Record<string, true>;
   goalStatus: Record<string, Goal['status']>;
 }
 
-export const emptyLocal = (): TasksLocal => ({ resolved: {}, decided: {}, stopped: {}, stopMark: {}, created: [], archived: {}, goalStatus: {} });
+export const emptyLocal = (): TasksLocal => ({ resolved: {}, decided: {}, stopped: {}, stopMark: {}, goalStatus: {} });
 
 export interface TasksView {
   tasks: Task[];
@@ -78,7 +75,7 @@ export function stopMark(t: Pick<Task, 'id' | 'status' | 'updated_at'>, base: Pi
 
 export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   // Once the snapshot shows the stopped run settled, or a newer one, the snapshot decides again.
-  const stopped = Object.fromEntries([...local.created, ...base.tasks].flatMap((t) => {
+  const stopped = Object.fromEntries(base.tasks.flatMap((t) => {
     const at = local.stopped[t.id];
     return at != null && local.stopMark[t.id] === stopMark(t, base) ? [[t.id, at] as const] : [];
   }));
@@ -87,7 +84,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
     return dec ? { ...d, state: dec.state, decided_at: dec.at } : d;
   });
   const latest = (taskId: string) => deliveries.filter((d) => d.task_id === taskId).sort((a, b) => b.version - a.version)[0];
-  const tasks = [...local.created, ...base.tasks].map((t): Task => {
+  const tasks = base.tasks.map((t): Task => {
     const at = stopped[t.id];
     if (at != null) return { ...t, status: 'cancelled', ended_at: at };
     const dec = latest(t.id);

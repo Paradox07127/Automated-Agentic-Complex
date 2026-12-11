@@ -45,7 +45,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
       toast(done);
     } catch (e) {
       const text = whyNot(e);
-      if (text !== null) toast(text);
+      if (text !== null) toast(text, { severity: 'danger' });
       if (!conflict(e)) return;
     }
     void qc.invalidateQueries({ queryKey: ['tasks-page'] });

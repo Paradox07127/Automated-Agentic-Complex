@@ -1,7 +1,7 @@
 // White decision papers inside a task's detail: approve a call, review a version, answer a question, accept a coding result.
-import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { AGENT_NAME, type Approval, type Delivery, type Question } from '../../domain';
+import { AGENT_NAME, isUrgent, type Approval, type Delivery, type Question } from '../../domain';
 import { verifyText } from '../../domain/errorText';
 import { DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
 import { CmdBlock } from '../../features/approval/CmdBlock';
@@ -34,7 +34,7 @@ export interface ApprovalPaperProps {
   item: AskItem;
   /** Who asks: the coding tool, or the role kernel's name. */
   kernelName?: string | undefined;
-  /** 「本对话都允许」 for a role run of a conversation, 「这个任务里都允许」 for another role run, 「这次会话都允许」 for a coding session. */
+  /** 「当前对话均允许」 for a role run of a conversation, 「当前任务均允许」 for another role run, 「当前会话均允许」 for a coding session. */
   scopeLabel: string;
   onDecide: (verdict: Verdict, mode?: string) => void;
   /** ⏎ on a dangerous card. */
@@ -49,7 +49,6 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
   const broker = item.kind === 'approval' ? item : null;
   const role = item.kind === 'question' ? item : null;
   const left = useCountdown(item.seconds_left);
-  const windowS = broker ? broker.window_s : role?.expires_at != null ? Math.max(1, Math.round((role.expires_at - role.since) / 1000)) : null;
   const danger = !!item.dangerous;
   const scope = !danger && (broker ? !!broker.scope_ok && broker.options.includes('allow_session') : !!role?.approval_answers?.includes('allow_session'));
   const [mode, setMode] = useState(broker?.dispatch?.mode);
@@ -85,8 +84,9 @@ export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseO
         </div>
       )}
       <div className={styles.cd}>
-        <span className="num">{left == null ? t('papers.noLimit') : expired ? t('papers.expired') : t('papers.expiresIn', { count: left })}</span>
-        {left != null && windowS != null && <i style={{ '--left': `${Math.round((Math.max(0, left) / windowS) * 100)}%` } as CSSProperties} />}
+        <span className="num" data-urgent={isUrgent(left) || undefined}>
+          {left == null ? t('papers.noLimit') : expired ? t('papers.expired') : t('papers.expiresIn', { count: left })}
+        </span>
       </div>
       {!expired && (
         <div className={styles.btns}>

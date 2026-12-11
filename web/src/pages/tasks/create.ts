@@ -1,8 +1,13 @@
 // 新建 requests: a role task is a background job, a coding task an own session.
+import { getBridge } from '../../bridge';
 import { post } from '../../bridge/agentd';
+import type { PickedHandle } from '../../bridge/protocol';
 import { ellipsize } from '../../domain';
 import i18next from '../../i18n';
-import type { CreateDraft, CreateKind } from './CreateForm';
+import { isPluginOff } from '../../shell/plugins';
+import type { PushToast } from '../../shell/toast';
+import { failMessage } from './actions';
+import type { CreateDraft, DispatchKind } from './CreateForm';
 
 /** workspace.py _relative: a relative POSIX path, no backslash and no empty, `.` or `..` part; the form takes four text formats. */
 const artifactOk = (p: string) => !/^[/~]|\\/.test(p) && p.split('/').every((s) => s !== '' && s !== '.' && s !== '..') && /\.(md|txt|csv|json)$/i.test(p);
@@ -25,7 +30,25 @@ export function draftProblem(d: CreateDraft, canPick: boolean): string | null {
 }
 
 /** The refusal of a send whose plug-in agentd does not run. */
-export const offText = (kind: CreateKind) => i18next.t('tasks:create.off', { feature: i18next.t(kind === 'code' ? 'plugins:coding_sessions' : 'plugins:personal_agent') });
+export const offText = (kind: DispatchKind) => i18next.t('tasks:create.off', { feature: i18next.t(kind === 'code' ? 'plugins:coding_sessions' : 'plugins:personal_agent') });
+
+/** Toast text for a failed send; null when there is nothing to say. */
+export function dispatchFailText(e: unknown, kind: DispatchKind): string | null {
+  const reason = isPluginOff(e) ? offText(kind) : failMessage(e);
+  return reason === null ? null : i18next.t('tasks:page.dispatchFailed', { reason });
+}
+
+/** The folder a coding task runs in, from the native picker; null when none was picked or the picker failed, either said in a toast. */
+export async function pickFolder(push: PushToast): Promise<PickedHandle | null> {
+  try {
+    const h = await getBridge().files.pickFolder({ purpose: 'session_cwd' });
+    if (!h) push(i18next.t('tasks:page.pickFolder.none'));
+    return h;
+  } catch {
+    push(i18next.t('tasks:page.pickFolder.unsupported'), { severity: 'danger' });
+    return null;
+  }
+}
 
 /** Sends the draft; `select` is the new task row's id (a coding session's own id), `label` names it in the toast. */
 export async function submitDraft(d: CreateDraft): Promise<{ select: string; label: string }> {

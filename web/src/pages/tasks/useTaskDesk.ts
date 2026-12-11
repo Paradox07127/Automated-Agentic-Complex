@@ -7,7 +7,7 @@ import type { DemoState } from '../../shell/demo';
 import { useToast } from '../../shell/toast';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
 import { createTasksActions, NATIVE_OFF, type NativeOff } from './actions';
-import { buildCards, sortCards, useBoard } from './board';
+import { buildCards, sortCards } from './board';
 import { useClock, useReceipts } from './live';
 import { deriveView, emptyLocal, withPlans, type TasksLocal } from './model';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
@@ -24,7 +24,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const pend = usePending(live);
   const queryClient = useQueryClient();
   const now = useClock();
-  const board = useBoard(now, live);
   const kernel = useKernelName();
   // The rest of the pages are read after the first, from the first's cursors.
   const { key } = list;
@@ -34,7 +33,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       queryClient.refetchQueries({ queryKey: PENDING_KEY }),
       queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
       queryClient.invalidateQueries({ queryKey: ['session-lines'] }),
-      queryClient.invalidateQueries({ queryKey: ['tasks-board'] }),
       // A schedule's occurrences start and settle as jobs; their feed events land here.
       queryClient.invalidateQueries({ queryKey: ['schedules'] }),
     ]);
@@ -68,7 +66,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const push = useToast();
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
-  const cards = useMemo(() => (view ? sortCards(buildCards(view, live ? board.data : undefined, now)) : []), [view, live, board.data, now]);
+  const cards = useMemo(() => (view ? sortCards(buildCards(view, undefined, now)) : []), [view, now]);
   const order = cards.flatMap((c) => (c.taskId ? [c.taskId] : []));
 
   const actions = view
@@ -97,19 +95,15 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       queryClient.getQueriesData<TaskExtras>({ queryKey: ['task-extras', openT.id] }).some(([, x]) => !!x && (x.steps.some((s) => s.run_id === runId) || x.runs.some((r) => r.run_id === runId))));
 
   return {
-    loading,
-    live,
     now,
     list,
     pend,
     kernel,
     view,
     listReady: listData != null,
-    pendReady: pendData != null,
     reload,
     receipt,
     push,
-    local,
     cards,
     actions,
     stopIds,

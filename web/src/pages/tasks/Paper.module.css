@@ -66,20 +66,9 @@
   color: var(--ef-paper-text-2);
 }
 
-.cd i {
-  position: relative;
-  height: 4px;
-  overflow: hidden;
-  background: var(--ef-chart-cell-empty);
-}
-
-.cd i::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: var(--left, 100%);
-  background: var(--ef-text-1);
-  transition: width 1s linear;
+/* 剩余 N 秒, orange for the last 10 s. */
+.cd [data-urgent] {
+  color: var(--ef-warn-text);
 }
 
 .btns {
