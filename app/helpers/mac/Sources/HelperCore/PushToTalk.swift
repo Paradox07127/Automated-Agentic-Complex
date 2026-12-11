@@ -67,7 +67,7 @@ enum PushToTalk {
     /// Main thread. A new combo replaces the old one only once it is registered; the same combo again changes nothing.
     static func register(_ params: [String: Any]) -> Outcome {
         let name = params["combo"] as! String
-        guard let wanted = parse(name) else { return .failure(code: "bad_hotkey", message: "the combo has a part Config.parseHotkey does not know") }
+        guard let wanted = parse(name) else { return .failure(code: "bad_hotkey", message: "the combo has a part this helper does not know") }
         if wanted == combo { return .success(["registered": true]) }
         var registered: EventHotKeyRef?
         switch wanted {

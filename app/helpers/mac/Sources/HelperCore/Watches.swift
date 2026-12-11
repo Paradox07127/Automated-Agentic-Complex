@@ -361,7 +361,8 @@ enum AXWatch {
         let id: String
         let observer: AXObserver
         let pid: Int32
-        let generation: Int
+        /// Set as it starts, after the commit point.
+        var generation: Int
         let selected: Bool
         let value: Bool
         let geometry: Bool
@@ -412,7 +413,7 @@ enum AXWatch {
         }
         guard AX.trusted else { return AX.denied }
         guard let pid = AX.livePid(asked) else { return AX.gone }
-        stop(id)
+        // The id's old subscription keeps sending until the new one passes the commit point.
         var created: AXObserver?
         let status = AXObserverCreate(pid, notified, &created)
         guard status == .success, let created else {
@@ -430,26 +431,24 @@ enum AXWatch {
             let results = list.map { AXObserverAddNotification(created, app, $0 as CFString, nil) }
             if results.contains(.success) { subscribed.append(kind) }
         }
-        let state = state(id)
-        let generation = state.start()
-        let subscription = Subscription(id: id, observer: created, pid: pid, generation: generation,
+        var subscription = Subscription(id: id, observer: created, pid: pid, generation: 0,
                                         selected: flag(params, "read_selected_text"), value: flag(params, "read_value"),
                                         geometry: wanted.contains("geometry"))
+        // The focus and the window as the watch starts; a change between this read and the commit sends no notification.
+        let skipped = AX.skipped(pid)
+        let element = skipped ? nil : focusedElement(subscription)
+        let window = skipped ? nil : AXOps.focusedWindow(pid)
+        // Its answer is sure to go now, and `answered` to open it; a cancel that came first drops the new observer only.
+        guard request.commit() else { return .cancelled }
+        stop(id)
+        let state = state(id)
+        subscription.generation = state.start()
         lock.withLock { subscriptions[id] = subscription }
         if subscription.geometry && watchGeometry(subscription) { subscribed.append("geometry") }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
         if WatchState.probe {
             state.send("ax.notification", notificationData(pid: pid, kind: "focus", element: NSNull(), sourceKey: nil, window: nil, watchId: id),
-                       generation)
-        }
-        // The focus and the window are read as soon as the watch subscribes.
-        let skipped = AX.skipped(pid)
-        let element = skipped ? nil : focusedElement(subscription)
-        let window = skipped ? nil : AXOps.focusedWindow(pid)
-        // Its answer is sure to go now, and `answered` to open it; a cancel that came first takes it down again.
-        guard request.commit() else {
-            stop(id)
-            return .cancelled
+                       subscription.generation)
         }
         var answer = result(pid: pid, watchId: id, element: JSON.optional(element),
                             window: JSON.optional(window.map(windowJSON)), manual: manual)

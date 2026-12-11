@@ -113,6 +113,8 @@ enum AXOps {
         let windows = Windows.onScreen()
         guard let banners = banners(windows) else { return AX.timeout(AX.probe) }
         var pids = Set<Int32>()
+        // A pid that ended can come back as another app.
+        imeLock.withLock { inputMethod = inputMethod.filter { Apps.alive($0.key) } }
         for w in windows {
             let known = imeLock.withLock { inputMethod[w.pid] }
             let isInputMethod = known ?? (NSRunningApplication(processIdentifier: w.pid)?.bundleURL?.path.contains("/Input Methods/") ?? false)

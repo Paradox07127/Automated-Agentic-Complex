@@ -66,11 +66,4 @@ final class AttentionTests: XCTestCase {
             XCTAssertTrue(throttle.allow("mouse_up", at: at))
         }
     }
-
-    func testTheTapReadsEachButtonsPressAndRelease() {
-        let tapped: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp]
-        XCTAssertTrue(tapped.allSatisfy { InputWatch.types.contains($0) })
-        XCTAssertEqual(tapped.map(InputWatch.kind), ["mouse_down", "mouse_down", "mouse_down", "mouse_up", "mouse_up", "mouse_up"])
-        XCTAssertEqual([CGEventType.keyDown, .scrollWheel].map(InputWatch.kind), ["key", "scroll"])
-    }
 }

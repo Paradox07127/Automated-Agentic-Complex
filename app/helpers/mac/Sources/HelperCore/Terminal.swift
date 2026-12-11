@@ -44,25 +44,28 @@ enum Terminal {
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    /// Returns "ok", "not-found" or "not-running".
+    /// Returns "ok", "not-found" or "not-running". In each script an Apple event a hung terminal leaves unanswered for 20 s
+    /// ends it, before the main process gives up on the op at 30 s.
     static func terminalScript(tty: String) -> String {
         """
         set targetTTY to \(appleScriptString(tty))
-        if application id "com.apple.Terminal" is not running then return "not-running"
-        tell application id "com.apple.Terminal"
-          repeat with w in windows
-            repeat with t in tabs of w
-              if (tty of t) is targetTTY then
-                if miniaturized of w then set miniaturized of w to false
-                set selected tab of w to t
-                set index of w to 1
-                activate
-                return "ok"
-              end if
+        with timeout of 20 seconds
+          if application id "com.apple.Terminal" is not running then return "not-running"
+          tell application id "com.apple.Terminal"
+            repeat with w in windows
+              repeat with t in tabs of w
+                if (tty of t) is targetTTY then
+                  if miniaturized of w then set miniaturized of w to false
+                  set selected tab of w to t
+                  set index of w to 1
+                  activate
+                  return "ok"
+                end if
+              end repeat
             end repeat
-          end repeat
-        end tell
-        return "not-found"
+          end tell
+          return "not-found"
+        end timeout
         """
     }
 
@@ -70,23 +73,25 @@ enum Terminal {
     static func iTermScript(tty: String) -> String {
         """
         set targetTTY to \(appleScriptString(tty))
-        if application id "com.googlecode.iterm2" is not running then return "not-running"
-        tell application id "com.googlecode.iterm2"
-          repeat with w in windows
-            repeat with t in tabs of w
-              repeat with s in sessions of t
-                if (tty of s) is targetTTY then
-                  select w
-                  select t
-                  select s
-                  activate
-                  return "ok"
-                end if
+        with timeout of 20 seconds
+          if application id "com.googlecode.iterm2" is not running then return "not-running"
+          tell application id "com.googlecode.iterm2"
+            repeat with w in windows
+              repeat with t in tabs of w
+                repeat with s in sessions of t
+                  if (tty of s) is targetTTY then
+                    select w
+                    select t
+                    select s
+                    activate
+                    return "ok"
+                  end if
+                end repeat
               end repeat
             end repeat
-          end repeat
-        end tell
-        return "not-found"
+          end tell
+          return "not-found"
+        end timeout
         """
     }
 
@@ -94,14 +99,16 @@ enum Terminal {
     static func ghosttyScript(cwd: String) -> String {
         """
         set targetCwd to \(appleScriptString(cwd))
-        if application id "com.mitchellh.ghostty" is not running then return "not-running"
-        tell application id "com.mitchellh.ghostty"
-          set found to every terminal whose working directory is targetCwd
-          if (count of found) is 0 then return "not-found"
-          focus (item 1 of found)
-          activate
-        end tell
-        return "ok"
+        with timeout of 20 seconds
+          if application id "com.mitchellh.ghostty" is not running then return "not-running"
+          tell application id "com.mitchellh.ghostty"
+            set found to every terminal whose working directory is targetCwd
+            if (count of found) is 0 then return "not-found"
+            focus (item 1 of found)
+            activate
+          end tell
+          return "ok"
+        end timeout
         """
     }
 }

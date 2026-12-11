@@ -15,7 +15,14 @@ enum AX {
     /// The non-prompting check only.
     static var trusted: Bool { !deniedForTests && AXIsProcessTrusted() }
 
-    static func skipped(_ pid: Int32) -> Bool { lock.withLock { (skipUntil[pid] ?? .distantPast) > Date() } }
+    static func skipped(_ pid: Int32) -> Bool {
+        lock.withLock {
+            guard let until = skipUntil[pid] else { return false }
+            if until > Date() { return true }
+            skipUntil[pid] = nil
+            return false
+        }
+    }
 
     static func timedOut(_ pid: Int32) { lock.withLock { skipUntil[pid] = Date().addingTimeInterval(skipSeconds) } }
 

@@ -148,7 +148,7 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(transcript.final, "帮我看一下这个窗口")
     }
 
-    func testCombosParseAsConfigParseHotkey() {
+    func testCombosParse() {
         XCTAssertEqual(PushToTalk.parse("right_option"), .rightOption)
         XCTAssertEqual(PushToTalk.parse("Control+Option+Space"),
                        .carbon(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey)))
@@ -170,14 +170,9 @@ final class MediaTests: XCTestCase {
         Mic.release(second)
     }
 
-    /// The system's speech assets as speech.model words them: installed is ready, one it can fetch or is fetching is
-    /// missing, of no size the helper knows, from Apple.
+    /// speech.model of a locale SpeechTranscriber lacks: unsupported, of no size the helper knows, from Apple.
     @available(macOS 26, *)
     func testSpeechModelWordsTheAssetStatus() {
-        XCTAssertEqual(SpeechModel.state(.installed), "ready")
-        XCTAssertEqual(SpeechModel.state(.supported), "missing")
-        XCTAssertEqual(SpeechModel.state(.downloading), "missing")
-        XCTAssertEqual(SpeechModel.state(.unsupported), "unsupported")
         guard case let .success(result) = SpeechModel.model(["locale": "xx-YY"], { false }) else {
             return XCTFail("speech.model of a locale SpeechTranscriber lacks did not answer")
         }

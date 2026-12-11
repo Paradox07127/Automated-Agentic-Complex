@@ -214,7 +214,7 @@ enum Control {
                                      "truncated": head < work.count || work.count >= workLimit || reader.expired,
                                      "text_truncated": budget.clipped]
         if image {
-            switch Capture.windowImage(target.windowId) {
+            switch Capture.windowImage(target.windowId, cancelled: cancelled) {
             case let .failure(failure):
                 if case let .failure(code, message, retryable) = failure.outcome, code == "capture_failed" {
                     return .failure(code: "internal", message: message, retryable: retryable)

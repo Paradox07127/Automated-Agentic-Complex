@@ -34,7 +34,8 @@ enum Permissions {
             reading.status = settings.authorizationStatus
             done.signal()
         }
-        done.wait()
+        // The center's answer can fail to come; then the grant is not known.
+        guard done.wait(timeout: .now() + 2) == .success else { return notifications(.notDetermined) }
         return notifications(reading.status)
     }
 

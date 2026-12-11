@@ -57,9 +57,18 @@ enum OCR {
             request.recognitionLevel = .accurate
             request.recognitionLanguages = languages
             request.usesLanguageCorrection = true
+            // perform does not return to look at `cancelled`; a cancel meanwhile cancels the request from here.
+            let performed = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                while performed.wait(timeout: .now() + 0.05) == .timedOut {
+                    if cancelled() { return request.cancel() }
+                }
+            }
+            defer { performed.signal() }
             do {
                 try VNImageRequestHandler(cgImage: image).perform([request])
             } catch {
+                if cancelled() { return .failure(code: "cancelled", message: "cancelled while Vision ran") }
                 return .failure(code: "ocr_unavailable", message: "Vision failed: \(error.localizedDescription)")
             }
             found = (request.results ?? []).compactMap { item in

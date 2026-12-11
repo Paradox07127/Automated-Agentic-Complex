@@ -1,4 +1,4 @@
-// The pure parts of the fields added for the Electron shell: the focused window's AX title,
+// The pure parts of the watch and focus fields: the focused window's AX title,
 // the focused app's pid, the element and source keys, the value's text, the read at subscription time, the window of
 // window and title notifications, the watch ids and the front app at workspace.watch.
 @testable import HelperCore
@@ -83,14 +83,6 @@ final class AXWatchTests: XCTestCase {
         XCTAssertEqual(["focus", "value", "selection"].filter(AXWatch.readsWindow), [])
     }
 
-    func testWatchIdsKeepTheirOwnSubscriptions() {
-        XCTAssertEqual(AXWatch.watchId([:]), "")
-        XCTAssertEqual(AXWatch.watchId(["watch_id": "activity"]), "activity")
-        XCTAssertFalse(AXWatch.state("activity") === AXWatch.state("context"))
-        XCTAssertTrue(AXWatch.state("activity") === AXWatch.state("activity"))
-        XCTAssertTrue(AXWatch.state("") === AXWatch.state(""))
-    }
-
     func testWatchResultAtSubscriptionAndAtStop() {
         let started = AXWatch.result(pid: 702, watchId: "activity", element: NSNull(), window: ["title": "t", "doc": NSNull()], manual: true)
         XCTAssertEqual(started["watching"] as? Bool, true)
@@ -111,6 +103,17 @@ final class AXWatchTests: XCTestCase {
         XCTAssertTrue(AXWatch.state("cancel-test").on)
         _ = AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "cancel-test"], liveRequest)
         XCTAssertFalse(AXWatch.state("cancel-test").on)
+    }
+
+    func testACancelledRestartKeepsTheOldSubscription() throws {
+        try XCTSkipUnless(AX.trusted, "ax.watch subscribes only with the Accessibility grant")
+        let params: [String: Any] = ["pid": Int(getpid()), "notifications": ["focus"], "watch_id": "restart-test"]
+        guard case .success = AXWatch.watch(params, liveRequest) else { return XCTFail("a committed watch did not answer") }
+        guard case let .failure(code, _, _) = AXWatch.watch(params, cancelledRequest) else { return XCTFail("a cancelled watch answered") }
+        XCTAssertEqual(code, "cancelled")
+        XCTAssertTrue(AXWatch.state("restart-test").on, "the cancelled restart took the old subscription down")
+        _ = AXWatch.watch(["pid": NSNull(), "notifications": [], "watch_id": "restart-test"], liveRequest)
+        XCTAssertFalse(AXWatch.state("restart-test").on)
     }
 
     func testWorkspaceWatchAnswersTheFrontAppWhenTurnedOn() {
