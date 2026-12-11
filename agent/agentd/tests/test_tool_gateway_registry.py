@@ -68,7 +68,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.line('整理资料')
         self.prepare('gift-1', 'gift')
         self.line('再整理一次')
-        # The gift's session, without the harness tools, is its own and closes; typing keeps the one it opened.
+        # The gift's session, without the harness tools, is its own and stays open; typing keeps the one it opened.
         typed, gift = self.sessions[0], self.sessions[-1]
         self.assertEqual(len(self.sessions), 2)
         self.assertEqual(len(typed.calls), 2)

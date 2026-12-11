@@ -212,10 +212,6 @@ KINDS = {
     "desktop.lease_opened": {"run_id": _str, "session_id": _str},
     "tool.verdict": {"tool": _str, "method": _str, "dangerous": _bool, "rule": _opt_str, "reason": _opt_str},
     "desktop.lease_released": {"run_id": _str, "session_id": _str, "reason": _str},
-    "summary.requested": {"run_id": _str, "kind": _enum("episode", "state", "facts")},
-    "summary.finished": {"run_id": _str, "kind": _enum("episode", "state", "facts"),
-                         "outcome": _enum("ok", "invalid", "model_error", "skipped", "away_template",
-                                          "fallback_template")},
     "motion.published": {"motion_id": _str, "behavior_id": _str, "total_ms": _int},
     "motion.fallback": {"reason": _str},
     "motion.matched": {"action_id": _str, "group": _str, "length_s": _positive, "seconds": _positive, "prompt": _opt_text},
@@ -227,7 +223,7 @@ KINDS = {
 }
 ENDS = {"observation.settled", "model.finished", "speech.finished", "playback.ended", "playback.interrupted",
         "motion.ended", "cancel.acked", "dispatch.finished", "approval.decided", "approval.retired",
-        "summary.finished", "tool.settled", "turn.settled"}
+        "tool.settled", "turn.settled"}
 FIELDS = {"v", "event_id", "trace_id", "turn_id", "turn_generation", "span_id", "parent_span_id", "causation_id",
           "producer", "producer_epoch", "seq", "kind", "t_wall", "t_mono_ms", "t_recv_wall", "duration_ms", "status",
           "attrs", "text"}

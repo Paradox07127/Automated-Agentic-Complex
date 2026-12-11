@@ -1,4 +1,5 @@
-"""EffectLedger: the character_effects journal in runs.sqlite and the only API that prepares, settles and reads it."""
+"""EffectLedger: prepares and settles the character_effects journal in runs.sqlite; RunStore owns the table, its restart
+sweep and its deletions."""
 import json
 import sqlite3
 import threading

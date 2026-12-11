@@ -152,24 +152,6 @@ class TraceFormatTest(unittest.TestCase):
         event["attrs"]["backend"] = "gpt"
         self.assertTrue(any("bad attrs.backend" in e for e in validate_event(event)))
 
-    def test_summary_requested_and_finished(self):
-        base = copy.deepcopy(sample()[15])
-        base.pop("duration_ms", None)
-        requested = {**base, "kind": "summary.requested", "attrs": {"run_id": "ab12", "kind": "episode"}}
-        self.assertEqual(validate_event(requested), [])
-        finished = {**base, "kind": "summary.finished", "duration_ms": 900, "status": "failed",
-                    "attrs": {"run_id": "ab12", "kind": "facts", "outcome": "model_error"}}
-        self.assertEqual(validate_event(finished), [])
-        for outcome in ("ok", "invalid", "skipped"):
-            self.assertEqual(validate_event({**finished, "attrs": {**finished["attrs"], "outcome": outcome}}), [])
-        self.assertTrue(any("needs attrs.run_id" in e for e in validate_event({**requested, "attrs": {"kind": "state"}})))
-        self.assertTrue(any("bad attrs.kind" in e
-                            for e in validate_event({**requested, "attrs": {"run_id": "ab12", "kind": "chat"}})))
-        self.assertTrue(any("bad attrs.outcome" in e
-                            for e in validate_event({**finished, "attrs": {**finished["attrs"], "outcome": "x"}})))
-        self.assertTrue(any("needs duration_ms" in e
-                            for e in validate_event({k: v for k, v in finished.items() if k != "duration_ms"})))
-
     def test_the_motion_lane_kinds(self):
         lane = sample()[16:]
         self.assertEqual([e["kind"] for e in lane],

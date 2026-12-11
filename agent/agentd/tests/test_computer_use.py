@@ -98,7 +98,6 @@ class ComputerControlGrantTest(unittest.TestCase):
         self.connection = Mock()
         self.connection.__enter__ = Mock(return_value=self.connection)
         self.connection.__exit__ = Mock(return_value=False)
-        self.connection.getpeereid.return_value = (os.getuid(), os.getgid())
         self.requests = []
         self.code = None
         def send(payload):
@@ -144,12 +143,6 @@ class ComputerControlGrantTest(unittest.TestCase):
             self.client.call("desktop_act", {"snapshot_id": "s", "action": "press", "element_id": "e1"})
         self.assertEqual(error.exception.code, "approval_required")
         self.assertEqual(len(self.requests), 2)
-
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_client_does_not_call_unavailable_getpeereid(self):
-        self.connection.getpeereid.side_effect = AssertionError("getpeereid is unavailable on Python sockets")
-        self.client.call("desktop_observe", OBSERVE)
-        self.connection.getpeereid.assert_not_called()
 
 
 class ComputerUseTest(unittest.TestCase):

@@ -230,7 +230,7 @@ class TraceStore:
             keep = self.retention()
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
-                _drop_archive(self.db)
+                _drop_archive(self.db)  # every retention option is at most HOT, so the archive holds nothing it keeps
             else:
                 self._archive(now - HOT)
             self.purged_at = now
@@ -476,7 +476,8 @@ class TraceStore:
         return page, str(rows[limit - 1][0]) if len(rows) > limit else None
 
     def export(self, with_text=False):
-        """Every event, oldest first; without text the attrs keep only the len of each text value."""
+        """Every event still in trace_events (archived days are not included), oldest first; without text the attrs
+        keep only the len of each text value."""
         with self.lock:
             rows = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchall()
         events = [_event(row, with_text) for row in rows]

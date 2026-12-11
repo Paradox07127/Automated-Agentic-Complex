@@ -1,6 +1,7 @@
 """desktop_task: a bounded kernel sub-run whose only executor is the current native lease on one window."""
 import base64
 import json
+import logging
 import math
 import struct
 import threading
@@ -9,6 +10,8 @@ import time
 from tool_gateway.computer_use import (ComputerUseError, ID, MAX_GOAL, MAX_IMAGE, MAX_SCROLL, MAX_STEPS, PNG_SIGNATURE, TEXT,
                                        schema, validate)
 from infra.platform import USER_MACHINE
+
+log = logging.getLogger(__name__)
 
 MAX_SECONDS = 180
 MAX_RESULT = 2000  # characters of the one-sentence result
@@ -288,6 +291,8 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
         code = error.code
     except Exception as error:
         code = 'timeout' if getattr(error, 'code', None) == 'run_timeout' else 'kernel_failed'
+        if code == 'kernel_failed':
+            log.warning('desktop_task kernel failed: %s', type(error).__name__)
     finally:
         if session is not None:
             session.close()
