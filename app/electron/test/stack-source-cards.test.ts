@@ -8,6 +8,7 @@ import { type Notify, type SystemNote, StackDecisions, StackSource } from '../sr
 
 type Json = Record<string, unknown>;
 const DID = 'delivery-0123456789abcdef0123456789abcdef';
+const COMMITMENTS = '/commitments?state=armed&state=triggered&state=fulfilled&state=cancelled';
 
 /** Replies per `METHOD path` (404 otherwise) and records every request. */
 class Transport {
@@ -67,7 +68,7 @@ class Harness {
     this.transport.set('GET', '/tasks', { tasks: [] });
     this.transport.set('GET', '/agent/interactions', { requests: [] });
     this.transport.set('GET', '/agent/tasks?limit=50', { tasks: [], next_cursor: null });
-    this.transport.set('GET', '/commitments?state=triggered', { commitments: [] });
+    this.transport.set('GET', COMMITMENTS, { commitments: [] });
     this.source.onPush = (ids) => this.ids.push(ids);
   }
   listen() { this.source.subscribe((e) => this.pushes.push(JSON.parse(e.data) as Json), () => {}); }
@@ -87,7 +88,7 @@ class Harness {
     this.transport.set('GET', '/agent/interactions', { requests: o.requests ?? [] });
     this.transport.set('GET', '/agent/tasks?limit=50', { tasks: o.tasks ?? [] });
     this.transport.set('GET', '/tasks', { tasks: o.coding ?? [] });
-    this.transport.set('GET', '/commitments?state=triggered', { commitments: o.commitments ?? [] });
+    this.transport.set('GET', COMMITMENTS, { commitments: o.commitments ?? [] });
     await this.source.refresh();
   }
 }
@@ -252,11 +253,11 @@ test('an approval carries its turn trace', async () => {
 test('only a missing store empties a list', async () => {
   const h = new Harness();
   h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1')] });
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.ok(h.card('rem-c1'));
   h.transport.set('GET', '/agent/interactions', { error: 'resetting' }, 503);
-  h.transport.set('GET', '/commitments?state=triggered', { error: 'no_commitments' }, 503);
+  h.transport.set('GET', COMMITMENTS, { error: 'no_commitments' }, 503);
   await h.source.refresh();
   assert.ok(h.card('q1'));
   assert.equal(h.card('q1')!.receipt, undefined);
@@ -271,7 +272,7 @@ test('feed events trigger a read', async () => {
     h.transport.set('GET', '/agent/interactions', { requests: [interaction('q1')] });
     h.feed.push('agent_interaction', '{"request_id":"q1"}');
     await until(() => h.card('q1') !== undefined, 'q1');
-    h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+    h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
     h.feed.push('commitment', '{"action":"snoozed"}');
     await until(() => h.card('rem-c1') !== undefined, 'rem-c1');
     assert.equal(h.card('rem-c1')!.variant, 'reminder');
@@ -457,16 +458,19 @@ test('a due reminder is a reminder card for its commitment and silent only mutes
 
 test('a due reminder settled elsewhere leaves the stack', async () => {
   const h = new Harness();
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment('c-42', '交报销单'), commitment('c-43', '交报销单')] });
   h.source.start(h.feed);
   try {
     assert.equal(h.source.announce(reminderDue(9)), true);
     assert.equal(h.source.announce(reminderDue(10, { origin: 'c-43' })), true);
+    h.transport.set('GET', COMMITMENTS, { commitments: [commitment('c-43', '交报销单')] });
     h.feed.push('commitment', '{"action":"cancelled","commitment":{"id":"c-42","text":"交报销单","due_at":null,"state":"cancelled"}}');
     await until(() => h.card('announce-9') === undefined, 'announce-9 gone');
     assert.ok(h.card('announce-10'), 'only its own commitment\'s card');
-    const reads = h.transport.count('GET', '/commitments?state=triggered');
+    const reads = h.transport.count('GET', COMMITMENTS);
+    h.transport.set('GET', COMMITMENTS, { commitments: [{ ...commitment('c-43', '交报销单'), state: 'fulfilled', handled_at: null }] });
     h.feed.push('commitment', '{"action":"fulfilled","commitment":{"id":"c-43","text":"交报销单","due_at":null,"state":"fulfilled"}}');
-    await until(() => h.transport.count('GET', '/commitments?state=triggered') > reads, 'a read');
+    await until(() => h.transport.count('GET', COMMITMENTS) > reads, 'a read');
     assert.ok(h.card('announce-10'), 'delivery itself keeps it');
     h.feed.push('commitment', '{"action":"snoozed","commitment":{"id":"c-43","text":"交报销单","due_at":1000.0,"state":"armed"}}');
     await until(() => h.card('announce-10') === undefined, 'announce-10 gone');
@@ -475,13 +479,48 @@ test('a due reminder settled elsewhere leaves the stack', async () => {
   }
 });
 
+test('a due reminder the user handled leaves for history on the next read', async () => {
+  const h = new Harness();
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment('c-42', '交报销单')] });
+  assert.equal(h.source.announce(reminderDue(9, { origin: 'c-42', ids: ['c-42', 'c-44'] })), true);
+  h.transport.set('GET', COMMITMENTS, { commitments: [{ ...commitment('c-42', '交报销单'), handled_at: 999_995.0 },
+    { ...commitment('c-44', '交周报'), state: 'fulfilled', handled_at: null }] });
+  await h.source.refresh();
+  assert.ok(h.card('announce-9'), 'one of its commitments still waits');
+  h.transport.set('GET', COMMITMENTS, { commitments: [{ ...commitment('c-42', '交报销单'), handled_at: 999_995.0 },
+    { ...commitment('c-44', '交周报'), state: 'armed', handled_at: 999_996.0 }] });
+  await h.source.refresh();
+  assert.equal(h.card('announce-9'), undefined);
+  assert.deepEqual(h.history.map((r) => r.title), ['提醒你：交报销单']);
+});
+
+test('a due reminder whose commitment is gone from the reply leaves for history', async () => {
+  const h = new Harness();
+  assert.equal(h.source.announce(reminderDue(9)), true);
+  h.source.addNotice('drop-1', 'drop', '交给她');
+  await h.source.refresh();
+  assert.equal(h.card('announce-9'), undefined);
+  assert.deepEqual(h.history.map((r) => r.title), ['提醒你：交报销单']);
+  assert.ok(h.card('drop-1'), 'a card without a commitment stays');
+});
+
+test('a due reminder whose commitment is still triggered and not handled stays', async () => {
+  const h = new Harness();
+  h.transport.set('GET', COMMITMENTS, { commitments: [{ ...commitment('c-42', '交报销单'), handled_at: null }] });
+  assert.equal(h.source.announce(reminderDue(9)), true);
+  await h.source.refresh();
+  assert.ok(h.card('announce-9'));
+  assert.equal(h.card('rem-c-42'), undefined, 'the due card stands for it');
+  assert.deepEqual(h.history, []);
+});
+
 test('a due reminder is one card whichever of announce and list comes first', async () => {
   const h = new Harness();
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment('c-42', '交报销单')] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment('c-42', '交报销单')] });
   assert.equal(h.source.announce(reminderDue(9)), true);
   await h.source.refresh();
   assert.equal(h.cards.filter((c) => c.commitment_id === 'c-42').length, 1);
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment('c-43', '交报销单')] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment('c-43', '交报销单')] });
   await h.source.refresh();
   assert.equal(h.source.announce(reminderDue(10, { origin: 'c-43' })), true);
   assert.equal(h.cards.filter((c) => c.commitment_id === 'c-43').length, 1);
@@ -513,7 +552,7 @@ test('a hidden due reminder goes to a system notification with its commitment an
 test('a listed reminder carries its commitment on the card and in its notification', async () => {
   const h = new Harness();
   h.hidden = true;
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.deepEqual(h.posted.map((n) => n.commitmentId), ['c1']);
   h.source.stop();
@@ -525,13 +564,13 @@ test('a listed reminder carries its commitment on the card and in its notificati
 test('reminder cards a page gets are not reported seen', async () => {
   const h = new Harness();
   h.listen();
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment(), { ...commitment('a'), state: 'fulfilled' }, { ...commitment('b'), state: 'fulfilled' }] });
   assert.equal(h.source.announce(reminderDue(9, { origin: 'a', ids: ['a', 'b'] })), true);
   await h.source.refresh();
   assert.deepEqual((h.pushes.at(-1)!.cards as Json[]).map((c) => c.id), ['announce-9', 'rem-c1']);
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [] });
   await h.source.refresh();
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   await h.source.refresh();
   assert.deepEqual(h.seen, [], 'the page that draws a card reports it');
@@ -574,11 +613,11 @@ test('a due reminder system notification is seen only once the system adds it', 
 test('a listed reminder sent to a system notification is seen only once the system adds it', async () => {
   const h = new Harness();
   h.hidden = true;
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   await until(() => h.seen.length === 1, 'seen');
   h.granted = false;
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment(), commitment('c2', '17:00 交周报')] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment(), commitment('c2', '17:00 交周报')] });
   await h.source.refresh();
   assert.deepEqual(h.postedIds, ['rem-c1', 'rem-c2']);
   await h.source.refresh();
@@ -589,14 +628,14 @@ test('a hidden reminder follows the reminder notify setting', async () => {
   const h = new Harness();
   h.hidden = true;
   h.notify.modes.reminder = 'silent';
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.deepEqual(h.posted, [], 'a reminder is P3, not an approval');
 });
 
 test('the stack panel gets no ids of chat window cards', async () => {
   const h = new Harness();
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.ok(h.card('rem-c1'));
   assert.deepEqual(h.ids.at(-1), [], 'a reminder shows in the chat window, so the stack stays closed');
@@ -743,7 +782,7 @@ test('while she is hidden a delivery or reminder goes to a system notification i
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' })] });
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.equal(h.card(`d-${DID}`), undefined);
   assert.equal(h.card('rem-c1'), undefined);
@@ -775,7 +814,7 @@ test('a notification sent away opens its task or the reminders', async () => {
   const h = new Harness();
   h.hidden = true;
   h.transport.set('GET', '/agent/tasks?limit=50', { tasks: [taskRow('job:j1', { state: 'failed' })] });
-  h.transport.set('GET', '/commitments?state=triggered', { commitments: [commitment()] });
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
   await h.source.refresh();
   assert.equal(h.source.notificationPath(`d-${DID}`), '/overview?sel=job:j1&focus=task-job:j1');
   assert.equal(h.source.notificationPath('rem-c1'), '/overview?focus=reminders');

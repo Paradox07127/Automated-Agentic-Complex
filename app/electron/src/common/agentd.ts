@@ -228,7 +228,7 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
 /** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', launchAgentdDir(config), '--parent-pid', String(ctx.parentPid), '--',
-    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir, '--interaction-preset', config.interactionPreset];
+    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);
@@ -245,15 +245,6 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (config.plugins.computer_use) {
     args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid));
   }
-  if (config.sharePageText) args.push('--share-page-text');
-  if (config.shareWindowText) args.push('--share-window-text');
-  if (config.shareTypedText) args.push('--share-typed-text');
-  if (config.shareAgentSessions) args.push('--share-agent-sessions');
-  if (config.shareScreenshots) args.push('--share-screenshots');
-  if (!config.redactSensitive) args.push('--no-redact');
-  if (!config.proactiveSpeech) args.push('--no-proactive');
-  if (config.mute) args.push('--mute');
-  if (config.voiceVolume !== 1) args.push('--voice-volume', String(config.voiceVolume));
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
     if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;

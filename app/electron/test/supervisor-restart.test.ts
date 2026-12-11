@@ -50,11 +50,11 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
   try {
     supervisor.start();
     assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
-    assert.ok(!lines(launches)[0]!.includes('--mute'), lines(launches)[0]);
-    writeFileSync(configPath, JSON.stringify({ ...base, mute: true, share_window_text: true }));
+    assert.ok(!lines(launches)[0]!.includes('--gsv-variant v5dev'), lines(launches)[0]);
+    writeFileSync(configPath, JSON.stringify({ ...base, gsv_variant: 'v5dev' }));
     await supervisor.restart();
     assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 2), JSON.stringify(supervisor.state));
-    assert.match(lines(launches)[1]!, / --share-window-text --mute /);
+    assert.match(lines(launches)[1]!, / --gsv-variant v5dev /);
     const pid = supervisor.pid;
     writeFileSync(configPath, '{');
     await supervisor.restart();

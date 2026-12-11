@@ -212,7 +212,7 @@ test('with StackSource: a hidden avatar\'s reminder the system would not show is
   const source = new StackSource({
     request: async (method, path) => {
       calls.push(`${method} ${path}`);
-      if (path === '/commitments?state=triggered') {
+      if (path === '/commitments?state=armed&state=triggered&state=fulfilled&state=cancelled') {
         return { status: 200, body: JSON.stringify({ commitments: [{ id: 'c1', text: '喝水', due_at: 1, state: 'triggered' }] }) };
       }
       return { status: 404, body: '{"error":"not_found"}' };

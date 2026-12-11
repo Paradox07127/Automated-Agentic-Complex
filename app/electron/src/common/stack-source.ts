@@ -391,8 +391,8 @@ export class StackSource implements EventSource {
     } else if (e.event === 'agent_interaction' || e.event === 'delivery' || e.event === 'approval' || e.event === 'task') this.requestRefresh();
   }
 
-  /** A reminder cancelled, snoozed or completed elsewhere: its due card leaves for history. The `/commitments` read lists
-   *  only triggered rows, so it cannot tell a settled reminder from a delivered one. */
+  /** A reminder cancelled, snoozed or completed elsewhere: its due card leaves for history at once, before the `/commitments`
+   *  read, whose `handled_at` tells a settled reminder from a delivered one, comes back. */
   private settleCommitment(data: string): void {
     const c = parse<{ action?: string; commitment?: { id?: string } }>(data);
     const id = c?.commitment?.id;
@@ -497,9 +497,14 @@ export class StackSource implements EventSource {
       if (epoch !== this.epoch) return;
       if (tasks !== 'failed' && newest('deliveries', n)) this.syncDeliveries(tasks === 'absent' ? [] : tasks);
       n = ++this.reads;
-      const reminders = await this.read('/commitments?state=triggered', list<Commitment>('commitments'));
+      const commitments = await this.read('/commitments?state=armed&state=triggered&state=fulfilled&state=cancelled',
+        list<Commitment>('commitments'));
       if (epoch !== this.epoch) return;
-      if (reminders !== 'failed' && newest('reminders', n)) this.syncReminders(reminders === 'absent' ? [] : reminders);
+      if (commitments !== 'failed' && newest('reminders', n)) {
+        const rows = commitments === 'absent' ? [] : commitments;
+        this.syncReminders(rows);
+        this.settleDue(rows);
+      }
     }
     this.sweep();
   }
@@ -560,6 +565,19 @@ export class StackSource implements EventSource {
       .map((c) => ({ id: `rem-${c.id}`, key: c.id, record: { kind: 'reminder', commitment: c },
         card: { id: `rem-${c.id}`, kind: 'notice', variant: 'reminder', title: c.text, commitment_id: c.id }, at: ms(c.due_at ?? 0),
         title: `${i18n.t('appCommon:stack.reminder')} · ${c.text}` })));
+  }
+
+  /** Each due card whose commitments are all handled or gone from `rows` leaves for history; one naming none stays. */
+  private settleDue(rows: Commitment[]): void {
+    const open = new Set(rows.filter((c) => c.handled_at == null).map((c) => c.id));
+    const now = this.clock();
+    for (const x of [...this.order]) {
+      const e = this.entries.get(x);
+      if (e?.part !== 'announce') continue;
+      const ids = [e.card.commitment_id, ...(Array.isArray(e.card.commitment_ids) ? e.card.commitment_ids : [])]
+        .filter((id): id is string => typeof id === 'string');
+      if (ids.length > 0 && !ids.some((id) => open.has(id))) this.toHistory(x, now);
+    }
   }
 
   /** While she is hidden or a fullscreen app is in front, a new delivery or reminder card goes to a system notification

@@ -208,22 +208,11 @@ export interface Config {
   characterLibraryMissing: string[];
   agentdPort: number;
   supportDir: string;
-  interactionPreset: string;
   /** `plugins`, each id it leaves out at the registry's default. */
   plugins: Plugins;
-  sharePageText: boolean;
-  shareWindowText: boolean;
-  shareTypedText: boolean;
   shareActions: boolean;
-  shareAgentSessions: boolean;
-  shareScreenshots: boolean;
-  redactSensitive: boolean;
-  proactiveSpeech: boolean;
   /** agentd's HTTP(S) proxy (agentd.ts agentdEnv); '' leaves the inherited environment. */
   proxyUrl: string;
-  mute: boolean;
-  /** agentd's `--voice-volume`: her speech volume for every character, 0 to 1. */
-  voiceVolume: number;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
   /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
@@ -246,7 +235,6 @@ const typeError = (path: string) => new ConfigError(i18n.t('appCommon:config.typ
 const str: Check<string> = (v, path) => { if (typeof v !== 'string') throw typeError(path); return v; };
 const bool: Check<boolean> = (v, path) => { if (typeof v !== 'boolean') throw typeError(path); return v; };
 const int: Check<number> = (v, path) => { if (typeof v !== 'number' || !Number.isInteger(v)) throw typeError(path); return v; };
-const num: Check<number> = (v, path) => { if (typeof v !== 'number') throw typeError(path); return v; };
 const strings: Check<string[]> = (v, path) => {
   if (!Array.isArray(v)) throw typeError(path);
   return v.map((x, i) => str(x, `${path}.Index ${i}`));
@@ -379,21 +367,10 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [];
   const agentdPort = required(o, 'agentd_port', int);
   const supportDir = optional(o, 'support_dir', str, warnings) ?? ctx.supportDir;
-  const live = agentdLive(o, warnings);
-  const interactionPreset = live.interaction_preset;
   const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
-  const sharePageText = live.share_page_text;
-  const shareWindowText = live.share_window_text;
-  const shareTypedText = live.share_typed_text;
   const shareActions = optional(o, 'share_actions', bool, warnings) ?? DEFAULTS.share_actions as boolean;
-  const shareAgentSessions = live.share_agent_sessions;
-  const shareScreenshots = live.share_screenshots;
-  const redactSensitive = live.redact_sensitive;
-  const proactiveSpeech = live.proactive_speech;
   const proxy = optional(o, 'proxy_url', str, warnings) ?? '';
   const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
-  const mute = live.mute;
-  const voiceVolume = live.voice_volume;
   const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
   const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? DEFAULTS.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
@@ -404,31 +381,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
-    missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
-    sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
-    proxyUrl, mute, voiceVolume, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
-  };
-}
-
-/** The agentd settings it launches with (agentd.ts agentdArguments) and takes live (`PUT /settings/live`), from config.json's
- *  top level; a value of the wrong type is its default, with a line in `warnings`. */
-export function agentdLive(o: JsonObject, warnings: string[] = []) {
-  const flag = (key: string) => optional(o, key, bool, warnings) ?? DEFAULTS[key] as boolean;
-  const preset = optional(o, 'interaction_preset', str, warnings);
-  const volume = optional(o, 'voice_volume', num, warnings);
-  return {
-    mute: flag('mute'),
-    proactive_speech: flag('proactive_speech'),
-    // An unknown preset is the table's default, as current() reads it.
-    interaction_preset: String(current(preset === undefined ? {} : { interaction_preset: preset }, null).values.interaction_preset),
-    redact_sensitive: flag('redact_sensitive'),
-    share_page_text: flag('share_page_text'),
-    share_window_text: flag('share_window_text'),
-    share_typed_text: flag('share_typed_text'),
-    share_agent_sessions: flag('share_agent_sessions'),
-    share_screenshots: flag('share_screenshots'),
-    // A number outside the slider's range is the table's default, as current() reads it.
-    voice_volume: Number(current(volume === undefined ? {} : { voice_volume: volume }, null).values.voice_volume),
+    missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
+    shareActions, proxyUrl, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 

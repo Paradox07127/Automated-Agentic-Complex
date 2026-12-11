@@ -1162,25 +1162,23 @@ test('a TTS token set aside goes back when config.json cannot take the new addre
   }
 });
 
-test('a save of an agentd setting puts every live value to agentd and needs no restart; a refused put is not applied', async () => {
+test('a save of an agentd setting tells agentd config.json changed, with the display language, and needs no restart; a 409 is not applied', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'settings-'));
   try {
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ interaction_preset: 'loud' }));
     const got: unknown[] = [];
     let status = 200;
     const agentd = { request: async (method: string, path: string, json: unknown) => {
-      got.push([method, path, json]);
+      got.push([method, path, json, JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).mute]);
       return { status, body: Buffer.from('{}') };
     } } as unknown as OpsContext['agentd'];
     const ops = registry({ ...context(dir), agentd, uiLanguage: () => 'ja' }), page = new PageSession(() => {});
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
     assert.deepEqual(await call('settings.save', { mute: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(got, [['PUT', '/settings/live', {
-      mute: true, proactive_speech: true, interaction_preset: 'balanced', redact_sensitive: true, share_page_text: false,
-      share_window_text: false, share_typed_text: false, share_agent_sessions: false, share_screenshots: false, voice_volume: 1,
-      ui_language: 'ja' }]]);
-    status = 500;
-    assert.deepEqual(await call('settings.save', { mute: false }), { ok: true, value: { restart: 'none', notApplied: ['mute'] } });
+    assert.deepEqual(got, [['POST', '/settings/changed', { ui_language: 'ja' }, true]], 'sent once config.json holds the change');
+    status = 409;
+    assert.deepEqual(await call('settings.save', { mute: false, voice_volume: 0.5 }),
+      { ok: true, value: { restart: 'none', notApplied: ['mute', 'voice_volume'] } });
     assert.deepEqual(await call('settings.save', { 'plugins.daily_brief': true }), { ok: true, value: { restart: 'backend', notApplied: [] } });
   } finally {
     rmSync(dir, { recursive: true, force: true });

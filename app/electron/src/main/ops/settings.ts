@@ -11,7 +11,6 @@ import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, proxyUrlProblem, Rejection, REVOKE_KINDS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
-import { agentdLive } from '../../common/config.ts';
 import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
@@ -127,14 +126,9 @@ export function settingsOps(ctx: OpsContext): Ops {
         || effect.kind === 'language') {
         continue;
       } else if (effect.kind === 'agentdLive') {
-        let s = 0;
-        try {
-          s = await status('PUT', '/settings/live', { ...agentdLive(readObject(path)), ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
-        } catch (e) {
-          ctx.log(`settings live: ${e instanceof Error ? e.message : String(e)}`);
-        }
+        const s = await status('POST', '/settings/changed', { ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
         if (s !== 200) {
-          ctx.log(`settings live put status=${s}`);
+          ctx.log(`settings changed post status=${s}`);
           failed.push(...effect.keys);
         }
       } else if (effect.kind === 'stateAffectsBehavior') {

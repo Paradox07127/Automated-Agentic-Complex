@@ -123,14 +123,13 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   const has = (args: string[], ...want: string[]) => assert.ok(` ${args.join(' ')} `.includes(` ${want.join(' ')} `), `${want.join(' ')} in ${args.join(' ')}`);
   const base = agentdArguments(config(), ctx);
   assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
-  for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--interaction-preset', 'balanced'], ['--character', 'aster'],
+  for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--character', 'aster'],
     ['--component-store', '/st/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
     ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'gsv_cpp'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
   has(agentdArguments(config({ voice_provider: 'gsv_remote' }), ctx), '--voice-provider', 'gsv_remote');
   has(base, '--gsv-variant', 'v5turbo');
   has(agentdArguments(config({ gsv_variant: 'v5dev' }), ctx), '--gsv-variant', 'v5dev');
-  for (const absent of ['--computer-control-socket', '--share-agent-sessions', '--no-redact', '--mute', '--voice-volume']) assert.ok(!base.includes(absent), absent);
-  has(agentdArguments(config({ voice_volume: 0.35 }), ctx), '--voice-volume', '0.35');
+  assert.ok(!base.includes('--computer-control-socket'));
   assert.ok(!base.includes('--ui-language'));
   has(agentdArguments(config(), { ...ctx, uiLanguage: 'ja' }), '--ui-language', 'ja');
   const all = agentdArguments(config({
@@ -140,16 +139,18 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
     services: { tts: { mode: 'ssh', url: 'http://127.0.0.1:9888', ssh_host: 'gpu', start_script: '/e.sh' },
       motion: { mode: 'url', url: 'http://gpu:48830', ssh_host: 'gpu', start_script: '/m.sh' },
       llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], start_script: '/l.sh' } },
-    interaction_preset: 'quiet', dev_resources: '/dev', agentd_state_dir: '/state/agentd',
+    interaction_preset: 'quiet', voice_volume: 0.35, dev_resources: '/dev', agentd_state_dir: '/state/agentd',
     components_index: 'http://127.0.0.1:8000/components-index.json',
   }), { ...ctx, character: '', privacyConfigPath: undefined, componentIndex: 'https://example.test/components-index.json' });
-  for (const want of [['--agentd-dir', '/dev/runtime/agentd'], ['--state-dir', '/state/agentd'], ['--interaction-preset', 'quiet'],
+  for (const want of [['--agentd-dir', '/dev/runtime/agentd'], ['--state-dir', '/state/agentd'],
     ['--harness-site', 'harness.pi=/pi'], ['--component-store', '/state/components', '--component-index', 'http://127.0.0.1:8000/components-index.json'],
     ['--plugin-on', 'computer_use'], ['--computer-control-socket', '/s/run/computer-control.sock'],
-    ['--share-page-text', '--share-window-text', '--share-typed-text', '--share-screenshots', '--no-redact', '--no-proactive', '--mute'],
     ['--tts-url', 'http://127.0.0.1:9888', '--tts-ssh-host', 'gpu', '--tts-ensure-host', 'gpu', '--tts-ensure-script', '/e.sh'],
     ['--motion-url', 'http://gpu:48830'], ['--llm-url', 'http://127.0.0.1:11434/v1']]) has(all, ...want);
-  for (const absent of ['--character', '--privacy-config', '--share-agent-sessions', '--motion-ssh-host']) assert.ok(!all.includes(absent), absent);
+  for (const absent of ['--character', '--privacy-config', '--motion-ssh-host']) assert.ok(!all.includes(absent), absent);
+  // agentd reads its own settings from config.json.
+  for (const absent of ['--interaction-preset', '--mute', '--voice-volume', '--no-proactive', '--no-redact', '--share-page-text',
+    '--share-window-text', '--share-typed-text', '--share-agent-sessions', '--share-screenshots']) assert.ok(!all.includes(absent), absent);
   // A packaged build's index stands without components_index.
   has(agentdArguments(config(), { ...ctx, componentIndex: 'https://example.test/components-index.json' }),
     '--component-store', '/st/components', '--component-index', 'https://example.test/components-index.json');

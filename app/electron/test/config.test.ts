@@ -151,21 +151,21 @@ test('both renderers get only --character-catalog; on Windows a character draws 
 });
 
 test('a setting of the wrong type takes its default with a warning, which loadConfig logs; the config still loads', async () => {
-  const c = parse({ ...ASTER, harness_sites: { 'harness.pi': 1 }, gsv_server: 1, share_page_text: 'yes', plugins: ['light_ai'],
+  const c = parse({ ...ASTER, harness_sites: { 'harness.pi': 1 }, gsv_server: 1, share_actions: 'yes', plugins: ['light_ai'],
     components_index: 'ftp://host/i.json', characters: [{ id: 3, name: 'A', avatar_app: '/A.app' }] });
-  assert.deepEqual([c.harnessSites, c.gsvServer, c.sharePageText, c.plugins, c.componentsIndex, c.characters, c.character],
+  assert.deepEqual([c.harnessSites, c.gsvServer, c.shareActions, c.plugins, c.componentsIndex, c.characters, c.character],
     [{}, '', false, DEFAULT_PLUGINS, null, [], '']);
   assert.deepEqual(c.warnings, ['字段 characters.Index 0.id 类型错误，用默认值', '字段 harness_sites.harness.pi 类型错误，用默认值',
-    '字段 gsv_server 类型错误，用默认值', '字段 share_page_text 类型错误，用默认值', '字段 plugins 类型错误，用默认值',
+    '字段 gsv_server 类型错误，用默认值', '字段 plugins 类型错误，用默认值', '字段 share_actions 类型错误，用默认值',
     '字段 components_index 不是 http(s) 地址，用默认值']);
   assert.deepEqual(parse(ASTER).warnings, []);
   const dir = mkdtempSync(join(tmpdir(), 'config-'));
   try {
     const path = join(dir, 'config.json');
-    writeFileSync(path, JSON.stringify({ ...ASTER, mute: 'yes', support_dir: dir }));
-    assert.equal(loadConfig(path).mute, false);
+    writeFileSync(path, JSON.stringify({ ...ASTER, share_actions: 'yes', support_dir: dir }));
+    assert.equal(loadConfig(path).shareActions, false);
     await flushLogs();
-    assert.match(readFileSync(join(dir, 'logs/companion.log'), 'utf8'), /companion: WARN config 字段 mute 类型错误，用默认值/);
+    assert.match(readFileSync(join(dir, 'logs/companion.log'), 'utf8'), /companion: WARN config 字段 share_actions 类型错误，用默认值/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -188,13 +188,10 @@ test('defaults of Config', () => {
   assert.equal(c.character, 'aster');
   assert.equal(c.supportDir, '/support');
   assert.equal(c.agentdStateDir, '/state');
-  assert.equal(c.interactionPreset, 'balanced');
   assert.deepEqual(c.services, SERVICE_DEFAULTS);
-  assert.deepEqual([c.shareAgentSessions, c.redactSensitive, c.proactiveSpeech], [false, true, true]);
-  assert.deepEqual([c.sharePageText, c.shareTypedText, c.shareActions, c.mute], [false, false, false, false]);
+  assert.equal(c.shareActions, false);
   assert.equal(parse({ ...ASTER, share_actions: true }).shareActions, true);
   assert.equal(c.agentdLauncher, null);
-  assert.equal(parse({ ...ASTER, interaction_preset: 'loud' }).interactionPreset, 'balanced');
   // No proxy unless config.json names one the settings page would take.
   assert.equal(c.proxyUrl, '');
   assert.equal(parse({ ...ASTER, proxy_url: 'http://127.0.0.1:7890' }).proxyUrl, 'http://127.0.0.1:7890');

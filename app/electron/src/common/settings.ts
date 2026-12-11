@@ -3,9 +3,9 @@
 import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
-import { UI_LANGUAGES } from './language.ts';
 
 /** A config.json value a setting stores. */
 export type SettingValue = boolean | number | string;
@@ -48,16 +48,18 @@ type Control =
 export interface Item { key: string; control: Control; restart: Restart }
 
 const toggle = (key: string, value: boolean, restart: Restart = 'none'): Item => ({ key, control: { kind: 'toggle', value }, restart });
-const choice = (key: string, options: string[], value: string, restart: Restart = 'none'): Item =>
-  ({ key, control: { kind: 'choice', options, value }, restart });
-const dropdown = (key: string, options: string[], value: string, restart: Restart = 'none'): Item =>
-  ({ key, control: { kind: 'dropdown', options, value }, restart });
-const slider = (key: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number,
-  restart: Restart = 'none'): Item => ({ key, control: { kind: 'slider', min, max, step, format, value }, restart });
-const hotkey = (key: string, value: string): Item => ({ key, control: { kind: 'hotkey', value }, restart: 'none' });
-const text = (key: string, value: string): Item => ({ key, control: { kind: 'text', value }, restart: 'backend' });
 
-const NOTIFY = ['sound', 'card', 'silent'];
+/** A protocol/settings/settings.json entry as an Item, its default the control's value. */
+function tableItem(s: typeof SETTINGS[number]): Item {
+  const { key, restart } = s;
+  switch (s.kind) {
+    case 'toggle': return { key, control: { kind: 'toggle', value: s.default }, restart };
+    case 'hotkey': return { key, control: { kind: 'hotkey', value: s.default }, restart };
+    case 'text': return { key, control: { kind: 'text', value: s.default }, restart };
+    case 'choice': case 'dropdown': return { key, control: { kind: s.kind, options: [...s.options], value: s.default }, restart };
+    case 'slider': return { key, control: { kind: 'slider', min: s.min, max: s.max, step: s.step, format: s.format, value: s.default }, restart };
+  }
+}
 
 /** A row's name in the display language: protocol/i18n settingsItems `items.<key>`, a plug-in's its `plugins` name. */
 export function itemLabel(key: string): string {
@@ -71,96 +73,7 @@ export function optionLabel(key: string, value: string): string {
 
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
-  toggle('launch_at_login', true),
-  toggle('auto_update_check', true),
-  choice('update_channel', ['stable', 'beta'], 'stable'),
-  choice('stay_mode', ['stay', 'roam'], 'roam'),
-  choice('framing', ['full', 'bust'], 'full'),
-  toggle('sit_on_windows', true),
-  toggle('desktop_window_depth', true),
-  toggle('allow_window_push', false),
-  toggle('lean_on_edges', true),
-  toggle('look_at_cursor', true),
-  toggle('drag_inertia', true),
-  toggle('render_secondary_motion', true, 'avatar'),
-  toggle('speech_expressions', true, 'avatar'),
-  toggle('touch_regions', true),
-  toggle('head_pat', true),
-  toggle('cheek_pinch', false),
-  toggle('greet_on_resume', true),
-  toggle('state_affects_behavior', true),
-  choice('viewport', ['window', 'fullscreen'], 'fullscreen', 'avatar'),
-  choice('scene_mode', ['off', 'box', 'stage'], 'off', 'avatar'),
-  toggle('scene_parallax', true, 'avatar'),
-  toggle('hide_on_screen_capture', true),
-  toggle('switch_title', true),
-  dropdown('interaction_preset', ['quiet', 'balanced', 'active'], 'balanced'),
-  dropdown('render_quality', ['ultra', 'high', 'medium', 'low', 'custom'], 'high'),
-  dropdown('render_aa', ['ssaa', 'taa', 'off'], 'taa', 'avatar'),
-  slider('render_sharpen', 0, 1, 0.05, 'percent', 0, 'avatar'),
-  dropdown('render_shadow', ['2048', '1024', '512'], '1024', 'avatar'),
-  dropdown('render_texture_filter', ['1', '2', '4', '8', '16'], '4', 'avatar'),
-  dropdown('render_fps', ['120', '60', '45', '30'], '60'),
-  dropdown('render_outline', ['original', 'subtle', 'contrast'], 'original'),
-  dropdown('render_ground_shadow', ['off', 'contact', 'cast'], 'cast'),
-  choice('render_weather', ['clear', 'rain', 'snow'], 'clear'),
-  slider('render_weather_intensity', 0, 1, 0.05, 'percent', 0.6),
-  dropdown('render_dof', ['off', 'closeup'], 'off'),
-  slider('render_light_yaw', -180, 180, 1, 'degrees', 0),
-  slider('render_light_pitch', -60, 60, 1, 'degrees', 0),
-  slider('render_light_strength', 0.25, 2, 0.05, 'percent', 1),
-  dropdown('render_facing_mode', ['auto', 'front', 'side', 'back'], 'auto'),
-  slider('render_camera_yaw', -180, 180, 0.5, 'degrees', 0),
-  slider('render_camera_pitch', -20, 20, 0.5, 'degrees', 0),
-  slider('render_camera_zoom', 1, 4, 0.05, 'percent', 1),
-  // 半身's own camera, aimed at her face: its distance in metres, drawn as a share of 1 m, and its vertical field of view.
-  slider('bust_camera_yaw', -180, 180, 0.5, 'degrees', 0),
-  slider('bust_camera_pitch', -30, 30, 0.5, 'degrees', 0),
-  slider('bust_camera_distance', 0.5, 3, 0.05, 'percent', 1),
-  slider('bust_camera_fov', 20, 60, 1, 'degrees', 35),
-  toggle('render_camera_sway', false),
-  choice('render_camera_auto_closeup', ['off', 'session'], 'off'),
-  choice('render_camera_track', ['off', 'stage'], 'stage'),
-  toggle('battery_low_fps', true),
-  hotkey('hotkey_toggle_avatar', 'control+option+h'),
-  hotkey('hotkey_click_through', 'control+option+p'),
-  hotkey('hotkey_quick_input', 'control+option+space'),
-  hotkey('hotkey_radial_menu', 'control+option+r'),
-  hotkey('hotkey_selection', 'control+option+s'),
-  toggle('desktop_presence', true),
-  toggle('desktop_bubble', true),
-  slider('desktop_bubble_opacity', 0.6, 1, 0.05, 'percent', 0.9),
-  toggle('desktop_hover_hints', true),
-  hotkey('voice_hotkey', 'right_option'),
-  toggle('mute', false),
-  slider('voice_volume', 0, 1, 0.05, 'percent', 1),
-  toggle('proactive_speech', true),
-  text('proxy_url', ''),
-  choice('voice_provider', ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'], 'gsv_cpp', 'backend'),
-  choice('gsv_variant', ['v5turbo', 'v5dev'], 'v5turbo', 'backend'),
-  dropdown('screen_context_level', ['status', 'focused', 'window'], 'focused'),
-  toggle('share_page_text', false),
-  toggle('share_window_text', false),
-  toggle('share_typed_text', false),
-  toggle('share_actions', false, 'none'),
-  toggle('share_agent_sessions', false),
-  toggle('share_screenshots', false),
-  toggle('sense_input_counts', true),
-  toggle('redact_sensitive', true),
-  toggle('system_notifications', true),
-  choice('notify_done', NOTIFY, 'card'),
-  choice('notify_approval', NOTIFY, 'sound'),
-  choice('notify_error', NOTIFY, 'sound'),
-  choice('notify_brief', NOTIFY, 'card'),
-  choice('notify_reminder', NOTIFY, 'sound'),
-  choice('avatar_click', ['interact', 'quick_input'], 'interact'),
-  hotkey('hotkey_look', 'control+option+l'),
-  choice('app_theme', ['system', 'light', 'dark'], 'system'),
-  choice('window_background', ['glass', 'opaque'], 'glass'),
-  slider('window_glass_alpha', 35, 75, 1, 'points', 55),
-  choice('reduce_motion', ['system', 'on'], 'system'),
-  slider('ui_zoom', 90, 125, 1, 'points', 100),
-  dropdown('ui_language', ['system', ...UI_LANGUAGES], 'system'),
+  ...SETTINGS.map(tableItem),
   // config.json's `plugins` object, one `plugins.<id>` item each.
   ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, 'backend')),
 ];
@@ -590,7 +503,7 @@ export type SaveEffect =
   | { kind: 'renderLive'; keys: string[] }
   /** `ui_language` changed: the shell's menus and pages take the language it resolves to. */
   | { kind: 'language' }
-  /** The changed ones of AGENTD_LIVE_KEYS: agentd takes them all again (`PUT /settings/live`). */
+  /** The changed ones of AGENTD_LIVE_KEYS: agentd rereads them all from config.json (`POST /settings/changed`). */
   | { kind: 'agentdLive'; keys: string[] }
   /** `touch_regions`, `head_pat`, `cheek_pinch` or `greet_on_resume` changed. */
   | { kind: 'touch' }
@@ -599,7 +512,7 @@ export type SaveEffect =
   /** `render_weather` or `render_weather_intensity` changed. */
   | { kind: 'weather' };
 
-/** The keys config.ts agentdLive sends to a running agentd. */
+/** The keys a running agentd takes from config.json without a restart. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
   'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume', 'ui_language'];
 /** What the running renderer takes in a `set_render`. */
