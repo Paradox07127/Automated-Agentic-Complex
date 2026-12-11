@@ -286,8 +286,7 @@ class EngineTest(Case):
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
                                        "ref_audio_path": plain_path(package.unpacked_path(entry["references"][0])),
-                                       "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True,
-                                       "sample_steps": 4, "cfg_rate": 0})
+                                       "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True})
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
         support.until(self, lambda: voice.state().state == "ready")
@@ -422,20 +421,12 @@ class EngineTest(Case):
         self.assertEqual(tts["body"]["voice"], self.voice_name(), "the zh model, the only one the voice has")
         self.assertEqual(lines[0]["lang"], "en")
 
-    def test_tts_sends_the_v5turbo_steps_and_cfg(self):
-        procs, relay, voice = self.make()
-        relay.speak("line-1", "你好。")
-        collect(relay, 60)
-        [tts] = self.records("tts")
-        self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (4, 0),
-                         "a stream without them answers 200 with no audio")
-
-    def test_under_v5dev_the_same_package_streams_with_the_v5dev_steps_and_cfg(self):
+    def test_under_v5dev_the_same_package_streams_in_its_v5dev_voice(self):
         procs, relay, voice = self.make("v5dev")
         relay.speak("line-1", "你好。")
         collect(relay, 60)
         [tts] = self.records("tts")
-        self.assertEqual((tts["body"].get("sample_steps"), tts["body"].get("cfg_rate")), (32, 1.3))
+        self.assertFalse({"sample_steps", "cfg_rate"} & set(tts["body"]), "gsv_server resolves them per voice")
         self.assertEqual(tts["body"]["voice"], self.voice_name(variant="v5dev"))
 
     def test_a_stream_whose_synthesis_fails_after_its_first_segment_is_not_complete(self):
@@ -777,14 +768,14 @@ class PackageRoutesTest(Case):
         package, entry = self.model_entry()
         self.assertEqual(self.request("GET", "/characters/voiced/voice")[1]["service"], {"reason": None, "profiles": [
             {"id": "", "variant": "v5turbo", "postprocess": None, "version": "1.0.0",
-             "defaults": {"temperature": 1.0, "top_k": 15, "sample_steps": 4, "cfg_rate": 0},
+             "defaults": {"temperature": 1.0, "top_k": 15, "sample_steps": None, "cfg_rate": None},
              "default_reference_id": "reference-1",
              "references": [{"id": "reference-1", "duration_s": 0.01, "text": entry["references"][0]["text"]},
                             {"id": "reference-2", "duration_s": 0.02, "text": "这是第二段参考文本。"}]}]})
         self.server.gsv_variant = "v5dev"
         [profile] = self.request("GET", "/characters/voiced/voice")[1]["service"]["profiles"]
         self.assertEqual((profile["variant"], profile["defaults"]),
-                         ("v5dev", {"temperature": 1.0, "top_k": 15, "sample_steps": 32, "cfg_rate": 1.3}))
+                         ("v5dev", {"temperature": 1.0, "top_k": 15, "sample_steps": None, "cfg_rate": None}))
 
     def test_the_reference_is_her_package_s_clip_of_that_id(self):
         package, entry = self.model_entry()

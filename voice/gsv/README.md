@@ -13,5 +13,6 @@ Patches, applied after gsv.cpp's own ggml patch:
   - `gsv_hubert.cpp`: a portable loop for the host pos_conv, whose AVX2 intrinsics do not compile on arm64.
   - `CMakeLists.txt`: `GGML_VULKAN` is a default, not forced, and a Metal build links ggml-metal.
 - `0003` (gsv.cpp): HuBERT is loaded only while `prep_reference` encodes a reference (the result is cached per voice and reference) and freed with its fused-weight buffer, which the destructor leaked; a voice switch frees the engine no request holds before loading the next, so two engines never share the GPU. PCM is unchanged.
+- `0004` (gsv.cpp): a streaming `/tts` that leaves out `sample_steps` or `cfg_rate` gets the voice's defaults, as the batch path does; the DiT fails on the unresolved -1.
 
 Licenses of the shipped code are in `LICENSES/`.

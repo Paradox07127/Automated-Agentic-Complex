@@ -35,9 +35,6 @@ WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
 # The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile or
 # postprocess, so those tuning fields are not applied. Its reference clip id picks the package clip /tts is sent.
 TUNING = tuple(INFERENCE)
-# A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
-# (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are each variant's (svc_core.h:737-741).
-STREAM_DEFAULTS = {"v5turbo": {"sample_steps": 4, "cfg_rate": 0}, "v5dev": {"sample_steps": 32, "cfg_rate": 1.3}}
 SAMPLER_DEFAULTS = {"temperature": 1.0, "top_k": 15}  # gsv_server's when /tts names none (src/gsv_sampler.h:19-22)
 CHUNK = 1 << 14
 # The base model's files by voice manifest key (svc_core.h:505-512), relative to <base>/voices/<voice>/
@@ -114,7 +111,7 @@ def package_profile(repository, package, language, variant):
             duration = clip.getnframes() / clip.getframerate()
         references.append({"id": reference_id(reference), "duration_s": round(duration, 2), "text": reference["text"]})
     return {"id": "", "variant": model.variant, "postprocess": None,
-            "defaults": {**SAMPLER_DEFAULTS, **STREAM_DEFAULTS[model.variant]}, "default_reference_id": references[0]["id"],
+            "defaults": {field: SAMPLER_DEFAULTS.get(field) for field in INFERENCE}, "default_reference_id": references[0]["id"],
             "references": references, "version": model.package_version}
 
 
@@ -358,7 +355,7 @@ class _Stream(ClauseStream):
         overrides = request.tuning.get("inference_overrides", {})
         body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language, "voice": name,
                            "ref_audio_path": plain_path(model.reference), "prompt_text": model.reference_text,
-                           "prompt_lang": request.language, "stream": True, **STREAM_DEFAULTS[model.variant],
+                           "prompt_lang": request.language, "stream": True,
                            **{key: overrides[key] for key in TUNING if key in overrides}}).encode()
         response = self._send(server, status.token, "POST", "/tts", body)
         if response is None:

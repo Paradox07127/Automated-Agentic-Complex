@@ -1,0 +1,13 @@
+Resolves the voice's default sample_steps and cfg_rate for a streaming /tts that leaves them out, as the batch
+path does; without it the stream hands -1 to the DiT, which fails, and the reply carries no audio.
+
+--- a/tools/gsv_server.cpp
++++ b/tools/gsv_server.cpp
+@@ -1110,6 +1110,7 @@
+             if (!switch_voice(st, p.voice, err, ms)) return jerr(res, 500, "engine", err);
+         }
+         if (!st.mock_engine && !snapshot(st)) return jerr(res, 503, "engine", "engine not ready");
++        resolve_auto_params(st, p);
+         if (st.waiters.load() >= kMaxWaiters) {
+             st.n_busy++;
+             return jerr(res, 503, "busy", "server busy (too many waiting requests)");
