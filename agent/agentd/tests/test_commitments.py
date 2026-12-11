@@ -276,6 +276,35 @@ class CommitmentsTest(unittest.TestCase):
         self.assertEqual((done["state"], done["due_at"], done["revision"]),
                          ("armed", time.mktime((2026, 10, 26, 9, 0, 0, 0, 0, -1)), triggered["revision"] + 1))
 
+    def test_a_reminder_the_user_handled_is_told_apart_from_one_only_delivered(self):
+        once = self.commitments.add("喝水", 1000.0)
+        daily = self.commitments.add("吃药", 1000.0, repeat="daily")
+        self.now = 1001.0
+        self.commitments.due()
+        delivered = [self.commitments.fulfill(item["id"], "line") for item in (once, daily)]
+        self.assertEqual([item["handled_at"] for item in delivered], [None, None])
+        self.now = 1005.0
+        self.assertEqual(self.commitments.complete(once["id"])["handled_at"], 1005.0)
+        # Its delivery re-armed the daily one, so completing it changes nothing but the mark.
+        handled = self.commitments.complete(daily["id"])
+        self.assertEqual((handled["state"], handled["due_at"], handled["handled_at"]),
+                         ("armed", delivered[1]["due_at"], 1005.0))
+        self.now = handled["due_at"]
+        [due] = self.commitments.due()
+        self.assertEqual((due["id"], due["handled_at"]), (daily["id"], None))
+
+    def test_cancelling_a_due_reminder_or_snoozing_a_delivered_one_marks_it_handled(self):
+        for act in ("cancel", "snooze", "postpone"):
+            with self.subTest(act=act):
+                item = self.commitments.add("喝水", self.now)
+                self.commitments.due()
+                if act == "cancel":
+                    done = self.commitments.cancel(item["id"])
+                else:
+                    self.commitments.fulfill(item["id"], "line")
+                    done = getattr(self.commitments, act)(item["id"], self.now + 600)
+                self.assertEqual(done["handled_at"], self.now)
+
     def test_a_shown_card_is_recorded_once_and_leaves_the_reminder_alone(self):
         item = self.commitments.add("喝水", 1000.0)
         [due] = self.commitments.due()

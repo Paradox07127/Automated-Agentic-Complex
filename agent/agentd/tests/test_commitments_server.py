@@ -273,7 +273,7 @@ class CommitmentServerTest(unittest.TestCase):
     def test_complete_and_snooze_reject_terminal_unknown_and_unavailable_items(self):
         for action, payload in (("complete", None), ("snooze", {"minutes": 10})):
             with self.subTest(action=action):
-                for state in ("fulfilled", "cancelled", "missed"):
+                for state in ("fulfilled", "cancelled", "missed") if action == "snooze" else ("cancelled", "missed"):
                     item = self.server.commitments.add("喝水", self.now)
                     if state == "fulfilled":
                         self.server.commitments.due()
@@ -294,6 +294,14 @@ class CommitmentServerTest(unittest.TestCase):
                                  (503, {"error": "no_commitments"}))
                 self.server.commitments = commitments
         self.assertEqual(self.changes(), [])
+
+    def test_completing_a_delivered_reminder_marks_it_handled(self):
+        item = self.server.commitments.add("喝水", self.now)
+        self.server.commitments.due()
+        self.server.commitments.fulfill(item["id"], None)
+        code, body = self.request("POST", f"/commitments/{item['id']}/complete", None)
+        self.assertEqual((code, body["commitment"]["state"], body["commitment"]["handled_at"]), (200, "fulfilled", self.now))
+        self.assertEqual([(c["action"], c["commitment"]["handled_at"]) for c in self.changes()], [("completed", self.now)])
 
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
         """The reminder tick and a decision trace share the store's lock; neither may wait on the other's."""

@@ -536,6 +536,7 @@ export interface AgentSnapshotResponse {
       repeat: string | null;
       trigger: unknown;
       seen_at: unknown;
+      handled_at: unknown;
     }>;
   } | null;
   approvals: {
@@ -1228,6 +1229,7 @@ export interface CommitmentsResponse {
     repeat: string | null;
     trigger: unknown;
     seen_at: unknown;
+    handled_at: unknown;
   }>;
 }
 

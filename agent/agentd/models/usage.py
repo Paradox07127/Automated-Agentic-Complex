@@ -155,11 +155,11 @@ class UsageMeter:
                     item[name] += value
                 item["local"] += int(local)
                 self.db.execute(
-                    f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, {', '.join(UNFINISHED)},"
-                    " local, channel_json) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
-                    "ON CONFLICT(day, model, call) DO UPDATE SET calls = calls + 1, local = 0, channel_json = excluded.channel_json, "
-                    + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd", *UNFINISHED)),
-                    (day, model, call, *tokens, price if price is not None else 0.0, *ended,
+                    f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, channel_json)"
+                    " VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(day, model, call) DO UPDATE SET calls = calls + 1, channel_json = excluded.channel_json, "
+                    + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd")),
+                    (day, model, call, *tokens, price if price is not None else 0.0,
                      json.dumps(details, separators=(",", ":"))))
                 if call in BACKGROUND and not local and attempt_id is None:
                     self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",

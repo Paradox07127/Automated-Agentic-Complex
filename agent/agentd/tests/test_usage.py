@@ -339,7 +339,7 @@ class UsageMeterTest(unittest.TestCase):
     def test_budget_counts_attempts_not_usage_rows(self):
         meter = self.meter()
         meter.db.execute("INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens, "
-                         "cache_read_input_tokens, output_tokens, cost_usd, local) VALUES (?, ?, 'judge', ?, 0, 0, 0, 0, 0, 1)",
+                         "cache_read_input_tokens, output_tokens, cost_usd) VALUES (?, ?, 'judge', ?, 0, 0, 0, 0, 0)",
                          (meter._day(), MODEL, DAY_CAP))
         meter.db.commit()
         self.assertTrue(self.meter().admit("judge"))

@@ -175,9 +175,8 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS model_usage (id INTEGER PRIMARY KEY, day TEXT NOT NULL, model TEXT NOT NULL,"
     " call TEXT NOT NULL, calls INTEGER NOT NULL, input_tokens INTEGER NOT NULL,"
     " cache_creation_input_tokens INTEGER NOT NULL, cache_read_input_tokens INTEGER NOT NULL,"
-    " output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, incomplete INTEGER NOT NULL DEFAULT 0,"
-    " failed INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0, local INTEGER NOT NULL DEFAULT 0,"
-    " channel_json TEXT NOT NULL DEFAULT '{}', UNIQUE(day, model, call))",
+    " output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, channel_json TEXT NOT NULL DEFAULT '{}',"
+    " UNIQUE(day, model, call))",
     "CREATE TABLE IF NOT EXISTS character_state (character_id TEXT PRIMARY KEY, energy REAL, valence REAL,"
     " causes TEXT, updated_at REAL)",
     # one row per write of a changed character_state: at epoch seconds; cause: the last change's, NULL for drift alone
@@ -198,11 +197,12 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS task_events (task_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,"
     " at REAL NOT NULL, attrs_json TEXT, PRIMARY KEY (task_id, seq))",
     # due_at NULL: a reminder waiting for its trigger; series_at: a repeating one's own next time while due_at holds a
-    # snoozed re-delivery, else NULL
+    # snoozed re-delivery, else NULL; handled_at: when the user completed, cancelled or snoozed what last came due, NULL
+    # until then
     "CREATE TABLE IF NOT EXISTS commitments (id TEXT PRIMARY KEY, text TEXT NOT NULL, due_at REAL,"
     " state TEXT NOT NULL, created_at REAL NOT NULL, created_line TEXT, delivered_line TEXT,"
     " updated_at REAL NOT NULL, revision INTEGER NOT NULL DEFAULT 1, repeat TEXT, trigger TEXT, seen_at REAL,"
-    " series_at REAL)",
+    " series_at REAL, handled_at REAL)",
     "CREATE INDEX IF NOT EXISTS commitments_due ON commitments (due_at)",
     # request: the JSON of [path, body] it answered; answer: the JSON of its (code, body)
     "CREATE TABLE IF NOT EXISTS idempotency_receipts (key TEXT PRIMARY KEY, request TEXT NOT NULL,"
@@ -360,7 +360,10 @@ class IdleConnection(sqlite3.Connection):
             super().close()
 
 
-USER_VERSION = 1
+USER_VERSION = 2
+# What moves a store from the version before each key to it; SCHEMA already has every table as it is now.
+MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
+                  *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
 
 class NewerStoreError(Exception):
@@ -386,6 +389,12 @@ def open_store(path):
     db.execute("PRAGMA mmap_size=268435456")
     with db:
         db.execute("BEGIN IMMEDIATE")
+        # A build before user_version left version 1's tables at 0.
+        if version == 0 and db.execute("SELECT 1 FROM sqlite_master WHERE name = 'commitments'").fetchone():
+            version = 1
+        for step in range(version + 1, USER_VERSION + 1) if version else ():
+            for statement in MIGRATIONS[step]:
+                db.execute(statement)
         for statement in SCHEMA:
             db.execute(statement)
         db.execute(f"PRAGMA user_version = {USER_VERSION}")

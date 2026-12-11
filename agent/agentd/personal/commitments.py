@@ -12,7 +12,7 @@ TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
                "missed": (), "cancelled": ()}
 COLUMNS = ("id", "text", "due_at", "state", "created_at", "created_line", "delivered_line", "updated_at", "revision",
-           "repeat", "trigger", "seen_at")
+           "repeat", "trigger", "seen_at", "handled_at")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM commitments"
 
 ASK = "提醒我"
@@ -200,13 +200,18 @@ class Commitments:
         if state not in TRANSITIONS[item["state"]]:
             raise ValueError("illegal_transition")
         self._next = None
-        # Each time it comes due its card is unseen again.
+        # Each time it comes due its card is unseen and unhandled again.
         changed = self.db.execute("UPDATE commitments SET state = ?, updated_at = ?, delivered_line = COALESCE(?, delivered_line),"
                         " due_at = COALESCE(?, due_at), revision = revision + 1,"
-                        " seen_at = CASE ? WHEN 'triggered' THEN NULL ELSE seen_at END WHERE id = ? AND revision = ?",
-                        (state, now, delivered_line, due_at, state, commitment_id, item["revision"]))
+                        " seen_at = CASE ? WHEN 'triggered' THEN NULL ELSE seen_at END,"
+                        " handled_at = CASE ? WHEN 'triggered' THEN NULL ELSE handled_at END WHERE id = ? AND revision = ?",
+                        (state, now, delivered_line, due_at, state, state, commitment_id, item["revision"]))
         if changed.rowcount != 1:
             raise ValueError("commitment_changed")
+        return self._get(commitment_id)
+
+    def _handled(self, commitment_id, now):
+        self.db.execute("UPDATE commitments SET handled_at = ? WHERE id = ?", (now, commitment_id))
         return self._get(commitment_id)
 
     def _series(self, commitment_id):
@@ -311,8 +316,8 @@ class Commitments:
         return item
 
     def complete(self, commitment_id, *, expected_revision=None, request_key=None):
-        """The user is done with the occurrence it delivered: as fulfill, except that a repeating one its delivery
-        already re-armed at its series' own time stays as it is."""
+        """The user is done with the occurrence it delivered, which marks it handled: as fulfill, except that a
+        delivered one-off, or a repeating one its delivery already re-armed at its series' own time, stays as it is."""
         with self.lock, self.db:
             if request_key is not None and not self.db.in_transaction:
                 self.db.execute("BEGIN IMMEDIATE")
@@ -323,14 +328,17 @@ class Commitments:
             now, item = self.clock(), self._get(commitment_id)
             if item is not None and expected_revision is not None and item["revision"] != expected_revision:
                 raise ValueError("commitment_changed")
-            # updated_at is created_at until a first occurrence re-arms it: before that there is none to keep.
-            if item is not None and item["repeat"] is not None and item["state"] == "armed" \
-                    and item["updated_at"] > item["created_at"] and self._series(commitment_id) is None:
+            # Its delivery already settled a one-off; updated_at is created_at until a first occurrence re-arms a
+            # repeating one: before that there is none to keep.
+            if item is not None and item["state"] == "fulfilled" or item is not None and item["repeat"] is not None \
+                    and item["state"] == "armed" and item["updated_at"] > item["created_at"] \
+                    and self._series(commitment_id) is None:
                 pass
             elif item is not None and item["repeat"] is not None:
                 item = self._rearm(item, now)
             else:
                 item = self._move(commitment_id, "fulfilled", now, expected_revision=expected_revision)
+            item = self._handled(commitment_id, now)
             self._receipt(request_key, request, item)
             self.db.commit()
         return item
@@ -351,7 +359,9 @@ class Commitments:
             old = self._receipt(request_key, request)
             if old is not None:
                 return old
-            item = self._move(commitment_id, "cancelled", self.clock(), expected_revision=expected_revision)
+            now = self.clock()
+            self._move(commitment_id, "cancelled", now, expected_revision=expected_revision)
+            item = self._handled(commitment_id, now)
             self._receipt(request_key, request, item)
             self.db.commit()
         return item
@@ -367,8 +377,9 @@ class Commitments:
             now, item = self.clock(), self._get(commitment_id)
             if item is not None and item["state"] == "fulfilled" and now - item["updated_at"] > SNOOZE_DELIVERED:
                 raise ValueError("illegal_transition")
-            item = self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
+            self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
             self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (commitment_id,))  # the series moves too
+            item = self._handled(commitment_id, now)
             self._receipt(request_key, request, item)
             self.db.commit()
         return item
@@ -386,9 +397,10 @@ class Commitments:
             old = self._receipt(request_key, request)
             if old is not None:
                 return old
-            series = self._series(commitment_id) or item["due_at"]
-            item = self._move(commitment_id, "armed", self.clock(), due_at=due_at, expected_revision=expected_revision)
+            series, now = self._series(commitment_id) or item["due_at"], self.clock()
+            self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
             self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
+            item = self._handled(commitment_id, now)
             self._receipt(request_key, request, item)
             self.db.commit()
         return item
