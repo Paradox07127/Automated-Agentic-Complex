@@ -76,7 +76,6 @@ const UNMIGRATED = [
   '../app/electron/src/main/control/host.ts',
   '../app/electron/src/main/packaged.ts',
   '../app/electron/src/main/platform/windows-installation.ts',
-  '../app/electron/src/main/preview/pipe.ts',
   '../app/electron/src/main/platform/index.ts',
 ];
 
