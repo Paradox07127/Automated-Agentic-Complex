@@ -496,37 +496,57 @@ class BindingRoutesTest(BindingCase):
     def test_get_reads_the_effective_binding(self):
         from character.binding import Bindings
         path = "/characters/aster/binding"
-        self.assertEqual(self.request("GET", path), (200, self.server.bindings.effective("aster")))
+        self.assertEqual(self.request("GET", path)[1]["voice"], self.server.bindings.effective("aster")["voice"])
         (self.state_dir / "character-bindings.json").write_text(
             json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "generated"}}}}),
             encoding="utf-8")
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        self.assertEqual(self.request("GET", path), (200, self.server.bindings.effective("aster")))
+        self.assertEqual(self.request("GET", path)[1]["motion"], {"driver": "generated", "source": "user"})
         self.assertEqual(self.request("GET", path)[1]["revision"], 1)
 
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
         from character.binding import Bindings
         path = "/characters/aster/binding"
-        overrides = {"name": "阿斯特", "tone_rules": ["短句"]}
+        overrides = {"identity": "你是阿斯特，测试用的画师。", "tone_rules": ["短句"]}
         status, reply = self.request("PUT", path,
                                      {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
-        self.assertEqual((status, reply), (200, self.server.bindings.effective("aster")))
-        self.assertEqual((reply["revision"], reply["motion"], reply["persona"]),
+        self.assertEqual((reply["revision"], reply["motion"], {k: v for k, v in reply["persona"].items() if k != "defaults"}),
                          (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
-        self.assertIn("阿斯特", bound_prompt(self.server))
+        self.assertIn("你是阿斯特，测试用的画师。", bound_prompt(self.server))
         loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        self.assertEqual(loaded.effective("aster"), reply)
+        self.assertEqual(loaded.effective("aster")["persona"]["overrides"], overrides)
         status, reply = self.request("PUT", path, {"persona": None})
-        self.assertEqual((status, reply["persona"], reply["motion"]["source"]),
-                         (200, {"overrides": {}, "source": "package"}, "user"))
+        self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
+                         (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), package_prompt(self.server, "aster", "game"))
+
+    def test_put_takes_each_field_the_settings_panel_edits(self):
+        overrides = {"user_title": "前辈", "identity": "你是阿斯特。", "personality": "认真。", "relationship": "你是他的助手。",
+                     "tone_rules": ["短句"], "catchphrases": [{"phrase": "嗯", "when": "同意时。"}]}
+        status, reply = self.request("PUT", "/characters/aster/binding", {"persona": {"overrides": overrides}})
+        self.assertEqual((status, reply["persona"]["overrides"]), (200, overrides))
+        prompt = bound_prompt(self.server)
+        for text in ("前辈", "你是阿斯特。", "认真。", "你是他的助手。", "短句"):
+            self.assertIn(text, prompt)
+
+    def test_the_reply_carries_the_package_fields_in_the_reply_language(self):
+        card = self.server.characters.load_card("aster")
+        with mock.patch.object(self.server.characters, "load_card",
+                               return_value={**card, "i18n": {"en": {"user_title": "Administrator"}}}), \
+                mock.patch.object(type(self.server), "reply_language_now", return_value="en"):
+            status, reply = self.request("PUT", "/characters/aster/binding", {"persona": {"overrides": {"personality": "认真。"}}})
+            self.assertEqual(self.request("GET", "/characters/aster/binding")[1]["persona"]["defaults"], reply["persona"]["defaults"])
+        self.assertEqual(reply["persona"]["defaults"], {
+            "user_title": "Administrator", "identity": card["identity"], "personality": card["personality"],
+            "relationship": card["relationship"], "tone_rules": card["tone_rules"], "catchphrases": card["catchphrases"]})
 
     def test_put_refuses_any_other_body_and_an_unknown_character(self):
         path = "/characters/aster/binding"
         for body in (None, [], {}, {"voice": None}, {"motion": None, "extra": 1}, {"motion": {"driver": "other"}},
                      {"motion": {"driver": "game", "speed": 2}}, {"motion": "game"}, {"persona": {"overrides": []}},
-                     {"persona": {"overrides": {}, "source": "user"}}, {"persona": {"overrides": {"identity": "x"}}},
-                     {"persona": {"overrides": {"tone_rules": "短句"}}},
+                     {"persona": {"overrides": {}, "source": "user"}}, {"persona": {"overrides": {"name": "x"}}},
+                     {"persona": {"overrides": {"examples": []}}}, {"persona": {"overrides": {"identity": ""}}},
+                     {"persona": {"overrides": {"personality": ["x"]}}}, {"persona": {"overrides": {"tone_rules": "短句"}}},
                      {"persona": {"overrides": {"catchphrases": [{"phrase": "嗯"}]}}}):
             with self.subTest(body=body):
                 self.assertEqual(self.request("PUT", path, body), (400, {"error": "invalid_payload"}))
