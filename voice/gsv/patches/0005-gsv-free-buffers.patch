@@ -1,0 +1,42 @@
+Frees the backend buffers the BERT, AR and ref_enc destructors left allocated (the packed LN weights, the AR KV
+cache and ref_enc's per-head attention weights): ggml-metal aborts at exit while any buffer is still in its residency
+set, so a failed default-voice load killed gsv_server with SIGABRT instead of exit code 1.
+
+--- a/src/gsv_ar.cpp
++++ b/src/gsv_ar.cpp
+@@ -473,10 +473,12 @@ struct gsv_ar::impl {
+ };
+ 
+ gsv_ar::gsv_ar() : p(new impl()) {}
+-gsv_ar::~gsv_ar() { p->dec_free();
++gsv_ar::~gsv_ar() { p->free_cache();
+     if (p->galloc) ggml_gallocr_free(p->galloc);
+     if (p->backend) ggml_backend_free(p->backend);
+     if (p->wbuf) ggml_backend_buffer_free(p->wbuf);
++    if (p->pbuf) ggml_backend_buffer_free(p->pbuf);
++    if (p->pctx) ggml_free(p->pctx);
+     if (p->gf) gguf_free(p->gf);
+     delete p;
+ }
+--- a/src/gsv_bert.cpp
++++ b/src/gsv_bert.cpp
+@@ -196,6 +196,8 @@ gsv_bert::~gsv_bert() {
+     if (s.backend) ggml_backend_free(s.backend);
+     if (s.wbuf) ggml_backend_buffer_free(s.wbuf);
+     if (s.wctx) ggml_free(s.wctx);
++    if (s.pbuf) ggml_backend_buffer_free(s.pbuf);
++    if (s.pctx) ggml_free(s.pctx);
+     if (s.gf) gguf_free(s.gf);
+     delete p;
+ }
+--- a/src/gsv_refenc.cpp
++++ b/src/gsv_refenc.cpp
+@@ -180,6 +180,8 @@ gsv_refenc::~gsv_refenc() {
+     if (s.gctx) ggml_free(s.gctx);
+     if (s.backend) ggml_backend_free(s.backend);
+     if (s.wbuf) ggml_backend_buffer_free(s.wbuf);
++    if (s.hbuf) ggml_backend_buffer_free(s.hbuf);
++    if (s.hctx) ggml_free(s.hctx);
+     if (s.gf) gguf_free(s.gf);
+     if (s.wctx) ggml_free(s.wctx);
+     delete p;

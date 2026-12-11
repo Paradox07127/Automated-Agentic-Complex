@@ -14,5 +14,6 @@ Patches, applied after gsv.cpp's own ggml patch:
   - `CMakeLists.txt`: `GGML_VULKAN` is a default, not forced, and a Metal build links ggml-metal.
 - `0003` (gsv.cpp): HuBERT is loaded only while `prep_reference` encodes a reference (the result is cached per voice and reference) and freed with its fused-weight buffer, which the destructor leaked; a voice switch frees the engine no request holds before loading the next, so two engines never share the GPU. PCM is unchanged.
 - `0004` (gsv.cpp): a streaming `/tts` that leaves out `sample_steps` or `cfg_rate` gets the voice's defaults, as the batch path does; the DiT fails on the unresolved -1.
+- `0005` (gsv.cpp): the BERT, AR and ref_enc destructors free their packed LN weights, the AR KV cache and ref_enc's per-head attention weights; ggml-metal aborts at exit (`GGML_ASSERT([rsets->data count] == 0)`) while any buffer is still allocated, which killed gsv_server with SIGABRT instead of exit code 1 when the default voice failed to load. `tests/test_engine_exit.py` (gate suite `gsv-frontend`) runs gsv_server on a base copy without the DiT file and expects exit code 1.
 
 Licenses of the shipped code are in `LICENSES/`.
