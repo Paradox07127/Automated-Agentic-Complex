@@ -307,12 +307,13 @@ class ManagedRunnerSession:
             selected = proc or self._proc
             if selected is None or selected.poll() is not None:
                 raise HarnessError("runner_not_running")
+            # Before the write: once written, the runner's reply can be recorded first and the log reads out of order.
+            record_frame("out", self, selected, message)
             try:
                 selected.stdin.write(raw)
                 selected.stdin.flush()
             except (OSError, ValueError) as error:
                 raise HarnessError("runner_disconnected") from error
-        record_frame("out", self, selected, message)
 
     def _send_control(self, message, proc):
         def send():
