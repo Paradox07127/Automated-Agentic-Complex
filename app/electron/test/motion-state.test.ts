@@ -31,7 +31,7 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
     onBodyAction: forwarding.onBodyAction, ...extra });
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities });
     assert.ok(await until(2, () => link.hello?.pid === 99));

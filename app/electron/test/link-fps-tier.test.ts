@@ -16,7 +16,7 @@ test('hidden or paused she gets paused 0, shown or resumed interactive 60; a dra
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 45, batteryLow: true }), log: () => {} });
   await link.start();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['playback'] });
     const tiers = () => a.got.filter((m) => m.type === 'fps_tier').map((m) => `${String(m.tier)} ${String(m.fps)} ${String(m.user_fps)}`);

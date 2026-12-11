@@ -179,7 +179,7 @@ test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, as
   await link.start();
   const f = fixture(linkAvatarHost(link, () => true));
   try {
-    const a = new FakeAvatar(link.path);
+    const a = new FakeAvatar(link);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));
     a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });

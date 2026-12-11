@@ -240,7 +240,7 @@ test('through the link: hello lists touch and sends the switches, and each messa
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
   await link.start();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['touch', 'actions', 'playback'] });
     assert.ok(await until(2, () => a.types().includes('touch_settings')), `${a.types()}`);
@@ -367,7 +367,7 @@ test('through the link: each set_action_switches and set_motion_overrides also r
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   await link.start();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs').map((c) => c[2]);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',

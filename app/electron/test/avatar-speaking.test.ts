@@ -22,7 +22,7 @@ test('an open speech makes avatar.state speaking until it ends, and avatar.onSta
     fps: () => ({ userFps: 60, batteryLow: false }), log: () => {}, onPlayback: () => {} });
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   const pushed: boolean[] = [];
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,

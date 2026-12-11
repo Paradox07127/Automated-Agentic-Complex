@@ -20,7 +20,7 @@ import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
 import { readStartupStatus, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
-import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 
@@ -482,7 +482,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
   let avatar: FakeAvatar | undefined, second: FakeAvatar | undefined;
   try {
     assert.ok(link.listening, JSON.stringify(link.startFailure));
-    avatar = new FakeAvatar(link.path, true);
+    avatar = new FakeAvatar(link, { replies: true });
     avatar.send({ type: 'heartbeat', seq: 0, click_through: true });
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', appearance: 'default', appearances: [{ id: 'default', name: '默认' }],
       capabilities: ['heartbeat', 'ack', 'actions', 'action_loop'], build: { git: 'abc', renderer: 'metal' } });
@@ -541,7 +541,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     // The killed renderer's connection closes before the restarted one says hello.
     avatar.close();
     assert.ok(await until(2, () => events.some((e) => e.kind === 'lost')), lines.join('\n'));
-    second = new FakeAvatar(link.path, true);
+    second = new FakeAvatar(link, { replies: true });
     second.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 1, character: 'cedar', capabilities: [] });
     assert.ok(await until(2, () => link.hello?.pid === 100), lines.join('\n'));
     assert.equal(link.currentCharacter, 'cedar');
@@ -567,7 +567,7 @@ test('host link: a new connection numbers its req from 1 again and does not inhe
   const attach = async () => {
     avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link.path, true);
+    const a = new FakeAvatar(link, { replies: true });
     avatars.push(a);
     a.send({ type: 'hello', role: 'avatar', pid: 99 + avatars.length, protocol: 1, capabilities: ['ack', 'placement'] });
     assert.ok(await until(2, () => a.types().includes('fps_tier')), `${a.types()}`);
@@ -610,7 +610,7 @@ test('host link: stats belong to their connection; the next renderer and a dropp
   const attach = async () => {
     avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link.path, true);
+    const a = new FakeAvatar(link, { replies: true });
     avatars.push(a);
     a.send({ type: 'hello', role: 'avatar', pid: 99 + avatars.length, protocol: 1, capabilities: [] });
     assert.ok(await until(2, () => link.hello?.pid === 99 + avatars.length));
@@ -643,7 +643,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
     onTrace: (e) => traces.push(e), onBehaviorReceipt: (r) => receipts.push(r), onMotionRequest: (m) => motions.push(m) });
   await link.start();
   link.rendererStarted();
-  const avatar = new FakeAvatar(link.path, true);
+  const avatar = new FakeAvatar(link, { replies: true });
   try {
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['pointer', 'motion_requests', 'turn_generation'] });
     assert.ok(await until(2, () => avatar.types().includes('fps_tier')));
@@ -706,7 +706,7 @@ test('host link: characterSwitching while a set_character waits for its reply; l
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
   link.rendererStarted();
-  const avatar = new FakeAvatar(link.path, true);
+  const avatar = new FakeAvatar(link, { replies: true });
   try {
     assert.equal(link.characterSwitching, false);
     assert.equal(link.lastCursorHit, false);
@@ -736,16 +736,16 @@ test('host link: characterSwitching while a set_character waits for its reply; l
   }
 });
 
-test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; set_character\'s timeout is switch_timeout; a renderer failure is a failed event', async () => {
+test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; a renderer failure is a failed event', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
   const lines: string[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => lines.push(line), timeScale: 0.01 });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => lines.push(line) });
   await link.start();
   link.rendererStarted();
   const events: unknown[] = [];
   link.on((e) => { if (e.kind === 'character') events.push(e.event); });
-  const avatar = new FakeAvatar(link.path, true);
+  const avatar = new FakeAvatar(link, { replies: true });
   try {
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [],
       fallback: { requested: 'birch', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
@@ -755,11 +755,30 @@ test('host link: character_change_failed\'s detail and the hello\'s fallback rea
     avatar.send({ type: 'character_change_failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
     assert.ok(await until(2, () => events.length === 2));
     assert.deepEqual(events[1], { kind: 'failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
-    link.sendSetCharacter('birch', null);
-    assert.ok(await until(2, () => events.length === 3));
-    assert.deepEqual(events[2], { kind: 'failed', id: 'birch', reason: 'switch_timeout' });
     link.rendererFailed('birch', { code: 'pack_frame_missing', detail: 'no frame.bin' });
-    assert.deepEqual(events[3], { kind: 'failed', id: 'birch', reason: 'pack_frame_missing', detail: 'no frame.bin' });
+    assert.deepEqual(events[2], { kind: 'failed', id: 'birch', reason: 'pack_frame_missing', detail: 'no frame.bin' });
+  } finally {
+    avatar.close();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("host link: a set_character the renderer does not answer within C3's 20 s is switch_timeout", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'h-'));
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, timeScale: WAIT_OUT_SCALE });
+  await link.start();
+  link.rendererStarted();
+  const events: unknown[] = [];
+  link.on((e) => { if (e.kind === 'character') events.push(e.event); });
+  const avatar = new FakeAvatar(link, { waitsOut: 'set_character' });
+  try {
+    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [] });
+    assert.ok(await until(2, () => events.length === 1));
+    link.sendSetCharacter('birch', null);
+    assert.ok(await until(2, () => events.length === 2));
+    assert.deepEqual(events[1], { kind: 'failed', id: 'birch', reason: 'switch_timeout' });
   } finally {
     avatar.close();
     link.stop();
@@ -958,7 +977,7 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
   const connectV9 = async (capabilities: string[]) => {
     avatars.at(-1)?.close();
     assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link.path, true);
+    const a = new FakeAvatar(link, { replies: true });
     avatars.push(a);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities });
     assert.ok(await until(2, () => a.types().includes('fps_tier')), `${a.types()}`);
@@ -1019,7 +1038,7 @@ test('host link: uses defaultCharacter instead of aster fallback, skips cursor p
   });
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link.path, true);
+  const a = new FakeAvatar(link, { replies: true });
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack', 'render_live'] });
     assert.ok(await until(2, () => a.types().includes('fps_tier')));

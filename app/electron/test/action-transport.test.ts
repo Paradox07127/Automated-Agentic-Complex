@@ -23,11 +23,11 @@ async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvata
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
   const log: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: 0.05, offers: [...MOTION_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), offers: [...MOTION_OFFERS] });
   link.on((e) => { if (e.kind === 'actionProgress') events.push(e); });
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities });
     assert.ok(await until(2, () => link.hello?.pid === 99));

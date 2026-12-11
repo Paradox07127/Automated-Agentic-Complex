@@ -9,7 +9,7 @@ import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
-import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
@@ -43,8 +43,8 @@ async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, line
     rmSync(dir, { recursive: true, force: true });
   }
 }
-async function attach(link: HostLink, hello: Record<string, unknown>): Promise<FakeAvatar> {
-  const a = new FakeAvatar(link.path);
+async function attach(link: HostLink, hello: Record<string, unknown>, waitsOut?: string): Promise<FakeAvatar> {
+  const a = new FakeAvatar(link, { waitsOut });
   a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [], ...hello });
   assert.ok(await until(2, () => a.got.some((m) => m.type === 'fps_tier') && link.hello?.pid === hello.pid), `${a.got.map((m) => m.type)}`);
   return a;
@@ -96,7 +96,7 @@ test('hello: another peer\'s hello while a renderer is connected is refused and 
   const clicks: unknown[] = [];
   await withLink({ onClick: (c) => clicks.push(c) }, async (link, log) => {
     const first = await attach(link, { pid: 99 });
-    const peer = new FakeAvatar(link.path);
+    const peer = new FakeAvatar(link);
     let peerClosed = false;
     peer.socket.on('close', () => { peerClosed = true; });
     peer.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 1, character: 'aster', capabilities: [] });
@@ -276,7 +276,7 @@ const withoutReq = (m: C3Message | undefined) => {
 
 test('outbound: every valid example of the eleven messages goes out as written', async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
-  await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never, timeScale: 0.001 },
+  await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never },
     async (link, log) => {
       const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
       const valid = examples('companion-to-avatar', OUTBOUND);
@@ -295,22 +295,19 @@ test('outbound: every valid example of the eleven messages goes out as written',
     });
 });
 
-test('requests with replies: ack results and their timeout, capture and set_motion_overrides, and a dropped link', async () => {
-  await withLink({ offers: OFFERS, onPoseState: () => {}, timeScale: 0.25 }, async (link) => {
+test('requests with replies: ack results, capture and set_motion_overrides, and a dropped link', async () => {
+  await withLink({ offers: OFFERS, onPoseState: () => {} }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [...ALL_AVATAR, 'placement'] });
     const results: unknown[] = [];
     assert.ok(link.sendSetRender({ outline: 'subtle' }, (r) => results.push(['render', r])));
     assert.ok(link.sendSetPose('pose_sit_chair', true, (r) => results.push(['pose', r])));
     assert.ok(link.sendSetPlacement({ ground: 64 }, (r) => results.push(['placement', r])));
-    assert.ok(link.playChain('pc-1', 'aster', 'start_clip', 2, (r) => results.push(['chain', r])));
-    assert.ok(await until(1, () => a.last('play_chain') !== undefined));
+    assert.ok(await until(1, () => a.last('set_placement') !== undefined));
     a.send({ type: 'ack', req: a.last('set_render')!.req, ok: true });
     a.send({ type: 'ack', req: a.last('set_pose')!.req, ok: false, error: 'busy' });
     a.send({ type: 'ack', req: a.last('set_placement')!.req, ok: false, error: 'busy' });
-    // The play_chain ACK times out after 2 s.
-    assert.ok(await until(1, () => results.length === 4));
-    assert.deepEqual(results, [['render', { ok: true }], ['pose', { ok: false, reason: 'busy' }], ['placement', { ok: false, reason: 'busy' }],
-      ['chain', { ok: false, reason: 'timeout' }]]);
+    assert.ok(await until(1, () => results.length === 3));
+    assert.deepEqual(results, [['render', { ok: true }], ['pose', { ok: false, reason: 'busy' }], ['placement', { ok: false, reason: 'busy' }]]);
 
     const shot = link.capture();
     assert.ok(await until(1, () => a.last('capture') !== undefined));
@@ -323,8 +320,6 @@ test('requests with replies: ack results and their timeout, capture and set_moti
     assert.ok(await until(1, () => a.last('capture')!.req !== req));
     a.send({ type: 'ack', req: a.last('capture')!.req, ok: false, error: 'busy' });
     await assert.rejects(busy, { code: 'busy' });
-    // HostLink.captureTimeout: 10 s, scaled here.
-    await assert.rejects(link.capture(), { code: 'timeout' });
 
     const overrides = { chains: { a_start: false }, pools: {}, blend_in: { a_start: 0.2 } };
     const saved = link.setMotionOverrides('aster', overrides);
@@ -335,9 +330,8 @@ test('requests with replies: ack results and their timeout, capture and set_moti
       adjusted: [{ kind: 'blend_in', key: 'a_start', reason: 'unknown_clip' }] });
     assert.deepEqual(await saved, { req: mreq, character: 'aster', applied: { chains: 1, pools: 0, blend_in: 0 },
       adjusted: [{ kind: 'blend_in', key: 'a_start', reason: 'unknown_clip' }], truncated: false });
-    await assert.rejects(link.setMotionOverrides('aster', overrides), { code: 'failed', message: '角色渲染进程无响应' });
     const refused = link.setMotionOverrides('aster', overrides);
-    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === 3));
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === 2));
     a.send({ type: 'ack', req: a.last('set_motion_overrides')!.req, ok: false, error: 'busy' });
     await assert.rejects(refused, { message: '正在切换角色或动作尚未加载完成，请稍后再试' });
 
@@ -345,13 +339,26 @@ test('requests with replies: ack results and their timeout, capture and set_moti
     const lost: unknown[] = [];
     link.sendSetRender({ facing: 'front' }, (r) => lost.push(r));
     const shot2 = link.capture(), saved2 = link.setMotionOverrides('aster', overrides);
-    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === 4));
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === 3));
     a.close();
     await assert.rejects(shot2, { code: 'failed', message: 'disconnected' });
     await assert.rejects(saved2, { message: '角色连接已断开' });
     assert.deepEqual(lost, [{ ok: false, reason: 'disconnected' }]);
     assert.equal(link.sendSetRender({ facing: 'front' }), false);
     await assert.rejects(link.capture(), { code: 'unsupported' });
+  });
+});
+
+test("requests the renderer does not answer within C3's deadlines: play_chain's ack, capture and set_motion_overrides", async () => {
+  await withLink({ offers: OFFERS, onPoseState: () => {}, timeScale: WAIT_OUT_SCALE }, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR }, 'ack, capture and motion_overrides');
+    const results: unknown[] = [];
+    assert.ok(link.playChain('pc-1', 'aster', 'start_clip', 2, (r) => results.push(r)));
+    assert.ok(await until(1, () => results.length === 1));
+    assert.deepEqual(results, [{ ok: false, reason: 'timeout' }]);
+    await assert.rejects(link.capture(), { code: 'timeout' });
+    await assert.rejects(link.setMotionOverrides('aster', { chains: {}, pools: {}, blend_in: {} }), { code: 'failed', message: '角色渲染进程无响应' });
+    a.close();
   });
 });
 

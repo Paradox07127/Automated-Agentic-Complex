@@ -271,7 +271,7 @@ test('over C3: photo.capture sends `capture` and answers her `captured`; the ove
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');
   const o = overlayWith(undefined, linkAvatarHost(link, () => true, { captureDir, captureSaved: (file) => saved.push(file) }));
   try {
-    const a = new FakeAvatar(link.path);
+    const a = new FakeAvatar(link);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'photo', 'capture'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));
 

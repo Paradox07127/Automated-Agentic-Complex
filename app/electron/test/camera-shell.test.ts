@@ -35,7 +35,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
       restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
     await link.start();
-    const a = new FakeAvatar(link.path, true);
+    const a = new FakeAvatar(link, { replies: true });
     try {
       a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
         capabilities: ['ack', 'actions', 'poses', 'camera_gesture', 'render_live', 'camera_free'] });
@@ -80,7 +80,7 @@ test('CAMERA_OFFERS: a 半身 settings save reaches her with the framing, the le
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...CAPTURE_OFFERS, ...CAMERA_OFFERS] });
   await link.start();
-  const a = new FakeAvatar(link.path, true);
+  const a = new FakeAvatar(link, { replies: true });
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
       capabilities: ['ack', 'render_live', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens'] });

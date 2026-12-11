@@ -9,16 +9,16 @@ import { test } from 'node:test';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
 /** A link forwarding to a fake agentd that records each POST; the fake avatar answers each `play_action` with `answer`.
- *  At `timeScale` 0.01 a busy play is asked again for 100 ms in all. */
+ *  `waitsOut` the busy window shortens it to 100 ms (WAIT_OUT_SCALE). */
 async function linked(answer: (m: C3Message, n: number) => Record<string, unknown>[],
-  run: (link: HostLink, a: FakeAvatar, posted: [string, unknown][]) => Promise<void>, timeScale = 0.01) {
+  run: (link: HostLink, a: FakeAvatar, posted: [string, unknown][]) => Promise<void>, waitsOut?: string) {
   const posted: [string, unknown][] = [], log: string[] = [];
   const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
@@ -26,11 +26,11 @@ async function linked(answer: (m: C3Message, n: number) => Record<string, unknow
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-up-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale,
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: waitsOut === undefined ? 1 : WAIT_OUT_SCALE,
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUserPlay: forwarding.onUserPlay });
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link, { waitsOut });
   let plays = 0;
   a.onReceive = () => {
     for (const m of a.got.filter((x) => x.type === 'play_action').slice(plays)) {
@@ -60,7 +60,7 @@ test('a play the renderer answers busy while her sit gives way plays once her bo
     a.send({ type: 'action_played', play_id: last.play_id, id: 'wave', phase: 'completed', reason: null });
     assert.ok(await until(2, () => userPlays(posted).length === 2));
     assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
-  }, 0.1);
+  });
 });
 
 test('a stopped play gives her body back', async () => {
@@ -84,7 +84,7 @@ test('a play still busy when the wait is over is refused busy and gives her body
     assert.equal(a.got.slice(before).filter((m) => m.type === 'play_action').length, 1);
     assert.ok(await until(2, () => userPlays(posted).length === 4));
     assert.deepEqual(userPlays(posted).slice(2), [{ playing: true }, { playing: false }]);
-  });
+  }, "play_action's busy window");
 });
 
 test("the renderer's user motion_state reaches agentd", async () => {

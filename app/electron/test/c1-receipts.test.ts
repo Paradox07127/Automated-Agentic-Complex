@@ -44,7 +44,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
     await link.start();
     try {
-      const a = new FakeAvatar(link.path);
+      const a = new FakeAvatar(link);
       a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
       assert.ok(await until(2, () => link.hello?.pid === 99), name);
       for (const receipt of sent) a.send({ ...receipt, type: 'behavior_receipt' });
@@ -84,7 +84,7 @@ test('a receipt\'s detail and the new cancel reasons reach agentd unchanged', { 
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
   await link.start();
-  const a = new FakeAvatar(link.path);
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));

@@ -4,6 +4,7 @@
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
+import type { HostLink, LinkOptions } from '../src/main/renderer/link.ts';
 
 /** The C3 transport of this platform, which the link tests run over. */
 export const LINK_TRANSPORT: 'unix' | 'pipe' = process.platform === 'win32' ? 'pipe' : 'unix';
@@ -13,6 +14,24 @@ let pipes = 0;
 export function linkEnd(dir: string): { path: string; transport: 'unix' | 'pipe' } {
   return LINK_TRANSPORT === 'unix' ? { path: join(dir, 'run/avatar.sock'), transport: 'unix' }
     : { path: `\\\\.\\pipe\\fake-avatar-${process.pid}-${++pipes}`, transport: 'pipe' };
+}
+
+/** The link timeScale of a test that waits out a C3 deadline, so a silent renderer fails in tens of milliseconds. */
+export const WAIT_OUT_SCALE = 0.01;
+
+/** Throws, after stopping `link` so the test fails rather than hangs, unless `link` keeps C3's own deadlines or the test
+ *  says which one it waits out (`waitsOut`). A fake avatar answers on the test's event loop, so under load a shortened
+ *  deadline rules an answered request late. */
+export function checkDeadlines(link: HostLink, waitsOut: string | undefined): void {
+  const scale = (link as unknown as { options: LinkOptions }).options.timeScale ?? 1;
+  if (scale < 1 && waitsOut === undefined) {
+    link.stop();
+    throw new Error(`a link at timeScale ${scale} with a fake avatar flakes under load: keep C3's deadlines, or name the deadline the test waits out`);
+  }
+  if (scale >= 1 && waitsOut !== undefined) {
+    link.stop();
+    throw new Error(`waitsOut ${waitsOut} on a link at C3's own deadlines`);
+  }
 }
 
 export class FakeAvatar {
@@ -29,8 +48,11 @@ export class FakeAvatar {
   private closed = false;
   /** Answers `get_actions` and `play_action` and acks every line with a `req`. */
   replies: boolean;
-  constructor(path: string, replies = false) {
-    this.replies = replies;
+  /** `waitsOut` names the C3 deadline the test means the renderer to miss; only then may `link` shorten its deadlines. */
+  constructor(link: HostLink, o: { replies?: boolean; waitsOut?: string } = {}) {
+    checkDeadlines(link, o.waitsOut);
+    this.replies = o.replies ?? false;
+    const path = link.path;
     if (LINK_TRANSPORT === 'unix') {
       this.wire(connect(path));
       return;
