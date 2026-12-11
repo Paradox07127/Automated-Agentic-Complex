@@ -10,6 +10,13 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def console_session():
+    """False in session 0, where key-based ssh runs processes without the user's DPAPI master key."""
+    session = ctypes.c_ulong()
+    ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
+    return session.value != 0
+
+
 class NativeSecretsTest(unittest.TestCase):
     def round_trip(self, store):
         self.assertIsNone(store.get("fixture"))
@@ -41,7 +48,9 @@ class NativeSecretsTest(unittest.TestCase):
         store.keychain = keychain
         self.round_trip(store)
 
-    @unittest.skipUnless(sys.platform == "win32", "requires current-user DPAPI")
+    @unittest.skipUnless(sys.platform == "win32" and console_session(),
+                         "requires current-user DPAPI in a logged-on session; over key-based ssh (session 0) winhost "
+                         "test dpapi-win --interactive runs it")
     def test_dpapi(self):
         from infra.platform.windows import DPAPI
         with tempfile.TemporaryDirectory() as tmp:
