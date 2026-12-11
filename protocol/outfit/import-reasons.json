@@ -1,5 +1,5 @@
 {
-  "note": "Reasons agentd's outfit import fails with (outfit_tool.py); each has its own text in web/src/features/character/labels.ts OUTFIT_IMPORT_REASON. Run python3 -I protocol/tools/gen_outfit_reasons.py --write after a change.",
+  "note": "Reasons agentd's outfit import fails with (outfit_tool.py); each has its own text in web/src/pages/character/labels.ts OUTFIT_IMPORT_REASON. Run python3 -I protocol/tools/gen_outfit_reasons.py --write after a change.",
   "reasons": [
     "unsupported_mod",
     "merged_skeleton",
