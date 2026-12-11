@@ -106,6 +106,14 @@ function imports(ctx: OpsContext): Imports {
   return found;
 }
 
+/** Aborted at the app's quit: stops the import and export tools still running. */
+const quitting = new AbortController();
+
+/** Stops the import and export tools still running; called once as the app quits. */
+export function stopTools(): void {
+  quitting.abort();
+}
+
 /** The `缺 … 组件` detail the import panels are not opened with; null for none. */
 function missingComponent(ctx: OpsContext): string | null {
   const id = firstMissingComponent(readObject(ctx.config.path).missing_components);
@@ -138,7 +146,7 @@ async function importMotionWithFiles(
       if (chosen === null) return { ok: false, reason: 'cancelled' };
       const action = await imports(ctx).tracker.run(kind, motionImportTitle(chosen.source), async (progress) => {
         const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
-          motionImportArgs(dirname(catalog), character, chosen.source, chosen.extras, chosen.bgm), progress);
+          motionImportArgs(dirname(catalog), character, chosen.source, chosen.extras, chosen.bgm), progress, quitting.signal);
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
         return importedMotion(last);
       }, () => reloadAvatar(ctx, link));
@@ -250,11 +258,15 @@ function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<str
   return { appearances, ...(layers.length > 0 ? { layers } : {}) };
 }
 
-/** `warnings` of import_outfit's report on appearance `id` in `pkg`; throws when it cannot be read. */
+/** `warnings` of import_outfit's report on appearance `id` in `pkg`; none when the report cannot be read. */
 function importWarnings(pkg: CharacterPackage, id: string): string[] {
-  const warnings = readEntryJson(pkg, `provenance/outfit-${id}.json`).warnings;
-  if (!Array.isArray(warnings) || !warnings.every((w) => typeof w === 'string')) throw new Error(`bad_outfit_report: ${id}`);
-  return warnings;
+  let warnings: unknown;
+  try {
+    warnings = readEntryJson(pkg, `provenance/outfit-${id}.json`).warnings;
+  } catch {
+    return [];
+  }
+  return Array.isArray(warnings) && warnings.every((w) => typeof w === 'string') ? warnings : [];
 }
 
 /** The entry of `kind` art in `pkg` from its parsed `character.json` object; null when it has none. */
@@ -482,17 +494,33 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   type Damage = { package: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
+  /** The scan of the catalog at `revision`; dropped when it fails or the roster changes. */
+  let scanned: { revision: number; damage: Promise<Map<string, Damage>> } | null = null;
 
   /** A single probe for concurrent roster reads. Keeps the CLI's recovery decision separate from art/preview availability. */
   function scanDamage(catalog: string): Promise<Map<string, Damage>> {
     if (checkingDamage) return checkingDamage;
-    if (basename(catalog) !== 'current.json' || typeof ctx.library?.runTool !== 'function') return Promise.resolve(new Map());
-    checkingDamage = ctx.library.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
+    checkingDamage = ctx.library!.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
       if (reply.status !== 0) throw new ToolError(reply.stderr);
       const rows = JSON.parse(reply.last) as { id: string; package: string }[];
       return new Map(rows.map((row) => [row.id, { package: row.package }]));
     }).finally(() => { checkingDamage = null; });
     return checkingDamage;
+  }
+
+  /** `scanDamage` once per catalog revision; a failed scan runs again at the next read. */
+  function revisionDamage(catalog: string, revision: number): Promise<Map<string, Damage>> {
+    if (scanned?.revision === revision) return scanned.damage;
+    const damage = scanDamage(catalog);
+    const entry = { revision, damage };
+    scanned = entry;
+    damage.catch(() => { if (scanned === entry) scanned = null; });
+    return damage;
+  }
+
+  function rosterChanged(): void {
+    scanned = null;
+    ctx.library!.rosterChanged();
   }
 
   async function tool(args: string[]): Promise<Record<string, unknown>> {
@@ -583,7 +611,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
       // character_tool finds the packages in a picked folder.
-      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library]);
+      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library], undefined, quitting.signal);
       if (reply.status !== 0) throw new ToolError(reply.stderr);
       const candidates = checkedPackages(reply.last);
       if (candidates.length === 0) return { ok: false, reason: i18n.t('appMain:character.noPacks') };
@@ -620,7 +648,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     let installed = 0, finished = false, unconfirmed = false;
     const finish = async () => {
       finished = true;
-      ctx.library!.rosterChanged();
+      rosterChanged();
       ctx.preview?.packagesChanged();
       if (installed === 0) return;
       for (const id of repaired) {
@@ -661,7 +689,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 ...(replace ? ['--replace'] : []),
-                ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
+                ...(c.relation === 'damaged' ? ['--repair'] : [])], progress, quitting.signal);
               if (reply.status !== 0) {
                 const published = publishedDespiteError(catalog, reply, before, c.id, false);
                 throw new ToolError(reply.stderr, published ? c.id : null);
@@ -700,11 +728,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
-        // Without the scan, a row that cannot be read is listed as the scan would list it.
-        let scanFailed = false;
-        damaged = doc.entries.length === 0 ? new Map() : await scanDamage(catalog).catch((e: unknown) => {
+        damaged = doc.entries.length === 0 ? new Map() : await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
           ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
-          scanFailed = true;
           return new Map<string, Damage>();
         });
         const damagedEntry = (entry: CatalogEntry) => {
@@ -719,9 +744,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           let read: ReturnType<typeof readCatalogEntry>;
           try {
             read = readCatalogEntry(doc.root, entry);
-          } catch (e) {
-            if (scanFailed) return damagedEntry(entry);
-            throw e;
+          } catch {
+            // Whether or not the scan marked it, as the scan would list it.
+            return damagedEntry(entry);
           }
           const { package: pkg, json: parsed } = read;
           const active = entry.id === current;
@@ -787,11 +812,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           async (progress) => {
             const before = catalogEntries(catalog);
             const reply = await ctx.library!.runTool('character_tool.py',
-              ['install', source, '--library', dirname(catalog)], progress);
+              ['install', source, '--library', dirname(catalog)], progress, quitting.signal);
             if (reply.status !== 0) throw new ToolError(reply.stderr, await pickedPublication(catalog, source, reply, before));
           },
           async () => {
-            ctx.library!.rosterChanged();
+            rosterChanged();
             // A renderer stopped for want of a character starts on the new roster.
             if (await currentCharacter(ctx) === null && ctx.supervisor) {
               ctx.log('first character imported: restarting children');
@@ -805,7 +830,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         importFailed(source, failure);
         if (e.visible !== null) {
           damaged.delete(e.visible);
-          ctx.library!.rosterChanged();
+          rosterChanged();
           ctx.preview?.packagesChanged();
           return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
         }
@@ -878,7 +903,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (reply.status !== 0) {
           if (publishedDespiteError(catalog, reply, doc.entries, id, true)) {
             damaged.delete(id);
-            ctx.library!.rosterChanged();
+            rosterChanged();
             ctx.preview?.packagesChanged();
             ctx.log(`character removal ${id}: ${CATALOG_SYNC_UNCONFIRMED}`);
             return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
@@ -891,14 +916,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (!Array.isArray(ids) || ids.some((entry) => characterArg(entry) === null || entry === id)) {
           // The removal is committed: the roster is read again before the failure is reported.
           damaged.delete(id);
-          ctx.library!.rosterChanged();
+          rosterChanged();
           ctx.preview?.packagesChanged();
           ctx.log(`character removal ${id}: no valid roster in the tool's reply`);
           return { ok: false, reason: 'internal_error', detail: i18n.t('appMain:character.noRoster') };
         }
         const emptied = ids.length === 0;
         damaged.delete(id);
-        ctx.library!.rosterChanged();
+        rosterChanged();
         ctx.preview?.packagesChanged();
         const shellCurrent = sw?.current ?? null;
         const shellCurrentMissing = shellCurrent !== null && !ids.includes(shellCurrent);
@@ -945,7 +970,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       if (sw) sw.held = true;
       try {
-        const reply = await ctx.library!.runTool('character_tool.py', ['export', id, '--library', dirname(catalog), '--output', partial]);
+        const reply = await ctx.library!.runTool('character_tool.py', ['export', id, '--library', dirname(catalog), '--output', partial],
+          undefined, quitting.signal);
         if (reply.status !== 0) {
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
@@ -977,7 +1003,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (source === null) throw new BridgeFailure('cancelled', 'character.importOutfit');
       const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
         const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
-          progress);
+          progress, quitting.signal);
         if (status !== 0) throw outfitFailure(stderr, basename(source));
         return importedOutfit(last);
       }, () => reloadAvatar(ctx, link));
@@ -1100,6 +1126,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: true, ...pack };
       } catch (e) {
         if (e instanceof VoicePackFailure) return { ok: false, reason: e.reason, ...detailField(e) };
+        if (e instanceof MotionFailureError) return { ok: false, ...e.failure };
         if (e instanceof NotSentError) return { ok: false, reason: 'offline' };
         return { ok: false, reason: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
       }
@@ -1141,8 +1168,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
       }
       const { status, body } = reply;
-      if (status === 200) {
-        const clip = body!.clip as Record<string, unknown>;
+      const clip = body?.clip;
+      if (status === 200 && isObject(clip)) {
         return {
           ok: true,
           id: clip.id,
@@ -1345,7 +1372,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         const token = randomUUID(), dir = join(scanRoot, token);
         mkdirSync(scanRoot, { recursive: true });
         try {
-          const { last, status, stderr } = await library.runTool('motion_tool.py', mmdScanArgs(paths, dir));
+          const { last, status, stderr } = await library.runTool('motion_tool.py', mmdScanArgs(paths, dir), undefined, quitting.signal);
           if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
           const scan = scannedMmd(last);
           drop();
@@ -1404,7 +1431,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
                 const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', mmdImportArgs(library, character, {
                   source: body.path, morph: path(scan.faces, plan.face), camera: path(scan.cameras, plan.camera),
                   bgm: path(scan.audio, plan.audio), bgmStartS: plan.bgmStartS, title: item.title, project: plan.project, role: body.label,
-                }), progress);
+                }), progress, quitting.signal);
                 if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
                 return importedMotion(last);
               }, reload));
@@ -1438,7 +1465,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
           if (m.bgm === 'pick' && bgm === null) return { ok: false, reason: 'cancelled' };
           const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => {
             const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
-              mmdMediaArgs(library, character, action, bgm, bgmStartS), progress);
+              mmdMediaArgs(library, character, action, bgm, bgmStartS), progress, quitting.signal);
             if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
             return mediaChanged(last);
           }, () => reloadAvatar(ctx, link));

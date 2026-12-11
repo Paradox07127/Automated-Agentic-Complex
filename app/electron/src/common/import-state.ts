@@ -1,5 +1,7 @@
 // The motion, MMD, outfit, character package and voice pack imports' progress: the tools' progress lines, and the state
 // `character.importState` answers and `character.onImport` sends.
+import { MotionFailureError } from './character.ts';
+import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 
 const STAGES = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish']);
@@ -79,9 +81,11 @@ export class ImportTracker {
     this.send(state);
   }
 
-  /** Runs `tool` with its progress lines shown, then `reload` at stage `reload`; idle again once either ends. */
+  /** Runs `tool` with its progress lines shown, then `reload` at stage `reload`; idle again once either ends. While another
+   *  import runs, throws `busy` and runs nothing. */
   async run<T>(kind: ImportKind, title: string, tool: (progress: (p: ImportProgress) => void) => Promise<T>,
     reload: () => Promise<void>): Promise<T> {
+    if (this.current.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appMain:shared.switchingOrImporting') });
     this.set({ running: true, kind, title, stage: null, fraction: 0 });
     try {
       const value = await tool((p) => {

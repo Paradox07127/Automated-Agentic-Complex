@@ -27,7 +27,7 @@ export interface CharacterDefinition {
   json: Record<string, unknown>;
 }
 
-export interface LoadDefinitionOptions {
+interface LoadDefinitionOptions {
   onNonObject?: () => Error;
 }
 
@@ -47,7 +47,7 @@ export function parseJsonObject(
 }
 
 /** Reads and parses `file` as a JSON object. */
-export function readJsonObject(file: string, onNonObject?: () => Error): Record<string, unknown> {
+function readJsonObject(file: string, onNonObject?: () => Error): Record<string, unknown> {
   return parseJsonObject(readFileSync(file, 'utf8'), onNonObject);
 }
 
@@ -65,12 +65,12 @@ export function readCatalogDocument(catalogPath: string): CatalogDocument {
 }
 
 /** The package file of `entry` in the library at `root`. */
-export function packageFile(root: string, entry: CatalogEntry): string {
+function packageFile(root: string, entry: CatalogEntry): string {
   return join(root, ...entry.package.split('/'));
 }
 
 /** The overlay directory of `entry` in the library at `root`, `user/<id>/<version>`; it need not exist. */
-export function overlayDir(root: string, entry: CatalogEntry): string {
+function overlayDir(root: string, entry: CatalogEntry): string {
   return join(root, 'user', entry.id, entry.version);
 }
 

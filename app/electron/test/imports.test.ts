@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import { MotionFailureError } from '../src/common/character.ts';
 import {
-  importedMotion, importedOutfit, mediaChanged, MMD_EXTENSIONS, mmdImportArgs, mmdMediaArgs, mmdPlanArg, mmdScanArgs,
-  MOTION_EXTENSIONS, motionFiles, motionImportArgs, outfitFailure, outfitImportArgs, outfitRemoveArgs, pickerExtensions, scannedMmd,
+  importedMotion, importedOutfit, mediaChanged, MMD_EXTENSIONS, mmdImportArgs, mmdPlanArg,
+  MOTION_EXTENSIONS, motionFiles, outfitFailure, pickerExtensions, scannedMmd,
 } from '../src/common/imports.ts';
 
 const motionFailure = (reason: string, detail: string) => (e: unknown) =>
@@ -36,14 +36,6 @@ test('a file of a type the panel did not offer is unsupported_format with its na
   assert.throws(() => motionFiles(['/m/a.zip'], ['bvh']), motionFailure('unsupported_format', 'a.zip'));
 });
 
-test('motion_tool import takes the extras, then the BGM', () => {
-  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', ['/m/b.vmd', '/m/c.vmd'], '/m/s.mp3'),
-    ['import', '--library', '/lib', '--character', 'si', '--source', '/m/a.vmd', '--extra', '/m/b.vmd', '--extra', '/m/c.vmd',
-      '--bgm', '/m/s.mp3']);
-  assert.deepEqual(motionImportArgs('/lib', 'si', '/m/a.vmd', [], null),
-    ['import', '--library', '/lib', '--character', 'si', '--source', '/m/a.vmd']);
-});
-
 test('motion_tool import\'s result line is the action; format defaults to vmd and warnings to none', () => {
   assert.deepEqual(importedMotion('{"ok": true, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}'),
     { id: 'a', title: 't', durationS: 3, hasBgm: false, format: 'vmd', warnings: [] });
@@ -55,13 +47,6 @@ test('a motion result line that is not JSON or not ok is internal', () => {
   for (const line of ['', 'done', '{"ok": false, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}']) {
     assert.throws(() => importedMotion(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
   }
-});
-
-test('outfit_tool import and remove take the library, character, source or appearance', () => {
-  assert.deepEqual(outfitImportArgs('/lib', 'si', '/mods/Red'),
-    ['import', '--library', '/lib', '--character', 'si', '--source', '/mods/Red']);
-  assert.deepEqual(outfitRemoveArgs('/lib', 'si', 'mod_1'),
-    ['remove', '--library', '/lib', '--character', 'si', '--appearance', 'mod_1']);
 });
 
 test('outfit_tool import\'s result line is the appearance and its warnings', () => {
@@ -98,12 +83,6 @@ const SCAN_LINE = {
   suggested: { body: 0, face: null, camera: 0, audio: 0, bgm_start_s: -0.633 },
 };
 
-test('motion_tool mmd-scan takes the first path as the source, the rest as extras, then the unpack folder', () => {
-  assert.deepEqual(mmdScanArgs(['/m/pack', '/m/song.wav'], '/tmp/u/1'),
-    ['mmd-scan', '--source', '/m/pack', '--extra', '/m/song.wav', '--unpack-to', '/tmp/u/1']);
-  assert.deepEqual(mmdScanArgs(['/m/a.zip'], '/tmp/u/1'), ['mmd-scan', '--source', '/m/a.zip', '--unpack-to', '/tmp/u/1']);
-});
-
 test('motion_tool mmd-scan\'s result line in camelCase', () => {
   assert.deepEqual(scannedMmd(JSON.stringify(SCAN_LINE)), {
     title: 'サンプルダンス', root: '/u/scan-1',
@@ -132,15 +111,6 @@ test('motion_tool import of a scanned body takes its face, camera, music and off
   assert.deepEqual(mmdImportArgs('/lib', 'si', { source: '/u/a.vmd', morph: null, camera: null, bgm: null, bgmStartS: 2,
     title: '-x', project: '-p', role: '-r' }),
   ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--title=-x', '--project=-p', '--role=-r']);
-});
-
-test('motion_tool mmd-media takes the new music and offset, or --no-bgm', () => {
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', 1.5),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3', '--bgm-start=1.5']);
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', '/m/song.mp3', null),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--bgm', '/m/song.mp3']);
-  assert.deepEqual(mmdMediaArgs('/lib', 'si', 'mmd_1', null, 1.5),
-    ['mmd-media', '--library', '/lib', '--character', 'si', '--action=mmd_1', '--no-bgm']);
 });
 
 test('motion_tool mmd-media\'s result line is the action, its id unchanged, with its new music', () => {

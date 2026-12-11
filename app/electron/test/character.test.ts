@@ -133,6 +133,36 @@ test('character.list gives the current character the appearances and the worn ap
     { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes('si') });
 }));
 
+test('character.list lists every character when an imported appearance has no import report or a package the scan passed cannot be read', withDir(async (dir, fake) => {
+  fake.avatar = { currentCharacter: 'si', currentAppearance: 'default',
+    appearances: [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }], layers: [], hiddenLayers: [] };
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  writeFileSync(join(dir, 'library', 'packages', 'cedar', '1.0.0.acchar'), 'not a package');
+  const call = setUp(dir, fake);
+  assert.deepEqual(await call('character.list'), { ok: true, value: [
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes('si'),
+      appearances: [{ id: 'default', name: '默认', desc: '' }, { id: 'mod_1', name: '模组', desc: '', kind: 'imported', warnings: [] }] },
+    { id: 'cedar', name: 'cedar', en: '', active: false, appearances: [], voice: false, damaged: true },
+  ] });
+}));
+
+test('character.list scans for damage once per catalog revision, and again after the roster changed', withDir(async (dir, fake) => {
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  const call = setUp(dir, fake);
+  const scans = () => fake.tools.filter((t) => t[1] === 'damage').length;
+  await call('character.list');
+  await call('character.list');
+  assert.equal(scans(), 1);
+  const catalog = join(dir, 'library', 'current.json');
+  writeFileSync(catalog, JSON.stringify({ ...JSON.parse(readFileSync(catalog, 'utf8')), revision: 2 }));
+  await call('character.list');
+  assert.equal(scans(), 2);
+  fake.picked = '/pkg/si.acchar';
+  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
+  await call('character.list');
+  assert.equal(scans(), 3);
+}));
+
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'cancelled' } });

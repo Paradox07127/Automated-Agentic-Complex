@@ -89,7 +89,7 @@ import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
 import { cpuSecondsReader, processUsageReader } from './ops/avatar.ts';
-import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync } from './ops/character.ts';
+import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -1163,7 +1163,7 @@ function opsContext(surface: Surface): OpsContext {
       characterName: config.characters.find((c) => c.id === config!.character)?.name ?? '',
       hookCommand: hookCommand(config.python, config.agentdDir, config.supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
-      runTool: (script, args, progress) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress),
+      runTool: (script, args, progress, signal) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress, signal),
       recoverRole,
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.
       rosterChanged: () => {
@@ -1662,6 +1662,7 @@ app.on('will-quit', (e) => {
   controlPanel?.stop();
   looks?.stop();
   devReloader?.stop();
+  stopTools();
   // Windows refuses to delete a file a scan still running has open.
   if (config) void stop('mmd scans', async () => dropMmdScans(mmdScanRoot(config!.supportDir)));
   // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.

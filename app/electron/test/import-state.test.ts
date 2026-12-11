@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { MotionFailureError } from '../src/common/character.ts';
 import { IMPORT_IDLE, type ImportProgress, type ImportState, ImportTracker, moves, parseProgress } from '../src/common/import-state.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
 
@@ -86,6 +87,20 @@ test('ImportTracker.run: a progress line after the run ended changes nothing', a
   const count = sent.length;
   late!({ stage: 'write', fraction: 0.5 });
   assert.equal(sent.length, count);
+  assert.deepEqual(tracker.state, IMPORT_IDLE);
+});
+
+test('ImportTracker.run: a second import while one runs is refused as busy and leaves the running one\'s state', async () => {
+  const { tracker, sent } = tracked();
+  let ran = false;
+  await tracker.run('motion', 'dance', async (progress) => {
+    await assert.rejects(tracker.run('voice', 'si', async () => { ran = true; }, async () => {}),
+      (e: unknown) => e instanceof MotionFailureError && e.failure.reason === 'busy');
+    progress({ stage: 'read', fraction: 0.5 });
+    assert.deepEqual(tracker.state, running('read', 0.5));
+  }, async () => {});
+  assert.equal(ran, false);
+  assert.ok(sent.every((s) => s.kind !== 'voice'));
   assert.deepEqual(tracker.state, IMPORT_IDLE);
 });
 

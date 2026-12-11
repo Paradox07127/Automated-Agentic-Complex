@@ -16,8 +16,9 @@ import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import type { AgentdClient } from '../src/main/agentd/client.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot } from '../src/main/ops/character.ts';
+import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
@@ -50,7 +51,7 @@ interface Fixture {
   picks: (string[] | string | null)[];
   /** The options the picker was asked with. */
   asked: Record<string, unknown>[];
-  tool: (script: string, args: string[], progress?: (p: ImportProgress) => void) => ToolResult | Promise<ToolResult>;
+  tool: (script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal) => ToolResult | Promise<ToolResult>;
   /** `character.onImport`'s events, in order. */
   pushed: unknown[];
   /** `mmd.onSync`'s. */
@@ -117,10 +118,10 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     library: { catalog: o.catalog === false ? null : join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si',
       hookCommand: '', rosterChanged: () => { f.rosters += 1; },
       recoverRole: o.recoverRole,
-      runTool: async (script, args, progress) => {
+      runTool: async (script, args, progress, signal) => {
         tools.push([script, ...args]);
         calls.push(`tool held=${switcher.held}`);
-        return f.tool(script, args, progress);
+        return f.tool(script, args, progress, signal);
       } },
     confirm: o.confirm ?? (async () => true),
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
@@ -1498,7 +1499,7 @@ function publicationFixture(agentd?: OpsContext['agentd']) {
 }
 
 for (const mixed of [false, true]) {
-  test(`D36 batch import refreshes sync-unconfirmed visibility ${mixed ? 'alongside a confirmed success' : 'without a confirmed success'}`, async () => {
+  test(`batch import refreshes sync-unconfirmed visibility ${mixed ? 'alongside a confirmed success' : 'without a confirmed success'}`, async () => {
     const { f, changes } = publicationFixture();
     try {
       f.switcher.current = null;
@@ -1533,7 +1534,7 @@ for (const mixed of [false, true]) {
   });
 }
 
-test('D36 mixed import cannot generically restart on an unconfirmed default when the active replacement succeeded', async () => {
+test('mixed import cannot generically restart on an unconfirmed default when the active replacement succeeded', async () => {
   const { f, changes } = publicationFixture();
   try {
     publishFixture(f, ['aster', 'si'], { aster: '0.9.0' });
@@ -1563,7 +1564,7 @@ test('D36 mixed import cannot generically restart on an unconfirmed default when
   }
 });
 
-test('D36 batch import keeps the tool failure when the catalog row did not change', async () => {
+test('batch import keeps the tool failure when the catalog row did not change', async () => {
   const { f, changes } = publicationFixture();
   try {
     const b = batch(f);
@@ -1583,7 +1584,7 @@ test('D36 batch import keeps the tool failure when the catalog row did not chang
   }
 });
 
-test('D36 onboarding import refreshes the visible role and reports sync-unconfirmed without enabling it', async () => {
+test('onboarding import refreshes the visible role and reports sync-unconfirmed without enabling it', async () => {
   const { f, changes } = publicationFixture();
   try {
     f.switcher.current = null;
@@ -1606,7 +1607,7 @@ test('D36 onboarding import refreshes the visible role and reports sync-unconfir
 });
 
 for (const damaged of [false, true]) {
-  test(`D36 ${damaged ? 'confirmed damaged' : 'forgetting'} removal refreshes sync-unconfirmed visibility without success side effects`, async () => {
+  test(`${damaged ? 'confirmed damaged' : 'forgetting'} removal refreshes sync-unconfirmed visibility without success side effects`, async () => {
     const cleanup: string[] = [];
     const { f, changes } = publicationFixture(agentdFake(cleanup));
     try {
@@ -1634,7 +1635,7 @@ for (const damaged of [false, true]) {
   });
 }
 
-test('D36 removal declines to attribute an unreadable or still-listed catalog and a signalled tool', async (t) => {
+test('removal declines to attribute an unreadable or still-listed catalog and a signalled tool', async (t) => {
   for (const outcome of ['unreadable', 'still listed', 'signal']) {
     await t.test(outcome, async () => {
       const cleanup: string[] = [];
@@ -1659,7 +1660,7 @@ test('D36 removal declines to attribute an unreadable or still-listed catalog an
   }
 });
 
-test('D36 onboarding import requires the picked package\'s definition in the catalog', async () => {
+test('onboarding import requires the picked package\'s definition in the catalog', async () => {
   const { f, changes } = publicationFixture();
   try {
     const picked = join(f.dir, 'first.acchar');
@@ -1673,6 +1674,29 @@ test('D36 onboarding import requires the picked package\'s definition in the cat
     assert.equal(reply.ok, false);
     assert.equal(reply.reason, 'invalid_package');
     assert.deepEqual(changes(), [0, 0, 0, false]);
+  } finally {
+    await f.done();
+  }
+});
+
+test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an internal error', async () => {
+  const agentd = { ndjson: async () => ({ status: 200, body: null }) } as unknown as AgentdClient;
+  const page = new PageSession(() => {});
+  page.picked.set('vid-1', { path: '/tmp/dance.mp4', purpose: 'mocap_video' });
+  const ops = characterOps({ agentd } as OpsContext);
+  assert.deepEqual(await ops['mocap.captureVideo']!([{ handle: 'vid-1' }], page), { ok: false, reason: 'HTTP 200' });
+});
+
+// Last: the quit's abort is the process's.
+test('stopTools stops an import tool still running', async () => {
+  const f = fixture();
+  try {
+    f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
+    f.tool = (_script, _args, _progress, signal) => new Promise((resolve) => {
+      signal!.addEventListener('abort', () => resolve({ last: '', status: -1, stderr: 'stopped' }));
+      stopTools();
+    });
+    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: 'stopped' });
   } finally {
     await f.done();
   }

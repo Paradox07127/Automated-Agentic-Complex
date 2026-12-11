@@ -118,8 +118,9 @@ export interface OpsContext {
     characterName: string;
     /** The command that installs session hooks. */
     hookCommand: string;
-    /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes. */
-    runTool(script: string, args: string[], progress?: (p: ImportProgress) => void): Promise<ToolResult>;
+    /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes;
+     *  `signal` stops it. */
+    runTool(script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<ToolResult>;
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
