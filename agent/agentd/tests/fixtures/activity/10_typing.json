@@ -20,6 +20,14 @@
       "seconds": 420,
       "idle_s": 0.4
     },
+    "user": {
+      "id": "user:pages-1",
+      "doing": "typing",
+      "typing": true,
+      "input_active": true,
+      "stage": "normal",
+      "presence": "present"
+    },
     "page": null,
     "recent_pages": [],
     "selection": null,

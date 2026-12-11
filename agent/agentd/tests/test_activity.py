@@ -87,6 +87,13 @@ class AssembleTest(unittest.TestCase):
                 self.assertTrue(result["expires_with"])
                 self.assertEqual(bool(result.get("degraded_reasons")), result["status"] == "degraded")
 
+    def test_each_fixture_gives_its_expected_scene(self):
+        for path in FIXTURES:
+            with self.subTest(path.name):
+                fixture = load(path)
+                result = assemble(fixture["inputs"])
+                self.assertEqual({key: result[key] for key in fixture["expect"]}, fixture["expect"])
+
     def test_approval_card_in_our_window_lets_her_interrupt_on_both_platforms(self):
         # 09 is the macOS bundle, 20 the Windows helper's app_id of the packaged exe; 08 is another app's window.
         for name, expected in (("08_waiting_approval_elsewhere.json", False), ("09_waiting_approval_on_card.json", True),

@@ -10,6 +10,14 @@
       "seconds": 900,
       "idle_s": 900
     },
+    "user": {
+      "id": "user:away-1",
+      "doing": "idle",
+      "typing": false,
+      "input_active": false,
+      "stage": "normal",
+      "presence": "away"
+    },
     "page": null,
     "recent_pages": [],
     "selection": null,
