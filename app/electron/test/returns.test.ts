@@ -344,9 +344,10 @@ async function call(c: ReturnCase, ops = registry(context(c.surface))): Promise<
   character = 'si';
   // The playPlaylist fixture without steps stands for a character with no list.
   if (c.op === 'avatar.playPlaylist' && c.before === undefined) writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: false }));
-  // A fixture's scan token stands for the one the step's mmd.scan answered.
+  // A fixture's scan token stands for the one the step's mmd.scan answered; with no scan step it stays as written.
   let token: unknown;
-  const scanned = (args: unknown[]) => args.map((a) => (a === 'scan_1' ? token : typeof a === 'object' && a !== null && 'token' in a ? { ...a, token } : a));
+  const scanned = (args: unknown[]) => args.map((a) => (a === 'scan_1' ? token
+    : typeof a === 'object' && a !== null && 'token' in a && token !== undefined ? { ...a, token } : a));
   for (const step of c.before ?? []) {
     if (step.op === 'character.switchTo') character = step.args![0] as string;
     else {
