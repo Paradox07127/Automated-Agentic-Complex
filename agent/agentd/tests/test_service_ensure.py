@@ -4,6 +4,7 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -138,6 +139,24 @@ class ServiceEnsurerTest(unittest.TestCase):
         ensurer.wait_ready(5)
         self.assertEqual(len(run.calls), 2)
 
+
+    def test_an_unexpected_error_ends_the_ensure_and_the_next_request_runs_again(self):
+        run = FakeRun(error=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"))
+        ensurer = ServiceEnsurer("tts", "ws", SCRIPT, run=run)
+        with unittest.mock.patch("threading.excepthook"):
+            ensurer.request()
+            self.assertFalse(ensurer.wait_ready(5))
+            self.assertTrue(ensurer._done.is_set())
+            ensurer.request()
+            ensurer.wait_ready(5)
+        self.assertEqual(len(run.calls), 2)
+
+    def test_remote_output_is_read_with_replacement(self):
+        run = FakeRun()
+        ensurer = ServiceEnsurer("tts", "ws", SCRIPT, run=run)
+        ensurer.request()
+        ensurer.wait_ready(5)
+        self.assertEqual(run.calls[0][1]["errors"], "replace")
 
 if __name__ == "__main__":
     unittest.main()

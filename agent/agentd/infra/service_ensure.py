@@ -38,6 +38,7 @@ class ServiceEnsurer:
             if self._failed_at is not None and self.clock() - self._failed_at < NEGATIVE:
                 return
             self._done = done = threading.Event()
+            self._ready = False  # until this ensure answers
         self.on_change("ensure_started", None, None)
         threading.Thread(target=self._ensure, args=(done,), daemon=True).start()
 
@@ -53,26 +54,29 @@ class ServiceEnsurer:
         return done.wait(max(0.0, timeout)) and self._ready
 
     def _ensure(self, done):
-        start = self.clock()
-        command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", self.host, self.script, "ensure"]
         try:
-            result = self.run(command, capture_output=True, text=True, timeout=TIMEOUT)
-            lines = (result.stdout or "").splitlines()
-            first = lines[0].strip() if lines else ""
-            ready = result.returncode == 0 and first.split(" ")[0] == "ready"
-            why = first or f"exit {result.returncode}"
-        except subprocess.TimeoutExpired:
-            ready, why = False, "timeout"
-        except OSError as e:
-            ready, why = False, type(e).__name__
-        with self._lock:
-            self._ready = ready
-            if ready:
-                self._ready_at, self._failed_at = self.clock(), None
-            else:
-                self._failed_at = self.clock()
-            retry_after = None if ready else self._failed_at + NEGATIVE
-        LOG.log(logging.INFO if ready else logging.WARNING, "%s ensure %s (%s) in %.1fs", self.service,
-                "ready" if ready else "fail", why, self.clock() - start)
-        self.on_change("ensure_ready" if ready else "ensure_failed", why, retry_after)  # before waiters wake
-        done.set()
+            start = self.clock()
+            command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", self.host, self.script, "ensure"]
+            try:
+                result = self.run(command, capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
+                lines = (result.stdout or "").splitlines()
+                first = lines[0].strip() if lines else ""
+                ready = result.returncode == 0 and first.split(" ")[0] == "ready"
+                why = first or f"exit {result.returncode}"
+            except subprocess.TimeoutExpired:
+                ready, why = False, "timeout"
+            except OSError as e:
+                ready, why = False, type(e).__name__
+            with self._lock:
+                self._ready = ready
+                if ready:
+                    self._ready_at, self._failed_at = self.clock(), None
+                else:
+                    self._failed_at = self.clock()
+                retry_after = None if ready else self._failed_at + NEGATIVE
+            LOG.log(logging.INFO if ready else logging.WARNING, "%s ensure %s (%s) in %.1fs", self.service,
+                    "ready" if ready else "fail", why, self.clock() - start)
+            self.on_change("ensure_ready" if ready else "ensure_failed", why, retry_after)  # before waiters wake
+        finally:
+            # Without it an error the cases above miss would leave every later request() waiting on this ensure.
+            done.set()
