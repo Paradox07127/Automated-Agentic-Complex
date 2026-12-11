@@ -1,10 +1,11 @@
-"""Guard shared by every outbound agentd fetch: URL and address checks on each hop, the peer checked before any body byte, a bounded body."""
+"""Guard outbound fetches with per-hop URL checks, peer checks before TLS or HTTP writes, and a bounded body."""
 import contextlib
 import ipaddress
 import socket
 import urllib.parse
 from collections import namedtuple
 
+import httpcore
 import httpx
 
 MAX_URL_LEN = 2048
@@ -90,12 +91,35 @@ def check_url(raw_url):
     return url
 
 
-def _check_peer(response):
-    stream = response.extensions.get("network_stream")
+def _check_stream_peer(stream):
     peer = stream.get_extra_info("server_addr") if stream is not None else None
     addr = _ip(peer[0]) if peer else None
     if addr is None or blocked_ip(addr):
         raise NetGuardError("url_blocked")
+
+
+def _check_peer(response):
+    _check_stream_peer(response.extensions.get("network_stream"))
+
+
+class _GuardedBackend(httpcore.SyncBackend):
+    def connect_tcp(self, *args, **kwargs):
+        stream = super().connect_tcp(*args, **kwargs)
+        try:
+            _check_stream_peer(stream)
+        except BaseException:
+            stream.close()
+            raise
+        return stream
+
+
+class _GuardedTransport(httpx.HTTPTransport):
+    def __init__(self):
+        # HTTPX exposes the network backend only through its httpcore pool.
+        self._pool = httpcore.ConnectionPool(
+            network_backend=_GuardedBackend(), ssl_context=httpx.create_ssl_context(trust_env=False),
+            keepalive_expiry=httpx.Limits().keepalive_expiry,
+        )
 
 
 def _host(url):
@@ -112,7 +136,7 @@ def open_stream(url, *, timeout=15.0, headers=None, same_host_only=False):
     current = check_url(url)
     try:
         # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
-        with httpx.Client(trust_env=False, follow_redirects=False, timeout=timeout,
+        with httpx.Client(transport=_GuardedTransport(), trust_env=False, follow_redirects=False, timeout=timeout,
                           headers={"Accept-Encoding": "identity", **(headers or {})}) as client:
             for hop in range(MAX_REDIRECTS + 1):
                 with client.stream("GET", current) as response:

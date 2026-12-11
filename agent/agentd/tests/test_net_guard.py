@@ -7,7 +7,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 AGENTD = Path(__file__).resolve().parents[1]
 if str(AGENTD) not in sys.path:
@@ -125,15 +125,27 @@ class NetGuardFetchTests(_LocalServers):
         self.assertEqual(self.public.hits, ["/to-loopback"])
         self.assertEqual(self.secret.hits, [])
 
+    def test_redirect_checks_the_connected_peer_before_sending_the_next_get(self):
+        connect = socket.create_connection
+
+        def connect_to_peer(address, *args, **kwargs):
+            sock = connect(address, *args, **kwargs)
+            if address[0] == OTHER_HOST:
+                sock = Mock(wraps=sock)
+                sock.getpeername.return_value = ("127.0.0.1", address[1])
+            return sock
+
+        with patch("socket.create_connection", connect_to_peer):
+            self.assertEqual(self._code(self.base + "/to-other"), "url_blocked")
+        self.assertEqual(self.public.hits, ["/to-other"])
+
     def test_host_resolving_to_private_address_is_refused(self):
         with patch("socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 80))]):
             self.assertEqual(self._code("http://intranet.example.com/"), "url_blocked")
 
     def test_peer_not_allowed_after_connect_is_dropped_before_the_body(self):
-        # The guard's own lookup sees an allowed address; the connection lands on ::1 (DNS rebinding).
-        allowed = ipaddress.ip_address("203.0.113.7")
-        with patch.object(net_guard, "_resolve", return_value=[allowed]), \
-                patch.object(net_guard, "blocked_ip", lambda ip: ip != allowed):
+        # Change the verdict after the GET so only the response-time check can refuse it.
+        with patch.object(net_guard, "blocked_ip", lambda ip: str(ip) != "::1" or bool(self.public.hits)):
             started = time.monotonic()
             self.assertEqual(self._code(self.base + "/held-body"), "url_blocked")
         self.assertLess(time.monotonic() - started, 3)
@@ -171,6 +183,18 @@ class SameHostRedirectTests(_LocalServers):
 
 
 class NetGuardUrlTests(unittest.TestCase):
+    def test_blocked_tcp_peer_is_refused_before_any_write(self):
+        sock = Mock(spec=socket.socket)
+        sock.getpeername.return_value = ("127.0.0.1", 80)
+        sock.send.side_effect = AssertionError("attempted write to blocked peer")
+        public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
+        with patch("socket.getaddrinfo", return_value=public), patch("socket.create_connection", return_value=sock):
+            with self.assertRaises(NetGuardError) as ctx:
+                net_guard.fetch(f"http://{PUBLIC_HOST}/page", max_bytes=1000)
+        self.assertEqual(ctx.exception.code, "url_blocked")
+        sock.send.assert_not_called()
+        sock.close.assert_called_once_with()
+
     def test_url_shape(self):
         cases = {
             "ftp://example.com/a": "invalid_url",
