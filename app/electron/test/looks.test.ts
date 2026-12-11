@@ -149,8 +149,10 @@ function fakeAgentd() {
   return { calls, json: respond, character: () => character };
 }
 
-/** A support dir and config.json, the host link at 1/100 of C3's timeouts, her looks, the switch and the bridge ops. */
-async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown> } = {}) {
+/** A support dir and config.json, the host link, her looks, the switch and the bridge ops. The link keeps C3's timeouts
+ *  unless `timeScale` shortens them: the fake avatar answers on this event loop, so a load stall longer than a shortened
+ *  timeout rules an answered request late. */
+async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; timeScale?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), support = join(dir, 's');
   mkdirSync(support);
   const configPath = join(dir, 'config.json');
@@ -160,7 +162,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const log = (l: string) => lines.push(l);
   const remembered = rememberedLooks(support, configPath);
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, timeScale: 0.01 });
+    fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, timeScale: o.timeScale ?? 1 });
   const looks = new AvatarLooks({ link, supportDir: support, configPath, log });
   looks.start();
   const agentd = fakeAgentd();
@@ -229,7 +231,7 @@ test("a switch the renderer refuses aborts agentd's prepared switch and keeps th
 });
 
 test('the Windows renderer answers no set_character: after 11 s it fails as switch_timeout and agentd\'s switch is aborted; a late character_changed is switched back', { skip: UNIX_LINK }, async () => {
-  const s = await stack({ state: { last_character: 'aster' } });
+  const s = await stack({ state: { last_character: 'aster' }, timeScale: 0.01 });
   try {
     const a = await s.avatar('windows');
     assert.deepEqual(a.got[0]!.capabilities, ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings']);
@@ -256,7 +258,7 @@ test('the Windows renderer answers no set_character: after 11 s it fails as swit
   }
 });
 
-test('avatar.setAppearance and avatar.setLayers wait for the reply and remember it; unknown ids, bad arguments and a silent renderer fail', { skip: UNIX_LINK }, async () => {
+test('avatar.setAppearance and avatar.setLayers wait for the reply and remember it; unknown ids and bad arguments fail', { skip: UNIX_LINK }, async () => {
   const s = await stack();
   try {
     const a = await s.avatar('mac');
@@ -282,8 +284,15 @@ test('avatar.setAppearance and avatar.setLayers wait for the reply and remember 
     assert.deepEqual(await s.call('avatar.setLayers', 'birch', { hide: [], show: ['coat'] }),
       { ok: false, error: { code: 'character_changed', detail: '当前角色已切换，本次修改未生效' } }, 'meant for a character no longer current');
     assert.equal(a.sent('set_layers').length, sent);
+  } finally {
+    s.done();
+  }
+});
 
-    // No reply within 10 s (here 0.1 s) is a failure, and the remembered appearance stays.
+test('avatar.setAppearance and avatar.setLayers fail when the renderer does not answer within 10 s, and what was remembered stays', { skip: UNIX_LINK }, async () => {
+  const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['coat'] } }, timeScale: 0.01 });
+  try {
+    const a = await s.avatar('mac');
     a.ignore.add('set_appearance');
     assert.deepEqual(await s.call('avatar.setAppearance', 'default'), { ok: false, error: { code: 'failed', detail: '外观切换失败：timeout' } });
     assert.deepEqual((readState(s.support).last_appearance as Record<string, string>).aster, 'summer');
