@@ -82,6 +82,22 @@ class RunnerCleanupTests(unittest.TestCase):
         purge_idle_runner_actors(self.runner)
         self.assertFalse(actor.exists())
 
+    def test_idle_cleanup_runs_with_the_bridge_off(self):
+        # A Pi semantic run of light_ai leaves its actor behind when agentd is killed, bridge or not.
+        import test_character_agent_semantic as fixture
+        from infra import plugins
+        on = plugins.on
+        case = fixture.SemanticTests('test_k03_semantic_records_turn_cost_for_both_harnesses')
+        cleaned = threading.Event()
+        try:
+            with patch('character_agent.harness.profile_cleanup.purge_idle_runner_actors', side_effect=lambda *a, **k: cleaned.set()), \
+                    patch.object(plugins, 'on', lambda name: name != 'harness_bridge' and on(name)):
+                case.setUp()
+                self.assertTrue(cleaned.wait(2))
+        finally:
+            if hasattr(case, 'c'): case.tearDown()
+            case.doCleanups()
+
     def test_controller_becomes_ready_while_idle_cleanup_is_blocked(self):
         import test_character_agent_semantic as fixture
         entered,release,ready=threading.Event(),threading.Event(),threading.Event()

@@ -200,7 +200,7 @@ class CharacterAgentController:
             except (OSError, ValueError) as exc:
                 print('idle runner cleanup: ' + type(exc).__name__, file=sys.stderr)
         self._runner_cleanup = None
-        if plugins.on("harness_bridge"):
+        if plugins.on("light_ai") or plugins.on("harness_bridge"):  # light_ai's Pi semantic runs keep actors too
             self._runner_cleanup = threading.Thread(target=clean_idle, name='idle-runner-cleanup', daemon=True)
             self._runner_cleanup.start()
 
