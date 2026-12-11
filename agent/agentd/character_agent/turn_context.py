@@ -76,7 +76,7 @@ def foreground_instructions(offered):
         "</main_session>")
 
 
-# /say `surface` values as the context names them (api/speech.py SURFACES).
+# /say `surface` values as the context names them; api/speech.py accepts only these.
 SURFACE_NAMES = {
     'quick_input': 'desktop quick input',
     'bubble_reply': 'a reply to your bubble',

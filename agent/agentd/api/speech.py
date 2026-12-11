@@ -17,13 +17,13 @@ from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
 from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _is_dir
+from character_agent.turn_context import SURFACE_NAMES
 from voice import packs
 from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid, wav_reply
 from voice.voice_provider import SERVICES, EngineVoice, base_wire, unsupported
 from voice.voice_test import check, engine_preview, preview, synthesized
 
 PLAYBACK_STATES = ("started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded")
-SURFACES = ("quick_input", "bubble_reply", "thought_offer", "chat")
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
 
@@ -119,7 +119,7 @@ class SpeechMixin:
                 return 400, {"error": "invalid_payload", "field": "voice_timing"}
             voice_timing = dict(zip(keys, marks))
         surface = body.get("surface")
-        if surface is not None and surface not in SURFACES:
+        if surface is not None and surface not in SURFACE_NAMES:
             return 400, {"error": "invalid_payload", "field": "surface"}
         quote = body.get("quote")
         if quote is not None:

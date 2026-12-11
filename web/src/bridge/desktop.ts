@@ -142,7 +142,7 @@ export interface DesktopDock {
   compact: boolean;
 }
 
-/** The entry a `/say` was typed in (agentd api/speech.py `SURFACES`). */
+/** The entry a `/say` was typed in (agentd character_agent/turn_context.py `SURFACE_NAMES`). */
 export type SaySurface = 'quick_input' | 'bubble_reply' | 'thought_offer';
 
 export interface SayRequest {
