@@ -312,7 +312,8 @@ test('the shell starts in the display language config.json names: its first erro
     assert.equal(line(), `ERROR config ${i18n.t('appCommon:config.missingField', { key: 'agentd_dir', lng: 'ja' })}`);
   } finally {
     shell.kill('SIGKILL');
-    rmSync(dir, { recursive: true, force: true });
+    // the killed shell's helper processes still write logs here for a moment
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 });
 
