@@ -23,7 +23,7 @@ import { DesktopPlay } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
-import type { Rect } from '../common/placement.ts';
+import { boxContains, type Point, type Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
@@ -114,7 +114,7 @@ import {
   pageWindowOptions, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
-import type { PlacementSpace } from './platform/screens.ts';
+import { placementScale, type PlacementSpace } from './platform/screens.ts';
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
@@ -328,6 +328,11 @@ const forwarding = agentdClient === null ? null : (() => {
 const turnMarks = forwarding && new TurnMarks(forwarding.mark);
 /** Made at the first cursor sample, after the app is ready. */
 let cursorSpace: PlacementSpace | null = null;
+/** Placement units per point on the display under `p` (placement space), else on the main one. */
+function unitAt(p: Point): number {
+  const screens = (cursorSpace ??= c3Space(screen)).screens(), on = screens.find((s) => boxContains(s.frame, p)) ?? screens[0];
+  return on ? placementScale(on.frame, c3Dip(screen)) : 1;
+}
 const surfaceOptions = surfaceLinkOptions(process.argv, (e) => watchers?.track(e));
 /** What the link reports to agentd beside trace and receipts (renderer/reports.ts). */
 const reports = config && agentdClient !== null ? rendererReports({
@@ -822,6 +827,7 @@ const sceneSession = randomUUID();
 const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
   argv: process.argv, platform: shellPlatform(), helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
+  unitAt: (p) => unitAt((cursorSpace ??= c3Space(screen)).pointFromC3(p)),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
   keyIdle: readKeyIdle,
@@ -1722,6 +1728,7 @@ void app.whenReady().then(async () => {
       mainWindow: () => (mainWindow && !mainWindow.isDestroyed()
         ? shownFrame(space.fromDip(mainWindow.getBounds()), mainWindow.isVisible(), mainWindow.isMinimized(), false) : null),
       keepClearSources: () => watchers?.keepClear((r) => space.rectFromC3(r)) ?? [],
+      unitAt,
       log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
     });
     p.start();

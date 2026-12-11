@@ -43,7 +43,7 @@ export function othersFocus(focus: Focus | null, ownPids: readonly number[]): Fo
 export interface FeedReading { focus: Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
 
 /** In C3 global points; `unit` is the helper's units per point at the focus. */
-export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit = 1): KeepClearRect[] {
+export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: number): KeepClearRect[] {
   const out: KeepClearRect[] = [];
   const at = (b: HelperRect) => fromHelper(b, mainHeight, y);
   const f = r.focus;

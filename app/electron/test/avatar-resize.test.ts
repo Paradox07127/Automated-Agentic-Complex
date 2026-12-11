@@ -96,16 +96,18 @@ const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, vi
 
 test('beginResize: fullscreen is 540×780 at her scale on her anchor, a window its frame; the window viewport caps the scale to her screen', () => {
   const placement = { x: 2000, y: 100, scale: 1.25 };
-  assert.deepEqual(resizeStart(true, placement, { x: 1440, y: 0, w: 1920, h: 1080 }, [MAIN, SIDE]),
+  assert.deepEqual(resizeStart(true, placement, { x: 1440, y: 0, w: 1920, h: 1080 }, [MAIN, SIDE], () => 1),
     { frame: { x: 2000 - 337.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2, visible: SIDE.visibleFrame, fullscreen: true });
-  assert.deepEqual(resizeStart(true, null, { x: 0, y: 0, w: 1440, h: 900 }, [MAIN, SIDE]),
+  assert.deepEqual(resizeStart(true, null, { x: 0, y: 0, w: 1440, h: 900 }, [MAIN, SIDE], () => 1),
     { frame: { x: 0, y: 0, w: 1440, h: 900 }, scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, fullscreen: true }, 'no placement yet');
-  assert.deepEqual(resizeStart(false, { ...placement, scale: 0.5 }, { x: 100, y: 0, w: 270, h: 390 }, [MAIN, SIDE]),
+  assert.deepEqual(resizeStart(false, { ...placement, scale: 0.5 }, { x: 100, y: 0, w: 270, h: 390 }, [MAIN, SIDE], () => 1),
     { frame: { x: 100, y: 0, w: 270, h: 390 }, scale: 0.5, maximumScale: 875 / 780, visible: MAIN.visibleFrame, fullscreen: false });
-  assert.deepEqual(resizeStart(false, null, { x: 5000, y: 5000, w: 270, h: 390 }, [MAIN, SIDE])?.visible, MAIN.visibleFrame,
+  assert.deepEqual(resizeStart(false, null, { x: 5000, y: 5000, w: 270, h: 390 }, [MAIN, SIDE], () => 1)?.visible, MAIN.visibleFrame,
     'off every screen: the first');
-  assert.equal(resizeStart(false, null, null, [MAIN]), null);
-  assert.equal(resizeStart(false, null, frame(1), []), null);
+  assert.equal(resizeStart(false, null, null, [MAIN], () => 1), null);
+  assert.equal(resizeStart(false, null, frame(1), [], () => 1), null);
+  // Windows at 200 %: placement units are pixels, 2 per point, and the window is 540×780 pt × scale.
+  assert.equal(resizeStart(false, null, { x: 100, y: 0, w: 540, h: 780 }, [MAIN], () => 2)?.maximumScale, 875 / 1560);
 });
 
 type Handler = (...args: never[]) => void;

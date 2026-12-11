@@ -109,6 +109,7 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
       setHitExclusions: () => true, cursorMoved: () => {},
     },
     cursor: () => ({ x: 0, y: 0 }),
+    unitAt: () => 1,
     attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: false, user: NO_ANSWER }),
     keyIdle: () => 60,
     avatarHidden: () => false,

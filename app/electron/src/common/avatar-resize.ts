@@ -121,18 +121,20 @@ export interface ResizeStart {
 }
 
 /** Her rect at her scale, the largest scale and her screen; null without a frame or a
- *  screen. `placement` is her last reported one, `windowFrame` the last `window_frame`'s. */
+ *  screen. `placement` is her last reported one, `windowFrame` the last `window_frame`'s; `unitAt` the placement units
+ *  per point at a point. */
 export function resizeStart(fullscreen: boolean, placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
-  screens: ScreenInfo[]): ResizeStart | null {
+  screens: ScreenInfo[], unitAt: (p: Point) => number): ResizeStart | null {
   // The fullscreen anchor is the bottom centre; scale 1 is 540×780 pt.
+  const unit = placement ? unitAt(placement) : 1;
   const frame = fullscreen && placement
-    ? { x: placement.x - 270 * placement.scale, y: placement.y, w: 540 * placement.scale, h: 780 * placement.scale }
+    ? { x: placement.x - 270 * placement.scale * unit, y: placement.y, w: 540 * placement.scale * unit, h: 780 * placement.scale * unit }
     : windowFrame;
   if (!frame) return null;
   const screen = screenUnderFoot(frame, screens);
   if (!screen) return null;
-  const v = screen.visibleFrame;
+  const v = screen.visibleFrame, k = unitAt({ x: v.x + v.w / 2, y: v.y + v.h / 2 });
   // The window viewport fits the entire 540×780 pt surface inside its screen; the preview promises no more.
-  return { frame, scale: placement?.scale ?? 1, maximumScale: fullscreen ? 2 : Math.min(2, v.w / 540, v.h / 780), visible: v,
+  return { frame, scale: placement?.scale ?? 1, maximumScale: fullscreen ? 2 : Math.min(2, v.w / (540 * k), v.h / (780 * k)), visible: v,
     fullscreen };
 }

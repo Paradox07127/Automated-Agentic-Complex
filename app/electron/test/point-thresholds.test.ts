@@ -22,7 +22,7 @@ test('keepclear: the margin, the near distance, the id grid and the near-click c
   assert.deepEqual(state.update([rect], r(0, 0, 100, 100), 10, false, 2, 2),
     { send: { id: keepClearId([rect], 2), kind: 'text_input', rects: [rect.frame] } });
   const at = (x: number) => ({ kind: 'caret' as const, frame: r(x, 0, 4, 4) });
-  assert.notEqual(keepClearId([at(0)]), keepClearId([at(24)]));
+  assert.notEqual(keepClearId([at(0)], 1), keepClearId([at(24)], 1));
   assert.equal(keepClearId([at(0)], 2), keepClearId([at(24)], 2));
   const count = new NearClickCount();
   count.click(0, { x: 250, y: 50 }, r(0, 0, 100, 100), false, 2);

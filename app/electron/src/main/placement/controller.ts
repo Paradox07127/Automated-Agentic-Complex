@@ -7,7 +7,7 @@ import { currentScreen } from '../../common/current-screen.ts';
 import { type Capsule, capsuleHit } from '../../common/desktop-hover.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, defaultOrigin, type DisplayKey, launchDisplay, placementArgument, readPlacement, type Rect, savedFullscreenScale,
+  type AvatarPlacement, defaultAnchor, defaultOrigin, type DisplayKey, launchDisplay, placementArgument, type Point, readPlacement, type Rect, savedFullscreenScale,
   type ScreenInfo, windowTarget,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
@@ -37,6 +37,8 @@ export interface PlacerOptions {
   mainWindow(): Rect | null;
   /** The user's screen targets in the placement space, read with the main window's. */
   keepClearSources?(): KeepClearRect[];
+  /** Placement units per point on the display under `p` (placement space), else on the main one. */
+  unitAt(p: Point): number;
   log(line: string): void;
   /** Seconds; tests drive it. */
   clock?(): number;
@@ -52,6 +54,7 @@ const GROUND_RETRY = 0.5;
 const GROUND_TRIES = 60;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 export class AvatarPlacer {
   private readonly o: PlacerOptions;
@@ -120,7 +123,7 @@ export class AvatarPlacer {
     const p = name === null ? undefined : readPlacements(this.o.supportDir)[character]?.[String(name)];
     const scale = savedFullscreenScale(state, character) ?? p?.scale;
     if (scale === undefined) return null;
-    const anchor = this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame));
+    const anchor = this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame, this.unitOn(display)));
     return placementArgument({ ...anchor, scale });
   }
 
@@ -134,7 +137,7 @@ export class AvatarPlacer {
 
   /** 调整大小's start with her standing line; null before a `window_frame`. */
   resizeStart(): (ResizeStart & { ground: number }) | null {
-    const start = resizeStart(this.viewport === 'fullscreen', this.placement, this.frame, this.o.space.screens());
+    const start = resizeStart(this.viewport === 'fullscreen', this.placement, this.frame, this.o.space.screens(), (p) => this.o.unitAt(p));
     return start && { ...start, ground: this.ground ?? 0 };
   }
 
@@ -199,7 +202,7 @@ export class AvatarPlacer {
     if (this.viewport === 'fullscreen') {
       const anchored = this.placement && screens.find((s) => s.id === this.placement!.displayId);
       const screen = anchored ?? screens[0];
-      if (screen) this.setAnchor(defaultAnchor(screen.visibleFrame));
+      if (screen) this.setAnchor(defaultAnchor(screen.visibleFrame, this.unitOn(screen)));
       return;
     }
     this.moveToDefault(screens);
@@ -222,7 +225,7 @@ export class AvatarPlacer {
 
   private moveToDefault(screens: ScreenInfo[]): void {
     const frame = this.frame;
-    const origin = frame && defaultOrigin(frame, screens);
+    const origin = frame && defaultOrigin(frame, screens, this.unitOn(screens[0]));
     if (!frame || !origin || !this.moveWindow(origin, frame)) return;
     this.recordPosition({ ...origin, w: frame.w, h: frame.h });
   }
@@ -238,8 +241,14 @@ export class AvatarPlacer {
     if (!frame || character === null) return;
     this.needsPlacement = false;
     if (this.viewport === 'fullscreen') return;
-    const origin = windowTarget(this.files.positions, character, frame, this.o.space.screens(), this.key);
+    const screens = this.o.space.screens();
+    const origin = windowTarget(this.files.positions, character, frame, screens, this.key, this.unitOn(screens[0]));
     if (origin) this.moveWindow(origin, frame);
+  }
+
+  /** Placement units per point on `screen`; 1 without one. */
+  private unitOn(screen: ScreenInfo | undefined): number {
+    return screen ? this.o.unitAt(middle(screen.frame)) : 1;
   }
 
   private recordPosition(frame: Rect): void {
@@ -393,7 +402,8 @@ export class AvatarPlacer {
       const main = this.keepClearOfMainOn ? this.o.mainWindow() : null;
       this.sources = [...this.o.keepClearSources?.() ?? [], ...(main ? [{ kind: 'dialog' as const, frame: main }] : [])];
     }
-    const out = this.keepClear.update(this.sources, this.stand ?? this.body, this.o.keyIdle(), blocked, now);
+    const body = this.stand ?? this.body;
+    const out = this.keepClear.update(this.sources, body, this.o.keyIdle(), blocked, now, body ? this.o.unitAt(middle(body)) : 1);
     if (out === null) return;
     if (out === 'drop') {
       link.send({ v: 1, type: 'keep_clear', id: null });

@@ -55,7 +55,7 @@ const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; platform?: 'mac' | 'windows'; frontFullscreen?: boolean;
   helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
-  user?: Partial<UserAnswer> | null } = {}) {
+  user?: Partial<UserAnswer> | null; unitAt?: (p: { x: number; y: number }) => number } = {}) {
   let clock = 0;
   /** The sampler's last `/user/coarse` answer; null before agentd's first. */
   let user: UserAnswer | null = o.user === null ? null : { ...NO_ANSWER, ...o.user };
@@ -92,6 +92,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     saved: () => (o.saved === undefined ? {} : o.saved),
     plan: () => o.plan ?? AWARE,
     cursor: () => cursor,
+    unitAt: o.unitAt ?? (() => 1),
     ownPids: () => [77],
     attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: o.frontFullscreen ?? false, user: user ?? NO_ANSWER,
       reading: user !== null && !user.paused }),
@@ -347,6 +348,24 @@ test('keep_clear sources: 3 presses near her in one 50 pt cell are `near_clicks`
   assert.equal(w.nearClicks10s(), 4, 'near_clicks_10s counts presses off her within 120 pt');
   await t.step(10_000);
   assert.equal(w.nearClicks10s(), 0);
+  w.stop();
+});
+
+test('keep_clear sources on 2 placement units a point: the near distance and the near-click cell hold their points', async () => {
+  const asked: { x: number; y: number }[] = [];
+  const t = setup({ unitAt: (p) => { asked.push(p); return 2; } });
+  const w = t.watchers!;
+  w.helper(true);
+  t.hello();
+  for (const m of COVERED) t.message(m);
+  await t.step(20);
+  // 220 off her box: past 120 pt at 1 unit a point, within it at 2.
+  t.point({ x: 400, y: 210 });
+  for (let i = 0; i < 3; i += 1) press(t);
+  assert.equal(w.nearClicks10s(), 3);
+  assert.deepEqual(w.keepClear((x) => x).filter((k) => k.kind === 'near_clicks'),
+    [{ kind: 'near_clicks', frame: { x: 400, y: 200, w: 100, h: 100 } }]);
+  assert.deepEqual(asked.at(-1), { x: 400, y: 210 }, 'the unit at the press');
   w.stop();
 });
 

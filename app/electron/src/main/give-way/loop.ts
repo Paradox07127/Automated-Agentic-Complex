@@ -1,8 +1,9 @@
 // Giving way over the platform helper: after each attention sample with a fresh workspace the screen targets
 // (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the screen-capture hiding. `screens.list` gives the main display height for the helper's rects.
 import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
-import { decodeFocus, decodeRects, feedRects, type Focus, FullscreenHider, othersFocus } from '../../common/give-way.ts';
+import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider, othersFocus } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
+import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
@@ -27,6 +28,8 @@ export interface GiveWayPorts {
   log(line: string): void;
   /** The helper rects' C3 y (`helperYFor`). */
   helperY: HelperY;
+  /** The helper's units per point at `p` in C3 global points. */
+  unitAt(p: Point): number;
 }
 
 export class GiveWay {
@@ -136,8 +139,10 @@ export class GiveWay {
       const mainHeight = this.mainHeight;
       if (mainHeight === null || !this.running || this.ports.avatarHidden()) return;
       const seen = this.answered('ax.overlays', overlays);
+      const f = target.focus && fromHelper(target.focus.frame, mainHeight, this.ports.helperY);
       const rects = feedRects({ ...target, banners: seen ? decodeRects(overlays.result.banners) : [],
-        ime: seen ? decodeRects(overlays.result.ime) : [], reflex: this.ports.reflex() }, mainHeight, this.ports.helperY);
+        ime: seen ? decodeRects(overlays.result.ime) : [], reflex: this.ports.reflex() }, mainHeight, this.ports.helperY,
+        f ? this.ports.unitAt({ x: f.x + f.w / 2, y: f.y + f.h / 2 }) : 1);
       if (JSON.stringify(rects) !== JSON.stringify(this.rects)) this.handOn(rects);
     } finally {
       this.feeding = false;

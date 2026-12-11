@@ -10,7 +10,7 @@ import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
 import { capsuleBounds, KEEP_CLEAR, keepClearId, type KeepClearKind, type KeepClearRect, KeepClearState, shownFrame } from '../src/common/keepclear.ts';
 import {
-  clamp, defaultAnchor, defaultOrigin, type DisplayKey, fixed, launchDisplay, placementArgument, type Rect, readPlacement, type ScreenInfo,
+  clamp, defaultAnchor, defaultOrigin, type DisplayKey, fixed, launchDisplay, placementArgument, type Point, type Rect, readPlacement, type ScreenInfo,
   windowTarget, withPosition,
 } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -40,12 +40,12 @@ function tempDir(prefix = 'e2b-p-'): { dir: string; done: () => void } {
 }
 
 test('window placement: the default is the main screen bottom-right with margins; the fullscreen anchor 200 in on the bottom', () => {
-  assert.deepEqual(defaultOrigin(size, [main]), { x: 1056, y: 94 });
-  assert.deepEqual(defaultOrigin(size, [main, side]), { x: 1056, y: 94 });
-  assert.equal(defaultOrigin(size, []), null);
-  assert.deepEqual(windowTarget({}, 'aster', frame(10, 10), [main], byId), { x: 1056, y: 94 });
-  assert.deepEqual(defaultAnchor(side.visibleFrame), { x: 3360 - 200, y: 0 });
-  assert.deepEqual(defaultAnchor(main.visibleFrame), { x: 1240, y: 70 });
+  assert.deepEqual(defaultOrigin(size, [main], 1), { x: 1056, y: 94 });
+  assert.deepEqual(defaultOrigin(size, [main, side], 1), { x: 1056, y: 94 });
+  assert.equal(defaultOrigin(size, [], 1), null);
+  assert.deepEqual(windowTarget({}, 'aster', frame(10, 10), [main], byId, 1), { x: 1056, y: 94 });
+  assert.deepEqual(defaultAnchor(side.visibleFrame, 1), { x: 3360 - 200, y: 0 });
+  assert.deepEqual(defaultAnchor(main.visibleFrame, 1), { x: 1240, y: 70 });
 });
 
 test('window placement: remembered per character and display, clamped into the visible frame, the default when the display is gone', () => {
@@ -53,18 +53,18 @@ test('window placement: remembered per character and display, clamped into the v
   p = withPosition(p, 'aster', frame(100, 200), [main, side], byId)!;
   assert.deepEqual(p.aster, { 2: { x: 1600, y: 300 }, 1: { x: 100, y: 200 } });
   assert.equal(p.birch, undefined);
-  assert.deepEqual(windowTarget(p, 'aster', frame(2000, 500), [main, side], byId), { x: 1600, y: 300 });
-  assert.deepEqual(windowTarget(p, 'aster', frame(500, 500), [main, side], byId), { x: 100, y: 200 });
-  assert.deepEqual(windowTarget(p, 'birch', frame(2000, 500), [main, side], byId), { x: 1056, y: 94 });
+  assert.deepEqual(windowTarget(p, 'aster', frame(2000, 500), [main, side], byId, 1), { x: 1600, y: 300 });
+  assert.deepEqual(windowTarget(p, 'aster', frame(500, 500), [main, side], byId, 1), { x: 100, y: 200 });
+  assert.deepEqual(windowTarget(p, 'birch', frame(2000, 500), [main, side], byId, 1), { x: 1056, y: 94 });
   assert.equal(withPosition({}, 'aster', frame(9000, 9000), [main, side], byId), null, 'a frame on no display is dropped');
 
   assert.deepEqual(clamp({ x: 3300, y: -50 }, size, side.visibleFrame), { x: 3000, y: 0 });
   assert.deepEqual(clamp({ x: -20, y: 800 }, size, main.visibleFrame), { x: 0, y: 355 });
   assert.deepEqual(clamp({ x: 200, y: 300 }, size, main.visibleFrame), { x: 200, y: 300 });
   const high = withPosition({}, 'aster', frame(3200, 900), [main, side], byId)!;
-  assert.deepEqual(windowTarget(high, 'aster', frame(2000, 500), [main, side], byId), { x: 3000, y: 535 });
+  assert.deepEqual(windowTarget(high, 'aster', frame(2000, 500), [main, side], byId, 1), { x: 3000, y: 535 });
   const gone = withPosition({}, 'aster', frame(1600, 300), [main, side], byId)!;
-  assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main], byId), { x: 1056, y: 94 });
+  assert.deepEqual(windowTarget(gone, 'aster', frame(1600, 300), [main], byId, 1), { x: 1056, y: 94 });
 });
 
 test('placement message: a placement without a numeric x, y, scale or display_id is rejected', () => {
@@ -224,11 +224,12 @@ class FakeLink implements PlacementLink {
 const identity: Omit<PlacementSpace, 'screens'> = { fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r,
   pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: byId };
 
+/** `unitAt`: the placement units per point at a placement space point; 1 (macOS) without it. */
 function placer(screens: ScreenInfo[] = [main, side],
-  extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[] } = {}) {
+  extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[]; unitAt?: (p: Point) => number } = {}) {
   const t = tempDir(), link = new FakeLink(), clock = { now: 0 }, logs: string[] = [];
   const space = extra.space ?? { ...identity, screens: () => screens };
-  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60,
+  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: extra.unitAt ?? (() => 1),
     mainWindow: extra.mainWindow ?? (() => null), log: (l) => logs.push(l), clock: () => clock.now,
     ...(extra.keepClearSources && { keepClearSources: extra.keepClearSources }) });
   p.start();
@@ -615,59 +616,59 @@ const sentId = (o: ReturnType<KeepClearState['update']>) => (o !== null && o !==
 
 test('keep clear: settle, typing pause, each id once, cooldown, dialog skips it, drop, block, margin, priority', () => {
   let s = new KeepClearState();
-  assert.equal(s.update([field], body, Infinity, false, 0), null);
-  assert.equal(s.update([field], body, Infinity, false, 1.1), null);
-  const first = s.update([field], body, Infinity, false, 1.2);
+  assert.equal(s.update([field], body, Infinity, false, 0, 1), null);
+  assert.equal(s.update([field], body, Infinity, false, 1.1, 1), null);
+  const first = s.update([field], body, Infinity, false, 1.2, 1);
   assert.deepEqual(first, { send: { id: 'kc-f1f8795945d43932', kind: 'text_input', rects: [field.frame] } }, "Swift's id for this hit");
-  assert.equal(s.update([field], body, Infinity, false, 20), null);
-  assert.equal(s.update([away], body, Infinity, false, 21), 'drop');
-  assert.equal(s.update([field], body, Infinity, false, 40), null, 'waits settle after drop');
-  assert.deepEqual(s.update([field], body, Infinity, false, 41.2), first, 'sentIds cleared on drop so the same id sends again after settle');
+  assert.equal(s.update([field], body, Infinity, false, 20, 1), null);
+  assert.equal(s.update([away], body, Infinity, false, 21, 1), 'drop');
+  assert.equal(s.update([field], body, Infinity, false, 40, 1), null, 'waits settle after drop');
+  assert.deepEqual(s.update([field], body, Infinity, false, 41.2, 1), first, 'sentIds cleared on drop so the same id sends again after settle');
 
   // Urgent targets (dialog, banner) are not blocked by keyIdle, while non-urgent targets are.
   s = new KeepClearState();
-  assert.equal(s.update([field], body, 0.1, false, 0), null);
-  assert.equal(s.update([field], body, 1.4, false, 1.4), null);
-  assert.notEqual(sentId(s.update([field], body, 1.5, false, 1.5)), null, 'the first tick after the pause');
+  assert.equal(s.update([field], body, 0.1, false, 0, 1), null);
+  assert.equal(s.update([field], body, 1.4, false, 1.4, 1), null);
+  assert.notEqual(sentId(s.update([field], body, 1.5, false, 1.5, 1)), null, 'the first tick after the pause');
   const urgentDlg = kc('dialog', 110, 110);
   s = new KeepClearState();
-  assert.equal(s.update([urgentDlg], body, 0.1, false, 0), null);
-  assert.equal(sentId(s.update([urgentDlg], body, 0.1, false, 1.2)), keepClearId([urgentDlg]), 'urgent dialog ignores keyIdle');
+  assert.equal(s.update([urgentDlg], body, 0.1, false, 0, 1), null);
+  assert.equal(sentId(s.update([urgentDlg], body, 0.1, false, 1.2, 1)), keepClearId([urgentDlg], 1), 'urgent dialog ignores keyIdle');
 
   s = new KeepClearState();
-  s.update([field], body, Infinity, false, 0);
-  s.update([field], body, Infinity, false, 1.2);
+  s.update([field], body, Infinity, false, 0, 1);
+  s.update([field], body, Infinity, false, 1.2, 1);
   const moved = kc('text_input', 90, 200, 200, 24);
-  assert.equal(s.update([moved], body, Infinity, false, 9.1), null, 'within 8 s of the last send');
-  assert.notEqual(sentId(s.update([moved], body, Infinity, false, 9.2)), null);
-  const dialog = s.update([moved, kc('dialog', 110, 110)], body, Infinity, false, 10.5);
+  assert.equal(s.update([moved], body, Infinity, false, 9.1, 1), null, 'within 8 s of the last send');
+  assert.notEqual(sentId(s.update([moved], body, Infinity, false, 9.2, 1)), null);
+  const dialog = s.update([moved, kc('dialog', 110, 110)], body, Infinity, false, 10.5, 1);
   assert.equal(dialog !== null && dialog !== 'drop' && dialog.send.kind, 'dialog', 'a dialog skips the cooldown');
 
   s = new KeepClearState();
-  s.update([field], body, Infinity, false, 0);
-  s.update([field], body, Infinity, false, 1.2);
-  assert.equal(s.update([field], body, Infinity, true, 1.3), 'drop');
-  assert.equal(s.update([field], body, Infinity, true, 1.4), null);
-  assert.equal(s.update([field], null, Infinity, false, 1.5), null, 'nothing to drop again; no body is no hit');
+  s.update([field], body, Infinity, false, 0, 1);
+  s.update([field], body, Infinity, false, 1.2, 1);
+  assert.equal(s.update([field], body, Infinity, true, 1.3, 1), 'drop');
+  assert.equal(s.update([field], body, Infinity, true, 1.4, 1), null);
+  assert.equal(s.update([field], null, Infinity, false, 1.5, 1), null, 'nothing to drop again; no body is no hit');
 
   const near = new KeepClearState(), far = new KeepClearState();
-  near.update([kc('control', 147, 150)], body, Infinity, false, 0);
-  assert.notEqual(sentId(near.update([kc('control', 147, 150)], body, Infinity, false, 1.2)), null, '7 pt off is within the margin');
-  far.update([kc('control', 149, 150)], body, Infinity, false, 0);
-  assert.equal(far.update([kc('control', 149, 150)], body, Infinity, false, 1.2), null);
+  near.update([kc('control', 147, 150)], body, Infinity, false, 0, 1);
+  assert.notEqual(sentId(near.update([kc('control', 147, 150)], body, Infinity, false, 1.2, 1)), null, '7 pt off is within the margin');
+  far.update([kc('control', 149, 150)], body, Infinity, false, 0, 1);
+  assert.equal(far.update([kc('control', 149, 150)], body, Infinity, false, 1.2, 1), null);
 
   const order: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'ime', 'control', 'near_clicks', 'video', 'game'];
   order.forEach((kind, i) => {
     const one = new KeepClearState(), rects = order.slice(i).reverse().map((k) => kc(k, 110, 110));
-    one.update(rects, body, Infinity, false, 0);
-    const out = one.update(rects, body, Infinity, false, 1.2);
+    one.update(rects, body, Infinity, false, 0, 1);
+    const out = one.update(rects, body, Infinity, false, 1.2, 1);
     assert.equal(out !== null && out !== 'drop' && out.send.kind, kind);
   });
   const video = new KeepClearState(), screen = kc('video', 0, 0, 1920, 1080), over = kc('dialog', 90, 120, 300, 200);
-  video.update([screen, over], body, Infinity, false, 0);
-  assert.deepEqual(video.update([screen, over], body, Infinity, false, 1.2), { send: { id: keepClearId([screen, over]), kind: 'dialog', rects: [over.frame] } });
+  video.update([screen, over], body, Infinity, false, 0, 1);
+  assert.deepEqual(video.update([screen, over], body, Infinity, false, 1.2, 1), { send: { id: keepClearId([screen, over], 1), kind: 'dialog', rects: [over.frame] } });
   assert.equal(KEEP_CLEAR.maxRects, 8);
-  assert.equal(keepClearId([kc('dialog', 100, 200, 1385, 770), kc('caret', -48, -16, 2, 18)]), 'kc-eca86e5813b793c3', 'halves round away from 0');
+  assert.equal(keepClearId([kc('dialog', 100, 200, 1385, 770), kc('caret', -48, -16, 2, 18)], 1), 'kc-eca86e5813b793c3', 'halves round away from 0');
 });
 
 test('keep clear windows and capsule bounds: a hidden, minimised or covered window is no rect; capsules give her box', () => {
@@ -802,6 +803,36 @@ test('keep_clear: her standing rect, when sent, decides whether she covers a tar
   }
 });
 
+test('on 2 placement units a point (Windows at 200 %): the default window\'s margin, the default anchor\'s inset, her fullscreen size and the keep-clear margin hold their points', () => {
+  // 12 off her standing rect: outside the 8 margin at 1 unit a point, inside it at 2.
+  const caret: KeepClearRect = { kind: 'caret', frame: { x: 152, y: 150, w: 20, h: 20 } };
+  const asked: Point[] = [];
+  const s = placer([main, side], { keepClearSources: () => [caret], unitAt: (p) => { asked.push(p); return 2; } });
+  try {
+    s.link.hello();
+    s.windowFrame(frame(10, 10), 'window');
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'move_window', x: 1440 - 48 - 360, y: 70 + 48 }]);
+    s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 'fullscreen', 2);
+    s.link.message({ type: 'placement', x: 2000, y: 100, scale: 1.25, display_id: 2, reason: 'drag' });
+    assert.deepEqual(s.p.resizeStart()?.frame, { x: 2000 - 675, y: 100, w: 1350, h: 1950 }, '540×780 pt at 1.25');
+    s.p.resetPosition();
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 3360 - 400, y: 0 }]);
+    new PlacementFiles(s.dir).recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'fullscreen', 'cedar', 1);
+    saveLastDisplay(s.dir, 'cedar', 2);
+    assert.equal(s.p.launchPlacement('cedar'), '2960.0,0.0,1.500');
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [120, 110], b: [120, 230], r: 10 }], stand: [100, 100, 40, 140] });
+    for (const t of [0, 0.25, 1.5]) {
+      s.clock.now = t;
+      s.p.tick();
+    }
+    const [sent] = s.link.take();
+    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] });
+    assert.deepEqual(asked.at(-1), { x: 120, y: 170 }, 'the unit where she stands');
+  } finally {
+    s.done();
+  }
+});
+
 const display = (id: number, bounds: Rectangle, workArea: Rectangle) => ({ id, bounds, workArea }) as unknown as Display;
 
 test('macOS: Electron DIPs (y down from the primary top-left) are AppKit points (y up from its bottom-left), the primary first', () => {
@@ -822,9 +853,9 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
   const [screen] = space.screens();
   assert.deepEqual(screen, { id: 7, frame: { x: 0, y: -1080, w: 1920, h: 1080 }, visibleFrame: { x: 0, y: -1035, w: 1920, h: 1035 } });
   // The default window sits MARGIN above the taskbar: its top-left in C3 is 231, its bottom 1011 = 1035 - 24.
-  const origin = defaultOrigin({ w: 540, h: 780 }, [screen!])!;
+  const origin = defaultOrigin({ w: 540, h: 780 }, [screen!], 1)!;
   assert.deepEqual(space.rectToC3({ ...origin, w: 540, h: 780 }), { x: 1356, y: 231, w: 540, h: 780 });
-  assert.deepEqual(space.pointToC3(defaultAnchor(screen!.visibleFrame)), { x: 1720, y: 1035 }, 'the anchor stands on the taskbar');
+  assert.deepEqual(space.pointToC3(defaultAnchor(screen!.visibleFrame, 1)), { x: 1720, y: 1035 }, 'the anchor stands on the taskbar');
   assert.deepEqual(space.rectFromC3({ x: 1356, y: 231, w: 540, h: 780 }), { x: 1356, y: -1011, w: 540, h: 780 });
   assert.deepEqual(space.pointFromC3({ x: 1720, y: 1035 }), { x: 1720, y: -1035 });
   assert.deepEqual(space.fromDip({ x: 100, y: 100, width: 200, height: 100 }), { x: 150, y: -300, w: 300, h: 150 });
@@ -860,7 +891,8 @@ async function windowsBoot(dir: string, ids: [number, number], request: () => Pr
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     'windows', keys);
   const link = new FakeLink();
-  const p = new AvatarPlacer({ link, supportDir: dir, space, stayInPlace: () => false, keyIdle: () => 60, mainWindow: () => null, log: () => {} });
+  const p = new AvatarPlacer({ link, supportDir: dir, space, stayInPlace: () => false, keyIdle: () => 60, mainWindow: () => null, log: () => {},
+    unitAt: () => 1 });
   p.start();
   const windowFrame = (f: Rect, viewport: string) => link.message({ type: 'window_frame', frame: f, scale: 1, window_number: 7, viewport, display_id: 2 });
   /** On the second display: her window dragged to (3000, 500), then fullscreen with her anchor at (2500, 1400). */
@@ -965,7 +997,7 @@ test("Windows: efw's display_id (1..N) is the Electron id of the screen under th
     s.p.resetPosition();
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 4280, y: 1400 }], "the anchor's screen, not the main one");
 
-    const restarted = new AvatarPlacer({ link: new FakeLink(), supportDir: s.dir, space, stayInPlace: () => false, keyIdle: () => 60,
+    const restarted = new AvatarPlacer({ link: new FakeLink(), supportDir: s.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
       mainWindow: () => null, log: () => {} });
     assert.equal(restarted.launchPlacement('aster'), '2500.0,1400.0,1.250', 'the next launch stands her on the second screen');
   } finally {

@@ -52,6 +52,7 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     setHidden: (hidden, reason) => { hides.push([hidden, reason]); state.hidden = hidden; },
     log: (line) => logs.push(line),
     helperY: appKitY,
+    unitAt: () => 1,
   };
   const giveWay = startGiveWay(ports);
   return {
@@ -83,6 +84,20 @@ test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async
   w.sampled(sample({}));
   await settle(20);
   assert.deepEqual(t.keepClear.at(-1)!.map((k) => k.frame), [{ x: 100, y: 100, w: 300, h: 24 }, { x: 500, y: 400, w: 80, h: 24 }]);
+  w.stop();
+});
+
+test('on 2 units a point at the focus (Windows at 200 %) a 1200×300 field is still a field, not a document view', async () => {
+  const big = { ...FIELD, frame: r(100, 100, 1200, 300) };
+  const t = setup({ helper: { 'ax.focused': ok({ focus: big }) } });
+  const asked: { x: number; y: number }[] = [];
+  const w = startGiveWay({ ...t.ports, unitAt: (p) => { asked.push(p); return 2; } });
+  w.helper(true);
+  await settle(20);
+  w.sampled(sample({}));
+  await settle(20);
+  assert.deepEqual(t.keepClear.at(-1), [{ kind: 'text_input', frame: { x: 100, y: 500, w: 1200, h: 300 } }]);
+  assert.deepEqual(asked, [{ x: 700, y: 650 }], 'the unit at the middle of the focus, in C3');
   w.stop();
 });
 

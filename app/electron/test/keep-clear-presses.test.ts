@@ -6,24 +6,24 @@ import { ControlTargets, KEEP_CLEAR, NEAR_CLICKS, NearClickCells, NearClickCount
 
 test('near clicks: a 50 pt cell pressed 3 times within 600 s is a target; older presses fall out', () => {
   const cells = new NearClickCells();
-  cells.record({ x: 101, y: 160 }, 0);
-  cells.record({ x: 149, y: 199 }, 10);
+  cells.record({ x: 101, y: 160 }, 0, 1);
+  cells.record({ x: 149, y: 199 }, 10, 1);
   assert.deepEqual(cells.rects(10), []);
-  cells.record({ x: 120, y: 151 }, 20);
+  cells.record({ x: 120, y: 151 }, 20, 1);
   assert.deepEqual(cells.rects(20), [{ x: 100, y: 150, w: 50, h: 50 }]);
   assert.deepEqual(cells.rects(NEAR_CLICKS.window), [], 'the first press is 600 s old');
-  cells.record({ x: -1, y: -1 }, 30);
-  cells.record({ x: -1, y: -1 }, 31);
-  cells.record({ x: -49, y: -1 }, 32);
+  cells.record({ x: -1, y: -1 }, 30, 1);
+  cells.record({ x: -1, y: -1 }, 31, 1);
+  cells.record({ x: -49, y: -1 }, 32, 1);
   assert.deepEqual(cells.rects(40), [{ x: 100, y: 150, w: 50, h: 50 }, { x: -50, y: -50, w: 50, h: 50 }], 'cells round down');
 });
 
 test('near clicks: at most 64 cells, the least recently pressed dropped first', () => {
   const cells = new NearClickCells();
-  for (let i = 0; i < 3; i += 1) cells.record({ x: 0, y: 0 }, i);
-  for (let i = 1; i <= NEAR_CLICKS.maxCells - 1; i += 1) cells.record({ x: i * 50, y: 0 }, 10);
+  for (let i = 0; i < 3; i += 1) cells.record({ x: 0, y: 0 }, i, 1);
+  for (let i = 1; i <= NEAR_CLICKS.maxCells - 1; i += 1) cells.record({ x: i * 50, y: 0 }, 10, 1);
   assert.equal(cells.rects(10).length, 1);
-  cells.record({ x: 0, y: 500 }, 11);
+  cells.record({ x: 0, y: 500 }, 11, 1);
   assert.deepEqual(cells.rects(11), [], 'the 65th cell pushes out the oldest');
 });
 
@@ -59,11 +59,11 @@ test('control: leaving the rect restarts its hover', () => {
 test('near_clicks_10s: presses off her and within 120 pt of her bounds, for 10 s', () => {
   const n = new NearClickCount();
   const body = { x: 500, y: 100, w: 200, h: 400 };
-  n.click(0, { x: 400, y: 200 }, body, false);
-  n.click(1, { x: 600, y: 200 }, body, true);
-  n.click(2, { x: 379, y: 200 }, body, false);
-  n.click(3, { x: 380, y: 200 }, null, false);
-  n.click(4, { x: 780, y: 580 }, body, false);
+  n.click(0, { x: 400, y: 200 }, body, false, 1);
+  n.click(1, { x: 600, y: 200 }, body, true, 1);
+  n.click(2, { x: 379, y: 200 }, body, false, 1);
+  n.click(3, { x: 380, y: 200 }, null, false, 1);
+  n.click(4, { x: 780, y: 580 }, body, false, 1);
   assert.equal(n.count(5), 2);
   assert.equal(n.count(10), 1, 'the first is 10 s old');
 });

@@ -44,6 +44,8 @@ export interface WatcherOptions {
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
+  /** Placement units per point at `p` in C3 global points. */
+  unitAt(p: { x: number; y: number }): number;
   /** This shell's processes (main and helper). */
   ownPids(): readonly number[];
   /** The attention sampler; null without one. */
@@ -145,7 +147,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     // A fullscreen app is given way to, not hidden from.
     hideOnScreenCapture: () => !rendererExcludesCapture(o.platform) && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
-    setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y,
+    setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, unitAt: o.unitAt,
   });
   // HostLink.avatarBodySample's frame: the bounds of this avatar's latest `hit_capsules` in global points.
   let avatar: { capsules: Box | null; list: Capsule[]; global: boolean; frame: Box | null } | null = null;
@@ -195,10 +197,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   mouse.on((at, ts) => {
     pressed = true;
     pressAt = at;
-    const box = bodyBox();
-    kinematics.click(ts, at, box, hitAt(at));
+    const box = bodyBox(), unit = o.unitAt(at);
+    kinematics.click(ts, at, box, hitAt(at), unit);
     if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null
-      && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near) cells.record(at, ts);
+      && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near * unit) cells.record(at, ts, unit);
   });
   function tick(): void {
     const a = avatar, press = pressed;

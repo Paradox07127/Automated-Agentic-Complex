@@ -176,7 +176,7 @@ class Stack {
       fps: () => ({ userFps: 60, batteryLow: true }), log, remembered: rememberedLooks(support, this.configPath) });
     const link = this.link;
     // One display whose C3 coordinates are the placement space, as on a Mac.
-    const placer = this.placer = new AvatarPlacer({ link: this.link, supportDir: support, stayInPlace: () => false, keyIdle: () => 60,
+    const placer = this.placer = new AvatarPlacer({ link: this.link, supportDir: support, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
       mainWindow: () => null, log, space: { screens: () => [SCREEN], fromDip: () => SCREEN.frame, rectFromC3: (r) => r, rectToC3: (r) => r,
         pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id } });
     placer.start();

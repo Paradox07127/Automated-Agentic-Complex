@@ -18,7 +18,7 @@ export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
 
 /** FNV-1a 64 of the hit kinds and frames on a 32 pt grid, so a few points of jitter keep the id. */
-export function keepClearId(hits: KeepClearRect[], unit = 1): string {
+export function keepClearId(hits: KeepClearRect[], unit: number): string {
   const grid = KEEP_CLEAR.idGrid * unit;
   const keys = hits.map((h) => `${[h.frame.x, h.frame.y, h.frame.w, h.frame.h].map((v) => String(round(v / grid))).join(',')}:${h.kind}`)
     .sort();
@@ -41,7 +41,7 @@ export class KeepClearState {
 
   /** `body` is her standing rect when the renderer sent one, else her capsules' bounds, null without any; `keyIdle` the
    *  seconds since the last key press; `unit` the placement units per point where she stands. */
-  update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number, unit = 1): KeepClearOutput | null {
+  update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number, unit: number): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
     const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin * unit), body) !== null);
     if (hits.length === 0) {
@@ -102,7 +102,7 @@ export class NearClickCells {
   private cells: { x: number; y: number; size: number; presses: number[] }[] = [];
 
   /** `unit`: the placement units per point at `p`. */
-  record(p: { x: number; y: number }, now: number, unit = 1): void {
+  record(p: { x: number; y: number }, now: number, unit: number): void {
     const size = NEAR_CLICKS.cell * unit, x = Math.floor(p.x / size), y = Math.floor(p.y / size);
     const same = (c: { x: number; y: number; size: number }) => c.x === x && c.y === y && c.size === size;
     const presses = (this.cells.find(same)?.presses ?? []).filter((t) => now - t < NEAR_CLICKS.window);
@@ -121,7 +121,7 @@ export class NearClickCount {
   private presses: number[] = [];
 
   /** `unit`: the placement units per point at `p`. */
-  click(ts: number, p: { x: number; y: number }, bounds: Rect | null, hit: boolean, unit = 1): void {
+  click(ts: number, p: { x: number; y: number }, bounds: Rect | null, hit: boolean, unit: number): void {
     if (hit || bounds === null || gap({ ...p, w: 0, h: 0 }, bounds) > KEEP_CLEAR.near * unit) return;
     this.presses = [...this.presses.filter((t) => ts - t < 10), ts];
   }
