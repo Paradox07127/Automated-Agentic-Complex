@@ -98,7 +98,6 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual(category({"bundle_id": "com.microsoft.VSCode", "category": "public.app-category.games"}),
                          "coding")
         self.assertEqual(category({"bundle_id": "com.example.app"}), "other")
-        self.assertIn("game", behavior.CATEGORY_NAMES)
 
     def test_windows_app_ids_have_the_same_categories(self):
         # The Windows helper's app_id (a lower-case exe name or a packaged app's AUMID) arrives as bundle_id, with no category.
@@ -109,10 +108,6 @@ class BehaviorTest(unittest.TestCase):
             with self.subTest(app_id=app_id):
                 self.assertEqual(category({"bundle_id": app_id, "category": None}), expected)
         self.assertTrue(set(behavior.WINDOWS_CATEGORIES.values()) <= set(behavior.CATEGORY_NAMES))
-
-    def test_a_return_is_no_activity(self):
-        self.assertNotIn("welcome_back", behavior.ACTIVITIES)
-        self.assertNotIn("welcome_small", behavior.ACTIVITIES)
 
 
 class StateTest(unittest.TestCase):

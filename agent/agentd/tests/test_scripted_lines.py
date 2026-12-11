@@ -143,4 +143,3 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertEqual(status, 202)
         states = [i["data"] for i in self.server.feed.since(0) if i["event"] == "gift"]
         self.assertEqual([(g["state"], g.get("reason")) for g in states], [("queued", None), ("failed", "no_llm")])
-        self.assertIsNone(self.server._gift_pending)

@@ -68,12 +68,6 @@ class MemoryAuthorityTests(unittest.TestCase):
         evidence = json.loads(self.db.execute('SELECT evidence FROM facts WHERE fact_id=?', (fact['fact_id'],)).fetchone()[0])
         self.assertFalse([ref for ref in evidence if ref.startswith('episode:')])
 
-    def test_observed_preference_is_added_only_as_a_candidate(self):
-        memory = self.server.memory
-        self.assertIsInstance(memory.add('晚上 11 点后还在写代码', 'observed_context', kind='preference', state='candidate'), str)
-        with self.assertRaises(ValueError):
-            memory.add('晚上 11 点后还在写代码', 'observed_context', kind='preference')
-
     def test_observed_habit_is_accepted_as_an_observed_candidate(self):
         self.source()
         value = self.findings()

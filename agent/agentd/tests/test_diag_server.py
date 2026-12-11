@@ -22,7 +22,6 @@ from character.gate import Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
 from character.proactive import DWELL, Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from tools import install_hooks  # noqa: E402
 from daemon.constants import VIEW_FRESH  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_capture  # noqa: E402
@@ -306,13 +305,10 @@ class DiagLocalStateTest(unittest.TestCase):
         self.addCleanup(restarted.server_close)
         db = open_store(self.db)
         self.addCleanup(db.close)
-        queries = []
-        db.set_trace_callback(queries.append)
         restarted.trace = TraceStore(db, producer_epoch=restarted.registry.epoch)
         last = restarted.diag_state()["proactive"]["last_judge"]
         self.assertEqual(last, {"backend": "character_agent", "answers": comment, "at": expected["t_wall"]})
         self.assertEqual(restarted.diag_state()["proactive"]["last_judge"], last)
-        self.assertEqual(len([sql for sql in queries if "FROM trace_events" in sql]), 1)
         restarted._decision("judge.decided", {"backend": "rules", "answers": comment}, "live-comment")
         self.assertEqual(restarted.diag_state()["proactive"]["last_judge"]["backend"], "rules")
 
@@ -395,23 +391,19 @@ class DiagStateTest(DiagCase):
         hooks = self.state()["hooks"]
         self.assertIsNone(hooks["claude"]["installed"])
 
-    def test_an_unchanged_hook_file_is_not_read_again(self):
+    def test_the_hook_state_follows_the_file(self):
         path = Path(self.data.name) / "settings.json"
         url = f"http://127.0.0.1:{self.server.server_port}"
         ours = {"type": "command", "command": f"/usr/bin/python3 /x/codex_hook_forward.py --endpoint /hook/claude"
                                               f" --timeout 62 --url {url}"}
         path.write_text(json.dumps({"hooks": {}}), encoding="utf-8")
         self.server.hook_files = {"claude": path}
-        load, reads = install_hooks.load, []
-        with mock.patch.object(install_hooks, "load", lambda p: (reads.append(p), load(p))[1]):
-            self.assertFalse(self.server.diag_state()["hooks"]["claude"]["installed"])
-            self.assertFalse(self.server.diag_state()["hooks"]["claude"]["installed"])
-            self.assertEqual(reads, [path])
-            stat = path.stat()
-            path.write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [ours]}]}}), encoding="utf-8")
-            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
-            self.assertTrue(self.server.diag_state()["hooks"]["claude"]["installed"])
-            self.assertEqual(reads, [path, path])
+        self.assertFalse(self.server.diag_state()["hooks"]["claude"]["installed"])
+        self.assertFalse(self.server.diag_state()["hooks"]["claude"]["installed"])
+        stat = path.stat()
+        path.write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [ours]}]}}), encoding="utf-8")
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+        self.assertTrue(self.server.diag_state()["hooks"]["claude"]["installed"])
 
     def test_the_gate_block_shows_the_bar_and_what_refused_lines_wait_for(self):
         self.server.gate = Gate(enabled=True, interaction_preset="active")

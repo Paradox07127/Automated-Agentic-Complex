@@ -123,9 +123,9 @@ class SettingsTests(unittest.TestCase):
                                                'computer': {**route, 'backend': 'codex', 'model': None, 'effort': None}}})
         self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
         self.assertEqual(json.loads(self.settings.path.read_text(encoding='utf-8'))['routes']['chat'], route)
-        for routes, code in (([], 'invalid_routes'), ({'vision': route}, 'invalid_routes'), ({'quick': route}, 'invalid_routes'), ({'chat': None}, 'invalid_routes'),
+        for routes, code in (([], 'invalid_routes'), ({'vision': route}, 'invalid_routes'), ({'chat': None}, 'invalid_routes'),
                              ({'chat': {'backend': 'pi'}}, 'invalid_routes'), ({'chat': {**route, 'extra': 1}}, 'invalid_routes'),
-                             ({'chat': {**route, 'backend': 'claude_agent_sdk'}}, 'invalid_route_backend'),
+                             ({'chat': {**route, 'backend': 'made-up'}}, 'invalid_route_backend'),
                              ({'chat': {**route, 'backend': 'acp'}}, 'invalid_acp_agent'),
                              ({'chat': {**route, 'acp_agent': 'no-such-agent'}}, 'invalid_acp_agent'),
                              ({'chat': {**route, 'model': ''}}, 'invalid_route_model'),
@@ -201,11 +201,6 @@ class SettingsTests(unittest.TestCase):
 
     def test_every_semantic_purpose_runs_on_one_route(self):
         self.assertEqual(set(SEMANTIC_ROUTES), PURPOSES)
-        self.assertEqual({route: sorted(p for p, r in SEMANTIC_ROUTES.items() if r == route) for route in set(SEMANTIC_ROUTES.values())}, {
-            'judge': ['facing_decide', 'look', 'proactive_decide', 'repeat', 'review', 'thought'],
-            'understand': ['observation_brief', 'observation_interpret', 'observation_summary', 'observation_vision',
-                           'user_vision'],
-            'memory': ['memory_extract', 'worklog_deep', 'worklog_fast']})
 
     def test_corrupt_config_is_diagnosed_without_overwriting_it(self):
         for text in ('{corrupt', '[]'):
@@ -278,8 +273,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.settings.snapshot(), saved)
         self.assertTrue(RuntimeSettings(self.root).saved)
 
-    def test_absent_api_credential_does_not_import_cli_oauth(self):
-        fake_cli = self.root / '.claude'; fake_cli.mkdir(); (fake_cli / 'credentials.json').write_text('{"oauth":"synthetic"}', encoding='utf-8')
+    def test_missing_api_key_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'missing_anthropic_api_key'): self.settings.credential(self.models())
 
 

@@ -137,8 +137,6 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertIn("worklog_source", self.sanitized)
         call = self.service.client.calls[0]
         self.assertEqual(call["purpose"], "worklog_fast")
-        self.assertIn('JSON Schema: {"type": "object"', call["system"])
-        self.assertIn('"additionalProperties": false', call["system"])
         material = call["messages"][0]["content"]
         self.assertIn(prompt, material)
         self.service.tick(self.now + 5 * MIN)

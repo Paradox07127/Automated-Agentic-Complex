@@ -144,13 +144,6 @@ class TimelineTest(unittest.TestCase):
         self.timeline.clear_trees()
         self.assertEqual([r["tree"] for r in self.timeline.records(int(T0))], [None, None])
 
-    def test_a_batch_is_filtered_under_the_lock(self):
-        # So a clear or a "block + delete existing" lands wholly before or after the batch.
-        timeline, held = self.timeline, []
-        timeline.blacklist = types.SimpleNamespace(hides=lambda window: held.append(timeline.lock.locked()))
-        timeline.ingest([row(self.now - 5)])
-        self.assertEqual(held, [True])
-
     def test_a_failed_batch_leaves_no_row(self):
         with self.assertRaises(OverflowError):
             self.timeline.ingest([row(T0 + 1), row(T0 + 2, pid=2 ** 63)])
@@ -201,6 +194,11 @@ class TimelineServerTest(unittest.TestCase):
     def share_window_text(self, level="window"):
         self.server.capture = types.SimpleNamespace(share_text=True, vision=None, tick=lambda: None)
         self.save(share_window_text=True, screen_context_level=level, share_typed_text=True, share_actions=True)
+
+    def secure_input(self, on):
+        front = {"app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 9, "title": "server.py"}
+        self.assertEqual(self.request("POST", "/context/attention", {"ts": self.now, "front": front, "mouse": None,
+                                                                     "idle_s": 0.0, "secure_input": on})[0], 200)
 
     def stored(self):
         timeline = self.server.timeline
@@ -267,9 +265,9 @@ class TimelineServerTest(unittest.TestCase):
             with self.subTest(secure=secure):
                 self.server.timeline.clear()
                 self.now += 1
+                self.secure_input(secure)
                 if secure:
                     self.share_window_text()
-                self.server.attention._secure = secure
                 self.assertEqual(self.post(self.record(kind="click", target=target)), (200, {"stored": 1, "dropped": 0}))
                 [stored] = self.stored()
                 self.assertEqual((stored["tree"], stored["target"]["title"]), (None, None))
@@ -301,8 +299,8 @@ class TimelineServerTest(unittest.TestCase):
 
     def test_secure_input_keeps_no_text_value_or_tree(self):
         self.server.share_typed_text = True
+        self.secure_input(True)
         self.share_window_text()
-        self.server.attention._secure = True
         self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
         [stored] = self.stored()
         self.assertEqual((stored["tree"], stored["text"], stored["target"]["value"]), (None, None, None))

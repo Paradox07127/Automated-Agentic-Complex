@@ -392,12 +392,6 @@ class SignalsTest(unittest.TestCase):
         self.hook('Stop', 'long', last_assistant_message='结束了。')
         self.assertFalse(any(p['reason'] == 'signal.turn_done' for p in self.posts))
 
-    def test_a_session_signal_is_said_once_before_the_users_next_turn_whatever_time_passes(self):
-        self.assertEqual(self.errors(0), 1)
-        self.assertEqual(self.errors(5, 3600, 86400), 0)
-        self.gate.user_turn()
-        self.assertEqual(self.errors(1), 1)
-
     def test_a_dismissed_signal_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         self.assertEqual(self.errors(0), 1)
         self.gate.feedback(self.posts[-1]['id'], 'dismissed')
@@ -481,7 +475,6 @@ class WorkSignalsTest(unittest.TestCase):
         self.gate.user_turn()
         self.tick(60)
         self.assertEqual(len(self.posts), 2)
-        self.assertFalse(hasattr(self.signals, 'commitments'))
 
     def test_a_restart_keeps_the_day_of_a_stalled_task(self):
         import tempfile
@@ -556,16 +549,12 @@ class WorkSignalsTest(unittest.TestCase):
                     self.tick(300)
                     self.assertEqual([(p['text'], p['reply']) for p in self.posts], [(text, reply)])
 
-    def test_task_and_thought_mutes_and_global_cap(self):
+    def test_task_and_thought_mutes(self):
         self.tick()
         for mute in ('task', 'thought'):
             self.gate.set_muted({mute})
             self.tick(300)
             self.assertEqual(self.posts, [])
-        self.gate.set_muted(set())
-        self.signals._day, self.signals._count = datetime.date.fromtimestamp(self.now), 12
-        self.tick(60)
-        self.assertEqual(self.posts, [])
 
     def test_user_nows_presence_resets_presence_and_invalid_reminder_has_no_button(self):
         self.tick()

@@ -141,15 +141,18 @@ class OwnershipTest(unittest.TestCase):
 
     def test_episode_visibility_follows_batch(self):
         semantic.SemanticTests.source(self)
+        self.server.share_page_text = True
+        self.server.sync_privacy()
         self.reply = self.findings()
         self.assertEqual(self.pipeline.run_once()['state'], 'committed')
         episode = self.db.execute('SELECT id FROM episodes').fetchone()[0]
         for cid in ('aster', 'birch'):
             knowledge = self.c.knowledge(character_id=cid)
-            knowledge.permitted = lambda *_: True
             with self.subTest(cid=cid):
-                self.assertEqual(bool(list(knowledge._raw_rows('episodes', self.reply['title']))), cid == 'aster')
-                self.assertEqual(bool(knowledge._raw_read('episodes', episode)), cid == 'aster')
+                found = knowledge.call('knowledge_search', {'query': self.reply['title'], 'sources': ['episodes']})
+                self.assertEqual(bool(found.get('items')), cid == 'aster')
+                read = knowledge.call('knowledge_read', {'source': 'episodes', 'id': str(episode)})
+                self.assertEqual('error' not in read, cid == 'aster')
 
     def test_failed_switch_leaves_old_topic_and_runtime(self):
         server = self.server

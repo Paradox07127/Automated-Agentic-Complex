@@ -49,7 +49,7 @@ def seed_worklog(server, db):
 class WorklogHTTPTest(unittest.TestCase):
     def setUp(self):
         enable_plugins(self, "daily_brief")
-        self.tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
+        self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = open_store(Path(self.tmp.name) / 'agentd.sqlite')
         self.addCleanup(self.db.close)

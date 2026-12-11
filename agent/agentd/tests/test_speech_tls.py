@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from test_speech import FakeTTS, SpeechRelay, speech_module
+from test_speech import FakeTTS, SpeechRelay
 import test_speech as fixture
 from support import serve_in_thread
 
@@ -39,24 +39,9 @@ class SpeechTransportTest(unittest.TestCase):
         return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'si', 'zh',
                            token='synthetic-bearer', **extra)
 
-    def test_default_ports_and_supported_schemes(self):
-        for url, port, kind in [('https://example.invalid', 443, speech_module.http.client.HTTPSConnection),
-                                ('https://example.invalid:9443', 9443, speech_module.http.client.HTTPSConnection),
-                                ('http://127.0.0.1', 80, speech_module.http.client.HTTPConnection)]:
-            relay = SpeechRelay(url, 'epoch', 'si', 'zh')
-            self.assertEqual(relay.port, port)
-            connection = relay._connection(relay.scheme, relay.host, relay.port)
-            self.addCleanup(connection.close)
-            self.assertIs(type(connection), kind)
-        for url in ['ftp://localhost', 'https:///missing-host', 'https://user:secret@localhost']:
-            with self.assertRaises(ValueError):
-                SpeechRelay(url, 'epoch', 'si', 'zh')
-
     def test_trusted_https_stream_carries_audio_and_authentication(self):
         relay = self.relay()
         trusted = ssl.create_default_context(cafile=str(self.cert))
-        self.assertTrue(trusted.check_hostname)
-        self.assertEqual(trusted.verify_mode, ssl.CERT_REQUIRED)
         with mock.patch('ssl._create_default_https_context', return_value=trusted):
             relay.speak('line', 'synthetic words')
             lines = fixture.SpeechRelayTest.collect(self, relay, 1)

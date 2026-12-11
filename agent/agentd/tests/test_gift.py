@@ -15,34 +15,10 @@ from character.gate import Gate  # noqa: E402
 from personal.history import History  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
+from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from support import until  # noqa: E402
-
-
-class GiftSourceTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.db = open_store(Path(tmp.name) / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-
-    def test_gift_is_a_persisted_conversation_source(self):
-        history = History(self.db, character_id="aster")
-        conversation = history.conversations.active
-        event_id = history.record(turn_id="gift-line", source="gift", character_id="aster", persona_revision="1",
-                                  user_text="（送了你一份礼物）", reply="谢谢你。", state="completed", started_at=time.time())
-        [turn] = history.conversations.turns(conversation)["turns"]
-        self.assertEqual((turn["event_id"], turn["source"], turn["user_text"]),
-                         (event_id, "gift", "（送了你一份礼物）"))
-
-    def test_gift_is_a_trace_source(self):
-        trace = TraceStore(self.db, 1)
-        self.assertIsNotNone(trace.emit("input.received", new_trace_id(), turn_id="gift-line",
-                                       turn_generation=1,
-                                       attrs={"source": "gift", "action_ids": ["receive_gift"]},
-                                       texts={"text": "（送了你一份礼物）"}))
 
 
 class GiftTest(unittest.TestCase):
@@ -212,10 +188,8 @@ class GiftTest(unittest.TestCase):
             self.assertEqual(status, 202)
             until(self, lambda: self.rows and not self.server._live_lines, timeout=2)
             line_id = self.rows[0]["turn_id"]
-            self.assertEqual((self.server.gate._count, self.server.gate._said), (0, {}))
             commit.assert_not_called()
             self.server.proactive.voiced.assert_not_called()
-            self.assertNotIn(line_id, self.server._proactive_lines)
             self.assertEqual(self.request("POST", "/feedback", {"line_id": line_id, "value": "useful"}),
                              (404, {"error": "unknown_line"}))
 

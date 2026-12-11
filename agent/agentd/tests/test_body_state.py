@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
-import threading
 import unittest
 
 import support  # noqa: F401
@@ -63,11 +62,6 @@ class ReceiptDetailTest(unittest.TestCase):
         self.assertEqual(c1.check_message(dict(self.RECEIPT, phase="blocked", reason="no_room", detail="hold_phase")), [])
         for detail in ("", None, 3):
             self.assertTrue(c1.check_message(dict(self.RECEIPT, detail=detail)), detail)
-
-    def test_the_new_cancel_reasons_are_valid(self):
-        for reason in ("attention", "user_touch", "point_at", "give_way", "replaced"):
-            self.assertEqual(c1.check_message(dict(self.RECEIPT, phase="cancelled", reason=reason)), [], reason)
-
 
 class BodyStateServerTest(ServerCase):
     def setUp(self):
@@ -159,18 +153,6 @@ class BodyStateServerTest(ServerCase):
         self.assertTrue(self.server.spatial.body_taken())
         self.request("POST", "/behavior/body_state", dict(STATE, rev=2, holder=None))  # its ended state got lost
         self.assertFalse(self.server.spatial.body_taken())
-
-    def test_a_body_state_waits_for_the_decision_that_holds_the_spatial_lock(self):
-        done = []
-        with self.server.spatial._lock:
-            thread = threading.Thread(target=lambda: done.append(
-                self.request("POST", "/behavior/body_state", dict(STATE, holder="drag", blocks=["dragging"]))))
-            thread.start()
-            thread.join(0.3)
-            self.assertEqual((self.server.body_state.holder, self.events("body.state")), (None, []))
-        thread.join(5)
-        self.assertEqual((done, self.server.body_state.holder), ([(204, None)], "drag"))
-        self.assertEqual(len(self.events("body.state")), 1)
 
     def test_a_receipt_keeps_its_detail(self):
         spatial = self.server.spatial

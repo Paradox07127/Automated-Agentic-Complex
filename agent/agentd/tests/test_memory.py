@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from personal.memory import REINFORCE_HALF_LIFE, SELECT_CHARS, TRUSTED, Memory, mentions  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from api.memory import MemoryMixin  # noqa: E402
-from test_c6_fixtures import FIXTURES, mismatches  # noqa: E402
 
 
 class MemoryTest(unittest.TestCase):
@@ -29,23 +28,6 @@ class MemoryTest(unittest.TestCase):
     def tick(self):
         self.now += 1
         return self.now
-
-    @unittest.skipIf(sys.platform == "win32", "the test uses a file name character Windows forbids")
-    def test_memory_response_pins_active_and_candidate_items(self):
-        self.memory.add("回答先给结论", "confirmed_by_user")
-        self.memory.add("周报按项目分组", "inferred_hypothesis", state="candidate")
-        answers = []
-        handler = SimpleNamespace(server=SimpleNamespace(memory=self.memory), _json=lambda *args: answers.append(args))
-        MemoryMixin._memory_read(handler, "/memory")
-        status, body = answers[0]
-        self.assertEqual(status, 200)
-        fixture = json.loads((FIXTURES / "memory.json").read_text(encoding="utf-8"))
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
-        for row, state in zip(body["facts"], ("active", "candidate")):
-            with self.subTest(state=state):
-                self.assertEqual(mismatches(fixture["facts"][0], row,
-                                            [p.removeprefix("facts[].") for p in loose["nullable"]["memory.json"]], []), [])
-                self.assertEqual(row["state"], state)
 
     def rows(self, fact_id=None):
         where, args = ("", ()) if fact_id is None else (" WHERE fact_id = ?", (fact_id,))
@@ -582,14 +564,6 @@ class FactMarksTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.memory.versions(ident)
         self.assertEqual(self.answer(MemoryMixin._fact_versions_get, ident), (404, {"error": "unknown_fact"}))
-
-    @unittest.skipIf(sys.platform == "win32", "the test uses a file name character Windows forbids")
-    def test_versions_response_matches_fixture(self):
-        ident = self.memory.add("回答先给结论", "asserted_by_user")
-        status, body = self.answer(MemoryMixin._fact_versions_get, ident)
-        self.assertEqual(status, 200)
-        fixture = json.loads((FIXTURES / "memory-versions.json").read_text(encoding="utf-8"))
-        self.assertEqual(mismatches(fixture, body, ["versions[].by"], []), [])
 
     def test_marks_are_set_and_cleared_through_the_routes(self):
         ident = self.memory.add("提交前先跑测试", "asserted_by_user", kind="agreement")

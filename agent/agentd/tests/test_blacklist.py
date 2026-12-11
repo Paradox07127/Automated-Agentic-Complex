@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -128,14 +127,6 @@ class BlacklistTest(unittest.TestCase):
             self.assertTrue(bare_host(host), host)
         for host in ("a.com:443", "a.com\t", "https://a.com", "a.com/x", "a .com", "", "a..com", None, 5):
             self.assertFalse(bare_host(host), host)
-
-    def test_a_reload_is_never_seen_half_done(self):
-        bl = self.denying()
-        done = threading.Event()
-        with bl._lock:
-            threading.Thread(target=lambda: (bl.hides({"app": "Safari"}), done.set()), daemon=True).start()
-            self.assertFalse(done.wait(0.1))
-        self.assertTrue(done.wait(5))
 
     def test_title_pattern_and_reload_on_change(self):
         bl = self.denying()

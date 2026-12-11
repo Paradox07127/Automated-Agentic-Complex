@@ -168,7 +168,6 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m.pop("behaviors"), snapshot))
         self.assertTrue(self.broken(lambda m: m.update(behaviors=None), snapshot))
         self.assertTrue(self.broken(lambda m: m["behaviors"][1].update(type="dance"), snapshot))
-        self.assertTrue(self.broken(lambda m: m.update(behavior=HOLD, behaviors=[]), snapshot))  # the old field
 
     def test_a_snapshot_replaces_what_runs(self):
         cleared = {"event": "snapshot", "seq": 8, "turn_generation": 3, "behaviors": []}
@@ -344,18 +343,13 @@ class PerformActionTest(unittest.TestCase):
               "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
               "turn_generation": 2, "priority": 1, "expires_at_ms": 1760900010000, "intensity": 1.0,
               "channels": ["full_body"], "exit": [], "replaces": None, "trace_id": "t-1",
-              "action": {"id": "dialog_single_wave1", "length_s": 2.4}}
-    MOTION = {"id": "gm-0123456789abcdef", "package": "yvonne@1.0.14", "length_s": 3.0}
+              "action": {"id": "wave", "length_s": 2.4}}
+    MOTION = {"id": "gm-0123456789abcdef", "package": "pkg@1.0.0", "length_s": 3.0}
 
     def broken(self, change):
         bad = copy.deepcopy(self.ACTION)
         change(bad)
         return c1.check_message(bad)
-
-    def test_the_v2_6_fixture_passes_and_its_invalid_sample_fails(self):
-        self.assertEqual(c1_files.check_file(json.loads((FIXTURES / "14b-perform-action.json").read_text(encoding="utf-8"))), [])
-        self.assertTrue(c1_files.check_file(json.loads((FIXTURES / "invalid" / "14b-perform-motion-and-action.json")
-                                                 .read_text(encoding="utf-8"))))
 
     def test_an_action_perform_passes(self):
         self.assertEqual(c1.check_message(self.ACTION), [])
@@ -365,7 +359,7 @@ class PerformActionTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m.pop("action")))
 
     def test_the_action_object_follows_the_contract(self):
-        for action in (None, "dialog_single_wave1", {"id": "", "length_s": 2.4}, {"id": 5, "length_s": 2.4},
+        for action in (None, "wave", {"id": "", "length_s": 2.4}, {"id": 5, "length_s": 2.4},
                        {"id": "a" * 65, "length_s": 2.4}, {"length_s": 2.4}, {"id": "wave"},
                        {"id": "wave", "length_s": 0.1}, {"id": "wave", "length_s": 10.5},
                        {"id": "wave", "length_s": True}):

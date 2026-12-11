@@ -9,7 +9,6 @@ import unittest.mock
 import support
 
 from api.handler import Handler  # noqa: E402
-from character_agent.routes import task_understanding_http  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"

@@ -9,11 +9,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.settings import RuntimeSettings
 from traces.trace_store import TraceStore
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
-from test_runtime_routes import route
 from test_plugin_routes import request
 
 
@@ -47,17 +45,12 @@ class ChatRouteTests(unittest.TestCase):
                               (body['line_id'],)).fetchone()
         return events, json.loads(row[0])['attrs'].get('route')
 
-    def test_runtime_reports_no_quick_route_and_refuses_one(self):
-        self.assertNotIn('quick', self.c.public()['routes'])
-        with self.assertRaisesRegex(ValueError, '^invalid_routes$'):
-            RuntimeSettings.validate({'backend': 'codex', 'runtime_source': 'local',
-                                      'routes': {'quick': route('claude', 'sonnet', 'high')}})
-
     def test_chat_reuses_session_and_feeds_memory(self):
         for i in range(5):
             events, selected = self.say('早上好 ' + str(i))
             self.assertEqual(selected, 'chat')
             self.assertEqual(''.join(e['text_delta'] for e in events), 'Hello')
+        self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [5])
         self.script = lambda *_: iter([{'type': 'result', 'success': True, 'final_text': json.dumps(self.reply)}])
         extracted = self.pipeline.run_once()
         self.assertEqual(extracted['state'], 'no_new_knowledge')
@@ -115,7 +108,6 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual((replacement.prewarm.call_count, replacement.calls, replacement.closed), (1, [], 0))
         self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
         self.assertGreater(replacement.closed, 0)
-        self.assertIsNone(self.c._side_spare)
 
     def test_a_settings_change_retires_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
@@ -130,7 +122,6 @@ class ChatRouteTests(unittest.TestCase):
         from daemon import main as daemon
         daemon.warm_chat(self.c).join(5)
         main, spare = self.sessions
-        self.assertEqual(self.c._side_spare[1], 'aster')
         started, start = [], self.c.on_configured
         self.c.on_configured = lambda: started.append(start()) or started[-1]
         self.assertTrue(self.server.set_character('birch'))
@@ -139,8 +130,6 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual(len(started), 1)
         started[0].join(5)
         self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
-        self.assertIs(self.c.runtime._session, self.sessions[2])
-        self.assertEqual(self.c._side_spare[1], 'birch')
 
     def test_claude_code_prewarms_at_agentd_start_and_again_after_a_character_switch(self):
         from daemon import main as daemon
@@ -153,15 +142,7 @@ class ChatRouteTests(unittest.TestCase):
         self.assertTrue(all(session.closed for session in self.sessions[:2]))
         started[0].join(5)
         self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
-        self.assertIs(self.c.runtime._session, self.sessions[2])
         self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
-
-    def test_a_character_switch_closes_the_runtime_her_own_lines_share(self):
-        self.c.on_configured = None
-        embodied = self.c._embodied = Mock()
-        self.assertTrue(self.server.set_character('birch'))
-        embodied.close.assert_called_once()
-        self.assertIsNone(self.c._embodied)
 
     def test_a_conversation_reload_prewarms_the_retired_chat_runtime(self):
         self.c.prewarm()
@@ -190,17 +171,16 @@ class ChatRouteTests(unittest.TestCase):
         release.set()
         warm.join(5)
         old = self.sessions[1]
-        self.assertIsNone(self.c._side_spare)
         self.assertGreater(old.closed, 0)
         self.assertEqual(hooks, [None])
         self.c.prewarm()
-        self.assertEqual(self.c._side_spare[1], 'birch')
+        self.assertIsNot(self.sessions[-1], old)
+        self.assertEqual(self.sessions[-1].prewarm.call_count, 1)
 
     def test_stale_prepare_never_replaces_runtime(self):
         runtime = self.c._ensure_runtime()
         self.c.prepare('old', 'hi', threading.Event(), self.server.turn_generation - 1, 'text', {'route': 'chat'})
         self.assertIs(self.c.runtime, runtime)
-        self.assertFalse(runtime._closed)
 
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server

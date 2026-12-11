@@ -428,7 +428,7 @@ class VoiceStartupTest(unittest.TestCase):
         self.assertEqual(degraded, [])
         self.assertEqual((tts["configured"], tts["provider"]), (True, "remote-ws"))
 
-    def test_with_tts_url_the_voice_is_remote_ws_and_probed_once(self):
+    def test_with_tts_url_the_voice_is_remote_ws_and_probed(self):
         degraded, tts = self.start("--voice-provider", "gsv_remote", "--tts-url", "http://127.0.0.1:9",
                                    "--tts-ensure-host", "ws", "--tts-ensure-script", "/srv/tts/ondemand.sh")
         self.assertEqual(degraded, [])

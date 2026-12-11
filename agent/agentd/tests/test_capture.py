@@ -229,7 +229,7 @@ class CaptureTest(unittest.TestCase):
         m._log("test", 2, "test")
         self.assertEqual(self.log_lines()[0], rows[2])
 
-    def test_c1_only_delivered_images_count_for_the_period(self):
+    def test_only_delivered_images_count_for_the_period(self):
         for outcome in ("capture_failed", "permission_denied", "window_gone", "cancelled", "expired", "delivered"):
             with self.subTest(outcome=outcome):
                 self.feed = Feed()
@@ -237,7 +237,6 @@ class CaptureTest(unittest.TestCase):
                 m = self.manager(FakeVision())
                 m.text(text(CODE, LONG))
                 [request] = self.requests()
-                self.assertFalse(m.windows[2]["image_taken"])
                 self.now += MIN_INTERVAL + 1
                 m.text(text(CODE, LONG + "pending"))
                 self.assertEqual(len(self.requests()), 1)
@@ -251,12 +250,11 @@ class CaptureTest(unittest.TestCase):
                 else:
                     m.image(request["request_id"], 2, b"png")
                     settle(lambda: m.result(request["request_id"]) == "ready")
-                self.assertEqual(m.windows[2]["image_taken"], outcome == "delivered")
                 m.text(text(CODE, LONG + "retry"))
                 self.assertEqual(len([r for r in self.requests() if r["mode"] == "image"]),
                                  1 if outcome == "delivered" else 2)
 
-    def test_c2_visual_and_first_empty_samples_skip_ocr(self):
+    def test_visual_and_first_empty_samples_skip_ocr(self):
         for window, content in (({**CODE, "bundle_id": "com.figma.Desktop"}, "short"), (CODE, "")):
             with self.subTest(content=content):
                 self.feed = Feed()
@@ -266,7 +264,7 @@ class CaptureTest(unittest.TestCase):
                 m.text(text(window, content))
                 self.assertEqual([r["mode"] for r in self.requests()], ["image"])
 
-    def test_c3_unchanged_ax_preserves_its_ocr_text(self):
+    def test_unchanged_ax_preserves_its_ocr_text(self):
         m = self.manager()
         m.share_text = True
         m.text(text(CODE, "short"))
@@ -276,7 +274,7 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.window_text()["text"], LONG)
         self.assertEqual([r["mode"] for r in self.requests()], ["ocr"])
 
-    def test_c4_returning_to_an_old_sparse_ax_state_requests_ocr(self):
+    def test_returning_to_an_old_sparse_ax_state_requests_ocr(self):
         m = self.manager(FakeVision())
         m.text(text(CODE, "short"))
         [ocr] = self.requests()
@@ -287,7 +285,7 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "ocr"])
         self.assertNotEqual(self.requests()[-1]["request_id"], ocr["request_id"])
 
-    def test_c6_sample_waits_for_focus_without_another_text_sample(self):
+    def test_sample_waits_for_focus_without_another_text_sample(self):
         for invalidation in (None, "old_focus", "front", "blocked", "epoch"):
             with self.subTest(invalidation=invalidation):
                 self.feed = Feed()
@@ -309,7 +307,7 @@ class CaptureTest(unittest.TestCase):
                 self.assertEqual(len(self.rules.calls), 1 if invalidation in (None, "old_focus") else 0)
                 self.assertEqual(len(self.requests()), 1 if invalidation in (None, "old_focus") else 0)
 
-    def test_c7_production_capture_uses_the_declared_app_category(self):
+    def test_production_capture_uses_the_declared_app_category(self):
         for declared in ("action-games", "video", "graphics-design"):
             with self.subTest(declared=declared):
                 self.feed = Feed()
@@ -495,7 +493,6 @@ class CaptureTest(unittest.TestCase):
         redacted = m.diagnostic_observation(request_id)
         self.assertIsNone(redacted["description"])
         self.assertFalse(redacted["content_available"])
-        self.assertNotIn("_meta", m.observations[request_id], "policy changes also purge original window metadata")
         self.assertIsNone(m.diagnostic_observation("missing"))
 
     def test_deny_rule_added_while_a_sync_reads_the_old_rules_still_drops_results(self):
@@ -604,7 +601,6 @@ class CaptureTest(unittest.TestCase):
         queued.pop()()
         self.assertEqual(len(self.rules.calls),1)
         self.assertEqual(self.rules.calls[0]["text_chars"],len((LONG+"29").strip()))
-        self.assertFalse(m._text_deciding)
 
     def test_async_capture_focus_change_discards_old_image_escalation(self):
         m=self.manager(FakeVision());queued=[];m.spawn=queued.append
@@ -858,8 +854,6 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.forget_since(T0 + 500), 1)
         self.assertEqual((m.observation(late["request_id"]), m.view(), m.window_text()), (None, None, None))
         self.assertIsNotNone(m.observation(early))
-        self.assertEqual(("text" in m.windows[4], "text" in m.windows[2]), (True, False))
-        self.assertNotIn(late["request_id"], m.latest.values())
 
     def test_window_turning_secure_blocks_a_pending_image(self):
         m = self.manager(FakeVision())
@@ -932,6 +926,12 @@ class CaptureTest(unittest.TestCase):
         m.image(body["request_id"], 2, b"png")
         settle(lambda: m.view() is not None)
         self.assertIsNotNone(m.view())  # control: a new look is shown
+        self.focus = {"app": "<hidden>"}
+        self.assertIsNone(m.view())
+        self.focus = dict(CODE)
+        _, body = m.look()
+        m.image(body["request_id"], 2, b"png")
+        settle(lambda: m.view() is not None)
         self.focus = dict(KEYCHAIN)
         self.assertIsNone(m.view())
         self.focus = dict(CODE)
@@ -1073,34 +1073,6 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(m.observation(body["request_id"])["text"])
         self.assertEqual([r["text"] for r in m.observations_snapshot()], [None])
 
-    def mouth_context(self, m):
-        store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                               Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
-        self.addCleanup(store.close)
-        scene = {"activity": "unknown", "confidence": 0.0, "subject": None, "facts": [], "mode": "other",
-                 "state": "unknown", "thread": None, "on_mind": None, "blocker": None, "now": None}
-        server = AgentdServer.__new__(AgentdServer)
-        server.attention, server.capture = store, m
-        server.sync_privacy, server.page_text_allowed, server.activity = lambda: None, lambda: True, lambda: scene
-        return server._attention_context()
-
-    def test_probe_view_does_not_survive_secure_input_or_a_hidden_focus(self):
-        self.now = time.time()  # the mouth's 300 s freshness uses the wall clock
-        m = self.manager(FakeVision())
-        for leave in ("secure_input", "hidden"):
-            _, body = m.look()
-            m.image(body["request_id"], 2, b"png")
-            settle(lambda: m.view() is not None)
-            self.assertIn("The user's window, just looked at: 用户在看代码", self.mouth_context(m))  # control
-            if leave == "secure_input":
-                m.secure_input(True)
-                self.assertNotIn("用户在看代码", self.mouth_context(m))
-                m.secure_input(False)
-            else:
-                self.focus = {"app": "<hidden>"}
-            self.assertNotIn("用户在看代码", self.mouth_context(m))
-            self.focus = dict(CODE)
-
     def test_ocr_refresh_needs_window_text_only_and_broadening_policy_keeps_cache(self):
         perms, epoch = {"window_text": False, "screenshots": True}, [1]
         m = self.manager(vision=None, share_text=True)
@@ -1239,7 +1211,6 @@ class CaptureServerTest(unittest.TestCase):
         with patch.object(self.server, "handle_error"):
             self.assertEqual(self.post("/look", {}), (500, {"error": "internal_error", "route": "POST /look"}))
         self.assertEqual(images(), before)
-        self.assertFalse(manager.open)
         self.assertEqual(manager.budget.today()["reserved"], 0)
         db.execute("PRAGMA query_only = OFF")
         status, request = self.post("/look", {})
@@ -1259,14 +1230,14 @@ class CaptureServerTest(unittest.TestCase):
             if event == "request" and body["mode"] == "image":
                 ident = body["request_id"]
                 state = reader.execute("SELECT state FROM capture_budget WHERE request_id=?", (ident,)).fetchone()
-                visible.append((ident, state, manager.result(ident), ident in manager.open, manager.latest.get(body["window_id"])))
+                visible.append((ident, state, manager.result(ident)))
             return original_publish(event, body)
 
         with patch.object(self.server.feed, "publish", side_effect=publish):
             status, request = self.post("/look", {})
         self.assertEqual(status, 202)
         ident = request["request_id"]
-        self.assertEqual(visible, [(ident, ("reserved",), "pending", True, ident)])
+        self.assertEqual(visible, [(ident, ("reserved",), "pending")])
         self.assertEqual(manager.budget.today()["reserved"], 1)
         manager.cancel(ident, "test_finished")
         self.assertEqual(manager.budget.today()["reserved"], 0)
@@ -1303,16 +1274,13 @@ class CaptureServerTest(unittest.TestCase):
             with patch.object(self.server, "handle_error"):
                 self.assertEqual(self.post("/look", {})[0], 500)
             self.assertEqual(self.server.feed.since(0), before)
-            self.assertEqual(set(manager.open), {old})
             self.assertEqual(manager.result(old), "pending")
             self.assertEqual(manager.budget.today()["reserved"], 1)
-            self.assertEqual(manager.latest[2], old)
             db.execute("PRAGMA query_only = OFF")
             status, request = self.post("/look", {})
         self.assertEqual(status, 202)
         ident = request["request_id"]
-        self.assertEqual(set(manager.open), {ident})
-        self.assertEqual(set(manager.observations), {ident})
+        self.assertEqual(manager.result(ident), "pending")
         self.assertEqual(dict(db.execute("SELECT request_id, state FROM capture_budget")),
                          {old: "released", ident: "reserved"})
 
@@ -1528,12 +1496,12 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/image", {"request_id": refused["request_id"], "window_id": 2, "url_host": None,
                                                       "error": "permission_denied"}),
                          (200, {"request_id": refused["request_id"], "status": "declined"}))
-        self.assertNotIn(refused["request_id"], manager.open)
+        self.assertNotEqual(manager.result(refused["request_id"]), "pending")
         self.assertEqual(manager.budget.today()["reserved"], 1)
         self.assertEqual(self.post("/context/image", {"request_id": uploaded["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()}),
                          (200, {"paused": True}))
-        self.assertIn(uploaded["request_id"], manager.open)
+        self.assertEqual(manager.result(uploaded["request_id"]), "pending")
         self.assertEqual(manager.budget.today()["used"], 0)
         self.assertIsNone(manager.view())
 

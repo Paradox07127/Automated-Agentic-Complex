@@ -18,7 +18,7 @@ class HookDisconnectTest(unittest.TestCase):
         enable_plugins(self, 'coding_sessions')
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.server = AgentdServer(('127.0.0.1', 0), 'hook-only', 'ui-secret')
+        self.server = AgentdServer(('127.0.0.1', 0), 'hook-only', 'ui-secret', events_token='events-only')
         self.worker = serve_in_thread(self.server)
         self.addCleanup(self.close)
         self.root = Path(self.tmp.name)
@@ -53,7 +53,7 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
 
     def test_hook_and_events_tokens_cannot_edit_settings_or_choose_paths(self):
-        for token in ('hook-only', 'bad'):
+        for token in ('hook-only', 'events-only', 'bad'):
             self.assertEqual(self.request({'target': 'claude'}, token)[0], 401)
         for body in ({'target': 'codex'}, {'target': 'both'}, {'target': '../settings'},
                      {'target': 'claude', 'path': '/tmp/anything'}, []):

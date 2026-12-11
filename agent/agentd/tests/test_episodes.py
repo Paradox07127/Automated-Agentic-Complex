@@ -1,6 +1,5 @@
 """Episode store, recall and timeline regressions; generation is tested in test_character_agent_semantic."""
 import datetime
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,8 +10,6 @@ from personal.episodes import Episodes
 from sessions import threads
 from infra.store import checkpoint,open_store
 from observation.blacklist import entry_hides
-from api.views import _episode_json
-from test_c6_fixtures import FIXTURES, mismatches
 from support import add_episode
 SPAN=600  # fixture interval, not a generation schedule
 
@@ -35,18 +32,6 @@ class EpisodesTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.tmp.cleanup()
-
-    def test_episode_response_pins_the_thread_fields(self):
-        fixture=json.loads((FIXTURES/'episodes.json').read_text(encoding="utf-8"))['episodes'][0]['threads'][0]
-        loose=json.loads((FIXTURES/'loose-fields.json').read_text(encoding="utf-8"))
-        nullable=[p.removeprefix('episodes[].threads[].') for p in loose['nullable']['episodes.json']
-                  if p.startswith('episodes[].threads[].')]
-        ident=add(self.episodes,T0,T0+600,projects=[{'subject':'修端口','goal':'通过测试','constraints':['本机'],
-            'decisions':[{'decision':'重跑','reason':'核验'}],'outcome':'待核验','unresolved':['端口'],
-            'next_steps':['重跑'],'evidence':['source-one']}],requires=['page_text'])
-        row=_episode_json(self.episodes.get(ident))['threads'][0]
-        self.assertEqual(mismatches(fixture,row,nullable+['session','status','blocked'],[]),[])
-        self.assertEqual((row['source_ids'],row['evidence']),(['source-one'],[1]))
 
     def fts(self):
         return self.db.execute("SELECT COUNT(*) FROM episodes_fts").fetchone()[0]

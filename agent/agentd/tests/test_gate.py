@@ -38,6 +38,18 @@ class GateTest(unittest.TestCase):
         self.elapsed = seconds
         return at(seconds=seconds)
 
+    def stored_gate(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "agentd.sqlite"
+        db = open_store(self.path)
+        self.addCleanup(db.close)
+        return self.gate(db=db)
+
+    def day_rows(self):
+        with contextlib.closing(sqlite3.connect(self.path)) as db:
+            return db.execute("SELECT count, blocked FROM gate_day").fetchall()
+
     def gate(self, **config):
         self.elapsed = 0
         gate = Gate(enabled=True, monotonic=lambda: self.elapsed, **{"spawn": lambda fn: fn(), **config})
@@ -251,13 +263,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
     def test_report_records_a_decision_without_counting_it(self):
-        g, seen = self.gate(), []
+        g, seen = self.stored_gate(), []
         g.on_decision = lambda kind, attrs, key: seen.append((kind, attrs, key))
         g.report("back", "P2", "cannot_interrupt", key="line-1")
         self.assertEqual(seen, [("gate.decided", {"kind": "back", "level": "P2", "speak": False,
                                                   "reason": "cannot_interrupt", "waits_for": "scene_changes"},
                                  "line-1")])
-        self.assertEqual((g._count, g._blocked, g._said), (0, 0, {}))
+        self.assertEqual(self.day_rows(), [])
 
     def test_a_refused_subject_is_not_taken(self):
         g = self.gate()
@@ -281,7 +293,7 @@ class GateTest(unittest.TestCase):
         self.assertNotEqual(seen[1][2], seen[2][2])
 
     def test_check_gives_the_reason_admit_would_without_counting_or_reporting(self):
-        g, seen = self.gate(), []
+        g, seen = self.stored_gate(), []
         g.set_quiet(True, [[22 * 60, 8 * 60]])
         g.on_decision = lambda *args: seen.append(args)
         cases = (({"enabled": False}, None, "disabled"), ({"meeting": True}, None, "meeting"),
@@ -293,12 +305,12 @@ class GateTest(unittest.TestCase):
                 for name, value in flags.items():
                     setattr(g, name, value)
                 self.assertEqual(g.check("comment", now or NOON), reason)
-        self.assertEqual((seen, g._count, g._said, g._waiting), ([], 0, {}, {}))
+        self.assertEqual((seen, self.day_rows()), ([], []))
         self.assertEqual(g.admit("comment", "P2", NOON, subject="s"), (True, None))
         self.assertEqual(g.check("comment", self.after(1), subject="s"), "said")
         self.assertEqual(g.check("comment", self.after(1), subject="t", value=.4), "low_value")
         self.assertEqual(g.waiting("comment", "t"), None)
-        self.assertEqual((len(seen), g._count), (1, 1))
+        self.assertEqual((len(seen), self.day_rows()), (1, [(1, 0)]))
 
     def test_a_failing_decision_callback_changes_nothing(self):
         g = self.gate()
@@ -332,6 +344,10 @@ class GateDayStoreTest(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.path)) as db:
             return [row[0] for row in db.execute("SELECT day FROM gate_day ORDER BY day")]
 
+    def day_rows(self):
+        with contextlib.closing(sqlite3.connect(self.path)) as db:
+            return db.execute("SELECT day, count, blocked FROM gate_day ORDER BY day").fetchall()
+
     def test_today_count_and_refusals_survive_a_restart(self):
         now = datetime.datetime.now()
         g = self.gate()
@@ -341,14 +357,15 @@ class GateDayStoreTest(unittest.TestCase):
         g.set_companion(True)
         self.assertEqual(g.admit("comment", "P2", now), (False, "meeting"))
         again = self.gate()
-        self.assertEqual((again._day, again._count, again._blocked), (now.date(), 3, 1))
+        self.assertEqual(self.day_rows(), [(now.date().isoformat(), 3, 1)])
         again.commit("comment", at(now, days=1))
-        self.assertEqual((again._count, again._blocked), (1, 0))
+        self.assertEqual(self.day_rows()[-1][1:], (1, 0))
 
     def test_a_count_from_another_day_starts_over(self):
         self.gate().commit("comment", at(datetime.datetime.now(), days=-1))
-        again = self.gate()
-        self.assertEqual((again._day, again._count, again._blocked), (None, 0, 0))
+        now = datetime.datetime.now()
+        self.gate().commit("comment", now)
+        self.assertEqual(self.day_rows(), [(at(now, days=-1).date().isoformat(), 1, 0), (now.date().isoformat(), 1, 0)])
 
     def test_a_raised_bar_survives_a_restart(self):
         g = self.gate()
@@ -409,9 +426,6 @@ class GateDayStoreTest(unittest.TestCase):
     def test_concurrent_admit_and_commit_are_serialized(self):
         g = self.gate()
         g.set_companion(True)
-        g.limit = 1000
-        g.cooldown = {}
-        g.min_gap_s = 0
         barrier = threading.Barrier(4)
         errors = []
 
@@ -431,7 +445,8 @@ class GateDayStoreTest(unittest.TestCase):
         for t in threads:
             t.join(5)
         self.assertEqual(errors, [])
-        self.assertEqual(g._count, 100)
+        with contextlib.closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count FROM gate_day").fetchone()[0], 100)
 
 
 if __name__ == "__main__":

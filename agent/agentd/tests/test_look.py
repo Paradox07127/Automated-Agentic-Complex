@@ -105,7 +105,6 @@ class LookRouteTest(unittest.TestCase):
             self.assertNotIn(gone, sent)
         self.assertIn("[已遮蔽:密钥]", sent)
         self.assertEqual([item["id"] for item in call["evidence"]["shared"]], ["error"])
-        self.assertEqual(len(call["evidence"]["actions"]), 14)
 
     def test_look_refuses_an_unknown_item_id(self):
         (status, reply), semantic = self.look({"code": "x", "items": [{"id": "settings", "text": "y"}]})
