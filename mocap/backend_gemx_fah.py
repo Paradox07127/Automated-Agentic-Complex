@@ -16,15 +16,14 @@ class GemxFahBackend:
 
     name = 'gemx_fah'
 
-    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, sam3d_dir=None, face_task=None, face_controls=None, device='cuda'):
+    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, sam3d_dir=None, face_task=None, device='cuda'):
         self.weights_dir = Path(weights_dir)
         self.gemx_repo = Path(gemx_repo) if gemx_repo else None
         self.fah_repo = Path(fah_repo) if fah_repo else None
         self.sam3d_dir = Path(sam3d_dir) if sam3d_dir else (self.weights_dir / 'sam-3d-body-dinov3')
         self.face_task_path = Path(face_task) if face_task else (self.weights_dir / 'face_landmarker.task')
-        self.face_controls = face_controls
         self._device = device
-        self._face_tracker = HeadRoiFaceTracker(self.face_task_path, face_controls)
+        self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
         self._loaded = False
         self._predictor = None
         self._detector = None

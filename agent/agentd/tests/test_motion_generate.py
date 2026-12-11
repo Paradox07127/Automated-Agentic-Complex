@@ -18,7 +18,7 @@ from support import wait_for  # noqa: E402
 S = 0.9247  # birch's SomaToRig scale
 
 
-def to_kimodo(value):
+def to_soma(value):
     """The contract's mapping with C = I: p_K = (−x, y, z)/s, yaw_K = −yaw (degrees)."""
     if isinstance(value, (int, float)):
         return -value
@@ -48,7 +48,7 @@ class CountingClient(GeometryClient):
 
 
 class GeometryRetarget(base.FakeRetarget):
-    to_kimodo = staticmethod(to_kimodo)
+    to_soma = staticmethod(to_soma)
     headings = ([0.0] * 121,)  # heading() answers these in turn, the last one again and again
 
     def __init__(self, package, cache_dir):
@@ -80,7 +80,7 @@ LONG_WAY = heading(4.0, (0, 0), (2.0, -92), (2.8, -170), (4.0, -317))  # turns b
 
 class RequestsTest(unittest.TestCase):
     def build(self, kind, geometry, seconds=3.0):
-        return motion_performer.build(kind, seconds, geometry, to_kimodo)
+        return motion_performer.build(kind, seconds, geometry, to_soma)
 
     def test_a_short_walk_to_her_screen_right_is_a_sidestep_ending_at_x_over_s(self):
         prompt, constraints = self.build("walk", {"to": [-1.2, 0.0], "end_yaw": 0})
@@ -199,7 +199,7 @@ class RequestsTest(unittest.TestCase):
     def test_sit_loop_and_exit_are_asked_with_the_seat_as_origin_and_exit_ends_at_the_actor_root(self):
         """Kimodo moves frame 0's root to x=z=0, so a t=0 Hips xz off the origin is ignored."""
         seat = [-0.043, 0.637, -0.465]
-        seat_k = to_kimodo(seat)
+        seat_k = to_soma(seat)
         for kind in ("sit_loop", "sit_exit"):
             _, constraints = self.build(kind, {"seat": seat})
             [first] = [e for e in constraints["effectors"] if e["t"] == 0]

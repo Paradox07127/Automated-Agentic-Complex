@@ -1,4 +1,4 @@
-"""Retarget one Kimodo SOMA-30 npz at runtime into an in-place metal-actor-clip-v1 document and its EFKEY001 keys.
+"""Retarget one generated SOMA-30 npz at runtime into an in-place metal-actor-clip-v1 document and its EFKEY001 keys.
 
 The installed package is only read; the secondary_fit model and the reference idle pose are cached per package key in
 cache_dir.
@@ -87,9 +87,9 @@ class LiveRetarget:
             joints = np.asarray(key['joints'], float)
             self.stand_pose = self.convert.ret.frames(joints[None], np.asarray(key['rotations'], float)[None], joints[0])[:2]
 
-    def to_kimodo(self, value):
-        """A rig root point (Unity, metres) as a Kimodo point list (metres), or a yaw (degrees, positive toward +x) as
-        Kimodo degrees (positive toward her left)."""
+    def to_soma(self, value):
+        """A rig root point (Unity, metres) as a SOMA point list (metres), or a yaw (degrees, positive toward +x) as
+        SOMA degrees (positive toward her left)."""
         if np.ndim(value) == 0: return -float(value)
         ret = self.convert.ret
         return (ret.C.T@(np.asarray(value, float)*MIRROR)/ret.scale).tolist()
@@ -222,7 +222,7 @@ class LiveRetarget:
             tracks.update(seat_centre=(pelvis+self.seat_offset).tolist(), pelvis=pelvis[:, 1].tolist())
         provenance = dict(kind=KIND, npz_sha256=sha256_bytes(npz_bytes), slot=0, model=model, foot_lock=True,
                           skeleton_sha256=self.skeleton_sha256, rig_package=self.rig_package,
-                          coordinate_boundary='Kimodo SOMA Y-up RH -> calibrated RH -> Unity mirrorX',
+                          coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX',
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
                                        pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm),

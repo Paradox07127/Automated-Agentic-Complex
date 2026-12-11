@@ -1,5 +1,6 @@
 """Unit tests for characters/agentic_complex_build/mocap_retarget.py."""
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,12 +12,33 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARACTERS.parent / 'agent/agentd'),
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build import keys_v2  # noqa: E402
+from agentic_complex_build import keys_v2, secondary_fit  # noqa: E402
+from agentic_complex_build.live_motion import cache_stem  # noqa: E402
 from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
-from character_library import Package  # noqa: E402
+from character_library import Package, write_json  # noqa: E402
+
+FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name='mouth_A_ctrl', bones=['b'])],
+            poses=[dict(name='A', weights=[dict(control='mouth_A_ctrl', weight=.5)])],
+            lipsync_groups=[dict(label='normal', vowels=dict(a='A'))])
+
+
+def mocap_package(tree, face=True):
+    """motion_fixture's package on the twisted rig, with FACE as its listed original-face-controls.json when face."""
+    motion_fixture(tree, rig=twisted_rig())
+    if face:
+        (tree / 'animation/original-face-controls.json').write_text(json.dumps(FACE), encoding='utf-8')
+        doc = json.loads((tree / 'presentation.json').read_text(encoding='utf-8'))
+        doc['animation']['data'].append(dict(file='animation/original-face-controls.json'))
+        (tree / 'presentation.json').write_text(json.dumps(doc), encoding='utf-8')
+    return Package(pack(tree))
+
+
+def seed_secondary(package, cache_dir):
+    """An empty secondary_fit model in cache_dir: the fixture's clip has no keys to fit one from."""
+    write_json(Path(cache_dir) / (cache_stem(package) + '.secondary.json'), dict(bones={}, fingers=dict(default={})))
 
 
 def _synthetic_mhr70(frames=6):
@@ -50,17 +72,87 @@ def _synthetic_mhr70(frames=6):
     return buf.getvalue()
 
 
+def _stand_then_walk():
+    """60 frames: standing still for 30, then two steps of 0.6 m forward (+z), left foot first, with their foot contacts."""
+    F, D = 60, 0.6
+    joints = np.load(io.BytesIO(_synthetic_mhr70(F)))['joints3d']
+    f = np.arange(F)
+    hips_z = D * np.clip((f - 30) / 29, 0, 1)
+    contacts = np.ones((F, 4), np.float32)
+    feet = {}
+    for cols, first in (((0, 1), 30), ((2, 3), 44)):
+        s = np.clip((f - first) / 10, 0, 1)
+        feet[cols] = (D * s, 0.06 * np.sin(np.pi * s))
+        contacts[first + 1:first + 10, list(cols)] = 0
+    joints[:, [0, 5, 6, 7, 8, 9, 10, 41, 62], 2] += hips_z[:, None]
+    for (cols, (z, lift)), knee, foot in zip(feet.items(), (11, 12), ((13, 15, 16, 17), (14, 18, 19, 20))):
+        joints[:, list(foot), 2] += z[:, None]
+        joints[:, list(foot), 1] += lift[:, None]
+        joints[:, knee, 2] += 0.5 * (hips_z + z)
+    buf = io.BytesIO()
+    np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=contacts)
+    return buf.getvalue(), F
+
+
 class MocapRetargetTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        motion_fixture(root / 'pkg', rig=twisted_rig())
-        self.pkg = Package(pack(root / 'pkg'))
+        self.pkg = mocap_package(root / 'pkg')
         self.cache = root / 'cache'
+        seed_secondary(self.pkg, self.cache)
         self.rt = MocapRetarget(self.pkg, self.cache)
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def _world(self, meta, keys, frames):
+        """World matrices (F, N, 4, 4) of the written clip, in the rig solver's coordinates."""
+        root = Path(self.tmp.name) / 'written'
+        root.mkdir()
+        (root / meta['keys']['file']).write_bytes(keys)
+        nodes = self.rt.rig_doc['nodes']
+        rest = np.array([n['position'] + n['rotation'] + n['scale'] for n in nodes], float)
+        pose = secondary_fit.sample_clip(root, meta, rest, np.arange(frames) / 30, list(range(len(nodes))))
+        Q, T = self.rt.rig.unity_pose(pose[..., 3:7], pose[..., :3])
+        return self.rt.rig.fk(Q, T)
+
+    def test_a_package_without_face_controls_is_an_error(self):
+        bare = mocap_package(Path(self.tmp.name) / 'bare', face=False)
+        seed_secondary(bare, self.cache)
+        with self.assertRaisesRegex(ValueError, 'pack_row_missing:animation/original-face-controls.json'):
+            MocapRetarget(bare, self.cache)
+
+    def test_face_rows_map_their_semantic_channels_through_the_package_poses(self):
+        face = dict(fps=30, frames=[dict(t=0.0, detected=True, semantic=dict(vowel_a=1.0), controls=dict(mouth_A_ctrl=0.9))])
+        buf = io.BytesIO()
+        with np.load(io.BytesIO(_synthetic_mhr70(6))) as data:
+            np.savez(buf, **data, face_controls_json=np.frombuffer(json.dumps(face).encode(), np.uint8))
+        _, _, doc, _ = self.rt.retarget_npz(buf.getvalue(), 'mc-0123456789abcdef', anime_style=True)
+        self.assertEqual(doc['frames'][0]['controls'], {'mouth_A_ctrl': 0.5})
+
+    def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
+        npz, F = _stand_then_walk()
+        meta, keys, _, quality = self.rt.retarget_npz(npz, 'mc-2233445566778899', anime_style=True)
+        world = self._world(meta, keys, F)
+        rig = self.rt.rig
+        hips = world[:, rig.hips, [0, 2], 3]
+        # The source stands still for 30 frames (its smoothing starts the hips a few frames early): the first third of a
+        # second's hips are not moved toward the walk.
+        self.assertLess(np.abs(hips[:10] - hips[0]).max(), 1e-4)
+        self.assertLess(np.hypot(*(hips[-1] - hips[0])), 0.01)
+        slides = []
+        for side in ('left', 'right'):
+            toe = world[:, rig.humanoid[side + 'Toes'], :3, 3][:, [0, 2]]
+            # Both feet are down for the first 30 frames.
+            self.assertLess(np.linalg.norm(np.diff(toe[:30], axis=0), axis=1).max() * 1000, 1.0, side)
+            down = np.ones(F, bool)
+            down[31:40] = side != 'left'
+            down[45:54] = side == 'left'
+            both = down[:-1] & down[1:]
+            slides.extend((np.linalg.norm(np.diff(toe, axis=0), axis=1) * 1000)[both])
+        self.assertGreater(quality['removed_travel_m'], 0.25)
+        self.assertAlmostEqual(quality['foot_slide_mm_per_step'], float(np.mean(slides)), delta=0.05)
 
     def test_mhr70_v3_retarget(self):
         meta, keys, face, quality = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)

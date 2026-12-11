@@ -51,7 +51,7 @@ class InstantHmrBackend:
     name = 'instant'
 
     def __init__(self, *, weights_dir, aux_weights_dir=None, instanthmr_dir=None, fah_repo=None, face_task=None,
-                 face_controls=None, device='auto'):
+                 device='auto'):
         self.weights_dir = Path(weights_dir)
         self.aux_weights_dir = Path(aux_weights_dir) if aux_weights_dir else None
         self.device_pref = device
@@ -83,10 +83,9 @@ class InstantHmrBackend:
         self.fah_dir = self.weights_dir / 'fah'
         self.fah_repo = Path(fah_repo) if fah_repo else None
         self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
-        self.face_controls = face_controls
         self._loaded = False
         self._device = device
-        self._face_tracker = HeadRoiFaceTracker(self.face_task_path, face_controls)
+        self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
         self._det = None
         self._hmr = None
         self._joints_only = None
@@ -365,7 +364,7 @@ class InstantHmrBackend:
                 'contact_r': False,
                 'hold_l': 0,
                 'hold_r': 0,
-                'face': HeadRoiFaceTracker(self.face_task_path, self.face_controls),
+                'face': HeadRoiFaceTracker(self.face_task_path),
             }
             streams[stream_id] = st
         st['last_mono'] = now_mono

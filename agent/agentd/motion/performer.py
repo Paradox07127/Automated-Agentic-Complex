@@ -769,7 +769,7 @@ class Performer:
             token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.request_budget))
             retarget, model = self._retarget_for(self.package(), url, token)
-            prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_kimodo)
+            prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_soma)
             stage = "generate"
             called = self.clock()
             npz = self._foreground_generate(lambda: self._generate_timeout(began, self.request_budget),
@@ -1010,7 +1010,7 @@ class MotionStore:
 # A host's motion request {kind, seconds, geometry} as the Kimodo prompt and constraints of POST /v1/generate.
 #
 # Geometry is in the rig root frame (Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward
-# +x). to_kimodo maps a point [x, y, z] to Kimodo metres and a yaw in degrees to Kimodo degrees (positive toward her
+# +x). to_soma maps a point [x, y, z] to SOMA metres and a yaw in degrees to SOMA degrees (positive toward her
 # left); the service takes radians.
 #
 # sit_loop and sit_exit are asked with the seat as origin: Kimodo moves frame 0's root to x=z=0, so their t=0 Hips sit at
@@ -1133,18 +1133,18 @@ def _angle_diff(a, b):
     return ((a - b + 180) % 360) - 180
 
 
-def build(kind, seconds, geometry, to_kimodo):
+def build(kind, seconds, geometry, to_soma):
     """(prompt, constraints) for one checked request."""
     T = seconds
     if kind == "turn":
-        yaw = math.radians(to_kimodo(geometry["yaw"]))
+        yaw = math.radians(to_soma(geometry["yaw"]))
         how = "turns slightly" if abs(geometry["yaw"]) <= SLIGHT_TURN else "turns around"
         return (f"a person {how} to their {_side(yaw)}",
                 {"root": [_root(0), _root(0.8 * T, yaw=yaw), _root(T, yaw=yaw)]})
     if kind == "walk":
         x, z = geometry["to"]
-        _, _, end_z = end = to_kimodo([x, 0, z])
-        end_yaw = math.radians(_norm_deg(to_kimodo(geometry["end_yaw"])))
+        _, _, end_z = end = to_soma([x, 0, z])
+        end_yaw = math.radians(_norm_deg(to_soma(geometry["end_yaw"])))
         side = _side(end[0])
         if math.hypot(x, z) <= SIDESTEP_MAX:
             return (f"a person side-steps to the {side} and stops", {"root": [_root(0), _root(T, end[0], end_z, end_yaw)]})
@@ -1162,12 +1162,12 @@ def build(kind, seconds, geometry, to_kimodo):
                           _root(0.75 * T, end[0] * u(0.75), end_z * u(0.75), mid_yaw),
                           _root(T, end[0], end_z, end_yaw)]})
     if kind == "window_loop":
-        x, _, z = to_kimodo(geometry["hips"])
+        x, _, z = to_soma(geometry["hips"])
         return ("a person sits on the edge of a high table, swinging their legs",
                 {"effectors": _hips((0, T / 3, 2 * T / 3, T), [x, WINDOW_HIPS_Y, z])})
     if kind == "lean":
         hand = "RightHand" if geometry["hand"] == "right" else "LeftHand"
-        grip = to_kimodo(geometry["grip"])
+        grip = to_soma(geometry["grip"])
         frames_limit = max(0, round(T * 30) - 1)
         seen_frames, times = set(), []
         for t in [float(t) for t in range(1, math.ceil(T))] + [T]:
@@ -1177,7 +1177,7 @@ def build(kind, seconds, geometry, to_kimodo):
                 times.append(t)
         return (f"a person leans against a wall with their {geometry['hand']} hand",
                 {"root": [_root(0)], "effectors": [{"joint": hand, "t": t, "pos": grip} for t in times]})
-    seat = to_kimodo(geometry["seat"])
+    seat = to_soma(geometry["seat"])
     if kind == "sit_enter":
         return "a person sits down on a stool", {"root": [_root(0)], "effectors": _hips((min(SEAT_AT, T),), seat)}
     on_seat = [0, seat[1], 0]

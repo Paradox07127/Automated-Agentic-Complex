@@ -415,7 +415,7 @@ class LibraryTableTest(base.MotionCase):
         self.head = next(node["index"] for node in rig["nodes"] if node["path"] == "Bip001_Head")
         self.turn = [float(np.sin(a)) for a in np.linspace(0, .3, 31)]
         q[:, self.head] = [[0, y, 0, (1 - y * y) ** .5] for y in self.turn]
-        meta, keys = encode_clip(rig, "gm-0123456789abcdef", q, t, 30, {"kind": "kimodo-soma-retargeted-linear-samples"})
+        meta, keys = encode_clip(rig, "gm-0123456789abcdef", q, t, 30, {"kind": "generated-soma-retargeted-linear-samples"})
         self.id = "gm-0123456789abcdef"
         self.server.motion.tried.put(("fixture", self.library.package("fixture").version), self.id, json.dumps(meta).encode(),
                                      keys, prompt="a person turns her head", source="try", length_s=1.0, checks=[])
@@ -433,7 +433,7 @@ class LibraryTableTest(base.MotionCase):
         archive = self.read_json(package.root / "actor/manifest.json")
         clip = self.read_json(package.root / next(c["file"] for c in archive["clips"] if c["name"] == reply["action"]["clip"]))
         # 编排 reads a clip's origin from its kind: this one is generated.
-        self.assertEqual(clip["curve_provenance"]["kind"], "kimodo-soma-retargeted-linear-samples")
+        self.assertEqual(clip["curve_provenance"]["kind"], "generated-soma-retargeted-linear-samples")
         keys = (package.root / clip["keys"]["file"]).read_bytes()
         [turn] = [c for c in clip["curves"] if (c["node"], c["attribute"], c["component"]) == (self.head, "rotation", 1)]
         values = self.np.frombuffer(keys, self.np.dtype([("t", "<f4"), ("v", "<f4"), ("pad", "<f4", 5)]), turn["count"], turn["offset"])["v"]

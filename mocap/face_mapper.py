@@ -1,5 +1,4 @@
 """Head-ROI cropper, MediaPipe FaceLandmarker iris-gaze tracker, and Real-to-Anime facial mapper."""
-import json
 import math
 import sys
 from pathlib import Path
@@ -30,37 +29,16 @@ def extract_iris_gaze(landmarks, blendshapes):
 
 
 class RealToAnimeFacialMapper:
-    """Convert raw ARKit blendshapes + gaze into smooth semantic anime channels & optional control weights."""
+    """Convert raw ARKit blendshapes + gaze into smooth semantic anime channels."""
 
-    def __init__(self, face_controls_path=None):
-        self.controls = set()
-        self.poses = {}
-        self.vowels = {}
-        if face_controls_path is not None and Path(face_controls_path).is_file():
-            doc = json.loads(Path(face_controls_path).read_text(encoding='utf-8'))
-            self.controls = {c['name'] for c in doc.get('controls', []) if c.get('bones')}
-            self.poses = {p['name']: p['weights'] for p in doc.get('poses', [])}
-            groups = {g['label']: g for g in doc.get('lipsync_groups', [])}
-            self.vowels = groups.get('normal', next(iter(groups.values()), {})).get('vowels', {})
-        self.prev_weights = {}
+    def __init__(self):
         self.prev_gaze = np.zeros(2, dtype=float)
         self.prev_semantic = {}
         self.auto_blink_phase = 0.0
 
-    def _add_pose(self, out, pose_name, scale, prefix=None):
-        if scale <= 1e-4 or pose_name not in self.poses:
-            return
-        for item in self.poses[pose_name]:
-            ctrl = item['control']
-            if prefix is not None and not ctrl.startswith(prefix):
-                continue
-            if ctrl in self.controls:
-                out[ctrl] = out.get(ctrl, 0.0) + float(item['weight']) * scale
-
     def step(self, bs, gaze_xy, dt):
-        """Return (semantic_dict, direct_controls_dict)."""
+        """Return the semantic dict."""
         alpha = 1.0 - math.exp(-max(dt, 1e-3) * 18.0)
-        out = {}
 
         if bs is None:
             self.auto_blink_phase = (self.auto_blink_phase + max(dt, 1e-3)) % 3.8
@@ -71,11 +49,7 @@ class RealToAnimeFacialMapper:
                 'vowel_a': 0.0, 'vowel_o': 0.0, 'vowel_u': 0.0, 'vowel_i': 0.0, 'vowel_e': 0.0,
                 'happy': 0.0, 'surprised': 0.0, 'angry': 0.0, 'sad': 0.0, 'relax': 0.35,
             }
-            self._add_pose(out, 'data_facialmorph_emotion_relaxa', 0.35)
-            for c in ('eye_thinkcloseeyes_a_L_ctrl', 'eye_thinkcloseeyes_a_R_ctrl'):
-                if c in self.controls and blink > 0.0:
-                    out[c] = blink
-            return self._smooth_semantic(semantic, alpha * 0.5), self._smooth(out, alpha * 0.5)
+            return self._smooth_semantic(semantic, alpha * 0.5)
 
         gx, gy = gaze_xy if gaze_xy is not None else (0.0, 0.0)
         gaze_vec = np.array([gx, gy], dtype=float)
@@ -87,22 +61,8 @@ class RealToAnimeFacialMapper:
         gx = float(np.clip(gaze_vec[0], -1.0, 1.0))
         gy = float(np.clip(gaze_vec[1], -1.0, 1.0))
 
-        for side in ('L', 'R'):
-            if gx > 0.03 and f'eye_offset_r_{side}_ctrl' in self.controls:
-                out[f'eye_offset_r_{side}_ctrl'] = gx
-            elif gx < -0.03 and f'eye_offset_l_{side}_ctrl' in self.controls:
-                out[f'eye_offset_l_{side}_ctrl'] = -gx
-            if gy > 0.03 and f'eye_offset_u_{side}_ctrl' in self.controls:
-                out[f'eye_offset_u_{side}_ctrl'] = gy
-            elif gy < -0.03 and f'eye_offset_d_{side}_ctrl' in self.controls:
-                out[f'eye_offset_d_{side}_ctrl'] = -gy
-
         blink_l = float(np.clip((bs.get('eyeBlinkLeft', 0.0) - 0.15) / 0.65, 0.0, 1.0))
         blink_r = float(np.clip((bs.get('eyeBlinkRight', 0.0) - 0.15) / 0.65, 0.0, 1.0))
-        if 'eye_thinkcloseeyes_a_L_ctrl' in self.controls and blink_l > 0.02:
-            out['eye_thinkcloseeyes_a_L_ctrl'] = blink_l
-        if 'eye_thinkcloseeyes_a_R_ctrl' in self.controls and blink_r > 0.02:
-            out['eye_thinkcloseeyes_a_R_ctrl'] = blink_r
 
         jaw = float(np.clip((bs.get('jawOpen', 0.0) - 0.06) / 0.55, 0.0, 1.0))
         smile = 0.5 * (bs.get('mouthSmileLeft', 0.0) + bs.get('mouthSmileRight', 0.0))
@@ -120,9 +80,6 @@ class RealToAnimeFacialMapper:
         total_v = sum(vowel_scores.values())
         if total_v > 1.0:
             vowel_scores = {k: v / total_v for k, v in vowel_scores.items()}
-        for v_name, v_w in vowel_scores.items():
-            if v_name in self.vowels and v_w > 0.05:
-                self._add_pose(out, self.vowels[v_name], float(np.clip(v_w, 0.0, 1.0)), prefix='mouth_')
 
         squint = 0.5 * (bs.get('eyeSquintLeft', 0.0) + bs.get('eyeSquintRight', 0.0))
         wide = 0.5 * (bs.get('eyeWideLeft', 0.0) + bs.get('eyeWideRight', 0.0))
@@ -135,22 +92,6 @@ class RealToAnimeFacialMapper:
         angry_w = float(np.clip(0.75 * brow_down - 0.3 * smile, 0.0, 1.0))
         sad_w = float(np.clip(0.55 * bs.get('browInnerUp', 0.0) + 0.45 * frown - 0.4 * smile, 0.0, 1.0))
 
-        if happy_w > 0.55:
-            self._add_pose(out, 'data_facialmorph_emotion_happyl', happy_w, prefix='eye_')
-            self._add_pose(out, 'data_facialmorph_emotion_happyl', happy_w, prefix='brow_')
-        elif happy_w > 0.20:
-            self._add_pose(out, 'data_facialmorph_emotion_happym', happy_w, prefix='eye_')
-            self._add_pose(out, 'data_facialmorph_emotion_happym', happy_w, prefix='brow_')
-        if surprised_w > 0.25:
-            self._add_pose(out, 'data_facialmorph_emotion_surprisedsa', surprised_w, prefix='eye_')
-            self._add_pose(out, 'data_facialmorph_emotion_surprisedsa', surprised_w, prefix='brow_')
-        if angry_w > 0.25:
-            self._add_pose(out, 'data_facialmorph_emotion_angrym', angry_w, prefix='eye_')
-            self._add_pose(out, 'data_facialmorph_emotion_angrym', angry_w, prefix='brow_')
-        if sad_w > 0.25:
-            self._add_pose(out, 'data_facialmorph_emotion_sads', sad_w, prefix='eye_')
-            self._add_pose(out, 'data_facialmorph_emotion_sads', sad_w, prefix='brow_')
-
         semantic = {
             'gaze_x': gx, 'gaze_y': gy,
             'blink_l': blink_l, 'blink_r': blink_r,
@@ -161,17 +102,7 @@ class RealToAnimeFacialMapper:
             'vowel_e': float(np.clip(vowel_scores['e'], 0.0, 1.0)),
             'happy': happy_w, 'surprised': surprised_w, 'angry': angry_w, 'sad': sad_w, 'relax': 0.0,
         }
-        return self._smooth_semantic(semantic, alpha), self._smooth(out, alpha)
-
-    def _smooth(self, target, alpha):
-        keys = set(self.prev_weights) | set(target)
-        smoothed = {}
-        for k in keys:
-            val = float(np.clip(self.prev_weights.get(k, 0.0) * (1.0 - alpha) + target.get(k, 0.0) * alpha, 0.0, 1.0))
-            if val > 1e-3:
-                smoothed[k] = round(val, 4)
-        self.prev_weights = smoothed
-        return smoothed
+        return self._smooth_semantic(semantic, alpha)
 
     def _smooth_semantic(self, target, alpha):
         smoothed = {}
@@ -187,11 +118,11 @@ class RealToAnimeFacialMapper:
 class HeadRoiFaceTracker:
     """Crop head ROI from person bbox and run MediaPipe FaceLandmarker if available."""
 
-    def __init__(self, face_task_path=None, face_controls_path=None):
+    def __init__(self, face_task_path=None):
         self.landmarker = None
         self.mp = None
         self.cv2 = None
-        self.mapper = RealToAnimeFacialMapper(face_controls_path)
+        self.mapper = RealToAnimeFacialMapper()
         self.last_box = None
         if face_task_path is not None and Path(face_task_path).is_file():
             try:
@@ -218,15 +149,14 @@ class HeadRoiFaceTracker:
 
     def reset(self):
         self.last_box = None
-        self.mapper.prev_weights = {}
         self.mapper.prev_gaze = np.zeros(2, dtype=float)
         self.mapper.prev_semantic = {}
 
     def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0, t=0.0):
-        """Track one BGR frame -> {t, detected, semantic, controls}."""
+        """Track one BGR frame -> {t, detected, semantic}."""
         if self.landmarker is None or self.cv2 is None or self.mp is None:
-            sem, ctrl = self.mapper.step(None, None, dt)
-            return {'t': round(float(t), 4), 'detected': False, 'semantic': sem, 'controls': ctrl}
+            sem = self.mapper.step(None, None, dt)
+            return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}
 
         rgb = bgr[..., ::-1]
         h, w = rgb.shape[:2]
@@ -259,8 +189,8 @@ class HeadRoiFaceTracker:
         if res.face_landmarks and res.face_blendshapes:
             bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
             gaze = extract_iris_gaze(res.face_landmarks[0], bs)
-            sem, ctrl = self.mapper.step(bs, gaze, dt)
-            return {'t': round(float(t), 4), 'detected': True, 'semantic': sem, 'controls': ctrl}
+            sem = self.mapper.step(bs, gaze, dt)
+            return {'t': round(float(t), 4), 'detected': True, 'semantic': sem}
 
-        sem, ctrl = self.mapper.step(None, None, dt)
-        return {'t': round(float(t), 4), 'detected': False, 'semantic': sem, 'controls': ctrl}
+        sem = self.mapper.step(None, None, dt)
+        return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}

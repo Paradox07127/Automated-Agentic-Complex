@@ -21,20 +21,18 @@ if str(AGENTD / "tests") not in sys.path:
 
 import support  # noqa: E402
 from api.handler import Handler  # noqa: E402
-from character_library import Package  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from mocap.service import MocapService, MocapStore  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
-from test_motion_tool import motion_fixture  # noqa: E402
 
 CHARACTERS_PY = REPO / "characters/Tests/Python"
 sys.path.append(str(REPO / "characters"))
 sys.path.append(str(CHARACTERS_PY))
 from agentic_complex_build import keys_v2  # noqa: E402
 from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
-from test_import_generated import twisted_rig  # noqa: E402
+from test_mocap_retarget import mocap_package, seed_secondary  # noqa: E402
 
 
 def _req(server, method, path, body=None):
@@ -55,8 +53,8 @@ class MocapRoutesTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        motion_fixture(root / "pkg", rig=twisted_rig())
-        self.pkg = Package(support.pack(root / "pkg"))
+        self.pkg = mocap_package(root / "pkg")
+        seed_secondary(self.pkg, root / "cache")
         self.state = root / "state"
         self.state.mkdir()
 

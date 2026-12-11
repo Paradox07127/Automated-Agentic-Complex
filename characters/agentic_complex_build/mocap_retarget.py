@@ -22,6 +22,7 @@ from character_library import read_json, write_json
 from resource_store import digest
 from . import secondary_fit, style_retarget
 from .common import need, sha256_bytes
+from .import_generated import contact_intervals, lock_ankles
 from .import_vmd import encode_clip, package_rig
 from .live_motion import cache_stem
 from .mmd import rotation
@@ -30,6 +31,7 @@ from .mmd.rig_math import DIGITS, basis, bone, swing, unit
 
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
+TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
 
 SOMA77_FINGERS = {
     'L': {
@@ -171,23 +173,14 @@ def _hand_digit_points(hand_obs, dname, flip_yz):
 
 
 def _package_face_profile(package):
-    """Return (controls_set, poses_dict, vowels_dict) from original-face-controls.json if present, else None."""
-    try:
-        pack_doc = read_json(package.resolve(package.native_entry['presentation']))
-        ctrl_path = pack_rows.find(package.root, pack_doc, 'animation', 'original-face-controls.json')
-        if ctrl_path is None:
-            anim_ctrl = package.root / 'animation' / 'original-face-controls.json'
-            ctrl_path = anim_ctrl if anim_ctrl.is_file() else None
-        if ctrl_path is None:
-            return None
-        doc = read_json(ctrl_path)
-        controls = {c['name'] for c in doc.get('controls', []) if c.get('bones')}
-        poses = {p['name']: p.get('weights', []) for p in doc.get('poses', [])}
-        groups = {g['label']: g for g in doc.get('lipsync_groups', [])}
-        vowels = groups.get('normal', next(iter(groups.values()), {})).get('vowels', {})
-        return controls, poses, vowels
-    except Exception:
-        return None
+    """(controls_set, poses_dict, vowels_dict) of the package's original-face-controls.json."""
+    pack_doc = read_json(package.resolve(package.native_entry['presentation']))
+    doc = read_json(pack_rows.need(package.root, pack_doc, 'animation', 'original-face-controls.json'))
+    controls = {c['name'] for c in doc.get('controls', []) if c.get('bones')}
+    poses = {p['name']: p.get('weights', []) for p in doc.get('poses', [])}
+    groups = {g['label']: g for g in doc.get('lipsync_groups', [])}
+    vowels = groups.get('normal', next(iter(groups.values()), {})).get('vowels', {})
+    return controls, poses, vowels
 
 
 def _build_bone_meta(rig):
@@ -207,12 +200,8 @@ def _build_bone_meta(rig):
     for side in ('L', 'R'):
         hand_idx = rig.humanoid[bone(side, 'Hand')]
         hand_R = rig.restR[hand_idx]
-        try:
-            palm_fwd, palm_basis = rig.palm(side)
-            palm_normal = palm_basis[:, 2]
-        except KeyError:
-            palm_fwd = np.array([0.0, 0.0, 1.0])
-            palm_normal = np.array([0.0, -1.0, 0.0])
+        palm_fwd, palm_basis = rig.palm(side)
+        palm_normal = palm_basis[:, 2]
 
         for fi, (dname, _) in enumerate(DIGITS):
             nodes = rig.finger(side, fi)
@@ -306,6 +295,18 @@ def _contact_weights(clean_mask, ramp=5):
     return np.clip(np.convolve(padded, kernel, mode='valid')[:F], 0.0, 1.0)
 
 
+def _travel(path):
+    """The travel (F, 2) from frame 0 of a horizontal hips path (F, 2): its TRAVEL_WINDOW moving average, plus what is
+    left of the path's net shared out by how far that average has moved, so it ends at the net and holds while she stands."""
+    half = TRAVEL_WINDOW // 2
+    padded = np.pad(path, ((half, half), (0, 0)), mode='edge')
+    kernel = np.ones(TRAVEL_WINDOW) / TRAVEL_WINDOW
+    mean = np.column_stack([np.convolve(padded[:, k], kernel, mode='valid') for k in range(2)])
+    travel = mean - mean[0]
+    moved = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(mean, axis=0), axis=1))])
+    return travel + np.outer(moved / moved[-1], path[-1] - path[0] - travel[-1])
+
+
 def _smooth_quats(Q_seq, node_indices, passes=1):
     """Hemisphere-aligned zero-phase Gaussian quaternion smoothing on selected nodes."""
     out = Q_seq.copy()
@@ -344,32 +345,22 @@ class MocapRetarget:
 
         cache_path = Path(cache_dir)
         cache_path.mkdir(parents=True, exist_ok=True)
-        self.secondary = None
-        self.secondary_sha256 = None
         sec_path = cache_path / (cache_stem(package) + '.secondary.json')
-        try:
-            if not sec_path.exists():
-                write_json(sec_path, secondary_fit.fit(package.root))
-            self.secondary = read_json(sec_path)
-            self.secondary_sha256 = digest(sec_path)
-        except Exception:
-            self.secondary = None
-            self.secondary_sha256 = None
+        if not sec_path.exists():
+            write_json(sec_path, secondary_fit.fit(package.root))
+        self.secondary = read_json(sec_path)
+        self.secondary_sha256 = digest(sec_path)
 
         ref_path = cache_path / (cache_stem(package) + '.reference.json')
-        try:
-            if not ref_path.exists():
-                write_json(ref_path, style_retarget.rig_reference(package))
-            self.reference = read_json(ref_path)
-        except Exception:
-            self.reference = None
+        if not ref_path.exists():
+            write_json(ref_path, style_retarget.rig_reference(package))
+        self.reference = read_json(ref_path)
 
         self.idle_ref = None
         if isinstance(self.reference, dict) and isinstance(self.reference.get('rotations'), dict):
             # rig_reference stores Unity-mirrored or RH world 3x3 rotations keyed by node name
             self.idle_ref = {k: np.asarray(v, dtype=float) for k, v in self.reference['rotations'].items()}
         self.face_profile = _package_face_profile(package)
-        self.allowed_face_controls = self.face_profile[0] if self.face_profile is not None else None
 
     def _rig_leg(self):
         """The rig's left thigh and shin length."""
@@ -829,20 +820,22 @@ class MocapRetarget:
             Q = _smooth_quats(Q, leg_nodes, passes=1)
             T[:, rig.hips, :] = _smooth_gaussian_1d(T[:, rig.hips, :], passes=1)
 
-        # Remove net straight-line drift on non-root motion so characters stay near stage anchor like Performer.clip;
-        # the quality measures the clip as written and names the travel taken out, as live_motion's does.
+        # Keep her near the stage anchor like Performer.clip: the hips lose their travel and each foot holds where it
+        # touched down; the quality measures the clip as written and names the travel taken out, as live_motion's does.
         hips = self.rig.hips
         net = T[-1, hips, [0, 2]] - T[0, hips, [0, 2]]
         removed = float(np.hypot(*net)) if float(np.hypot(*net)) > 0.25 else 0.0
         if removed:
-            T[:, hips, [0, 2]] -= np.linspace(0, 1, F)[:, None] * net
+            T[:, hips, [0, 2]] -= _travel(T[:, hips, [0, 2]])
+            legs = {side: tuple(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')) for side in 'LR'}
+            intervals = {side: contact_intervals(contacts_used[:, k]) for k, side in enumerate('LR')}
+            lock_ankles(rig, Q, T, rig.fk(Q, T, sum(legs.values(), ())), legs, intervals)
         quality = dict(self._compute_quality(Q, T, contacts_used), removed_travel_m=removed)
         q, t = self.rig.unity_pose(Q, T)
-        if self.secondary is not None:
-            saved_fingers = q[:, finger_nodes].copy() if finger_nodes else None
-            q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
-            if saved_fingers is not None:
-                q[:, finger_nodes] = saved_fingers
+        saved_fingers = q[:, finger_nodes].copy() if finger_nodes else None
+        q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
+        if saved_fingers is not None:
+            q[:, finger_nodes] = saved_fingers
 
         provenance = dict(
             kind=CLIP_KIND,
@@ -858,7 +851,7 @@ class MocapRetarget:
         return dict(meta, keys=dict(file=motion_id + '.keys')), keys, face_doc, quality
 
     def _semantic_to_controls(self, sem):
-        if self.face_profile is None or not isinstance(sem, dict):
+        if not isinstance(sem, dict):
             return {}
         controls, poses, vowels = self.face_profile
         out = {}
@@ -920,19 +913,13 @@ class MocapRetarget:
         return out
 
     def _filter_face_doc(self, parsed_face, motion_id):
-        allowed = self.allowed_face_controls
         frames_out = []
         detected_count = 0
         for row in parsed_face['frames']:
             if not isinstance(row, dict):
                 continue
-            raw_ctrl = row.get('controls') if isinstance(row.get('controls'), dict) else {}
-            if not raw_ctrl and isinstance(row.get('semantic'), dict):
-                raw_ctrl = self._semantic_to_controls(row['semantic'])
             ctrl = {}
-            for k, v in raw_ctrl.items():
-                if allowed is not None and k not in allowed:
-                    continue
+            for k, v in self._semantic_to_controls(row.get('semantic')).items():
                 if isinstance(v, (int, float)) and np.isfinite(v):
                     ctrl[str(k)] = round(float(np.clip(v, 0.0, 1.0)), 4)
             det = bool(row.get('detected', False))
@@ -1052,10 +1039,7 @@ class MocapRetarget:
         face_items = []
         if include_face and isinstance(frame_doc.get('face_semantic'), dict):
             mapped = self._semantic_to_controls(frame_doc['face_semantic'])
-            allowed = self.allowed_face_controls
             for name, val in mapped.items():
-                if allowed is not None and name not in allowed:
-                    continue
                 if isinstance(val, (int, float)) and np.isfinite(val):
                     w = float(np.clip(val, 0.0, 1.0))
                     if w > 0.01:

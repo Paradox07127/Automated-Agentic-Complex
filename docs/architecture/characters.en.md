@@ -66,7 +66,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 | `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body plus MediaPipe face blendshapes; clips also get FAH fingers |
 | `backend_gemx_fah.py` | High-accuracy GPU backend adapter (GEM-X body + FAH hands) |
 | `fah_hands.py` | FAH hands shared by both backends: loading, device choice, and per-frame hands converted to wrist-relative Y-up coordinates |
-| `face_mapper.py` | Facial expression and gaze mapping onto `original-face-controls.json` |
+| `face_mapper.py` | Facial expression and gaze mapping onto semantic channels (gaze, blinks, vowels, emotions); agentd's retarget maps those onto the character's controls in `original-face-controls.json` |
 
 Start the service (`instant` example):
 

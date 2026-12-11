@@ -86,7 +86,6 @@ class MockMocapBackend:
                         'vowel_o': 0.0, 'vowel_u': 0.0, 'vowel_i': 0.0, 'vowel_e': 0.0,
                         'happy': 0.45, 'surprised': 0.0, 'angry': 0.0, 'sad': 0.0, 'relax': 0.0,
                     },
-                    'controls': {},
                 })
 
         return pack_sequence('soma77', joints, contacts, fps, 'mock', t0,

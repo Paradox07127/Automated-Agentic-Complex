@@ -76,7 +76,9 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(int(npz['fps'].item()), 30)
             self.assertEqual(npz['joints3d'].shape[1:], (77, 3))
             self.assertEqual(npz['hands_left'].shape[1:], (21, 3))
-            self.assertIn('face_controls_json', npz)
+            face = json.loads(npz['face_controls_json'].tobytes().decode('utf-8'))
+            # The face rows carry the semantic channels alone; the retarget maps them onto the character's controls.
+            self.assertTrue(all(set(row) == {'t', 'detected', 'semantic'} for row in face['frames']), face['frames'][0])
 
         code2, _, raw2 = self._req('POST', '/v1/analyze?hands=0&face=0&max_seconds=0.5', body=b'fake-video')
         self.assertEqual(code2, 200, raw2)
@@ -176,8 +178,10 @@ class FaceTrackerTests(unittest.TestCase):
             task = Path(tmp) / 'face_landmarker.task'
             task.write_bytes(b'not a model')
             with mock.patch.dict(sys.modules, {'mediapipe': None}), mock.patch('sys.stderr', io.StringIO()) as err:
-                self.assertFalse(HeadRoiFaceTracker(task).ready)
+                tracker = HeadRoiFaceTracker(task)
+            self.assertFalse(tracker.ready)
             self.assertIn('no face tracking', err.getvalue())
+            self.assertEqual(set(tracker.step_bgr(np.zeros((8, 8, 3), np.uint8))), {'t', 'detected', 'semantic'})
             vision = types.SimpleNamespace(FaceLandmarkerOptions=lambda **kw: kw,
                                            FaceLandmarker=types.SimpleNamespace(create_from_options=mock.Mock(side_effect=RuntimeError('bad task file'))))
             tasks_python = types.SimpleNamespace(BaseOptions=lambda **kw: kw, vision=vision)

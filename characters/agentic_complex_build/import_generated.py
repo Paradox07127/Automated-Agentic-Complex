@@ -1,28 +1,16 @@
-#!/usr/bin/env python3
-"""Retarget Kimodo SOMA-30 generated motions onto an existing character's native rig and write them into the character's
-overlay stage (package_copy.overlay_stage).
+"""Retarget generated SOMA-30 motions onto an existing character's native rig.
 
-Like import_vmd, the command line writes a NEW overlay directory (or library generation); the input package and library are
-never mutated. Body joints follow the SOMA global rotations, arm twist nodes take shares of the segment roll,
-contact intervals lock the ankles, and fingers and face keep their rest pose. With a secondary_fit model, its corrective
-and twist bones and default hand pose replace those.
+Body joints follow the SOMA global rotations, arm twist nodes take shares of the segment roll, contact intervals lock
+the ankles, and fingers and face keep their rest pose.
 """
-from pathlib import Path
-import argparse
-import json
-import shutil
-
 import numpy as np
-from character_library import Package, Library, read_json, write_json, need
-from .import_vmd import install_clips, package_rig
-from .package_copy import overlay_stage, publish_generation, slug, unique
-from . import secondary_fit, style_retarget
+from character_library import read_json, need
+from . import style_retarget
 from .mmd import rotation
-from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.retarget import SIDES
 from .mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
 
-KIND = 'kimodo-soma-retargeted-linear-samples'
+KIND = 'generated-soma-retargeted-linear-samples'
 DEFAULT_MODEL = 'Kimodo-SOMA-RP-v1.2'
 LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 BLEND_FRAMES = 3  # frames before and after a lock blended with the free trajectory
@@ -77,6 +65,23 @@ def lock_schedule(intervals, frames):
             weight = 1-outside/(BLEND_FRAMES+1)
             if weight > schedule[f][0]: schedule[f] = (weight, interval)
     return schedule
+
+
+def lock_ankles(rig, Q, T, worlds, legs, intervals):
+    """Solve each leg of Q, T (F,N,4/3) in place so its ankle holds its worlds position at the first frame of each of its
+    contact intervals, blended per lock_schedule, keeping the foot's world rotation; returns the largest overshoot.
+    legs: side -> (thigh, calf, foot, toe) nodes; intervals: side -> contact_intervals."""
+    overshoot = 0.0
+    for side, (th, ca, fo, to) in legs.items():
+        schedule = lock_schedule(intervals[side], len(Q)); free = worlds[:, fo, :3, 3]
+        weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
+        w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
+        goal = (1-weight[frames, None])*free[frames]+weight[frames, None]*free[first]
+        # The free pose's bend off its own hip-ankle line: a goal far from the free ankle keeps the knee's side.
+        knee = w[:, ca, :3, 3]-w[:, th, :3, 3]; line = units(free[frames]-w[:, th, :3, 3])
+        hint = knee-np.sum(knee*line, -1, keepdims=True)*line+.05*units(fwd)
+        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), hints=hint, frames=frames))
+    return overshoot
 
 
 def ankle_speeds(positions, intervals):
@@ -149,14 +154,7 @@ class SomaToRig:
             worlds = r.fk(Q, T, self.leg['L']+self.leg['R'])
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
-        overshoot = 0.0
-        for side in 'LR' if foot_lock else '':
-            th, ca, fo, to = self.leg[side]; schedule = lock_schedule(intervals[side], F)
-            weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
-            w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
-            goal = (1-weight[frames, None])*free[side][frames]+weight[frames, None]*free[side][first]
-            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd)
-            overshoot = max(overshoot, r.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=r.rotations(w[:, fo]), hints=hint, frames=frames))
+        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
         spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         locked = dict(L=ankles[:, 0], R=ankles[:, 1])
@@ -167,69 +165,3 @@ class SomaToRig:
             solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, despiked_frames=despiked,
             removed_travel_m=removed, finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))
 
-
-def import_generated(package, stage, skeleton, clips, model=DEFAULT_MODEL, foot_lock=True, secondary=None):
-    """Write the clips into stage, the overlay package reads (package_copy.overlay_stage), and their report
-    provenance/kimodo-<the first clip's name>.json (-2, -3 ... when package has that report). clips: dicts of npz, slot, name
-    (action name) and title."""
-    sk = read_skeleton(skeleton); rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
-    convert = SomaToRig(rig, sk, style_retarget.load_stand(), style_retarget.rig_reference(package)); prepared = []; rows = []
-    fitted = read_json(secondary) if secondary else None
-    for clip in clips:
-        xyz, rot, contacts = read_motion(clip['npz'], clip['slot'], len(sk['names']))
-        Q, T, row = convert.bake(xyz, rot, contacts, foot_lock)
-        q, t = rig.unity_pose(Q, T)
-        if fitted: q, t = secondary_fit.apply(fitted, rig_doc, q, t)
-        provenance = dict(kind=KIND, npz=Path(clip['npz']).name, slot=clip['slot'], model=model, foot_lock=foot_lock,
-                          skeleton=Path(skeleton).name, rig_package=rig_package,
-                          coordinate_boundary='Kimodo SOMA Y-up RH -> calibrated RH -> Unity mirrorX',
-                          secondary=Path(secondary).name if secondary else None,
-                          calibration=convert.calibration, reference_clip=convert.reference_clip)
-        name = action = 'kimodo_'+clip['name']
-        prepared.append(dict(name=name, action=action, title=clip['title'], trigger='Kimodo 生成 · 手动播放',
-                             q=q, t=t, provenance=provenance, bgm=None))
-        rows.append(dict(action=action, clip=name, title=clip['title'], provenance=provenance, **row))
-    identity = unique(slug(clips[0]['name'], 'kimodo'), lambda s: (package.root/'provenance'/f'kimodo-{s}.json').is_file())
-    def report(installed):
-        return dict(schema='endfield-kimodo-import/v1', character=package.id, target_nodes=rig.N,
-            clips=[dict(row, duration=metadata['length']) for row, (metadata, _) in zip(rows, installed)],
-            scope='retargeted body and ankle contact locks; '+('secondary_fit corrective, twist and default hand pose; face rest'
-                  if secondary else 'arm twist shares; fingers/face rest; no corrective bones'))
-    return install_clips(package, stage, prepared, 'kimodo-'+identity, report)
-
-
-def parse_clip(value):
-    """npz:slot:name:title; the npz path may contain ':'."""
-    npz, slot, name, title = value.rsplit(':', 3)
-    return dict(npz=Path(npz), slot=int(slot), name=name, title=title)
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    source = p.add_mutually_exclusive_group(required=True)
-    source.add_argument('--package', type=Path, help='write the overlay of the package file to the new directory --output')
-    source.add_argument('--library', type=Path, help='publish a new library generation to --output with --character replaced')
-    p.add_argument('--character'); p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--skeleton', type=Path, required=True)
-    p.add_argument('--clip', type=parse_clip, action='append', required=True, help='npz:slot:action-name:title, repeatable')
-    p.add_argument('--model', default=DEFAULT_MODEL); p.add_argument('--no-foot-lock', action='store_true')
-    p.add_argument('--secondary', type=Path, help='secondary_fit model.json of the same character')
-    a = p.parse_args(); need(not a.output.exists(), 'output_already_exists')
-    need((a.library is None) == (a.character is None), 'character_requires_library')
-    if a.package:
-        report = import_generated(overlay_stage(Package(a.package), a.output), a.output, a.skeleton, a.clip, a.model, not a.no_foot_lock, a.secondary)
-        print(json.dumps(report, ensure_ascii=False)); return
-    need(not a.output.resolve().is_relative_to(a.library.resolve()), 'output_inside_input_library')
-    library = Library(a.library); by = {x.id: x for x in library.packages()}; need(a.character in by, 'unknown_character')
-    a.output.mkdir(parents=True)
-    try:
-        target = a.output/'overlays'/a.character; target.parent.mkdir()
-        report = import_generated(overlay_stage(by[a.character], target), target, a.skeleton, a.clip, a.model, not a.no_foot_lock, a.secondary)
-        publish_generation(library, a.output/'library', {a.character: target})
-        result = dict(passed=True, catalog=str(a.output/'library/current.json'), report=report)
-        write_json(a.output/'import-result.json', result); print(json.dumps(result, ensure_ascii=False))
-    except BaseException:
-        shutil.rmtree(a.output); raise
-
-
-if __name__ == '__main__': main()

@@ -58,7 +58,7 @@ POOL_TYPES = {'event', 'tier', 'activity', 'speech', 'intent', 'fidget', 'click_
 # imported ones, import_generated.KIND the generated; every other kind is the game's own frames (or a retarget of another
 # character's). A window takes its source clip's origin.
 IMPORTED_KINDS = {'external-vmd-retargeted-linear-samples', 'humanoid-retargeted-linear-samples'}
-GENERATED_KINDS = {'kimodo-soma-retargeted-linear-samples'}
+GENERATED_KINDS = {'generated-soma-retargeted-linear-samples'}
 ACTIVITY_GROUP = {'relax': 'rest', 'sleep': 'rest', 'yawn': 'rest', 'fidget': 'idle', 'think': 'session.thinking',
                   'wait': 'speech', 'react': 'speech', 'welcome_back': 'click', 'seat': 'seat'}
 

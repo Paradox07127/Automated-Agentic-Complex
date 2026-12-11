@@ -84,7 +84,7 @@ class BackendRouter:
     """Routes analyze calls across configured real backends (instant, gemx_fah) and optional mock."""
 
     def __init__(self, *, mode='auto', weights_dir=None, aux_weights_dir=None, instanthmr_dir=None, gemx_repo=None, fah_repo=None,
-                 face_task=None, face_controls=None, device='auto'):
+                 face_task=None, device='auto'):
         self.mode = mode
         self.backends = {}
         wdir = Path(weights_dir) if weights_dir else Path('.')
@@ -100,7 +100,6 @@ class BackendRouter:
                 instanthmr_dir=instanthmr_dir,
                 fah_repo=fah_repo,
                 face_task=face_task,
-                face_controls=face_controls,
                 device=device,
             )
             if inst.weights_ready or mode == 'instant':
@@ -112,7 +111,6 @@ class BackendRouter:
                 gemx_repo=gemx_repo,
                 fah_repo=fah_repo,
                 face_task=face_task,
-                face_controls=face_controls,
                 device='cuda' if device == 'auto' else device,
             )
             if gx.weights_ready or mode == 'gemx_fah':
@@ -416,7 +414,6 @@ def main(argv=None):
     p.add_argument('--gemx-repo', type=Path, default=os.environ.get('AAC_GEMX_REPO'))
     p.add_argument('--fah-repo', type=Path, default=os.environ.get('AAC_FAH_REPO'))
     p.add_argument('--face-task', type=Path, default=os.environ.get('AAC_FACE_TASK'))
-    p.add_argument('--face-controls', type=Path, default=None)
     args = p.parse_args(argv)
 
     token = args.token_file.read_text(encoding='utf-8').strip()
@@ -432,7 +429,6 @@ def main(argv=None):
         gemx_repo=args.gemx_repo,
         fah_repo=args.fah_repo,
         face_task=args.face_task,
-        face_controls=args.face_controls,
         device=args.device,
     )
     worker = Worker(router)
