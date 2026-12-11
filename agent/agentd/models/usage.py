@@ -190,7 +190,7 @@ class UsageMeter:
         values = dict(used=f"${spent[1]:.2f}", cap=f"${budget:.2f}") if name == "cost" else dict(used=_tokens(used[1]), cap=_tokens(tokens))
         return localized(NEAR_CAP, self.language())[name].format(**values, percent=math.floor(ratio * 100))
 
-    def _admit(self, call, conversation):
+    def _admit(self, call):
         if call not in BACKGROUND:
             return True
         if self._over(self._total()[0]):
@@ -212,16 +212,16 @@ class UsageMeter:
         if sum(counted.values()) >= BACKGROUND_DAY_CAP: return False
         return counted[call] < PURPOSE_CAPS.get(call,DAY_CAP)
 
-    def admit(self, call, *, conversation=False):
+    def admit(self, call):
         with self.lock:
-            return self._admit(call,conversation)
+            return self._admit(call)
 
     def attempt(self, call, outcome, *, conversation=False):
         """Atomically reserve admission and record a content-free attempt."""
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                if outcome == "admitted" and not self._admit(call,conversation):
+                if outcome == "admitted" and not self._admit(call):
                     outcome = "usage_cap"
                 counted = int(outcome == "admitted" and call in BACKGROUND)
                 ident = self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation)"

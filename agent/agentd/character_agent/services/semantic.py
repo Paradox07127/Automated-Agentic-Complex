@@ -186,7 +186,7 @@ class SemanticService:
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
         # The Memory page reads "paused by usage cap" from /memory/runs; this event makes it read again.
         paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
-        if meter and not meter.admit(purpose,conversation=conversation):
+        if meter and not meter.admit(purpose):
             meter.attempt(purpose,'usage_cap',conversation=conversation)
             paused()
             raise ValueError('usage_cap')
