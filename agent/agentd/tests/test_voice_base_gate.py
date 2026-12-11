@@ -24,11 +24,12 @@ MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0"
 
 
 class FakeBase:
-    """A BaseModel double whose state the test sets; start() counts, records its source and begins a download at 0."""
+    """A BaseModel double whose state the test sets; start() counts, records its source and begins a download at 0;
+    cancel() counts and ends it absent."""
     manifest = MANIFEST
 
     def __init__(self, name="absent"):
-        self.now, self.starts, self.sources = State(name), 0, []
+        self.now, self.starts, self.sources, self.cancels = State(name), 0, [], 0
 
     def state(self):
         return self.now
@@ -37,6 +38,10 @@ class FakeBase:
         self.starts += 1
         self.sources.append(source)
         self.now = State("downloading", fraction=0.0)
+
+    def cancel(self):
+        self.cancels += 1
+        self.now = State("absent")
 
 
 def base_voice(base, relay=None):
@@ -87,6 +92,16 @@ class BaseGateTest(unittest.TestCase):
         self.assertNotIn("fraction", voice.state().wire(voice.clock()))
         self.assertEqual([c.reason for c in changes][-1], None)
         self.assertIn("base_downloading", [c.reason for c in changes])
+
+    def test_a_cancelled_download_asks_for_its_download_again(self):
+        base = FakeBase()
+        voice = base_voice(base)
+        voice.retry_base()
+        base.now = State("downloading", fraction=0.4)
+        support.until(self, lambda: voice.state().wire(voice.clock()).get("fraction") == 0.4)
+        base.cancel()
+        wire = support.until(self, lambda: (w := voice.state().wire(voice.clock()))["reason"] != "base_downloading" and w)
+        self.assertEqual((wire["state"], wire["reason"], wire["bytes_total"]), ("cold", "base_absent", 1000))
 
     def test_a_failure_reports_its_reason_and_retry_starts_again(self):
         base = FakeBase("failed")
@@ -253,6 +268,11 @@ class ServerBaseGateTest(FeedServerCase):
         self.assertEqual((status, body["state"], self.base.starts), (200, "downloading", 1))
         self.assertEqual(self.base.sources, [None])
 
+    def test_the_cancel_route_cancels_the_download(self):
+        self.request("POST", "/voice/base/retry")
+        status, body = self.request("POST", "/voice/base/cancel")
+        self.assertEqual((status, body["state"], self.base.cancels), (200, "absent", 1))
+
     def test_the_import_route_checks_the_folder_and_starts_the_import(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -271,6 +291,7 @@ class ServerBaseGateTest(FeedServerCase):
             with self.subTest(voice=type(voice).__name__):
                 self.assertEqual(self.request("GET", "/voice/base"), (404, {"error": "no_base"}))
                 self.assertEqual(self.request("POST", "/voice/base/retry"), (404, {"error": "no_base"}))
+                self.assertEqual(self.request("POST", "/voice/base/cancel"), (404, {"error": "no_base"}))
                 self.assertEqual(self.request("POST", "/voice/base/import", {"folder": str(Path.cwd())}),
                                  (404, {"error": "no_base"}))
 

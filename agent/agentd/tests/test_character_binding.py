@@ -426,6 +426,21 @@ class BindingsTest(BindingCase):
         with self.assertRaises(ValueError):
             loaded.api_voice("unknown")
 
+    def test_motion_and_persona_overrides_are_saved_per_character_as_the_next_revision(self):
+        from character.binding import Bindings
+        overrides = {"tone_rules": ["我自己的"], "catchphrases": [{"phrase": "嗯", "when": "always"}]}
+        self.bindings.set_voice("aster", "custom", "ja")
+        self.bindings.set_overrides("aster", motion={"driver": "generated"}, persona={"overrides": overrides})
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual((loaded.revision, loaded.voice("aster")), (2, ("custom", "ja")))
+        self.assertEqual({k: loaded.effective("aster")[k] for k in ("motion", "persona")},
+                         {"motion": {"driver": "generated", "source": "user"},
+                          "persona": {"overrides": overrides, "source": "user"}})
+        loaded.set_overrides("aster", motion=None)
+        self.assertEqual((loaded.effective("aster")["motion"], loaded.effective("aster")["persona"]["source"]),
+                         ({"driver": "game", "source": "global"}, "user"))
+        self.assertEqual(loaded.effective("birch")["persona"], {"overrides": {}, "source": "package"})
+
     def test_a_damaged_interface_voice_reads_as_none_and_an_unknown_field_is_dropped(self):
         from character.binding import Bindings
         api = {"gpt_weights": "a.ckpt", "sovits_weights": "b.pth", "ref_audio_path": "/r.wav", "prompt_text": "",
@@ -489,9 +504,44 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual(self.request("GET", path), (200, self.server.bindings.effective("aster")))
         self.assertEqual(self.request("GET", path)[1]["revision"], 1)
 
+    def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
+        from character.binding import Bindings
+        path = "/characters/aster/binding"
+        overrides = {"name": "阿斯特", "tone_rules": ["短句"]}
+        status, reply = self.request("PUT", path,
+                                     {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
+        self.assertEqual((status, reply), (200, self.server.bindings.effective("aster")))
+        self.assertEqual((reply["revision"], reply["motion"], reply["persona"]),
+                         (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
+        self.assertIn("阿斯特", bound_prompt(self.server))
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual(loaded.effective("aster"), reply)
+        status, reply = self.request("PUT", path, {"persona": None})
+        self.assertEqual((status, reply["persona"], reply["motion"]["source"]),
+                         (200, {"overrides": {}, "source": "package"}, "user"))
+        self.assertEqual(bound_prompt(self.server), package_prompt(self.server, "aster", "game"))
+
+    def test_put_refuses_any_other_body_and_an_unknown_character(self):
+        path = "/characters/aster/binding"
+        for body in (None, [], {}, {"voice": None}, {"motion": None, "extra": 1}, {"motion": {"driver": "other"}},
+                     {"motion": {"driver": "game", "speed": 2}}, {"motion": "game"}, {"persona": {"overrides": []}},
+                     {"persona": {"overrides": {}, "source": "user"}}, {"persona": {"overrides": {"identity": "x"}}},
+                     {"persona": {"overrides": {"tone_rules": "短句"}}},
+                     {"persona": {"overrides": {"catchphrases": [{"phrase": "嗯"}]}}}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("PUT", path, body), (400, {"error": "invalid_payload"}))
+        self.assertFalse((self.state_dir / "character-bindings.json").exists())
+        self.assertEqual(self.request("PUT", "/characters/unknown/binding", {"motion": None}),
+                         (404, {"error": "unknown_character"}))
+        for token in (None, helpers.HOOK, helpers.EVENTS):
+            with self.subTest(token=token):
+                self.assertEqual(self.request("PUT", path, {"motion": None}, token), (401, {"error": "unauthorized"}))
+
     def test_route_before_bindings_exist(self):
         del self.server.bindings
         self.assertEqual(self.request("GET", "/characters/aster/binding"), (503, {"error": "no_bindings"}))
+        self.assertEqual(self.request("PUT", "/characters/aster/binding", {"motion": None}),
+                         (503, {"error": "no_bindings"}))
 
     def test_unknown_character_and_path_limits(self):
         self.assertEqual(self.request("GET", "/characters/unknown/binding"), (404, {"error": "unknown_character"}))

@@ -13,7 +13,6 @@ import shutil
 import stat
 import tarfile
 import threading
-import time
 import urllib.error
 import urllib.request
 
@@ -178,6 +177,10 @@ def _range_start(content_range):
     return int(match[1]) if match else None
 
 
+class _Cancelled(Exception):
+    """cancel() was asked while a download or copy ran."""
+
+
 def _plain_member(member):
     """A regular file or directory whose name stays under the extraction directory."""
     parts = member.name.split("/")
@@ -198,6 +201,7 @@ class BaseModel:
         self._lock = threading.Lock()
         self._thread = None
         self._phase = None  # the running download's State, or the last run's failed State
+        self._stop = threading.Event()
         self._verified = self._read_marker()
 
     def state(self):
@@ -213,12 +217,22 @@ class BaseModel:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._phase = State("downloading", fraction=0.0)
+            self._stop.clear()
             self._thread = threading.Thread(target=self._run, args=(source,), name="voice-base-model", daemon=True)
             self._thread.start()
+
+    def cancel(self):
+        """Stops the running download or copy at its next block; it then ends "absent" with its partial kept for the
+        next start to resume. Does nothing while none runs."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                self._stop.set()
 
     def _run(self, source):
         try:
             phase = self._download_all(source)
+        except _Cancelled:
+            phase = None
         except Exception as e:
             phase = State("failed", reason=f"error:{type(e).__name__}")
         with self._lock:
@@ -317,8 +331,8 @@ class BaseModel:
                 continue
             if failures == RETRIES:
                 return False
-            if failures:
-                time.sleep(BACKOFF_S * 2 ** (failures - 1))
+            if failures and self._stop.wait(BACKOFF_S * 2 ** (failures - 1)):
+                raise _Cancelled
             request = urllib.request.Request(f.url, headers={"Range": f"bytes={have}-"} if have else {})
             try:
                 with self._opener.open(request, timeout=TIMEOUT_S) as response:
@@ -333,7 +347,7 @@ class BaseModel:
                         flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if resumed else os.O_EXCL)
                         with os.fdopen(open_private_file(partial, flags), "ab" if resumed else "wb") as out:
                             done = have if resumed else 0
-                            while done < f.bytes and (block := response.read(min(CHUNK, f.bytes - done))):
+                            while done < f.bytes and (block := self._read(response, min(CHUNK, f.bytes - done))):
                                 out.write(block)
                                 done += len(block)
                                 self._progress(f, done)
@@ -357,7 +371,7 @@ class BaseModel:
             with open(path, "rb") as source, \
                     os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
                 done = 0
-                while done < f.bytes and (block := source.read(min(CHUNK, f.bytes - done))):
+                while done < f.bytes and (block := self._read(source, min(CHUNK, f.bytes - done))):
                     out.write(block)
                     done += len(block)
                     self._progress(f, done)
@@ -366,6 +380,11 @@ class BaseModel:
                 return True
             partial.unlink()
         return False
+
+    def _read(self, stream, size):
+        if self._stop.is_set():
+            raise _Cancelled
+        return stream.read(size)
 
     def _progress(self, current, current_bytes):
         done = current_bytes + sum(f.bytes for f in self.manifest.files if f is not current and self._done(f))

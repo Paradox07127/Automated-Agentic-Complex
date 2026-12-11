@@ -586,13 +586,14 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual([b["text"] for _, b in tts.bodies], ["打开了谷歌浏览器，", "有3个新的合并请求。"])
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], ["打开了Chrome，", "有3个新的PR。"])
 
-    def test_a_chinese_voice_reading_an_english_reply_is_sent_the_written_text(self):
+    def test_a_chinese_voice_reading_the_english_reply_the_user_picked_is_sent_the_written_text(self):
         tts, relay = self.relay()
-        relay.text_language = lambda: "en"
+        relay.text_language = lambda: "en"  # only a reply language the user picked differs from the voice's
         utterance_id, _ = self.spoken(relay, ["Opened Chrome, ", "3 new PRs."])
         self.assertEqual(self.states(relay, utterance_id, 2), ["ready"] * 2)
         self.assertEqual([b["text"] for _, b in tts.bodies], ["Opened Chrome, ", "3 new PRs."])
-        self.assertEqual([b["language"] for _, b in tts.bodies], ["zh", "zh"], "the service has no English voice")
+        self.assertEqual([b["language"] for _, b in tts.bodies], ["zh", "zh"],
+                         "the user picked English and the service has no English voice")
 
     def test_a_japanese_reply_asks_the_service_for_the_voice_in_japanese(self):
         tts, relay = self.relay()
@@ -603,10 +604,10 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual([(b["character"], b["language"], b["text"]) for _, b in tts.bodies],
                          [("voice_a", "ja", "こんにちは。")])
 
-    def test_a_reply_in_a_language_the_voice_lacks_is_asked_in_the_voice_s_own(self):
+    def test_a_picked_reply_language_the_voice_lacks_is_asked_in_the_voice_s_own(self):
         tts, relay = self.relay()
         tts.registry = {"voice_a:zh": {}, "voice_a:zh@turbo": {}, "voice_a:ja": {}}
-        relay.text_language = lambda: "ja"
+        relay.text_language = lambda: "ja"  # the user picked Japanese for a Chinese voice
         relay.tuning = lambda: {"model_profile": "turbo", "reference_id": "zh-calm"}
         utterance_id, _ = self.spoken(relay, ["こんにちは。"])
         self.assertEqual(self.states(relay, utterance_id, 1), ["ready"])

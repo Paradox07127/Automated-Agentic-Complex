@@ -177,6 +177,43 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertIn(("model.bin", "bytes=30000-"), self.server.requests)
 
+    def test_cancel_mid_download_returns_to_absent_and_the_next_start_resumes(self):
+        chunk = mock.patch.object(base_model, "CHUNK", 1000)
+        chunk.start()
+        self.addCleanup(chunk.stop)
+        cancelled = []
+
+        def progress(done, total):
+            if not cancelled:
+                cancelled.append(done)
+                model.cancel()
+        model = self.model(on_progress=progress)
+
+        model.start()
+
+        until(self, lambda: model.state().name == "absent", message=f"state stayed {model.state()}")
+        kept = (model.root / "model.bin.partial").stat().st_size
+        self.assertTrue(0 < kept < len(self.blobs["model.bin"]))
+        self.assertFalse((model.root / "model.bin").exists())
+        self.assertEqual(model.state(), base_model.State("absent"))
+
+        model.start()
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+        self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
+
+    def test_cancel_without_a_running_download_does_nothing(self):
+        model = self.model()
+
+        model.cancel()
+
+        self.assertEqual(model.state().name, "absent")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        model.cancel()
+        self.assertEqual(model.state().name, "ready")
+
     def test_wrong_sha256_fails_and_leaves_no_final_file(self):
         model = self.model(self.manifest(model_bin=SHA_A))
 

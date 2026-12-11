@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
+from brain.language import ReplyLanguage  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -230,20 +231,24 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(live, [True])
 
-    def test_clause_splitter_uses_reply_language_over_speech_language(self):
+    def test_clause_splitter_follows_the_voice_under_auto_and_the_language_the_user_picked(self):
         from types import SimpleNamespace
         import daemon.turns as daemon_turns
         relay = test_server.FakeRelay()
         relay.language = "zh"
         self.server.speech = relay
-        self.server.character_agent.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "en"})
+        agent = self.server.character_agent
+        agent.reply_language = ReplyLanguage("en", voice=lambda: relay.language)
         seen = []
         real_splitter = daemon_turns.ClauseSplitter
-        with unittest.mock.patch.object(daemon_turns, "ClauseSplitter",
-                                        side_effect=lambda lang="zh": seen.append(lang) or real_splitter(lang)):
-            self.say("hello")
-            self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.assertEqual(seen, ["en"])
+        for setting in ("auto", "en"):
+            agent.settings = SimpleNamespace(snapshot=lambda setting=setting: {"reply_language": setting})
+            agent.reply_language.observe(setting, "hello")
+            with unittest.mock.patch.object(daemon_turns, "ClauseSplitter",
+                                            side_effect=lambda lang="zh": seen.append(lang) or real_splitter(lang)):
+                self.say("hello")
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(seen, ["zh-Hans", "en"])
 
     def test_late_observation_is_refused_and_the_line_calls_no_model(self):
         self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),

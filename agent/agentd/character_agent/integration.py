@@ -159,7 +159,9 @@ class CharacterAgentController:
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
         from brain.language import ReplyLanguage
-        self.reply_language = ReplyLanguage(server.ui_language)
+        self.reply_language = ReplyLanguage(server.ui_language, voice=lambda: (
+            server.speech.language if server.speech is not None and server.character_voice_enabled and not server.muted
+            else None))
         self.semantic = SemanticService(self)
         self.memory_pipeline = MemoryPipeline(self) if plugins.on("light_ai") else None
         from character_agent.services.observation_briefs import ObservationBriefs

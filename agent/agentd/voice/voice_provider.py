@@ -412,6 +412,8 @@ class EngineVoice(VoiceProvider):
             elif base.name == "ready":
                 self._fold(me, "base_ready")
                 self.warm()
+            elif base.name == "absent":  # a cancelled download
+                self._base_name()
             if base.name not in ("downloading", "verifying"):
                 return
             time.sleep(self.base_poll)

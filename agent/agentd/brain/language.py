@@ -1,9 +1,11 @@
-"""The language the character replies in: code picks it from the setting and the user's own words, the model is told by tag."""
+"""The language the character replies in: code picks it from the setting, her voice and the user's own words, the model
+is told by tag."""
 import re
 
 SUPPORTED = {"zh-Hans": "Simplified Chinese", "en": "English", "ja": "Japanese"}
 # runtime setting `reply_language`; "harness" sends no language and leaves it to the harness's own configuration.
 SETTINGS = ("auto", "zh-Hans", "en", "ja", "harness")
+VOICE_LANGUAGES = {"zh": "zh-Hans", "en": "en", "ja": "ja"}  # a voice's language -> the reply language it reads
 SYSTEM_RULE = ("Write everything the user will read or hear in the language named by the latest <reply_language> tag; "
                "keep code, identifiers, file names, product names and quoted material as they are.")
 
@@ -62,10 +64,13 @@ def mismatch(code, text):
 
 
 class ReplyLanguage:
-    """The language "auto" has pinned from the user's messages; it starts in the app's display language."""
+    """The language "auto" replies in: her voice's while she speaks with one, else the one pinned from the user's
+    messages, which starts in the app's display language. voice() -> the language (zh, en, ja) of the voice she speaks
+    with now, None while she has none."""
 
-    def __init__(self, display="zh-Hans"):
+    def __init__(self, display="zh-Hans", voice=lambda: None):
         self.pinned = display
+        self.voice = voice
 
     def follow(self, display):
         """The user changed the display language: "auto" replies in it until their words pin another."""
@@ -80,7 +85,9 @@ class ReplyLanguage:
     def current(self, setting):
         if setting == "harness":
             return None
-        return self.pinned if setting == "auto" else setting
+        if setting != "auto":
+            return setting
+        return VOICE_LANGUAGES.get(self.voice()) or self.pinned
 
     def tag(self, setting):
         language = self.current(setting)

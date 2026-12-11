@@ -1,6 +1,6 @@
 """POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs,
-/voice/base/retry and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET and PUT
-/characters/<id>/voice."""
+/voice/base/retry, /voice/base/cancel and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET
+and PUT /characters/<id>/voice."""
 import copy
 import json
 import os
@@ -296,6 +296,14 @@ class SpeechMixin:
             return self._json(404, {"error": "no_base"})
         voice.retry_base()
         self._json(200, base_wire(voice.base))
+
+    def _voice_base_cancel(self, body):
+        """POST /voice/base/cancel: stop the running download or copy, which then ends absent; base_wire after."""
+        base = self.server.voice.base
+        if base is None:
+            return self._json(404, {"error": "no_base"})
+        base.cancel()
+        self._json(200, base_wire(base))
 
     def _voice_base_import(self, body):
         """POST /voice/base/import {"folder"}: copy an absent or failed base model's files from a folder the user

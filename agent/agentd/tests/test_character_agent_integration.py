@@ -82,6 +82,17 @@ class IntegrationTests(IntegrationFixture):
         other.close()
         self.assertEqual(list(logs.iterdir()), [])
 
+    def test_auto_replies_in_the_language_of_the_voice_she_speaks_with(self):
+        s, language = self.server, self.controller.reply_language
+        language.observe('auto', 'Can you check why the build failed?')
+        self.assertEqual(language.current('auto'), 'en', 'no voice: her words pin it')
+        s.speech = test_server.FakeRelay(); s.speech.language = 'ja'
+        self.assertEqual(language.current('auto'), 'ja')
+        s.muted = True
+        self.assertEqual(language.current('auto'), 'en', 'a muted voice is no voice')
+        s.muted, s.character_voice_enabled = False, False
+        self.assertEqual(language.current('auto'), 'en', 'she has no voice of her own')
+
     def test_a_look_on_the_role_runtime_is_accepted(self):
         self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None,
                                               look=lambda **_: (409, {"error": "vision_off", "status": "unavailable"}))
@@ -2676,6 +2687,21 @@ class IntegrationLifecycleTests(unittest.TestCase):
             conn.close()
         self.assertEqual(f.server.memory.active(), [])
         self.assertEqual(sum(len(session.calls) for session in f.sessions), 1)
+
+    def test_continuing_without_text_asks_in_the_reply_language(self):
+        f = self.fixture
+        f.server.tasks.create('task-1', 'character', '/synthetic', 'Goal', 'workspace_write')
+        for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+            f.server.tasks.transition('task-1', state)
+        store = f.controller.store
+        store.begin('old-run', store.conversation_id, f.server.character, 1)
+        store.finish('old-run', 'completed', task_id='task-1')
+        store.checkpoint('old-run', 'task-1',
+                         {'task_id': 'task-1', 'scope_id': None, 'goal': 'Goal', 'dependencies': []})
+        f.controller.configure({'reply_language': 'en'})
+        with patch.object(f.server, 'say', return_value=(202, {})) as say:
+            self.assertEqual(f.request('POST', '/tasks/task-1/continue', {})[0], 202)
+        self.assertEqual(say.call_args.args, ('Please continue this task and check the result.',))
 
     def _expired_default_scope(self):
         f = self.fixture

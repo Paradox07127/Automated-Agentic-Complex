@@ -5,11 +5,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 from character_agent.services.workspace import WorkspaceError, _check_spec_for_path
 from character_agent.services.deliveries import DeliveryError
 from character_agent.integration import KernelNotReady
+from brain.language import localized
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
                             CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
                             INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
                             RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
+
+# The user's line of a task continued without text, by reply language.
+CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
+                 "en": "Please continue this task and check the result.",
+                 "ja": "このタスクを続けて、結果を確認してください。"}
 
 
 def _guard(server):
@@ -288,8 +294,8 @@ def route(handler, method, path):
             checkpoint = controller.store.load_checkpoint(task_id=task[1])
             if checkpoint is None:
                 return reply(409, {"error": "checkpoint_missing"})
-            code, data = server.say(body.get("text", "").strip() or "请继续这项任务，并检查结果。",
-                scope_id=checkpoint["scope_id"], resume_run_id=checkpoint["run_id"])
+            text = body.get("text", "").strip() or localized(CONTINUE_TEXT, server.reply_language_now())
+            code, data = server.say(text, scope_id=checkpoint["scope_id"], resume_run_id=checkpoint["run_id"])
             return reply(code, data)
         return reply(405, {"error": "method_not_allowed"})
     except DeliveryError as error:

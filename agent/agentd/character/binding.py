@@ -173,6 +173,17 @@ class Bindings:
             voice = self._characters.get(cid, {}).get(interface)
             return None if voice is None else dict(voice)
 
+    def set_overrides(self, cid, **records):
+        """Sets cid's overrides named (motion: {"driver"}, persona: {"overrides"}; None clears one) and saves them as
+        the next revision."""
+        with self._lock:
+            record = {key: value for key, value in {**self._characters.get(cid, {}), **records}.items()
+                      if key not in records or value is not None}
+            characters = {**self._characters, cid: record}
+            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
+            self.revision += 1
+            self._characters = characters
+
     def set_interface_voice(self, cid, **voices):
         """Sets cid's voice on each interface named (gsv_api, openai_speech: an interface_voice record, None clears it)
         and saves it as the next revision."""
