@@ -100,7 +100,9 @@ describe('角色 · 未接入', () => {
     const bridge = install();
     const restart = vi.spyOn(bridge.supervisor, 'restart');
     const s = await bridge.app.runtime();
-    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
+    const stopped = { ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' as const } } };
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue(stopped);
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
     await settings('&group=render');
     await screen.findByRole('region', { name: '画质与性能' });
     const note = await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');

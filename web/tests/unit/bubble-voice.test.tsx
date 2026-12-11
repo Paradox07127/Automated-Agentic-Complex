@@ -40,7 +40,9 @@ async function mountBubble(tts: RuntimeSnapshot['tts']['state'] = 'cold') {
     return () => {};
   });
   const snapshot = await bridge.app.runtime();
-  vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...snapshot, tts: { ...snapshot.tts, state: tts } });
+  const voiced = { ...snapshot, tts: { ...snapshot.tts, state: tts } };
+  vi.spyOn(bridge.app, 'runtime').mockResolvedValue(voiced);
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(voiced), () => {}));
   render(<BubbleRoot />);
   await flush(async () => {});
   const push = (playback: DesktopState['playback']) =>

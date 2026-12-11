@@ -141,7 +141,9 @@ describe('render settings (rnd.*)', () => {
 describe('offline note', () => {
   it('says the supervisor backoff from the runtime', async () => {
     const s = await bridge.app.runtime();
-    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'backoff', pid: null, backoff: 8 } } });
+    const backoff = { ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'backoff' as const, pid: null, backoff: 8 } } };
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue(backoff);
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(backoff), () => {}));
     await mount();
     expect((await screen.findByText(/将在 8 秒后重试/)).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
   });

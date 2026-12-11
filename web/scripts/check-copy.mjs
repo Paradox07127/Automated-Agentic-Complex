@@ -36,7 +36,7 @@ const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部�
 export const MIGRATED = ['../app/electron/src', 'src'];
 
 /** Files under MIGRATED left in Chinese: demo data (as `*.demos.ts(x)` files are), and words other code matches as they are —
- *  agentd's commitment commands, the route titles Tiles.tsx copies, the receipts stack/actions.ts and protocolWords.json compare,
+ *  agentd's commitment commands, the receipts protocolWords.json compares,
  *  the profile labels and mod value names character packages write; the sample lines the voice speaks in its own language; and
  *  the shell's text for agentd or a model (redaction marks, tool errors) and its log lines; and the generated CSS's header. */
 const UNMIGRATED = [
@@ -52,8 +52,6 @@ const UNMIGRATED = [
   'src/surfaces/desktop/cmd/console/demos.ts',
   'src/surfaces/desktop/cmd/input/demo.ts',
   'src/surfaces/desktop/comm/commDemo.ts',
-  'src/surfaces/desktop/cmd/console/Tiles.tsx',
-  'src/surfaces/stack/actions.ts',
   'src/pages/character/route.ts',
   'src/pages/settings/route.ts',
   'src/pages/diag/route.ts',
