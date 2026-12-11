@@ -3,11 +3,23 @@ import type { RuntimeInfo } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
 import { useSettings } from './ctx';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../../domain/runtimeError';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../domain/runtimeError';
+import type { Vals } from './fields';
+import { pluginOffText } from './registry';
 import { runInTerminal } from './terminal';
 
 /** The chain's nodes, by index. */
 const NODE = ['installed', 'entry', 'signedIn'] as const;
+
+/** What a readiness code says. plugin_off means a restart is due only while the kernel's plug-ins are saved on (Pi needs light_ai,
+ *  the others harness_bridge too); otherwise the AI switch is off. */
+export function runtimeProblem(code: string, kernel: string, vals: Vals): RuntimeError {
+  const pluginsSaved = vals['plugins.light_ai'] === true && (kernel === 'pi' || vals['plugins.harness_bridge'] === true);
+  if (code === 'plugin_off' && !pluginsSaved) {
+    return { label: pluginOffText('light_ai'), fix: { row: 'plugins.light_ai', action: i18next.t('common:actions.turnOnInSettings') } };
+  }
+  return RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN;
+}
 
 /** Kernel actions shared by the current-kernel card and the picker cards. */
 export function useKernelActions() {
@@ -42,7 +54,7 @@ export function useKernelActions() {
       const node = NODE[bi];
       if (node) return model.notify({ message: i18next.t(`settings:kernelActions.stuck.${node}`, { name }), severity: 'warning', persistent: true });
       if (snap.selected === id && !snap.ready) {
-        const problem = snap.error ? (RUNTIME_ERROR[snap.error] ?? RUNTIME_ERROR_UNKNOWN).label : null;
+        const problem = snap.error ? runtimeProblem(snap.error, id, model.vals).label : null;
         return model.notify({
           message: problem ? i18next.t('settings:kernelActions.notReadyWhy', { name, problem }) : i18next.t('settings:kernelActions.notReady', { name }),
           severity: 'warning',

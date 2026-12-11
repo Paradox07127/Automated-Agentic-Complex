@@ -781,6 +781,15 @@ describe('内核 card on plugin_off', () => {
     expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
   });
 
+  it('names the off switch, not a restart, when 重新检测 finds plugin_off while it is saved off', async () => {
+    render(<Harness d={offWith(false)}><KernelGroup /></Harness>);
+    const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
+    await click(within(card).getByRole('button', { name: '重新检测' }));
+    const toast = screen.getByTestId('toast').textContent;
+    expect(toast).toContain('「AI 对话」已关闭，在「内核」开启');
+    expect(toast).not.toContain('需重启后台服务后生效');
+  });
+
   it('says a restart is due while the switch is saved on', () => {
     render(<Harness d={offWith(true)}><KernelGroup /></Harness>);
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
