@@ -5,7 +5,8 @@ import os
 import re
 import tarfile
 
-from voice.speech import CONNECT_S, auth_headers, connect, health
+from voice.reasons_generated import TIMEOUT, UNREACHABLE
+from voice.speech import CONNECT_S, auth_headers, connect
 
 SUFFIX = ".endfield-voice"
 MAX_PACK = 4 << 30
@@ -37,19 +38,6 @@ def manifest(path):
             or not isinstance(languages, dict) or not languages or not set(languages) <= set(LANGUAGES):
         raise ValueError("voice.json")
     return voice["voice_id"], voice["version"], sorted(languages)
-
-
-def probe(relay):
-    """GET /health of the relay's TTS: its status, else unreachable | timeout."""
-    conn = connect(relay.scheme, relay.host, relay.port, CONNECT_S)
-    try:
-        return health(conn, relay.base, relay.token)
-    except TimeoutError:
-        return "timeout"
-    except (OSError, http.client.HTTPException):
-        return "unreachable"
-    finally:
-        conn.close()
 
 
 def failure(code, detail=None):
@@ -84,9 +72,9 @@ def upload(relay, path, voice_id, emit):
         response = conn.getresponse()
         raw = response.read()
     except TimeoutError:
-        return failure("timeout")
+        return failure(TIMEOUT)
     except (OSError, http.client.HTTPException):
-        return failure("unreachable")
+        return failure(UNREACHABLE)
     finally:
         conn.close()
     if response.status == 200:

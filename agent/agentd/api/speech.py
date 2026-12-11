@@ -15,6 +15,7 @@ from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
+from voice.reasons_generated import UNREACHABLE
 from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _is_dir
 from character_agent.turn_context import SURFACE_NAMES
@@ -502,8 +503,8 @@ class SpeechMixin:
             except OSError:
                 pass  # the app went away: the install and the binding still go on
 
-        down = started(relay, lambda: packs.probe(relay), lambda r: r in ("unreachable", "timeout"))
-        result = packs.failure(down) if down in ("unreachable", "timeout") else packs.upload(relay, path, voice_id, emit)
+        _, down = started(relay, relay.engine.health, lambda health: health[1] == UNREACHABLE)
+        result = packs.failure(down) if down == UNREACHABLE else packs.upload(relay, path, voice_id, emit)
         if result is None:
             bound = {"voice_id": voice_id, "language": packs.language(languages, current and current[1])}
             with self.server._switch_lock:  # a switch reads the binding, then sets the relay's voice, under it
