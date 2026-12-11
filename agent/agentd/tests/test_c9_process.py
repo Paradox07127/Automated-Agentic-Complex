@@ -129,9 +129,8 @@ class LauncherStopTest(unittest.TestCase):
                 output = parent.communicate(timeout=180)[0].decode("utf-8", "replace")
             finally:
                 os.close(write)
-            self.assertIn("agentd listening on", output)
-            if sys.platform == "win32":  # POSIX ends agentd at once, without cleanup (C9)
-                self.assertIn(CLEAN_EXIT, output)
+            # The parent may exit before agentd prints its listening line: ui-runtime.json is written first.
+            self.assertIn(CLEAN_EXIT, output)
         finally:
             # On Windows agentd's open files keep the directory until its process is gone, a moment after its stdout.
             deadline = time.monotonic() + 30

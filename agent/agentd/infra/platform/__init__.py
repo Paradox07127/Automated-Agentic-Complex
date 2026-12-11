@@ -37,10 +37,10 @@ secret_store(directory)            the current user's credential store with put(
                                    delete(name), failing with ModelError("secret_store_unavailable"): the login keychain
                                    on macOS, DPAPI-protected files under directory on Windows; elsewhere that error.
 child_environment(tmp)             the platform part of a runner's allowlisted environment, its temporary dir set to tmp.
-watch_parent(pid, stop)            for a process whose parent pid supervises it: os._exit(0) at once when pid has
-                                   already exited. Later, from a daemon thread: on POSIX os._exit(0) once pid exits,
-                                   without cleanup (the parent stops it with SIGTERM); on Windows, which has no
-                                   SIGTERM, stop() once, when pid exits or stdin reaches EOF, the parent's stop request.
+watch_parent(pid, stop)            for a process whose parent pid supervises it: when pid has already exited, stop() at
+                                   once on POSIX, os._exit(0) on Windows. Later, from a daemon thread, stop() once pid
+                                   exits; on Windows, which has no SIGTERM, also when stdin reaches EOF, the parent's
+                                   stop request.
 store_app_folders(prefix)          the install folders of the current user's Microsoft Store packages whose full name starts
                                    with prefix, from the registry; [] on POSIX.
 THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这台 Mac / the user's Mac on macOS,

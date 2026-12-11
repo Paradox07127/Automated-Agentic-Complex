@@ -27,7 +27,8 @@ def main():
     sys.path.insert(0, args.agentd_dir)
     if args.parent_pid is not None:
         from infra.platform import watch_parent
-        # agentd shuts down cleanly on SIGTERM, which on Windows only a raise inside the process delivers.
+        # agentd shuts down cleanly on SIGTERM, which on Windows only a raise inside the process delivers. agentd's own
+        # --exit-with-parent reads its parent only after its imports, and on Windows gets the venv's launcher process.
         watch_parent(args.parent_pid, lambda: signal.raise_signal(signal.SIGTERM))
     sys.argv = [args.agentd_dir + "/server.py"] + argv[split + 1:]
     import server

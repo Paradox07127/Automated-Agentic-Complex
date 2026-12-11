@@ -449,7 +449,7 @@ def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
     return True
 
 
-def watch_parent(pid, stop, *, hard=True):
+def watch_parent(pid, stop):
     process = _kernel32.OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     # An exited parent's pid can be reused: a process created after this one is not the parent.
     if not process or _kernel32.WaitForSingleObject(process, 0) == WAIT_OBJECT_0 or \
