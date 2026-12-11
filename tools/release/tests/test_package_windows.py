@@ -277,15 +277,15 @@ class PackageWindowsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, f'^package_path_too_long: 1 over 192, longest {prefix}a+b$'): self.stage()
 
     def test_the_profiles_guard_override_ships_its_exact_bytes(self):
-        guard = self.root / 'canon-windows.json'
+        guard = self.root / 'override.json'
         guard.write_text(json.dumps(dict(n=7, hashes=['0123456789abcdef', 'fedcba9876543210', '00000000000000ff'])))
         # A renderer override names the macOS renderer payload's path; the Windows package leaves it out.
         mac_only = self.root / 'mac-only.json'; mac_only.write_text('{}')
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1', content_overrides={
-            'agentd/agentd/brain/canon-windows.json': str(guard), 'renderer/Resources/mac-only.json': str(mac_only)})))
+            'agentd/agentd/brain/override.json': str(guard), 'renderer/Resources/mac-only.json': str(mac_only)})))
         self.stage()
         package = self.output / 'Agentic Complex'
-        self.assertEqual((package / 'resources/components/agentd/payload/agentd/brain/canon-windows.json').read_bytes(), guard.read_bytes())
+        self.assertEqual((package / 'resources/components/agentd/payload/agentd/brain/override.json').read_bytes(), guard.read_bytes())
         self.assertFalse([f for f in self.files(package) if f.lower().endswith('mac-only.json')])
         shutil.rmtree(self.output)
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')))
