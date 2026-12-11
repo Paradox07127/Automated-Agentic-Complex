@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import support  # noqa: E402,F401
 from brain import characters  # noqa: E402
-from brain.provider import SECTIONS, Mouth, render_persona  # noqa: E402
+from brain.persona import SECTIONS, render_persona  # noqa: E402
+from brain.provider import Mouth  # noqa: E402
 
 PERSONA = characters.card_file(characters.default())
 

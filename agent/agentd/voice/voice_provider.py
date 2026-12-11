@@ -201,12 +201,12 @@ class EngineVoice(VoiceProvider):
         self._idle_timer = None
         self._stream_active = False
         self._mute_gen = 0
-        if processes is not None and hasattr(speech.engine, "_on_activity"):
-            speech.engine._on_activity = self._on_engine_activity
+        if processes is not None:
+            speech.engine.on_activity = self._on_engine_activity
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
-        if base is not None:
-            self._base_name()
+        if base is not None and self._base_name() in ("downloading", "verifying"):
+            self._follow_base()  # a provider this one replaced started the download
 
     def relay(self):
         return self.speech
@@ -246,11 +246,12 @@ class EngineVoice(VoiceProvider):
                 if self._closed or self._stream_active or self._muted:
                     return
                 self._idle_timer = None
-            status_fn = getattr(self.processes, "status", None)
-            if callable(status_fn) and status_fn().state == STOPPED:
+            if self.processes.status().state == STOPPED:
                 return
             self.processes.stop()
             with self._warm_lock:
+                if self._stream_active and not (self._closed or self._muted):
+                    self.processes.start()  # a line came during the stop, which ignored the line's own start()
                 if self._closed or self._stream_active:
                     return
             self._apply(lambda s, now: step(s, "probe_cold", now, reason="idle"))
@@ -306,6 +307,7 @@ class EngineVoice(VoiceProvider):
             self.warm()
 
     def close(self):
+        self._base_watch = None  # its watcher ends at its next read
         if self.processes is not None:
             with self._warm_lock:
                 self._closed = True
@@ -386,11 +388,14 @@ class EngineVoice(VoiceProvider):
                 self.base.start()
             else:
                 self.base.start(source=folder)
-            self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
-            self._base_watch.start()
+            self._follow_base()
+
+    def _follow_base(self):
+        self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
+        self._base_watch.start()
 
     def _watch_base(self):
-        """Folds the running download into the state until it ends or a retry's watcher replaces this one."""
+        """Folds the running download into the state until it ends, a retry's watcher replaces this one or close()."""
         me = threading.current_thread()
         while self._base_watch is me:
             base = self.base.state()
@@ -428,9 +433,12 @@ def base_wire(base):
             "bytes_total": total, "reason": state.reason}
 
 
-# A voice binding's provider -> its Engine; one with needs_base = True runs from the base model.
+# A voice binding's provider -> its Engine; GsvCppEngine runs from the base model.
 ENGINES = {"gsv_cpp": GsvCppEngine, "gsv_api": GsvApiEngine, "openai_speech": OpenAiSpeechEngine,
            "gsv_remote": GsvRemoteEngine}
+# (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
+_BASES = {}
+_BASES_LOCK = threading.Lock()
 # A remote provider -> the service id its agentd arguments (--<service>-url, ...) and its token are named by.
 SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "gsv_remote": "tts"}
 
@@ -450,6 +458,13 @@ def unsupported(bindings, character):
     if provider == "openai_speech" and not openai_speech.usable(bindings.openai_voice(character)):
         return "unsupported:no_openai_voice"
     return None
+
+
+def _base(root, manifest):
+    with _BASES_LOCK:
+        if (root, manifest) not in _BASES:
+            _BASES[root, manifest] = BaseModel(root, manifest)
+        return _BASES[root, manifest]
 
 
 def make_provider(args, bindings, character, epoch, token, *, muted=False, local_idle=LOCAL_IDLE):
@@ -477,9 +492,9 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
         ensurer = ServiceEnsurer(service, getattr(args, f"{service}_ensure_host"),
                                  getattr(args, f"{service}_ensure_script"))
     base = None
-    if getattr(ENGINES[provider], "needs_base", False):
+    if local:
         manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
-        base = BaseModel(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
+        base = _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
     engine, processes = ENGINES[provider], None
     if local:
         repository = bindings.repository

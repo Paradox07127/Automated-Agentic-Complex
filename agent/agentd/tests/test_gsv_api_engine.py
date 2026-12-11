@@ -175,14 +175,23 @@ class RequestTest(Case):
         self.speak()
         self.assertEqual([path for _, path, _ in self.calls("GET")].count("/gsv/set_gpt_weights"), 2)
 
-    def test_weights_are_set_again_after_a_failed_health_check(self):
+    def test_weights_are_set_again_after_any_health_check_or_a_failed_tts(self):
+        """A service restarted between two lines comes back with its own weights; a check or a failed line may be
+        the only sign of it."""
         self.speak()
-        for status in (500, None):
+        for status in (500, None, "ok", "tts"):
             with self.subTest(status=status):
                 if status is None:
                     self.engine.endpoint.port = closed_port()
                     self.assertEqual(self.engine.health(), (False, "unreachable"))
                     self.engine.endpoint.port = self.service.server_port
+                elif status == "tts":
+                    self.service.statuses["/gsv/tts"] = 500
+                    with self.assertRaises(EngineError):
+                        self.speak()
+                    del self.service.statuses["/gsv/tts"]
+                elif status == "ok":
+                    self.assertEqual(self.engine.health(), (True, None))
                 else:
                     self.service.statuses["/gsv/control"] = status
                     self.assertEqual(self.engine.health(), (False, f"http_{status}"))

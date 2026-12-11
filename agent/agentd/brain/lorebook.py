@@ -30,7 +30,6 @@ class Lorebook:
         self.turn = -1
         self._active_until = {}  # id -> last turn a trigger keeps it in
         self._blocked_until = {}  # id -> first turn a match may start another sticky stay
-        self.last_hits = []
 
     def select(self, text):
         """Entries with tiers and hit reasons, highest priority first, within the token budget."""
@@ -63,5 +62,4 @@ class Lorebook:
                     cooldown = e.get("cooldown", 0)
                     if cooldown > 0:
                         self._blocked_until[e["id"]] = self._active_until[e["id"]] + 1 + cooldown
-        self.last_hits = [{"id": e["id"], "reason": e["reason"]} for e in chosen]
         return chosen

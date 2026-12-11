@@ -63,11 +63,10 @@ class GsvApiEngine:
 
     def health(self):
         """GET /control without a command, which api_v2 and gsv_server answer 400; gsv_mlx_server has no /control and
-        answers 404, so then GET /health. A failed check forgets the weights: the service may come back with its own."""
-        ok, why = self._health()
-        if not ok:
-            self.weights.clear()
-        return ok, why
+        answers 404, so then GET /health. Any check forgets the weights: a restarted service, which a new connection
+        per request does not reveal, runs its own."""
+        self.weights.clear()
+        return self._health()
 
     def _health(self):
         endpoint = self.endpoint
@@ -235,6 +234,7 @@ class _Stream(HttpStream):
         if response is None:
             return iter(())
         if response.status != 200:
+            engine.weights.clear()  # the service may have restarted with its own
             raise EngineError(f"http_{response.status}")
         header = b""
         while len(header) < WAV_HEADER:

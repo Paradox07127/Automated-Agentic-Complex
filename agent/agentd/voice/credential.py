@@ -59,14 +59,16 @@ class TtsCredential:
                 write_secret(staged, ref)
             yield
             with _private_files():
-                if self.ref.exists():
-                    self.ref.replace(self.revoked)
-                staged.replace(self.ref)
+                old = _read_reference(self.ref)
+                staged.replace(self.ref)  # one rename: a failure leaves the old reference in place
         except BaseException:
             self.secrets.delete("tts-" + ref)
             raise
         finally:
             staged.unlink(missing_ok=True)
+        if old:
+            with _private_files():
+                write_secret(self.revoked, old)
         self._retire()
 
     def put(self, token):

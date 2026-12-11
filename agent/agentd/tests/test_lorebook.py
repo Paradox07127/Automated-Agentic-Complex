@@ -60,7 +60,6 @@ class LorebookTest(unittest.TestCase):
         lore = book([entry("low", ["谷地"], "低" * 30, priority=1), entry("high", ["谷地"], "高" * 30, priority=5),
                      entry("small", ["谷地"], "小" * 10, priority=0)], budget=45)
         self.assertEqual(lore.select("谷地"), [hit("high", "高" * 30, "key:谷地"), hit("small", "小" * 10, "key:谷地")])
-        self.assertEqual(lore.last_hits, [{"id": "high", "reason": "key:谷地"}, {"id": "small", "reason": "key:谷地"}])
 
     def test_ascii_keys_require_ascii_letter_and_digit_boundaries(self):
         for text in ("macro", "imac", "mac2", "2mac", "中macro文"):
@@ -77,13 +76,10 @@ class LorebookTest(unittest.TestCase):
 
     def test_aliases_and_sticky_turns_record_hit_reasons(self):
         lore = book([entry("ship", ["巨舰"], aliases=["示例舰号", "Ship"], sticky=1)])
-        self.assertEqual(lore.last_hits, [])
         for text, reason in (("示例舰号呢", "alias:示例舰号"), ("示例舰号", "alias:示例舰号"),
                              ("SHIP", "alias:Ship"), ("然后呢", "sticky")):
             self.assertEqual(lore.select(text), [hit("ship", "设定。", reason)])
-            self.assertEqual(lore.last_hits, [{"id": "ship", "reason": reason}])
         self.assertEqual(lore.select("spaceship"), [])
-        self.assertEqual(lore.last_hits, [])
 
     def test_loader_rejects_a_single_character_key(self):
         with self.assertRaisesRegex(ValueError, "short-key"):

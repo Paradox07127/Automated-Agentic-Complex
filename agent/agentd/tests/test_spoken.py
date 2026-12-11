@@ -18,6 +18,12 @@ class SpokenZhTest(unittest.TestCase):
         self.assertEqual(spoken_zh("这个API的QPS大概是1.2k左右。"), "这个接口的每秒请求数大概是1点二千左右。")
         self.assertEqual(spoken_zh("大约5km远"), "大约5公里远")
 
+    def test_a_number_with_a_storage_unit_is_read_as_a_number(self):
+        self.assertEqual(spoken_zh("内存有16GB了"), "内存有16吉了")
+        self.assertEqual(spoken_zh("128KB的文件"), "128开的文件")
+        self.assertEqual(spoken_zh("用了2TB硬盘"), "用了2提硬盘")
+        self.assertEqual(spoken_zh("16G内存"), "16吉内存")
+
     def test_digits_beside_letters_are_read_one_by_one(self):
         self.assertEqual(spoken_zh("下午3:30开会，地点在B2-301。"), "下午3点半开会，地点在必二杠三零一。")
 

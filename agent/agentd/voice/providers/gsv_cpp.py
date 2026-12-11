@@ -22,6 +22,7 @@ from infra.platform import interrupt_socket, plain_path
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
 from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
+from voice.tuning import INFERENCE
 
 STREAM_S = 120  # seconds without a byte from gsv_server before its stream counts as lost; a voice switch loads models
 HEALTH_S = 3.0  # seconds for gsv_server's GET /health, which asks the text sidecar for up to 1 s
@@ -31,7 +32,7 @@ SAMPLE_RATE = 48000  # the stream's PCM is 48 kHz mono s16le (api.md:68)
 WAV_FMT = (16, 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
 # The tuning's inference overrides /tts takes as they are (gsv_server.cpp:219-246); it has no model profile or
 # postprocess, so those tuning fields are not applied. Its reference clip id picks the package clip /tts is sent.
-TUNING = ("temperature", "top_k", "sample_steps", "cfg_rate")
+TUNING = tuple(INFERENCE)
 # A streamed /tts skips the per-voice step and cfg defaults and answers 200 with no audio without them
 # (svc_core.h:1508 resolves nothing, unlike the batch path at :1563); these are each variant's (svc_core.h:737-741).
 STREAM_DEFAULTS = {"v5turbo": {"sample_steps": 4, "cfg_rate": 0}, "v5dev": {"sample_steps": 32, "cfg_rate": 1.3}}
@@ -129,9 +130,9 @@ def register(base_root, model):
 
 class GsvCppEngine:
     kind, provider, wire_provider = "local", "gsv_cpp", "local-gsv"
-    needs_base = True
+    on_activity = None  # callable(bool): whether a stream is under way, called as one starts and as the last ends
 
-    def __init__(self, base, processes, repository, variant, on_activity=None):
+    def __init__(self, base, processes, repository, variant):
         """base: the BaseModel gsv_server runs from; processes: its GsvCppProcesses, started ahead by the provider
         or by the first clause;
         repository: the character packages whose voice models it speaks; variant: the base model's v5turbo or v5dev
@@ -140,21 +141,19 @@ class GsvCppEngine:
         self._lock = threading.Lock()
         self._silent = None  # the URL of the ready gsv_server a request to which timed out, until its /health answers
         self._active = 0
-        self._on_activity = on_activity
 
     def _stream_entered(self):
         with self._lock:
             self._active += 1
-            cb = self._on_activity
+            cb = self.on_activity
         if cb is not None:
             cb(True)
 
     def _stream_exited(self):
         with self._lock:
-            if self._active > 0:
-                self._active -= 1
+            self._active -= 1
             active = self._active > 0
-            cb = self._on_activity
+            cb = self.on_activity
         if cb is not None:
             cb(active)
 

@@ -328,7 +328,7 @@ class ProbeTest(unittest.TestCase):
         voice, changes = self.voice(f"http://127.0.0.1:{port}")
         voice.probe().join(5)
         self.assertEqual([c.state for c in changes], ["probing", "unreachable"])
-        self.assertEqual(voice.state().reason, "probe:ConnectionRefusedError")
+        self.assertEqual(voice.state().reason, "probe:unreachable", "the code the other interfaces give")
 
     def test_probe_keeps_retry_after(self):
         url, _ = self.tts(503)
@@ -570,7 +570,7 @@ class LocalEngineTest(unittest.TestCase):
 
 
 class Processes:
-    """A GsvCppProcesses double that counts start() and stop()."""
+    """A GsvCppProcesses double that counts start() and stop(); ready after more starts than stops, else stopped."""
 
     def __init__(self, *args, **kwargs):
         self.starts = self.stops = 0
@@ -580,6 +580,9 @@ class Processes:
 
     def stop(self):
         self.stops += 1
+
+    def status(self):
+        return Namespace(state="ready" if self.starts > self.stops else "stopped")
 
 
 class StartingProcesses:
@@ -655,6 +658,45 @@ class MakeLocalProviderTest(unittest.TestCase):
                 self.assertEqual(voice.processes.starts, 1)
                 support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh", "aster")])
 
+    def rebuilt(self):
+        """Two make_provider calls for one root, as a character switch away and back makes them; the first has
+        started the base's download, which runs at 0.4."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
+                         gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
+        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
+                             repository=model_repository(tmp / "library" / "current.json"))
+
+        def base(root, manifest):
+            made = FakeBase()
+            made.root = root
+            return made
+        with mock.patch.object(voice_provider, "BaseModel", base), \
+                mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
+            first = make_provider(args, bindings, "aster", 7, None, muted=True)
+            first.base_poll = 0.01
+            first.retry_base()
+            first.base.now = State("downloading", fraction=0.4)
+            support.until(self, lambda: first.state().fraction == 0.4)
+            watcher = first._base_watch
+            first.close()
+            second = make_provider(args, bindings, "aster", 7, None, muted=True)
+        self.addCleanup(second.close)
+        return first, watcher, second
+
+    def test_a_provider_rebuilt_on_the_same_root_shows_the_running_download(self):
+        first, _, second = self.rebuilt()
+        self.assertIs(second.base, first.base)
+        support.until(self, lambda: (second.state().reason, second.state().fraction) == ("base_downloading", 0.4))
+        self.assertEqual(first.base.starts, 1, "no second download")
+
+    def test_a_closed_provider_stops_watching_the_download(self):
+        _, watcher, _ = self.rebuilt()
+        watcher.join(5)
+        self.assertFalse(watcher.is_alive())
+
     def test_a_character_without_a_voice_is_text_only_and_starts_nothing(self):
         voice = self.provider(FakeBase("ready"), voice=None)
         self.assertIsInstance(voice, NoVoice)
@@ -665,9 +707,10 @@ class MakeLocalProviderTest(unittest.TestCase):
         voice = self.provider(base)
         voice.retry_base()
         support.until(self, lambda: voice.state().reason == "base_downloading")
+        watcher = voice._base_watch
         voice.close()
         base.now = State("ready")
-        voice._base_watch.join(5)
+        watcher.join(5)
         self.assertEqual((voice.processes.starts, voice.processes.stops, self.warm.called), (0, 1, False))
 
     def test_the_sidecar_gets_the_frontend_paths_under_the_base(self):

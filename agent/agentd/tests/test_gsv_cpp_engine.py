@@ -212,6 +212,39 @@ class Starting(Ready):
                 self.waiting.discard(threading.get_ident())
 
 
+class Stopping(Ready):
+    """A GsvCppProcesses double ready at url whose stop() is stopped at once and holds until go is set, as
+    GsvCppProcesses's ends its processes, ignoring a start() meanwhile; a start() after it makes it ready again."""
+
+    def __init__(self, url):
+        super().__init__(url)
+        self.state, self.stopping, self.go = READY, threading.Event(), threading.Event()
+        self.cond = threading.Condition()
+
+    def start(self):
+        self.starts += 1
+        if not self.stopping.is_set():
+            self.set(READY)
+
+    def stop(self):
+        self.set(STOPPED)
+        self.stopping.set()
+        self.go.wait(10)
+        self.stopping.clear()
+
+    def set(self, state):
+        with self.cond:
+            self.state = state
+            self.cond.notify_all()
+
+    def status(self):
+        return GsvCppStatus(self.state, None, self.url if self.state == READY else None, None, "cpu", 1, 2)
+
+    def wait_for(self, predicate, timeout):
+        with self.cond:
+            return self.status() if self.cond.wait_for(lambda: predicate(self.status()), timeout) else None
+
+
 def clause(voice="voiced"):
     return ClauseRequest("你好。", voice, "zh", {}, None, int(time.time() * 1000) + 60000, {}, package="voiced")
 
@@ -471,27 +504,6 @@ class RegistrationTest(Case):
             mine: plain_path(self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"])),
             theirs: plain_path(package.unpacked_path(package.components["voice"]["model"]["languages"]["zh"]["ar"]))})
 
-    def test_each_package_naming_the_same_voice_has_its_own_model(self):
-        def change(definition, copy):
-            definition["id"] = "another"
-            definition["source_identity"]["character_id"] = "another"
-        self.install_copy(change)
-        self.assertEqual(self.repository.ids()[0], "another", "the other package comes first")
-        model = voice_model(self.repository, "voiced", "zh", "v5turbo")
-        self.assertEqual(model.character, "voiced")
-        self.assertEqual(model.ar, self.model_entry()[0].unpacked_path(self.model_entry()[1]["ar"]))
-        other = self.repository.package("another")
-        self.assertEqual(voice_model(self.repository, "another", "zh", "v5turbo").ar,
-                         other.unpacked_path(other.components["voice"]["model"]["languages"]["zh"]["ar"]))
-
-    def test_a_package_whose_voice_names_no_package_has_its_own_model(self):
-        def change(definition, copy):
-            definition["id"] = definition["source_identity"]["character_id"] = "pelica"
-            definition["components"]["voice"]["character"] = "perlica"
-        self.install_copy(change)
-        self.assertEqual(voice_model(self.repository, "pelica", "zh", "v5turbo").character, "pelica")
-        self.assertIsNone(voice_model(self.repository, "perlica", "zh", "v5turbo"), "a voice name finds nothing")
-
     def test_no_model_for_no_package_another_package_or_language(self):
         self.assertIsNone(voice_model(self.repository, None, "zh", "v5turbo"))
         self.assertIsNone(voice_model(self.repository, "voice_a", "zh", "v5turbo"))
@@ -538,6 +550,26 @@ class StreamTest(Case):
         self.assertEqual(processes.starts, 0, "no supervisor start")
         self.assertEqual(server.requests, [("GET", f"/set_gpt_weights?weights_path={self.voice_name()}"),
                                            ("GET", "/metrics"), ("POST", "/tts"), ("GET", "/metrics")])
+
+    def test_a_clause_that_arrives_during_an_idle_stop_starts_the_processes_once_they_stopped(self):
+        server = Server(self, wav_header() + bytes(4800))
+        processes = Stopping(server.url)
+        self.addCleanup(processes.go.set)
+        engine = GsvCppEngine(self.base, processes, self.repository, "v5turbo")
+        voice = EngineVoice(SimpleNamespace(engine=engine), base=self.base, processes=processes, local_idle=None)
+        threading.Thread(target=voice._idle_stop, daemon=True).start()
+        self.assertTrue(processes.stopping.wait(5))
+        request = ClauseRequest("你好。", "voiced", "zh", {}, None, int(time.time() * 1000) + 3000, {}, package="voiced")
+        stream = engine.synthesize_clause(request)
+        self.addCleanup(stream.close)
+        pcm = []
+        line = threading.Thread(target=lambda: pcm.extend(chunk.pcm for chunk in stream), daemon=True)
+        line.start()
+        support.until(self, lambda: processes.starts == 1)
+        processes.go.set()
+        line.join(10)
+        self.assertEqual((b"".join(pcm), processes.starts), (bytes(4800), 2),
+                         "the start the stop ignored, then one once it stopped")
 
     def test_a_warm_that_finds_a_clause_waiting_for_the_processes_leaves_the_engine_to_it(self):
         server = Server(self, wav_header() + bytes(4800))

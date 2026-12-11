@@ -205,6 +205,24 @@ class BaseModelTest(unittest.TestCase):
                 self.assert_files(model)
                 self.assertIn(("model.bin", "bytes=5000-"), self.server.requests)
 
+    def test_a_file_moved_into_place_but_not_recorded_is_checked_not_downloaded_again(self):
+        model = self.model()
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        # Stopped after model.bin's rename, before the marker named it.
+        marker = model.root / base_model.MARKER
+        recorded = json.loads(marker.read_bytes())
+        marker.write_text(json.dumps({"files": [f for f in recorded["files"] if f["name"] != "model.bin"]}))
+        self.server.requests.clear()
+        again = self.model()
+        self.assertEqual(again.state().name, "absent")
+
+        again.start()
+
+        self.assertEqual(self.finish(again).name, "ready")
+        self.assert_files(again)
+        self.assertEqual(self.server.requests, [])
+
     def test_too_little_disk_space_fails_without_a_request(self):
         asked = []
         model = self.model(free_space=lambda path: asked.append(path) or 1000)

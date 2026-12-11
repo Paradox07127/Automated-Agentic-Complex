@@ -29,8 +29,8 @@ BIRTHDAY = (
     re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]"),
     re.compile(r"(?<!\d)(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})(?!\d)"),
 )
-# Each is the (facts, aim) of an events.cue. Both texts before .format go through egress.authored; the fields filled
-# in are observed, but {user_title} is the card's user_title.
+# Each is the (facts, aim) of an events.cue. The fields filled in are observed, but {user_title} is the card's
+# user_title.
 TEMPLATES = {
     "birthday": ("{user_title} touched you, and today is their birthday.",
                  "Wish them a happy birthday in one line: sincere, not too grand."),
@@ -46,7 +46,7 @@ TEMPLATES = {
 }
 # The morning's {festival} on a festival day, else ""; name: festivals.names in the reply language.
 FESTIVAL = " Today is {name}; you may wish them a happy festival in the same line."
-# A tap with no ritual pending; it goes through egress.authored too. {place}: its region's TAP_REGION_TEXT, else "you".
+# A tap with no ritual pending. {place}: its region's TAP_REGION_TEXT, else "you".
 TAP = ("{user_title} reached out and lightly touched {place}.",
        "Answer with a line or two: if the earlier topic is not finished, carry on with that topic; with no topic, they "
        "most likely just want to see you and say hello, not hand you a task. React as someone nearby would to a light "
@@ -59,7 +59,7 @@ TAPS = ("{user_title} touched {place} {count} times in a row.",
         "your attention, so you may ask curiously; the more touches, the more you may sound a little exasperated, or "
         "tease them back, still within your usual bounds. If the earlier topic is not finished, pick it up. Do not "
         "state the count.")
-# Her opening line on the desktop once the first-run guide is done (RitualsGlueMixin.greet); through egress.authored.
+# Her opening line on the desktop once the first-run guide is done (RitualsGlueMixin.greet).
 GREETING = ("{user_title} has just finished setting you up on this computer and chose to talk with you; you now stand "
             "on their desktop for the first time.",
             "Give them your opening line: one or two short sentences as a first hello. Do not describe the setup, do "

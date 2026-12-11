@@ -26,14 +26,16 @@ class GsvRemoteEngine:
         return _Stream(self.endpoint, request)
 
     def health(self):
-        """GET <tts_url>/health: (True, None) on 200, else (False, http_<status> or the error's type name)."""
+        """GET <tts_url>/health: (True, None) on 200, else (False, http_<status> | unreachable | bad_response)."""
         endpoint = self.endpoint
         conn = connect(endpoint.scheme, endpoint.host, endpoint.port, HEALTH_S)
         try:
             status = health(conn, endpoint.base, endpoint.token)
             return (True, None) if status == 200 else (False, f"http_{status}")
-        except (OSError, http.client.HTTPException) as e:
-            return False, type(e).__name__
+        except OSError:
+            return False, "unreachable"
+        except http.client.HTTPException:
+            return False, "bad_response"
         finally:
             conn.close()
 

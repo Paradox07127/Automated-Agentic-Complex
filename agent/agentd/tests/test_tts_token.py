@@ -61,6 +61,19 @@ class TtsTokenTest(unittest.TestCase):
         self.assertEqual(self.credential.get(), old)
         self.assertEqual(list(self.store._values.values()), [old.encode()])
 
+    def test_a_failed_switch_to_the_new_reference_keeps_the_old_token(self):
+        self.credential.put("old")
+        replace = Path.replace
+
+        def failing(path, target):
+            if Path(target) == self.credential.ref:
+                raise OSError("disk gone")
+            return replace(path, target)
+        with mock.patch.object(Path, "replace", failing), self.assertRaises(ModelError):
+            self.credential.put("new")
+        self.assertEqual(self.credential.get(), "old")
+        self.assertEqual(list(self.store._values.values()), [b"old"])
+
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_rotation_replaces_both_sides_with_one_new_token(self):
         tts_token.ensure(self.credential)

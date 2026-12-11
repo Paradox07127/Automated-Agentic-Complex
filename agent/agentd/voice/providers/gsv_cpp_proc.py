@@ -1,7 +1,7 @@
 """The local gsv.cpp engine's two processes: text_sidecar.py (G2P over HTTP) and gsv_server (synthesis over HTTP), both
 on free loopback ports, started, watched, restarted and stopped from one supervisor thread.
 
-Order: the sidecar, then gsv_server --list-devices once per GsvCppProcesses while the sidecar starts, then gsv_server
+Order: the sidecar, then gsv_server --list-devices once per agentd while the sidecar starts, then gsv_server
 pointed at the sidecar without waiting for it; ready once the sidecar's /health says ready and gsv_server's says its
 engine is ready and the sidecar answers. Either one exiting restarts both after a backoff;
 too many crashes in a row, a /health that never turns ready or a program that cannot be started is final (failed)
@@ -25,6 +25,9 @@ from voice.speech import connect
 
 STARTING, READY, FAILED, STOPPED = "starting", "ready", "failed", "stopped"
 HOST = "127.0.0.1"
+LIST_S = 30.0  # seconds for gsv_server --list-devices
+_LISTINGS = {}  # (argv, root) -> list_devices' output
+_LISTINGS_LOCK = threading.Lock()
 
 # state: one of the four above; reason: why it failed, or what the restart under way follows; url and token: the
 # running gsv_server's, None until ready.
@@ -59,10 +62,36 @@ def slow_device(listing):
     return True
 
 
+def list_devices(argv, root, env):
+    """The output of gsv_server --list-devices (argv) run in root/work, "" when it timed out; for one argv and root
+    only the first call runs it, so VoiceSpeed and every GsvCppProcesses a rebuilt provider makes share it. OSError
+    when gsv_server cannot be started."""
+    key = (tuple(argv), str(root))
+    with _LISTINGS_LOCK:
+        if key not in _LISTINGS:
+            try:
+                done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=LIST_S, env=env,
+                                      cwd=root / "work", **new_group_options())
+                _LISTINGS[key] = done.stdout.decode("utf-8", "replace")
+            except subprocess.TimeoutExpired:
+                logging.getLogger(__name__).warning("gsv_server --list-devices timed out; using the cpu")
+                _LISTINGS[key] = ""
+        return _LISTINGS[key]
+
+
+def _environment(root, extra):
+    """The environment of gsv_server and the text sidecar run under root, with extra added."""
+    env = child_environment(root / "tmp")
+    env.setdefault("OPENBLAS_NUM_THREADS", "1")
+    env.setdefault("OMP_NUM_THREADS", "2")
+    env.setdefault("ORT_NUM_THREADS", "2")
+    env.update(extra)
+    return env
+
+
 class VoiceSpeed:
     """Whether the local engine would speak slowly on this machine (slow_device), from one gsv_server --list-devices run
     at the first ask that may list, kept for agentd's life."""
-    LIST_S = 30.0
 
     def __init__(self, server_bin, state_dir):
         self.server_bin = Path(server_bin).absolute()
@@ -84,21 +113,17 @@ class VoiceSpeed:
         return [plain_path(self.server_bin), *args]
 
     def _environment(self):
-        return child_environment(self.root / "tmp")
+        return _environment(self.root, {})
 
     def _judge(self):
         for directory in (self.root, self.root / "work", self.root / "tmp"):
             make_private_dir(directory)
         try:
-            done = subprocess.run(self._argv("--list-devices"), stdin=subprocess.DEVNULL, capture_output=True,
-                                  timeout=self.LIST_S, env=self._environment(), cwd=self.root / "work",
-                                  **new_group_options())
-        except subprocess.TimeoutExpired:
-            return True  # gsv_server then runs on the cpu too
+            listing = list_devices(self._argv("--list-devices"), self.root, self._environment())
         except OSError as error:
             logging.getLogger(__name__).warning("gsv_server --list-devices: %s", type(error).__name__)
             return None
-        return slow_device(done.stdout.decode("utf-8", "replace"))
+        return slow_device(listing)  # a timed-out listing is "", the cpu gsv_server then runs on
 
 
 class _Ended(Exception):
@@ -118,7 +143,6 @@ class GsvCppProcesses:
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
     HEALTH_S = 1.0  # seconds for one GET /health
-    LIST_S = 30.0  # seconds for gsv_server --list-devices
     SIDECAR_READY_S = 180.0  # the sidecar's own /g2p waits as long for its warm-up (text_sidecar.py:163)
     SERVER_READY_S = 300.0  # gsv_server loads the default voice before it listens (gsv_server.cpp:602-611)
     BACKOFF_S = 1.0  # the wait before the first restart, doubled for each further crash in a row
@@ -266,23 +290,12 @@ class GsvCppProcesses:
 
     def _list_devices(self):
         try:
-            done = subprocess.run(self._server_argv("--list-devices"), stdin=subprocess.DEVNULL,
-                                  capture_output=True, timeout=self.LIST_S, env=self._environment(),
-                                  cwd=self.root / "work", **new_group_options())
-        except subprocess.TimeoutExpired:
-            logging.getLogger(__name__).warning("gsv_server --list-devices timed out; using the cpu")
-            return ""
+            return list_devices(self._server_argv("--list-devices"), self.root, self._environment())
         except OSError as error:
             raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
-        return done.stdout.decode("utf-8", "replace")
 
     def _environment(self):
-        env = child_environment(self.root / "tmp")
-        env.setdefault("OPENBLAS_NUM_THREADS", "1")
-        env.setdefault("OMP_NUM_THREADS", "2")
-        env.setdefault("ORT_NUM_THREADS", "2")
-        env.update(self.env)
-        return env
+        return _environment(self.root, self.env)
 
     def _spawn(self, name, argv):
         out = self.root / "logs" / f"{name}.out"

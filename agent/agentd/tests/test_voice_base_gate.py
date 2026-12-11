@@ -9,7 +9,6 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -132,15 +131,10 @@ class BaseGateTest(unittest.TestCase):
                          (1.0, 1000))
 
 
-class NeedsBase:
-    """An engine that declares it runs from the base model."""
-    needs_base, wire_provider = True, "fake-local"
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-
 class Bindings:
+    """A gsv_cpp character's bindings whose package carries a model."""
+    repository = Namespace(catalog=None, package=lambda c: Namespace(voice_model_usable=True))
+
     def voice(self, character):
         return ("voice_a", "zh")
 
@@ -148,23 +142,22 @@ class Bindings:
         return character
 
     def provider(self, character):
-        return "fake_local"
+        return "gsv_cpp"
+
+
+def local_args(state_dir):
+    return Namespace(tts_url=None, tts_ensure_host=None, tts_ensure_script=None, character="aster",
+                     gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
+                     gsv_sidecar_script="/opt/text_sidecar.py", gsv_variant="v5turbo", state_dir=state_dir)
 
 
 class MakeProviderBaseTest(unittest.TestCase):
-    def test_an_engine_that_needs_the_base_gets_it_under_the_local_support_dir(self):
+    def test_the_local_engine_gets_the_base_under_the_local_support_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
-            args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
-                             character="aster", tts_token_file=str(Path(tmp) / "tts-token"), gsv_variant="v5turbo",
-                             state_dir=None)
-            original = dict(voice_provider.ENGINES)
-            voice_provider.ENGINES["fake_local"] = NeedsBase
-            self.enterContext(mock.patch.dict(voice_provider.SERVICES, {"fake_local": "tts"}))
             local = voice_provider.paths.local_support_dir
             voice_provider.paths.local_support_dir = lambda state_dir: Path(tmp)
             self.addCleanup(setattr, voice_provider.paths, "local_support_dir", local)
-            self.addCleanup(lambda: (voice_provider.ENGINES.clear(), voice_provider.ENGINES.update(original)))
-            voice = make_provider(args, Bindings(), "aster", 7, None)
+            voice = make_provider(local_args(str(Path(tmp) / "state")), Bindings(), "aster", 7, None)
             self.assertIsInstance(voice.base, BaseModel)
             version = voice.base.manifest.version
             self.assertEqual(voice.base.root, Path(tmp) / "voice-base" / version)
@@ -173,14 +166,7 @@ class MakeProviderBaseTest(unittest.TestCase):
 
     def test_an_agentd_with_its_own_state_dir_gets_the_base_in_that_dir_s_support_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
-            args = Namespace(tts_url="http://127.0.0.1:9888", tts_ensure_host=None, tts_ensure_script=None,
-                             character="aster", tts_token_file=str(Path(tmp) / "tts-token"), gsv_variant="v5turbo",
-                             state_dir=str(Path(tmp) / "agentd"))
-            original = dict(voice_provider.ENGINES)
-            voice_provider.ENGINES["fake_local"] = NeedsBase
-            self.enterContext(mock.patch.dict(voice_provider.SERVICES, {"fake_local": "tts"}))
-            self.addCleanup(lambda: (voice_provider.ENGINES.clear(), voice_provider.ENGINES.update(original)))
-            voice = make_provider(args, Bindings(), "aster", 7, None)
+            voice = make_provider(local_args(str(Path(tmp) / "agentd")), Bindings(), "aster", 7, None)
             self.assertEqual(voice.base.root, Path(tmp) / "voice-base" / voice.base.manifest.version,
                              "not the installed app's voice base")
 

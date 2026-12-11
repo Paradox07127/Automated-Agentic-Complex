@@ -23,7 +23,8 @@ LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
 DIGITS = "零一二三四五六七八九"
 CURRENCY = {"$": "美元", "¥": "元", "￥": "元", "€": "欧元", "£": "英镑"}
 UNITS = {"k": "千", "K": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
-         "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "K", "MB": "兆", "GB": "G", "TB": "T"}
+         "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "开", "MB": "兆", "GB": "吉", "TB": "提",
+         "G": "吉", "T": "提"}
 SEPARATORS = {"-": "杠", ".": "点", "_": ""}
 
 _MARKDOWN = re.compile(r"[*`#]+")

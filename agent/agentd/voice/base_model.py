@@ -243,6 +243,10 @@ class BaseModel:
         if not missing:
             return None
         fetch = [f for f in missing if not self._fetched(f)]
+        for f in fetch:
+            # Renamed into place but not recorded: back to a full partial, which is only checked.
+            if _size(self.root / f.name) == f.bytes and not os.path.lexists(self._partial(f)):
+                os.replace(self.root / f.name, self._partial(f))
         found = None if source is None else _candidates(Path(source), fetch)
         short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch if found is None or f in found)
         if self._free_space(self.root) < short + SPACE_MARGIN:

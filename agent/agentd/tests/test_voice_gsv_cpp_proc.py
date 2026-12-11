@@ -239,6 +239,16 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertLess(self.started("sidecar")["at"], self.started("list-devices")["at"],
                         "started before the listing ended")
 
+    def test_processes_made_again_for_the_same_state_dir_do_not_list_the_devices_again(self):
+        first = self.make()
+        first.start()
+        self.wait_state(first, READY)
+        first.stop()
+        second = self.make()
+        second.start()
+        self.assertEqual(self.wait_state(second, READY).device, "gpu:1")
+        self.assertEqual(self.whos(), ["list-devices", "server", "server", "sidecar", "sidecar"])
+
     def test_sidecar_never_ready_fails_and_ends_the_server_started_beside_it(self):
         procs = self.make(FAKE_GSV_SIDECAR_NEVER_READY="1")
         procs.SIDECAR_READY_S = 1.0
