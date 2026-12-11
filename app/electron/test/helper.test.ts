@@ -199,7 +199,8 @@ test('a helper exit on its own is recorded as helper_exit with its stderr tail, 
 });
 
 test('after a restart the watches in effect are asked for again, one per watch_id, before the helper counts as running', async () => {
-  const s = setup();
+  // The real timeouts: at 0.1 a replayed ax.watch has 200 ms, and a loaded machine answers later, which adds a cancel.
+  const s = setup('', 1);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
