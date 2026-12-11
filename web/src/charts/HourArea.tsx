@@ -2,7 +2,8 @@ import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
 import { ChartBox, Hatch, useChart, useSvgId, type ChartCommonProps } from './ChartBox';
-import { clampN, cx, pad2 } from './v3';
+import { clamp } from './scale';
+import { cx, pad2 } from './v3';
 import s from './ChartBox.module.css';
 import a from './HourArea.module.css';
 
@@ -50,7 +51,7 @@ const clock = (t: number) => {
   return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
 };
 
-export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks = [], lines = [], lineRange = [0, 1], h = 200, w, label: given, st = 'ok', empty, stoppedAt, onRetry, frame }: HourAreaProps) {
+export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks = [], lines = [], lineRange = [0, 1], h = 200, w, label: given, st = 'ok', empty, stoppedAt, onRetry }: HourAreaProps) {
   const { t } = useTranslation('charts');
   const label = given ?? t('hourArea.label');
   const c = useChart(w);
@@ -63,17 +64,17 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
   // Under the plot: hour labels and the now plate; the ▼ marks sit on the plot's top edge.
   const YB = h - 42;
   const PW = Math.max(10, W - L - R);
-  const X = (t: number) => L + (PW * clampN(t, 0, 24)) / 24;
-  const Y = (v: number) => YB - ((YB - T) * clampN(v, 0, max)) / max;
+  const X = (t: number) => L + (PW * clamp(t, 0, 24)) / 24;
+  const Y = (v: number) => YB - ((YB - T) * clamp(v, 0, max)) / max;
   const [lo, hi] = lineRange;
-  const LY = (v: number) => YB - ((YB - T) * (clampN(v, lo, hi) - lo)) / (hi - lo);
+  const LY = (v: number) => YB - ((YB - T) * (clamp(v, lo, hi) - lo)) / (hi - lo);
   const end = now ?? 24;
   let top = '';
   for (let k = 0; k < 24 && k < end; k++) top += `${k ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(hours[k]!).toFixed(1)}L${X(Math.min(k + 1, end)).toFixed(1)} ${Y(hours[k]!).toFixed(1)}`;
   const last = Math.min(Math.ceil(end), 24) - 1;
   const move = (e: MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const k = Math.floor((clampN(((e.clientX - r.left) * W) / (r.width || W) - L, 0, PW - 1) / PW) * 24);
+    const k = Math.floor((clamp(((e.clientX - r.left) * W) / (r.width || W) - L, 0, PW - 1) / PW) * 24);
     if (k > last) {
       setHv(null);
       c.hide();
@@ -127,7 +128,7 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
   );
   const table = { cols: [t('table.time'), unit], rows: hours.slice(0, last + 1).map((v, k) => [`${pad2(k)}:00`, String(v)]) };
   return (
-    <ChartBox name="HourArea" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table} frame={frame}>
+    <ChartBox name="HourArea" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table}>
       <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={aria} onMouseMove={move} onMouseLeave={leave}>
         <Hatch id={uid} />
         <defs>
@@ -181,8 +182,8 @@ export function HourArea({ hours, max, unit, name, tip, now, pauses = [], marks 
         {now != null && (
           <g data-now="">
             <line x1={X(now)} x2={X(now)} y1={T} y2={YB + 22} className={a.now} />
-            <rect x={clampN(X(now), 20, W - 20) - 20} y={YB + 24} width="40" height="15" className={a.plate} />
-            <text x={clampN(X(now), 20, W - 20)} y={YB + 35} textAnchor="middle" className={a.plateT}>
+            <rect x={clamp(X(now), 20, W - 20) - 20} y={YB + 24} width="40" height="15" className={a.plate} />
+            <text x={clamp(X(now), 20, W - 20)} y={YB + 35} textAnchor="middle" className={a.plateT}>
               {clock(now)}
             </text>
           </g>

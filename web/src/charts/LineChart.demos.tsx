@@ -1,5 +1,5 @@
 import { at, DAY0, ENERGY, MOOD, NOW } from './v3demo';
-import { Btn } from '../ui/Btn';
+import { Btn } from '../ui';
 import type { Pt, LineSeries, LineChartProps } from './LineChart';
 
 const fmt1 = (v: number | null) => (v == null ? '—' : (Math.abs(v) < 0.05 ? 0 : v).toFixed(1));

@@ -4,7 +4,7 @@ import { pluginKey, type PluginId, type PluginState } from './plugins';
 import type { PageRoute } from './types';
 
 /** The name of a plug-in's switch in 设置, for the 已关闭 reasons. */
-export const switchName = (id: PluginId): string =>
+const switchName =(id: PluginId): string =>
   id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridge') : i18next.t(`plugins:${id}`);
 
 /** Why an entry is 已关闭 while its plug-in is off. */

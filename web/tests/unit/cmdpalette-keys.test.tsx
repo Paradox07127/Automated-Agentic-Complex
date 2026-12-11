@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CmdPalette } from '../../src/shell/CmdPalette';
-import { pageRoutes } from '../../src/shell/registry';
+import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
 
 const scroll = vi.fn();
@@ -22,7 +22,7 @@ afterEach(() => {
 const mount = () =>
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <CmdPalette routes={pageRoutes} onClose={() => {}} />
+      <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
     </QueryClientProvider>,
   );
 

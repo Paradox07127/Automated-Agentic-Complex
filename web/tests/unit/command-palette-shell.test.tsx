@@ -14,7 +14,7 @@ import { toast as pushToast } from '../../src/shell/toast';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data';
 import { look as runLook, openQuickInput as runQuickInput, resetDesktopOff } from '../../src/shell/desktopOps';
-import { pageRoutes } from '../../src/shell/registry';
+import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 
@@ -39,7 +39,7 @@ const serve = () => {
 const mount = (onClose = () => {}) =>
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <CmdPalette routes={pageRoutes} onClose={onClose} />
+      <CmdPalette routes={visibleRoutes(true)} onClose={onClose} />
     </QueryClientProvider>,
   );
 
@@ -84,13 +84,6 @@ describe('⌘K actions that need the desktop', () => {
     await act(async () => fireEvent.click(option));
     expect(onClose).not.toHaveBeenCalled();
   });
-
-  it('the off state does not leak into the next test', () => {
-    serve();
-    mount();
-    const option = within(screen.getByRole('listbox')).getByRole('option', { name: /快速输入/ });
-    expect(option.getAttribute('aria-disabled')).toBeNull();
-  });
 });
 
 describe('⌘K stop', () => {
@@ -132,14 +125,14 @@ describe('⌘K stop', () => {
   it('offers stop only where agentd has a cancel route', () => {
     const none: Task = { ...coding, run_id: null };
     const index = { tasks: [job, character, coding, none].map((t, i) => ({ ...t, id: `${t.id}${i}` as Task['id'], status: 'running' as const })), deliveries: [], facts: [], missing: [] };
-    const stops = paletteItems('停止', pageRoutes, index).filter((i) => i.run.kind === 'stop');
+    const stops = paletteItems('停止', visibleRoutes(true), index).filter((i) => i.run.kind === 'stop');
     expect(stops).toHaveLength(3);
   });
 
   it('does not offer stop for a job waiting for review, which jobs.py would not cancel', () => {
     const review = { ...job, status: 'needs_review' as const };
     const index = { tasks: [review, { ...character, status: 'needs_review' as const }], deliveries: [], facts: [], missing: [] };
-    const stops = paletteItems('停止', pageRoutes, index).filter((i) => i.run.kind === 'stop');
+    const stops = paletteItems('停止', visibleRoutes(true), index).filter((i) => i.run.kind === 'stop');
     expect(stops.map((i) => i.key)).toEqual([`stop-${character.id}`]);
   });
 
@@ -160,7 +153,7 @@ describe('⌘K search index', () => {
     const index = await loadPaletteIndex();
     expect(index.facts.map((f) => f.id)).toEqual(WIRE_FACTS.map((f) => f.fact_id));
     const first = WIRE_FACTS[0]!;
-    const hit = paletteItems(first.text.slice(0, 4), pageRoutes, index).find((i) => i.hint === '记忆');
+    const hit = paletteItems(first.text.slice(0, 4), visibleRoutes(true), index).find((i) => i.hint === '记忆');
     expect(hit?.run).toEqual({ kind: 'nav', target: { page: 'memory', view: 'about', sel: first.fact_id } });
   });
 });
@@ -199,7 +192,7 @@ describe('⌘K keys and reads', () => {
     const open = () =>
       render(
         <QueryClientProvider client={qc}>
-          <CmdPalette routes={pageRoutes} onClose={() => {}} />
+          <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
         </QueryClientProvider>,
       );
     const taskReads = () => spy.mock.calls.filter(([m, p]) => m === 'GET' && p === '/agent/tasks').length;

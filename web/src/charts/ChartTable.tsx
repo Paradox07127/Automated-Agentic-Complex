@@ -23,7 +23,7 @@ export function TableToggle({ on, onToggle, icon = false }: { on: boolean; onTog
   );
 }
 
-export interface TableColumn {
+interface TableColumn {
   label: string;
   align?: 'right';
 }

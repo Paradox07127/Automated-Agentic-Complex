@@ -4,7 +4,6 @@ import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { openHelp } from '../features/help';
 import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
-import { useDevMode } from './devMode';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
 import { routeOff } from './switches';
@@ -62,7 +61,6 @@ const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect
 /** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then the 设置 gear. */
 export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
-  const devMode = useDevMode();
   const plugins = usePlugins();
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false);
   const toItem = (r: PageRoute): MenuItem => ({
@@ -74,7 +72,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
     onSelect: () => navigate({ page: r.id as PageId }),
   });
   const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), MMD_ITEM] : [toItem(r)]));
-  const dev = devMode ? pages.filter((r) => r.devOnly) : [];
+  const dev = pages.filter((r) => r.devOnly);
   const menuItems: MenuItem[] = [...user, ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []), ...dev.map(toItem)];
   const home = () => navigate({ page: 'home' });
   // The bar drops in once when the window opens (snsBasicIn's tabs track), not on page switches.

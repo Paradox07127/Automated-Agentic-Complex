@@ -11,8 +11,8 @@ import { Resources } from '../../src/pages/diag/Resources';
 import { Archive } from '../../src/pages/memory/Archive';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { CommandBar } from '../../src/shell/CommandBar';
-import { setDevMode, useDevMode } from '../../src/shell/devMode';
-import { pageRoutes } from '../../src/shell/registry';
+import { isDevMode, setDevMode, useDevMode } from '../../src/shell/devMode';
+import { visibleRoutes } from '../../src/shell/registry';
 import { stubMatchMedia } from './mediaStub';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -102,7 +102,7 @@ function mountAt(component: RouteComponent, search = '') {
 /** The command bar on 每日简报 with its page menu open. */
 async function commandBar() {
   stubMatchMedia();
-  mountAt(() => <CommandBar routes={pageRoutes} activeId="overview" title="每日简报" tabsRef={noop} rightRef={noop} actionRef={noop} />);
+  mountAt(() => <CommandBar routes={visibleRoutes(isDevMode())} activeId="overview" title="每日简报" tabsRef={noop} rightRef={noop} actionRef={noop} />);
   const nav = await screen.findByRole('navigation', { name: '主导航' });
   fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
   return nav;

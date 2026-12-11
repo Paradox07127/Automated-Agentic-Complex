@@ -7,7 +7,7 @@ import { keyText } from '../bridge/platformText';
 import { refreshRuntime } from '../data/runtime';
 import i18next from '../i18n';
 import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task } from '../domain';
-import { useHotkeyLabels } from '../domain/hotkeys';
+import { useHotkeyLabels } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../pages/overview/errors';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../pages/settings/fields';

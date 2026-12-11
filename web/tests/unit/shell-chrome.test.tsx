@@ -10,7 +10,7 @@ import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { NotFound } from '../../src/shell/Placeholder';
-import { pageRoutes } from '../../src/shell/registry';
+import { pageRoutes, useVisibleRoutes, visibleRoutes } from '../../src/shell/registry';
 import { setDevMode } from '../../src/shell/devMode';
 import { Tabs } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
@@ -31,7 +31,7 @@ function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
   const title = pageRoutes.find((r) => r.id === activeId)?.title ?? '';
   return (
     <HeaderSlotContext.Provider value={{ setSub, tabs, right, action, bottom }}>
-      <CommandBar routes={pageRoutes} activeId={activeId} title={title} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
+      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
       <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
       {page}
     </HeaderSlotContext.Provider>
@@ -237,13 +237,13 @@ describe('NotFound', () => {
 
 describe('CmdPalette', () => {
   it('gives page items their shortcut and no English hint', () => {
-    const pages = paletteItems('', pageRoutes, undefined).filter((i) => i.group === '跳页');
+    const pages = paletteItems('', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
     expect(pages.find((i) => i.label === '每日简报')?.shortcut).toBe('⌘1');
     expect(pages.find((i) => i.label === '设置')?.shortcut).toBe('⌘,');
     expect(pages.map((i) => i.label)).not.toContain('首次设置');
     for (const p of pages) expect(pageRoutes.map((r) => r.en)).not.toContain(p.hint);
     expect(pages.map((i) => i.label).indexOf('MMD')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
-    const mmd = paletteItems('mmd', pageRoutes, undefined).filter((i) => i.group === '跳页');
+    const mmd = paletteItems('mmd', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
     expect(mmd.map((i) => [i.label, i.run])).toEqual([['MMD', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
   });
 
@@ -251,7 +251,7 @@ describe('CmdPalette', () => {
     const client = createQueryClient();
     render(
       <QueryClientProvider client={client}>
-        <CmdPalette routes={pageRoutes} onClose={() => {}} />
+        <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
       </QueryClientProvider>,
     );
     const list = screen.getByRole('listbox');
@@ -268,7 +268,7 @@ describe('CmdPalette', () => {
     try {
       render(
         <QueryClientProvider client={createQueryClient()}>
-          <CmdPalette routes={pageRoutes} onClose={() => {}} />
+          <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
         </QueryClientProvider>,
       );
       const list = screen.getByRole('listbox');

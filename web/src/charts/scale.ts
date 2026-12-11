@@ -1,7 +1,7 @@
 // Pure scale, tick and threshold helpers shared by the charts.
 import i18next from '../i18n';
 
-export const MAX_TICKS = 6;
+const MAX_TICKS = 6;
 
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
@@ -39,7 +39,7 @@ export function niceTicks(min: number, max: number, maxTicks = MAX_TICKS): numbe
   return out.slice(0, maxTicks);
 }
 
-export type UsageLevel = 'ok' | 'high' | 'over';
+type UsageLevel = 'ok' | 'high' | 'over';
 
 /** Threshold colour of a usage meter: < 70 % ok, 70–90 % high (▲), ≥ 90 % over (■). */
 export function usageLevel(value: number, max: number): UsageLevel {

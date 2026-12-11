@@ -1,11 +1,12 @@
 // Fixture day for the chart demos (prototype pages/desktop.js V3D): 2026-10-29, now 14:32.
+import { clamp } from './scale';
+
 export const at = (h: number, m: number, s = 0) => new Date(2026, 9, 29, h, m, s).getTime();
 export const NOW = at(14, 32);
 export const DAY0 = NOW - 86_400_000;
 
 let seed = 7;
 const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const half = Array.from({ length: 49 }, (_, i) => DAY0 + i * 1_800_000);
 const hr = (t: number) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
 

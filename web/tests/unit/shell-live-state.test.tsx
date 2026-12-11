@@ -12,7 +12,7 @@ import { Operator } from '../../src/pages/character/Operator';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { resetDesktopOff } from '../../src/shell/desktopOps';
 import { Layout } from '../../src/shell/Layout';
-import { pageRoutes } from '../../src/shell/registry';
+import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
 import { WithQuery } from './withQuery';
@@ -91,7 +91,7 @@ describe('⌘K 停止说话', () => {
   const mount = () =>
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <CmdPalette routes={pageRoutes} onClose={noop} />
+        <CmdPalette routes={visibleRoutes(true)} onClose={noop} />
       </QueryClientProvider>,
     );
 

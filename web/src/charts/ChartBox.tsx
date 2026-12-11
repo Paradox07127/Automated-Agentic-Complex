@@ -4,7 +4,8 @@ import '../i18n';
 import { ChartState, type ChartStatus } from './ChartState';
 import { DataTable, TableToggle } from './ChartTable';
 import { useWidth } from './useWidth';
-import { clampN, cx, isZh, rulerTicks } from './v3';
+import { clamp } from './scale';
+import { cx, isZh, rulerTicks } from './v3';
 import palette from './palette.module.css';
 import s from './ChartBox.module.css';
 
@@ -20,8 +21,6 @@ export interface ChartCommonProps {
   onRetry?: () => void;
   /** aria-label 和读数的标题 */
   label?: string;
-  /** 不起作用：图表不画角标 */
-  frame?: boolean;
 }
 
 /** 「以表格查看」的表：第一列是名称，其余右对齐。 */
@@ -66,7 +65,6 @@ interface ChartBoxProps {
   stoppedAt?: number;
   onRetry?: () => void;
   label?: string;
-  frame?: boolean;
   table?: TableSpec;
   foot?: ReactNode;
   className?: string;
@@ -80,7 +78,7 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
   const [tb, setTb] = useState(false);
   const drawn = st === 'ok' || st === 'error' || st === 'disconnected';
   const tbl = tb && !!table && drawn;
-  const tx = c.tip ? clampN(c.tip.x, 90, Math.max(90, c.W - 90)) : 0;
+  const tx = c.tip ? clamp(c.tip.x, 90, Math.max(90, c.W - 90)) : 0;
   return (
     <div ref={c.ref} data-stub={name} data-empty={st === 'empty' || undefined} data-table={tbl || undefined} className={cx(palette.palette, s.box, className)} style={{ width: w ?? '100%', ...style }} onMouseLeave={c.hide}>
       {table && drawn && (

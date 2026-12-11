@@ -11,7 +11,7 @@ import { DELIVERIES, NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { ToastHost } from '../../src/shell/toast';
-import { pageRoutes } from '../../src/shell/registry';
+import { visibleRoutes } from '../../src/shell/registry';
 import { DLV_T1_V2, Q1 } from '../../src/mock/fixtures/ids';
 
 afterEach(() => {
@@ -23,9 +23,9 @@ const demo = <P,>(list: Array<{ name: string; props: P }>, name: string) => list
 
 describe(' ⌘K actions', () => {
   it('the action group offers 快速输入 and 免打扰', () => {
-    const actions = paletteItems('', pageRoutes, undefined).filter((i) => i.group === '动作');
+    const actions = paletteItems('', visibleRoutes(true), undefined).filter((i) => i.group === '动作');
     expect(actions.map((a) => a.label)).toEqual(expect.arrayContaining(['快速输入', '免打扰 30 分钟']));
-    expect(paletteItems('免打扰', pageRoutes, undefined).map((i) => i.label)).toContain('免打扰 30 分钟');
+    expect(paletteItems('免打扰', visibleRoutes(true), undefined).map((i) => i.label)).toContain('免打扰 30 分钟');
   });
 
   it('runs them through the same agentd calls as the overview menu', async () => {
@@ -34,7 +34,7 @@ describe(' ⌘K actions', () => {
     for (const name of ['快速输入', '免打扰 30 分钟']) {
       const ui = render(
         <QueryClientProvider client={client}>
-          <CmdPalette routes={pageRoutes} onClose={() => {}} />
+          <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
         </QueryClientProvider>,
       );
       await act(async () => fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(name) })));
@@ -54,7 +54,7 @@ describe(' ⌘K actions', () => {
     const client = createQueryClient();
     render(
       <QueryClientProvider client={client}>
-        <CmdPalette routes={pageRoutes} onClose={() => {}} />
+        <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
         <ToastHost />
       </QueryClientProvider>,
     );

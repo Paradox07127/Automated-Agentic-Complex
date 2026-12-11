@@ -24,7 +24,7 @@ export interface SegMeterProps {
 const MAX_CELLS = { main: 16, mini: 16, desk: 12 } as const;
 
 /** Cell kind of one step under the snapshot rule. */
-export function cellKind(status: StepStatus, snapshot?: 'unknown' | 'complete'): StepStatus {
+function cellKind(status: StepStatus, snapshot?: 'unknown' | 'complete'): StepStatus {
   if (snapshot === 'complete') return 'completed';
   if (snapshot === 'unknown') return 'pending';
   return status;

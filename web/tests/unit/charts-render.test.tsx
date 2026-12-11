@@ -1,6 +1,6 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BracketMeter, HourArea, NodeChain, RunRing, SegMeter } from '../../src/charts';
+import { BracketMeter, CountdownRing, HourArea, NodeChain, RunRing, SegMeter } from '../../src/charts';
 
 afterEach(cleanup);
 
@@ -42,6 +42,10 @@ describe('three state channels: colour + shape + text', () => {
     expect(tone(0.31, 'level')).toBe('level');
     expect(tone(-0.12, 'level')).toBe('negative');
     expect(tone(-1, 'usage')).toBe('negative');
+    // Diverging from a baseline: below it reads negative.
+    const div = render(<BracketMeter value={-0.1} max={0.6} center={0.2} marks={[0]} label="心情" readout="−0.10" />);
+    expect(div.container.querySelector('[data-stub="BracketMeter"]')?.getAttribute('data-level')).toBe('negative');
+    expect(div.getByText('−0.10')).toBeTruthy();
   });
 
   it('marks waiting and failed steps with shape and text', () => {
@@ -70,5 +74,23 @@ describe('chart readouts', () => {
     const { container } = render(<HourArea label="每小时" name="在电脑前" unit="分钟 / 小时" hours={Array.from({ length: 24 }, () => 10)} max={60} now={14 + 36 / 60} tip={(v) => String(v)} w={480} />);
     // (14 + 36/60) % 1 * 60 is 35.99…, which floored to 14:35.
     expect(container.querySelector('[data-now] text')?.textContent).toBe('14:36');
+  });
+});
+
+describe('countdown ring wording', () => {
+  it('does not say 即将超时 once time is up', () => {
+    render(<CountdownRing secondsLeft={0} windowS={55} />);
+    const timer = screen.getByRole('timer');
+    expect(timer.textContent).toContain('已超时');
+    expect(timer.textContent).not.toContain('即将超时');
+    expect(timer.getAttribute('aria-label')).not.toContain('即将超时');
+  });
+
+  it('writes urgentText in the last 10 s', () => {
+    render(<CountdownRing secondsLeft={5} windowS={8} urgentText="即将重启" />);
+    const timer = screen.getByRole('timer');
+    expect(timer.textContent).toContain('即将重启');
+    expect(timer.getAttribute('aria-label')).toContain('即将重启');
+    expect(timer.textContent).not.toContain('即将超时');
   });
 });

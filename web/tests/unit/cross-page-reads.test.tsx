@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { hotkeyLabels } from '../../src/domain/hotkeys';
+import { hotkeyLabels } from '../../src/shell/hotkeys';
 import { NOW, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { DLV_T1_V1, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
@@ -13,7 +13,7 @@ import { lookOffReason, useChatTasks } from '../../src/pages/chat/useChatData';
 import { Processes } from '../../src/pages/diag/Processes';
 import { processesOf } from '../../src/pages/diag/status';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
-import { pageRoutes } from '../../src/shell/registry';
+import { visibleRoutes } from '../../src/shell/registry';
 import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
 import { loadOverview } from './overviewReads';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -83,7 +83,7 @@ describe('hotkey labels come from the saved settings', () => {
   });
 
   it('⌘K shows the saved quick-input and look keys, none when unset', () => {
-    const quick = (keys: Parameters<typeof paletteItems>[4]) => paletteItems('', pageRoutes, undefined, {}, keys, { ...DEFAULT_PLUGINS, screen_reading: true }).filter((i) => i.key === 'quick-input' || i.key === 'look');
+    const quick = (keys: Parameters<typeof paletteItems>[4]) => paletteItems('', visibleRoutes(true), undefined, {}, keys, { ...DEFAULT_PLUGINS, screen_reading: true }).filter((i) => i.key === 'quick-input' || i.key === 'look');
     expect(quick({ hk_quick: '⌃Space', hk_look: '⌥L' }).map((i) => i.shortcut)).toEqual(['⌃Space', '⌥L']);
     expect(quick({}).map((i) => i.shortcut)).toEqual([undefined, undefined]);
   });

@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { fromDelivery, fromFact, fromLedgerTask, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireFact, type WireLedgerTask, type WireTaskRow } from '../domain';
-import type { HotkeyLabels } from '../domain/hotkeys';
+import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../pages/settings/groups';
 import { stoppable as canStop } from '../pages/tasks/model';
 import type { DesktopOp } from './desktopOps';
-import { isDevMode } from './devMode';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
 import { offReason, routeOff } from './switches';
@@ -112,7 +111,7 @@ export function paletteItems(
   const actionGroup = t('shell:palette.groups.actions');
   const searchGroup = t('common:actions.search');
   const pages: PaletteItem[] = routes
-    .filter((r) => r.nav !== false && (!r.devOnly || isDevMode()))
+    .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
       ...(has(`${pageTitle(r)} ${r.en} ${r.id}`)
         ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? t('common:status.off') : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]

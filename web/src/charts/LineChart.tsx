@@ -2,9 +2,9 @@ import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
 import { ChartBox, Hatch, SvgRuler, useChart, useSvgId, zh, type ChartCommonProps } from './ChartBox';
-import { linePath } from './scale';
+import { clamp, linePath } from './scale';
 import { formatClock } from '../domain';
-import { clampN, cx, fmtN, seriesColors, ticks } from './v3';
+import { cx, fmtN, seriesColors, ticks } from './v3';
 import s from './ChartBox.module.css';
 
 export type Pt = [number, number | null];
@@ -53,7 +53,7 @@ export interface LineChartProps extends ChartCommonProps {
   bare?: boolean;
 }
 
-export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], fmtY = fmtN, fmtT, area, now, label: given, st = 'ok', empty, stoppedAt, onRetry, emph, limit, frame, bare }: LineChartProps) {
+export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], fmtY = fmtN, fmtT, area, now, label: given, st = 'ok', empty, stoppedAt, onRetry, emph, limit, bare }: LineChartProps) {
   const { t } = useTranslation('charts');
   const label = given ?? t('line.label');
   const limits: readonly LineLimit[] = limit == null ? [] : 'v' in limit ? [limit] : limit;
@@ -91,7 +91,7 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
   const hoverTs = [...new Set(series.flatMap((x) => x.pts.filter((p) => p[1] != null).map((p) => p[0])))];
   const move = (e: MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const t = a + (clampN(((e.clientX - r.left) * W) / (r.width || W) - L, 0, PW) / PW) * (b - a);
+    const t = a + (clamp(((e.clientX - r.left) * W) / (r.width || W) - L, 0, PW) / PW) * (b - a);
     const tt = hoverTs.reduce<number | null>((best, q) => (best == null || Math.abs(q - t) < Math.abs(best - t) ? q : best), null) ?? t;
     setHv(tt);
     c.show(e, [fT(tt), ...series.slice(0, 3).map((x, i) => `${x.label}  ${fmtY(valAt(i, tt))}`)].join('\n'));
@@ -105,7 +105,7 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
       })
       .join(t('sep.group'))}${limits.map((l) => `${t('sep.group')}${l.name ?? t('line.limit')} ${fmtY(l.v)}`).join('')}`,
   });
-  const base = Y(clampN(0, lo, hi));
+  const base = Y(clamp(0, lo, hi));
   const gaps: Array<[number, number]> = [];
   for (const x of series) {
     let prev: Pt | null = null;
@@ -157,7 +157,7 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
     .join('');
   const clip = `${uid}c`;
   return (
-    <ChartBox name="LineChart" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table} frame={frame}>
+    <ChartBox name="LineChart" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table}>
       <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
         <Hatch id={uid} />
         {/* Values outside yMin..yMax stop at the plot edge; the margin keeps in-range strokes and dots whole. */}
