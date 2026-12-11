@@ -1,10 +1,8 @@
 // A launch from the app bundle: the app's `Resources/distribution.json`, its components (components.ts `prepareComponents`), config.json in the support dir and
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
-  appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
-  writeSync,
+  chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
@@ -56,19 +54,13 @@ export function packagedConfigPath(resources: string, supportBase: string): stri
   return manifest === null ? null : join(supportBase, manifest.id, 'config.json');
 }
 
-/** The line distribution_seed.py prints on stdout as the merge goes: characters done, characters in all. */
-const PROGRESS = /^progress (\d+) (\d+)$/;
-
 export interface PackagedPorts {
-  /**
-   * Runs `file` to its exit, stdin closed: stdout and stderr appended to `log` when given, else stdout dropped and stderr returned.
-   * Each `PROGRESS` line of stdout goes to `progress`.
-   */
-  run(file: string, args: string[], log?: string, progress?: (done: number, total: number) => void): Promise<{ status: number | null; stderr: string }>;
+  /** Runs `file` to its exit, stdin closed: stdout and stderr appended to `log` when given, else stdout dropped and stderr returned. */
+  run(file: string, args: string[], log?: string): Promise<{ status: number | null; stderr: string }>;
 }
 
 export const nodePorts: PackagedPorts = {
-  run(file, args, log, progress) {
+  run(file, args, log) {
     return new Promise((resolve, reject) => {
       const fd = log === undefined ? null : openSync(log, 'a');
       let settled = false;
@@ -85,16 +77,9 @@ export const nodePorts: PackagedPorts = {
         settle(() => reject(e));
         return;
       }
-      // latin1 keeps each byte: the log gets stdout as written, and the progress lines are ASCII.
-      let stderr = '', line = '';
+      let stderr = '';
       child.stdout!.on('data', (chunk: Buffer) => {
         if (fd !== null) writeSync(fd, chunk);
-        const lines = (line + chunk.toString('latin1')).split('\n');
-        line = lines.pop()!;
-        for (const l of lines) {
-          const m = PROGRESS.exec(l.replace(/\r$/, ''));
-          if (m) progress?.(Number(m[1]), Number(m[2]));
-        }
       });
       child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
       child.on('error', (e) => settle(() => reject(e)));
@@ -106,11 +91,10 @@ export const nodePorts: PackagedPorts = {
 /** The window a launch shows while it prepares (index.ts). */
 export interface PreparingView {
   open(): void;
-  progress(done: number, total: number): void;
   close(): void;
 }
 
-/** How long a launch prepares before its PreparingView opens without a progress line. */
+/** How long a launch prepares before its PreparingView opens. */
 export const PREPARING_DELAY_MS = 400;
 
 export interface PackagedLaunch {
@@ -131,8 +115,6 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
   return existsSync(join(resources, 'components/web-ui/payload')) ? join(resources, 'components/web-ui/payload/ui') : null;
 }
 
-const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-
 /** `<dir>/<name>`, else `<name>-2`, `-3` … : the first that does not exist. */
 function freePath(dir: string, name: string): string {
   let path = join(dir, name);
@@ -150,11 +132,11 @@ function payloadPackage(payload: string): string {
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
- * After the instance lock: resolves the components, seeds or migrates the character library,
+ * After the instance lock: resolves the components, seeds the character library on the first launch,
  * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, the old file
  * backed up first. Throws ConfigError when the components, the seed or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
- * `view` opens at the migration's first progress line or once `delayMs` has passed, and is closed before this settles.
+ * `view` opens once `delayMs` has passed, and is closed before this settles.
  */
 export async function preparePackaged(options: PackagedOptions, ports: PackagedPorts = nodePorts, view: PreparingView | null = null,
   delayMs = PREPARING_DELAY_MS): Promise<PackagedLaunch | null> {
@@ -166,17 +148,14 @@ export async function preparePackaged(options: PackagedOptions, ports: PackagedP
   };
   const timer = setTimeout(show, delayMs);
   try {
-    return await prepare(options, ports, (done, total) => {
-      show();
-      view?.progress(done, total);
-    });
+    return await prepare(options, ports);
   } finally {
     clearTimeout(timer);
     if (shown) view!.close();
   }
 }
 
-async function prepare(options: PackagedOptions, ports: PackagedPorts, progress: (done: number, total: number) => void): Promise<PackagedLaunch | null> {
+async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<PackagedLaunch | null> {
   const { resources, platform } = options;
   const manifest = distribution(resources);
   if (manifest === null) return null;
@@ -247,7 +226,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
     if (r.status !== 0) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: r.stderr }));
     return join(output, 'current.json');
   };
-  let migrationLog: string | null = null;
   if (typeof config.character_catalog === 'string' && !existsSync(config.character_catalog)) {
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
@@ -283,7 +261,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       try {
         const problem = catalogProblem(await compose(stage));
         if (problem !== null) throw new ConfigError(problem);
-        writeAtomic(join(stage, 'distribution-seed.json'), JSON.stringify({ schema: 'endfield-distribution-seed/v1', seed_build: build }));
         mkdirSync(dirname(library), { recursive: true });
         try {
           renameSync(stage, library);
@@ -295,48 +272,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       }
     }
     config.character_catalog = join(library, 'current.json');
-  } else if (typeof config.character_catalog === 'string') {
-    const previous = config.character_catalog;
-    let marked: unknown;
-    try {
-      marked = JSON.parse(readFileSync(join(dirname(previous), 'distribution-seed.json'), 'utf8')).seed_build;
-    } catch {
-      // A catalog without a readable marker is not this seed's.
-      marked = undefined;
-    }
-    // A seed without characters would only copy the existing library into a new generation: it stays.
-    const emptySeed = resolved.characters.length === 0 && !seedLacking.some((id) => id.startsWith('characters.'));
-    const reseed = marked !== build && !emptySeed;
-    if (reseed && seedLacking.length > 0) {
-      // The existing library stays; a later launch with every seed component migrates it.
-      appendLog(logDir(), 'companion', `seed migration deferred: ${seedLacking.join(' ')}`);
-    } else if (reseed) {
-      const { agentd, python } = seedTools();
-      const priorHash = sha256(readFileSync(previous));
-      const next = freePath(join(support, 'character-libraries'), `seed-${build}`);
-      const log = join(support, 'seed-migration.log');
-      writeFileSync(log, '', { mode: 0o600 });
-      chmodSync(log, 0o600);
-      const seed = freePath(support, `.characters-${build}`);
-      let problem: string | null;
-      try {
-        const seedCatalog = await compose(seed);
-        const r = await ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
-          '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next], log, progress);
-        problem = r.status !== 0 ? `角色库迁移失败，原目录未替换；见 ${log}` : catalogProblem(join(next, 'current.json'));
-      } catch (e) {
-        problem = `角色库迁移失败，原目录未替换：${e instanceof Error ? e.message : String(e)}`;
-      } finally {
-        rmSync(seed, { recursive: true, force: true });
-      }
-      if (problem === null) {
-        config.character_catalog = join(next, 'current.json');
-        migrationLog = log;
-      } else {
-        // The previous library stays; the next launch tries again.
-        appendLog(logDir(), 'companion', `ERROR ${problem}`);
-      }
-    }
   }
   // Recompute managed paths on every launch so moving the app is safe.
   config.avatar_app = avatar;
@@ -348,21 +283,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
   if (original !== text) {
     writeAtomic(configPath, text, 0o600);
-    if (migrationLog !== null && typeof config.character_catalog === 'string') {
-      // Old generations only pin blocks of replaced app bundles; the new one holds its own clones.
-      const current = basename(dirname(config.character_catalog)), libraries = join(support, 'character-libraries');
-      const stale = [
-        ...readdirSync(libraries).filter((n) => (n.startsWith('seed-') && n !== current) || n.startsWith('.seed-')).map((n) => join(libraries, n)),
-        ...readdirSync(support).filter((n) => n.startsWith('.characters-')).map((n) => join(support, n)),
-      ];
-      for (const dir of stale) {
-        try {
-          rmSync(dir, { recursive: true });
-        } catch (e) {
-          appendFileSync(migrationLog, `旧角色库未能删除：${dir}：${e instanceof Error ? e.message : String(e)}\n`);
-        }
-      }
-    }
   }
   const catalog = config.character_catalog;
   if (typeof catalog === 'string' && basename(catalog) === 'current.json'

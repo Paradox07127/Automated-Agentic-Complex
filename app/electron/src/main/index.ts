@@ -221,14 +221,9 @@ function preparingWindow(): PreparingView {
         fullscreenable: false, title: 'Agentic Complex', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
-<p id="line">${i18n.t('appMain:preparing.line')}</p></body>`;
+<p>${i18n.t('appMain:preparing.line')}</p></body>`;
       // Rejected when the window closes before the page loads.
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
-    },
-    progress(done, total) {
-      if (!win || win.isDestroyed()) return;
-      const text = i18n.t('appMain:preparing.progress', { done, total });
-      win.webContents.executeJavaScript(`document.getElementById('line').textContent = ${JSON.stringify(text)}`).catch(() => {});
     },
     close() {
       if (win && !win.isDestroyed()) win.destroy();
@@ -237,7 +232,7 @@ function preparingWindow(): PreparingView {
   };
 }
 
-// The packaged launch prepares with the app ready, for its progress window; everything below runs after it.
+// The packaged launch prepares with the app ready, for its preparing window; everything below runs after it.
 await app.whenReady();
 /** 界面语言: config.json's `ui_language`, or the first of the system's languages the app has. */
 const uiLanguageNow = (): UiLanguage => uiLanguage(readObject(configPath).ui_language, app.getPreferredSystemLanguages());

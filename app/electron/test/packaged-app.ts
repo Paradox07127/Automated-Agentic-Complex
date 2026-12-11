@@ -31,7 +31,7 @@ export function library(version: string): Record<string, string | Buffer> {
   };
 }
 
-/** The agentd seed tools: compose writes `library(seed.version)` to `--output`; distribution_seed.py copies the seed there. */
+/** The agentd seed tools: compose writes `library(seed.version)` to `--output`. */
 export function fakeTools(seed = { version: '1' }) {
   const calls: { tool: string; args: string[]; log?: string }[] = [];
   const pruneCalls: { file: string; args: string[] }[] = [];
@@ -68,7 +68,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     windows ? { id: 'runtime.python', entrypoints: { python: 'python.exe' }, files: { 'python.exe': '' } }
       : { id: 'runtime.python', entrypoints: { python: 'bin/python3' }, files: { 'bin/python3': '#!/bin/sh\n' } },
     { id: 'agentd', entrypoints: { launcher: 'agentd_launcher.py' },
-      files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '', 'agentd/distribution_seed.py': '' } },
+      files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '' } },
     { id: 'harness.pi', entrypoints: { node: 'node/bin/node' }, files: { 'node/bin/node': '' } },
     { id: 'characters.fixture', entrypoints: {}, files: { 'fixture-1.0.0.acchar': packageBytes({ 'character.json': { id: 'fixture' } }) } },
   ];

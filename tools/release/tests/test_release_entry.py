@@ -597,7 +597,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         self.assertFalse(shipping_path('app/.swiftpm/ide-state'))
         self.assertFalse(shipping_path('app/build/releases/Agentic Complex.app/Contents/MacOS/AgenticComplex'))
         self.assertTrue(shipping_path('app/build_app.sh'))
-        self.assertTrue(shipping_path('agent/agentd/distribution_seed.py'))
+        self.assertTrue(shipping_path('agent/agentd/character_tool.py'))
         self.assertTrue(shipping_path('private/renderer/host/Sources/NativeHostBridge/HostBridge.mm'))
     def test_the_electron_shell_and_helper_sources_ship_and_their_builds_and_tests_do_not(self):
         sources=['app/electron/src/main/index.ts','app/electron/package.json','app/electron/build.mjs',

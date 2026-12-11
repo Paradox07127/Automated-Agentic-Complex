@@ -137,7 +137,7 @@ class BuildComponentsTests(unittest.TestCase):
             'harness.pi': {'node': 'node/bin/node'},
             'agentd': {'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                       'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
-                      'install_hooks': 'agentd/tools/install_hooks.py', 'distribution_seed': 'agentd/distribution_seed.py',
+                      'install_hooks': 'agentd/tools/install_hooks.py',
                       'fbx_tool': 'tools/fbx-motion'},
             # app/electron/src/main/components.ts reads these two.
             'voice.gsv': {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'},

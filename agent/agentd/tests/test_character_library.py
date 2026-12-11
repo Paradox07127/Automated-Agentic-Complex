@@ -472,13 +472,16 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
     def test_a_replace_whose_import_records_cannot_be_written_keeps_the_package_that_holds_them(self):
-        import distribution_seed
+        import character_library
         import outfit_tool
         def graft(package, donor, overlay, appearances):
             for appearance in appearances: imported_overlay(package, overlay, appearance)
+        def full_disk(path, value):
+            if path.name == "imports.json": raise OSError(28, "No space left on device")
+            write_json(path, value)
         library = self.installed_with_an_outfit()
         with mock.patch.object(outfit_tool, "graft", graft), \
-                mock.patch.object(distribution_seed, "write_json", side_effect=OSError(28, "No space left on device")), \
+                mock.patch.object(character_library, "write_json", full_disk), \
                 self.assertRaises(OSError):
             library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
         package = library.package("fixture")
@@ -590,33 +593,6 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(PackageError, "shared_scene_identity_mismatch"):
             library.install(pack(self.root / "three"))
         self.assertEqual([e["id"] for e in library.snapshot()["characters"]], ["one", "two"])
-
-    def test_a_seed_without_a_voice_keeps_the_voice_the_user_installed(self):
-        from distribution_seed import merge_seed
-        from resource_store import digest
-        existing = Library(self.root / "existing"); existing.install(published(self.root / "voiced", voice_model=True))
-        voice = existing.package("fixture").components["voice"]
-        seed = Library(self.root / "seed"); seed.install(published(self.root / "newer", "1.0.1", "fixture-v2"))
-        catalog = existing.root / "current.json"
-        merge_seed(seed.root / "current.json", "2", catalog, digest(catalog), self.root / "merged")
-        package = Library(self.root / "merged").package("fixture")
-        self.assertEqual((package.version, package.components["voice"]), ("1.0.1", voice))
-        self.assertEqual({name: (package.root / name).read_bytes() for name in package.voice_files},
-                         {"voice/zh/ar.gguf": b"ar", "voice/zh/reference-1.wav": b"ref"})
-        self.assertTrue((self.root / "merged/packages/fixture/1.0.1.unpacked/voice/zh/ar.gguf").is_file())
-
-    def test_a_seed_merge_carries_the_imports_a_removed_character_keeps(self):
-        from distribution_seed import merge_seed
-        from resource_store import digest
-        existing = Library(self.root / "existing"); existing.install(published(self.root / "base"))
-        fixture(self.root / "other", "other"); existing.install(pack(self.root / "other"))
-        records = existing.imports_dir("other") / "outfit"
-        write_json(records / "imports.json", {"imports": []}); (records / "source.zip").write_bytes(b"source")
-        existing.remove("other")
-        seed = Library(self.root / "seed"); seed.install(published(self.root / "newer", "1.0.1", "fixture-v2"))
-        catalog = existing.root / "current.json"
-        merge_seed(seed.root / "current.json", "2", catalog, digest(catalog), self.root / "merged")
-        self.assertEqual((Library(self.root / "merged").imports_dir("other") / "outfit/source.zip").read_bytes(), b"source")
 
     def test_the_tool_installs_and_lists_a_package_file(self):
         library = self.root / "library"

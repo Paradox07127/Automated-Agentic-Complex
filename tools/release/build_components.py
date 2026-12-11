@@ -388,7 +388,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
-                     'install_hooks': 'agentd/tools/install_hooks.py', 'distribution_seed': 'agentd/distribution_seed.py',
+                     'install_hooks': 'agentd/tools/install_hooks.py',
                      'fbx_tool': 'tools/' + fbx_name, **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))

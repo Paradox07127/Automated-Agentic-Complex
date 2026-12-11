@@ -1,14 +1,14 @@
 // A launch from the app bundle: distribution.json,
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { nodePorts, packagedConfigPath, packagedContents, type PackagedPorts, preparePackaged, webRoot } from '../src/main/packaged.ts';
+import { nodePorts, packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
@@ -149,12 +149,7 @@ test('a library of the old package format is deleted and a new one seeded; one o
   write(join(old, 'packages/fixture/1.0.0/character.json'), '{}');
   rmSync(dirname(seeded as string), { recursive: true });
   write(configPath, JSON.stringify({ ...readJSON(configPath), character_catalog: join(old, 'current.json'), mute: true }));
-  // As the real distribution_seed.py: it cannot read a v1 library.
-  const seedTool: PackagedPorts = {
-    run: (file, args, log, progress) => (args.some((a) => a.endsWith('distribution_seed.py'))
-      ? Promise.resolve({ status: 2, stderr: 'unsupported_catalog_schema' }) : tools.ports.run(file, args, log, progress)),
-  };
-  await preparePackaged(app.options, seedTool);
+  await preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, seeded);
   assert.equal(readJSON(configPath).mute, true);
   assert.equal(existsSync(old), false);
@@ -163,26 +158,9 @@ test('a library of the old package format is deleted and a new one seeded; one o
   const own = join(root, 'own-library');
   write(join(own, 'current.json'), v1);
   write(configPath, JSON.stringify({ ...readJSON(configPath), character_catalog: join(own, 'current.json') }));
-  await preparePackaged(app.options, seedTool);
+  await preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, seeded);
   assert.equal(existsSync(join(own, 'current.json')), true);
-});
-
-test('a migration that fails is logged and the launch goes on with the existing library', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const first = readJSON(configPath).character_catalog;
-  app.edit((d) => { d.buildVersion = '20261127.1'; });
-  const failing: PackagedPorts = {
-    run: (file, args, log, progress) => (args.some((a) => a.endsWith('distribution_seed.py'))
-      ? Promise.resolve({ status: 1, stderr: '' }) : tools.ports.run(file, args, log, progress)),
-  };
-  assert.ok(await preparePackaged(app.options, failing));
-  assert.equal(readJSON(configPath).character_catalog, first);
-  assert.deepEqual(readdirSync(join(app.support, 'character-libraries')).filter((n) => n.startsWith('seed-20261126.1')), ['seed-20261126.1']);
-  assert.equal(loadConfig(configPath, 'mac').character, 'fixture');
-  await flushLogs();
-  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: ERROR 角色库迁移失败，原目录未替换；见 .*seed-migration\.log/);
 });
 
 test('a config.json that is not JSON stops the launch with its path and is left as it is', async (t) => {
@@ -247,7 +225,7 @@ test('the run port: stderr comes back without a log, both streams go to the log 
   assert.deepEqual(await nodePorts.run(process.execPath, ['-e', script]), { status: 3, stderr: 'err\n' });
   writeFileSync(log, 'before\n');
   assert.deepEqual(await nodePorts.run(process.execPath, ['-e', script], log), { status: 3, stderr: '' });
-  // stdout passes through the shell for its progress lines, stderr goes to the log directly: their order may differ.
+  // stdout passes through the shell, stderr goes to the log directly: their order may differ.
   const [before, ...rest] = readFileSync(log, 'utf8').split('\n');
   assert.deepEqual([before, ...rest.sort()], ['before', '', 'err', 'out']);
 });

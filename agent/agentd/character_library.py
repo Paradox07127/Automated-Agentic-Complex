@@ -760,8 +760,8 @@ class Library:
         return len(outfits), len(takes) + len(dances)
 
     def _not_carried_over(self, character):
-        """Mark each live outfit and motion take import record of character not carried over, as distribution_seed.reapply
-        marks one it cannot rebuild; returns them as its failures. MMD motions are left to mmd-sync."""
+        """Mark each live outfit and motion take import record of character not carried over, as reapply marks one
+        it cannot rebuild; returns them as its failures. MMD motions are left to mmd-sync."""
         when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         reason = "damaged_package: the package these imports were made on cannot be read"
         failures = []
@@ -817,10 +817,9 @@ class Library:
             failures = []
             # The overlay is per version: another version's is rebuilt from the import records.
             if current is not None and current.version != installed.version and any(self.import_counts(current)):
-                import distribution_seed
                 (self.root / "user").mkdir(exist_ok=True)
                 work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
-                try: failures = distribution_seed.reapply(self, installed, current, work)
+                try: failures = reapply(self, installed, current, work)
                 except BaseException:
                     self.publish(old + [current], before=before, retained=retained)
                     raise
@@ -998,6 +997,85 @@ class Library:
         return snapshot
 
 
+def reapply(target, base, previous, work):
+    """Publish the overlay of base, the package installed in target (the one Library.install replaced previous with),
+    rebuilt from the live imports of previous, the user's package of its character; returns their failures as
+    (record, reason). Each import writes into a copy of the overlay the ones before it wrote: graft(package, donor, overlay,
+    appearances) and import_file(package, source, format, overlay, ...) see package as base with that overlay. An import that
+    cannot be rebuilt is left out and its record marked; an overlay that cannot be published marks every record. Only a
+    verdict on the import's data (import_errors) marks a record: any other error (disk full) aborts the install. MMD motions
+    are left to mmd-sync, which bakes them again later."""
+    records = target.imports_dir(base.id)
+    outfits, motions = records / "outfit" / "imports.json", records / "motion" / "imports.json"
+    if not outfits.exists() and not motions.exists(): return []
+    # Imported only here: a library without imports needs none of the importers.
+    import motion_tool
+    import outfit_tool
+    from motion.zip_import import Failure
+    # What a malformed import or a file missing from it raises.
+    import_errors = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
+    outfit_index = read_json(outfits) if outfits.exists() else None
+    motion_index = read_json(motions) if motions.exists() else None
+    take = motion_tool.motion_import(".take") if motion_index is not None else None
+    # An import base already holds (a file sealed with previous's overlay) stays as it is: importing it again is refused.
+    held = set(outfit_tool.imported(base))
+    appearances = [a for a in outfit_tool.imported(previous) if a not in held]
+    takes = [e for e in (motion_index or {}).get("imports", [])
+             if e["format"] != "vmd" and e["removed_at"] is None and e["action"] is not None]
+    if takes:
+        held = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]}
+        takes = [e for e in takes if e["action"] not in held]
+    if not appearances and not takes: return []
+    built_from = base.key_text
+    overlay, applied, failures = None, [], []
+
+    def stage(name):
+        output = work / name
+        if overlay is None: output.mkdir()
+        else: shutil.copytree(overlay, output)
+        return output, Package(base.path, output, base.unpacked)
+    for n, appearance in enumerate(appearances):
+        try:
+            output, current = stage("outfit-%d" % n)
+            outfit_tool.graft(current, previous, output, [appearance])
+        except import_errors as error:
+            shutil.rmtree(work / ("outfit-%d" % n), ignore_errors=True)
+            failures.append((("outfit", appearance), "%s: %s" % (type(error).__name__, error)))
+        else: overlay = output; applied.append(("outfit", appearance))
+    for n, entry in enumerate(takes):
+        sources = motions.parent
+        try:
+            output, current = stage("motion-%d" % n)
+            report = previous.root / "provenance" / (entry["format"] + "-" + entry["action"][len(entry["format"]) + 1:] + ".json")
+            options = read_json(report) if report.exists() else None
+            parts = motion_tool.motion_import(".pipeline").import_file(
+                current, sources / entry["source"]["file"], entry["format"], output,
+                take=options["source"]["take"] if options else 0, title=entry["title"],
+                bgm=sources / entry["bgm"]["file"] if entry["bgm"] else None,
+                bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
+                foot_lock=options["tracks"]["body"]["foot_lock"] if options else True)
+        except import_errors as error:
+            shutil.rmtree(work / ("motion-%d" % n), ignore_errors=True)
+            failures.append((("motion", entry), "%s: %s" % (type(error).__name__, error)))
+        else:
+            overlay = output; applied.append(("motion", entry))
+            entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
+    if overlay is not None:
+        try: target.publish_overlay(base.id, overlay, built_from=built_from)
+        except ValueError as error:
+            failures += [(record, "publish_failed: %s" % error) for record in applied]
+    when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    for (kind, record), reason in failures:
+        print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
+        if kind == "outfit":
+            for entry in (outfit_index or {}).get("imports", []):
+                if entry["appearance"] == record and entry["removed_at"] is None: entry.update(removed_at=when, migration_failure=reason)
+        else: record["removed_at"] = when
+    if outfit_index is not None: write_json(outfits, outfit_index)
+    if motion_index is not None: take.check_index(motion_index); write_json(motions, motion_index)
+    return failures
+
+
 def without_voice_model(package):
     """(character.json bytes, package files) of package as it leaves its owner's devices: one with a voice model loses its
     voice component and the model's files, its character.json rewritten; one without keeps its own (bytes None)."""
@@ -1007,14 +1085,12 @@ def without_voice_model(package):
     return json_bytes(document), [name for name in package.files() if name not in package.voice_files]
 
 
-def write_package(package, output, definition=None, names=None, extra=None):
+def write_package(package, output, definition=None, names=None):
     """Write the merged entries names (default all) of package to the new file output, character.json as definition when
-    given; extra: more entries for container.write. The caller places output."""
+    given. The caller places output."""
     names = ["character.json", *(package.files() if names is None else names)]
     with ExitStack() as stack:
         entries = stack.enter_context(merged_entries(package, names))
-        for owner, owned in extra or ():
-            entries.update(stack.enter_context(merged_entries(owner, owned)))
         if definition is not None: entries["character.json"] = definition
         container.write(output, entries)
 

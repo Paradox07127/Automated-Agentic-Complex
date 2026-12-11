@@ -66,8 +66,7 @@
     "importFailed": "导入失败：{{detail}}"
   },
   "preparing": {
-    "line": "正在准备角色资源…",
-    "progress": "正在准备角色资源（{{done}}/{{total}}）…"
+    "line": "正在准备角色资源…"
   },
   "missing": {
     "stillRunning": "托盘菜单与后台服务仍在运行。",

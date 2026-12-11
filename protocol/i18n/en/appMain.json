@@ -66,8 +66,7 @@
     "importFailed": "Import failed: {{detail}}"
   },
   "preparing": {
-    "line": "Preparing Operator resources…",
-    "progress": "Preparing Operator resources ({{done}}/{{total}})…"
+    "line": "Preparing Operator resources…"
   },
   "missing": {
     "stillRunning": "The tray menu and the background service are still running.",
