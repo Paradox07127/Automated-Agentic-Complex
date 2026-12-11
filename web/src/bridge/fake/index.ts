@@ -40,7 +40,7 @@ import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' w
 import { createDispatcher } from './agentd';
 import { createFakeDesktop } from './desktop';
 import { exampleRoutes } from './endpoints';
-import { feedScript, playOnce, replyScript, scriptedStream } from './feed';
+import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
 import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
@@ -60,9 +60,9 @@ export const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
 /** Ops each surface may send. */
 export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
 /** Void ops sent without waiting for the reply. */
-export const SYNC_OPS: readonly string[] = ops.kinds.sync;
+const SYNC_OPS: readonly string[] = ops.kinds.sync;
 /** A `'host:…'` bit is on only when the native host has what it names. */
-export const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
+const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
 
 export interface FakeBridgeOptions {
   surface: Surface;
@@ -89,7 +89,7 @@ const FAKE_HOOK_INSTALL_STEPS = [
 function refused(op: string): (...args: unknown[]) => unknown {
   if (/\.(subscribe|on[A-Z]\w*)$/.test(op)) return () => none;
   if (SYNC_OPS.includes(op)) return () => {};
-  return () => Promise.reject(Object.assign(new Error(`not_implemented: ${op}`), { code: 'not_implemented', detail: op }));
+  return () => Promise.reject(Object.assign(new Error(`op_not_allowed: ${op}`), { code: 'op_not_allowed', detail: op }));
 }
 
 /** Replaces every op outside `SURFACE_OPS[surface]` with its `refused` stub. */
@@ -159,6 +159,7 @@ function fakeDetails(suspended: boolean): AvatarDetails {
 const TTS_DEMO: Readonly<Record<string, RuntimeSnapshot['tts']>> = { 'voice-503': { provider: 'remote-ws', state: 'unreachable', reason: 'probe:http_503', retry_after_s: null }, 'voice-keychain': { provider: 'none', state: 'off', reason: 'secret_store_unavailable', retry_after_s: null } };
 
 function runtimeSnapshot(
+  revision: number,
   processes: Record<SupervisorTarget, ProcessState>,
   avatar: AvatarState,
   character: string,
@@ -168,7 +169,7 @@ function runtimeSnapshot(
     state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, stage: null, code: null, detail: null,
   });
   return {
-    revision: 1,
+    revision,
     phase: 'interactive',
     config_error: null,
     processes: { agentd: process(processes.agentd), avatar: process(processes.avatar) },
@@ -282,6 +283,14 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     accessibility: 'granted', screenRecording: 'granted', microphone: 'granted',
     automation: 'denied', browserAutomation: 'notDetermined', inputMonitoring: 'notDetermined', notifications: 'granted',
   };
+  const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
+  let revision = 1;
+  const runtimeNow = () => runtimeSnapshot(revision, processes, avatar, character, services.runtime());
+  // As the shell's replayed push: still freezes timers and streams, not state, so a change goes out then too.
+  const publish = () => {
+    revision += 1;
+    runtimeListeners.forEach((l) => l(runtimeNow()));
+  };
 
   return gate({
     surface: opts.surface,
@@ -300,8 +309,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       action: done,
       look: async () => ({ requestId: 'fake-look' }),
       openQuickInput: done,
-      runtime: async () => runtimeSnapshot(processes, avatar, character, services.runtime()),
-      onRuntime: () => none,
+      runtime: async () => runtimeNow(),
+      onRuntime: (cb) => {
+        runtimeListeners.add(cb);
+        queueMicrotask(() => runtimeListeners.has(cb) && cb(runtimeNow()));
+        return () => void runtimeListeners.delete(cb);
+      },
     },
     agentd: {
       request: (method, path, body, headers) => request(method, path, body, headers),
@@ -311,11 +324,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
-        const stop = scriptedStream(feedScript, still, onEvent);
-        return () => {
-          listeners.delete(onEvent);
-          stop();
-        };
+        return () => void listeners.delete(onEvent);
       },
     },
     diag: {
@@ -348,20 +357,27 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       desktopShortcut: async () => null,
       onChange: () => none,
     },
-    services: services.ops,
+    services: { ...services.ops, save: async (id, record) => {
+      const result = await services.ops.save(id, record);
+      publish();
+      return result;
+    } },
     components: { list: async () => COMPONENTS_IN_USE.map((c) => ({ ...c })) },
     permissions: {
       status: async () => ({ ...permissions }),
       request: async (kind) => permissions[kind],
       openSettings: done,
     },
-    onboarding: createFakeOnboarding(opts.surface),
+    onboarding: createFakeOnboarding(),
     guide: createFakeGuide(hashQuery),
     avatar: {
       state: async () => ({ ...avatar }),
       // `demo=suspended`: rendering is paused, so the host reports why and sends no stats.
       details: async () => fakeDetails(hashQuery().get('demo') === 'suspended'),
-      setVisible: async (v) => void (avatar.visible = v),
+      setVisible: async (v) => {
+        avatar.visible = v;
+        publish();
+      },
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
@@ -407,13 +423,17 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         // Native keeps the hidden layers per character.
         hiddenLayers = [];
         imports.switched(id);
+        publish();
         return { ok: true };
       },
       importPackage: fakePackageImport(imports.progressed, still),
       removePackage: async (id) => {
         if (typeof id !== 'string') return { ok: true, cleanups: [] };
         removed.add(id);
-        if (id === character) character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
+        if (id === character) {
+          character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
+          publish();
+        }
         return { ok: true };
       },
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),

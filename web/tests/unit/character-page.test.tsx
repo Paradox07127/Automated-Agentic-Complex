@@ -587,9 +587,9 @@ describe('switches, layers and motions around the page', () => {
 
     it('says her process is not running in place of a list that never loads', async () => {
       const s = await bridge.app.runtime();
-      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({
-        ...s, character: { ...s.character, shown: null }, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } },
-      });
+      const stopped = { ...s, character: { ...s.character, shown: null }, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' as const } } };
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue(stopped);
+      vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), noop));
       await mount('&pane=motion');
       expect(await screen.findByText('读取动作失败：角色进程未运行')).toBeTruthy();
     });
@@ -623,12 +623,8 @@ describe('switching characters on the page', () => {
     bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
     who = 'si';
-    const switchTo = bridge.character.switchTo.bind(bridge.character);
-    vi.spyOn(bridge.character, 'switchTo').mockImplementation(async (id) => {
-      const r = await switchTo(id);
-      if (r.ok) who = id;
-      return r;
-    });
+    // The host has her actions by the time it pushes the switch, before the page hears of it.
+    bridge.app.onRuntime((s) => void (who = s.character.current ?? who));
     const actions = bridge.avatar.actions.bind(bridge.avatar);
     // 示例甲 has nod too, and one action 示例乙 lacks.
     vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => (who === 'voice_a' ? [{ ...NOD }, { ...B_ONLY }] : actions()));
@@ -921,7 +917,9 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
   describe('设置 · 画面 · 大小 while she is not running', () => {
     it('holds the slider: a size sent then reaches no renderer and is not kept for her restart', async () => {
       const s = await bridge.app.runtime();
-      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
+      const stopped = { ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' as const } } };
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue(stopped);
+      vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
       render(
         <QueryClientProvider client={client()}>
           <CharGroup tab="render" />

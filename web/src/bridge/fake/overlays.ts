@@ -12,7 +12,7 @@ const FRAME = { x: 450, y: 40, width: 180, height: 280 };
 const BASE = { width: 150, height: 240 };
 const GROUND = 48;
 
-export const CAMERA_DEMO: CameraOverlayState = {
+const CAMERA_DEMO: CameraOverlayState = {
   area: FRAME,
   value: { yaw: 12, pitch: -4, zoom: 1.6 },
   editing: true,
@@ -20,7 +20,7 @@ export const CAMERA_DEMO: CameraOverlayState = {
   framing: 'full',
 };
 
-export const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, fullscreen: true, maxPercent: 200 };
+const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, fullscreen: true, maxPercent: 200 };
 
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
 

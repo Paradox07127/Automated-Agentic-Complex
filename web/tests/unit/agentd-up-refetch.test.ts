@@ -10,7 +10,7 @@ const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('refetchFailedWhenAgentdUp', () => {
-  it('re-reads a page query that failed while agentd was starting', async () => {
+  it.each(['running', 'external'] as const)('re-reads a page query that failed while agentd was starting once agentd is %s', async (state) => {
     const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
     refetchFailedWhenAgentdUp(client, (cb) => {
@@ -32,7 +32,7 @@ describe('refetchFailedWhenAgentdUp', () => {
     expect(observer.getCurrentResult().status).toBe('error');
 
     up = true;
-    push(snap('running'));
+    push(snap(state));
     await settle();
     expect(reads).toBe(2);
     expect(observer.getCurrentResult().data).toBe('brief');
@@ -59,32 +59,6 @@ describe('refetchFailedWhenAgentdUp', () => {
     answers.at(-1)!(true);
     await settle();
     expect(observer.getCurrentResult()).toMatchObject({ status: 'success', data: 'brief' });
-    off();
-  });
-});
-
-describe('refetchFailedWhenAgentdUp with an external agentd', () => {
-  it('refetchFailedWhenAgentdUp treats external agentd state as running', async () => {
-    const client = createQueryClient();
-    let push: (s: RuntimeSnapshot) => void = () => {};
-    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
-    let up = false;
-    let reads = 0;
-    const obs = new QueryObserver(client, {
-      queryKey: ['brief', 'ext'],
-      queryFn: () => {
-        reads += 1;
-        return up ? Promise.resolve('ok') : Promise.reject(new Error('down'));
-      },
-    });
-    push({ processes: { agentd: { state: 'starting' } } } as unknown as RuntimeSnapshot);
-    const off = obs.subscribe(() => {});
-    await new Promise((r) => setTimeout(r, 0));
-    up = true;
-    push({ processes: { agentd: { state: 'external' } } } as unknown as RuntimeSnapshot);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(reads).toBe(2);
-    expect(obs.getCurrentResult().data).toBe('ok');
     off();
   });
 });

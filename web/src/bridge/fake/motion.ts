@@ -46,7 +46,7 @@ export function fakePreviewView(): (v: PreviewView) => Promise<void> {
  * `avatar.motionChain`: check finds only clips the mock graph lacks and a replace or insert past its chain's end (lengths as the
  * mock graph has them, not as earlier edits leave them); apply always rebuilds.
  */
-export const fakeMotionChain = (): MotionChainOps => ({
+const fakeMotionChain = (): MotionChainOps => ({
   check: async (p: ChainProposal): Promise<ChainCheck> => {
     const clips = new Set(MOTION_GRAPH.clips.map((c) => c.name));
     const chains: Record<string, unknown[]> = MOTION_GRAPH.chains;
@@ -65,14 +65,15 @@ export const fakeMotionChain = (): MotionChainOps => ({
 /** Takes every entry; `character` is the current character, and a call for another is refused. Notes are stored, not counted, and dropped when empty. */
 export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'preview'> {
   const stored: Record<string, MotionOverrides> = {};
+  const mine = guardCharacter(character);
   return {
     motionOverrides: {
       get: async (c) => {
-        if (c !== character()) throw characterChanged(c);
+        mine(c);
         return copy(stored[c] ?? { chains: {}, pools: {}, blend_in: {} });
       },
       set: async (c, o) => {
-        if (c !== character()) throw characterChanged(c);
+        mine(c);
         const { notes, ...sent } = copy(o);
         stored[character()] = notes && Object.keys(notes).length > 0 ? { ...sent, notes } : sent;
         const applied = { chains: Object.keys(o.chains).length, pools: Object.keys(o.pools).length, blend_in: Object.keys(o.blend_in).length };
@@ -80,7 +81,7 @@ export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'prev
       },
     },
     playChain: async (c) => {
-      if (c !== character()) throw characterChanged(c);
+      mine(c);
     },
     motionChain: fakeMotionChain(),
     modSettings: fakeModSettings(),

@@ -1,6 +1,6 @@
 // The fake bridge's imported appearance: the `returns/avatar.json` sample `character.importOutfit` adds, per character.
 import type { CharacterAppearance, AvatarState, BridgeError, AgenticComplexBridge } from '../protocol';
-import { characterChanged } from './motion';
+import { guardCharacter } from './motion';
 
 const OUTFIT: CharacterAppearance = { id: 'mod_1a2b3c4d', name: '示例外观', desc: '导入的外观', kind: 'imported' };
 /** `demo=outfitwarn`: the import left two textures and a shader of the mod out. */
@@ -13,6 +13,7 @@ const WARNING = ['setting_fixed:glow'];
 export function fakeOutfit(current: () => string, avatar: AvatarState, demo: () => string | null) {
   /** Character → the warnings of her import. */
   const owners = new Map<string, string[]>();
+  const mine = guardCharacter(current);
   const ops: Pick<AgenticComplexBridge['character'], 'importOutfit' | 'removeOutfit'> = {
     importOutfit: async () => {
       const warnings = demo() === 'outfitwarn' ? WARNINGS : WARNING;
@@ -20,7 +21,7 @@ export function fakeOutfit(current: () => string, avatar: AvatarState, demo: () 
       return { ok: true, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...warnings] };
     },
     removeOutfit: async (c, id) => {
-      if (c !== current()) throw characterChanged(c);
+      mine(c);
       if (id !== OUTFIT.id || !owners.has(current())) {
         throw { code: 'not_imported', detail: `${current()} has no imported appearance ${id}` } satisfies BridgeError;
       }

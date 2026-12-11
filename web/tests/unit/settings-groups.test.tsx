@@ -711,7 +711,9 @@ describe('groups follow live state and the agentd-off lock', () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const save = vi.spyOn(bridge.settings, 'save');
       const s = await bridge.app.runtime();
-      vi.spyOn(bridge.app, 'runtime').mockResolvedValue({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' } } });
+      const stopped = { ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' as const } } };
+      vi.spyOn(bridge.app, 'runtime').mockResolvedValue(stopped);
+      vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
       window.agenticComplex = bridge;
       mountWithRouter(<CharGroup tab="render" />);
       await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');

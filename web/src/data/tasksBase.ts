@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getBridge, type AgentdConnection, type BridgeError } from '../bridge';
+import { getBridge, type AgentdConnection, type AgentdResponse, type BridgeError } from '../bridge';
 import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import {
@@ -47,12 +47,6 @@ export interface TasksBase {
   offline?: boolean;
 }
 
-export interface Got<T> {
-  status: number;
-  body: T | null;
-  error?: BridgeError;
-}
-
 export type LoadFail = 'not_found' | 'disconnected' | 'other';
 
 /** Why a read failed: code `offline` or an offline agentd = disconnected; 404 = endpoint missing; else other (bridge refusals included). */
@@ -77,11 +71,11 @@ export class TasksLoadError extends Error {
 }
 
 /** Why a read failed, as a sentence; never the raw code. */
-export function failText(res: Got<unknown>): string {
+export function failText(res: AgentdResponse<unknown>): string {
   return failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail }).text;
 }
 
-export async function get<T>(path: string): Promise<Got<T>> {
+export async function get<T>(path: string): Promise<AgentdResponse<T>> {
   const res = await request<T>('GET', path);
   return { status: res.status, body: res.status === 200 ? res.body : null, ...(res.error ? { error: res.error } : {}) };
 }
@@ -89,10 +83,10 @@ export async function get<T>(path: string): Promise<Got<T>> {
 /** Pages of a cursor-paged list (deliveries.py `_page`, at most 100 rows a page) from `cursor` on, as one reply; only the first unless `all`. A failed page fails it; `next` is the cursor left unread. */
 async function pages<K extends string, T>(
   key: K,
-  read: (query: string) => Promise<Got<Record<K, T[]> & { next_cursor: string | null }>>,
+  read: (query: string) => Promise<AgentdResponse<Record<K, T[]> & { next_cursor: string | null }>>,
   all: boolean,
   cursor: string | null = null,
-): Promise<Got<Record<K, T[]>> & { next: string | null }> {
+): Promise<AgentdResponse<Record<K, T[]>> & { next: string | null }> {
   const rows: T[] = [];
   for (;;) {
     const res = await read(`limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
@@ -104,7 +98,7 @@ async function pages<K extends string, T>(
 }
 
 /** Kinds of each reply; throws on a disconnect, or on any failure other than 404 (`what` names the read). */
-function check(all: Array<Got<unknown>>, conn: AgentdConnection, what: 'tasks' | 'pending'): Array<LoadFail | null> {
+function check(all: Array<AgentdResponse<unknown>>, conn: AgentdConnection, what: 'tasks' | 'pending'): Array<LoadFail | null> {
   const kinds = all.map((r) => classify(r, conn));
   if (kinds.includes('disconnected')) throw new TasksLoadError('disconnected', i18next.t('shell:agentdOffline'));
   const bad = all.find((_, i) => kinds[i] === 'other');
@@ -125,7 +119,7 @@ export interface PendingBase {
 }
 
 /** One pending read, mapped when it answers: an approval's seconds left count from then. */
-async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Promise<{ res: Got<T>; rows: R[] }> {
+async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Promise<{ res: AgentdResponse<T>; rows: R[] }> {
   const res = await get<T>(path);
   return { res, rows: res.body ? map(res.body, appNow()) : [] };
 }
@@ -136,7 +130,7 @@ export interface PendingReads {
   interactions: boolean;
 }
 
-const emptyPart = <R,>(): Promise<{ res: Got<unknown>; rows: R[] }> => Promise.resolve({ res: { status: 200, body: {} }, rows: [] });
+const emptyPart = <R,>(): Promise<{ res: AgentdResponse<unknown>; rows: R[] }> => Promise.resolve({ res: { status: 200, body: {} }, rows: [] });
 
 /** `/approvals` and `/agent/interactions` only, gated by owning plug-ins, so the time-critical items never wait for the task list. */
 export async function loadPending(on: PendingReads = { approvals: true, interactions: true }): Promise<PendingBase> {
@@ -229,7 +223,7 @@ export interface ListReads {
 }
 
 /** A read whose plug-in is off: not sent, read as empty. */
-const off = <T>(body: T): Promise<Got<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
+const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
 /** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
 export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null, all = false): Promise<TasksListPage> {

@@ -6,7 +6,7 @@ import { usePlugins } from '../shell/plugins';
 /** The one cache entry for `GET /blacklist`: the observe page's exclusions and the settings page's lists read it. */
 export const BLACKLIST_KEY = ['blacklist'] as const;
 
-export const readBlacklist = () => get<WireBlacklist>('/blacklist');
+const readBlacklist = () => get<WireBlacklist>('/blacklist');
 
 export function useBlacklist<T = WireBlacklist>(opts: Omit<UseQueryOptions<WireBlacklist, Error, T, typeof BLACKLIST_KEY>, 'queryKey' | 'queryFn'> = {}) {
   const on = usePlugins().screen_awareness;

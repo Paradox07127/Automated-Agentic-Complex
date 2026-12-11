@@ -5,7 +5,7 @@ import type { WireEpisodeDay } from '../domain/wire';
 /** The cache entries for `GET /episodes?date=`, one per day: observe, pipeline and the memory page's 出处 read them. */
 export const EPISODES_KEY = ['episodes'] as const;
 
-export const episodesKey = (date: string) => [...EPISODES_KEY, date] as const;
+const episodesKey = (date: string) => [...EPISODES_KEY, date] as const;
 
 export const readEpisodes = (date: string) => get<WireEpisodeDay>(`/episodes?date=${date}`);
 

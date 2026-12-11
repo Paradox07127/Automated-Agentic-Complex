@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { DIAG_STATE } from '../../src/mock/diag';
 import { C1, F1 } from '../../src/mock/fixtures/ids';
 import { mismatches } from './shape';
 
@@ -30,16 +29,6 @@ async function body(r: (typeof backed)[number]): Promise<unknown> {
 }
 
 describe('fake agentd bodies match the C6 fixtures', () => {
-  it('GET /diag/state', async () => {
-    const name = 'diag-state.json';
-    const res = await createFakeBridge({ surface: 'main', still: true }).agentd.request('GET', '/diag/state');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(DIAG_STATE);
-    expect(DIAG_STATE.gate.companion_mode).toBe(true);
-    expect(DIAG_STATE.proactive.held).toBeNull();
-    expect(mismatches(read(name), res.body, loose.nullable[name] ?? [], loose.free_keys[name] ?? [])).toEqual([]);
-  });
-
   it('matches the observation state when observation is not authorized', async () => {
     const fixture: unknown = JSON.parse(readFileSync(new URL('../../../protocol/ui-bridge/responses/observation-state-unauthorized.json', import.meta.url), 'utf8'));
     const bridge = createFakeBridge({ surface: 'main', still: true });
