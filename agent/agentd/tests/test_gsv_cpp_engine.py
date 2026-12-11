@@ -796,6 +796,12 @@ class PackageRoutesTest(Case):
         self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=zh"),
                          (404, {"error": "no_reference"}))
 
+    def test_a_library_kept_without_unpacked_entries_has_no_reference_and_no_profile(self):
+        self.library.keep_unpacked(False)
+        self.assertEqual(self.request("GET", "/voice/reference?character=voiced&id=reference-1"),
+                         (404, {"error": "no_reference"}))
+        self.assertEqual(self.request("GET", "/characters/voiced/voice")[1]["service"], {"reason": None, "profiles": []})
+
     def test_preview_speaks_through_the_running_engine_under_the_tuning(self):
         tuning = {**EMPTY, "temperature": 0.7, "sample_steps": 8}
         status, reply = self.request("POST", "/voice/preview", {"character": "voiced", "text": "早上好。", "tuning": tuning})

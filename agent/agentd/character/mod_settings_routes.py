@@ -17,9 +17,13 @@ def read(package):
     pack = read_json(package.resolve(package.native_entry["presentation"]))
     if pack_row(pack_rows.listed, pack, "interaction", "mod-settings.json"):
         data = read_json(package.named("interaction", "mod-settings.json"))
-        table.update(schema=data["schema"], appearances={
-            appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in entry["settings"]]}
-            for appearance, entry in data["appearances"].items()})
+        data = data if isinstance(data, dict) else {}
+        appearances = data.get("appearances", {})
+        # An appearance or a setting that is no object is skipped; an appearance without settings has none.
+        table.update(schema=data.get("schema", SCHEMA), appearances={
+            appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in settings if isinstance(s, dict)]}
+            for appearance, entry in (appearances.items() if isinstance(appearances, dict) else ())
+            if isinstance(entry, dict) and isinstance(settings := entry.get("settings", []), list)})
     return pack, table
 
 

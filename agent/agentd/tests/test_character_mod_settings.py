@@ -40,6 +40,16 @@ class ModSettingsRouteTest(BindingCase):
         status, body = self.request("GET", "/characters/fixture/mod-settings")
         self.assertEqual((status, body["appearances"]["mod_a"]["settings"]), (200, [dict(SETTINGS[0], icon=icon), SETTINGS[1]]))
 
+    def test_an_appearance_without_settings_and_a_setting_that_is_no_object_are_skipped(self):
+        table = copy.deepcopy(TABLE)
+        table["appearances"]["mod_a"]["settings"].append("bad")
+        table["appearances"]["mod_b"] = {"segments": []}
+        table["appearances"]["mod_c"] = "bad"
+        key = self.install(table).key_text
+        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
+                         (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
+                                "appearances": {"mod_a": {"settings": SETTINGS}, "mod_b": {"settings": []}}}))
+
     def test_a_pack_without_a_table(self):
         key = self.install(None).key_text
         self.assertEqual(key, "fixture@1.0.0#0")

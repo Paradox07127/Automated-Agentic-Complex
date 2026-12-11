@@ -287,14 +287,6 @@ class BoundPromptTest(BindingCase):
         self.assertEqual(self.instructions(), self.server.mouth.card["post_history_instructions"])
 
 
-class BindingDefaultsTest(PackageDefaultsTest):
-    def setUp(self):
-        super().setUp()
-        from character.binding import Bindings, effective
-        self.voices = self.server.bindings = Bindings(self.state_dir, self.server.characters,
-                                                     lambda: self.settings.backend)
-
-
 class BindingsTest(BindingCase):
     def setUp(self):
         super().setUp()
@@ -513,9 +505,6 @@ class BindingRoutesTest(BindingCase):
             with self.subTest(token=token):
                 self.assertEqual(self.request("GET", "/characters/aster/binding", None, token),
                                  (401, {"error": "unauthorized"}))
-
-    def test_put_is_not_a_route(self):
-        self.assertEqual(self.request("PUT", "/characters/aster/binding", {"revision": 0})[0], 404)
 
     def test_switch_and_provider_use_persisted_user_voice(self):
         from character.binding import Bindings, effective

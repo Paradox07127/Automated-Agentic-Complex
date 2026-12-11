@@ -73,8 +73,8 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost = library.import_path(args.source, replace=args.replace, repair=args.repair,
-                                            progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
+            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair,
+                                        progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)

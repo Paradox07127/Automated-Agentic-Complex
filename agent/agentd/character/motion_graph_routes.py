@@ -1,6 +1,6 @@
 """GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the package's key_text.
 GET /characters/<id>/motion-groups: an installed character's proposed pool members (motion.groups.propose)."""
-from character_library import read_json
+from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.groups import propose
 from route_registry import CHARACTER_MOTION_GRAPH_PATH, CHARACTER_MOTION_GROUPS_PATH
@@ -22,8 +22,13 @@ def route(h, method, path):
     graph = package.root / "animation" / "motion-graph.json" if package.native_entry is not None else None
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
-    else:
-        h.json(200, dict(read_json(graph), package_key=package.key_text))
+        return True
+    try:
+        document = read_json(graph)
+    except PackageError as error:  # an installed file cannot be read
+        h.json(409, {"error": str(error)})
+        return True
+    h.json(200, dict(document, package_key=package.key_text))
     return True
 
 
@@ -48,6 +53,11 @@ def _groups(h, cid):
     graph = root / "animation" / "motion-graph.json" if package.native_entry is not None else None
     if graph is None or not graph.is_file() or not (root / "actor" / "manifest.json").is_file():
         h.json(404, {"error": "motion_graph_missing"})
-    else:
-        h.json(200, propose(Pack(root), read_json(graph)))
+        return True
+    try:
+        document = read_json(graph)
+    except PackageError as error:  # an installed file cannot be read
+        h.json(409, {"error": str(error)})
+        return True
+    h.json(200, propose(Pack(root), document))
     return True

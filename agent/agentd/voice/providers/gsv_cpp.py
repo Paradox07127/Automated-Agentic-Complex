@@ -17,6 +17,7 @@ import time
 from urllib.parse import quote, urlsplit
 import wave
 
+from character_library import PackageError
 from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
@@ -79,7 +80,7 @@ def reference_id(reference):
 def voice_model(repository, package, language, variant, reference=None):
     """The VoiceModel on the variant's base model of the voice model in language of the available package whose id is
     package, whatever its voice is named, prompted by its reference clip whose id is reference, else its first; None for
-    package None, without such a model or with one of an unknown variant.
+    package None, without such a model, with one of an unknown variant or in a library that keeps no unpacked entries.
     Both variants run one AR (their base models extract the same semantic tokens), so the package's own variant does
     not pick the base model."""
     if package is None or not repository.available(package):
@@ -91,8 +92,11 @@ def voice_model(repository, package, language, variant, reference=None):
     if entry is None:
         return None
     clip = next((r for r in entry["references"] if reference_id(r) == reference), entry["references"][0])
-    return VoiceModel(found.id, language, found.version, variant, found.unpacked_path(entry["ar"]),
-                      found.unpacked_path(clip), clip["text"])
+    try:
+        ar, clip_path = found.unpacked_path(entry["ar"]), found.unpacked_path(clip)
+    except PackageError:  # not_unpacked
+        return None
+    return VoiceModel(found.id, language, found.version, variant, ar, clip_path, clip["text"])
 
 
 def package_profile(repository, package, language, variant):

@@ -43,6 +43,16 @@ class MotionGraphRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"),
                          (200, dict(GRAPH, package_key="fixture@1.0.0#0")))
 
+    def test_a_graph_that_is_not_json_is_a_conflict(self):
+        source, library = self.state_dir / "source", self.state_dir / "library"
+        with_graph(source, GRAPH); (source / "animation/motion-graph.json").write_text("{", encoding="utf-8")
+        Library(library).install(support.pack(source))
+        self.server.characters = Repository(library / "current.json")
+        for path in ("/characters/fixture/motion-graph", "/characters/fixture/motion-groups"):
+            with self.subTest(path=path):
+                status, body = self.request("GET", path)
+                self.assertEqual((status, body["error"].split(":")[0]), (409, "invalid_json"))
+
     def test_a_pack_without_a_graph(self):
         self.install(None)
         self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"), (404, {"error": "motion_graph_missing"}))

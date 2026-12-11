@@ -9,8 +9,11 @@ def read(package):
     if package.game_ref is None:
         return dict(fields=[], records=[])
     game = package.game_data()
+    # A record without its text is left out.
+    records = game.get("records", [])
     return dict(fields=[{k: x.get(k) for k in ("key", "label", "value")} for x in game["fields"]],
-                records=[r["text"] for r in game.get("records", [])])
+                records=[r["text"] for r in records if isinstance(r, dict) and isinstance(r.get("text"), str)]
+                if isinstance(records, list) else [])
 
 
 def route(h, method, path):

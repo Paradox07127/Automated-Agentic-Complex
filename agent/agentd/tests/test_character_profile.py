@@ -39,6 +39,17 @@ class ProfileRouteTest(BindingCase):
                        {"key": "race", "label": "种族", "value": None}],
             "records": ["第一段。", "第二段。"]}))
 
+    def test_a_record_without_text_is_left_out(self):
+        def build(root, cid):
+            fixture(root, cid)
+            path = root / "game-data/profile.json"
+            game = json.loads(path.read_text(encoding="utf-8"))
+            records = [RECORDS[0], {"id": "r2", "source": "table/e"}, "r3", {"id": "r4", "text": 4}]
+            path.write_text(json.dumps(dict(game, records=records), ensure_ascii=False), encoding="utf-8")
+        self.install(build, "fixture")
+        status, body = self.request("GET", "/characters/fixture/profile")
+        self.assertEqual((status, body["records"]), (200, ["第一段。"]))
+
     def test_a_package_without_game_data_is_empty(self):
         self.install(text_fixture, "aide")
         self.assertEqual(self.request("GET", "/characters/aide/profile"), (200, {"fields": [], "records": []}))

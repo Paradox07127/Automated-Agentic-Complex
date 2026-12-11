@@ -27,6 +27,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unicodedata
 import zipfile
@@ -373,7 +374,6 @@ class Package:
             ui = c["ui"] if "ui" in c else {}
             need(isinstance(ui, dict), "missing_base_component")
             self.game_ref = c["game_data"] if "game_data" in c else None
-            self.head_ref = ui["head"] if "head" in ui else None
         except (KeyError, TypeError) as error:
             raise PackageError("missing_base_component") from error
         card, game = self.card(), self.game_data() if self.game_ref is not None else None
@@ -541,17 +541,20 @@ class Library:
         path = self.root / self.catalog_name
         if not path.exists():
             need(self.catalog_name == CURRENT_CATALOG, "missing_catalog")
-            return dict(schema=SCHEMA, revision=0, characters=[])
+            return dict(schema=SCHEMA, revision=0, characters=[], unread=[])
         doc = read_json(path)
-        # Writers must not overwrite a catalog they cannot read; a bad entry is skipped.
+        # Writers must not overwrite a catalog they cannot read; a bad entry is skipped, kept in unread for the writers to
+        # write back as it is. unread never reaches current.json as a key.
         need(isinstance(doc, dict) and doc.get("schema") == SCHEMA and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
-        kept = {}
+        kept, doc['unread'] = {}, []
         for entry in doc['characters']:
             if isinstance(entry, dict) and isinstance(entry.get('id'), str) and ID.fullmatch(entry['id']) and \
                     isinstance(entry.get('package'), str) and isinstance(entry.get('version'), str) and \
                     (name := PACKAGE_NAME.fullmatch(entry['package'].removeprefix(f"packages/{entry['id']}/"))) and \
-                    name[1] == entry['version'] and entry['package'] == f"packages/{entry['id']}/{name[0]}":
-                kept.setdefault(entry['id'], entry)
+                    name[1] == entry['version'] and entry['package'] == f"packages/{entry['id']}/{name[0]}" and \
+                    entry['id'] not in kept:
+                kept[entry['id']] = entry
+            else: doc['unread'].append(entry)
         doc['characters'] = list(kept.values())
         if doc.get('default_character') not in list(kept): doc.pop('default_character', None)
         if type(doc.get('revision')) is not int: doc['revision'] = 0
@@ -592,7 +595,7 @@ class Library:
             return "skipped"
         current = self.snapshot()
         # snapshot leaves out a row it cannot read; that row's package and overlay are not to be deleted.
-        if len(read_json(self.root / self.catalog_name)["characters"]) != len(current["characters"]):
+        if current["unread"]:
             report("library prune skipped: the catalog holds a row it cannot read")
             return "skipped"
         named = {entry["package"].casefold() for entry in current["characters"]}
@@ -617,6 +620,10 @@ class Library:
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
+                # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
+                for aside in role.glob(".import-*.tmp/overlay") if keep_imports else ():
+                    overlay = next((role / entry["version"] for entry in current["characters"] if entry["id"] == role.name), None)
+                    if overlay is not None and not overlay.exists(): os.rename(aside, overlay)
                 for child in role.iterdir():
                     if keep_imports and child.name == "imports": continue
                     if f"{top}/{role.name}/{child.name}".casefold() not in kept: remove(child)
@@ -648,7 +655,8 @@ class Library:
     def load_entry(self, entry):
         """Open the package a catalog snapshot entry names, with its overlay."""
         path = self.root / entry["package"]
-        package = Package(path, self.overlay_dir(entry["id"], entry["version"]), self.unpacked_dir(path))
+        unpacked = self.unpacked_dir(path) if self.snapshot().get("unpacked", True) else None
+        package = Package(path, self.overlay_dir(entry["id"], entry["version"]), unpacked)
         need(package.id == entry["id"] and package.version == entry["version"],
              f"catalog_character_identity_mismatch: entry {entry['id']} {entry['version']} holds {package.id} {package.version}")
         return package
@@ -734,11 +742,12 @@ class Library:
         """(outfits, motions): the user's live imports of package's character in this library; a shared MMD dance counts once
         package has it baked."""
         def live(path, key):
-            return [entry for entry in read_json(path)[key] if entry["removed_at"] is None] if path.exists() else []
+            return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
+                if path.exists() else []
         outfits = live(self.imports_dir(package.id) / "outfit" / "imports.json", "imports")
         takes = live(self.imports_dir(package.id) / "motion" / "imports.json", "imports")
         baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
-        dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry["id"] in baked]
+        dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
         return len(outfits), len(takes) + len(dances)
 
     def _not_carried_over(self, character):
@@ -750,21 +759,18 @@ class Library:
         outfits, motions = self.imports_dir(character) / "outfit" / "imports.json", self.imports_dir(character) / "motion" / "imports.json"
         if outfits.exists():
             index = read_json(outfits)
-            for entry in index["imports"]:
-                if entry["removed_at"] is None:
+            for entry in index.get("imports", []):
+                if isinstance(entry, dict) and "appearance" in entry and entry.get("removed_at") is None:
                     entry.update(removed_at=when, migration_failure=reason); failures.append((("outfit", entry["appearance"]), reason))
             write_json(outfits, index)
         if motions.exists():
             index = read_json(motions)
-            for entry in index["imports"]:
-                if entry["format"] != "vmd" and entry["removed_at"] is None and entry["action"] is not None:
+            for entry in index.get("imports", []):
+                if isinstance(entry, dict) and entry.get("format") != "vmd" and entry.get("removed_at") is None and \
+                        entry.get("action") is not None:
                     entry["removed_at"] = when; failures.append((("motion", entry), reason))
             write_json(motions, index)
         return failures
-
-    def import_path(self, source, progress=None, replace=False, repair=False):
-        """install of the package file at source."""
-        return self.install(source, progress, replace=replace, repair=repair)
 
     def install(self, source, progress=None, replace=False, repair=False):
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import.
@@ -875,7 +881,8 @@ class Library:
                 doc.pop("unpacked", None)
             else: doc["unpacked"] = False
             doc["revision"] += 1
-            write_json(self.root / CURRENT_CATALOG, doc)
+            unread = doc.pop("unread")
+            write_json(self.root / CURRENT_CATALOG, dict(doc, characters=doc["characters"] + unread))
             self._prune_locked(lambda line: None)
             return doc
 
@@ -937,14 +944,18 @@ class Library:
                         if not any(path.iterdir()): path.rmdir()
                     elif _same_entry(path, shipped / path.relative_to(copied).as_posix()): path.unlink()
                 Package(current.path, copied, current.unpacked)
-                aside = None
+                # key_text reads the overlay directory's mtime, which copytree copied from stage.
+                now = max(time.time_ns(), (overlay.stat().st_mtime_ns if overlay.exists() else time.time_ns()) + 1)
+                os.utime(copied, ns=(now, now))
+                kept, aside = any(copied.iterdir()), None
                 if overlay.exists():
-                    aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
-                    os.rename(overlay, aside / "overlay")
+                    # prune puts an overlay set aside as .import-*.tmp/overlay back; one this publication clears is not.
+                    aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent)) / ("overlay" if kept else "cleared")
+                    os.rename(overlay, aside)
                 try:
-                    if any(copied.iterdir()): os.rename(copied, overlay)
+                    if kept: os.rename(copied, overlay)
                 except OSError:
-                    if aside is not None: os.rename(aside / "overlay", overlay)
+                    if aside is not None: os.rename(aside, overlay)
                     raise
                 sync_directory(overlay.parent)
             finally: shutil.rmtree(copied, ignore_errors=True)
@@ -969,7 +980,7 @@ class Library:
         payload = dict(schema=SCHEMA, characters=entries, **(dict(default_character=default) if default is not None else {}),
                        **({"unpacked": False} if before.get("unpacked") is False else {}))
         snapshot = dict(payload, revision=before["revision"] + 1)
-        write_json(self.root / CURRENT_CATALOG, snapshot)
+        write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=entries + before["unread"]))
         return snapshot
 
 
