@@ -963,6 +963,14 @@ class Spatial:
         return {"behaviors": self.running(), **({} if reactions is None else {"reactions": reactions}),
                 "stage": self.stage_level(), "consumed": self.consumed.ids(), "turn_generation": self.generation()}
 
+    def snapshot(self, registry):
+        """A fresh /events subscriber's first message: registry's current intent and its seq with the C1 snapshot and the
+        reaction table, read at one moment. Takes the lock, then registry.cv, the order she publishes in."""
+        with self._lock, registry.cv:
+            snapshot = self._snapshot(self._reactions)
+            registry.tick()
+            return {**registry.current_intent, "seq": registry.intent_seq, **snapshot}
+
     def _framing(self):
         """The chooser's framing as the bust_framing switch sets it."""
         return "bust" if self.switches.get("bust_framing") else "full"

@@ -39,11 +39,6 @@ NEAR = 2.0  # a key, click or scroll this close to an AX event marks it input_ne
 
 
 class AttentionStore:
-    _closed = False
-    _open = None
-    _open_flush_ts = float("-inf")
-    _has_pending_raw_near = False
-
     def __init__(self, path, blacklist, clock=time.time):
         self.blacklist, self.clock = blacklist, clock
         self.lock = threading.Lock()
@@ -91,8 +86,6 @@ class AttentionStore:
             self.db.close()
 
     def _flush_bucket(self, bucket):
-        if self._open is None:
-            return False
         entry = self._open.get(bucket)
         if entry is None or not entry[4]:
             return False
@@ -102,13 +95,12 @@ class AttentionStore:
 
     def _flush_open(self, commit=False, now=None):
         flushed = False
-        if self._open is not None:
-            for bucket in list(self._open):
-                if self._flush_bucket(bucket):
-                    flushed = True
+        for bucket in list(self._open):
+            if self._flush_bucket(bucket):
+                flushed = True
         if flushed:
             self._open_flush_ts = self.clock() if now is None else now
-        if commit and getattr(self.db, "in_transaction", False):
+        if commit and self.db.in_transaction:
             self.db.commit()
         return flushed
 
@@ -394,8 +386,6 @@ class AttentionStore:
         return not self.browser_capture_allowed() or self.blacklist.hides({"url_host": row[1], "title": row[2]})
 
     def _last(self, bucket):
-        if self._open is None:
-            self._open = {}
         if bucket in self._open:
             rowid, start, duration, data, _ = self._open[bucket]
             return rowid, start, duration, data

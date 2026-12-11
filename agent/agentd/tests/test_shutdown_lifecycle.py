@@ -23,14 +23,17 @@ class AttentionCloseTests(unittest.TestCase):
         entered,release,close_started,closed=map(lambda _:threading.Event(),range(4))
         order=[]
         class DB:
+            in_transaction=False
             def execute(self,*args):
                 order.append('read_started');entered.set()
                 release.wait(2)
                 order.append('read_finished')
                 return SimpleNamespace(fetchone=lambda:None)
             def close(self):order.append('closed');closed.set()
-        store=AttentionStore.__new__(AttentionStore)
-        store.lock=threading.Lock();store.db=DB()
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        store=AttentionStore(':memory:',Blacklist(deny_blacklist(Path(tmp.name)/'blacklist.json')))
+        self.addCleanup(store.db.close)  # the real connection the fake below stands in for
+        store.db=DB()
         reader=threading.Thread(target=store.focus,daemon=True)
         def close():close_started.set();store.close()
         closer=threading.Thread(target=close,daemon=True)

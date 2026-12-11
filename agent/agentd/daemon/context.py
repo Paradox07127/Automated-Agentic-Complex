@@ -85,13 +85,9 @@ class ContextMixin:
                 and self.quiet_until is None \
                 and self.character == cid and self.turn_generation == generation \
                 and self.consent.snapshot()[1] == consent and controller._permitted('behavior')
-            context = {k:situation[k] for k in ('activity','state','typing','user_speaking','speaking','voicing','session','window_id')}
+            context = {k:situation[k] for k in ('fullscreen','state','user_speaking','speaking','voicing','session')}
             context.update(presence=user["presence"],doing=user["doing"],
-                           giving_way=situation['fullscreen'],
-                           attending=any(b['type'] in ('listen','attend_session') for b in self.spatial.running()),
-                           character_id=cid,turn_generation=generation,focus_seconds=run[1] if run else 0,
-                           role={k:v for k,v in self.character_state().items() if k in ('energy','engagement','labels')},
-                           facing_execution=self.spatial.facing_status())
+                           attending=any(b['type'] in ('listen','attend_session') for b in self.spatial.running()))
             # a face takes her full body, which the quiet and offstage stages keep from task behaviors
             situation["face_user"] = self.facing_decisions.apply(
                 context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto'

@@ -583,7 +583,7 @@ def assemble(inputs, judge=None, correction=None):
 
 # Activity reads retain the rule label, including unknown.
 class ActivityDecisions:
-    def __init__(self, semantic, min_interval_s=180, clock=None):
+    def __init__(self, semantic):
         self.result = None
         self.running = False
         self.semantic = semantic

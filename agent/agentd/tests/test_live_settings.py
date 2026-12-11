@@ -20,7 +20,6 @@ from character_agent.services.semantic import SemanticVision  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
-from observation.facing_decisions import FacingDecisions  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 import support  # noqa: E402
@@ -48,7 +47,6 @@ class LiveSettingsTest(unittest.TestCase):
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
-        server.facing_decisions = FacingDecisions(180)
         server.proactive = Proactive(None, server.gate, lambda *_: None, lambda *_, **__: None, lambda: False,
                                      break_minutes=60, water_minutes=90)
         server.egress = EgressPolicy()
@@ -79,7 +77,7 @@ class LiveSettingsTest(unittest.TestCase):
     def state(self):
         s = self.server
         return {"interaction": (s.interaction, s.gate.interaction, s.gate.enabled, s.gate.bar("comment"),
-                                s.spatial.director.interaction, s.facing_decisions.interval),
+                                s.spatial.director.interaction),
                 "muted": s.muted, "voice_volume": s.voice_volume,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
@@ -116,7 +114,6 @@ class LiveSettingsTest(unittest.TestCase):
                 self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.director.interaction.name], [name] * 3)
                 self.assertEqual(s.diag_state()["interaction"]["name"], name)
                 self.assertEqual((s.gate.bar("comment"), s.gate.enabled), (bar, proactive))
-                self.assertEqual(s.facing_decisions.interval, 30)
 
     def test_a_changed_preset_is_a_replay_input(self):
         events = []

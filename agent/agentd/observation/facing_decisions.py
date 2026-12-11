@@ -24,6 +24,8 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
     'requested_yaw is the requested target, not a live measurement; the body turns at most 30 degrees to either side, so beyond that the actual angle is 30 degrees.',
     'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
 
+INTERVAL_S = 30  # seconds from a face she acted on to the next one
+
 
 def validate(value):
     if not isinstance(value,dict) or set(value)!={'yaw_degrees','hold_seconds','reason'}:
@@ -38,16 +40,11 @@ def validate(value):
 class FacingDecisions:
     """Whether she should face the user now, as a fact her Spatial poll acts on; it sends nothing itself."""
 
-    def __init__(self, min_interval_s=180, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.interval = max(5, min(30, min_interval_s))
         self.lock = threading.RLock()
         self.last = -math.inf
         self.deferred = -math.inf
-
-    def set_min_interval(self, min_interval_s):
-        with self.lock:
-            self.interval = max(5, min(30, min_interval_s))
 
     def defer(self, seconds):
         """A foreground agent tool owns the next decision."""
@@ -60,7 +57,7 @@ class FacingDecisions:
         with self.lock:
             # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
-                    or context.get('doing') in ('meeting', 'sharing') or context.get('giving_way'):
+                    or context.get('doing') in ('meeting', 'sharing') or context.get('fullscreen'):
                 return None
             attend = context.get('state') in ('listen', 'attend', 'attend_session') \
                 or context.get('session') is not None and context.get('state') in ATTEND \
@@ -68,7 +65,7 @@ class FacingDecisions:
             if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
                 self.last = -math.inf
                 return None
-            if self.clock() < self.deferred or self.clock() - self.last < self.interval:
+            if self.clock() < self.deferred or self.clock() - self.last < INTERVAL_S:
                 return None
             return {'yaw': 0, 'reason': 'speech_or_attend', 'hold_seconds': 60, 'valid': valid, 'taken': self._taken}
 

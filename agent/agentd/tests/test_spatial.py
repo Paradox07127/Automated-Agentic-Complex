@@ -4463,7 +4463,7 @@ class FacingPollTest(SpatialCase):
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
         self.spatial.set_capabilities("demo", {"face": None})
-        self.facing = FacingDecisions(min_interval_s=5, clock=lambda: self.now)
+        self.facing = FacingDecisions(clock=lambda: self.now)
 
     def poll(self, **context):
         self.s["face_user"] = self.facing.apply(context, allowed=True)

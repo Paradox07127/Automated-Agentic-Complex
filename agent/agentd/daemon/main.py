@@ -610,9 +610,9 @@ def main(secret_store=None):
     if plugins.on("harness_bridge"):
         server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if awareness:
-        server.activity_decisions = ActivityDecisions(server.character_agent.semantic, interaction.model_every)
+        server.activity_decisions = ActivityDecisions(server.character_agent.semantic)
         from observation.facing_decisions import FacingDecisions
-        server.facing_decisions = FacingDecisions(interaction.model_every)
+        server.facing_decisions = FacingDecisions()
     if args.share_screenshots and server.capture is not None:
         from character_agent.services.semantic import SemanticVision
         server.capture.vision=SemanticVision(server.character_agent.semantic)

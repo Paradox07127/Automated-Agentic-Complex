@@ -54,7 +54,7 @@ class RuleFacingTests(unittest.TestCase):
                            ({'presence':'locked','speaking':True},None), ({'presence':'asleep','speaking':True},None),
                            ({'doing':'meeting','speaking':True},None), ({'doing':'sharing','speaking':True},None),
                            ({'presence':'present','doing':'idle','speaking':True},0),
-                           ({'giving_way':True,'speaking':True},None)):
+                           ({'fullscreen':True,'speaking':True},None)):
             with self.subTest(extra=extra):
                 face=FacingDecisions().apply({'activity':'reading','state':'idle',**extra},allowed=True)
                 self.assertEqual(face and face['yaw'],yaw)
@@ -87,7 +87,7 @@ class FacingOutsideObserveTest(unittest.TestCase):
             privacy_config=None,character_state=lambda:{},user_now=UserNow())
         sp=server.spatial=Spatial(lambda:AgentdServer.spatial_situation(server),publish,lambda:0,1,routine=Routine())
         sp.capabilities={'face':None}
-        server.facing_decisions=FacingDecisions(5)
+        server.facing_decisions=FacingDecisions()
         sp.observe()
         self.assertEqual(events,[])
         sp.poll()

@@ -522,14 +522,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                for i in registry.intents_since(seq)]
 
         def current():
-            # Spatial publishes under its lock and then the registry lock.
-            with self.server.spatial._lock, registry.cv:
-                behaviors, reactions = self.server.spatial.running(), self.server.spatial.reactions()
-                registry.tick()
-                return {**registry.current_intent, "seq": registry.intent_seq, "turn_generation": self.server.turn_generation,
-                        "behaviors": behaviors, "consumed": self.server.spatial.consumed.ids(),
-                        "stage": self.server.spatial.stage_level(),
-                        **({} if reactions is None else {"reactions": reactions})}
+            return self.server.spatial.snapshot(registry)
 
         # The avatar host asks for /speech once per /events connection: a voice that changes later ends this one.
         relay = self.server.speech
