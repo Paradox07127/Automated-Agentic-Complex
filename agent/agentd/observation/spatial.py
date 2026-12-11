@@ -132,9 +132,9 @@ def _reactions(chooser, standing, posture):
         pools[trigger] = next((rows for rows in map(pool, REGION_KEYS[region]) if rows), [])
     ends, land = {}, None
     if pack.lift is not None:
-        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0], "stand") else []
+        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser.open(pack.lift[0], "stand") else []
         pools["drop"], ends["drag_lift"] = [], pack.lift[1]
-        if pack.land is not None and chooser._open(pack.land, "stand"):
+        if pack.land is not None and chooser.open(pack.land, "stand"):
             pools["drop"], land = [(pack.land, 1)], pack.land
     table = {}
     for trigger, pool in pools.items():
@@ -871,6 +871,8 @@ class Spatial:
                 for record in self.active.values():
                     if "step" in record:
                         record["step"] = (record["step"][0], record["step"][1] + shift)
+                    if "plan" in record:  # the old chooser's plan ids: a late refusal must not undo the new one's
+                        record["plan"] = None
                 base = self.active.get(self._base_id)
                 if base is not None and any(c not in chooser.pack.lengths
                                             for c in self._steps(base) or [base["spec"]["clip"]["id"]]):
@@ -1034,9 +1036,7 @@ class Spatial:
             if chooser is None or s is None or self.posture() != "stand" or self._overlay is not None:
                 return
             self._advance(now)
-            clip, _, blend = chooser.playhead()
-            if blend is not None or clip not in chooser.pack.idle_bases or chooser.moving or not chooser.ready() \
-                    or not (chooser.pack.primary(intent) or chooser.pack.contexts.get("intent." + intent)):
+            if not chooser.gesture_ready(intent):
                 return
             semantic = chooser.semantic
             self._take(chooser.send({"kind": "clause", "intent": intent}), "user", "clause")
@@ -1677,13 +1677,12 @@ class Spatial:
         hold), and a one-shot plays to its end as in the chooser. Idle variants and posture detours of the held loop and
         source returns stay the chooser's clip by clip."""
         chooser, pack = self.chooser, self.chooser.pack
-        held, steps = pack.requested_loop(clip), pack.chain(clip)
+        held, steps = pack.requested_loop(clip), pack.held_chain(clip)
         if held is not None:
             r, e = chooser.requested, pack.entries[held]
             if r is None or r.start != clip or r.stopping or r.owner[0] not in ("activity", "session") \
                     or e.idle_variants or pack.posture(held) != "stand":
                 return None
-            steps = steps[:steps.index(held) + 1] + (pack.chain(e.exit) if e.exit else [])
         if not 2 <= len(steps) <= c1.CHAIN_MAX + 1 or len(set(steps)) < len(steps):
             return None
         timed = {}

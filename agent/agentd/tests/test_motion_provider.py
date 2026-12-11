@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -117,3 +118,40 @@ class ProviderTest(unittest.TestCase):
             self.state["health"]["capabilities"] = capabilities
             with self.subTest(capabilities=capabilities), self.assertRaisesRegex(ServiceError, "invalid_motion_capabilities"):
                 self.client.health(self.url, self.token)
+
+    def test_provider_enforces_keyframes_and_styles_capabilities(self):
+        health = {"ok": True, "format": "endfield-soma30-npz/v1",
+                  "capabilities": {"effectors": [], "max_seconds": 10.0, "fps": 30, "keyframes": False, "styles": ["anime"]}}
+        with mock.patch.object(HttpMotionProvider, "_call", return_value=json.dumps(health).encode()):
+            self.client._health(self.url, "tok")
+        self.assertEqual(self.client.capabilities(self.url)["styles"], ["anime"])
+        with self.assertRaises(ServiceError) as err:
+            self.client.generate(self.url, "tok", "waves", 2.0, constraints={"keyframes": [{"t": 0.0, "joints": [[0, 0, 0]] * 30, "rotations": [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]] * 30}]})
+        self.assertEqual(err.exception.reason, "unsupported_keyframes")
+        with self.assertRaises(ServiceError) as err:
+            self.client.generate(self.url, "tok", "waves", 2.0, style="realistic")
+        self.assertEqual(err.exception.reason, "unsupported_style")
+
+    def test_cross_origin_redirect_has_no_token(self):
+        from urllib.response import addinfourl
+        sent = []
+        urls = ['http://first.example/v1/skeleton', 'http://first.example/next', 'http://other.example/']
+        def transport(handler, request):
+            sent.append((request.full_url, request.get_header('Authorization')))
+            index = len(sent)
+            status = 302 if index < len(urls) else 200
+            headers = {'location': urls[index]} if status == 302 else {}
+            response = addinfourl(io.BytesIO(b'{}'), headers, request.full_url, status)
+            response.msg = 'redirect' if status == 302 else 'OK'
+            return response
+        with mock.patch('urllib.request.HTTPHandler.http_open', transport):
+            HttpMotionProvider._call('http://first.example', '/v1/skeleton', 'sentinel', 1.0)
+        self.assertEqual(sent, list(zip(urls, ['Bearer sentinel', 'Bearer sentinel', None])))
+
+    def test_no_token_sends_no_authorization_header(self):
+        sent = []
+        with mock.patch("urllib.request.OpenerDirector.open", lambda opener, request, timeout: sent.append(dict(request.header_items())) or io.BytesIO(b"{}")):
+            HttpMotionProvider._call("http://127.0.0.1:48830", "/v1/skeleton", None, 1.0)
+            HttpMotionProvider._call("http://127.0.0.1:48831", "/v1/skeleton", "t", 1.0)
+        self.assertNotIn("Authorization", sent[0])
+        self.assertEqual(sent[1]["Authorization"], "Bearer t")

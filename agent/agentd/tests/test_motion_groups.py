@@ -85,7 +85,7 @@ class ProposeTest(unittest.TestCase):
         self.chooser = MotionChooser(self.pack)
 
     def test_each_rule_kind_proposes_rejects_excludes_or_leaves_its_clip(self):
-        out = propose(self.chooser, self.graph)
+        out = propose(self.chooser.pack, self.graph)
         self.assertEqual(out["character"], "hero")
         pools = out["pools"]
         self.assertEqual(set(pools), set(EVENT_RULES) | {"idle.t1", "idle.t2"})
@@ -116,7 +116,7 @@ class ProposeTest(unittest.TestCase):
                                          "unclassified": 1, "proposals": 25})
 
     def test_every_clip_is_counted_once_by_its_first_place(self):
-        out = propose(self.chooser, self.graph)
+        out = propose(self.chooser.pack, self.graph)
         pooled = {r["clip"] for p in out["pools"].values() for r in p["pack"]}
         proposed = {r["clip"] for p in out["pools"].values() for r in p["proposal"]}
         rejected = {r["clip"] for p in out["pools"].values() for r in p["rejected"]}
@@ -136,19 +136,19 @@ class ProposeTest(unittest.TestCase):
         self.assertFalse(set(excluded + out["unclassified"]) & (pooled | proposed | rejected))
 
     def test_a_word_matched_clip_is_proposed_for_each_key_its_meaning_names(self):
-        pools = propose(self.chooser, self.graph)["pools"]
+        pools = propose(self.chooser.pack, self.graph)["pools"]
         for key in ("pinch.cheek", "click.single", "click.repeat"):
             self.assertIn({"clip": "hero_surprise", "weight": 1, "why": "meaning:startled"}, pools[key]["proposal"], key)
 
     def test_a_seated_clip_goes_to_sit_keys_only(self):
-        pools = propose(self.chooser, self.graph)["pools"]
+        pools = propose(self.chooser.pack, self.graph)["pools"]
         placed = {k: r["why"] for k, p in pools.items() for r in p["proposal"] + p["rejected"]
                   if r["clip"] == "hero_sit_think"}
         self.assertEqual(placed, {"session.thinking@sit": "meaning:think", "session.tool@sit": "meaning:think",
                                   "session.subagent@sit": "meaning:seated", "rest.sleep@sit": "meaning:seated"})
 
     def test_a_pooled_clip_is_proposed_for_other_pools_than_its_own(self):
-        pools = propose(self.chooser, self.graph)["pools"]
+        pools = propose(self.chooser.pack, self.graph)["pools"]
         placed = lambda clip: {k: r["why"] for k, p in pools.items() for r in p["proposal"]  # noqa: E731
                                if r["clip"] == clip}
         self.assertEqual(placed("nod"), {"session.done": "meaning:nod", "session.input": "meaning:nod"})
@@ -156,13 +156,13 @@ class ProposeTest(unittest.TestCase):
         self.assertEqual(placed("wave"), {"present.snap": "meaning:greet", "character.enter": "meaning:greet"})
 
     def test_an_exclusion_rule_removes_a_clip_everywhere(self):
-        out = propose(self.chooser, self.graph)
+        out = propose(self.chooser.pack, self.graph)
         self.assertIn({"clip": "hero_battle_wave", "reason": "battle"}, out["excluded"])
         self.assertEqual([k for k, p in out["pools"].items() for r in p["proposal"] + p["rejected"]
                           if r["clip"] == "hero_battle_wave"], [])
 
     def test_every_proposal_passes_the_chooser_s_pool_check(self):
-        out = propose(self.chooser, self.graph)
+        out = propose(self.chooser.pack, self.graph)
         for key, pool in out["pools"].items():
             rows = pool["pack"] + [{"clip": r["clip"], "weight": r["weight"]} for r in pool["proposal"]]
             self.assertEqual(self.chooser.set_motion_overrides({}, {key: rows}, {}), [], key)
@@ -193,7 +193,7 @@ class MotionGroupsRouteTest(unittest.TestCase):
     def test_the_current_character_s_proposals(self):
         status, body = self.request("/characters/hero/motion-groups")
         self.assertEqual(status, 200)
-        self.assertEqual(body, propose(self.server.spatial.chooser, self.graph))
+        self.assertEqual(body, propose(self.server.spatial.chooser.pack, self.graph))
 
     def test_the_body_matches_the_c6_fixture(self):
         loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
@@ -229,7 +229,7 @@ class MotionGroupsRouteTest(unittest.TestCase):
         from observation.spatial import Spatial
         chooser = self.server.spatial.chooser
         with mock.patch.object(Spatial, "chooser", create=True, new_callable=mock.PropertyMock, side_effect=[chooser, None]):
-            self.assertEqual(self.request("/characters/hero/motion-groups"), (200, propose(chooser, self.graph)))
+            self.assertEqual(self.request("/characters/hero/motion-groups"), (200, propose(chooser.pack, self.graph)))
 
 
 if __name__ == "__main__":

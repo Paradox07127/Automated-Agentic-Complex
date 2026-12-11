@@ -2,12 +2,14 @@
 The service's address is agentd's --motion-url. `ambient`: with the generated backend she pre-generates idle motions of her
 own now and then (motion/ambient.py)."""
 import json
+import logging
 from pathlib import Path
 import threading
 
 from fsutil import atomic_write_json
 from infra.secrets import setting_secret
 
+LOG = logging.getLogger(__name__)
 BACKENDS = ("game", "generated")
 DEFAULT = {"backend": "game", "ambient": True}
 MAX_TOKEN = 4096
@@ -20,7 +22,9 @@ class MotionSettings:
         self._lock = threading.RLock()
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except (OSError, ValueError) as error:
+            if not isinstance(error, FileNotFoundError):
+                LOG.warning("motion settings unreadable: %r", error)
             saved = DEFAULT
         saved = saved if isinstance(saved, dict) else DEFAULT
         # a bad backend keeps the token reference: the next save must still be able to delete that secret

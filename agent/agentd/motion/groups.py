@@ -1,7 +1,7 @@
 """Which pools each clip of a character's motion graph could join, by the rules of groups.json. A proposal changes
 nothing she plays until the user accepts it as a pool override.
 
-    propose(chooser, graph) -> {character, pools, excluded, unclassified, counts}
+    propose(pack, graph) -> {character, pools, excluded, unclassified, counts}
 
 `pools` has every event key agentd knows and each idle tier. A clip the pack draws (a pack pool, or a chain one draws)
 gets only meaning-rule proposals, for pools it is not in, when it starts a chain and no exclusion rule matches it. Any
@@ -14,7 +14,7 @@ the chooser does not know it. The chooser's pool check sorts the clip into each 
 import json
 from pathlib import Path
 
-from motion.chooser import EVENT_RULES, POSTURES
+from motion.chooser import EVENT_RULES
 
 RULES = json.loads(Path(__file__).with_name("groups.json").read_text(encoding="utf-8"))
 
@@ -29,16 +29,6 @@ def _pack_rows(p, key):
     if key.startswith("idle.t"):
         return list(p.tiers[int(key[len("idle.t"):]) - 1].pool)
     return list(event.pool) if event else []
-
-
-def _played(p, clip):
-    """clip, its chain and each held loop's exit chain."""
-    clips = set()
-    for x in p.chain(clip):
-        clips.add(x)
-        if x in p.entries and p.entries[x].exit:
-            clips.update(p.chain(p.entries[x].exit))
-    return clips
 
 
 def _word_seq(clip):
@@ -64,11 +54,6 @@ def _matches(clip, tokens):
 def _words(clip):
     """The clip name's `_`-separated words, lower case, without trailing digits."""
     return set(_word_seq(clip))
-
-
-def _start(p, clip):
-    s = p.stances[clip][0] if clip in p.stances else "stand"
-    return s if s in POSTURES else "stand"
 
 
 def _target(postures, targets, posture):
@@ -99,7 +84,7 @@ def _structure(p, clip, postures):
     None."""
     if clip not in p.rules or clip not in p.lengths:
         return None
-    chain, start = p.chain(clip), _start(p, clip)
+    chain, start = p.chain(clip), p.start_posture(clip)
     if len(chain) > 1 and any(p.loop(c) for c in chain[1:]):
         return "chain"
     if p.loop(clip):
@@ -110,17 +95,17 @@ def _structure(p, clip, postures):
     return None
 
 
-def propose(chooser, graph):
-    p = chooser.pack if hasattr(chooser, "pack") else chooser
+def propose(pack, graph):
+    p = pack
     keys = list(EVENT_RULES) + ["idle.t%d" % (i + 1) for i in range(len(p.tiers or []))]
-    postures = {k: p._pool_posture(k) for k in keys if p._pool_posture(k) is not None}
+    postures = {k: p.pool_posture(k) for k in keys if p.pool_posture(k) is not None}
     pools, pooled, own = {}, set(), {}
     for k, posture in postures.items():
         rows = _pack_rows(p, k)
         pools[k] = {"posture": posture, "pack": [{"clip": c, "weight": w} for c, w in rows], "proposal": [],
                     "rejected": []}
         for c, _ in rows:
-            pooled |= _played(p, c)
+            pooled |= p.played_clips(c)
             own.setdefault(c, set()).add(k)
     starts = set(graph["chains"])
     excluded, unclassified = [], []
@@ -128,7 +113,7 @@ def propose(chooser, graph):
               "unclassified": 0, "proposals": 0}
     for row in graph["clips"]:
         c = row["name"]
-        start = _start(p, c)
+        start = p.start_posture(c)
         rule = next((r["reason"] for r in RULES["exclude"] if _matches(c, r["tokens"])), None)
         if c in pooled:
             targets = [] if rule or c not in starts else [
@@ -161,7 +146,7 @@ def propose(chooser, graph):
             if key in placed:
                 continue
             placed.add(key)
-            rejection = p._pool_rejection([c], postures[key])
+            rejection = p.pool_rejection([c], postures[key])
             if rejection:
                 pools[key]["rejected"].append({"clip": c, "reason": rejection})
             else:

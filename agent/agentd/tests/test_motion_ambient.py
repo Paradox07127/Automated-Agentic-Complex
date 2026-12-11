@@ -174,8 +174,11 @@ class TickTest(base.MotionCase):
                 self.assertTrue(starting.entered.wait(5))
                 change()
                 starting.go.set()
-                self.assertTrue(wait_for(lambda: not self.server.motion.generating()))
-                self.assertEqual((self.client.calls, self.rows(), self.ambient_traces()), ([], [], [{"started": True}]))
+                self.assertTrue(wait_for(lambda: len(self.ambient_traces()) == 2))
+                self.assertEqual((self.client.calls, self.rows()), ([], []))
+                started, dropped = self.ambient_traces()
+                self.assertEqual((started, dropped["failed"]), ({"started": True}, "dropped"))
+                self.assertFalse(self.server.motion.generating())
 
     def test_hiding_her_while_the_service_starts_drops_the_motion_with_no_poll_after(self):
         class Starting:

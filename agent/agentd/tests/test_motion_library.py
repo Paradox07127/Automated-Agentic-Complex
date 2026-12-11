@@ -202,6 +202,27 @@ class ReuseTest(base.MotionCase):
         self.receipt(second, "running")
         self.assertEqual([row["plays"] for row in performer.tried.rows(PACKAGE)], [0, 1])
 
+    def test_a_play_count_that_cannot_be_written_keeps_the_worker_generating(self):
+        performer = self.performer()
+        offer, played = performer.offer, performer.tried.played
+
+        def running_at_once(spec):  # the renderer runs it before _perform puts its row
+            result = offer(spec)
+            spec["receipt"]("running", None)
+            return result
+
+        def disk_full(package, motion_id):
+            if any(r["id"] == motion_id for r in performer.tried.rows(package)):
+                raise OSError(28, "No space left on device")
+            return played(package, motion_id)
+        performer.offer, performer.tried.played = running_at_once, disk_full
+        performer.start("A person bows slightly.", 3.0, 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: not performer.generating()))
+        performer.start("A person bows deeply.", 3.0, 4, "trace-2")
+        self.assertTrue(base.wait_for(lambda: len(self.traced) == 2))
+        self.assertEqual([(kind, trace_id) for kind, trace_id, _ in self.traced],
+                         [("motion.published", "trace-1"), ("motion.published", "trace-2")])
+
     def test_a_try_that_fails_the_checks_is_never_reused_but_plays_by_hand(self):
         performer = self.performer()
         performer._retarget = type("Retarget", (base.FakeRetarget,),

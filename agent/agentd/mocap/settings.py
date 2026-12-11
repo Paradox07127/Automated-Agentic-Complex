@@ -1,11 +1,13 @@
 """Persisted settings and Bearer credential for the external video mocap service (--mocap-url)."""
 import json
+import logging
 from pathlib import Path
 import threading
 
 from fsutil import atomic_write_json
 from infra.secrets import setting_secret
 
+LOG = logging.getLogger(__name__)
 ENGINES = ("auto", "instant", "gemx_fah")
 DEFAULT = {
     "engine": "auto",
@@ -23,7 +25,9 @@ class MocapSettings:
         self._lock = threading.RLock()
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except (OSError, ValueError) as error:
+            if not isinstance(error, FileNotFoundError):
+                LOG.warning("mocap settings unreadable: %r", error)
             saved = {}
         saved = saved if isinstance(saved, dict) else {}
         self.token_ref = saved.get("token_ref") if isinstance(saved.get("token_ref"), str) else None

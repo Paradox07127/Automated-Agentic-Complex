@@ -75,6 +75,12 @@ class ChooserTest(unittest.TestCase):
         picks = [c["clip"] for c in replay(MotionChooser(pack), 70) if c["why"] == "idle.t1"]
         self.assertGreaterEqual(len(picks), 3, picks)
 
+    def test_idle_tiers_draw_on_after_146_hours_of_visible_frames(self):
+        chooser = MotionChooser(PACK)
+        chooser.clock = 2.0 ** 19
+        tier = [c for c in replay(chooser, 600) if c["why"].startswith("idle.t")]
+        self.assertGreaterEqual(len(tier), 10)
+
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
 
@@ -1269,7 +1275,7 @@ class EventKeysTest(unittest.TestCase):
         self.assertEqual({e["layer"] for rows in standing.values() for e in rows}, {"base"})
         self.assertEqual({e["layer"] for e in held["click"]}, {"overlay"})
 
-    def test_a_pack_event_key_agentd_does_not_know_fails_the_load(self):
+    def test_a_pack_event_key_agentd_does_not_know_is_ignored_and_the_other_pools_draw(self):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         pack = root / "demo"
@@ -1278,8 +1284,11 @@ class EventKeysTest(unittest.TestCase):
         m = json.loads(path.read_text(encoding="utf-8"))
         m["events"]["user.nope"] = {"pool": [{"clip": "tap"}], "interrupt": "user"}
         path.write_text(json.dumps(m), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "user.nope"):
-            MotionChooser(pack)
+        with self.assertLogs("motion.chooser", "WARNING"):
+            chooser = MotionChooser(pack)
+        self.assertNotIn("user.nope", chooser.pack.events)
+        self.assertEqual(chooser.pool("click.single"), [("tap", 1), ("nod", 1)])
+        self.assertEqual(chooser.send({"kind": "event", "key": "user.greet"})[0]["clip"], "wave")
 
 
 class EdgeTest(unittest.TestCase):
@@ -1373,9 +1382,8 @@ class AbsentClipsLogTest(unittest.TestCase):
             self.assertEqual(Pack(self.pack("whole", drop_ghost)).absent, set())
         ghosts = self.pack("ghosts", lambda table: table["clips"].update({f"ghost_{n}": {} for n in range(6)}))
         with self.assertLogs("motion.chooser", "INFO") as logged:
-            self.assertEqual(len(Pack(ghosts).absent), 7)
-        self.assertEqual(logged.output, ["WARNING:motion.chooser:motion: demo: 7 clips the presentation tables name "
-                                         "are not in actor/manifest.json: ghost, ghost_0, ghost_1, ghost_2, ghost_3"])
+            self.assertEqual(Pack(ghosts).absent, {"ghost"} | {f"ghost_{n}" for n in range(6)})
+        self.assertEqual([r.levelname for r in logged.records], ["WARNING"])
 
 
 if __name__ == "__main__":

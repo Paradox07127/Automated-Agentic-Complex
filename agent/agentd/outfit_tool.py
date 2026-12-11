@@ -6,6 +6,7 @@ The mod's files are never kept: the library records only its folder name, name a
 """
 import argparse
 import datetime
+import functools
 import importlib
 import json
 from pathlib import Path
@@ -34,6 +35,7 @@ IMPORT_REASONS = ("unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped
                   "invalid_mapping", "invalid_slot_hints", "invalid_lod1_bones", "invalid_mod_settings")
 
 
+@functools.cache
 def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""
     content = AGENTD.parent / "content"
@@ -162,10 +164,10 @@ def graft(package, donor, overlay, appearances):
     finish(d, package)
 
 
-def locked(library, package, build, progress=lambda stage, fraction: None):
+def locked(library, package, build, progress=lambda stage, fraction: None, record=lambda published: None):
     """Under the library's outfit lock: build(staged) writes into the overlay stage of staged, package read with a new stage holding
-    a copy of its overlay as its overlay; the stage is published as package's overlay and always removed. Returns the
-    published package."""
+    a copy of its overlay as its overlay; the stage is published as package's overlay and always removed, and
+    record(published) writes the import records. Returns the published package."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
@@ -177,7 +179,9 @@ def locked(library, package, build, progress=lambda stage, fraction: None):
         try:
             build(outfit_module("package_copy").overlay_stage(package, stage))
             progress("publish", 0)
-            return library.publish_overlay(package.id, stage, built_from=built_from)
+            published = library.publish_overlay(package.id, stage, built_from=built_from)
+            record(published)
+            return published
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 
@@ -193,12 +197,13 @@ def run_import(args):
         except ValueError as error:
             reason = str(error).split(":")[0]
             fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
-    published = locked(library, package, build, progress)
-    index = library.imports_dir(package.id) / "outfit" / "imports.json"
-    imports = read_json(index) if index.exists() else dict(schema=INDEX_SCHEMA, imports=[])
-    imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
-                                   folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None))
-    write_json(index, imports)
+    def record(published):
+        index = library.imports_dir(package.id) / "outfit" / "imports.json"
+        imports = read_json(index) if index.exists() else dict(schema=INDEX_SCHEMA, imports=[])
+        imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
+                                       folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None))
+        write_json(index, imports)
+    published = locked(library, package, build, progress, record)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=published.version, appearance=report["appearance"],
                 warnings=report.get("warnings", []))
@@ -208,14 +213,15 @@ def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
     if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
-    published = locked(library, package, lambda staged: unimport(staged, [args.appearance]))
-    index = library.imports_dir(package.id) / "outfit" / "imports.json"
-    if index.exists():
-        imports = read_json(index)
-        now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-        for entry in imports["imports"]:
-            if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now
-        write_json(index, imports)
+    def record(published):
+        index = library.imports_dir(package.id) / "outfit" / "imports.json"
+        if index.exists():
+            imports = read_json(index)
+            now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+            for entry in imports["imports"]:
+                if entry["appearance"] == args.appearance and entry["removed_at"] is None: entry["removed_at"] = now
+            write_json(index, imports)
+    published = locked(library, package, lambda staged: unimport(staged, [args.appearance]), record=record)
     return dict(ok=True, character=package.id, version=published.version, appearance=dict(id=args.appearance))
 
 

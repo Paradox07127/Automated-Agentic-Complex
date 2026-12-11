@@ -341,7 +341,7 @@ class Performer:
         """One library motion of prompt with source on a thread of its own, the service started first, never played;
         False, starting nothing, while anything else generates. done(motion_id, reason, ms) once it ends: the stored
         id and None, or None and why it failed; ms from the start. still() -> False once the service is up ends it
-        there without done."""
+        there with done(None, "dropped", ms)."""
         with self._lock:
             if self._busy or self._varying:
                 return False
@@ -355,8 +355,9 @@ class Performer:
         try:
             self._ensure(service_ensure.TIMEOUT)
             if not still():
-                return
-            motion_id = self._library_variant(prompt, seconds, source)
+                reason = "dropped"
+            else:
+                motion_id = self._library_variant(prompt, seconds, source)
         except Exception as error:
             reason = error.reason if isinstance(error, ServiceError) else "failed"
         finally:
@@ -494,7 +495,10 @@ class Performer:
                     self._service.notify_all()
                     return
                 job = self._requests.pop(next(iter(self._requests)))
-            self._generate(*job)
+            try:
+                self._generate(*job)
+            except Exception:
+                LOG.exception("motion request failed")
 
     def refuse(self, body, reason):
         """A checked request this backend does not generate: its failed motion event at once."""
@@ -511,7 +515,10 @@ class Performer:
                     self._busy = False
                     self._service.notify_all()
                     return
-            self._perform(*job)
+            try:
+                self._perform(*job)
+            except Exception:
+                LOG.exception("motion perform failed")
 
     def _in_time(self, began, budget):
         if self.clock() - began > budget:
@@ -723,12 +730,12 @@ class Performer:
             try:
                 self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="chat",
                               length_s=length, checks=[])
+                with self._lock:
+                    if motion_id in self._ran:
+                        self._ran.discard(motion_id)
+                        self.tried.played((package.id, package.version), motion_id)
             except OSError as error:  # it went out: only its reuse is lost, and the worker thread must go on
                 LOG.warning("motion library write failed: %r", error)
-            with self._lock:
-                if motion_id in self._ran:
-                    self._ran.discard(motion_id)
-                    self.tried.played((package.id, package.version), motion_id)
         pub_attrs = {"motion_id": motion_id, "behavior_id": spec["behavior_id"],
                      "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
                      "total_ms": ms_between(began, self.clock())}

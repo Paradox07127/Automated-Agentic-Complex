@@ -334,10 +334,12 @@ class PackagedFbxToolTest(unittest.TestCase):
             agentd = Path(root) / "agentd"
             (Path(root) / "content").mkdir()
             (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
+            self.addCleanup(motion_tool.importer.cache_clear)  # importer() runs once per process
             for platform, name in (("win32", "fbx-motion.exe"), ("darwin", "fbx-motion")):
                 with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(sys, "platform", platform), \
                         mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
                     os.environ.pop("AAC_FBX_TOOL", None)
+                    motion_tool.importer.cache_clear()
                     self.assertEqual(motion_tool.importer(), "content")
                     self.assertEqual(Path(os.environ["AAC_FBX_TOOL"]).name, name)
 
@@ -349,15 +351,18 @@ class PackagedFbxToolTest(unittest.TestCase):
             agentd = Path(root) / "agentd"
             (Path(root) / "content").mkdir()
             (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
+            self.addCleanup(motion_tool.importer.cache_clear)  # importer() runs once per process
             for tool, expected in (("music-decode.exe", Path(root) / "tools/music-decode.exe"), (None, None)):
                 with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(motion_tool, "MUSIC_TOOL", tool), \
                         mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
                     os.environ.pop("AAC_MUSIC_TOOL", None)
+                    motion_tool.importer.cache_clear()
                     motion_tool.importer()
                     self.assertEqual(os.environ.get("AAC_MUSIC_TOOL"), expected and str(expected))
             with mock.patch.object(motion_tool, "MUSIC_TOOL", "music-decode.exe"), mock.patch.dict(os.environ), \
                     mock.patch.object(sys, "path", list(sys.path)):
                 os.environ.pop("AAC_MUSIC_TOOL", None)
+                motion_tool.importer.cache_clear()
                 motion_tool.importer()
                 self.assertEqual(os.environ["AAC_MUSIC_TOOL"], str(motion_tool.dev_music_tool(motion_tool.AGENTD.parents[1] / "characters")))
 

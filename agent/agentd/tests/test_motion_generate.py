@@ -1,11 +1,9 @@
 """Host-requested generated motion: the Kimodo request per kind, POST /motions/generate, its slot and event: motion."""
 import hashlib
-import io
 import json
 import math
 from pathlib import Path
 import sys
-import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -13,7 +11,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
-from infra.secrets import MemorySecrets
 from motion import performer as motion_performer  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 from support import wait_for  # noqa: E402
@@ -251,47 +248,6 @@ class RequestsTest(unittest.TestCase):
                     {**request(), "behavior_id": "b" * 65}, {**request(), "behavior_id": ""},
                     {**request(), "v": 1}, [request()]):
             self.assertNotEqual(motion_performer.check(bad), [], bad)
-
-
-class ClientTest(unittest.TestCase):
-    def test_settings_keep_the_backend_and_the_token_only(self):
-        from motion.settings import MotionSettings
-        with tempfile.TemporaryDirectory() as directory:
-            settings = MotionSettings(directory, MemorySecrets())
-            self.assertEqual(settings.update({'backend': 'generated', 'service_url': 'https://first.example'}),
-                             (400, {'error': 'invalid_payload'}))
-            self.assertEqual(settings.update({'backend': 'generated', 'token': 'sentinel'}),
-                             (200, {'backend': 'generated', 'token_set': True, 'ambient': True}))
-            self.assertEqual(json.loads((Path(directory) / 'motion-settings.json').read_text(encoding='utf-8')).keys(),
-                             {'backend', 'token_ref', 'ambient'})
-            status, result = settings.update({'backend': 'generated'})
-            self.assertEqual((status, result['token_set'], MotionSettings(directory, settings.secrets).token()), (200, True, 'sentinel'))
-
-    def test_cross_origin_redirect_has_no_token(self):
-        from urllib.response import addinfourl
-        from motion.provider import HttpMotionProvider
-        sent = []
-        urls = ['http://first.example/v1/skeleton', 'http://first.example/next', 'http://other.example/']
-        def transport(handler, request):
-            sent.append((request.full_url, request.get_header('Authorization')))
-            index = len(sent)
-            status = 302 if index < len(urls) else 200
-            headers = {'location': urls[index]} if status == 302 else {}
-            response = addinfourl(io.BytesIO(b'{}'), headers, request.full_url, status)
-            response.msg = 'redirect' if status == 302 else 'OK'
-            return response
-        with mock.patch('urllib.request.HTTPHandler.http_open', transport):
-            HttpMotionProvider._call('http://first.example', '/v1/skeleton', 'sentinel', 1.0)
-        self.assertEqual(sent, list(zip(urls, ['Bearer sentinel', 'Bearer sentinel', None])))
-
-    def test_no_token_sends_no_authorization_header(self):
-        from motion.provider import HttpMotionProvider
-        sent = []
-        with mock.patch("urllib.request.OpenerDirector.open", lambda opener, request, timeout: sent.append(dict(request.header_items())) or io.BytesIO(b"{}")):
-            HttpMotionProvider._call("http://127.0.0.1:48830", "/v1/skeleton", None, 1.0)
-            HttpMotionProvider._call("http://127.0.0.1:48831", "/v1/skeleton", "t", 1.0)
-        self.assertNotIn("Authorization", sent[0])
-        self.assertEqual(sent[1]["Authorization"], "Bearer t")
 
 
 class GenerateRouteTest(base.MotionCase):

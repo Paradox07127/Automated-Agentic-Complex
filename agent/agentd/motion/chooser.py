@@ -1,13 +1,14 @@
-"""Second-level motion selection: which clip the character starts, when, and why, from the presentation tables of a
-character package (its root: a PackagePath, or a directory of the same files). It makes the same choices as the mac
-renderer's `ActorMotionController` and models the playhead from the manifest's clip lengths instead of sampling animation;
-a chain goes on from a clip where the renderers' chain perform does (Pack.goes_on_at).
+"""Second-level motion selection, the only place that chooses her clips (the renderers choose none): which clip the
+character starts, when, and why, from the presentation tables of a character package (its root: a PackagePath, or a
+directory of the same files). It models the playhead from the manifest's clip lengths instead of sampling animation; a
+chain goes on from a clip where the renderers' chain perform does (Pack.goes_on_at).
 
     chooser = MotionChooser(package.root)
     chooser.send({"kind": "intent", "intent": "think", "state": "thinking"})   # the scenario input kinds
     chooser.tick(1 / 60)                                       # -> [{t_s, clip, why, id, kind, plan, ...}, ...]
 
-Times and lengths are 32-bit floats, as in the controller, so frame-edge decisions fall on the same frames."""
+Clip times and lengths are 32-bit floats, as in the renderers' clip players, so frame-edge decisions fall on the same
+frames; the clock that times draws and waits is a Python float, which a long run does not stall."""
 import copy
 from dataclasses import dataclass, field
 import json
@@ -237,7 +238,6 @@ class Pack:
                       for r in rows if r["name"] in manifest}
         self.returns = {name: r.return_clip for name, r in self.rules.items() if r.return_clip}
         m = _read(root / "animation" / "intent-motion-map.json")
-        self.map = m
         named = self._named_clips(m)
         absent = sorted(named - set(manifest))
         if absent:
@@ -285,8 +285,9 @@ class Pack:
         events = m.get("events") or {}
         unknown = sorted(set(events) - set(EVENT_RULES))
         if unknown:
-            raise ValueError("motion: %s: intent-motion-map.json events agentd does not know: %s"
-                             % (self.id, ", ".join(unknown)))
+            LOG.warning("motion: %s: intent-motion-map.json events agentd does not know, ignored: %s", self.id,
+                        ", ".join(unknown))
+            events = {k: e for k, e in events.items() if k in EVENT_RULES}
         event = lambda e, rows: Event(pool(rows), e["interrupt"], e.get("no_repeat"))  # noqa: E731
         self.pack_events = {k: event(e, e["pool"]) for k, e in events.items()}
         # A known key the pack lacks: its rules with an empty pool, which an override may fill.
@@ -333,10 +334,16 @@ class Pack:
         for i, t in enumerate(self.tiers or []):
             key = "idle.t%d" % (i + 1)
             for c in [c for c, _ in t.pool] + self.contexts.get(key, []) + [c for c, _ in overrides.get(key, [])]:
-                for x in self.chain(c):
-                    clips.add(x)
-                    if x in self.entries and self.entries[x].exit:
-                        clips.update(self.chain(self.entries[x].exit))
+                clips |= self.played_clips(c)
+        return clips
+
+    def played_clips(self, start):
+        """start, its chain and each held loop's exit chain."""
+        clips = set()
+        for x in self.chain(start):
+            clips.add(x)
+            if x in self.entries and self.entries[x].exit:
+                clips.update(self.chain(self.entries[x].exit))
         return clips
 
     @staticmethod
@@ -349,8 +356,7 @@ class Pack:
         return named
 
     def _held_posture(self, tier):
-        held = {p for c, _ in tier.pool for p in (self.stances[c][0] if c in self.stances else "stand",
-                                                  self.posture(c))}
+        held = {p for c, _ in tier.pool for p in (self.start_posture(c), self.posture(c))}
         return next(iter(held)) if len(held) == 1 and next(iter(held)) in POSTURES else "stand"
 
     def _excluded(self, m):
@@ -375,8 +381,8 @@ class Pack:
             return c
         excluded = {}
         for c in sorted(pooled):
-            stance = self.stances[c][0] if c in self.stances else "stand"
-            if stance in POSTURES and stance != "stand" and stance not in LIFTED:
+            stance = self.start_posture(c)
+            if stance != "stand" and stance not in LIFTED:
                 continue
             if (self.library.get(c) or {}).get("unbridged") or c not in f.clips:
                 continue
@@ -428,6 +434,11 @@ class Pack:
         s = self.stances[clip][1] if clip in self.stances else "stand"
         return s if s in POSTURES else "stand"
 
+    def start_posture(self, clip):
+        """The posture clip starts in; a clip without metadata, or with a stance that is no posture, starts standing."""
+        s = self.stances[clip][0] if clip in self.stances else "stand"
+        return s if s in POSTURES else "stand"
+
     def event_key(self, event, posture):
         keys = [event, event + "@stand"] if posture == "stand" else [event + "@" + posture]
         return next((k for k in keys if k in self.events), None)
@@ -470,6 +481,15 @@ class Pack:
     def requested_loop(self, start):
         return next((c for c in self.chain(start) if c in self.entries and self.entries[c].held), None)
 
+    def held_chain(self, start):
+        """What a request from start plays: its chain up to its held loop, then that loop's exit chain; start's whole
+        chain when it holds no loop."""
+        chain, held = self.chain(start), self.requested_loop(start)
+        if held is None:
+            return chain
+        e = self.entries[held]
+        return chain[:chain.index(held) + 1] + (self.chain(e.exit) if e.exit else [])
+
     def reaction_chain(self, start, held, end=None):
         """What a reaction from start plays: (every clip after start, the loop it holds or None, {clip: hold_seconds}
         for each other clip of start and those clips that has one: a loop loops that long, a one-shot is cut there).
@@ -484,13 +504,13 @@ class Pack:
                  if c != loop and c in self.entries and self.entries[c].hold_seconds is not None}
         return chain[1:], loop, timed
 
-    def _pool_posture(self, key):
+    def pool_posture(self, key):
         """The posture of the event pool `key` agentd knows or of the idle tier pool `key`; None for neither."""
         if key in EVENT_RULES:
             return key.split("@", 1)[1] if "@" in key else "stand"
         return next((posture for i, posture in enumerate(self.tier_postures) if "idle.t%d" % (i + 1) == key), None)
 
-    def _pool_rejection(self, clips, posture):
+    def pool_rejection(self, clips, posture):
         """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all. A clip passes
         when it is in the archive, starts in that posture, starts and comes to rest outside the excluded pose families,
         and its chain comes to rest in that posture, standing on a base family; an unbridged library clip skips the
@@ -501,8 +521,7 @@ class Pack:
         for c in clips:
             if c not in self.rules or c not in self.lengths:
                 return "unknown_clip"
-            start = self.stances[c][0] if c in self.stances else "stand"
-            if (start if start in POSTURES else "stand") != posture:
+            if self.start_posture(c) != posture:
                 return "stance_mismatch"
             rest = self.chain(c)[-1] if grounded else self.rest_clip(c)
             bridged = not (self.library.get(c) or {}).get("unbridged")
@@ -663,7 +682,7 @@ class MotionChooser:
             else:
                 self.disabled_chains.add(key)
         for key, rows in sorted(pools.items()):
-            posture = p._pool_posture(key)
+            posture = p.pool_posture(key)
             if posture is None:
                 adjusted.append({"kind": "pool", "key": key, "reason": "unknown_pool"})
                 continue
@@ -671,7 +690,7 @@ class MotionChooser:
                 continue
             kept, first_reason = [], None
             for r in rows:
-                reason = p._pool_rejection([r["clip"]], posture)
+                reason = p.pool_rejection([r["clip"]], posture)
                 if reason is None:
                     kept.append((r["clip"], r["weight"]))
                 elif first_reason is None:
@@ -916,7 +935,7 @@ class MotionChooser:
         if event == "click.single":
             rows = self.pool_overrides.get(event) or (
                 p.events[event].pool if event in p.events else [(c, 1) for c in p.click_reactions or []])
-            clips, weights = [c for c, _ in rows], [w if self._open(c, posture) else 0 for c, w in rows]
+            clips, weights = [c for c, _ in rows], [w if self.open(c, posture) else 0 for c, w in rows]
         elif key is not None:
             clips, weights = self._pool(key, p.events[key].pool, posture=posture)
         else:
@@ -1192,7 +1211,7 @@ class MotionChooser:
 
     def _pool(self, context, fallback, allowed=None, posture=None):
         p = self.pack
-        ok = lambda c: self._open(c, posture) and (allowed is None or allowed(c))  # noqa: E731
+        ok = lambda c: self.open(c, posture) and (allowed is None or allowed(c))  # noqa: E731
         if context in self.pool_overrides:
             rows = self.pool_overrides[context]
             return [c for c, _ in rows], [w if ok(c) else 0 for c, w in rows]
@@ -1251,7 +1270,7 @@ class MotionChooser:
     def _drawable(self, clip):
         return self._enabled(clip) and clip not in self.pack.excluded and clip not in self.pack.absent
 
-    def _open(self, clip, posture=None):
+    def open(self, clip, posture=None):
         """She may draw clip: posture closes the standing clips, hers when None, and then a clip that starts in another
         stance needs a path from what she plays."""
         if not self._drawable(clip) or self._seated_blocks(clip, posture):
@@ -1473,7 +1492,7 @@ class MotionChooser:
         for source in dict.fromkeys(x for x in (frm, base) if x is not None):
             for to, e in p.edges.get(source, {}).items():
                 kinds = e.get("kinds") or [e.get("kind")]
-                if self._stance(to) != stance:
+                if self.pack.start_posture(to) != stance:
                     if source == frm and AUTHORED.intersection(kinds):
                         out.append(to)
                 elif "bridge" in kinds or self._edge_gap(e) is None or self._edge_gap(e) <= SEAMLESS_CM:
@@ -1491,7 +1510,7 @@ class MotionChooser:
 
     def _start_place(self, clip):
         family = self._start_family(clip)
-        return None if family == OTHER_FAMILY else (family, self._stance(clip))
+        return None if family == OTHER_FAMILY else (family, self.pack.start_posture(clip))
 
     def _edge(self, frm, clip):
         """The motion-graph edge of a leg from frm to clip: from frm, else from the base of the family frm ends in."""
@@ -1505,19 +1524,14 @@ class MotionChooser:
 
     def _start_family(self, clip):
         f = self.pack.families
-        return (f.start_family(clip) if f else None) or self._stance(clip)
-
-    def _stance(self, clip):
-        """The stance clip starts in."""
-        s = self.pack.stances[clip][0] if clip in self.pack.stances else "stand"
-        return s if s in POSTURES else "stand"
+        return (f.start_family(clip) if f else None) or self.pack.start_posture(clip)
 
     def _crosses(self, frm, clip):
         """clip starts in another stance than frm ends in, and does not go on from frm along its chain."""
         p, e = self.pack, self.pack.entries.get(frm)
         if p.next_clip(frm) == clip or e is not None and (e.exit == clip or clip in (e.idle_variants or [])):
             return False
-        return p.posture(frm) != self._stance(clip)
+        return p.posture(frm) != self.pack.start_posture(clip)
 
     def _leg_blend(self, frm, clip, duration):
         """The blend into a path's clip: the user's blend_in for it, else its leg's edge's blend_s, else the pack's
@@ -1771,7 +1785,7 @@ class MotionChooser:
             if self.held_idle_at is None:
                 self.held_idle_at = f32(self.clock + self._range(e.idle_interval_s, "tier"))
             if self.clock >= self.held_idle_at and self._safe_exit(clip):
-                available = [v for v in e.idle_variants if self._open(v)]
+                available = [v for v in e.idle_variants if self.open(v)]
                 pick = self._draw(available, [p.weight(v, "activity.relax") for v in available], 1, "tier")
                 if pick:
                     loop = next(c for c in sorted(p.entries) if pick in (p.entries[c].idle_variants or []))
@@ -1995,7 +2009,7 @@ class MotionChooser:
             if self.last_intent_key == intent and current in p.chain(self.last_intent_start):
                 return True
             context = "intent." + intent
-            start = self._draw(candidates, [p.weight(c, context) if self._open(c) else 0 for c in candidates], 3,
+            start = self._draw(candidates, [p.weight(c, context) if self.open(c) else 0 for c in candidates], 3,
                                "activity")
             if start:
                 self._tag(start, ("intent", context))
@@ -2240,12 +2254,12 @@ class MotionChooser:
         context = "activity." + a
         variants = p.contexts.get(context) or []
         if variants:
-            pick = [c for c in variants if self._open(c)]
+            pick = [c for c in variants if self.open(c)]
             weights = [p.weight(c, context, mood) for c in pick]
             no_repeat = 3
         else:
             listed = lists[mood or ""] if (mood or "") in lists else lists.get("*", [])
-            pick = [c for c in listed if self._open(c)]
+            pick = [c for c in listed if self.open(c)]
             weights = [1] * len(pick)
             no_repeat = 2 if p.events or p.tiers is not None else 0
         if not pick:
@@ -2303,6 +2317,14 @@ class MotionChooser:
         seat."""
         return not (self.exact_owned or self.exact_acquisition_pending or self.requested or self.pending
                     or self._body_busy())
+
+    def gesture_ready(self, intent):
+        """A gesture for intent may play over her idle base: she plays one without a blend, a move or a request, and
+        the pack maps a clip to intent."""
+        p = self.pack
+        clip, _, blend = self.playhead()
+        return blend is None and clip in p.idle_bases and not self.moving and self.ready() \
+            and bool(p.primary(intent) or p.contexts.get("intent." + intent))
 
     def play_event(self, key):
         p = self.pack
@@ -2393,8 +2415,8 @@ class MotionChooser:
             self._transition(d.clip, d.duration, source_duration=d.source_duration, entry=d.entry, staged_at=d.base,
                              start_time=d.start_time)
         dt = a.advance(dt)
-        self.clock = f32(self.clock + dt)
-        self.since_user = f32(self.since_user + dt)
+        self.clock += dt
+        self.since_user += dt
         self._advance_bridge()  # also on the way to an exact owner's clip, which waits at the bridge's base
         if self.exact_owned:
             self.exact_tier = None if self.gate else self._due_tier(dt)
@@ -2569,7 +2591,7 @@ class MotionChooser:
             self.speech_clock = f32(self.speech_clock + dt)
             if self.speech_clock >= self.next_gesture:
                 if variants:
-                    pick = self._draw(gestures, [p.weight(c, "speech.gesture") if self._open(c) else 0
+                    pick = self._draw(gestures, [p.weight(c, "speech.gesture") if self.open(c) else 0
                                                  for c in gestures], 3, "gesture")
                     why = "speech.gesture"
                 else:

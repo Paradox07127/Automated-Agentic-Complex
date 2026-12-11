@@ -21,6 +21,9 @@ KEPT = 8
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
+HEALTH_ENSURE = 30.0  # the settings page's test waits this long for a cold start, as the motion service's does
+MAX_CLIP_BYTES = 64 * 1024 * 1024
+MAX_FRAME_BYTES = 1024 * 1024
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
 MAX_LIVE_IMAGE_BYTES = 2 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
@@ -29,7 +32,8 @@ MAX_SECONDS = 30.0
 
 
 class ServiceError(Exception):
-    """reason: no_service, timeout, unreachable, ensure_failed, http_<status>, retarget_failed."""
+    """reason: no_service, timeout, unreachable, ensure_failed, http_<status>, invalid_response,
+    mocap_response_too_large, retarget_failed."""
 
     def __init__(self, reason):
         super().__init__(reason)
@@ -85,8 +89,23 @@ class MocapStore:
                 return None
 
 
+def _json_object(raw):
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except ValueError as err:
+        raise ServiceError("invalid_response") from err
+    if not isinstance(doc, dict):
+        raise ServiceError("invalid_response")
+    return doc
+
+
 class MocapClient:
     """urllib HTTP client for external mocap server: GET /v1/health and POST /v1/analyze."""
+
+    def __init__(self):
+        self._conn_lock = threading.Lock()
+        self._conn = None
+        self._conn_key = None
 
     def health(self, url, token, timeout=HEALTH_TIMEOUT):
         if urlsplit(url).scheme not in ("http", "https"):
@@ -97,13 +116,14 @@ class MocapClient:
         req = urllib.request.Request(url.rstrip("/") + "/v1/health", headers=headers, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                raw = resp.read()
         except urllib.error.HTTPError as err:
             raise ServiceError(f"http_{err.code}") from err
         except TimeoutError as err:
             raise ServiceError("timeout") from err
         except urllib.error.URLError as err:
             raise ServiceError("timeout" if isinstance(err.reason, TimeoutError) else "unreachable") from err
+        return _json_object(raw)
 
     def analyze(self, url, token, video_bytes, *, ext=".mp4", engine="auto", include_hands=True,
                 include_face=True, max_seconds=15.0, timeout=ANALYZE_TIMEOUT):
@@ -127,7 +147,10 @@ class MocapClient:
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read(), {k.lower(): v for k, v in resp.headers.items()}
+                raw = resp.read(MAX_CLIP_BYTES + 1)
+                if len(raw) > MAX_CLIP_BYTES:
+                    raise ServiceError("mocap_response_too_large")
+                return raw, {k.lower(): v for k, v in resp.headers.items()}
         except urllib.error.HTTPError as err:
             raise ServiceError(f"http_{err.code}") from err
         except TimeoutError as err:
@@ -139,12 +162,6 @@ class MocapClient:
         parsed = urlsplit(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError("unsupported url scheme")
-        lock = getattr(self, "_conn_lock", None)
-        if lock is None:
-            lock = threading.Lock()
-            self._conn_lock = lock
-            self._conn = None
-            self._conn_key = None
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         key = (parsed.scheme, parsed.hostname, port)
         prefix = parsed.path.rstrip("/")
@@ -153,7 +170,7 @@ class MocapClient:
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
-        with lock:
+        with self._conn_lock:
             for attempt in range(2):
                 if self._conn is None or self._conn_key != key:
                     if self._conn is not None:
@@ -169,26 +186,24 @@ class MocapClient:
                 try:
                     self._conn.request("POST", full_path, body=body_bytes, headers=headers)
                     resp = self._conn.getresponse()
-                    raw = resp.read()
-                    if resp.status >= 400:
-                        raise ServiceError(f"http_{resp.status}")
-                    return json.loads(raw.decode("utf-8"))
+                    raw = resp.read(MAX_FRAME_BYTES + 1)
                 except (ConnectionError, http.client.HTTPException, OSError) as err:
                     try:
                         self._conn.close()
                     except Exception:
                         pass
                     self._conn = None
-                    if attempt == 0:
+                    # a dropped keep-alive connection is sent again once; a timeout is not
+                    if attempt == 0 and not isinstance(err, TimeoutError):
                         continue
                     raise ServiceError("timeout" if isinstance(err, TimeoutError) else "unreachable") from err
-                except TimeoutError as err:
-                    try:
-                        self._conn.close()
-                    except Exception:
-                        pass
+                if len(raw) > MAX_FRAME_BYTES:
+                    self._conn.close()  # the rest of the body is unread
                     self._conn = None
-                    raise ServiceError("timeout") from err
+                    raise ServiceError("mocap_response_too_large")
+                if resp.status >= 400:
+                    raise ServiceError(f"http_{resp.status}")
+                return _json_object(raw)
 
     def analyze_frame(self, url, token, jpeg_bytes, *, stream_id="default", engine="auto",
                       include_hands=True, include_face=True, dt=1.0 / 24.0, timeout=LIVE_TIMEOUT):
@@ -246,6 +261,8 @@ class MocapService:
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
+        self._live_lock = threading.Lock()
+        self._live_states = {}
 
     @cached_property
     def client(self):
@@ -271,7 +288,7 @@ class MocapService:
         if self.service_url is None:
             return {"ok": False, "configured": False, "reason": "no_service", **pub}
         try:
-            self._ensure(service_ensure.TIMEOUT)
+            self._ensure(HEALTH_ENSURE)
             remote = self.client.health(self.service_url, self.settings.token())
         except ServiceError as err:
             return {"ok": False, "configured": True, "reason": err.reason, **pub}
@@ -363,14 +380,6 @@ class MocapService:
             },
         }
 
-    def _live_state(self, key):
-        lock = getattr(self, "_live_lock", None)
-        if lock is None:
-            lock = threading.Lock()
-            self._live_lock = lock
-            self._live_states = {}
-        return lock, self._live_states
-
     def live_frame(self, jpeg_bytes, *, stream_id="default", engine=None, include_hands=None,
                    include_face=None, anime_style=None, dt=1.0 / 24.0):
         if self.service_url is None:
@@ -383,7 +392,10 @@ class MocapService:
 
         t0 = time.perf_counter()
         self._ensure(service_ensure.TIMEOUT)
-        package = self.package()
+        try:
+            package = self.package()
+        except Exception as err:
+            raise ServiceError("retarget_failed") from err
         t_analyze0 = time.perf_counter()
         frame_doc = self.client.analyze_frame(
             self.service_url,
@@ -398,11 +410,11 @@ class MocapService:
         analyze_ms = (time.perf_counter() - t_analyze0) * 1000.0
 
         t_retarget0 = time.perf_counter()
-        rt = self._retarget_for(package)
         key = (package.key, stream_id)
-        lock, states = self._live_state(key)
+        states = self._live_states
         try:
-            with lock:
+            rt = self._retarget_for(package)
+            with self._live_lock:
                 state = states.get(key)
                 if state is None:
                     while len(states) >= 4:
@@ -436,12 +448,9 @@ class MocapService:
         }
 
     def stop_live(self, *, stream_id="default"):
-        states = getattr(self, "_live_states", None)
-        lock = getattr(self, "_live_lock", None)
-        if lock is not None and states is not None:
-            with lock:
-                for k in [k for k in states if k[1] == stream_id]:
-                    states.pop(k, None)
+        with self._live_lock:
+            for k in [k for k in self._live_states if k[1] == stream_id]:
+                self._live_states.pop(k, None)
         if self.service_url is not None:
             self.client.reset_stream(self.service_url, self.settings.token(), stream_id=stream_id)
         return {"ok": True, "pose": {"active": False}}

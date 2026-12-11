@@ -10,6 +10,7 @@ of it and mmd-scan sorts an MMD project's files. On failure the last stderr line
 import argparse
 import datetime
 import filecmp
+import functools
 import hashlib
 import importlib
 import json
@@ -81,6 +82,7 @@ def dev_music_tool(characters):
     return characters / ".build/music-decode" / sha.hexdigest()[:16] / "music-decode.exe"
 
 
+@functools.cache
 def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build.
     Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does, and on Windows the music-decode

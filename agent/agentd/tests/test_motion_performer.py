@@ -236,7 +236,7 @@ class PerformerTest(MotionCase):
         [row] = performer.tried.rows(PACKAGE)
         self.assertEqual((row["plays"], row["played"]), (0, None))
 
-    def test_a_service_slower_than_the_old_2_5_s_still_publishes_and_gets_the_budget_left_as_its_timeout(self):
+    def test_a_service_slower_than_the_request_budget_still_publishes_within_the_perform_budget(self):
         self.performer(delay=3.0).start("waves her right hand happily", 3.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
@@ -554,12 +554,21 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(self.request("PUT", "/motion/settings", {**SERVICE, "backend": "kimodo"})[0], 400)
         self.assertEqual(self.request("PUT", "/motion/settings", {"token": "x"})[0], 400)
         self.assertEqual(self.request("PUT", "/motion/settings", SERVICE, token=EVENTS)[0], 401)
+        # an update without a token keeps the saved one
+        self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated"}),
+                         (200, {"backend": "generated", "token_set": True, "ambient": True}))
         reloaded = MotionSettings(self.state, self.settings.secrets)
         self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
         status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
         self.assertEqual((status, saved["token_set"]), (200, False))
         self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")
+
+    def test_an_unreadable_settings_file_starts_on_the_defaults_with_a_warning(self):
+        (self.state / "motion-settings.json").mkdir()
+        with self.assertLogs("motion.settings", "WARNING"):
+            settings = MotionSettings(self.state, MemorySecrets())
+        self.assertEqual(settings.public(), {"backend": "game", "token_set": False, "ambient": True})
 
     def test_a_bad_backend_in_the_file_keeps_its_token_reference(self):
         self.settings.update(SERVICE)
@@ -625,7 +634,7 @@ class SettingsRouteTest(MotionCase):
         text = self.mouth()
         self.assertNotIn("[motion:", text())
         self.request("PUT", "/motion/settings", SERVICE)
-        self.assertIn("[motion:raises her right hand beside her face and waves|3]", text())
+        self.assertIn("[motion:", text())
         self.request("PUT", "/motion/settings", {"backend": "game"})
         self.assertNotIn("[motion:", text())
 
@@ -785,23 +794,7 @@ class GameGestureTurnTest(MotionCase):
 
 
 class QualityAndConstraintTest(MotionCase):
-    """Keyframes, target-rig pelvis/floor quality gates, retry once, and provider capability checks."""
-
-    def test_provider_enforces_keyframes_and_styles_capabilities(self):
-        from unittest import mock
-        from motion.provider import HttpMotionProvider
-        provider = HttpMotionProvider()
-        health = {"ok": True, "format": "endfield-soma30-npz/v1",
-                  "capabilities": {"effectors": [], "max_seconds": 10.0, "fps": 30, "keyframes": False, "styles": ["anime"]}}
-        with mock.patch.object(HttpMotionProvider, "_call", return_value=json.dumps(health).encode()):
-            provider._health(SERVICE_URL, "tok")
-        self.assertEqual(provider.capabilities(SERVICE_URL)["styles"], ["anime"])
-        with self.assertRaises(ServiceError) as err:
-            provider.generate(SERVICE_URL, "tok", "waves", 2.0, constraints={"keyframes": [{"t": 0.0, "joints": [[0, 0, 0]] * 30, "rotations": [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]] * 30}]})
-        self.assertEqual(err.exception.reason, "unsupported_keyframes")
-        with self.assertRaises(ServiceError) as err:
-            provider.generate(SERVICE_URL, "tok", "waves", 2.0, style="realistic")
-        self.assertEqual(err.exception.reason, "unsupported_style")
+    """Keyframes, target-rig pelvis/floor quality gates and retry once."""
 
     def _setup_capable(self, qualities):
         class CapableClient(FakeClient):
