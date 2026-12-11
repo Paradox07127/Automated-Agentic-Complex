@@ -7,7 +7,7 @@ import { DarkRow, WhiteCapsule, YellowKey } from '../../ui/game';
 import { useCompact } from './compact';
 import { motionFormatLabel } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
-import { importStageLabel, useImportState } from '../../features/character/useImportState';
+import { importStageLabel } from '../../features/character/useImportState';
 import type { MotionImport } from './useMotionImport';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './ImportPane.module.css';
@@ -19,10 +19,7 @@ export interface ImportPaneProps {
   offline: boolean;
   /** A switch is running: input pauses. */
   lock: boolean;
-}
-
-export function ImportPane(p: ImportPaneProps) {
-  return <MotionImportPane {...p} importing={useImportState()} />;
+  importing: ImportState;
 }
 
 /** motion_tool's stages in order for a motion that is not a VMD (TAKE_STAGES), then the reload; a VMD inserts `sample` after `read`. */
@@ -40,7 +37,7 @@ function when(at: string | null) {
 }
 
 /** 动作 → 导入: the import key, the running import's stages, the last result, then the imported motions with 改名 and 删除. */
-function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
+export function ImportPane(p: ImportPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { importing, motionImport } = p;
   const [dialog, setDialog] = useState<MotionEdit | null>(null);

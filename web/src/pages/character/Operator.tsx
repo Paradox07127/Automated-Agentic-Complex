@@ -403,6 +403,7 @@ export function Operator(p: OperatorProps) {
               <ImportPane
                 offline={p.offline}
                 lock={switching}
+                importing={importState}
                 {...(p.motionImport ? { motionImport: p.motionImport } : {})}
                 {...(p.library ? { library: p.library } : {})}
               />,

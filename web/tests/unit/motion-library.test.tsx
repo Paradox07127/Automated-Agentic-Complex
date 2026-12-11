@@ -140,6 +140,7 @@ describe('motion library', () => {
         library={{ character: 'si', byId: { [ID]: entry }, rename: () => {}, remove: () => {}, busy: false, error: null, refetch: () => {} }}
         offline
         lock={false}
+        importing={{ running: false, kind: null, title: null, stage: null, fraction: 0 }}
       />,
     );
     expect((screen.getByRole('button', { name: '改名' }) as HTMLButtonElement).disabled).toBe(true);
@@ -155,6 +156,7 @@ describe('motion library', () => {
         library={{ character, byId: { [ID]: BVH }, rename: () => {}, remove, busy: false, error: null, refetch: () => {} }}
         offline={false}
         lock={false}
+        importing={{ running: false, kind: null, title: null, stage: null, fraction: 0 }}
       />
     );
     const { rerender } = render(pane('si'));
