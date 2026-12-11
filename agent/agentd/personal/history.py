@@ -186,11 +186,6 @@ class History:
         return [dict(zip(("id", "turn_id", "character_id", "source", "user_text", "reply", "started_at"), row))
                 for row in rows]
 
-    def export(self):
-        with self.lock:
-            rows = self.db.execute(f"{SELECT} ORDER BY id").fetchall()
-        return [dict(zip(COLUMNS, row)) for row in rows]
-
 
 # Persisted role conversations.
 class Conversations:

@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain import characters  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
-from personal.history import History  # noqa: E402
+from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
@@ -30,6 +30,11 @@ from support import deny_blacklist, serve_in_thread  # noqa: E402
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
 NAMES = {cid: characters.load_card(cid)["name"] for cid in characters.ids()}
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class HistoryServerCase(test_server.FeedServerCase):
@@ -58,7 +63,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         return self.fake.past(index)
 
     def rows(self):
-        return History(open_store(self.db)).export()
+        return history_rows(History(open_store(self.db)))
 
 
 class RestartTest(HistoryServerCase):
@@ -124,7 +129,7 @@ class TurnFinalizationTest(HistoryServerCase):
         self.assertEqual(len(final), 1)
         self.assertFalse(final[0].get("error"))
         self.assertEqual("".join(line["text_delta"] for line in lines), expected_reply)
-        self.assertEqual([(row["state"], row["reply"]) for row in server.history.export() if row["turn_id"] == line_id],
+        self.assertEqual([(row["state"], row["reply"]) for row in history_rows(server.history) if row["turn_id"] == line_id],
                          [("completed", expected_reply)])
         self.assertEqual(server._streaming_lines, 0)
         self.assertFalse(server._live_lines)
@@ -254,7 +259,7 @@ class TurnPrivacyAdmissionTest(HistoryServerCase):
                     escaped.assert_not_called()
                 self.assertEqual([(e["final"], e["error"], e["text_delta"], e["intents"], e["points"], e["cancelled"], e["generation"])
                                   for e in events + failed_delivery], [(True, "unknown", "", [], [], terminal_raises, accepted["generation"])])
-                self.assertEqual([(row["state"], row["reply"]) for row in server.history.export() if row["turn_id"] == line_id],
+                self.assertEqual([(row["state"], row["reply"]) for row in history_rows(server.history) if row["turn_id"] == line_id],
                                  [("failed", "")])
             timeline.db.execute("PRAGMA query_only=OFF")
             server.sync_privacy()

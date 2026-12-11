@@ -9,13 +9,18 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from personal.history import History
+from personal.history import PAGE_MAX, History
 from personal import conversation_deletion
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
 from traces.trace_store import TraceStore
 import test_server
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class QuestionReplyTest(unittest.TestCase):
@@ -104,7 +109,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         code, restored = self.request('PUT', path, {'expected_version': archived['revision'], 'archived': False})
         self.assertEqual(code, 200)
         self.assertEqual(self.request('DELETE', path, {'expected_version': restored['revision']})[0], 200)
-        self.assertEqual(self.history.export(), [])
+        self.assertEqual(history_rows(self.history), [])
         self.assertEqual(self.history.search('original', skip_recent=0), [])
         self.assertEqual(self.request('GET', path + '/turns')[0], 404)
 

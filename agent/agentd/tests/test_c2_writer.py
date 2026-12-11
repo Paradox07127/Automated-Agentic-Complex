@@ -11,8 +11,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError, TimingMark  # noqa: E402
-from voice.providers.c2_writer import VOWEL_MAP, c2_items  # noqa: E402
+from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError  # noqa: E402
+from voice.providers.c2_writer import c2_items  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
@@ -86,10 +86,6 @@ class WriterTest(unittest.TestCase):
             self.assertEqual(len(base64.b64decode(line["pcm_base64"])), 2 * line["samples"])
         return audio, segment
 
-    def test_the_packaged_vowel_map_is_the_protocols(self):
-        # The app ships agent/agentd only; its copy must match the C2 protocol's map.
-        self.assertEqual(VOWEL_MAP.read_bytes(), (ROOT / "protocol/C2-speech-stream/phone-vowel-map.json").read_bytes())
-
     def test_audio_only_sends_no_cues_line(self):
         lines = write([AudioChunk(pcm([100] * 4800), 48000), AudioChunk(pcm([-100] * 2400), 48000)])
         audio, segment = self.check(lines)
@@ -110,36 +106,6 @@ class WriterTest(unittest.TestCase):
         self.check(lines)
         self.assertEqual((lines[0]["schema"], lines[0]["lang"]), ("endfield-speech-timeline-v1", "ja"))
         self.assertNotIn("utterance_id", lines[0])
-
-    def test_timing_marks_become_cues_through_the_phone_vowel_map(self):
-        cases = (("phoneme", ["n", "i3", "h", "ao3"], "phoneme-align"),
-                 ("viseme", ["x", "i", "y", "o"], "viseme"),
-                 ("char", ["n", "i", "h", "a"], "char-align"))
-        for unit, symbols, source in cases:
-            with self.subTest(unit=unit):
-                marks = [TimingMark(0.1 * n, None, unit, symbol) for n, symbol in enumerate(symbols)]
-                lines = write([marks[0], AudioChunk(pcm([1] * 24000), 48000), *marks[1:]])
-                self.check(lines)
-                cues = [line for line in lines if line["event"] == "cues"]
-                self.assertEqual(len(cues), 1)
-                self.assertEqual((cues[0]["source"], cues[0]["revision"], cues[0]["segment_index"]), (source, 1, 0))
-                self.assertIn(cues[0]["source"], c2.SOURCES)
-                # Unknown symbols give no cue but end the one before; the last runs to the segment's end.
-                self.assertEqual([(c["start"], c["end"]) for c in cues[0]["items"]], [(4800, 9600), (14400, 24000)])
-                self.assertEqual([c["vowel"] for c in cues[0]["items"]], ["i", symbols[3][0]])
-
-    def test_cues_keep_a_marks_end_and_stay_inside_the_segment(self):
-        marks = [TimingMark(0.0, 0.05, "phoneme", "a1"), TimingMark(0.4, 0.9, "phoneme", "u2"),
-                 TimingMark(0.6, None, "phoneme", "e4")]
-        lines = write([AudioChunk(pcm([1] * 24000), 48000), *marks])
-        self.check(lines)
-        items = next(line for line in lines if line["event"] == "cues")["items"]
-        self.assertEqual([(c["start"], c["end"], c["vowel"]) for c in items], [(0, 2400, "a"), (19200, 24000, "u")])
-
-    def test_marks_that_map_to_no_vowel_send_no_cues_line(self):
-        lines = write([AudioChunk(pcm([1] * 4800), 48000), TimingMark(0.0, 0.1, "phoneme", "sh")])
-        self.check(lines)
-        self.assertNotIn("cues", [line["event"] for line in lines])
 
     def test_resamples_to_48k_with_exact_counts(self):
         for rate, sizes in ((24000, (1000, 333, 2401)), (32000, (1000, 333, 2401, 1))):
@@ -163,7 +129,7 @@ class WriterTest(unittest.TestCase):
                 self.assertEqual(out[-1], ramp[-1])
 
     def test_a_stream_without_audio_writes_nothing(self):
-        self.assertEqual(write([TimingMark(0.0, 0.1, "phoneme", "a1")]), [])
+        self.assertEqual(write([]), [])
 
     def test_a_changed_sample_rate_is_a_bad_stream(self):
         with self.assertRaises(ValueError):
@@ -178,8 +144,7 @@ class RelayTest(unittest.TestCase):
         return relay, seen
 
     def test_an_audio_engine_clause_relays_as_valid_c2(self):
-        relay, seen = self.relay(lambda relay: FakeEngine([AudioChunk(pcm([1] * 2400), 24000),
-                                                           TimingMark(0.0, 0.05, "viseme", "a")]))
+        relay, seen = self.relay(lambda relay: FakeEngine([AudioChunk(pcm([1] * 2400), 24000)]))
         utterance = relay.begin_utterance("line-1", generation=3)
         speech_id = relay.add_clause(utterance, "你好")
         relay.end_utterance(utterance)

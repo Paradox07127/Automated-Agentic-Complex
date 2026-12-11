@@ -57,7 +57,6 @@ class Blacklist:
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
         self._stamp = None
-        self.revision = 0  # +1 each time the file is read
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
         self._load()
@@ -77,12 +76,11 @@ class Blacklist:
                 if not isinstance(data, dict):
                     raise TypeError(f"top level is {type(data).__name__}, not an object")
                 allow = data.get("allow", {})
-                titles, invalid = [], []
+                titles = []
                 for p in data.get("title_patterns", []):
                     try:
                         titles.append(re.compile(p))
                     except re.error as error:
-                        invalid.append(p)
                         if self.errors is not None:
                             self.errors.record("blacklist_pattern_invalid",
                                                f"blacklist.json title pattern invalid: {error}",
@@ -100,10 +98,9 @@ class Blacklist:
                 if self.errors is not None:
                     self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
                                        detail=f"{self.path}: {error}")
-                data, invalid, rules = {}, [], HIDE_ALL
-            self.data, self.mode, self._rules, self.invalid_patterns = data, rules["mode"], rules, invalid
+                data, rules = {}, HIDE_ALL
+            self.data, self.mode, self._rules = data, rules["mode"], rules
             self._stamp = stamp
-            self.revision += 1
             return rules
 
     def add(self, field, value):

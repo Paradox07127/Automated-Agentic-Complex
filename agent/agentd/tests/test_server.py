@@ -54,6 +54,13 @@ HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
 
 
+def attention_context(attention):
+    """The context rows of an AttentionStore, oldest first."""
+    with attention.lock:
+        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
+    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
+
+
 def stored(state, character_id, db=None):
     """The snapshot a fresh CharacterState on state's store (or db) loads for character_id."""
     fresh = CharacterState(db or state.db, state.profiles, state.clock)
@@ -3834,11 +3841,11 @@ class AttentionServerTest(FeedServerCase):
         self.assertTrue(self.server.page_text_allowed())
         message = {"type": "page", "ts": time.time(), "url_host": "example.com", "text": "permitted"}
         self.browser(message)
-        self.assertEqual(len(self.server.attention.context()), 1)
+        self.assertEqual(len(attention_context(self.server.attention)), 1)
         config.write_text('{"share_page_text": false}', encoding="utf-8")
         self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["text_enabled"])
         self.browser({**message, "text": "must not store"})
-        self.assertEqual(len(self.server.attention.context()), 0, "revocation drops the earlier cache too")
+        self.assertEqual(len(attention_context(self.server.attention)), 0, "revocation drops the earlier cache too")
         config.write_text('invalid JSON', encoding="utf-8")
         self.assertFalse(self.server.page_text_allowed())
         config.write_text('{"share_page_text": true}', encoding="utf-8")
@@ -3848,7 +3855,7 @@ class AttentionServerTest(FeedServerCase):
     def test_disabled_text_switch_rejects_old_extension_text_too(self):
         for kind in ("page", "selection"):
             self.assertEqual(self.browser({"type": kind, "ts": time.time(), "url_host": "example.com", "text": "secret"}), (200, {}))
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
 
     def test_browser_metrics_reject_payload_text_and_nonfinite_numbers(self):
         now = time.time()
@@ -3992,9 +3999,9 @@ class RawEventsServerTest(FeedServerCase):
         self.now += 10
         selection = {"type": "selection", "url_host": "github.com", "title": "PR", "text": "隐藏时选中的文字"}
         self.assertEqual(self.request("POST", "/context/browser", {**selection, "ts": self.now - 25}, HOOK), (200, {}))
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
         self.assertEqual(self.request("POST", "/context/browser", {**selection, "ts": self.now}, HOOK), (200, {}))
-        self.assertEqual(len(self.server.attention.context()), 1)
+        self.assertEqual(len(attention_context(self.server.attention)), 1)
 
     def test_value_is_kept_only_with_typed_text(self):
         self.assertEqual(self.post(self.event(1)), (200, {"stored": 1, "dropped": 0}))
@@ -4369,7 +4376,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("POST", "/context/image", {"request_id": "r", "window_id": 2,
                                                                  "error": "capture_failed"}), (404, {"error": "unknown_request"}))
         self.assertEqual(len(self.server.attention.events("window")), stored)
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
         self.assertEqual(len(beats), 1)  # proactive saw only the beat before the pause
         self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0})[0], 200)
         self.assertTrue(self.server.gate.meeting)  # the paused coarse beat's flags were not applied
@@ -4381,7 +4388,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0})[0], 200)
         self.assertEqual(self.browser({**page, "ts": self.now}), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), stored + 1)
-        self.assertEqual(len(self.server.attention.context()), 1)
+        self.assertEqual(len(attention_context(self.server.attention)), 1)
         self.assertEqual((len(beats), self.server.gate.meeting), (2, False))
         self.assertEqual(self.request("POST", "/look", {})[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
@@ -4394,7 +4401,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.server.attention.events("window"), [])
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
         self.assertEqual(self.request("POST", "/look", {}),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
@@ -4443,7 +4450,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.beat(self.now, "Code", "x"), (409, {"error": "plugin_off", "plugin": "screen_awareness"}))
         self.assertEqual(self.browser(page), (409, {"error": "plugin_off", "plugin": "screen_awareness"}))
         self.assertEqual(self.server.attention.events("window"), [])
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"paused_until": None, "quiet_until": None, "meeting": False, "off": True})
 
@@ -4536,7 +4543,7 @@ class ObservationControlTest(FeedServerCase):
 
         self.assertEqual(added("domains", "github.com", True),
                          (200, {"added": True, "deleted": {"events": 1, "context": 1, "observations": 0}}))
-        self.assertEqual((self.server.attention.events("browser"), self.server.attention.context()), ([], []))
+        self.assertEqual((self.server.attention.events("browser"), attention_context(self.server.attention)), ([], []))
         self.assertEqual(apps().count("Notes"), 2)  # only what the new entry hides goes
 
         self.assertEqual(added("title_patterns", "(", False), (400, {"error": "invalid_pattern"}))

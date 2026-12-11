@@ -311,11 +311,6 @@ class AttentionStore:
             self.db.commit()
         return admitted
 
-    def context(self):
-        with self.lock:
-            rows = self.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
-        return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
-
     def latest_selection(self):
         """The latest selection while it is recent and on the page the browser still shows, else None."""
         return self._on_page("selection", SELECTION_FRESH)

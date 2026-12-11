@@ -28,6 +28,13 @@ HOOK, UI = "hook-token", "ui-token"
 ORIGIN = "chrome-extension://oahafcajijleoficnkbfaedkmnkhnief/"
 
 
+def attention_context(attention):
+    """The context rows of an AttentionStore, oldest first."""
+    with attention.lock:
+        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
+    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
+
+
 def frame(obj):
     raw = json.dumps(obj).encode()
     return struct.pack("=I", len(raw)) + raw
@@ -380,7 +387,7 @@ class NativeHostTest(unittest.TestCase):
              "audible": False, "visible": True, "tab_id": 1, "window_focused": True},
             {"type": "page", "ts": 1792300001.0, "url_host": "mybank.icbc.com.cn", "title": "账户", "text": "余额"}])
         self.assertEqual(self.server.attention.events("browser")[0]["data"]["url_host"], "<hidden>")
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
 
     def test_scrub_drops_text_and_hides_heartbeats_on_blacklisted_hosts(self):
         blacklist = native_host.Blacklist(self.state / "blacklist.json")
@@ -403,7 +410,7 @@ class NativeHostTest(unittest.TestCase):
             {"type": "page", "ts": 1792300000.5, "url_host": "news.example.com", "title": "新闻", "text": "正文"},
             {"type": "selection", "ts": 1792300001.0, "url_host": "gist.github.com", "title": "PR", "text": "一句"}])
         self.assertEqual(self.server.attention.events("browser")[0]["data"]["url_host"], "<hidden>")
-        self.assertEqual([c["url_host"] for c in self.server.attention.context()], ["gist.github.com"])
+        self.assertEqual([c["url_host"] for c in attention_context(self.server.attention)], ["gist.github.com"])
         blacklist = native_host.Blacklist(self.state / "blacklist.json")
         self.assertIsNone(native_host.scrub({"type": "page", "url_host": "example.com", "title": "x", "text": "y"},
                                             blacklist))
@@ -469,7 +476,7 @@ class NativeHostTest(unittest.TestCase):
         [config] = self.run_host([{"type": "page", "ts": 1792300000.0, "url_host": "github.com", "text": "secret"}])
         self.assertTrue(config["enabled"])
         self.assertFalse(config["text_enabled"])
-        self.assertEqual(self.server.attention.context(), [])
+        self.assertEqual(attention_context(self.server.attention), [])
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_policy_refresh_respects_pause_and_title_blacklist(self):

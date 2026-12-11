@@ -113,16 +113,6 @@ class ProactiveLogTest(unittest.TestCase):
         self.assertEqual(self.outcome(), ("ignored", NOW + 61))
         self.assertEqual(self.outcome("vote"), ("less", NOW + 1))
 
-    def test_ignore_before_marks_old_unanswered_entries_of_a_channel(self):
-        self.shown("old", "thought", at=NOW - 700)
-        self.shown()  # a line keeps its own response window
-        self.shown("new", "thought", at=NOW - 100)  # the new one marks "old" itself; reset it to test ignore_before
-        self.db.execute("UPDATE proactive_log SET outcome = NULL, outcome_at = NULL")
-        self.log.ignore_before("thought", NOW - 600, NOW)
-        self.assertEqual(self.outcome("old"), ("ignored", NOW))
-        self.assertEqual(self.outcome("new"), (None, None))
-        self.assertEqual(self.outcome(), (None, None))
-
     def test_entry_names_the_channel_and_outcome_of_an_id(self):
         self.shown()
         self.shown("thought", "thought")

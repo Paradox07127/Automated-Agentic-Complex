@@ -16,6 +16,13 @@ SAFARI = {"app": "Safari", "bundle_id": "com.apple.Safari", "pid": 10, "window_i
 CODE = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_id": 2, "title": "server.py"}
 
 
+def attention_context(attention):
+    """The context rows of an AttentionStore, oldest first."""
+    with attention.lock:
+        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
+    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
+
+
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
             "focus_role": None, "secure_input": False, **extra}
@@ -247,7 +254,7 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0 + 2, "selection", url_host="mybank.icbc.com.cn", text="100")
         self.assertEqual(self.store.events("browser")[0]["data"],
                          {"url_host": "<hidden>", "audible": False, "window_focused": False, "visible": False})
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
 
     def test_title_pattern_hides_a_page_and_its_text(self):
         path = Path(self.tmp.name) / "blacklist.json"
@@ -257,27 +264,27 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0 + 2, "selection", title="我的病历", text="诊断")
         self.assertEqual(self.store.events("browser")[0]["data"],
                          {"url_host": "<hidden>", "audible": False, "window_focused": False, "visible": False})
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
 
     def test_page_text_is_dropped_while_secure_input_is_on(self):
         self.feed(T0, 1, SAFARI, secure_input=True)
         self.browse(T0 + 2, "page", text="密码框旁边的正文")
         self.browse(T0 + 3, "selection", text="选中")
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
         # Control: the next heartbeat clears secure_input and text is kept again.
         self.feed(T0 + 4, 1, SAFARI)
         self.browse(T0 + 6, "selection", text="选中")
-        self.assertEqual([c["text"] for c in self.store.context()], ["选中"])
+        self.assertEqual([c["text"] for c in attention_context(self.store)], ["选中"])
 
     def test_page_and_selection_text_is_kept_locally_and_cleared(self):
         self.browse(T0, "page", text="正文" * 2000)
         self.browse(T0 + 1, "selection", text="选中的一句")
         self.browse(T0 + 2)
-        kinds = [(c["kind"], len(c["text"])) for c in self.store.context()]
+        kinds = [(c["kind"], len(c["text"])) for c in attention_context(self.store)]
         self.assertEqual(kinds, [("page", 2000), ("selection", 5)])
         self.assertEqual(self.store.latest_selection()["text"], "选中的一句")
         self.store.clear()
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
         self.assertIsNone(self.store.latest_selection())
 
     def test_selection_counts_only_while_recent_and_on_the_current_page(self):
@@ -400,7 +407,7 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0, "selection", text="旧的")
         self.now = T0 + RETENTION + 3600
         self.store.ingest(beat(self.now, SAFARI))
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
 
     def test_events_older_than_retention_are_pruned(self):
         self.feed(T0, 3, SAFARI)
@@ -451,15 +458,15 @@ class AttentionTest(unittest.TestCase):
         self.assertIsNone(self.store.current_page())
         self.assertIsNone(self.store.latest_selection())
         self.assertFalse(self.store.browser_summary(T0, self.now)["focused"])
-        before = len(self.store.context())
+        before = len(attention_context(self.store))
         self.browse(T0 + 3, "page", text="inflight while asleep")
         self.browse(T0 + 3, "selection", text="inflight while asleep selection")
-        self.assertEqual(len(self.store.context()), before)
+        self.assertEqual(len(attention_context(self.store)), before)
         self.feed(T0 + 20, 0, SAFARI)
         self.browse(T0 + 4)  # pre-wake queued heartbeat must not reopen capture
         self.browse(T0 + 4, "page", text="queued before wake")
         self.assertIsNone(self.store.current_page())
-        self.assertEqual(len(self.store.context()), before)
+        self.assertEqual(len(attention_context(self.store)), before)
         self.browse(T0 + 21)
         self.browse(T0 + 21, "page", text="fresh after wake")
         self.assertEqual(self.store.current_page()["text"], "fresh after wake")
@@ -492,7 +499,7 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(summary["samples_received"], 1)
         self.assertNotIn("title", summary["current"])
         self.assertNotIn("document_id", summary["current"])
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
         self.assertNotIn("scroll_percent", str(self.store.events("browser")))
         self.assertIsNone(self.store.browser_summary(T0, T0 + 16)["current"])
 
@@ -545,14 +552,14 @@ class AttentionTest(unittest.TestCase):
         self.store.ingest(beat(T0 + 9, SAFARI))
         self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
         self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
-        self.assertEqual((self.store.events("window"), self.store.events("browser"), self.store.context()), ([], [], []))
+        self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)), ([], [], []))
 
     def test_a_page_checked_before_clear_browser_text_is_not_kept(self):
         generation = self.store.context_generation
         self.store.clear_browser_text()
         self.assertIsNone(self.store.ingest_browser({"type": "page", "ts": T0, "url_host": "github.com", "title": "PR",
                                                      "text": "正文"}, generation=generation))
-        self.assertEqual(self.store.context(), [])
+        self.assertEqual(attention_context(self.store), [])
 
     def test_a_hidden_audible_tab_is_no_active_time(self):
         self.feed(T0, 3, SAFARI)

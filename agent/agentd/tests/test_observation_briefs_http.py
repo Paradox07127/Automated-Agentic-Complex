@@ -106,7 +106,9 @@ class BriefHTTPTests(BriefHTTPFixture):
         first,second=(self.service.run_once('daily',date)['id'] for date in ('2026-10-30','2026-10-29'))
         states=lambda:dict(self.db.execute('SELECT id,state FROM observation_briefs').fetchall())  # noqa: E731
         def edit(ident):
-            self.server.episodes.edit(ident,'改过的标题','渲染测试失败，改过的描述')
+            with self.server.episodes.lock:
+                self.server.episodes.db.execute('UPDATE episodes SET title=?,description=?,edited=1 WHERE id=?',('改过的标题','渲染测试失败，改过的描述',ident))
+                self.server.episodes.db.commit()
             self.c.observation_briefs.forget_episodes([ident])
         edit(unread)
         self.assertEqual(states(),{first:'completed',second:'completed'})

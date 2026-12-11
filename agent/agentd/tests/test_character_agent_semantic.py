@@ -16,13 +16,18 @@ from character_agent.integration import CharacterAgentController
 from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.semantic import SemanticJudge
 from personal.episodes import Episodes
-from personal.history import History
+from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
 from daemon.main import startup_privacy
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 from test_character_agent_runtime import FakeSession
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class SemanticTests(unittest.TestCase):
@@ -423,7 +428,7 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(replies[0].error, 'memory_changed')
         self.assertEqual(self.c.store.get(run_id)['state'], 'interrupted')
         self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
-        row = next(row for row in self.server.history.export() if row['turn_id'] == line_id)
+        row = next(row for row in history_rows(self.server.history) if row['turn_id'] == line_id)
         if correct:
             self.assertEqual(row['state'], 'cancelled')
             self.assertEqual(self.server.memory.text(original), '报告改为先给结论')

@@ -29,7 +29,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, deny_blacklist, pack  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
-from personal.history import History  # noqa: E402
+from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
@@ -43,6 +43,18 @@ from traces.trace_store import TraceStore  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 CAT = "我养了一只猫，记得吗"  # selects the fact 我养了一只猫
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
+
+
+def attention_context(attention):
+    """The context rows of an AttentionStore, oldest first."""
+    with attention.lock:
+        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
+    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
 class StoreAndLogTest(unittest.TestCase):
@@ -133,7 +145,7 @@ class MemoryServerCase(test_server.FeedServerCase):
         return body["facts"]
 
     def row(self, line_id):
-        [row] = [r for r in History(open_store(self.db)).export() if r["turn_id"] == line_id]
+        [row] = [r for r in history_rows(History(open_store(self.db))) if r["turn_id"] == line_id]
         return row
 
     def spoken(self):
@@ -980,7 +992,7 @@ class DeleteRecentTest(MemoryServerCase):
                          (200, {"events": 3, "context": 2, "observations": 1, "facts": 2}))
         self.assertEqual([(e["data"]["app"], e["start"], e["duration"]) for e in attention.events("window")],
                          [("Old", base - 1200, 9.0), ("Crossing", cutoff - 5, 5.0)])
-        self.assertEqual([c["url_host"] for c in attention.context()], ["old.example"])
+        self.assertEqual([c["url_host"] for c in attention_context(attention)], ["old.example"])
         self.assertEqual((capture.observation(new_look), capture.view()), (None, None))
         self.assertIsNotNone(capture.observation(old_look))
         self.assertNotIn(new_look, json.dumps(self.request("GET", "/diag/state")[1]["observation"]))
@@ -1134,7 +1146,9 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual(self.request("GET", f"/memory/facts/{first}/cascade"), (200, {"fact_ids": [sibling]}))
         later = self.episode(self.now - 1200)
         third = self.memory.add("周末去爬山", "inferred_hypothesis", evidence=[later])
-        self.assertTrue(self.memory.support(sibling, [later]))
+        with self.memory.lock:
+            self.memory.db.execute("UPDATE facts SET evidence = ? WHERE fact_id = ?", (json.dumps([shared, later]), sibling))
+            self.memory.db.commit()
         return first, sibling, third
 
     def test_a_delete_refuses_a_cascade_that_grew_after_its_preview(self):

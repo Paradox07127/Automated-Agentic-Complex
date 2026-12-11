@@ -7,10 +7,15 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
-from personal.history import History  # noqa: E402
+from personal.history import PAGE_MAX, History  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NAMES = {"aster": "示例甲", "voice_a_alt": "别人"}
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class HistoryTest(unittest.TestCase):
@@ -38,8 +43,8 @@ class HistoryTest(unittest.TestCase):
 
     def test_record_writes_one_row_with_its_event_id(self):
         event_id = self.add("你好", "你好呀")
-        self.assertEqual([r["event_id"] for r in self.history.export()], [event_id])
-        row = self.history.export()[0]
+        self.assertEqual([r["event_id"] for r in history_rows(self.history)], [event_id])
+        row = history_rows(self.history)[0]
         self.assertEqual((row["turn_id"], row["source"], row["character_id"], row["persona_revision"]),
                          ("t-你好", "text", "aster", "abc"))
         self.assertEqual((row["user_text"], row["reply"], row["state"]), ("你好", "你好呀", "completed"))
@@ -51,7 +56,7 @@ class HistoryTest(unittest.TestCase):
             self.add("a", "b", source="email")
         with self.assertRaises(ValueError):
             self.add("a", "b", state="done")
-        self.assertEqual(self.history.export(), [])
+        self.assertEqual(history_rows(self.history), [])
 
     def test_window_keeps_completed_turns_in_order(self):
         self.add("一", "壹")
@@ -124,9 +129,9 @@ class HistoryTest(unittest.TestCase):
     def test_clear_and_export(self):
         self.add("一", "壹")
         self.add("二", "贰")
-        self.assertEqual([r["user_text"] for r in self.history.export()], ["一", "二"])
+        self.assertEqual([r["user_text"] for r in history_rows(self.history)], ["一", "二"])
         self.assertEqual(self.history.clear(), 2)
-        self.assertEqual(self.history.export(), [])
+        self.assertEqual(history_rows(self.history), [])
         self.assertEqual(self.history.window("aster", 8, NAMES), [])
 
     def test_clear_deletes_the_conversations_settled_jobs_and_leaves_running_ones_to_their_worker(self):
@@ -151,7 +156,7 @@ class HistoryTest(unittest.TestCase):
         self.add("天气", "晴")
         self.assertEqual(self.history.retract("t-我养了一只猫", blank=True), 1)
         self.assertEqual(self.history.retract("t-你好"), 1)
-        self.assertEqual([(r["user_text"], r["reply"], r["raw_reply"], r["state"]) for r in self.history.export()],
+        self.assertEqual([(r["user_text"], r["reply"], r["raw_reply"], r["state"]) for r in history_rows(self.history)],
                          [("", "", None, "cancelled"), ("你好", "你好呀", None, "cancelled"),
                           ("天气", "晴", None, "completed")])
         self.assertEqual([user["content"] for user, _ in self.history.window("aster", 8, NAMES)], ["天气"])
@@ -172,9 +177,9 @@ class HistoryTest(unittest.TestCase):
     def test_interrupt_takes_a_cancelled_row_only_for_a_line_cut_while_it_streamed(self):
         self.add("部署", "部署好了，后面还有很多", state="cancelled")
         self.history.interrupt("t-部署", "部署好了")
-        self.assertEqual(self.history.export()[0]["state"], "cancelled")
+        self.assertEqual(history_rows(self.history)[0]["state"], "cancelled")
         self.history.interrupt("t-部署", "部署好了", cut=True)
-        [row] = self.history.export()
+        [row] = history_rows(self.history)
         self.assertEqual((row["state"], row["reply"], row["raw_reply"]), ("interrupted", "部署好了", "部署好了"))
         self.assertEqual(self.history.window("aster", 8, {})[0][1]["content"], "部署好了")
         self.assertEqual([r["turn_id"] for r in self.history.search("部署", skip_recent=0)], ["t-部署"])
@@ -185,7 +190,7 @@ class HistoryTest(unittest.TestCase):
         self.history.retract("t-天气")
         self.history.interrupt("t-部署", "部署好了，后面")
         self.history.interrupt("t-天气", "晴天")
-        self.assertEqual([(r["state"], r["reply"]) for r in self.history.export()],
+        self.assertEqual([(r["state"], r["reply"]) for r in history_rows(self.history)],
                          [("interrupted", "部署好了，后面"), ("cancelled", "晴天，后面还有很多")])
         self.assertEqual(self.history.search("很多", skip_recent=0), [])
 
@@ -214,9 +219,9 @@ class HistoryTest(unittest.TestCase):
     def test_a_resumed_row_is_interrupted_and_retracted_by_its_own_turn_id(self):
         self.resumed()
         self.assertEqual(self.history.interrupt("t-resume", "听到的半句"), 1)
-        self.assertEqual([(r["state"], r["reply"]) for r in self.history.export()], [("interrupted", "听到的半句")])
+        self.assertEqual([(r["state"], r["reply"]) for r in history_rows(self.history)], [("interrupted", "听到的半句")])
         self.assertEqual(self.history.retract("t-resume", blank=True), 1)
-        self.assertEqual([(r["state"], r["user_text"], r["reply"]) for r in self.history.export()],
+        self.assertEqual([(r["state"], r["user_text"], r["reply"]) for r in history_rows(self.history)],
                          [("cancelled", "", "")])
 
     def test_store_overwrites_what_it_deletes(self):
@@ -227,7 +232,7 @@ class HistoryTest(unittest.TestCase):
         self.db.close()
         self.db = open_store(self.path)
         history = History(self.db)
-        self.assertEqual([r["event_id"] for r in history.export()], [event_id])
+        self.assertEqual([r["event_id"] for r in history_rows(history)], [event_id])
         self.assertEqual(history.window("aster", 8, NAMES)[0][1]["content"], "你好呀")
 
 

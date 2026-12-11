@@ -182,14 +182,12 @@ class MemoryTest(unittest.TestCase):
         self.memory.clear()
         self.assertEqual(self.memory.revision, 6)
 
-    def test_export_holds_only_active_versions(self):
+    def test_active_holds_only_active_versions(self):
         kept = self.memory.add("一起看过烟花", "asserted_by_user", kind="experience")
         gone = self.memory.add("我在上海", "asserted_by_user")
         self.memory.correct(kept, "一起看过流星")
         self.memory.delete(gone)
-        exported = self.memory.export()
-        self.assertEqual([(f["fact_id"], f["version"], f["text"]) for f in exported], [(kept, 2, "一起看过流星")])
-        self.assertEqual(exported, self.memory.active())
+        self.assertEqual([(f["fact_id"], f["version"], f["text"]) for f in self.memory.active()], [(kept, 2, "一起看过流星")])
 
     def test_clear_removes_every_row(self):
         fact = self.memory.add("一", "asserted_by_user")
@@ -457,41 +455,11 @@ class ConsolidatedTest(unittest.TestCase):
         self.assertEqual(self.memory.revision, 2)
         self.assertEqual((self.rows(seen), self.rows(guess)), ([(1, "我养的猫叫团子", "candidate")],
                                                                [(1, "可能常在晚上写代码", "candidate")]))
-        self.assertEqual((self.memory.active(), self.memory.export()), ([], []))
+        self.assertEqual(self.memory.active(), [])
         self.assertEqual(self.memory.select("我养的猫叫团子"), {"trusted": [], "low_trust": []})
         self.assertIsNone(self.memory.text(seen))
         self.memory.set_paused(True)
         self.assertIsNone(self.memory.add("可能喜欢猫", "inferred_hypothesis", state="candidate"))
-
-    def test_support_adds_evidence_and_a_signal_but_keeps_the_text(self):
-        fact = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=["episode:1@2026-10-21", "x"])
-        revision = self.memory.revision
-        self.now += 10
-        self.assertTrue(self.memory.support(fact, ["episode:2@2026-10-22", "episode:1@2026-10-21"]))
-        [row] = self.db.execute("SELECT fact_id, version, text, state, evidence, reinforcement, reinforced_at"
-                                " FROM facts WHERE fact_id = ?", (fact,)).fetchall()
-        self.assertEqual(row[:4], (fact, 1, "可能常在晚上写代码", "active"))
-        self.assertEqual(json.loads(row[4]), ["episode:1@2026-10-21", "x", "episode:2@2026-10-22"])
-        self.assertEqual(row[5:], (1, self.now))
-        self.assertEqual(self.memory.revision, revision + 1)
-        candidate = self.memory.add("可能喜欢猫", "observed_context", evidence=["episode:3@2026-10-22"],
-                                    state="candidate")
-        self.assertTrue(self.memory.support(candidate, ["episode:4@2026-10-23"]))
-        self.assertEqual(self.rows(candidate), [(1, "可能喜欢猫", "candidate")])
-
-    def test_support_refuses_paused_missing_and_user_facts(self):
-        told = self.memory.add("我在上海", "asserted_by_user", evidence=["episode:1@2026-10-21"])
-        confirmed = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=["episode:1@2026-10-21"])
-        self.memory.confirm(confirmed)
-        guess = self.memory.add("可能喜欢猫", "inferred_hypothesis", evidence=["episode:1@2026-10-21"])
-        revision = self.memory.revision
-        for fact_id in (told, confirmed, "missing"):
-            self.assertFalse(self.memory.support(fact_id, ["episode:2@2026-10-22"]), fact_id)
-        self.memory.set_paused(True)
-        self.assertFalse(self.memory.support(guess, ["episode:2@2026-10-22"]))
-        self.assertEqual(self.memory.revision, revision)
-        self.assertEqual(json.loads(self.db.execute("SELECT evidence FROM facts WHERE fact_id = ?",
-                                                    (guess,)).fetchone()[0]), ["episode:1@2026-10-21"])
 
     def test_delete_derived_takes_the_facts_of_the_given_episodes(self):
         one = self.memory.add("可能常在晚上写代码", "inferred_hypothesis",
@@ -600,14 +568,6 @@ class FactMarksTest(unittest.TestCase):
         self.assertEqual(self.memory.search("乌龙茶", states=("active", "candidate")), [])
         self.memory.clear("all")
         self.assertEqual(self.memory.search("冰水"), [])
-
-    def test_locked_fact_is_not_supported_by_consolidation(self):
-        ident = self.memory.add("周报按项目分组", "observed_context", evidence=["episode:1@2026-10-31"])
-        self.memory.set_mark(ident, "locked", True)
-        self.assertFalse(self.memory.support(ident, ["episode:2@2026-11-01"]))
-        self.assertEqual(self.memory.active()[0]["evidence"], ["episode:1@2026-10-31"])
-        self.memory.set_mark(ident, "locked", False)
-        self.assertTrue(self.memory.support(ident, ["episode:2@2026-11-01"]))
 
     def test_quiet_fact_is_not_injected_but_still_kept(self):
         quiet = self.memory.add("我养了一只叫团子的猫", "asserted_by_user")

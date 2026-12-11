@@ -73,7 +73,7 @@ class DispatchReportTests(unittest.TestCase):
         self.assertEqual(lines[-1]['reason'], {'code': 'dispatch_report', 'task_id': task['task_id'],
                                              'kind': 'dispatch_review'})
         self.assertFalse(lines[-1].get('error'), lines[-1])
-        self.assertEqual(self.server.history.export()[0]['source'], 'proactive')
+        self.assertEqual(self.server.history.page(stored=True)[0][-1]['source'], 'proactive')
         self.assertFalse(run.call_args.kwargs['allow_actions'])
         context = run.call_args.kwargs['context']
         self.assertIn('CLI-RESULT', context)

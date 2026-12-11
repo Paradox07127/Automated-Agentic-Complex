@@ -12,7 +12,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from test_server import KernelLines, ScriptedMouth  # noqa: E402
-from personal.history import History  # noqa: E402
+from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_history_server import REPLY  # noqa: E402
@@ -28,6 +28,11 @@ HEARD = FIRST[:round(len(FIRST) * HALF / (2 * HALF))]
 USER, PROMPT, NEW, PROBE = "你好", "（主动搭话）", "新的话", "下一句"
 PROACTIVE = "p1"  # line_id of the proactive line hide cuts
 MOMENTS = ("T1", "T2", "T3", "T4", "T5")
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class HeldMouth(ScriptedMouth):
@@ -129,7 +134,7 @@ TRIGGERS = {"barge_in": ("POST", "/turn/cancel", {"reason": "barge_in"}, 202),
 class CancelMatrixTest(PlaybackCase):
     def row(self, line_id):
         """line_id's history row, None before it is written."""
-        return next((r for r in History(open_store(self.db)).export() if r["turn_id"] == line_id), None)
+        return next((r for r in history_rows(History(open_store(self.db))) if r["turn_id"] == line_id), None)
 
     def settled(self, line_id):
         self.assertTrue(wait_for(lambda: self.row(line_id) is not None and not self.server._live_lines))

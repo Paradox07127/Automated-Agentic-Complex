@@ -82,28 +82,22 @@ class BudgetTest(unittest.TestCase):
         self.now = T0
         self.budget = Budget(clock=lambda: self.now)
 
-    def spend(self, n, step):
-        for _ in range(n):
-            self.assertIsNone(self.budget.check())
-            self.budget.spend()
-            self.now += step
-
     def test_min_interval(self):
-        self.spend(1, 29)
+        self.budget.times.append(T0)
+        self.now = T0 + 29
         self.assertEqual(self.budget.check(), "min_interval")
         self.now += 1
         self.assertIsNone(self.budget.check())
 
     def test_hourly_cap(self):
-        self.spend(20, 30)
+        self.budget.times.extend(T0 + 30 * i for i in range(20))
+        self.now = T0 + 600
         self.assertEqual(self.budget.check(), "hourly_cap")
         self.now = T0 + 3600
         self.assertIsNone(self.budget.check())
 
     def test_daily_cap_holds_even_for_look(self):
-        for hour in range(10):
-            self.now = T0 + hour * 3600
-            self.spend(20, 30)
+        self.budget.times.extend(T0 + hour * 3600 + 30 * i for hour in range(10) for i in range(20))
         self.now = T0 + 10 * 3600
         self.assertEqual(self.budget.check(), "daily_cap")
         self.assertEqual(self.budget.check(look=True), "daily_cap")

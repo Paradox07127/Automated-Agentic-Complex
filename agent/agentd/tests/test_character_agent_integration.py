@@ -16,12 +16,17 @@ from models.model_backends import DEFAULTS as MODEL_DEFAULTS
 from character_agent.harness import acp_agents, deepseek
 from character_agent.integration import CharacterAgentController, KernelNotReady
 from character_agent.services.settings import RuntimeSettings
-from personal.history import History
+from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 import test_server
 from test_character_agent_runtime import FakeSession, chat
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class IntegrationFixture(test_server.FeedServerCase):
@@ -845,7 +850,7 @@ class IntegrationTests(IntegrationFixture):
         self.line('记得上一轮吗')
         self.assertTrue(self.sessions[0].closed)
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
-        self.assertEqual(len(self.server.history.export()), 2)
+        self.assertEqual(len(history_rows(self.server.history)), 2)
 
     def test_next_idle_turn_reuses_session_and_forget_closes_it(self):
         self.line('第一轮')
@@ -1033,7 +1038,7 @@ class IntegrationTests(IntegrationFixture):
         body, _ = self.line('search private-synthetic-turn', no_memory=True)
         self.assertEqual(body['runtime'], 'pi')
         self.assertEqual(body['runtime_reason'], 'temporary_read_only')
-        self.assertEqual(self.server.history.export(), [])
+        self.assertEqual(history_rows(self.server.history), [])
         self.assertEqual(results['task_plan']['error'], {'code': 'tool_not_allowed_in_mode', 'mode': 'read_only',
                                                           'message': "task_plan is not available in this run's read_only mode."})
         self.assertNotIn('private-synthetic-turn', json.dumps(self.controller.store.list()))
@@ -1106,7 +1111,7 @@ class IntegrationTests(IntegrationFixture):
             time.sleep(.01)
         self.assertTrue(any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in rows))
         self.assertEqual(self.request('GET','/agent/interactions')[1]['requests'],[])
-        for turn in self.server.history.export():
+        for turn in history_rows(self.server.history):
             self.assertNotIn('报告用途？', turn['user_text'])
 
     def test_answered_question_supplies_the_reminder_time(self):
@@ -1221,7 +1226,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
-        self.assertEqual(len(self.server.history.export()), 2)
+        self.assertEqual(len(history_rows(self.server.history)), 2)
         self.assertEqual(len(self.server.mouth.history), 2)
 
     def test_input_while_foreground_works_is_also_steered_into_the_foreground(self):
@@ -2772,7 +2777,7 @@ class IntegrationLifecycleTests(unittest.TestCase):
         f.script = script
         body, _ = f.line('search temporary-synthetic-private-text', no_memory=True)
         self.assertEqual(body['runtime'], 'pi')
-        self.assertEqual(f.server.history.export(), [])
+        self.assertEqual(history_rows(f.server.history), [])
         self.assertEqual(f.server.tasks.list(), [])
         self.assertEqual(len(f.server.memory.active()), 3)
         names = {tool['name'] for tool in f.definitions[-1]}

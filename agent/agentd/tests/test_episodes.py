@@ -1,11 +1,10 @@
-"""Episode store, recall and timeline regressions; generation is tested in test_character_agent_semantic."""
+"""Episode store and timeline regressions; generation is tested in test_character_agent_semantic."""
 import datetime
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from personal import episodes
 from personal.episodes import Episodes
 from sessions import threads
 from infra.store import checkpoint,open_store
@@ -102,79 +101,11 @@ class EpisodesTest(unittest.TestCase):
         self.assertNotIn(marker, path.read_bytes())
         self.assertEqual(self.fts(), 1)
 
-    def test_an_edit_marks_the_episode_edited(self):
-        first = add(self.episodes, T0, T0 + 600, apps=["Code"])
-        second = add(self.episodes, T0 + 600, T0 + 1200, "看文档", apps=["Safari"])
-        self.assertEqual(self.episodes.edit(first, "修端口", "你在修端口。")["title"], "修端口")
-        self.assertIsNone(self.episodes.edit(999, "x", "y"))
-        self.assertEqual((self.episodes.get(first)["edited"], self.episodes.get(second)["edited"]), (True, False))
-        self.assertIsNone(self.episodes.get(999))
-
     def test_a_deleted_id_is_never_given_again(self):
         add(self.episodes, T0, T0 + 600, apps=["Code"])
         last = add(self.episodes, T0 + 600, T0 + 1200, apps=["Code"])
         self.assertEqual(self.episodes.delete_since(T0 + 900), [last])
         self.assertEqual(add(self.episodes, T0 + 600, T0 + 1200, apps=["Code"]), last + 1)
-
-
-class RecallTest(unittest.TestCase):
-    NOW = datetime.datetime(2026, 10, 24, 15, 30).timestamp()  # local time
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
-        self.episodes = Episodes(self.db)
-
-    def tearDown(self):
-        self.db.close()
-        self.tmp.cleanup()
-
-    def test_time_range_reads_the_time_words_in_local_time(self):
-        at = lambda day, hour: datetime.datetime(2026, 10, day, hour).timestamp()  # noqa: E731
-        self.assertEqual(episodes.time_range("刚才在干嘛", self.NOW), (self.NOW - 1800, self.NOW, "刚才半小时"))
-        self.assertEqual(episodes.time_range("昨天下午我在弄什么", self.NOW), (at(23, 12), at(23, 18), "昨天下午"))
-        self.assertEqual(episodes.time_range("下午", self.NOW), (at(24, 12), self.NOW, "今天下午"))
-        self.assertIsNone(episodes.time_range("今晚", self.NOW))  # it has not started: not a question about the past
-        start, end, label = episodes.time_range("今天下午", self.NOW)
-        self.assertEqual((start, end, label), (at(24, 12), self.NOW, "今天下午"))
-        self.assertIsNone(episodes.time_range("我在干嘛", self.NOW))
-        # English & Japanese time phrases
-        self.assertEqual(episodes.time_range("What did I do just now?", self.NOW), (self.NOW - 1800, self.NOW, "刚才半小时"))
-        self.assertEqual(episodes.time_range("さっき何してた？", self.NOW), (self.NOW - 1800, self.NOW, "刚才半小时"))
-        self.assertEqual(episodes.time_range("What happened yesterday?", self.NOW), (at(23, 0), at(24, 0), "昨天"))
-        self.assertEqual(episodes.time_range("last night", self.NOW), (at(23, 18), at(24, 0), "昨天晚上"))
-        self.assertEqual(episodes.time_range("this morning", self.NOW), (at(24, 6), at(24, 12), "今天上午"))
-        self.assertEqual(episodes.time_range("today", self.NOW), (at(24, 0), self.NOW, "今天"))
-        self.assertEqual(episodes.time_range("昨日何をしていた？", self.NOW), (at(23, 0), at(24, 0), "昨天"))
-        self.assertEqual(episodes.time_range("今日", self.NOW), (at(24, 0), self.NOW, "今天"))
-        self.assertIsNone(episodes.time_range("tonight", self.NOW))
-
-    def test_single_non_stop_word_recalls_matching_episode(self):
-        add(self.episodes, self.NOW - 9000, self.NOW - 8400, "Fix HostLink", "Investigating HostLink timeout.",
-            projects=[{"subject": "HostLink", "outcome": "added retry"}])
-        label, rows, overview = self.episodes.recall("What happened with HostLink?", self.NOW)
-        self.assertEqual((label, [r["title"] for r in rows], overview), (None, ["Fix HostLink"], None))
-        self.assertEqual(self.episodes.recall("What was I doing?", self.NOW), (None, [], None))
-
-    def test_a_time_word_recalls_at_most_six_episodes_of_its_range_first_and_last_kept(self):
-        start = datetime.datetime(2026, 10, 23, 12, 0).timestamp()
-        ids = [add(self.episodes, start + i * SPAN, start + (i + 1) * SPAN, f"第{i}段") for i in range(10)]
-        label, rows, overview = self.episodes.recall("昨天下午我在弄什么", self.NOW)
-        self.assertEqual(label, "昨天下午")
-        self.assertEqual(len(rows), 6)
-        self.assertEqual((rows[0]["id"], rows[-1]["id"]), (ids[0], ids[-1]))
-        self.assertEqual([r["start"] for r in rows], sorted(r["start"] for r in rows))
-        self.assertTrue(overview.startswith("12:00–12:10 第0段"))
-        self.assertEqual(self.episodes.recall("前天上午呢", self.NOW), ("前天上午", [], None))
-
-    def test_without_a_time_word_only_episodes_sharing_two_words_come_back(self):
-        add(self.episodes, self.NOW - 9000, self.NOW - 8400, "修登录bug", "你在排查登录接口的报错。",
-            projects=[{"subject": "登录接口", "outcome": "改了重试"}])
-        add(self.episodes, self.NOW - 8400, self.NOW - 7800, "看视频", "你在放松。", projects=())
-        label, rows, overview = self.episodes.recall("那个登录 bug 后来怎么样了", self.NOW)
-        self.assertEqual((label, [r["title"] for r in rows], overview), (None, ["修登录bug"], None))
-        self.assertTrue(self.episodes.search("你在干嘛呢"))  # 「你在」 matches both in the index
-        self.assertEqual(self.episodes.recall("你在干嘛呢", self.NOW), (None, [], None))
 
 
 def span(i, title, threads=()):

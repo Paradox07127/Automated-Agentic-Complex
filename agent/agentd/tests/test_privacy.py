@@ -28,6 +28,13 @@ from character.gate import Gate
 from character.thoughts import Thoughts
 
 
+def attention_context(attention):
+    """The context rows of an AttentionStore, oldest first."""
+    with attention.lock:
+        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
+    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
+
+
 def privacy_stores(case, path):
     episodes = Episodes(open_store(path))
     case.addCleanup(episodes.db.close)
@@ -182,7 +189,7 @@ class PrivacyRevocationTest(unittest.TestCase):
             self.save(share_page_text=True);self.server.consent.snapshot()
             self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"new page"})
             page_sent.set();second.join(3)
-        self.assertEqual([c['text'] for c in self.attention.context()],["new page"])
+        self.assertEqual([c['text'] for c in attention_context(self.attention)],["new page"])
 
     def test_a_sync_under_the_turn_lock_and_a_sync_cancelling_the_run_both_finish(self):
         """A job continuation syncs under the turn lock while another sync's revocation cancels the run, which takes it."""

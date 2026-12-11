@@ -2,7 +2,7 @@
 
 Threads, not asyncio: the relay runs one worker thread per utterance and cuts a stream by closing it."""
 from dataclasses import dataclass
-from typing import Iterator, Literal, Protocol
+from typing import Iterator, Protocol
 
 
 @dataclass(frozen=True)
@@ -26,14 +26,6 @@ class AudioChunk:
 
 
 @dataclass(frozen=True)
-class TimingMark:
-    start_s: float
-    end_s: float | None
-    unit: Literal["char", "word", "phoneme", "viseme"]
-    symbol: str
-
-
-@dataclass(frozen=True)
 class C2Line:
     line: dict  # one C2 line as the engine sent it
 
@@ -46,7 +38,7 @@ class EngineError(Exception):
         self.code = code
 
 
-class ClauseStream(Iterator[AudioChunk | TimingMark | C2Line]):
+class ClauseStream(Iterator[AudioChunk | C2Line]):
     """One clause's output; next() raises EngineError when the clause fails."""
 
     def close(self):

@@ -47,12 +47,6 @@ class ProactiveLog:
             self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ? WHERE id = ? AND outcome IS NULL",
                             (now, id))
 
-    def ignore_before(self, channel, before, now):
-        """Unanswered entries of channel shown before `before` are ignored."""
-        with self._lock, self.db:
-            self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ?"
-                            " WHERE channel = ? AND outcome IS NULL AND shown_at < ?", (now, channel, before))
-
     def thoughts_from(self, prefix):
         """(trigger, subject, text, shown_at) of the thought rows whose trigger starts with prefix, oldest first."""
         with self._lock:

@@ -141,10 +141,8 @@ class BlacklistTest(unittest.TestCase):
     def test_add_appends_once_writes_a_private_file_and_reloads(self):
         bl = self.denying()
         window = {"app": "Notes", "bundle_id": "com.apple.Notes", "title": "t"}
-        revision = bl.revision
         self.assertTrue(bl.add("bundle_ids", "com.apple.Notes"))
         self.assertTrue(bl.hides(window))
-        self.assertEqual(bl.revision, revision + 1)
         self.assertFalse(bl.add("bundle_ids", "com.apple.Notes"))
         data = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(data["bundle_ids"].count("com.apple.Notes"), 1)
@@ -159,10 +157,8 @@ class BlacklistTest(unittest.TestCase):
         window = {"app": "Notes", "bundle_id": "com.apple.Notes", "title": "t"}
         bl.add("bundle_ids", "com.apple.Notes")
         self.path.chmod(0o644)
-        revision = bl.revision
         self.assertTrue(bl.remove("bundle_ids", "com.apple.Notes"))
         self.assertFalse(bl.hides(window))
-        self.assertEqual(bl.revision, revision + 1)
         self.assertFalse(bl.remove("bundle_ids", "com.apple.Notes"))
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), self.deny)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
@@ -274,11 +270,9 @@ class BlacklistTest(unittest.TestCase):
     def test_allow_entries_and_mode_rewrite_a_private_file_and_reload(self):
         bl = Blacklist(self.path)
         window = {"app": "Code", "bundle_id": "com.microsoft.VSCode"}
-        revision = bl.revision
         self.path.chmod(0o644)
         self.assertTrue(bl.allow_add("bundle_ids", "com.microsoft.VSCode"))
         self.assertFalse(bl.hides(window))
-        self.assertEqual(bl.revision, revision + 1)
         self.assertFalse(bl.allow_add("bundle_ids", "com.microsoft.VSCode"))
         self.assertTrue(bl.allow_add("domains", "github.com"))
         data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -311,17 +305,14 @@ class BlacklistTest(unittest.TestCase):
         self.records = getattr(self, "records", [])
         return Blacklist(self.path, ErrorLog(lambda line: self.records.append(json.loads(line))))
 
-    def test_invalid_title_regex_pattern_is_skipped_listed_and_recorded(self):
+    def test_invalid_title_regex_pattern_is_skipped_and_recorded(self):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
         bl = self.recording()
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
         self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
-        self.assertEqual(bl.invalid_patterns, ["[unclosed"])
         [record] = self.errors()
         self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_pattern_invalid"))
         self.assertIn(str(self.path), record["detail"])
-        bl.remove("title_patterns", "[unclosed")
-        self.assertEqual(bl.invalid_patterns, [])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
         for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5})):

@@ -29,11 +29,11 @@ ACTION = {"at_ms": 1763700000010, "kind": "walk", "phase": "started", "behavior_
 class BodyStateStoreTest(unittest.TestCase):
     def test_unknown_until_the_first_state_and_again_once_lost(self):
         body = BodyState()
-        self.assertEqual((body.known, body.holder, body.blocks, body.places), (False, None, [], None))
+        self.assertEqual((body.known, body.holder, body.places), (False, None, None))
         self.assertTrue(body.update(dict(STATE, holder="walk", blocks=["dragging"])))
-        self.assertEqual((body.known, body.holder, body.blocks, body.places), (True, "walk", ["dragging"], PLACES))
+        self.assertEqual((body.known, body.holder, body.places), (True, "walk", PLACES))
         body.lost()
-        self.assertEqual((body.known, body.holder, body.blocks, body.places), (False, None, [], None))
+        self.assertEqual((body.known, body.holder, body.places), (False, None, None))
 
     def test_a_state_is_new_when_more_than_its_rev_and_time_changed(self):
         body = BodyState()
@@ -83,7 +83,7 @@ class BodyStateServerTest(ServerCase):
         held = dict(STATE, rev=3, holder="drag", blocks=["dragging"])
         self.assertEqual(self.request("POST", "/behavior/body_state", held), (204, None))
         body = self.server.body_state
-        self.assertEqual((body.known, body.holder, body.blocks, body.places), (True, "drag", ["dragging"], PLACES))
+        self.assertEqual((body.known, body.holder, body.places), (True, "drag", PLACES))
         traced = self.events("body.state")
         self.assertEqual([e["attrs"] for e in traced], [STATE, held])
         self.assertEqual(self.server.motion_lane.newest, (traced[-1]["trace_id"], traced[-1]["event_id"]))

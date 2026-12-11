@@ -27,7 +27,7 @@ from personal.episodes import Episodes  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from personal.history import History  # noqa: E402
+from personal.history import PAGE_MAX, History  # noqa: E402
 from personal import conversation_deletion
 from character.judge import Judge, RulesBackend  # noqa: E402
 from personal.memory import Memory  # noqa: E402
@@ -66,6 +66,11 @@ CLEARED = {"agentd.sqlite": ("history_turns", "own_sessions", "trace_events", "f
 KEPT = ("memory_settings", "capture_budget", "model_usage", "gate_day")
 LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 def reset_local_data(state):
@@ -202,7 +207,8 @@ class ResetTest(unittest.TestCase):
         Gate(db=db).commit()
         episodes = Episodes(db)
         edited = add_episode(episodes, now - 600, now, "写代码", "你在写代码。", apps=["Xcode"])
-        episodes.edit(edited, "改过", "你改过了。")
+        db.execute("UPDATE episodes SET title = ?, description = ?, edited = 1 WHERE id = ?", ("改过", "你改过了。", edited))
+        db.commit()
         ProactiveLog(db).shown("line-p", "line", "comment", None, "在忙什么", None, None, now)
         work = WorkLog(db, lambda: "aster")
         ses = work.add_segment("agent_session", "sid-1", now - 600, now, input_sha256="h", requires=[], sources=["obs-1"])
@@ -638,7 +644,7 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         stop.set()
         thread.join(5)
-        rows = History(open_store(self.db)).export()
+        rows = history_rows(History(open_store(self.db)))
         self.assertTrue(all(r["user_text"] and r["reply"] == f"回{r['user_text']}" for r in rows))
         indexes = [int(r["user_text"][1:]) for r in rows]
         # Only writes after the clear are left, each whole, none missing between them.

@@ -414,7 +414,9 @@ class BriefTests(unittest.TestCase):
         self.reply=self.findings('episode:'+str(ident))
         report=self.service.run_once('weekly','2026-10-23')
         self.assertEqual(report['period'],'weekly');self.assertEqual(report['date'],'2026-10-19')
-        self.server.episodes.edit(ident,'已更正','原失败结论已更正')
+        with self.server.episodes.lock:
+            self.server.episodes.db.execute('UPDATE episodes SET title=?,description=?,edited=1 WHERE id=?',('已更正','原失败结论已更正',ident))
+            self.server.episodes.db.commit()
         self.assertIsNone(self.service.get(report['id']))
 
     def test_tick_only_schedules_finished_periods_and_skips_foreground(self):

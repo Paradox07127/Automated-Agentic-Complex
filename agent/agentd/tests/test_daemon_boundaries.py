@@ -92,7 +92,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         h = self.handler('/memory?scope=history')
         h._memory_delete(None)
         h._json.assert_called_once_with(200, {'history_deleted': 1, 'facts_deleted': 0})
-        self.assertEqual(self.server.history.export(), [])
+        self.assertEqual(self.server.history.page(stored=True)[0], [])
         self.assertEqual(self.c.list_memory_runs(), [])
         self.assertEqual(jobs.goal(goal['goal_id']), goal)
         self.assertEqual(jobs.get(job['job_id']), job)

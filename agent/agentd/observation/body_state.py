@@ -51,11 +51,6 @@ class BodyState:
         return None if state is None else state["holder"]
 
     @property
-    def blocks(self):
-        state = self._state
-        return [] if state is None else list(state["blocks"])
-
-    @property
     def places(self):
         state = self._state
         return None if state is None else state["places"]

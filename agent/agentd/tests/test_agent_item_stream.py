@@ -16,7 +16,7 @@ from brain.provider import Mouth
 from character_agent.harness.codex_runner import CodexRunner
 from character_agent.routes.http import route
 from character_agent.integration import CharacterAgentController
-from personal.history import History
+from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
 from api.handler import Handler
@@ -26,6 +26,11 @@ from support import enable_plugins
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
 import test_server
+
+
+def history_rows(history):
+    """Every history row as stored, oldest first."""
+    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 def text_item(ident, text, phase='final', kind='assistant_text'):
@@ -104,7 +109,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(''.join(e['text_delta'] for e in lines), said)
         self.assertEqual(lines[-1]['final_item_id'], final_id)
         self.assertEqual([turn[1]['content'] for turn in self.server.mouth.history], [said])
-        history = self.server.history.export()
+        history = history_rows(self.server.history)
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]['reply'], said)
         self.assertEqual(''.join(c[2] for c in self.server.speech.calls if c[0] == 'speak').count('Done'), 1)
@@ -129,7 +134,7 @@ class AgentItemStreamTests(unittest.TestCase):
             release.set()
             worker.join(3)
         self.assertFalse(worker.is_alive())
-        self.assertEqual(self.server.history.export(), [])
+        self.assertEqual(history_rows(self.server.history), [])
         self.assertEqual(self.controller.store.items('run'), [])
 
     def held_answer(self, first, rest, final_text):
@@ -180,7 +185,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual([c for c in self.server.speech.calls if c[0] == 'speak'],
                          [('speak', 'run', '我先说第一句。'), ('speak', 'run', '然后再说第二句。')])
         self.assertEqual([turn[1]['content'] for turn in self.server.mouth.history], ['我先说第一句。然后再说第二句。'])
-        self.assertEqual(self.server.history.export()[0]['reply'], '我先说第一句。然后再说第二句。')
+        self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
     def test_commentary_before_a_tool_reaches_the_line_before_the_final_answer(self):
         self.assertEqual(self.commentary_then_answer('做完告诉你。'), '好，我交给后台去做。\n\n做完告诉你。')
@@ -213,7 +218,7 @@ class AgentItemStreamTests(unittest.TestCase):
         release.set()
         worker.join(5)
         said = ''.join(e['text_delta'] for e in self.events('line'))
-        self.assertEqual(self.server.history.export()[0]['reply'], said)
+        self.assertEqual(history_rows(self.server.history)[0]['reply'], said)
         return said
 
     def test_final_text_with_a_prefix_adds_only_the_prefix_to_the_streamed_line(self):
@@ -229,7 +234,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(spoken.count('报告写好了。'), 1)
         self.assertIn(note, spoken)
         self.assertEqual(self.server.mouth.history[-1][1]['content'], said)
-        self.assertEqual(self.server.history.export()[0]['reply'], said)
+        self.assertEqual(history_rows(self.server.history)[0]['reply'], said)
 
     def test_each_streamed_delta_has_its_markers_taken_out_before_it_is_shown(self):
         release, worker = self.held_answer('[intent:greet]你好。', ['[intent:explain]我看看。'],
@@ -241,7 +246,7 @@ class AgentItemStreamTests(unittest.TestCase):
         lines = [e for e in self.events('line') if e['text_delta'] or e['intents']]
         self.assertEqual([(e['text_delta'], e['intents']) for e in lines], [('你好。', ['greet']), ('我看看。', ['explain'])])
         self.assertNotIn('[', ''.join(c[2] for c in self.server.speech.calls if c[0] == 'speak'))
-        self.assertEqual(self.server.history.export()[0]['reply'], '你好。我看看。')
+        self.assertEqual(history_rows(self.server.history)[0]['reply'], '你好。我看看。')
 
     def test_temporary_interrupted_run_publishes_items_without_persisting_edges_or_flush(self):
         blocked, release = threading.Event(), threading.Event()

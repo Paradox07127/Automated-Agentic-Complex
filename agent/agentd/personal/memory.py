@@ -369,23 +369,6 @@ class Memory:
             self.revision += 1
         return fact_ids
 
-    def support(self, fact_id, evidence):
-        """A consolidation found an observed fact again: its evidence gains the new items and its score +1; the text
-        stays. False when memory is paused, the fact is locked or there is no such active or candidate observed fact."""
-        with self.lock:
-            if self._paused() or self._locked(fact_id):
-                return False
-            row = self.db.execute(f"SELECT id, evidence FROM facts WHERE fact_id = ? AND {CONSOLIDATED}",
-                                  (fact_id,)).fetchone()
-            if row is None:
-                return False
-            merged = list(dict.fromkeys(json.loads(row[1]) + list(evidence)))
-            self.db.execute("UPDATE facts SET evidence = ?, reinforcement = reinforcement + 1, reinforced_at = ?"
-                            " WHERE id = ?", (json.dumps(merged), self.clock(), row[0]))
-            self.db.commit()
-            self.revision += 1
-        return True
-
     def delete_derived(self, episode_ids=None):
         """Deletes the active and candidate observed facts with evidence from any of episode_ids (None: from any
         episode), every version as delete() does; returns their fact_ids."""
@@ -651,9 +634,6 @@ class Memory:
             self.db.commit()
             self.revision += 1
         return deleted
-
-    def export(self):
-        return self.active()
 
     def versions(self, fact_id):
         """Every kept version of an active or candidate fact, oldest first, the current one last; KeyError otherwise.

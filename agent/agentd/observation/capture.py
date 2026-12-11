@@ -134,12 +134,6 @@ class Budget:
             if self._settle(request_id, "released"):
                 self.held.pop(request_id, None)
 
-    def spend(self):
-        """One upload without a request id: reserved and sent at once."""
-        request_id = secrets.token_hex(6)
-        self.reserve(request_id)
-        self.sent(request_id)
-
     def today(self):
         """Since local midnight: {"used": sent, "reserved": in flight, "released": given back, "limit"}."""
         now = self.clock()

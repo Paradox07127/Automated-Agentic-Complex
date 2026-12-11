@@ -201,7 +201,10 @@ class KnowledgeTests(unittest.TestCase):
         result = self.service.call("knowledge_read", {"source": "episodes", "id": ident})
         self.assertEqual(result["items"][0]["authority"], "observed_summary")
         deps = self.service.dependencies()
-        self.episodes.edit(int(ident), "筹备活动", "那是 agent 阅读资料，不是我。")
+        with self.episodes.lock:
+            self.episodes.db.execute("UPDATE episodes SET title = ?, description = ?, edited = 1 WHERE id = ?",
+                                     ("筹备活动", "那是 agent 阅读资料，不是我。", int(ident)))
+            self.episodes.db.commit()
         self.assertFalse(self.service.valid(deps))
         result = self.service.call("knowledge_read", {"source": "episodes", "id": ident})
         self.assertEqual(result["items"][0]["authority"], "user_edited_summary")
