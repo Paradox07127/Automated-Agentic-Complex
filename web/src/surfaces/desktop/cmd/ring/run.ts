@@ -1,4 +1,4 @@
-// Carries out one wheel item (or one of the console's switches) through the bridge; every item ends in a closed panel or a receipt.
+// Carries out one wheel item through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
 import { formatClock, type Severity } from '../../../../domain';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
@@ -8,9 +8,9 @@ import type { CmdActionId, CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (展示, 动作, 舞蹈 and 姿态 open a level instead), or one of the console's switches. */
+/** A wheel item that runs (展示, 动作, 舞蹈 and 姿态 open a level instead). */
 export interface RunItem {
-  id: Exclude<CmdActionId, CmdLevel> | 'hide' | 'show' | 'pass';
+  id: Exclude<CmdActionId, CmdLevel>;
   label: string;
   to?: NavTarget;
   /** A dance's, or 播放歌单's, index in her saved setlist. */
@@ -32,7 +32,6 @@ const CLOSE: Outcome = { kind: 'close' };
 const receipt = (text: string, tone: Severity = 'success'): Outcome => ({ kind: 'receipt', text, tone });
 
 export async function runCmdAction(item: RunItem, { bridge, state, now }: RunContext): Promise<Outcome> {
-  const keys = state?.hotkeys ?? {};
   const t = i18next.t;
   try {
     switch (item.id) {
@@ -43,17 +42,6 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'goMocap':
         if (item.to) bridge.window.openMain(navRoute(item.to));
         return CLOSE;
-      case 'show':
-        await bridge.desktop.action('show');
-        return CLOSE;
-      case 'hide': {
-        await bridge.desktop.action('hide');
-        const time = formatClock(now() + 30 * MINUTE);
-        return receipt(keys.hk_hide ? t('surfaces:ring.receipt.hiddenKey', { time, key: keys.hk_hide }) : t('surfaces:ring.receipt.hidden', { time }));
-      }
-      case 'pass':
-        await bridge.desktop.action('clickThroughAll');
-        return receipt(state?.clickThroughAll ? t('surfaces:ring.receipt.passOff') : keys.hk_pass ? t('surfaces:ring.receipt.passOnKey', { key: keys.hk_pass }) : t('surfaces:ring.receipt.passOn'));
       case 'quickInput':
         await bridge.desktop.action('quickInput');
         return CLOSE;

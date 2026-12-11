@@ -9,7 +9,7 @@ const NOW = SAMPLED * 1000;
 const role = (state: string, extra: Record<string, unknown> = {}) => ({ state, run_id: 'r1', since: SAMPLED - 300, doing: `正在 ${state}`, ...extra });
 const presenceOf = (extra: Record<string, unknown> = {}) => ({ sampled_at: SAMPLED, proactive_speech: true, thought: null, role: role('idle'), ...extra });
 const barOf = (phase: Phase): Bar => ({
-  id: 'l1', kind: 'main', text: phase === 'thinking' ? '' : '好的。', phase, reason: null, error: null, pinned: false, held: false, left: 4000, total: 4000,
+  id: 'l1', kind: 'main', text: phase === 'thinking' ? '' : '好的。', phase, reason: null, error: null, held: false, left: 4000, total: 4000,
 });
 const col = (raw: unknown, input: ColumnInput = {}, bar: Bar | null = null, now = NOW) => columnOf(raw, bar, now, input);
 const primary = (raw: unknown, input: ColumnInput = {}, bar: Bar | null = null) => col(raw, input, bar).primary.map((m) => m.kind);

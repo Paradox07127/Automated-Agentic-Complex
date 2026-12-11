@@ -10,7 +10,8 @@ import { ErrBar } from '../../../../ui/ErrBar';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, WhiteCapsule, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
-import { doingOf, statusCells, useRecent, waitingOf } from './model';
+import { doingOf } from '../../bubble/doing';
+import { statusCells, useRecent, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
@@ -98,7 +99,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   // Its name, Operator and doing lines need the full height in the short form too.
   const card = (
     <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
-      doing={offline ? '—' : (doingOf(presence) ?? '—')} onClick={() => go({ page: 'character' })} />
+      doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
   );
   return (
     <section className={styles.card} style={maxHeight === undefined ? shapes : { ...shapes, maxHeight }} data-slot="console" data-region="" data-tight={tight || undefined}

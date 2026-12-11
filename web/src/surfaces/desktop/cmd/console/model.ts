@@ -38,11 +38,6 @@ export function waitingOf(presence: unknown): Waiting | null {
   return { kind: i18next.t('common:status.pending'), title: i18next.t('surfaces:console.waiting.total', { count: total }), total };
 }
 
-/** Her line on the card: agentd's `role.doing`; null without one. */
-export function doingOf(presence: unknown): string | null {
-  return str(obj(obj(presence)?.role)?.doing);
-}
-
 /** 最近消息's rows as native keeps them; empty until pushed. */
 export function useRecent(): RecentAnnouncement[] {
   const [rows, setRows] = useState<RecentAnnouncement[]>([]);

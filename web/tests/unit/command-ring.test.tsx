@@ -431,18 +431,11 @@ describe('wheel actions', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('the console\'s 点穿 names the saved key, or none; 放回原位 puts her and the panels back', async () => {
+  it('放回原位 puts her and the panels back', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
-    const pass = async (hotkeys: Record<string, string>) => {
-      const s = { ...STATE, hotkeys };
-      const o = await runCmdAction({ id: 'pass', label: '鼠标穿透' }, ctx(bridge, s));
-      return o.kind === 'receipt' ? o.text : '';
-    };
-    expect(await pass({ hk_pass: '⌃P' })).toContain('⌃P 关闭');
-    expect(await pass({})).not.toMatch(/⌃/);
     expect(await runCmdAction(item('home'), ctx(bridge))).toEqual({ kind: 'close' });
-    expect(action.mock.calls.map((c) => c[0])).toEqual(['clickThroughAll', 'clickThroughAll', 'resetPosition', 'resetBoxes']);
+    expect(action.mock.calls.map((c) => c[0])).toEqual(['resetPosition', 'resetBoxes']);
   });
 
   it('快速输入 opens the input bubble through native, as the console\'s key does, and closes the wheel', async () => {

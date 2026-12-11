@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { sayMs } from './sayTime';
 
 /** A line or thought paused past its time gets at least this long once resumed. */
 const RESUME_MS = 1500;
@@ -7,8 +6,8 @@ const RESUME_MS = 1500;
 export interface CollapseTarget {
   key: string;
   text: string;
-  /** How long it stays; `sayMs(text)` without. */
-  ms?: number;
+  /** How long it stays. */
+  ms: number;
 }
 
 export interface CollapseTimer {
@@ -19,7 +18,7 @@ export interface CollapseTimer {
 }
 
 /**
- * Counts down the time the bubble's content stays (`ms`, else `sayMs(text)`) and puts it away at zero.
+ * Counts down the time the bubble's content stays (`ms`) and puts it away at zero.
  * Pauses while hovered or while quick input is open; after a pause at least `RESUME_MS` remain.
  */
 export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean) {
@@ -27,15 +26,15 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   const [collapsedToken, setCollapsedToken] = useState<string | null>(null);
   const token = target ? `${target.key}#${run}` : null;
   const text = target?.text ?? '';
-  const fixed = target?.ms;
+  // No target, no slot: its 0 is never counted down.
+  const stay = target?.ms ?? 0;
   const collapsed = token != null && collapsedToken === token;
 
   const slot = useRef<{ token: string; ms: number; total: number; resumes: number }>({ token: '', ms: 0, total: 0, resumes: 0 });
   if (!token) {
     slot.current = { token: '', ms: 0, total: 0, resumes: 0 };
   } else if (slot.current.token !== token) {
-    const total = fixed ?? sayMs(text);
-    slot.current = { token, ms: total, total, resumes: 0 };
+    slot.current = { token, ms: stay, total: stay, resumes: 0 };
   }
 
   useEffect(() => {
@@ -45,8 +44,7 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   useEffect(() => {
     if (!token || collapsed || still || paused) return;
     if (slot.current.token !== token) {
-      const total = fixed ?? sayMs(text);
-      slot.current = { token, ms: total, total, resumes: 0 };
+      slot.current = { token, ms: stay, total: stay, resumes: 0 };
     }
     const cur = slot.current;
     const start = Date.now();
@@ -56,7 +54,7 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
       cur.ms = Math.max(RESUME_MS, cur.ms - (Date.now() - start));
       cur.resumes += 1;
     };
-  }, [token, text, fixed, collapsed, still, paused]);
+  }, [token, text, stay, collapsed, still, paused]);
 
   const timer: CollapseTimer | null =
     token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused } : null;

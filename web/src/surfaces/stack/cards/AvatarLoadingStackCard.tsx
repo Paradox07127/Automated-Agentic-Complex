@@ -6,7 +6,7 @@ import { ErrorNotice } from '../../../features/error';
 import type { Act } from '../../../domain/stack';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';
-import { priorityOf, type DesktopStackCard } from '../model';
+import type { DesktopStackCard } from '../model';
 import styles from './DesktopNotice.module.css';
 
 /** 角色加载失败时展示原因与重启入口；在通知条里显示，不带自己的告警外观。 */
@@ -30,7 +30,6 @@ export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProp
       <HudCard
         title={t('stack.avatar.title')}
         label={t('stack.avatar.label', { title: card.title })}
-        priority={priorityOf(card)}
         footer={
           <>
             <Btn variant="secondary" size="sm" icon="refresh" loading={restart.state === 'busy'} disabled={restart.state === 'sent'} disabledReason={t('stack.avatar.restarted')} onClick={onRestart}>

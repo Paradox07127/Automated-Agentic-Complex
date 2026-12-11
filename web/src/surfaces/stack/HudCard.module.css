@@ -6,14 +6,6 @@
   font: var(--ef-fs-body) / var(--ef-lh-body) var(--ef-font-sans);
 }
 
-.card[data-prio='0'] {
-  --lc: var(--ef-danger);
-}
-
-.card[data-prio='1'] {
-  --lc: var(--ef-accent);
-}
-
 .card[data-prio='2'][data-tone='failed'],
 .card[data-prio='2'][data-tone='warning'] {
   --lc: var(--ef-attention);

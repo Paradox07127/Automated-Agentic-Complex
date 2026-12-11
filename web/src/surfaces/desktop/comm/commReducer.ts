@@ -1,5 +1,5 @@
 // 通讯条 state machine: IDLE (no bar) → STREAMING → LINGER → FADING → IDLE; INTERRUPTED and ERROR stay
-// their own time; HELD (hover or expanded) and PINNED stop the clock. Pure, so the timing is unit-tested.
+// their own time; HELD (hover or expanded) stops the clock. Pure, so the timing is unit-tested.
 import { codeText } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { NEXT } from '../../../domain/replyFailure';
@@ -46,7 +46,6 @@ export interface Bar {
   reason: LineReason | null;
   /** An error bar's code: the line's `error`, or `LOST` / `NO_REPLY` when the panel ended the line itself. */
   error: string | null;
-  pinned: boolean;
   held: boolean;
   /** ms left in the current timed phase; total is that phase's whole time. */
   left: number;
@@ -69,7 +68,6 @@ export type CommAction =
   | { type: 'accepted'; id: string; side: boolean }
   | { type: 'tick'; dt: number }
   | { type: 'hold'; id: string; held: boolean }
-  | { type: 'pin'; id: string; pinned: boolean }
   | { type: 'close'; id: string }
   /** The feed sent `reset` or `gap`: the open lines' ends may never come. */
   | { type: 'lost' };
@@ -79,7 +77,6 @@ export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
 export const THINKING_MAX_MS = 120_000;
-const MAX_BARS = 2;
 
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
@@ -153,13 +150,8 @@ function settle(bar: Bar, e: LineEvent): Bar | null {
 const order = (bars: Bar[]) => [...bars.filter((b) => b.kind === 'main'), ...bars.filter((b) => b.kind === 'side')];
 
 function add(old: Bar[], fresh: Bar): Bar[] {
-  // A new main line replaces the main bar unless it is pinned; a side session supersedes the one before it.
-  const bars = [...old.filter((b) => b.kind !== fresh.kind || (fresh.kind === 'main' && b.pinned)), fresh];
-  while (bars.length > MAX_BARS) {
-    const drop = bars.findIndex((b) => b !== fresh && !b.pinned);
-    bars.splice(drop >= 0 ? drop : 0, 1);
-  }
-  return order(bars);
+  // A new main line replaces the main bar; a side session supersedes the one before it.
+  return order([...old.filter((b) => b.kind !== fresh.kind), fresh]);
 }
 
 function onLine(s: CommState, e: LineEvent): CommState {
@@ -175,7 +167,7 @@ function onLine(s: CommState, e: LineEvent): CommState {
   }
   if (!e.delta && !(e.final && e.error)) return { ...s, run };
   const kind = e.lane === 'side' || (e.lane === 'character' && s.run !== null) ? 'side' : 'main';
-  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, pinned: false, held: false, left: 0, total: 0,
+  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, held: false, left: 0, total: 0,
     speak: e.speak, utterance: e.utterance }, e);
   if (!fresh) return { ...s, run };
   return { ...s, bars: add(s.bars, fresh), run };
@@ -184,7 +176,7 @@ function onLine(s: CommState, e: LineEvent): CommState {
 function onAccepted(s: CommState, id: string, side: boolean): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
-  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, pinned: false, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS };
+  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS };
   return { ...s, bars: add(s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
@@ -200,7 +192,7 @@ function onTick(s: CommState, dt: number): CommState {
   let changed = false;
   const bars: Bar[] = [];
   for (const b of s.bars) {
-    if (b.phase === 'streaming' || (b.phase !== 'fading' && (b.pinned || b.held))) {
+    if (b.phase === 'streaming' || (b.phase !== 'fading' && b.held)) {
       bars.push(b);
       continue;
     }
@@ -222,12 +214,8 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     case 'tick':
       return onTick(s, a.dt);
     case 'hold':
-    case 'pin': {
-      const key = a.type === 'hold' ? 'held' : 'pinned';
-      const value = a.type === 'hold' ? a.held : a.pinned;
-      if (!s.bars.some((b) => b.id === a.id && b[key] !== value)) return s;
-      return { ...s, bars: s.bars.map((b) => (b.id === a.id ? { ...b, [key]: value } : b)) };
-    }
+      if (!s.bars.some((b) => b.id === a.id && b.held !== a.held)) return s;
+      return { ...s, bars: s.bars.map((b) => (b.id === a.id ? { ...b, held: a.held } : b)) };
     case 'close': {
       const bar = s.bars.find((b) => b.id === a.id);
       if (!bar) return s;

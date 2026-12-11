@@ -1,4 +1,4 @@
-// The bubble's 正在做 row from agentd's `/desktop/presence` `role` (`role.doing`).
+// The 正在做 line of the bubble and of 控制台's card, from agentd's `/desktop/presence` `role` (`role.doing`).
 import i18next from '../../../i18n';
 import { ACTIVE, readPresence, stateLabel } from '../tags/presence';
 

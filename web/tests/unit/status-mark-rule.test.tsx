@@ -5,7 +5,6 @@ import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
 import type { RunRow } from '../../src/pages/overview/briefModel';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
-import { HudCard } from '../../src/surfaces/stack/HudCard';
 
 afterEach(cleanup);
 const noop = () => {};
@@ -21,12 +20,6 @@ describe(' status marks', () => {
     const stopped = render(<TaskDrawer {...demo(TaskDrawerDemos, 'stopped')} />);
     expect(stopped.container.querySelector('dd [data-stub="StatusLamp"]')?.textContent).toContain('已取消');
     expect(stopped.container.querySelector('dd [data-stub="StatusTag"]')).toBeNull();
-  });
-
-  it('a desk card head shows a lamp, and the yellow block only for a question to her', () => {
-    expect(stub(render(<HudCard title="电脑操作" state="running" />).container)).toEqual(['StatusLamp']);
-    cleanup();
-    expect(stub(render(<HudCard title="拖进来的文件" state="awaiting_input" />).container)).toEqual(['StatusTag']);
   });
 
   it('a running row in 进行中 shows a lamp; a session waiting on approval keeps the yellow block', () => {

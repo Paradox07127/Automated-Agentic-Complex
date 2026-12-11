@@ -1,15 +1,14 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stateVisual, type VisualStateKey } from '../../domain';
-import { IconBtn, StatusTag } from '../../ui';
-import { StatusLamp } from '../../ui/game/StatusLamp';
+import { IconBtn } from '../../ui';
 import type { Priority } from './model';
 import styles from './HudCard.module.css';
 
 export interface HudCardProps {
   /** 标题，一行；不给时不画头行（正文自带标题） */
   title?: string;
-  /** 状态：形状和颜色从 stateVisual 取；失败、注意类的 P2 卡左竖线用橙色；没有眉标时画在标题前 */
+  /** 状态：色调从 stateVisual 取；失败、注意类的 P2 卡左竖线用橙色 */
   state?: VisualStateKey;
   /** 读屏名称，默认用标题 */
   label?: string;
@@ -25,9 +24,6 @@ export interface HudCardProps {
   /** 优先级：左竖线配色和眉标编号，默认 2 */
   priority?: Priority;
 }
-
-/** States that ask the user to act keep the yellow block; any other state is a lamp. */
-const ASKS = new Set<VisualStateKey>(['awaiting_approval', 'awaiting_input', 'waiting_user', 'needs_review']);
 
 export function HudCard({ title, state, label, meta, onClose, footer, children, eyebrow, priority = 2 }: HudCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -50,7 +46,6 @@ export function HudCard({ title, state, label, meta, onClose, footer, children, 
               {eyebrow} // 0{priority + 1}
             </span>
           )}
-          {!eyebrow && state && (ASKS.has(state) ? <StatusTag state={state} iconOnly /> : <StatusLamp state={state} />)}
           <h3 className={styles.tt} title={title}>
             {title}
           </h3>

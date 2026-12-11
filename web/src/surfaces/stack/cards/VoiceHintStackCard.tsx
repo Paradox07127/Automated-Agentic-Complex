@@ -8,7 +8,7 @@ import { LoadBar } from '../../../ui/game/LoadBar';
 import type { Act } from '../../../domain/stack';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';
-import { priorityOf, type DesktopStackCard } from '../model';
+import type { DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';
 import styles from './DesktopNotice.module.css';
 
@@ -63,7 +63,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
         state={denied || failed ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' || card.phase === 'downloaded' ? 'done' : 'running'}
         label={t('stack.voice.label', { title: card.title })}
         eyebrow="Voice"
-        priority={priorityOf(card)}
+        priority={3}
         meta={meta && <span className={styles.meta}>{meta}</span>}
         onClose={denied || failed ? () => act({ type: 'archive', id: card.id }) : undefined}
         footer={

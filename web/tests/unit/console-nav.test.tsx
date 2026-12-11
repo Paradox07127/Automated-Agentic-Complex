@@ -140,6 +140,16 @@ describe('控制台 card parts', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /打开主窗口/ }));
   });
 
+  it('her card says what she does as the bubble does: the state word when agentd sends no role.doing', () => {
+    const bridge = stackBridge();
+    let send: (c: DesktopCommand) => void = () => {};
+    vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => ((send = cb), () => {}));
+    vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (cb({ role: { state: 'running_tool', since: 1 } }), () => {}));
+    mount();
+    flush(() => send({ kind: 'openConsole' }));
+    expect(screen.getByTitle('工具执行中')).toBeTruthy();
+  });
+
   it('the config error bar carries its buttons and its second line', () => {
     open(820, 'console-config');
     const config = screen.getByRole('alert');

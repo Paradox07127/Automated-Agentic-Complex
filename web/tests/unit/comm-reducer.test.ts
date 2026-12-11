@@ -88,27 +88,21 @@ describe('comm reducer', () => {
     expect(run(INITIAL, ev('w', '  '), ev('w', '', { final: true })).bars).toEqual([]);
   });
 
-  it('held and pinned bars keep their time; unpinning lets it run on', () => {
+  it('a held bar keeps its time; let go, it runs on', () => {
     let s = run(INITIAL, ev('a', '你好', { final: true }));
     s = commReducer(s, { type: 'hold', id: 'a', held: true });
     s = tick(s, 10_000);
     expect(s.bars[0]).toMatchObject({ phase: 'linger', left: 4000 });
     s = commReducer(s, { type: 'hold', id: 'a', held: false });
-    s = commReducer(s, { type: 'pin', id: 'a', pinned: true });
-    s = tick(s, 60_000);
-    expect(s.bars[0]).toMatchObject({ phase: 'linger', left: 4000, pinned: true });
+    s = tick(s, 1000);
+    expect(s.bars[0]).toMatchObject({ phase: 'linger', left: 3000 });
     s = commReducer(s, { type: 'close', id: 'a' });
     expect(s.bars).toEqual([]);
   });
 
-  it('a new main line replaces a lingering one but stacks under a pinned one', () => {
-    let s = run(INITIAL, ev('a', '一', { final: true }), ev('b', '二'));
+  it('a new main line replaces a lingering one', () => {
+    const s = run(INITIAL, ev('a', '一', { final: true }), ev('b', '二'));
     expect(s.bars.map((b) => b.id)).toEqual(['b']);
-    s = commReducer(s, { type: 'pin', id: 'b', pinned: true });
-    s = run(s, ev('c', '三'));
-    expect(s.bars.map((b) => b.id)).toEqual(['b', 'c']);
-    s = run(s, ev('d', '四'));
-    expect(s.bars.map((b) => b.id)).toEqual(['b', 'd']);
   });
 
   it('a character line while the foreground run streams is a side bar, under the main one', () => {
@@ -129,14 +123,6 @@ describe('comm reducer', () => {
     expect(s.bars.map((b) => [b.id, b.kind])).toEqual([['s', 'side']]);
     s = run(s, ev('m', '新的'));
     expect(s.bars.map((b) => [b.id, b.kind])).toEqual([['m', 'main'], ['s', 'side']]);
-  });
-
-  it('shows at most two bars', () => {
-    let s = run(INITIAL, ev('r', '跑', { lane: 'agent' }));
-    s = commReducer(s, { type: 'pin', id: 'r', pinned: true });
-    s = run(s, ev('s', '旁路'), ev('m', '主', { lane: 'agent' }));
-    expect(s.bars).toHaveLength(2);
-    expect(s.bars.map((b) => b.id)).toEqual(['r', 'm']);
   });
 
   it('late events of a finished line change nothing', () => {

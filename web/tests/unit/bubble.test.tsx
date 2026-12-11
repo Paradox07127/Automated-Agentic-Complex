@@ -6,7 +6,6 @@ import { navRoute } from '../../src/shell/nav';
 import { setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
-import { sayMs } from '../../src/surfaces/desktop/bubble/sayTime';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
 import { stubMatchMedia } from './mediaStub';
 
@@ -231,10 +230,6 @@ describe('the bubble', () => {
     await flush(async () => vi.advanceTimersByTime(lingerMs('c1 组会') + 100));
     expect(said('c1 组会')).toBeNull();
     expect(collapse).toHaveBeenCalledWith('rem-c1');
-  });
-
-  it('caps a line’s stay at 12 s', () => {
-    expect(sayMs('长'.repeat(200))).toBe(12_000);
   });
 
   it('a due reminder takes the thought’s place, the newest first, with no button of its own', async () => {

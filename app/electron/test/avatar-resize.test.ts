@@ -35,15 +35,15 @@ test('the 大小 row sets the scale in 0.5–2 with her foot\'s midpoint fixed',
   assert.deepEqual(foot(m.frame), at);
 });
 
-test('the 地面高度 row keeps her line in 0 to half the visible frame, and sends a change once', () => {
-  const { m, grounds } = mode(frame(1), 1, 2, 40, 875);
-  assert.equal(m.groundMax, 437.5);
+test('the 地面高度 row keeps her line in 0 to a third of the visible frame, as the page does, and sends a change once', () => {
+  const { m, grounds } = mode(frame(1), 1, 2, 40, 900);
+  assert.equal(m.groundMax, 300);
   m.setGround(120);
   m.setGround(120);
   m.setGround(9999);
   m.setGround(-5);
-  assert.deepEqual(grounds, [120, 437.5, 0]);
-  assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 300, 'the entry line too');
+  assert.deepEqual(grounds, [120, 300, 0]);
+  assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 200, 'the entry line too');
 });
 
 test('resize: 完成 commits once and finishes, cancel puts scale, frame and ground back, restore goes to 100 % on the same foot', () => {
@@ -199,7 +199,7 @@ test('begin covers her screen\'s visible frame without taking the front app; the
   assert.deepEqual(o.placed.at(-1), 'ground 64');
   assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64, fullscreen: true, maxPercent: 200 });
   o.call('resize.setGround', 5000);
-  assert.deepEqual(o.placed.at(-1), 'ground 437.5', 'half the visible frame at most');
+  near(Number(o.placed.at(-1)!.split(' ')[1]), 875 / 3);
   o.call('resize.act', 'restoreDefault');
   assert.deepEqual(o.placed.slice(-2), ['preview 1 700,300 120x200', 'ground 0']);
   for (const [op, arg] of [['resize.act', 'zoom'], ['resize.set', 'x'], ['resize.set', Infinity], ['resize.setGround', null]] as const) {
@@ -331,9 +331,9 @@ for (const k of [2, 1.5]) {
       o.call('resize.setGround', 30);
       assert.equal(o.placed.at(-1), 'ground 30');
       assert.equal((o.pushed.at(-1) as { ground: number }).ground, 30);
-      // Half the visible frame's height in points at most.
+      // A third of the visible frame's height in points at most.
       o.call('resize.setGround', 5000);
-      near(Number(o.placed.at(-1)!.split(' ')[1]), 875 / k / 2);
+      near(Number(o.placed.at(-1)!.split(' ')[1]), 875 / k / 3);
     } finally {
       o.overlay.stop();
     }

@@ -25,7 +25,7 @@ export function useComm(demo: CommDemo | null, still: boolean) {
   }, [demo, still]);
 
   const nextMs = state.bars
-    .filter((b) => b.phase !== 'streaming' && (b.phase === 'fading' || (!b.pinned && !b.held)))
+    .filter((b) => b.phase !== 'streaming' && (b.phase === 'fading' || !b.held))
     .reduce((min, b) => Math.min(min, Math.max(1, b.left)), Number.POSITIVE_INFINITY);
 
   useEffect(() => {
