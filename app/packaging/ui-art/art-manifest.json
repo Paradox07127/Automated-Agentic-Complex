@@ -22,56 +22,8 @@
    "sha256": "bf4bbf8d7a8c493f5b69167c96d87906b3bbb0ef09e236962977abe5b1ae96f4"
   },
   {
-   "file": "common/desk-bg-important-reward-3.png",
-   "sha256": "216deb5fc6a4cd7c513792d62344e7d43f434d98415e62d929a10fe6c6bb462f"
-  },
-  {
-   "file": "common/desk-deco-mission-hud-complete.png",
-   "sha256": "a70d310bc89acf6b4dc5287967d0aaa6323db6e4c4ce576e8bf592d1c7d91969"
-  },
-  {
-   "file": "common/desk-deco-mission-hud-go.png",
-   "sha256": "108e5df0a9842e17d954e9f16007c52c1f3e66413a8996538064c65a8c5f2615"
-  },
-  {
    "file": "common/desk-deco-mission-hud-title.png",
    "sha256": "616917130cae38ec94ed77155e1e4047571a0f624c2b27f4b0b3bbe68387a494"
-  },
-  {
-   "file": "common/desk-deco-readio-line.png",
-   "sha256": "18a1e46b6b19c6228ca9824fbf86ae2661145e3f7df1b196140845272504c1cc"
-  },
-  {
-   "file": "common/desk-deco-warntxt.png",
-   "sha256": "16b830ad5b5635cd0aa8310f2d3a074df6ffb7e78fe9ae060a4707363ba2ec08"
-  },
-  {
-   "file": "common/desk-icon-mission-blue.png",
-   "sha256": "c39dd89164153610ba01c1b018e8009ad36a2303f93cd3c788981683e32fb703"
-  },
-  {
-   "file": "common/desk-icon-mission-complet.png",
-   "sha256": "3e5474ae04008f5c89de51b4d591af6756e191c7aa27a71585ede5790bcac18f"
-  },
-  {
-   "file": "common/desk-icon-mission-hud-normal.png",
-   "sha256": "5e48b69322eaad0b5bec57d6d85fb54a38b2db906f2819f27932a0bdd1f37dbf"
-  },
-  {
-   "file": "common/desk-icon-radio01.png",
-   "sha256": "d44ec1bfc335c4065dada2926723d7a639e757d18121ca7b431a374123923b6c"
-  },
-  {
-   "file": "common/desk-icon-radio02.png",
-   "sha256": "4fcd5de81db0d64c1356db0e06539effe4fc71b3f543e4c1b1de4c07154af21a"
-  },
-  {
-   "file": "common/desk-icon-radio03.png",
-   "sha256": "0ae9aac98a73d740590877340c071ddae0b9472346c982907e9e14527407c292"
-  },
-  {
-   "file": "common/desk-mission-incomplete-icon.png",
-   "sha256": "63ae59ac8c06cb7dcc8c524056d22ef39eac1866005b5a452342d24a564731e3"
   },
   {
    "file": "common/mission-bg-twill.png",
