@@ -42,7 +42,6 @@
  },
  "ignore": {"errors.json": "protocol/errors/errors.json, the one failure table every component imports directly (protocol/errors/README.md)",
   "meta.json": "a tried motion clip's metadata under agentd's motion-tried store (agent/agentd/motion/performer.py) and a preview asset's metadata (app/electron/src/main/ops/preview.ts) are different files",
-  "scene.json": "a scene pack's descriptor (app/electron/src/main/renderer/supervisor.ts) and a character's neutral scene (characters/packaging/native_bundle.py) are different files",
   "state.json": "host window state (app/electron/src/main/placement/store.ts) and a C6 fixture name (agent/agentd/route_registry.py) are different files",
   "voice.json": "the first member of an endfield-voice-pack/v1 tar (docs/architecture/voice.md): the TTS service installs from it, agentd reads its voice_id before the upload",
   "manifest.json": "a fit manifest (characters/agentic_complex_build/secondary_fit.py) and a TTS model manifest (voice/tts-service/tts_runtime.py) are different files",
