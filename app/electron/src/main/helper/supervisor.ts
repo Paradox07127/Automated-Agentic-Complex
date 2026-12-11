@@ -41,8 +41,11 @@ export interface HelperOptions {
   clientVersion: string;
   onStatus?: (state: ChildState) => void;
   onEvent?: (event: HelperEvent) => void;
-  /** Multiplies every delay and timeout but hello's (see ConnectionOptions); tests shorten them. */
+  /** Multiplies the backoff and the stop graces; tests shorten them. */
   timeScale?: number;
+  /** Multiplies the request timeouts but hello's (see ConnectionOptions), for the test that waits one out: a helper
+   *  answering slowly under load must not outlast a timeout the backoff tests shortened. */
+  requestTimeScale?: number;
 }
 
 export class HelperSupervisor {
@@ -166,7 +169,7 @@ export class HelperSupervisor {
         this.terminate(child);
       },
       onEvent: this.options.onEvent,
-      timeScale: this.scale,
+      timeScale: this.options.requestTimeScale ?? 1,
     });
     child.stdout?.on('data', (chunk: Buffer) => connection.feed(chunk));
     child.once('error', (error: NodeJS.ErrnoException) => {

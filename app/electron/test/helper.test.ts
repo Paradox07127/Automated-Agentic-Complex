@@ -61,14 +61,14 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => { if (mode !== 'stubborn') process.exit(0); });
 `;
 
-function setup(mode = '', timeScale = 0.1) {
+function setup(mode = '', timeScale = 0.1, requestTimeScale = 1) {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const script = join(dir, 'fake.cjs'), launches = join(dir, 'launches'), received = join(dir, 'received');
   writeFileSync(script, FAKE);
   const states: string[] = [];
   // The helper is this Node running the script, on every platform.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, launches, received, mode], supportDir: support,
-    clientVersion: 'test', timeScale, onStatus: (s: ChildState) => states.push(stateText(s)) });
+    clientVersion: 'test', timeScale, requestTimeScale, onStatus: (s: ChildState) => states.push(stateText(s)) });
   const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
   return {
     dir, support, helper, states, launches: () => lines(launches).length,
@@ -122,7 +122,7 @@ test('a permission_denied answer is recorded in error.jsonl with the grant it la
 });
 
 test('a request without an answer in time is helper_timeout and cancelled; three in a row end the helper as stuck', async () => {
-  const s = setup();
+  const s = setup('', 0.1, 0.1);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
