@@ -6,7 +6,8 @@ import { activateRoleFromEmpty } from '../src/main/role-recovery.ts';
 
 const hello = (pid: number, character?: string): AvatarHello =>
   ({ v: 1, type: 'hello', role: 'avatar', protocol: 1, pid, character, capabilities: [] });
-const timing = { timeoutMs: 250, pollMs: 1, restoreMs: 100 };
+/** Product deadlines with a fast poll: only the test that waits out a deadline shortens it. */
+const timing = { timeoutMs: 60_000, pollMs: 1, restoreMs: 10_000 };
 
 function fixture() {
   let agentdPid = 10, agentdCharacter: string | null = null, agentdState: ChildState = { kind: 'running' };

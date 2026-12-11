@@ -66,12 +66,14 @@ export async function activateRoleFromEmpty(id: string, ports: RecoveryPorts,
   let rendererStarted = false, backendStarted = false, committed = false;
   let stage: Failure['stage'] = 'prepare';
 
+  // `limit` bounds the wait only: a probe always runs once more at the limit, and what it finds counts, so a stall of
+  // this process never turns a child's answer into a timeout.
   async function until(probe: () => Probe | Promise<Probe>, limit = deadline): Promise<Probe> {
-    while (performance.now() < limit) {
+    for (;;) {
       const result = await probe();
       const remaining = limit - performance.now();
-      if (result !== undefined) return remaining > 0 ? result : undefined;
-      if (remaining > 0) await delay(Math.min(remaining, timing.pollMs));
+      if (result !== undefined || remaining <= 0) return result;
+      await delay(Math.min(remaining, timing.pollMs));
     }
   }
 
@@ -112,7 +114,6 @@ export async function activateRoleFromEmpty(id: string, ports: RecoveryPorts,
       avatar = shown;
     }
     stage = 'prepare';
-    if (performance.now() >= deadline) return fail(stage, 'switch_timeout');
     backendStarted = true;
     await backend.select(id);
     const ready = await until(() => backendReady(id, empty.pid));
