@@ -801,7 +801,7 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     const bar = () => document.querySelector('[data-subtitle]')!;
     expect(bar().textContent).toContain('模型账号余额不足或额度已用完，请充值或换个账号');
     fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: '查看用量' }));
-    expect(open).toHaveBeenCalledWith(navRoute({ page: 'diag', tab: 'flow', item: 'usage' }));
+    expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'capUsd' }));
     await b.send('line', { line_id: 'c1', text_delta: '说到一半' });
     await b.send('line', { line_id: 'c1', final: true, cancelled: true });
     expect(bar().textContent).toContain('说到一半');

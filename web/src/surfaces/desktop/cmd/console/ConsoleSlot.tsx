@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { keyText } from '../../../../bridge/platformText';
+import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
 import { useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
@@ -95,7 +96,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     void bridge.desktop.markAllRead().catch(() => setNote(t('console.markReadFailed')));
   };
 
-  const cells = statusCells(runtime, state?.pips.helper, offline);
+  const dev = useDevMode();
+  const cells = statusCells(runtime, state?.pips.helper, offline, dev);
   // Its name, Operator and doing lines need the full height in the short form too.
   const card = (
     <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
@@ -125,7 +127,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             actions={
               <>
                 <WhiteCapsule label={t('console.openSettings')} icon="settings" tone="accent" size="sm" onClick={() => go({ page: 'settings' })} />
-                <WhiteCapsule label={t('console.viewDiagnostics')} icon="radio" size="sm" onClick={() => go({ page: 'diag', item: 'agentd' })} />
+                {dev && <WhiteCapsule label={t('console.viewDiagnostics')} icon="radio" size="sm" onClick={() => go({ page: 'diag', item: 'agentd' })} />}
               </>
             } />
           </div>
@@ -158,7 +160,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
         {cells.length > 0 && (
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}
-            <StatusRow items={cells.map((c) => ({ name: c.name, failed: c.tone === 'failed', onClick: () => go(c.to),
+            <StatusRow items={cells.map(({ to, ...c }) => ({ name: c.name, failed: c.tone === 'failed', onClick: to && (() => go(to)),
               state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <StatusLamp size="sm" state={c.tone} label={c.label} /> }))} />
           </div>
         )}

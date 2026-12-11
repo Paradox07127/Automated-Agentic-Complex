@@ -4,9 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { setDevMode } from '../../src/shell/devMode';
 import { pageRoutes } from '../../src/shell/registry';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
+import { statusCells } from '../../src/surfaces/desktop/cmd/console/model';
 import { PAGES } from '../../src/surfaces/desktop/cmd/console/Tiles';
+import type { RuntimeSnapshot } from '../../src/bridge/protocol';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -150,6 +153,17 @@ describe('控制台 card parts', () => {
     expect(screen.getByTitle('工具执行中')).toBeTruthy();
   });
 
+  it('with 开发者模式 off the console opens no 诊断: no 查看诊断 on the config bar', () => {
+    setDevMode(false);
+    try {
+      open(820, 'console-config');
+      const config = screen.getByRole('alert');
+      expect(within(config.querySelector('[data-part="actions"]') as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开设置']);
+    } finally {
+      setDevMode(true);
+    }
+  });
+
   it('the config error bar carries its buttons and its second line', () => {
     open(820, 'console-config');
     const config = screen.getByRole('alert');
@@ -224,5 +238,14 @@ describe('控制台 page links', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出 Agentic Complex' }));
     fireEvent.click(within(screen.getByRole('alertdialog', { name: '退出确认' })).getByRole('button', { name: '退出' }));
     expect(action).toHaveBeenCalledExactlyOnceWith('quit');
+  });
+});
+
+describe('控制台 status cells', () => {
+  const rt = { processes: { agentd: { state: 'running' }, avatar: { state: 'running' } }, tts: { state: 'ready' } } as unknown as RuntimeSnapshot;
+
+  it('后台 and 角色 link to 诊断 in 开发者模式 only; 语音 always opens its settings', () => {
+    expect(statusCells(rt, null, false, true).map((c) => c.to?.page)).toEqual(['diag', 'diag', 'settings']);
+    expect(statusCells(rt, null, false, false).map((c) => c.to?.page)).toEqual([undefined, undefined, 'settings']);
   });
 });

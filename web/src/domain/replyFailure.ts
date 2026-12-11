@@ -7,7 +7,7 @@ import { codeText } from './errorText';
 export const NEXT: Readonly<Record<string, { readonly label: string; readonly to: NavTarget }>> = {
   auth_expired: { get label() { return i18next.t('domain:reply.signIn'); }, to: { page: 'settings', group: 'kernel', item: 'kcur' } },
   native_login_required: { get label() { return i18next.t('domain:reply.signIn'); }, to: { page: 'settings', group: 'kernel', item: 'kcur' } },
-  quota_exhausted: { get label() { return i18next.t('domain:reply.viewUsage'); }, to: { page: 'diag', tab: 'flow', item: 'usage' } },
+  quota_exhausted: { get label() { return i18next.t('domain:reply.viewUsage'); }, to: { page: 'settings', group: 'kernel', item: 'capUsd' } },
 };
 
 /** Why a reply failed: the sentence for its run's or its line's code, else agentd's public_message. */

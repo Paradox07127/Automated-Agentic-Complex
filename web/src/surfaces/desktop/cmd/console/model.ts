@@ -73,16 +73,16 @@ export interface StatusCell {
   name: string;
   tone: Tone;
   label: string;
-  /** Where a click on it goes: the component's 诊断 row, or 语音's settings. */
-  to: NavTarget;
+  /** Where a click on it goes: the component's 诊断 row (开发者模式 only), or 语音's settings; none: not a link. */
+  to?: NavTarget;
 }
 
 /** 后台, 角色 and 语音, as the home page's row; 助手 only while the platform helper is in trouble. `agentdDown` stands the
  *  service in as unanswering. */
-export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, agentdDown: boolean): StatusCell[] {
+export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, agentdDown: boolean, dev: boolean): StatusCell[] {
   if (!rt) return [];
   const t = i18next.t;
-  const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), to });
+  const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), ...(dev ? { to } : {}) });
   const helperState = helper && (HELPER[helper.state] ?? (helper.state.startsWith('backoff') ? (['paused', 'surfaces:console.process.reconnecting'] as const) : null));
   return [
     cell(t('surfaces:console.cell.agentd'), agentdDown ? PROCESS.failed : PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
