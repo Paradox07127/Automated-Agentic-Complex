@@ -71,6 +71,6 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 | `Contents/Resources/composition.lock.json` | Composition lock. |
 | `Contents/Resources/distribution.json` | Distribution identity, layout, default character, character catalog SHA, and port. |
 
-The work-in-progress Windows x64 portable build is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [release components · Windows portable directory](../components.en.md#windows-portable-directory).
+The work-in-progress Windows x64 portable build is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [releases · Windows portable directory](../../tools/release/README.en.md#windows-portable-directory).
 
 The external TTS service is deployed separately.

@@ -13,7 +13,7 @@ The **app data directory** below is the shell's support directory:
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion` | `~/Library/Application Support/AgenticComplex/agentd` | `~/Library/Logs/AgenticComplex` |
 | Windows | `%APPDATA%\Agentic Complex` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
 
-config.json lives in the app data directory; its `support_dir` and `agentd_state_dir` move the first two directories elsewhere, and with another `support_dir` the page log moves to `<app data directory>/logs`. The Dev Console uses directories of its own; see [Development and release](development.en.md).
+config.json lives in the app data directory; its `support_dir` and `agentd_state_dir` move the first two directories elsewhere, and with another `support_dir` the page log moves to `<app data directory>/logs`. The Dev Console uses directories of its own; see [Development](development.en.md).
 
 In `<app data directory>/logs/`:
 

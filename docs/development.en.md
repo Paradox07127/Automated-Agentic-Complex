@@ -1,4 +1,4 @@
-# Development and releases
+# Development
 
 [简体中文](development.md)
 
@@ -170,54 +170,6 @@ To run the shell by hand, config.json must have `agentd_dir`, `python`, `agentd_
 - After moving directories or editing docs, `python3 -I tools/qa/check_paths.py --links` checks for broken links and `python3 -I tools/qa/xplat_guard.py "$PWD"` checks the cross-platform path rules.
 
 The renderer suites (`metal-*`, `renderer-*`, `characters-swift`) live in a private suite list and join the same-named profiles only in a checkout with the private sources; a public checkout runs the `public` profile.
-
-## Releases
-
-The output of `build_app.sh` is in `app/build/releases/<timestamp>-<commit>/`. `release_dir` below is the name of this directory:
-
-```sh
-bash app/build_app.sh
-codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
-```
-
-- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs the `Agentic Complex.app` that bundles every component into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG and the component index `components-index.json` a packaged app reads.
-- See [release components](components.en.md) for the components, installation, and what happens when components are missing.
-- **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [release components · Windows portable directory](components.en.md#windows-portable-directory).
-- `release.py` needs shipping sources with no uncommitted changes and a passing `commit` or `release` gate receipt for the same sources. `python3 -I tools/qa/gate.py --profile commit` writes this receipt to `.local/gate-receipts/` by default; `--gate-receipt <file>` names another one.
-- The build only produces artifacts. For installation, quit the running app and follow the [installation instructions](components.en.md#3-install-and-run). Settings and data live in `~/Library/Application Support/`.
-- After installation, launch the app and run `python3 -I tools/qa/live_routes.py`. It makes GET requests to each UI-readable route against the real data store. A successful installation check reports zero failures in the summary.
-- See [release components · packaging internals](components.en.md#6-packaging-internals) for the packaging tools and where each part of the app bundle comes from.
-
-### Release profile
-
-- `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
-- The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `art-manifest.json`.
-
-### Preparing the harness runtime
-
-To prepare and validate the `harness.pi` and Python dependency cache without building an app:
-
-```sh
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
-```
-
-Build the voice text frontend's two wheels first (this needs the network and a C compiler; on Windows run it in an MSVC x64 environment). They go to `.local/cache/voice-frontend-wheels/<platform>/`:
-
-```sh
-agent/.venv/bin/python -I tools/release/build_voice_wheels.py
-```
-
-The release entry reads `.local/cache/personal-agent-runtime/<key>`, where the key is the first 16 hex digits of the sha256 of the lock files' hashes, so a change to any lock needs a runtime prepared under the new key.
-
-On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [release components · harness runtime](components.en.md#harness-runtime) for its contents.
-
-### Upgrading Electron
-
-1. Change `electron` in `app/electron/package.json` and its lockfile.
-2. In `app/packaging/electron-runtime.lock.json`, change `version` and the version in `archive`, `url` and `checksum_source`.
-3. Copy the hash of the `*electron-v<version>-darwin-arm64.zip` line of the new `SHASUMS256.txt` into `sha256`, and the hash of the `*electron-v<version>-win32-x64.zip` line with the new `archive` and `url` into `platforms.win32-x64`. Download both archives once, compute their SHA256 yourself, and commit only when both agree.
-4. `tools/release/tests/test_electron_runtime.py` fails while the two versions differ.
 
 ## Development deployment
 

@@ -115,7 +115,7 @@ Full user guides, architecture references, service deployment, and developer wor
 
 - **Using the App**: [Product guide](docs/product.en.md) · [Release components & installation](docs/components.en.md) · [Importing external motion](docs/guides/motion-import.en.md) · [Deploying the voice service](docs/guides/tts-deploy.en.md) · [Browser extension](docs/guides/browser-extension.en.md)
 - **Architecture**: [Repository & runtime architecture](docs/architecture/overview.en.md) · [Electron shell & helper](docs/architecture/shell.en.md) · [agentd daemon](docs/architecture/agentd.en.md) · [Web UI](docs/architecture/web-ui.en.md) · [Tool gateway](docs/architecture/tool-gateway.en.md) · [Characters, motion & mocap](docs/architecture/characters.en.md) · [Speech synthesis service](docs/architecture/voice.en.md)
-- **Development**: Prerequisites, component builds, public verification (`python3 -I tools/qa/gate.py --profile public`), and standalone Fake Bridge UI development are in [Development and releases](docs/development.en.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Development**: Prerequisites, component builds, public verification (`python3 -I tools/qa/gate.py --profile public`), and standalone Fake Bridge UI development are in [Development](docs/development.en.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

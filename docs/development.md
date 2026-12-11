@@ -1,4 +1,4 @@
-# 开发与发行
+# 开发
 
 [English](development.en.md)
 
@@ -170,54 +170,6 @@ python -I app\helpers\windows\tests\replay.py
 - 搬目录或改文档后，`python3 -I tools/qa/check_paths.py --links` 检查断链，`python3 -I tools/qa/xplat_guard.py "$PWD"` 检查跨平台路径规则。
 
 渲染器的套件（`metal-*`、`renderer-*`、`characters-swift`）写在私有套件清单里，只在有私有源码的检出里加入同名档；公开检出跑 `public` 档。
-
-## 发行
-
-`build_app.sh` 的产物在 `app/build/releases/<时间-提交>/`。下面的 `release_dir` 是这个目录名：
-
-```sh
-bash app/build_app.sh
-codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
-```
-
-- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把装着全部组件的 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG 和打包版读取的组件索引 `components-index.json`。
-- 组件、安装和缺组件时的表现见 [components.md](components.md)。
-- **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](components.md#windows-便携版)。
-- `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
-- 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](components.md#3-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
-- 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
-- 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](components.md#6-打包内部)。
-
-### 发行配置
-
-- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
-- 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `art-manifest.json`。
-
-### 准备内核运行时
-
-不构建 app，单独准备并校验 `harness.pi` 和 Python 依赖的缓存：
-
-```sh
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
-```
-
-准备前先编语音文本前端的两个 wheel（要联网和 C 编译器；Windows 上在 MSVC x64 环境里跑），它们写到 `.local/cache/voice-frontend-wheels/<平台>/`：
-
-```sh
-agent/.venv/bin/python -I tools/release/build_voice_wheels.py
-```
-
-发行入口读 `.local/cache/personal-agent-runtime/<键>`，键是各锁文件哈希的 sha256 前 16 位，所以改了任何一个锁都要按新键重新准备。
-
-Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[发行组件 · 内核运行时](components.md#内核运行时)。
-
-### 升级 Electron
-
-1. 改 `app/electron/package.json` 里的 `electron` 和它的 lockfile。
-2. 在 `app/packaging/electron-runtime.lock.json` 里改 `version`，以及 `archive`、`url`、`checksum_source` 里的版本。
-3. 从新版的 `SHASUMS256.txt` 把 `*electron-v<版本>-darwin-arm64.zip` 一行的哈希抄进 `sha256`，把 `*electron-v<版本>-win32-x64.zip` 一行的哈希连同新的 `archive`、`url` 抄进 `platforms.win32-x64`。两个包各下载一次、自己算 SHA256，两边一致才提交。
-4. 两处版本不一致时 `tools/release/tests/test_electron_runtime.py` 失败。
 
 ## 开发部署
 

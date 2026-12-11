@@ -92,7 +92,7 @@
 2. 首次启动跟随向导完成基础配置（每步均可跳过），并在「角色 › 角色管理」导入兼容角色包。
 3. 在「设置 › 内核」填入模型 API Key 或登录账号（默认内置 Pi，无需另装 CLI）；其余插件按需开启。
 
-详细用法、快捷键表、组件结构与升级方式见[产品指南](docs/product.md)和[发行组件与安装](docs/components.md)。
+详细用法、快捷键表、组件结构与升级方式见[产品指南](docs/product.md)和[组件与安装](docs/components.md)。
 
 ---
 
@@ -113,9 +113,9 @@ flowchart LR
 
 全部使用细节、协议契约、外置服务部署与源码开发步骤均维护在 [`docs/`](docs/README.md)：
 
-- **使用指南**：[产品指南](docs/product.md) · [发行组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md) · [部署语音服务](docs/guides/tts-deploy.md) · [浏览器扩展](docs/guides/browser-extension.md)
+- **使用指南**：[产品指南](docs/product.md) · [组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md) · [部署语音服务](docs/guides/tts-deploy.md) · [浏览器扩展](docs/guides/browser-extension.md)
 - **架构与接口**：[仓库与运行架构](docs/architecture/overview.md) · [Electron 外壳与 Helper](docs/architecture/shell.md) · [agentd 后台](docs/architecture/agentd.md) · [网页 UI](docs/architecture/web-ui.md) · [工具网关](docs/architecture/tool-gateway.md) · [角色包与动作/动捕服务](docs/architecture/characters.md) · [语音服务架构](docs/architecture/voice.md)
-- **从源码开发**：环境准备、单组件构建、公开校验门禁（`python3 -I tools/qa/gate.py --profile public`）与前端假桥调试见[开发与发行](docs/development.md)和[参与贡献](CONTRIBUTING.md)。
+- **从源码开发**：环境准备、单组件构建、公开校验门禁（`python3 -I tools/qa/gate.py --profile public`）与前端假桥调试见[开发](docs/development.md)和[参与贡献](CONTRIBUTING.md)。
 
 ---
 

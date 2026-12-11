@@ -22,7 +22,7 @@ Agentic Complex 是一个跨平台的 3D 桌面角色陪伴应用和模块化个
 
 ## 环境
 
-环境搭建（Node、`agent/.venv`、Pi 运行时）见[开发与发行 · 环境](development.md#环境)。以下命令都在仓库根目录运行。
+环境搭建（Node、`agent/.venv`、Pi 运行时）见[开发 · 环境](development.md#环境)。以下命令都在仓库根目录运行。
 
 ## 构建与测试
 
@@ -78,7 +78,7 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 样例校验
 
 ### 门禁
 
-`python3 -I tools/qa/gate.py --profile public` 跑公开仓库的全部套件，不需要私有素材或 GPU。改了文档或搬了目录后再跑 `python3 -I tools/qa/check_paths.py --links`。档位和缓存见[开发与发行 · 门禁](development.md#门禁)。
+`python3 -I tools/qa/gate.py --profile public` 跑公开仓库的全部套件，不需要私有素材或 GPU。改了文档或搬了目录后再跑 `python3 -I tools/qa/check_paths.py --links`。档位和缓存见[开发 · 门禁](development.md#门禁)。
 
 ## 开发控制台
 
@@ -86,7 +86,7 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 样例校验
 python3 -I tools/dev/dev_console.py
 ```
 
-它起 vite 热更新（`127.0.0.1:5190`）和真 Electron 外壳，外壳监督 agentd（端口 `48790`）和 helper；开发控制台在 `http://127.0.0.1:48780/`，可以按组件换工作树、看日志和 agentd 的追踪。`--check` 起一次就停，打印一行通过或失败。开发版的设置、数据和日志在 `.local/cache/dev-console/`，不碰已安装 app 的目录。全部参数见[开发与发行 · 开发运行](development.md#开发运行dev-console)。
+它起 vite 热更新（`127.0.0.1:5190`）和真 Electron 外壳，外壳监督 agentd（端口 `48790`）和 helper；开发控制台在 `http://127.0.0.1:48780/`，可以按组件换工作树、看日志和 agentd 的追踪。`--check` 起一次就停，打印一行通过或失败。开发版的设置、数据和日志在 `.local/cache/dev-console/`，不碰已安装 app 的目录。全部参数见[开发 · 开发运行](development.md#开发运行dev-console)。
 
 ## 硬规则
 

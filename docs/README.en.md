@@ -8,7 +8,7 @@ This directory holds public, current-state documentation organized into end-user
 
 - [User manual (Chinese)](manual/README.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
 - [Product guide](product.en.md): control panel pages, all 12 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
-- [Release components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, downloadable components, and macOS/Windows packaging layouts.
+- [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
 - [Deploying the voice service](guides/tts-deploy.en.md): self-hosting the GPT-SoVITS lip-sync voice service, uploading voice packs, and URL/SSH/local connections.
 - [Browser extension](guides/browser-extension.en.md): Chrome MV3 tab status, opt-in page text, privacy boundaries, and setup steps.
@@ -27,5 +27,5 @@ This directory holds public, current-state documentation organized into end-user
 ## Development & Packaging
 
 - [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the Dev Console, hard rules, and where troubleshooting starts.
-- [Development and releases](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), verification gates, and release packaging.
-- [Harness runtime packaging](components.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).
+- [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), and verification gates.
+- [Harness runtime packaging](../tools/release/README.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).

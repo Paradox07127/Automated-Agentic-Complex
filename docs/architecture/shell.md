@@ -7,7 +7,7 @@
 ## 外壳做什么
 
 - 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时主窗口显示「界面文件缺失」页，托盘照常工作。
-- 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §4](../components.md#4-缺组件时)。
+- 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §4](../components.md#3-缺组件时)。
 - 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。
 
 ## 源码布局
@@ -42,7 +42,7 @@
 - vite 的回答带开发 CSP：脚本和样式加 `'unsafe-inline'`，`connect-src` 放开 vite 的 HMR websocket。vite 要带 `EF_DEV_HMR_PORT=<端口>` 启动（`web/vite.config.ts`），因为协议 URL 里没有端口。
 - 每个页面文档在 `companion.log` 记一行 `DEV_WEB <页面> <- <vite 地址> <状态>`。
 
-`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键。开发控制台默认带这两个参数，见[开发与发行](../development.md#开发运行dev-console)。
+`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键。开发控制台默认带这两个参数，见[开发](../development.md#开发运行dev-console)。
 
 ## 从 app 包启动
 

@@ -1,0 +1,202 @@
+# 发行
+
+[English](../../docs/README.en.md)
+
+`build_app.sh` 的产物在 `app/build/releases/<时间-提交>/`。下面的 `release_dir` 是这个目录名：
+
+```sh
+bash app/build_app.sh
+codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
+```
+
+- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把装着全部组件的 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG 和打包版读取的组件索引 `components-index.json`。
+- 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
+- **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
+- `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
+- 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](../../docs/components.md#2-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
+- 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
+- 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](#打包内部)。
+
+## 发行配置
+
+- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
+- 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `art-manifest.json`。
+
+## 准备内核运行时
+
+不构建 app，单独准备并校验 `harness.pi` 和 Python 依赖的缓存：
+
+```sh
+agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
+agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
+```
+
+准备前先编语音文本前端的两个 wheel（要联网和 C 编译器；Windows 上在 MSVC x64 环境里跑），它们写到 `.local/cache/voice-frontend-wheels/<平台>/`：
+
+```sh
+agent/.venv/bin/python -I tools/release/build_voice_wheels.py
+```
+
+发行入口读 `.local/cache/personal-agent-runtime/<键>`，键是各锁文件哈希的 sha256 前 16 位，所以改了任何一个锁都要按新键重新准备。
+
+Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[发行组件 · 内核运行时](#内核运行时)。
+
+## 升级 Electron
+
+1. 改 `app/electron/package.json` 里的 `electron` 和它的 lockfile。
+2. 在 `app/packaging/electron-runtime.lock.json` 里改 `version`，以及 `archive`、`url`、`checksum_source` 里的版本。
+3. 从新版的 `SHASUMS256.txt` 把 `*electron-v<版本>-darwin-arm64.zip` 一行的哈希抄进 `sha256`，把 `*electron-v<版本>-win32-x64.zip` 一行的哈希连同新的 `archive`、`url` 抄进 `platforms.win32-x64`。两个包各下载一次、自己算 SHA256，两边一致才提交。
+4. 两处版本不一致时 `tools/release/tests/test_electron_runtime.py` 失败。
+
+## 出包
+
+前提：
+
+- 在 main 的检出里构建，发行相关的源码没有未提交改动。构建开始和结束时各查一次，构建期间不要推进 main。
+- 同一源码指纹有一份通过的门禁回执：`commit` 或 `release` profile，不是 partial。回执由 `python3 -I tools/qa/gate.py --profile commit` 生成，见[开发与发行](../../docs/development.md#门禁)。
+- PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
+
+```sh
+bash app/build_app.sh                    # 出包
+bash app/build_app.sh --check            # 只检查前提，不构建
+```
+
+- `--output <目录>`：输出目录，不能已存在。默认 `app/build/releases/<时间>-<提交前 8 位>/`。
+- `--build-version <版本>`：写进 `CFBundleVersion` 和 host、renderer、web-ui、agentd 的组件版本。默认是构建时刻。
+- 最后一行输出是 JSON，`release_ready` 为 `true`，`app` 是 app 路径。
+
+输出目录：
+
+| 文件 | 内容 |
+|---|---|
+| `Agentic Complex.app` | 全部组件 |
+| `release-receipt.json` | 发行回执：提交、layout、组件引用、门禁回执、冒烟结果 |
+| `staging-manifest.json` | 组装清单：layout、host 和组件引用 |
+| `source-manifest.json` | 打包的源码文件和源码指纹 |
+| `bundle-manifest.json` | 签名后 app 的文件清单 |
+| `artifact-smoke.json` | 产物冒烟的结果 |
+| `gate-receipt.json` | 构建所用的门禁结果和源码指纹 |
+
+组件里的 Mach-O 在组件构建时签一次，原样拷进 app。app 签名跳过 `Contents/Resources/components/`。
+
+## 打包内部
+
+### 发行工具
+
+发行入口是 `bash app/build_app.sh`，它调 `tools/release/release.py`。`tools/release/` 里的工具：
+
+- `release.py`：主线发行。检查 main 和未提交的产品源码、门禁回执和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
+- `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
+- `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`。
+- `component_manifest.py`：写组件清单和组合锁，算载荷的树哈希（`hash <目录>` 只打印一行树哈希）。
+- `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
+- `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
+- `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。
+- `dev_deploy.py`：不重新打包，把网页 UI 和 agentd 部署给已安装的 app，见[开发与发行 · 开发部署](../../docs/development.md#开发部署)。
+
+### 发行 profile 键
+
+`release.py` 构建 `app/electron`（`npm run build`）和 `app/helpers/mac`，从锁定的 `Electron.app` 装配 host。它读发行 profile 的这些键：
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
+| `app_version` | `"0.2.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
+
+角色库和美术这些键见[开发与发行 · 发行配置](#发行配置)。
+
+### Electron 运行时
+
+host 用 Electron 官方的 macOS 或 Windows 发行包装配，不用 `app/electron/node_modules/electron/dist`（`npm ci --ignore-scripts` 不下载它）。`tools/release/electron_runtime.py` 按 `app/packaging/electron-runtime.lock.json` 取当前平台（`darwin-arm64`，Windows 上是 `win32-x64`）的压缩包，核对 SHA256 后解开：
+
+```sh
+python3 -I tools/release/electron_runtime.py
+```
+
+缓存默认在 `.local/cache/electron-runtime/`。核对过的压缩包留在缓存里，哈希对得上就不再下载；每次重新解到 `electron-v<版本>-<平台>/`，里面是 `Electron.app` 和发行包的许可文件。macOS 上用 `/usr/bin/ditto` 解包，它保留框架的符号链接和执行位，Python 的 `zipfile` 会丢掉这些。Windows 的 zip 没有链接，用 `zipfile` 解，根目录是 `electron.exe`、它的 DLL、`resources/`、`locales/` 和许可文件。
+
+锁文件的顶层字段是 `darwin-arm64` 那一项；`platforms.win32-x64` 给出同一版本 Windows 包的 `archive`、`url`、`sha256`，其余字段共用。
+
+| 字段 | 含义 |
+|---|---|
+| `schema` | `endfield-electron-runtime/v1`，别的值拒收 |
+| `version` | Electron 版本，必须等于 `app/electron/package.json` 的 `devDependencies.electron` |
+| `platform` | 顶层那一项的平台，`darwin-arm64` |
+| `archive` | 包的文件名 `electron-v<版本>-<平台>.zip` |
+| `url` | 包的 URL，只接受 `https://github.com/electron/electron/releases/download/` 下的 |
+| `sha256` | 包的 SHA256，抄自该版本的 `SHASUMS256.txt` |
+| `checksum_source` | 同一版本 `SHASUMS256.txt` 的 URL |
+| `license_file` | 包根目录里 Electron 的许可文件，在 `Electron.app` 旁边（Windows 上在 `electron.exe` 旁边） |
+| `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`，规则同顶层字段 |
+
+升级 Electron 的步骤见[开发与发行 · 升级 Electron](#升级-electron)。
+
+### 外壳装配
+
+`package_app.py` 的 `stage_electron_host` 整份拿 `Electron.app/Contents`：
+
+- 把 `MacOS/Electron` 改名为 `MacOS/AgenticComplex`，删掉 `Resources/default_app.asar` 和 `Resources/electron.icns`。
+- Electron 各 helper app 的 bundle id 换成发行 id 开头。
+- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`）和 `MacOS/ac-helper`。
+- `Info.plist` 保留 Electron 的键，去掉 `ElectronAsarIntegrity`、图标和所有 `*UsageDescription`，再写入发行身份、app 自己的权限用途说明和构建键。
+
+### 熔丝
+
+签名之前，`tools/release/flip_fuses.mjs` 用 `@electron/fuses`（`app/electron` 的开发依赖，所以要先在 `app/electron` 里 `npm ci --ignore-scripts`）关掉 `RunAsNode`、`EnableNodeOptionsEnvironmentVariable` 和 `EnableNodeCliInspectArguments` 三个熔丝，其余熔丝保持 Electron 的默认值：
+
+```sh
+node tools/release/flip_fuses.mjs "<输出目录>/Agentic Complex.app"
+```
+
+macOS 上熔丝在 `Contents/Frameworks/Electron Framework.framework/Electron Framework` 里。脚本把读回的熔丝打印成一个 JSON 对象（`file`、`version`，以及 `fuses`：每个熔丝名对应 `enabled`、`disabled` 或 `removed`）；框架里没有熔丝时失败。它不重签，`sign_bundle.sh` 随后签整个 app。`app/electron/node_modules` 里的开发用 Electron 不翻熔丝。
+
+### 签名权限
+
+`tools/platform/sign_bundle.sh` 只在签名身份是 Developer ID Application 证书（开 hardened runtime）时，用 `--entitlements` 传 `app/packaging/entitlements/` 里的文件。它按 app 的 `Contents/` 下（或组件载荷下）的路径匹配，app 本身用 `main.plist`。Apple 规定只给可执行文件加权限，共享库、框架和进程内插件继承宿主可执行文件的权限（[Hardened Runtime](https://developer.apple.com/documentation/security/hardened-runtime)）。没有文件给 `com.apple.security.get-task-allow`，公证会拒收它（[Resolving common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)）。
+
+| 文件 | 签的路径 | 来历 |
+|---|---|---|
+| `main.plist` | app（`Contents/MacOS/AgenticComplex`） | osx-sign 的 `default.darwin.plist` 去掉摄像头、蓝牙、打印、USB、定位和照片，加上 Apple Events |
+| `helper.plist` | `Frameworks/* Helper.app` | `main.plist` 去掉录音和 Apple Events：页面不录音，只有主进程起 `osascript` |
+| `helper-gpu.plist` | `Frameworks/* Helper (GPU).app` | osx-sign 的 `default.darwin.gpu.plist` |
+| `helper-renderer.plist` | `Frameworks/* Helper (Renderer).app` | osx-sign 的 `default.darwin.renderer.plist` |
+| `helper-plugin.plist` | `Frameworks/* Helper (Plugin).app` | osx-sign 的 `default.darwin.plugin.plist` |
+| `node.plist` | `harness.pi` 载荷里的 `node/bin/node` | Node 的 `tools/osx-entitlements.plist` 去掉 `get-task-allow` |
+| `python.plist` | `runtime.python` 载荷里的 `bin/python3.<次版本>` | 空 |
+| `ac-helper.plist` | `MacOS/ac-helper` | 平台 helper 自己录音、发 Apple Events，它和 app 都带这两个键 |
+| `renderer.plist` | `MacOS/AgenticComplexMetalAvatar` | 空 |
+
+osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)），它的 `src/sign.ts` 按路径选：`(Plugin).app`、`(GPU).app`、`(Renderer).app`，其余（app 和普通的 `Helper.app`）用 `default.darwin.plist`。Node 的文件取自标签 `v24.22.1`（`app/packaging/node-runtime.lock.json` 锁定的版本，[osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.22.1/tools/osx-entitlements.plist)），Node 自己的 `tools/osx-codesign.sh` 用它加 `--options runtime` 和 `--timestamp` 签 `bin/node`。
+
+| 键 | 文件 | 含义 |
+|---|---|---|
+| [`com.apple.security.cs.allow-jit`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-jit) | main、helper、helper-gpu、helper-renderer、helper-plugin、node | 可以用 `MAP_JIT` 建可写可执行内存 |
+| [`com.apple.security.device.audio-input`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input) | main、ac-helper | 可以用麦克风录音 |
+| [`com.apple.security.automation.apple-events`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.automation.apple-events) | main、ac-helper | 可以请求用户允许向别的 app 发 Apple Events |
+| [`com.apple.security.cs.allow-unsigned-executable-memory`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-unsigned-executable-memory) | helper-plugin、node | 可以不受 `MAP_JIT` 限制地建可写可执行内存 |
+| [`com.apple.security.cs.disable-library-validation`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation) | helper-plugin、node | 可以加载未签名的插件或框架 |
+| [`com.apple.security.cs.disable-executable-page-protection`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-executable-page-protection) | node | 关掉启动和运行期间的全部代码签名保护 |
+| [`com.apple.security.cs.allow-dyld-environment-variables`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-dyld-environment-variables) | node | 受动态链接器环境变量影响 |
+
+### 内核运行时
+
+发行只带一个内核：Pi，在 `harness.pi` 组件里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
+
+- Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（Windows 上 `mcp` 的依赖）带 `; sys_platform == "win32"`，macOS 上跳过。
+- 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。
+- `npm ci` 之后删掉 `@earendil-works/*` 包和 `@aws-sdk`、`@smithy`、`@google` 这些服务商 SDK 里的 `docs/`、`examples/` 和 `CHANGELOG.md`。
+- 准备工具用一个临时的安装用 venv，不往开发用的解释器里装 pip 或包。缓存的载荷记录源锁的哈希和每个文件、链接的哈希；缺文件、权限被改、外部链接、过期的锁、包版本不对、缺 Node 或 Pi 树都校验失败。打包时只复制由哈希锁定的 wheel 安装生成的站点包。
+- 语音文本前端（gsv.cpp 文本 sidecar 的分词和 G2P 包）按 `app/packaging/requirements-voice-frontend.lock` 装进同一个站点包。它在上面两个锁之后装，不解析依赖（`--no-deps`）：`g2p-en` 声明了 GPL 的 `distance`，但从不导入它。不含韩语的包。`jieba` 和 `pyopenjtalk` 在 PyPI 上只有 sdist，由 `tools/release/build_voice_wheels.py` 编成 wheel，写到 `.local/cache/voice-frontend-wheels/<平台>/`（`darwin-arm64` 或 `win32-x64`）；两个平台的 jieba wheel 同名、字节不同，所以分目录。每个 wheel 的 sha256 锁在 `app/packaging/voice-frontend-wheels.lock.json`，准备时缺 wheel 或哈希不对报 `voice_wheel_missing`。app 现在还不带文本 sidecar 本身。
+- 依赖原有的许可声明留在各自的包里；numpy 的另抄到 `runtime.python/payload/licenses/numpy`。`staging-manifest.json` 记录运行时的来源和全部组件引用，`release-receipt.json` 抄下这些引用并记录 layout。
+- 载荷路径：Node 是 `harness.pi/payload/node/bin/node`，Pi 是 `harness.pi/payload/pi-runtime`，Node 的许可是 `harness.pi/payload/licenses/Node-LICENSE`。Windows 上准备好的运行时保留 zip 的布局（`node/node.exe` 和 `node/node_modules/npm`），安装用 venv 的解释器是 `Scripts\python.exe`。
+- 发行入口的 `--check` 只读：报告 layout 和当前依赖缓存是否已准备好。正常构建在需要时准备缓存。显式的 `--harness-runtime <绝对路径>` 必须已经能通过校验。单独准备的命令见[开发与发行 · 准备内核运行时](../../docs/development.md#准备内核运行时)。
+
+### Windows 便携版
+
+Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agentic Complex\`，再用 Velopack（`vpk pack`）产出 `Setup.exe`、`.nupkg`、便携 zip 和更新 feed，不签名。
+
+安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据。打包时从锁定的 Velopack 源码编译安装界面，再由 `vpk pack` 生成带安装载荷的 `Setup.exe`。
+
+- 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`parent_watch.py`、`distribution.json`、`composition.lock.json` 和 `components\<id>\`。清单和组合锁的平台是 `windows-x64`。
+- `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。打包最后在成品目录里只带 `SYSTEMROOT` 运行它，导入失败或前缀、`sys.path` 落在目录外都报错。
+- `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-motion.exe`。

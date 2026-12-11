@@ -209,4 +209,4 @@ When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpec
 - **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
 - **Standard troubleshooting tools** (no developer mode required): open the logs directory or **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › 关于 › 排障**.
 
-See [Release components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.
+See [Components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.

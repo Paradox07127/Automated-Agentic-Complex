@@ -86,7 +86,7 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 examples
 python3 -I tools/dev/dev_console.py
 ```
 
-It starts vite with hot reload (`127.0.0.1:5190`) and the real Electron shell, which supervises agentd (port `48790`) and the helper; the console is at `http://127.0.0.1:48780/`, where you pick a worktree per component and read logs and agentd's traces. `--check` starts everything once, stops, and prints one pass or fail line. The dev build keeps its settings, data and logs in `.local/cache/dev-console/` and leaves the installed app's directories alone. All options: [Development and release](development.en.md).
+It starts vite with hot reload (`127.0.0.1:5190`) and the real Electron shell, which supervises agentd (port `48790`) and the helper; the console is at `http://127.0.0.1:48780/`, where you pick a worktree per component and read logs and agentd's traces. `--check` starts everything once, stops, and prints one pass or fail line. The dev build keeps its settings, data and logs in `.local/cache/dev-console/` and leaves the installed app's directories alone. All options: [Development](development.en.md).
 
 ## Hard rules
 

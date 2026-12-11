@@ -2,13 +2,13 @@
 
 [English](README.en.md) · [项目 README](../README.md)
 
-本目录仅包含可公开的现行文档，按「使用应用」「架构与接口」「源码开发与发行」三类组织。
+本目录仅包含可公开的现行文档，按「使用应用」「架构与接口」「源码开发」三类组织。
 
 ## 使用应用
 
 - [用户手册](manual/README.md)：按想做的事分组，每项功能做什么、在哪、怎么开、开了会怎样，以及常见问题的头几步。
 - [产品指南](product.md)：控制面板页面、12 项模块化插件、桌面互动、对话与内核、记忆、语音、感知隐私与排障。
-- [发行组件与安装](components.md)：发行组件构成、安装与升级、缺失组件降级行为、可下载组件，以及 macOS 与 Windows 打包形态。
+- [组件与安装](components.md)：组件构成、安装与升级、缺失组件降级行为和可下载组件。
 - [导入外部动作](guides/motion-import.md)：VMD、BVH、glTF、GLB、VRMA、FBX 导入与重定向限制、MMD 整包工程导入与桌面窗沿互动。
 - [部署语音服务](guides/tts-deploy.md)：自部署 GPT-SoVITS 口型同步语音服务、声线包上传以及直连/SSH/本机连接方式。
 - [浏览器扩展](guides/browser-extension.md)：Chrome MV3 扩展的标签页状态、可选网页正文、隐私规则与安装步骤。
@@ -25,8 +25,8 @@
 - [外接动作生成接口](architecture/motion-provider.md)：SOMA-30 HTTP 动作生成服务契约、约束格式与角色动作校准。
 - [语音合成服务](architecture/voice.md)：GPT-SoVITS 外部语音服务的接口、声线包结构、口型对齐与取消机制。
 
-## 源码开发与发行
+## 源码开发
 
 - [给编码智能体的开发手册](agent-guide.md)：给编码智能体和新贡献者的目录：进程地图、各组件的构建与测试命令、开发控制台、硬规则和排障入口。
-- [开发与发行](development.md)：从公开源码搭建环境、本机开发控制台（Dev Console）、单组件构建与测试、Windows 开发、macOS 开发热部署（`dev_deploy.py`）、公开门禁校验与打包流程。
-- [内核运行时打包](components.md#内核运行时)：随应用打包的 Pi 运行时与依赖锁说明（Codex、Claude Code 与 ACP 使用本机安装的版本）。
+- [开发](development.md)：从公开源码搭建环境、本机开发控制台（Dev Console）、单组件构建与测试、Windows 开发、macOS 开发热部署（`dev_deploy.py`）和公开门禁校验。
+- [内核运行时打包](../tools/release/README.md#内核运行时)：随应用打包的 Pi 运行时与依赖锁说明（Codex、Claude Code 与 ACP 使用本机安装的版本）。

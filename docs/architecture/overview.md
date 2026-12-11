@@ -71,6 +71,6 @@ agentd 每条工具路径由谁把关、桌面授权何时释放、效果账本�
 | `Contents/Resources/composition.lock.json` | 组合锁 |
 | `Contents/Resources/distribution.json` | 发行身份、layout、默认角色、角色库 SHA、端口 |
 
-Windows x64 便携目录（WIP）由 `tools/release/package_windows.py`组装为 `Agentic Complex\` 目录，详情见[发行组件 · Windows 便携版](../components.md#windows-便携版)。
+Windows x64 便携目录（WIP）由 `tools/release/package_windows.py`组装为 `Agentic Complex\` 目录，详情见[发行 · Windows 便携版](../../tools/release/README.md#windows-便携版)。
 
 外部 TTS 服务单独部署。

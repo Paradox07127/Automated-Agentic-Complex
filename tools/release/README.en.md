@@ -1,0 +1,200 @@
+# Releases
+
+[中文](../../docs/README.md)
+
+The output of `build_app.sh` is in `app/build/releases/<timestamp>-<commit>/`. `release_dir` below is the name of this directory:
+
+```sh
+bash app/build_app.sh
+codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
+```
+
+- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs the `Agentic Complex.app` that bundles every component into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG and the component index `components-index.json` a packaged app reads.
+- See [release components](../../docs/components.en.md) for the components, installation, and what happens when components are missing.
+- **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [release components · Windows portable directory](#windows-portable-directory).
+- `release.py` needs shipping sources with no uncommitted changes and a passing `commit` or `release` gate receipt for the same sources. `python3 -I tools/qa/gate.py --profile commit` writes this receipt to `.local/gate-receipts/` by default; `--gate-receipt <file>` names another one.
+- The build only produces artifacts. For installation, quit the running app and follow the [installation instructions](../../docs/components.en.md#2-install-and-run). Settings and data live in `~/Library/Application Support/`.
+- After installation, launch the app and run `python3 -I tools/qa/live_routes.py`. It makes GET requests to each UI-readable route against the real data store. A successful installation check reports zero failures in the summary.
+- See [release components · packaging internals](#packaging-internals) for the packaging tools and where each part of the app bundle comes from.
+
+## Release profile
+
+- `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
+- The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `art-manifest.json`.
+
+## Preparing the harness runtime
+
+To prepare and validate the `harness.pi` and Python dependency cache without building an app:
+
+```sh
+agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
+agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
+```
+
+Build the voice text frontend's two wheels first (this needs the network and a C compiler; on Windows run it in an MSVC x64 environment). They go to `.local/cache/voice-frontend-wheels/<platform>/`:
+
+```sh
+agent/.venv/bin/python -I tools/release/build_voice_wheels.py
+```
+
+The release entry reads `.local/cache/personal-agent-runtime/<key>`, where the key is the first 16 hex digits of the sha256 of the lock files' hashes, so a change to any lock needs a runtime prepared under the new key.
+
+On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [release components · harness runtime](#harness-runtime) for its contents.
+
+## Upgrading Electron
+
+1. Change `electron` in `app/electron/package.json` and its lockfile.
+2. In `app/packaging/electron-runtime.lock.json`, change `version` and the version in `archive`, `url` and `checksum_source`.
+3. Copy the hash of the `*electron-v<version>-darwin-arm64.zip` line of the new `SHASUMS256.txt` into `sha256`, and the hash of the `*electron-v<version>-win32-x64.zip` line with the new `archive` and `url` into `platforms.win32-x64`. Download both archives once, compute their SHA256 yourself, and commit only when both agree.
+4. `tools/release/tests/test_electron_runtime.py` fails while the two versions differ.
+
+## Build a release
+
+- Build from the current `main` commit with clean shipping sources. The build checks both conditions at the start and end. Keep `main` at the same commit throughout the build.
+- Prepare a full passing gate receipt for the same source fingerprint from the `commit` or `release` profile. Not a partial one. `python3 -I tools/qa/gate.py --profile commit` produces the receipt; see [development and releases](../../docs/development.en.md#verification-gates).
+- Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json`.
+
+```sh
+bash app/build_app.sh                    # Build the app
+bash app/build_app.sh --check            # Check release inputs without building
+```
+
+- `--output <directory>` selects a new output directory. The default is `app/build/releases/<timestamp>-<first-eight-commit-characters>/`.
+- `--build-version <version>` sets `CFBundleVersion` and the versions of host, renderer, web-ui, and agentd. The default is the build timestamp.
+- On success, the final JSON line has `release_ready: true` and gives the app path in `app`.
+
+The output directory contains the following.
+
+| File | Contents |
+|---|---|
+| `Agentic Complex.app` | All components |
+| `release-receipt.json` | Commit, layout, component references, gate receipt, and smoke-test results |
+| `staging-manifest.json` | Layout, host, and component references |
+| `source-manifest.json` | Packaged source files and source fingerprint |
+| `bundle-manifest.json` | Files in the signed app |
+| `artifact-smoke.json` | Artifact smoke-test results |
+| `gate-receipt.json` | Gate results and source fingerprint for the build |
+
+Mach-O files in component payloads are signed once during component assembly and copied byte-for-byte into the app. App signing skips `Contents/Resources/components/`.
+
+## Packaging internals
+
+### Release tools
+
+The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py`. The tools in `tools/release/`:
+
+- `release.py`: the mainline release. It checks main and uncommitted product sources, the gate receipt and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
+- `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
+- `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing.
+- `component_manifest.py`: writes component manifests and composition locks, and computes payload tree hashes (`hash <dir>` prints one tree hash).
+- `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
+- `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
+- `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.
+- `dev_deploy.py`: deploys the web UI and agentd to an installed app without repackaging; see [development and releases · development deployment](../../docs/development.en.md#development-deployment).
+
+### Release profile keys
+
+`release.py` builds `app/electron` (`npm run build`) and `app/helpers/mac`, and assembles the host from the locked `Electron.app`. It reads these keys of the release profile:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `product_name` | `"Agentic Complex"` | `productName` of `Resources/app/package.json`, plus `CFBundleName` and `CFBundleDisplayName`. The app directory stays `Agentic Complex.app` |
+| `app_version` | `"0.2.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
+
+The character library and art keys are in [development and releases · release profile](#release-profile).
+
+### Electron runtime
+
+The host is assembled from Electron's official macOS or Windows release, not from `app/electron/node_modules/electron/dist` (`npm ci --ignore-scripts` does not download it). `tools/release/electron_runtime.py` fetches the archive that `app/packaging/electron-runtime.lock.json` names for the running platform (`darwin-arm64`, or `win32-x64` on Windows), checks its SHA256 and unpacks it:
+
+```sh
+python3 -I tools/release/electron_runtime.py
+```
+
+The default cache is `.local/cache/electron-runtime/`. It keeps the verified archive, which is not downloaded again while its hash matches, and unpacks it afresh into `electron-v<version>-<platform>/` with `Electron.app` and the release's license files. On macOS unpacking uses `/usr/bin/ditto`, which keeps the framework symlinks and executable bits that Python's `zipfile` drops. The Windows zip has no links and is unpacked with `zipfile`; its root holds `electron.exe`, its DLLs, `resources/`, `locales/` and the license files.
+
+The lock's top-level fields are the `darwin-arm64` entry; `platforms.win32-x64` gives `archive`, `url` and `sha256` of the Windows asset of the same release, and the other fields are shared.
+
+| Field | Meaning |
+|---|---|
+| `schema` | `endfield-electron-runtime/v1`; any other value is rejected |
+| `version` | Electron version; must equal `devDependencies.electron` in `app/electron/package.json` |
+| `platform` | Platform of the top-level entry, `darwin-arm64` |
+| `archive` | Asset file name, `electron-v<version>-<platform>.zip` |
+| `url` | Asset URL; only `https://github.com/electron/electron/releases/download/` is accepted |
+| `sha256` | SHA256 of the archive, copied from the release's `SHASUMS256.txt` |
+| `checksum_source` | The `SHASUMS256.txt` URL of the same release |
+| `license_file` | Electron's license at the archive root, next to `Electron.app` (on Windows next to `electron.exe`) |
+| `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`, with the same rules as the top-level fields |
+
+The upgrade steps are in [development and releases · upgrading Electron](#upgrading-electron).
+
+### Host assembly
+
+`stage_electron_host` in `package_app.py` takes `Electron.app/Contents` whole:
+
+- It renames `MacOS/Electron` to `MacOS/AgenticComplex` and removes `Resources/default_app.asar` and `Resources/electron.icns`.
+- The bundle ids of Electron's helper apps start with the distribution id instead.
+- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`) and `MacOS/ac-helper`.
+- `Info.plist` keeps Electron's keys except `ElectronAsarIntegrity`, the icon and every `*UsageDescription`, then takes the distribution identity, the app's own usage strings and the build keys.
+
+### Fuses
+
+Before the staged app is signed, `tools/release/flip_fuses.mjs` turns off the `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` fuses with `@electron/fuses` (a devDependency of `app/electron`, so `app/electron` needs `npm ci --ignore-scripts` first) and leaves every other fuse at Electron's default:
+
+```sh
+node tools/release/flip_fuses.mjs "<output>/Agentic Complex.app"
+```
+
+On macOS the fuse wire is in `Contents/Frameworks/Electron Framework.framework/Electron Framework`. The script prints the fuses read back as one JSON object (`file`, `version`, and `fuses` mapping each fuse name to `enabled`, `disabled` or `removed`); it fails when the framework has no fuse wire. It does not re-sign; `sign_bundle.sh` signs the whole app right after. The development Electron in `app/electron/node_modules` is never flipped.
+
+### Entitlements
+
+`tools/platform/sign_bundle.sh` passes the files in `app/packaging/entitlements/` with `--entitlements` only when the identity is a Developer ID Application certificate (hardened runtime on). It matches the path below the app's `Contents/` (or below a component payload); the app itself uses `main.plist`. Apple adds entitlements only to executables; shared libraries, frameworks and in-process plug-ins inherit those of their host executable ([Hardened Runtime](https://developer.apple.com/documentation/security/hardened-runtime)). No file grants `com.apple.security.get-task-allow`, which notarization rejects ([Resolving common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)).
+
+| File | Signed path | Origin |
+|---|---|---|
+| `main.plist` | the app (`Contents/MacOS/AgenticComplex`) | osx-sign `default.darwin.plist` without camera, bluetooth, print, USB, location and photos; plus Apple Events |
+| `helper.plist` | `Frameworks/* Helper.app` | `main.plist` without audio input and Apple Events: the pages record nothing, and only the main process starts `osascript` |
+| `helper-gpu.plist` | `Frameworks/* Helper (GPU).app` | osx-sign `default.darwin.gpu.plist` |
+| `helper-renderer.plist` | `Frameworks/* Helper (Renderer).app` | osx-sign `default.darwin.renderer.plist` |
+| `helper-plugin.plist` | `Frameworks/* Helper (Plugin).app` | osx-sign `default.darwin.plugin.plist` |
+| `node.plist` | `node/bin/node` in the `harness.pi` payload | Node's `tools/osx-entitlements.plist` without `get-task-allow` |
+| `python.plist` | `bin/python3.<minor>` in the `runtime.python` payload | empty |
+| `ac-helper.plist` | `MacOS/ac-helper` | the platform helper records audio and sends Apple events itself; it and the app both carry those keys |
+| `renderer.plist` | `MacOS/AgenticComplexMetalAvatar` | empty |
+
+The osx-sign files are taken at commit `ca7726ffb7da556a20ba95ab9c013049afdda6fb` ([entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)); its `src/sign.ts` picks them by path: `(Plugin).app`, `(GPU).app`, `(Renderer).app`, else `default.darwin.plist` for the app and a plain `Helper.app` alike. Node's file is taken at tag `v24.22.1` (the runtime locked in `app/packaging/node-runtime.lock.json`, [osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.22.1/tools/osx-entitlements.plist)); Node's own `tools/osx-codesign.sh` signs `bin/node` with it, `--options runtime` and `--timestamp`.
+
+| Key | Files | Meaning |
+|---|---|---|
+| [`com.apple.security.cs.allow-jit`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-jit) | main, helper, helper-gpu, helper-renderer, helper-plugin, node | May create writable and executable memory with `MAP_JIT` |
+| [`com.apple.security.device.audio-input`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input) | main, ac-helper | May record audio with the microphone |
+| [`com.apple.security.automation.apple-events`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.automation.apple-events) | main, ac-helper | May ask the user's permission to send Apple events to other apps |
+| [`com.apple.security.cs.allow-unsigned-executable-memory`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-unsigned-executable-memory) | helper-plugin, node | May create writable and executable memory without the `MAP_JIT` restrictions |
+| [`com.apple.security.cs.disable-library-validation`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation) | helper-plugin, node | May load plug-ins or frameworks that are not code signed |
+| [`com.apple.security.cs.disable-executable-page-protection`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-executable-page-protection) | node | Turns off all code signing protections at launch and while running |
+| [`com.apple.security.cs.allow-dyld-environment-variables`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-dyld-environment-variables) | node | May be affected by dynamic linker environment variables |
+
+### Harness runtime
+
+A release ships one harness: Pi, in the `harness.pi` component. No Claude Agent SDK, Codex package or Claude or Codex CLI is packaged; Claude and Codex run through the CLI installed on the user's machine. No user credentials are packaged.
+
+- The Python packages are installed from `agent/agentd/requirements-character-agent.lock` and `app/packaging/requirements-content.lock` (numpy for the VMD importer) with mandatory wheel hashes. Every platform wheel carries a second `--hash` (the `win_amd64` cp312 wheel); `pywin32` (an `mcp` dependency on Windows) is pinned with `; sys_platform == "win32"` and skipped on macOS.
+- Preparation always installs Pi's locked npm tree (without lifecycle scripts), bundles it with esbuild, and adds the official standalone Node binary. Node's version and SHA256 are pinned in `app/packaging/node-runtime.lock.json`: its top-level fields are the `darwin-arm64` tarball, and `platforms.win32-x64` gives `archive`, `url` and `sha256` of the official `node-v<version>-win-x64.zip`. On macOS the version and Mach-O library checks reject a Homebrew launcher; on Windows only the version is checked.
+- After `npm ci` the installer drops `docs/`, `examples/` and `CHANGELOG.md` from the `@earendil-works/*` packages and the `@aws-sdk`, `@smithy` and `@google` provider SDKs.
+- The preparation tool uses a temporary installer venv and adds neither pip nor packages to the developer interpreter. Cached payloads record the source-lock hashes and every file and link hash; missing files, altered permissions, external links, stale locks, wrong package versions and a missing Node or Pi tree fail validation. Packaging copies site-packages exclusively from the prepared, hash-locked wheel installation.
+- The voice text frontend (the segmentation and G2P packages of gsv.cpp's text sidecar) installs by `app/packaging/requirements-voice-frontend.lock` into the same site-packages. It installs after the two locks above without dependency resolution (`--no-deps`): `g2p-en` declares the GPL package `distance` but never imports it. No Korean packages are included. `jieba` and `pyopenjtalk` have only sdists on PyPI; `tools/release/build_voice_wheels.py` builds their wheels into `.local/cache/voice-frontend-wheels/<platform>/` (`darwin-arm64` or `win32-x64`). The jieba wheel has the same name and different bytes on the two platforms, hence one directory each. `app/packaging/voice-frontend-wheels.lock.json` pins each wheel's sha256; preparing fails with `voice_wheel_missing` when a wheel is absent or its hash differs. The app does not ship the text sidecar itself yet.
+- Original dependency licence notices stay inside their packages; numpy's are also copied to `runtime.python/payload/licenses/numpy`. `staging-manifest.json` records the runtime's provenance and every component reference; `release-receipt.json` copies the references and records the layout.
+- Payload paths: Node is `harness.pi/payload/node/bin/node`, Pi is `harness.pi/payload/pi-runtime`, and Node's licence is `harness.pi/payload/licenses/Node-LICENSE`. A prepared Windows runtime keeps the zip layout (`node/node.exe` and `node/node_modules/npm`), and the installer venv's interpreter is `Scripts\python.exe`.
+- `--check` on the release entry is read-only: it reports the layout and whether the dependency cache is prepared. A normal build prepares the cache when needed. An explicit `--harness-runtime <absolute path>` must already validate. The stand-alone commands are in [development and releases · preparing the harness runtime](../../docs/development.en.md#preparing-the-harness-runtime).
+
+### Windows portable directory
+
+`tools/release/package_windows.py` assembles the build outputs into `Agentic Complex\`, then Velopack (`vpk pack`) makes `Setup.exe`, the `.nupkg` files, a portable zip and the update feed; nothing is signed.
+
+Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data. Packaging builds the Setup interface from the pinned Velopack source, then uses `vpk pack` to embed the application in `Setup.exe`.
+
+- Root: `Agentic Complex.exe` (the renamed `electron.exe` without `resources\default_app.asar`; `flip_fuses.mjs` flips the fuses in the exe itself), Electron's DLLs and resources. It is the only exe a user should start, so `bin\` holds the two the shell starts: `ac-helper.exe` with the two speech DLLs it loads, and `efw.exe` with the `*.spv` files it reads from its own directory. `resources\` holds `app\`, `parent_watch.py`, `distribution.json`, `composition.lock.json` and `components\<id>\`. Manifests and the composition lock use platform `windows-x64`.
+- `runtime.python`: the build host's CPython 3.12 base prefix (without `Scripts`, `Doc`, `include`, `libs`, `Tools`, `Lib\test` and the original `Lib\site-packages`). The prepared locked packages go into `Lib\site-packages`, so `pywin32.pth` takes effect. The entry point is `python.exe` with no shell wrapper; the shell passes `-I -B`. Packaging finally runs it in the finished directory with only `SYSTEMROOT` set, and an import failure or a prefix or `sys.path` outside the directory is an error.
+- The `harness.pi` entry point is `node\node.exe`; the agentd component's `fbx_tool` is `tools\fbx-motion.exe`.
