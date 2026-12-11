@@ -703,5 +703,23 @@
     "identity": "Identity",
     "birthday": "Birthday",
     "race": "Race"
+  },
+  "persona": {
+    "tab": "Persona",
+    "fields": {
+      "user_title": "Calls you",
+      "identity": "Identity",
+      "personality": "Personality",
+      "relationship": "With you",
+      "tone_rules": "How she talks",
+      "catchphrases": "Catchphrases"
+    },
+    "empty": "Can’t be empty",
+    "phrase": "Catchphrase {{n}}",
+    "when": "When to say catchphrase {{n}}",
+    "add": "Add a catchphrase",
+    "remove": "Delete catchphrase {{n}}",
+    "saveFailed": "Persona not saved: {{reason}}",
+    "readFailed": "Couldn’t read the persona: {{reason}}"
   }
 }

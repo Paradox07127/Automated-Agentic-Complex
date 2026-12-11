@@ -62,6 +62,8 @@ export interface NameBlockProps {
   activity: string | null;
   offline: boolean;
   facts?: NameFacts | undefined;
+  /** Opens 设定; absent draws no 设定 key. */
+  onPersona?: (() => void) | undefined;
 }
 
 /** A text's width in ems of the bold face: a CJK or full-width character one, a space 0.3, anything else 0.62, each with the 0.02 em letter spacing. */
@@ -135,6 +137,13 @@ export function NameBlock(p: NameBlockProps) {
             </div>
           ))}
         </dl>
+      )}
+      {p.onPersona && (
+        <div className={styles.persona}>
+          <Btn size="sm" icon="tune" onClick={p.onPersona}>
+            {t('persona.tab')}
+          </Btn>
+        </div>
       )}
       {records.length > 0 && <Records records={records} />}
     </div>

@@ -1,0 +1,28 @@
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  padding-bottom: var(--ef-sp-16);
+}
+
+/* A phrase, when she says it, and its remove key on one line; the add key under the last. */
+.phrases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phrases li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content;
+  align-items: center;
+  gap: var(--ef-sp-6);
+}
+
+.phrases li:last-child {
+  display: flex;
+}

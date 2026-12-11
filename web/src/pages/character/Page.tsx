@@ -480,6 +480,7 @@ function paneTitle(pane: string | null): string {
   if (pane === 'look') return i18next.t('common:nav.appearance');
   if (pane === 'motion' || pane === 'chain') return i18next.t('common:nav.motions');
   if (pane === 'voice') return i18next.t('common:nav.voiceStyle');
+  if (pane === 'persona') return i18next.t('character:persona.tab');
   if (pane === 'import') return i18next.t('common:actions.import');
   if (pane === 'mmd') return 'MMD';
   return i18next.t('common:nav.overview');

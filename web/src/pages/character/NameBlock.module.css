@@ -202,6 +202,10 @@
 }
 
 /* 外观 / 版本 / 占用. */
+.persona {
+  margin: var(--ef-sp-12) 0 0;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

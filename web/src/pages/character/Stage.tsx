@@ -31,6 +31,8 @@ export interface StageProps {
   voice?: VoiceBinding | null | undefined;
   /** 总览: her outfit, package version and size, and her package's profile under the name. */
   facts?: NameFacts | undefined;
+  /** Opens 设定; absent draws no 设定 key. */
+  onPersona?: (() => void) | undefined;
   /** Where the stage stands: right of the name on 总览, left of the panel on a detail page, beside the 拍照 panel; absent is a detail page. */
   mode?: StageMode;
   /** Draws the 视角方块 at the top right. */
@@ -161,7 +163,7 @@ export function Stage(p: StageProps) {
       ) : (
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} onPersona={p.onPersona} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}

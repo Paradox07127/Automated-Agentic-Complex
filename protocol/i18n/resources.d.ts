@@ -1308,6 +1308,24 @@ export interface Resources {
       "identity": "身份认证",
       "birthday": "生日",
       "race": "种族"
+    },
+    "persona": {
+      "tab": "设定",
+      "fields": {
+        "user_title": "称呼你",
+        "identity": "身份",
+        "personality": "性格",
+        "relationship": "和你",
+        "tone_rules": "说话",
+        "catchphrases": "口头禅"
+      },
+      "empty": "不能为空",
+      "phrase": "口头禅 {{n}}",
+      "when": "口头禅 {{n}} 什么时候说",
+      "add": "添加口头禅",
+      "remove": "删除口头禅 {{n}}",
+      "saveFailed": "设定没有保存：{{reason}}",
+      "readFailed": "未能读取设定：{{reason}}"
     }
   };
   "charts": {

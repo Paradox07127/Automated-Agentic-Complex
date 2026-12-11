@@ -683,5 +683,23 @@
     "identity": "身分認証",
     "birthday": "誕生日",
     "race": "種族"
+  },
+  "persona": {
+    "tab": "設定",
+    "fields": {
+      "user_title": "あなたの呼び方",
+      "identity": "人物紹介",
+      "personality": "性格",
+      "relationship": "あなたとの関係",
+      "tone_rules": "話し方",
+      "catchphrases": "口癖"
+    },
+    "empty": "空にはできません",
+    "phrase": "口癖 {{n}}",
+    "when": "口癖 {{n}} を言うとき",
+    "add": "口癖を追加",
+    "remove": "口癖 {{n}} を削除",
+    "saveFailed": "設定を保存できませんでした：{{reason}}",
+    "readFailed": "設定を読み込めませんでした：{{reason}}"
   }
 }

@@ -20,6 +20,7 @@ import { Manage } from './Manage';
 import { MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { Panel } from './Panel';
+import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
@@ -86,12 +87,12 @@ export interface OperatorProps {
   onScene?: (s: SceneReport) => void;
 }
 
-export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice';
+export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'persona';
 
 /** The 动作 pane's own tabs. */
 type MotionTab = 'motion' | 'expression' | 'generate';
 
-const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice'];
+const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice', 'persona'];
 
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
@@ -161,7 +162,7 @@ export function Operator(p: OperatorProps) {
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed(t('expressions.stop'), p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
-  const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
+  const at: RailItem = pane === 'overview' || pane === 'manage' || pane === 'persona' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
@@ -219,8 +220,8 @@ export function Operator(p: OperatorProps) {
   const overview = mode === 'overview';
   // Only 总览 has 只看模型 (a detail pane has nothing but the panel to hide).
   const isBare = bare && pane === 'overview';
-  // Every detail pane takes the same panel width.
-  const panel = overview ? undefined : 'wide';
+  // 设定 takes the narrow panel, every other detail pane the wide one.
+  const panel = overview ? undefined : pane === 'persona' ? 'narrow' : 'wide';
   const voice = useVoiceBinding(p.current, overview);
   const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
@@ -339,6 +340,8 @@ export function Operator(p: OperatorProps) {
       status: !deck ? null : onGenerate ? deckLine(herWhy, herBlocked, null, false) : deckLine(why, blocked, play, oneSpeed),
       right: overview ? null : pane === 'voice' ? (
         <VoicePane character={p.current} toast={p.toast} />
+      ) : pane === 'persona' ? (
+        <PersonaPane character={p.current} toast={p.toast} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
           {(pane === 'motion' || pane === 'chain') && (
@@ -479,6 +482,7 @@ export function Operator(p: OperatorProps) {
           active={ch?.active}
           voice={voice}
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
+          onPersona={() => go({ pane: 'persona' })}
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}

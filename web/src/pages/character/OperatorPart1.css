@@ -21,6 +21,11 @@
   --panel-w: clamp(440px, 46cqw, 900px);
 }
 
+/* 设定's panel: about 36 % of the content. */
+.op[data-panel='narrow'] {
+  --panel-w: clamp(380px, 36cqw, 700px);
+}
+
 /* Up to 1040 px the panel would leave the stage under about 480 px (Stage.module.css: 1040 − 52 rail − 12 gap − 46 % panel
    − 20 edges ≈ 478), so the stage takes the whole width and the panel lies over it as a drawer (Panel.module.css). */
 @container op (max-width: 1040px) {
