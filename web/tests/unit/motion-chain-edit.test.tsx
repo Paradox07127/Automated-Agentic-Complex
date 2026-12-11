@@ -96,7 +96,7 @@ describe('编辑结构', () => {
     ]);
     // Unmeasured last, by name; clips already in the chain are not offered.
     expect(cands().slice(-3).map((c) => c.dataset.cand)).toEqual([PAT, RELAX, TO_RELAX]);
-    expect(cands().some((c) => c.dataset.cand!.includes('dialog_state_think'))).toBe(false);
+    expect(cands().some((c) => c.dataset.cand!.includes('ponder'))).toBe(false);
     await click(within(cand(THINK)).getByRole('button', { name: '替换' }));
     expect(segs()).toEqual([PONDER, PONDER_LOOP, THINK]);
     expect(seg(THINK).hasAttribute('data-new')).toBe(true);
@@ -108,7 +108,7 @@ describe('编辑结构', () => {
   it('inserts before the segment a 「+」 picks and previews the proposed sequence', async () => {
     const sequence = vi.spyOn(bridge.avatar.preview, 'sequence').mockResolvedValue(true);
     await edit(PONDER);
-    await click(within(detail()).getByRole('button', { name: '在「dialog_state_think_loop」前插入' }));
+    await click(within(detail()).getByRole('button', { name: '在「ponder_loop」前插入' }));
     await click(within(cand(FIDGET)).getByRole('button', { name: '在此前插入' }));
     expect(segs()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]);
     expect(gaps().slice(0, 4)).toEqual(['12 cm', '0 cm', '1 cm', '0.4 cm']);
@@ -119,7 +119,7 @@ describe('编辑结构', () => {
   it('sets a loop’s hold, checks the proposal and lists its problems in Chinese beside their segments', async () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     await edit(PONDER);
-    const hold = within(detail()).getByRole('spinbutton', { name: '「dialog_state_think_loop」保持秒数' }) as HTMLInputElement;
+    const hold = within(detail()).getByRole('spinbutton', { name: '「ponder_loop」保持秒数' }) as HTMLInputElement;
     expect(hold.value).toBe('2.0');
     await act(async () => {
       fireEvent.change(hold, { target: { value: '3' } });
@@ -147,9 +147,9 @@ describe('编辑结构', () => {
       graph_changes: { chains_added: [], chains_removed: [], chains_changed: [] },
     });
     await click(within(band()).getByRole('button', { name: '检查' }));
-    expect(seg(FIDGET).textContent).toContain('idle_fidget_01 与 dialog_state_think_loop 的姿态无法连续衔接');
+    expect(seg(FIDGET).textContent).toContain('fidget_a 与 ponder_loop 的姿态无法连续衔接');
     expect(seg(PONDER_LOOP).textContent).toContain('保持时长仅适用于循环段，且不可小于 0');
-    expect(band().querySelector('[data-problems]')!.textContent).toContain('以 dialog_state_think_start 起始的动作链末端无法回到起始站姿');
+    expect(band().querySelector('[data-problems]')!.textContent).toContain('以 ponder_start 起始的动作链末端无法回到起始站姿');
   });
 
   it('names every reason motion_tool gives in Chinese', () => {
@@ -197,7 +197,7 @@ describe('编辑结构', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '重建' }));
     expect(apply).toHaveBeenCalledTimes(1);
     expect(within(band()).getByRole('alert').textContent).toContain('角色包未接受该项修改，具体原因已标注于对应段旁');
-    expect(seg(FIDGET).textContent).toContain('以 dialog_state_think_start 起始的动作链会形成自身闭环');
+    expect(seg(FIDGET).textContent).toContain('以 ponder_start 起始的动作链会形成自身闭环');
     apply.mockRejectedValueOnce({ code: 'stale', detail: '[{"edit": null, "reason": "stale"}]' });
     await click(within(band()).getByRole('button', { name: '应用到角色包（重建）' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '重建' }));
@@ -311,7 +311,7 @@ describe('chain structure, switching and saving', () => {
     it('has a trailing 「+」 and lists the clips that can follow it', async () => {
       await edit(THINK);
       expect(segs()).toEqual([THINK]);
-      const plus = within(detail()).getByRole('button', { name: '在「customized_state_think_start」后插入' });
+      const plus = within(detail()).getByRole('button', { name: '在「think_a」后插入' });
       expect(plus.getAttribute('aria-pressed')).toBe('true');
       expect(ghost(FIDGET)).not.toBeNull();
       expect(detail().querySelector('[data-candidates]')!.textContent).not.toContain('段间的橙色 +');
@@ -330,8 +330,8 @@ describe('chain structure, switching and saving', () => {
 
     it('picks the slot after the last segment of a longer chain from its trailing 「+」', async () => {
       await edit(PONDER);
-      await click(within(detail()).getByRole('button', { name: '在「dialog_state_think_end」后插入' }));
-      expect(within(detail()).getByRole('button', { name: '在「dialog_state_think_end」后插入' }).getAttribute('aria-pressed')).toBe('true');
+      await click(within(detail()).getByRole('button', { name: '在「ponder_end」后插入' }));
+      expect(within(detail()).getByRole('button', { name: '在「ponder_end」后插入' }).getAttribute('aria-pressed')).toBe('true');
       expect(detail().querySelector('[data-cand]')).toBeNull();
       expect(ghost(FIDGET)).not.toBeNull();
     });
@@ -352,7 +352,7 @@ describe('chain structure, switching and saving', () => {
       await setWeight(FIDGET, '7');
       await openChain(PONDER);
       await click(within(detail()).getByRole('button', { name: '编辑结构' }));
-      await click(within(detail()).getByRole('button', { name: '在「dialog_state_think_loop」前插入' }));
+      await click(within(detail()).getByRole('button', { name: '在「ponder_loop」前插入' }));
       await switchTo();
       expect(document.querySelector('[data-chain-detail]')).toBeNull();
       expect(screen.queryByRole('group', { name: '结构提案' })).toBeNull();
@@ -389,7 +389,7 @@ describe('chain structure, switching and saving', () => {
     it('comes back to where a drag started once it has moved', async () => {
       await mount(toast);
       await openChain(PONDER);
-      const wedge = () => within(detail()).getByRole('button', { name: /^进入「dialog_state_think_loop」的衔接/ });
+      const wedge = () => within(detail()).getByRole('button', { name: /^进入「ponder_loop」的衔接/ });
       await act(async () => {
         fireEvent.pointerDown(wedge(), { pointerId: 1, clientX: 100 });
         fireEvent.pointerMove(wedge(), { pointerId: 1, clientX: 120 });

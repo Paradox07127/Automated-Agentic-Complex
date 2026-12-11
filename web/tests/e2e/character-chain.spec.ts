@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // 动作 › 编排 layout: lane tracks span the time axis whatever badges they carry, a long chain scrolls in its strip, and the chain
 // inspector keeps every action at compact sizes.
 
-const PONDER = 'A_clip_birch_dialog_state_think_start';
+const PONDER = 'ponder_start';
 
 async function openPonder(page: Page) {
   await page.goto('main.html#/character?still=1&pane=chain');
@@ -34,7 +34,7 @@ test('a chain of five segments scrolls sideways in its strip to the stance it co
   const d = await openPonder(page);
   await d.getByRole('button', { name: '编辑结构' }).click();
   for (let i = 0; i < 2; i += 1) {
-    await d.getByRole('button', { name: '在「dialog_state_think_loop」前插入' }).click();
+    await d.getByRole('button', { name: '在「ponder_loop」前插入' }).click();
     await d.locator('[data-cand]').first().getByRole('button', { name: '在此前插入' }).click();
   }
   await expect(d.locator('[data-seg]')).toHaveCount(5);

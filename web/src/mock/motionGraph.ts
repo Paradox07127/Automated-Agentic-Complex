@@ -2,16 +2,16 @@
 import { CHARACTERS } from './fixtures';
 import type { MockRoute } from './types';
 
-const THINK = 'A_clip_birch_customized_state_think_start';
-const IDLE = 'A_clip_birch_idle_loop';
-const RELAX = 'A_clip_birch_relax_loop';
-const TO_RELAX = 'SourceUI_A_clip_birch_idle_to_relax';
-const PONDER = 'A_clip_birch_dialog_state_think_start';
-const PONDER_LOOP = 'A_clip_birch_dialog_state_think_loop';
-const PONDER_END = 'A_clip_birch_dialog_state_think_end';
-const PAT = 'A_clip_birch_customized_single_headpat';
-const WAVE = 'A_clip_birch_dialog_single_wave';
-const FIDGET = 'A_clip_birch_idle_fidget_01';
+const THINK = 'think_a';
+const IDLE = 'idle_a';
+const RELAX = 'relax_a';
+const TO_RELAX = 'relax_in_a';
+const PONDER = 'ponder_start';
+const PONDER_LOOP = 'ponder_loop';
+const PONDER_END = 'ponder_end';
+const PAT = 'pat_a';
+const WAVE = 'wave_a';
+const FIDGET = 'fidget_a';
 
 const STAND = { start: 'stand', end: 'stand' };
 const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });

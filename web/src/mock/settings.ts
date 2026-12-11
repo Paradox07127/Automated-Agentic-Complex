@@ -2,14 +2,13 @@
 // `?demo=…` reaches these handlers only from the fake bridge.
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
-import { isoWithOffset } from '../domain/units';
 import { VOICE_PROVIDERS } from '../domain/voiceState';
-import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireSummaryRun } from '../domain/wire';
+import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
 import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
-import { at, atS, KERNEL_MODELS, NOW } from './fixtures';
+import { atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
 import { runtime } from './runtime';
@@ -215,45 +214,6 @@ const SCOPES: WireScope[] = [
     revoked: false,
   },
 ];
-
-// ---- today's events for the outbound and gate charts ----
-// The diag mock answers `/summary/runs` and `/trace/decisions` first, so the preview reads these through demoInit.
-
-/** Vision runs per hour, the first at 10:00 one the user asked for; 37 in all, the `/diag/state` screenshots.used. */
-const SHOT_HR: Record<number, number> = { 9: 4, 10: 6, 11: 5, 12: 3, 13: 2, 14: 17 };
-const SHOT_HR_SPARSE: Record<number, number> = { 14: 2 };
-/** Released screenshots (budget.released), drawn as ✕. */
-const SHOT_RELEASED: Array<[number, number]> = [[11, 40], [13, 52], [14, 26]];
-
-const shotRun = (id: string, t: number, outcome: string, kind = 'observation_vision'): WireSummaryRun => ({
-  run_id: id,
-  kind,
-  started_at: isoWithOffset(t),
-  span_start: null,
-  span_end: null,
-  outcome,
-  error: outcome === 'released' ? 'released' : null,
-  attempt: 1,
-  duration_ms: 1800,
-  backend: 'anthropic',
-  model: 'claude-haiku-5-5',
-  episode_id: null,
-  reasons: [],
-});
-
-/** `/summary/runs?kinds=observation_vision,user_vision` for today; the current hour stops at NOW. */
-export function demoShotRuns(demo: string | null): WireSummaryRun[] {
-  const hours = demo === 'sparse' ? SHOT_HR_SPARSE : SHOT_HR;
-  const nowH = new Date(NOW).getHours();
-  const nowM = new Date(NOW).getMinutes();
-  const runs = Object.entries(hours).flatMap(([h, n]) =>
-    Array.from({ length: n }, (_, i) =>
-      shotRun(`ov-${h}-${i}`, at(+h, Math.floor((i * (+h === nowH ? nowM : 60)) / n)), 'committed', +h === 10 && i === 0 ? 'user_vision' : undefined),
-    ),
-  );
-  const released = demo === 'sparse' ? [] : SHOT_RELEASED.map(([h, m], i) => shotRun(`ov-r${i}`, at(h, m), 'released'));
-  return [...runs, ...released].sort((a, b) => b.started_at.localeCompare(a.started_at));
-}
 
 const SIGNED_OUT: WireProductLogin = { pending: null, error: null, detail: null, accounts: {} };
 

@@ -7,16 +7,16 @@ import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import type { Toast } from '../../src/shell/feedback';
 import { MotionSettings } from '../../src/pages/character/motions/MotionSettings';
 
-export const IDLE = 'A_clip_birch_idle_loop';
-export const RELAX = 'A_clip_birch_relax_loop';
-export const TO_RELAX = 'SourceUI_A_clip_birch_idle_to_relax';
-export const THINK = 'A_clip_birch_customized_state_think_start';
-export const PONDER = 'A_clip_birch_dialog_state_think_start';
-export const PONDER_LOOP = 'A_clip_birch_dialog_state_think_loop';
-export const PONDER_END = 'A_clip_birch_dialog_state_think_end';
-export const PAT = 'A_clip_birch_customized_single_headpat';
-export const WAVE = 'A_clip_birch_dialog_single_wave';
-export const FIDGET = 'A_clip_birch_idle_fidget_01';
+export const IDLE = 'idle_a';
+export const RELAX = 'relax_a';
+export const TO_RELAX = 'relax_in_a';
+export const THINK = 'think_a';
+export const PONDER = 'ponder_start';
+export const PONDER_LOOP = 'ponder_loop';
+export const PONDER_END = 'ponder_end';
+export const PAT = 'pat_a';
+export const WAVE = 'wave_a';
+export const FIDGET = 'fidget_a';
 
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
 export const save = () => click(screen.getByRole('button', { name: '保存' }));

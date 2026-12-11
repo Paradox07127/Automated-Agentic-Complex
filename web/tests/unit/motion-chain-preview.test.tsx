@@ -35,13 +35,13 @@ describe('编排 预览和桌面播放', () => {
     const sequence = vi.spyOn(bridge.avatar.preview, 'sequence').mockResolvedValue(true);
     await mount(toast);
     await openChain(PONDER);
-    await click(within(detail()).getByRole('button', { name: /^进入「dialog_state_think_loop」的衔接/ }));
+    await click(within(detail()).getByRole('button', { name: /^进入「ponder_loop」的衔接/ }));
     await act(async () => void fireEvent.change(within(detail()).getByRole('slider'), { target: { value: '0.5' } }));
     await click(previewBtn());
     expect(show).toHaveBeenCalledTimes(1);
     expect(sequence).toHaveBeenLastCalledWith({ clips: [PONDER, PONDER_LOOP, PONDER_END], blend_s: [0.5, 0.25] });
     expect(show.mock.invocationCallOrder[0]!).toBeLessThan(sequence.mock.invocationCallOrder[0]!);
-    expect(toast).toHaveBeenLastCalledWith('正在预览播放「dialog_state_think_start」');
+    expect(toast).toHaveBeenLastCalledWith('正在预览播放「ponder_start」');
     stage.setAttribute('data-live', 'true');
     // The row's ▶ plays it too, without opening anything else.
     await click(playRow(PONDER));
@@ -78,7 +78,7 @@ describe('编排 预览和桌面播放', () => {
     await openChain(PONDER);
     await click(playBtn());
     expect(play).toHaveBeenLastCalledWith('si', { start: PONDER });
-    expect(toast).toHaveBeenLastCalledWith('正在桌面端播放「dialog_state_think_start」');
+    expect(toast).toHaveBeenLastCalledWith('正在桌面端播放「ponder_start」');
   });
 
   it('greys out a button the renderer does not support and says why', async () => {

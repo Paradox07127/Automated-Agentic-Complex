@@ -226,12 +226,12 @@ export interface ListReads {
 const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
 /** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
-export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null, all = false): Promise<TasksListPage> {
+export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null): Promise<TasksListPage> {
   const demoCode = demo === 'code-review' && !window.agenticComplex;
   const [conn, role, versions, ledger, sessions, goals, runs] = await Promise.all([
     getBridge().agentd.connection(),
-    on.agent ? pages('tasks', readRoles(roleFail, demo), all) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
-    on.agent ? pages('deliveries', readVersions, all) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
+    on.agent ? pages('tasks', readRoles(roleFail, demo), false) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
+    on.agent ? pages('deliveries', readVersions, false) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
     on.agent ? get<{ tasks: WireLedgerTask[] }>(`/tasks${demoCode ? '?demo=code-review' : ''}`) : off({ tasks: [] }),
     on.sessions ? get<{ sessions: WireSession[] }>('/sessions') : off({ sessions: [] }),
     on.agent ? get<{ goals: WireGoal[] }>('/agent/goals') : off({ goals: [] }),
@@ -267,12 +267,5 @@ export async function loadRestOfList(first: TasksListPage, roleFail: boolean, de
 export function joinTasks(list: TasksList, pending: PendingBase): TasksBase {
   const { tasks, deliveries, sessions, goals, activeRuns, roleMissing } = list;
   return { tasks, deliveries, sessions, goals, activeRuns, roleMissing, approvals: pending.approvals, questions: pending.questions, offline: !!list.offline || !!pending.offline };
-}
-
-/** Everything the task page lists, every page of it, in one read. */
-export async function loadTasksBase(roleFail: boolean, on: ListReads & Partial<PendingReads>, demo: string | null = null): Promise<TasksBase> {
-  const pendingOn: PendingReads = { approvals: on.approvals ?? (on.agent || on.sessions), interactions: on.interactions ?? on.agent };
-  const [list, pending] = await Promise.all([loadTasksList(roleFail, on, demo, true), loadPending(pendingOn)]);
-  return joinTasks(list, pending);
 }
 

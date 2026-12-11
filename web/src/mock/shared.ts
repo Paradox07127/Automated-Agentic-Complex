@@ -16,7 +16,6 @@ const obj = (body: unknown): Record<string, unknown> => (body != null && typeof 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: WIRE_APPROVALS } }) },
   { method: 'GET', path: '/sessions', handler: () => ({ status: 200, body: { sessions: WIRE_SESSIONS } }) },
-  { method: 'POST', path: '/say', handler: () => ({ status: 202, body: { line_id: '5ay0c0ffee12', generation: 42 } }) },
   { method: 'POST', path: '/voice/reset', handler: () => ({ status: 200, body: { tts: { provider: 'remote-ws', state: 'ready', reason: null, retry_after_s: null } } }) },
   { method: 'POST', path: '/voice/test', handler: () => ({ status: 200, body: { ok: true, first_audio_ms: 320, total_ms: 1180, reason: null } }) },
   { method: 'POST', path: '/voice/token', handler: () => ({ status: 200, body: { ok: true } }) },

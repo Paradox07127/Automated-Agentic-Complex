@@ -109,7 +109,7 @@ describe('编排', () => {
     await setWeight(THINK, '250000');
     expect(weight(THINK).value).toBe('100000');
     await setWeight(THINK, '2');
-    await click(within(row(THINK)).getByRole('button', { name: '「customized_state_think_start」的权重：增加' }));
+    await click(within(row(THINK)).getByRole('button', { name: '「think_a」的权重：增加' }));
     expect(weight(THINK).value).toBe('3');
     expect(screen.getByRole('group', { name: '保存动作设置' }).textContent).toContain('未保存 1 项│ 池 session.thinking');
     await save();
@@ -128,7 +128,7 @@ describe('编排', () => {
     await click(screen.getByRole('button', { name: '往 idle.t1 加链' }));
     const offered = within(screen.getByRole('list', { name: '能加的链起头' })).getAllByRole('button').map((b) => b.textContent);
     expect(offered.some((t) => t!.startsWith('挥手'))).toBe(true);
-    expect(offered.some((t) => t!.includes('idle_fidget_01'))).toBe(false);
+    expect(offered.some((t) => t!.includes('fidget_a'))).toBe(false);
     await click(screen.getByRole('button', { name: /^挥手/ }));
     expect(rows()).toEqual([FIDGET, WAVE]);
     await click(within(row(FIDGET)).getByRole('button', { name: /^展开/ }));

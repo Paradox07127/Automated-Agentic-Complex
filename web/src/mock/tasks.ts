@@ -208,7 +208,7 @@ const opened: MockRoute['handler'] = ({ params, body }) => {
 };
 
 export const routes: MockRoute[] = [
-  // The reads behind loadTasksBase (deliveries.py tasks_page, tasks.py, http.py).
+  // The reads behind loadTasksList and loadPending (deliveries.py tasks_page, tasks.py, http.py).
   { method: 'GET', path: '/agent/tasks', handler: ({ query }) => (query.get('fail') ? bad('not_found', 404) : ok({ tasks: codeDemo(query) ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS, next_cursor: null })) },
   { method: 'GET', path: '/agent/deliveries', handler: () => ok({ deliveries: WIRE_DELIVERIES, next_cursor: null }) },
   { method: 'GET', path: '/tasks', handler: ({ query }) => ok({ tasks: codeDemo(query) ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
@@ -344,15 +344,6 @@ export const routes: MockRoute[] = [
   { method: 'PUT', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, false) },
   { method: 'DELETE', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, true) },
   { method: 'POST', path: '/sessions/:id/messages', handler: ({ body }) => (typeof obj(body).text === 'string' && String(obj(body).text).trim() ? ok({ state: 'accepted' }, 202) : bad('invalid_text')) },
-  {
-    method: 'POST',
-    path: '/agent/goals',
-    handler: ({ body }) => {
-      if (!keysAre(body, 'title', 'objective')) return bad('invalid_goal');
-      const b = obj(body);
-      return ok({ goal_id: hex32(NOW + 1), title: b.title, objective: b.objective, state: 'active', revision: 1, created_at: NOW_S, updated_at: NOW_S }, 201);
-    },
-  },
   {
     method: 'POST',
     path: '/agent/goals/:id',

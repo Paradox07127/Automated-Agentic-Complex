@@ -55,7 +55,7 @@ const delivery: StackCard = {
   lifeTotalS: 20,
 };
 const error: StackCard = { id: 'n-err-t6', kind: 'error', at: at(14, 31), task_id: T6, title: t6.title, reason: t6.failure?.reason ?? '' };
-const reminder: StackCard = { id: 'n-rem', kind: 'notice', variant: 'reminder', at: at(14, 30), title: '16:00 组会：带上周报', commitment_id: 'c0f6a7b8c9d0' };
+const reminder: StackCard = { id: 'n-rem', kind: 'notice', variant: 'reminder', at: at(14, 30), title: '周会', commitment_id: 'c0f6a7b8c9d0' };
 const look: StackCard = { id: 'n-look', kind: 'notice', variant: 'look', at: at(14, 32), title: '看到了：Terminal — endfield-companion' };
 
 const roleApproval: StackCard = { id: WIRE_INTERACTION_APPROVAL.request_id, kind: 'question', at: at(14, 31), item: fromInteraction(WIRE_INTERACTION_APPROVAL, NOW) };

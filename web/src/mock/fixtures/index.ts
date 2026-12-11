@@ -7,7 +7,6 @@ export * from './questions';
 export * from './deliveries';
 export * from './pending';
 export * from './sessions';
-export * from './memory';
 export * from './character';
 export * from './diag';
 export * from './settings';

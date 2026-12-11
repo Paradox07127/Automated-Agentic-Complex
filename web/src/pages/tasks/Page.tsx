@@ -63,7 +63,10 @@ export function TasksPage() {
 
   const chars = useCharacters();
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
-  const desk = useTaskDesk(state, demo, params.sel);
+  const desk = useTaskDesk(state, demo, params.sel, (id) => {
+    setNote(false);
+    put({ sel: id ?? undefined });
+  });
   const sched = useSchedules(state, true);
   const writes = useScheduleWrites(push);
   const opts = useContextOptions(state !== 'loading');

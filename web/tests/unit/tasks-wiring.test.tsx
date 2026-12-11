@@ -8,8 +8,8 @@ import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
-import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A2, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { A2, A3, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -309,11 +309,11 @@ describe('tasks: reads', () => {
     install((method, path) => method === 'GET' && path.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: rows, next_cursor: null } } : null);
     const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const first = renderHook(() => useTaskDesk(null, null, null), { wrapper });
+    const first = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
     await waitFor(() => expect(first.result.current.view?.tasks.find((t) => t.id === T1)?.status).toBe('running'));
     first.unmount();
     rows = [task];
-    const returned = renderHook(() => useTaskDesk(null, null, null), { wrapper });
+    const returned = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
     await waitFor(() => expect(returned.result.current.view?.tasks.find((t) => t.id === T1)?.status).toBe('needs_review'));
     expect(returned.result.current.view?.tasks.find((t) => t.id === T1)?.summary).toContain('142 条');
   });
@@ -831,7 +831,7 @@ describe('tasks: a receipt reply against a newer delivery', () => {
     );
     const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const desk = renderHook(() => useTaskDesk(null, null, null), { wrapper });
+    const desk = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
     await waitFor(() => expect(desk.result.current.view?.deliveries.find((d) => d.id === DLV_T1_V2)?.viewed_at).toBeNull());
     act(() => desk.result.current.receipt(DLV_T1_V2, 'viewed'));
     await waitFor(() => expect(writes(calls).map((c) => c.path)).toEqual([`/agent/deliveries/${DLV_T1_V2}/viewed`]));
@@ -842,5 +842,33 @@ describe('tasks: a receipt reply against a newer delivery', () => {
     const cached = client.getQueriesData<TasksListPage>({ queryKey: ['tasks-page'] }).flatMap(([, b]) => b?.deliveries ?? []).filter((x) => x.id === DLV_T1_V2);
     expect(cached.length).toBeGreaterThan(0);
     expect(cached.every((x) => x.revision === r + 2 && x.redacted)).toBe(true);
+  });
+});
+
+describe('tasks: a decided approval moves the selection', () => {
+  it('with two tasks waiting for approval, approving the first selects the second', async () => {
+    pluginsOn('personal_agent', 'coding_sessions');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const own8 = 'own:8f4b0d2c6e3a';
+    const s2 = WIRE_SESSIONS.find((w) => w.task_id === T2_LEDGER)!;
+    const sessions = [...WIRE_SESSIONS, { ...s2, session_id: own8, target: 'claude', cwd: '~/Endfield/agent', title: pick(TASKS, T8).title, task_id: T8_LEDGER }];
+    const approvals = WIRE_APPROVALS.map((a) => (a.request_id === A3 ? { ...a, source: 'claude', session_id: own8, display_session: own8 } : a));
+    // Without T1 its review leaves 待处理, so the two approvals are the only rows there.
+    const rows = WIRE_TASK_ROWS.filter((r) => r.canonical_task_id !== T1);
+    const { bridge } = install((m, p) =>
+      m === 'GET' && p === '/sessions'
+        ? { status: 200, body: { sessions } }
+        : m === 'GET' && p === '/approvals'
+          ? { status: 200, body: { approvals } }
+          : m === 'GET' && p.startsWith('/agent/tasks?')
+            ? { status: 200, body: { tasks: rows, next_cursor: null } }
+            : null,
+    );
+    mountPage(bridge, `&tab=run&sel=${T8}`);
+    const wait = await screen.findByRole('listbox', { name: '待处理' });
+    await waitFor(() => expect([...wait.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual([T8, T2]));
+    expect(wait.querySelector(`[data-row="${T8}"]`)?.getAttribute('aria-selected')).toBe('true');
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '批准' })));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-selected')).toBe('true'));
   });
 });

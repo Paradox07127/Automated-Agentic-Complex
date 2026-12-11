@@ -20,16 +20,16 @@ import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import type { PushToast } from '../../shell/toast';
 import { navigate } from '../../shell/nav';
-import { nextAfter, stopMark, type TasksLocal, type TasksView } from './model';
+import { nextAfter, pendingOf, stopMark, type TasksLocal, type TasksView } from './model';
 import { sendOpened } from './deliveryCalls';
 
 export interface ActionDeps {
   view: TasksView;
   setLocal: Dispatch<SetStateAction<TasksLocal>>;
   push: PushToast;
-  /** Ids in drawn order, for picking the item that takes a decided one's place. */
+  /** Task rows in drawn order, for picking the row that takes a decided item's task's place. */
   order: string[];
-  /** After a decision: the item that took the decided one's place. */
+  /** After a decision: the row that took its task's place. */
   select: (id: string | null) => void;
   setDecideFail: (c: DecideFailCode | null) => void;
   setBusy: (b: boolean) => void;
@@ -133,7 +133,8 @@ async function sendNote(t: Task, text: string, useCurrentKernel: boolean): Promi
 }
 
 export function createTasksActions(d: ActionDeps) {
-  const leave = (id: string) => d.select(nextAfter(d.order, id));
+  const taskOf = (itemId: string) => d.view.tasks.find((t) => pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId;
+  const leave = (itemId: string) => d.select(nextAfter(d.order, taskOf(itemId)));
   const resolve = (ids: string[]) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, ...Object.fromEntries(ids.map((i) => [i, true as const])) } }));
   const copyCode = (code: string | null) => (code ? { action: { label: i18next.t('tasks:actions.copyCode'), onClick: () => void getBridge().clipboard.writeText(code) } } : {});
   const fail = (e: unknown) => {
@@ -309,8 +310,9 @@ export function createTasksActions(d: ActionDeps) {
     if (done.length > 0) {
       resolve(done);
       const first = done[0] ?? '';
-      const order = d.order.filter((x) => !done.slice(1).includes(x));
-      d.select(nextAfter(order, first));
+      const task = taskOf(first);
+      const others = done.slice(1).map(taskOf);
+      d.select(nextAfter(d.order.filter((x) => x === task || !others.includes(x)), task));
       const sess = cards.find((a) => a.id === first)?.session_id ?? '';
       const many = done.length > 1;
       if (decision === 'deny') d.push(many ? i18next.t('tasks:actions.deniedMany', { count: done.length, session: sess }) : i18next.t('tasks:actions.denied', { session: sess }));

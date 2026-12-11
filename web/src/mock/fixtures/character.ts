@@ -15,7 +15,7 @@ export const CHARACTERS: CharacterProfile[] = [
 export const NO_VOICE: ReadonlySet<string> = new Set(['voice_a']);
 
 /** Range rule for valence: baseline ± 0.6, may go negative (character_state.py:11,23,266-270). */
-export const VALENCE_SPAN = 0.6;
+const VALENCE_SPAN = 0.6;
 
 /** Mood baseline of her card; agentd does not send it yet, so only demos and the history chart use it. */
 const BASELINE = 0.2;

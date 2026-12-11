@@ -10,13 +10,14 @@ import { createTasksActions, NATIVE_OFF, type NativeOff } from './actions';
 import { buildCards, sortCards } from './board';
 import { useClock, useReceipts } from './live';
 import { deriveView, emptyLocal, withPlans, type TasksLocal } from './model';
+import { runGroups } from './rows';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
 
 const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], goals: [], activeRuns: {}, roleMissing: false };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 
-/** `selected` is the task the page shows; its run's live events refresh its steps. */
-export function useTaskDesk(state: DemoState | null, demo: string | null, selected: string | null) {
+/** `selected` is the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
+export function useTaskDesk(state: DemoState | null, demo: string | null, selected: string | null, select: (id: string | null) => void) {
   const loading = state === 'loading';
   const roleFail = state === 'error';
   const live = !loading && state !== 'empty';
@@ -67,7 +68,8 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const cards = useMemo(() => (view ? sortCards(buildCards(view, now)) : []), [view, now]);
-  const order = cards.flatMap((c) => (c.taskId ? [c.taskId] : []));
+  // Items are decided on 进行中, so the selection moves along its rows.
+  const order = useMemo(() => (view ? runGroups(view, cards, '', now).flatMap((g) => g.rows.map((r) => r.id)) : []), [view, cards, now]);
 
   const actions = view
     ? createTasksActions({
@@ -75,8 +77,10 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         setLocal,
         push,
         order,
-        // The selection stays on the task after a decision; the page moves it when the task leaves the tab.
-        select: () => setDecideFail(null),
+        select: (id) => {
+          setDecideFail(null);
+          select(id);
+        },
         setDecideFail,
         setBusy,
         askStop: setStopIds,

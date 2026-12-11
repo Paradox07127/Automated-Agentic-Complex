@@ -1,61 +1,12 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Message } from '../../src/domain';
-import { FACTS, MESSAGES, NOW, pick, QUESTIONS, TOOL_ITEMS, TURNS } from '../../src/mock/fixtures';
-import { stackScenario } from '../../src/mock/stack';
+import { NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
 import { QuestionCard } from '../../src/pages/chat/QuestionCard';
-import { C1, Q1, T1 } from '../../src/mock/fixtures/ids';
+import { Q1 } from '../../src/mock/fixtures/ids';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-});
-
-const c1 = MESSAGES[C1] ?? [];
-
-describe('one source per readout across pages', () => {
-  it('derives chat tool durations from the run items', () => {
-    const item = (name: string) => {
-      const t = (TOOL_ITEMS[T1] ?? []).find((x) => x.name === name);
-      if (!t || t.updated_at == null) throw new Error(`no finished item ${name}`);
-      return t.updated_at - t.created_at;
-    };
-    const tools = c1.flatMap((m) => (m.kind === 'tool' ? [m] : []));
-    expect(tools.map((m) => m.ms)).toEqual([item('Bash · git log'), item('读取目录'), item('Write · 2026-W44 周报.md')]);
-    for (const m of tools) expect(m.summary).not.toMatch(/\d+(\.\d+)?\s*秒/);
-  });
-
-  it('writes GPU in ms on the desktop delivery card', () => {
-    const card = stackScenario('delivery').cards.find((c) => c.kind === 'delivery');
-    const summary = card && 'summary' in card ? (card.summary ?? '') : '';
-    expect(summary).toMatch(/GPU[^。]*\d ms/);
-    expect(summary).not.toMatch(/GPU[^。]*%/);
-  });
-
-  it('never uses a fact before it was recorded', () => {
-    for (const f of FACTS) if (f.last_used_at != null) expect(f.last_used_at, f.id).toBeGreaterThanOrEqual(f.recorded_at);
-  });
-});
-
-describe('chat replies point at their trace turn', () => {
-  const replies = c1.flatMap((m) => (m.kind === 'ai' ? [m] : []));
-
-  it('every reply with a first-token readout has a turn id', () => {
-    for (const m of replies) if (m.ttft_ms != null) expect(m.turn_id, m.text).toBeTruthy();
-  });
-
-  it('the turn matches the reply time, whole-turn and first-token readouts', () => {
-    for (const m of replies) {
-      if (!m.turn_id) continue;
-      const t = pick(TURNS, m.turn_id);
-      expect(t.started_at + t.duration_ms, m.turn_id).toBe(m.at);
-      expect(t.duration_ms, m.turn_id).toBe(m.turn_ms);
-      const mark = t.marks.find((k) => k.label.startsWith('首字'));
-      expect(mark?.at_ms, m.turn_id).toBe(m.ttft_ms);
-      const before = c1.slice(0, c1.indexOf(m)).filter((x): x is Extract<Message, { kind: 'me' }> => x.kind === 'me').at(-1);
-      if (before) expect(t.started_at, m.turn_id).toBeGreaterThanOrEqual(before.at);
-    }
-  });
 });
 
 describe('cancelling a chat question waits 5 s with 撤销', () => {

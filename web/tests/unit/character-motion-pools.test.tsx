@@ -8,8 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { Toast } from '../../src/shell/feedback';
 import { click, FIDGET, mount, pool, rows, save, toEvent, weight } from './chainPage';
 
-const P = 'A_clip_birch_';
-const RELAX_SP = `${P}ui_relax_sp`;
+const RELAX_SP = 'relax_sp';
 let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 
@@ -38,8 +37,8 @@ describe('编排 › 角色建议', () => {
       await mount(toast);
       await ready();
       expect(fold('角色建议').getAttribute('aria-expanded')).toBe('true');
-      expect(proposals()).toEqual([RELAX_SP, `${P}uiteam_idle_loop`, `${P}customized_state_stretch_start`]);
-      expect(proposal(RELAX_SP).textContent).toContain('ui_relax_sp');
+      expect(proposals()).toEqual([RELAX_SP, 'idle_b', 'stretch_a']);
+      expect(proposal(RELAX_SP).textContent).toContain('relax_sp');
       expect(proposal(RELAX_SP).textContent).toContain('token:ui_relax');
       await click(within(proposal(RELAX_SP)).getByRole('button', { name: '采纳' }));
       expect(rows()).toEqual([FIDGET, RELAX_SP]);
@@ -61,7 +60,7 @@ describe('编排 › 角色建议', () => {
     await mount(toast);
     await ready();
     await click(within(proposal(RELAX_SP)).getByRole('button', { name: '忽略' }));
-    expect(proposals()).toEqual([`${P}uiteam_idle_loop`, `${P}customized_state_stretch_start`]);
+    expect(proposals()).toEqual(['idle_b', 'stretch_a']);
     expect(rows()).toEqual([FIDGET]);
     expect(screen.getByRole('group', { name: '保存动作设置' }).textContent).toContain('已保存');
     expect(set).not.toHaveBeenCalled();
@@ -82,16 +81,16 @@ describe('编排 › 角色建议', () => {
     expect(lane.textContent).toBe('3');
     await click(within(proposal(RELAX_SP)).getByRole('button', { name: '忽略' }));
     expect(document.querySelector('[data-lane="idle.t1"] [data-proposed]')!.textContent).toBe('2');
-    await click(within(proposal(`${P}uiteam_idle_loop`)).getByRole('button', { name: '采纳' }));
+    await click(within(proposal('idle_b')).getByRole('button', { name: '采纳' }));
     expect(document.querySelector('[data-lane="idle.t1"] [data-proposed]')!.textContent).toBe('1');
     await toEvent('session.thinking');
     expect(document.querySelector('[data-pool-cell="session.thinking"] [data-proposed]')!.textContent).toBe('1');
     expect(document.querySelector('[data-pool-cell="click.head"] [data-proposed]')).toBeNull();
-    expect(proposals()).toEqual([`${P}dialog_single_think`]);
+    expect(proposals()).toEqual(['think_b']);
   });
 
   it('greys 收下 and the add on a pool at 64 entries, whose add key says why', async () => {
-    const full = [{ clip: FIDGET, weight: 1 }, ...Array.from({ length: 63 }, (_, i) => ({ clip: `${P}extra_${i}`, weight: 1 }))];
+    const full = [{ clip: FIDGET, weight: 1 }, ...Array.from({ length: 63 }, (_, i) => ({ clip: `extra_${i}`, weight: 1 }))];
     await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: { 'idle.t1': full }, blend_in: {} });
     await mount(toast);
     await ready();
@@ -114,18 +113,18 @@ describe('编排 › 没收的、没进任何池', () => {
     expect(refused.getAttribute('aria-expanded')).toBe('false');
     expect(pool().textContent).not.toContain('姿态与动作池不一致');
     await click(refused);
-    expect(pool().querySelector('[data-refused="A_clip_birch_customized_state_sit_loop"]')!.textContent).toContain('姿态与动作池不一致');
+    expect(pool().querySelector('[data-refused="sit_loop"]')!.textContent).toContain('姿态与动作池不一致');
     const outside = fold('未归入任何动作池');
     expect(outside.getAttribute('aria-expanded')).toBe('false');
     expect(document.querySelector('[data-outside]')).toBeNull();
     await click(outside);
-    const out = (clip: string) => document.querySelector<HTMLElement>(`[data-outside="${P}${clip}"]`)!;
-    expect(out('battle_skill_01').closest('[data-reason]')!.textContent).toContain('战斗');
-    expect(out('intro_cs_01').closest('[data-reason]')!.textContent).toContain('过场');
-    expect(out('receivemoney_hold').closest('[data-reason]')!.textContent).toContain('未分类');
+    const out = (clip: string) => document.querySelector<HTMLElement>(`[data-outside="${clip}"]`)!;
+    expect(out('skill_a').closest('[data-reason]')!.textContent).toContain('战斗');
+    expect(out('intro_a').closest('[data-reason]')!.textContent).toContain('过场');
+    expect(out('hold_a').closest('[data-reason]')!.textContent).toContain('未分类');
     expect(document.querySelector('[data-reason="battle"]')!.firstElementChild!.textContent).toBe('战斗2');
-    await click(out('shared_walk_loop').querySelector('button[aria-pressed]')!);
-    await waitFor(() => expect(sequence).toHaveBeenCalledWith({ clips: [`${P}shared_walk_loop`], blend_s: [] }));
+    await click(out('walk_loop').querySelector('button[aria-pressed]')!);
+    await waitFor(() => expect(sequence).toHaveBeenCalledWith({ clips: ['walk_loop'], blend_s: [] }));
     await toEvent('session.thinking');
     await click(fold('未收录'));
     expect(pool().textContent).toContain('无法回到基础站姿');

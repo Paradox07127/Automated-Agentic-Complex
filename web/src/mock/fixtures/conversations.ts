@@ -1,9 +1,7 @@
-import type { Conversation, Message } from '../../domain';
-import { fromConversation } from '../../domain/adapt';
-import { at, NOW } from './clock';
+import type { Message } from '../../domain';
+import { at } from './clock';
 import { C1, Q1, T1 } from './ids';
 import { TOOL_ITEMS } from './runs';
-import { WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY } from './wire/chat';
 
 /** Duration of a finished t1 tool item; chat tool rows read it so they match the tool distribution. */
 function itemMs(name: string): number {
@@ -11,12 +9,6 @@ function itemMs(name: string): number {
   if (!t || t.updated_at == null) throw new Error(`no finished t1 item ${name}`);
   return t.updated_at - t.created_at;
 }
-
-/** `GET /conversations` read at NOW; the list's top-level `busy` marks the active one. */
-export const CONVERSATIONS: Conversation[] = WIRE_CONVERSATIONS.map((c) => {
-  const conv = fromConversation(c, NOW);
-  return conv.active && WIRE_CONVERSATIONS_BUSY ? { ...conv, busy: true } : conv;
-});
 
 /** Conversation C1. Times match T1's runs, deliveries and question Q1; replies with `turn_id` end when their TURNS row ends. */
 export const MESSAGES: Record<string, Message[]> = {

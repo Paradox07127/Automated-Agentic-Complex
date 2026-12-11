@@ -121,15 +121,13 @@ export const CAPABILITIES: WireCapabilities = {
 const WIRE_RESULT: Record<TurnResult, string> = { ok: 'completed', failed: 'failed', interrupted: 'interrupted', skipped: 'blocked', running: 'open', unknown: 'unknown' };
 const SOURCE: Record<string, string> = { 对话: 'text', 语音: 'voice', 主动发言: 'proactive', 观察摘要: 'proactive', 角色运行: 'text' };
 const sourceOf = (label: string) => SOURCE[label.split(' · ')[0] ?? label] ?? 'text';
-/** Input heads (trace_format.py HEAD_MAX = 8 characters) and lengths of the fixture turns. */
+/** Input heads (trace_format.py HEAD_MAX = 8 characters) and lengths of the fixture turns; C1's come from its turns' text. */
 const HEAD: Record<string, [string, number]> = {
   tr0: ['顺便查下这个文件', 22],
   tr1: ['这段为什么慢', 6],
-  tr3: ['周报按项目分组', 12],
   tr6: ['停一下', 3],
   tr4: ['周报再改一版', 9],
-  tr7: ['帮我看下报错', 14],
-  tr8: ['帮我整理这周的提', 28],
+  ...Object.fromEntries(C1_TURNS.filter((t) => t.user_text).map((t) => [t.turn_id, [[...t.user_text].slice(0, 8).join(''), [...t.user_text].length]])),
 };
 
 const C1_IDS = new Set(C1_TURNS.map((t) => t.turn_id));

@@ -7,16 +7,16 @@ import type { MotionGraph } from '../../src/pages/character/motions/graph';
 import { ghosts, junctions } from '../../src/pages/character/motions/joints';
 import { along, rangeText } from '../../src/pages/character/motions/timing';
 
-const IDLE = 'A_clip_birch_idle_loop';
-const THINK = 'A_clip_birch_customized_state_think_start';
-const TO_RELAX = 'SourceUI_A_clip_birch_idle_to_relax';
-const RELAX = 'A_clip_birch_relax_loop';
-const PONDER = 'A_clip_birch_dialog_state_think_start';
-const PONDER_LOOP = 'A_clip_birch_dialog_state_think_loop';
-const PONDER_END = 'A_clip_birch_dialog_state_think_end';
-const PAT = 'A_clip_birch_customized_single_headpat';
-const WAVE = 'A_clip_birch_dialog_single_wave';
-const FIDGET = 'A_clip_birch_idle_fidget_01';
+const IDLE = 'idle_a';
+const THINK = 'think_a';
+const TO_RELAX = 'relax_in_a';
+const RELAX = 'relax_a';
+const PONDER = 'ponder_start';
+const PONDER_LOOP = 'ponder_loop';
+const PONDER_END = 'ponder_end';
+const PAT = 'pat_a';
+const WAVE = 'wave_a';
+const FIDGET = 'fidget_a';
 
 const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
 const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
@@ -25,7 +25,7 @@ const graph = (extra: Partial<MotionGraph> = {}) => ({ ...G0, ...extra });
 
 describe('衔接', () => {
   it('marks a joint whose posture breaks and one far enough to cut hard', () => {
-    const SIT = 'A_clip_birch_sit_state_think_loop';
+    const SIT = 'sit_think_loop';
     const poses = { [PONDER]: { start: pose(0), end: pose(5) }, [PONDER_LOOP]: { start: pose(6), end: pose(9) }, [PONDER_END]: { start: pose(7), end: pose(0) }, [SIT]: still(6), [WAVE]: still(60) };
     const g = graph({
       poses,

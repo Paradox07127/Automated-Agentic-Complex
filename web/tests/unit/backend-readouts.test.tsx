@@ -4,7 +4,7 @@ import type { StreamEvent } from '../../src/bridge';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import { failText, loadTasksBase, TasksLoadError } from '../../src/data/tasksBase';
+import { failText, loadRestOfList, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
 import { fromLedgerTask, type Task, type WireLedgerTask, type WireTaskRow } from '../../src/domain';
 import { verifyText } from '../../src/domain/errorText';
 import { ApprovalCard, dangerRuleText } from '../../src/features/approval';
@@ -100,7 +100,7 @@ describe('error codes in banners and toasts', () => {
   it('a bridge refusal reads as a sentence, the code kept apart', async () => {
     expect(failText({ status: 0, body: null, error: { code: 'route_class' } })).not.toContain('route_class');
     install((path) => (path === '/sessions' ? { status: 400, body: null, error: { code: 'weird_code' } } : null));
-    const e = await loadTasksBase(false, { sessions: true, agent: true }).then(
+    const e = await loadTasksList(false, { sessions: true, agent: true }).then(
       () => null,
       (x: unknown) => x,
     );
@@ -174,7 +174,7 @@ describe('task reads follow next_cursor', () => {
       if (path === '/agent/deliveries?limit=100&cursor=d2') return { status: 200, body: { deliveries: [v1], next_cursor: null } };
       return null;
     });
-    const base = await loadTasksBase(false, { sessions: true, agent: true });
+    const base = await loadRestOfList(await loadTasksList(false, { sessions: true, agent: true }), false);
     expect(base.tasks.some((t) => t.id === T6)).toBe(true);
     expect(base.deliveries.filter((d) => d.task_id === T1).map((d) => d.id).sort()).toEqual([DLV_T1_V1, DLV_T1_V2].sort());
     expect(calls.some((c) => c.path === '/agent/deliveries?limit=100&cursor=d2')).toBe(true);

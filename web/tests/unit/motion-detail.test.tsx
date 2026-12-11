@@ -29,7 +29,7 @@ describe('链检视', () => {
   it('lays a chain out from its entry stance through its segments to the stance it comes back to', async () => {
     await mount(toast);
     const d = await openChain(PONDER);
-    expect(d.getAttribute('aria-label')).toBe('链详情 dialog_state_think_start');
+    expect(d.getAttribute('aria-label')).toBe('链详情 ponder_start');
     expect(playRowPressed(PONDER)).toBe('true');
     const entry = d.querySelector('[data-side="entry"]')!;
     expect(entry.querySelector<HTMLElement>('[data-base]')!.dataset.base).toBe(IDLE);
@@ -73,19 +73,19 @@ describe('链检视', () => {
     await mount(toast);
     await openChain(PONDER);
     expect(within(detail()).queryByRole('slider')).toBeNull();
-    await click(wedge('dialog_state_think_loop'));
-    expect(slider('dialog_state_think_loop').getAttribute('aria-valuetext')).toBe('0.25 s');
+    await click(wedge('ponder_loop'));
+    expect(slider('ponder_loop').getAttribute('aria-valuetext')).toBe('0.25 s');
     expect(detail().textContent).toContain('包里 0.25 s');
-    await act(async () => void fireEvent.change(slider('dialog_state_think_loop'), { target: { value: '0.5' } }));
+    await act(async () => void fireEvent.change(slider('ponder_loop'), { target: { value: '0.5' } }));
     expect(joints(detail())[1]!.textContent).toBe('0.50 s3.1 cm');
-    await act(async () => void fireEvent.keyDown(wedge('dialog_state_think_end'), { key: 'ArrowRight' }));
-    await act(async () => void fireEvent.keyDown(wedge('dialog_state_think_end'), { key: 'ArrowRight', shiftKey: true }));
+    await act(async () => void fireEvent.keyDown(wedge('ponder_end'), { key: 'ArrowRight' }));
+    await act(async () => void fireEvent.keyDown(wedge('ponder_end'), { key: 'ArrowRight', shiftKey: true }));
     expect(joints(detail())[2]!.textContent).toBe('0.55 s0.4 cm');
-    expect(screen.getByRole('group', { name: '保存动作设置' }).textContent).toContain('混合 dialog_state_think_loop、dialog_state_think_end');
+    expect(screen.getByRole('group', { name: '保存动作设置' }).textContent).toContain('混合 ponder_loop、ponder_end');
     await save();
     expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: {}, blend_in: { [PONDER_LOOP]: 0.5, [PONDER_END]: 0.55 } });
-    await act(async () => void fireEvent.keyDown(wedge('dialog_state_think_end'), { key: 'Delete' }));
-    await click(wedge('dialog_state_think_loop'));
+    await act(async () => void fireEvent.keyDown(wedge('ponder_end'), { key: 'Delete' }));
+    await click(wedge('ponder_loop'));
     await click(within(detail()).getByRole('button', { name: '恢复默认' }));
     await save();
     expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: {}, blend_in: {} });
@@ -98,8 +98,8 @@ describe('链检视', () => {
     });
     await mount(toast);
     await openChain(PONDER);
-    await click(wedge('dialog_state_think_end'));
-    await act(async () => void fireEvent.change(slider('dialog_state_think_end'), { target: { value: '1' } }));
+    await click(wedge('ponder_end'));
+    await act(async () => void fireEvent.change(slider('ponder_end'), { target: { value: '1' } }));
     await save();
     expect(detail().querySelector(`[data-seg="${PONDER_END}"]`)!.textContent).toContain('角色包中不存在该动作片段');
     expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('1 项未生效'), expect.objectContaining({ severity: 'warning' }));
@@ -118,7 +118,7 @@ describe('链检视', () => {
     // A base chain added to a pool: its switch is locked.
     await click(screen.getByRole('radio', { name: /^待机/ }));
     await click(screen.getByRole('button', { name: '往 idle.t1 加链' }));
-    await click(screen.getByRole('button', { name: /idle_to_relax/ }));
+    await click(screen.getByRole('button', { name: /relax_in_a/ }));
     await click(within(row(TO_RELAX)).getByRole('button', { name: /^展开/ }));
     expect(detail().textContent).toContain('基础动作，不可关闭');
     expect(within(detail()).queryByRole('switch', { name: /^所有动作池触发/ })).toBeNull();
@@ -146,8 +146,8 @@ describe('链检视', () => {
     await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: {}, blend_in: {}, notes: { [PONDER]: '旧备注' } });
     await mount(toast, true);
     await openChain(PONDER);
-    await click(wedge('dialog_state_think_loop'));
-    expect(slider('dialog_state_think_loop').disabled).toBe(true);
+    await click(wedge('ponder_loop'));
+    expect(slider('ponder_loop').disabled).toBe(true);
     expect((within(detail()).getByRole('textbox', { name: /备注/ }) as HTMLTextAreaElement).disabled).toBe(true);
     expect(within(detail()).getByRole('switch', { name: /^所有动作池触发/ }).getAttribute('aria-disabled')).toBe('true');
   });

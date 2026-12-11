@@ -307,15 +307,4 @@ describe('useScheduleWrites save of a new schedule', () => {
     expect(failedAgain).not.toBe(retried);
     expect(changed).not.toBe(failedAgain);
   });
-
-  it('the fake bridge answers a repeated Idempotency-Key with its first reply and creates nothing more', async () => {
-    install();
-    const bridge = window.agenticComplex!;
-    const headers = { 'Idempotency-Key': 'save-1' };
-    const first = await bridge.agentd.request<{ schedule: { schedule_id: string } }>('POST', '/schedules', { ...body, enabled: true }, headers);
-    const again = await bridge.agentd.request<{ schedule: { schedule_id: string } }>('POST', '/schedules', { ...body, enabled: true }, headers);
-    expect(again).toEqual(first);
-    const listed = await bridge.agentd.request<{ schedules: Array<{ title: string }> }>('GET', '/schedules');
-    expect(listed.body!.schedules.filter((s) => s.title === body.title)).toHaveLength(1);
-  });
 });

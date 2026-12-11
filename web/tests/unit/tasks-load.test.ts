@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdConnection, AgentdResponse } from '../../src/bridge/protocol';
-import { classify, loadPending, loadRestOfList, loadTasksBase, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
+import { classify, loadPending, loadRestOfList, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
 import { WIRE_DELIVERIES, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { T6 } from '../../src/mock/fixtures/ids';
 import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
@@ -42,7 +42,7 @@ describe('task page load errors', () => {
 
   it('404 on /agent/tasks only hides role tasks', async () => {
     install('connected', (path) => (path.startsWith('/agent/tasks?') ? { status: 404, body: null, error: { code: 'not_found' } } : null));
-    const base = await loadTasksBase(false, { sessions: true, agent: true });
+    const base = await loadTasksList(false, { sessions: true, agent: true });
     expect(base.roleMissing).toBe(true);
     expect(base.offline).toBe(false);
     expect(base.tasks.length).toBeGreaterThan(0);
@@ -50,12 +50,12 @@ describe('task page load errors', () => {
 
   it('a failed request while agentd is offline is a disconnect, not an empty list', async () => {
     install('offline', () => ({ status: 0, body: null, error: { code: 'offline' } }));
-    expect((await failure(loadTasksBase(false, { sessions: true, agent: true }))).kind).toBe('disconnected');
+    expect((await failure(loadTasksList(false, { sessions: true, agent: true }))).kind).toBe('disconnected');
   });
 
   it('other failures surface with their status instead of an empty list', async () => {
     install('connected', (path) => (path === '/sessions' ? { status: 500, body: null, error: { code: 'internal', detail: 'boom' } } : null));
-    const e = await failure(loadTasksBase(false, { sessions: true, agent: true }));
+    const e = await failure(loadTasksList(false, { sessions: true, agent: true }));
     expect(e.kind).toBe('other');
     expect(e.message).toBe('读取任务失败：后台服务处理出错');
     expect(e.code).toBe('internal');
@@ -63,7 +63,7 @@ describe('task page load errors', () => {
 
   it('data the bridge still serves while offline is kept and marked offline', async () => {
     install('offline');
-    const base = await loadTasksBase(false, { sessions: true, agent: true });
+    const base = await loadTasksList(false, { sessions: true, agent: true });
     expect(base.offline).toBe(true);
     expect(base.tasks.length).toBeGreaterThan(0);
   });
