@@ -212,6 +212,8 @@ def run(name, label, argv, yields, exclusive=False):
         # The loop below stops a running command.
         state['stopping'] = signum
         child = state['child']
+        if state.get('starting'):
+            return
         if child is None or child.returncode is not None:
             raise SystemExit(128 + signum)
     def reap(child):
@@ -235,7 +237,10 @@ def run(name, label, argv, yields, exclusive=False):
         state['path'] = enter(folder, label, yields, exclusive)
         wait(name, folder.parent, state['path'], label, tell)
         while True:
+            # A signal while it starts is only noted: the loop below stops the child once state has it.
+            state['starting'] = True
             child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=yields)
+            state['starting'] = False
             other = None
             while other is None and state['stopping'] is None:
                 try:

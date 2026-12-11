@@ -332,5 +332,20 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.labels(), [])
 
 
+    def test_a_signal_while_the_command_starts_stops_it(self):
+        command = ['bash', '-c', 'trap "" TERM; while :; do sleep 0.05; done']
+        # SIGTERM lands after the child started and before run() has it.
+        racing = f'import os, signal, subprocess, sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.STOP_S = 1\n' \
+                 'real = subprocess.Popen\n' \
+                 'def popen(*a, **k):\n' \
+                 '    child = real(*a, **k); os.kill(os.getpid(), signal.SIGTERM); return child\n' \
+                 'fifo_lock.subprocess.Popen = popen\n' \
+                 'sys.exit(fifo_lock.main(sys.argv[1:]))'
+        wrapper = subprocess.run([sys.executable, '-I', '-c', racing, 'run', '--yield', 'gpu', 'devconsole:x', *command],
+                                 env=self.env, capture_output=True, timeout=30)
+        # The child holds the wrapper's stdout: run() returning at all (no TimeoutExpired) means it is gone.
+        self.assertEqual(wrapper.returncode, 128 + signal.SIGTERM)
+        self.assertEqual(self.labels(), [])
+
 if __name__ == '__main__':
     unittest.main()
