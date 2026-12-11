@@ -45,6 +45,8 @@ class SourceFingerprintTests(unittest.TestCase):
         files = source_fingerprint.source_files(ROOT, profile_dirs=False)
         self.assertEqual(sorted(p for p in tracked if p and source_fingerprint.shipping_path(p) and p not in files), [])
         self.assertEqual(sorted(p for p in files if not p.startswith('@') and not source_fingerprint.shipping_path(p)), [])
+        # The build downloads the previous release through it to make the delta package.
+        self.assertTrue(source_fingerprint.shipping_path('tools/release/publish_github.py'))
 
     def test_selected_profile_content_changes_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:

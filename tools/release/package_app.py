@@ -24,7 +24,7 @@ from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
 import build_components
 import component_manifest
-from package_windows import velopack_sdk_files
+from package_windows import ELECTRON_APP_FILES, velopack_sdk_files
 import source_fingerprint
 
 
@@ -46,8 +46,6 @@ def usage_descriptions(language):
 USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
 # Each kept Resources/<language>.lproj and the display language of its prompts; Electron ships those directories empty.
 USAGE_LANGUAGES = dict(en='en', ja='ja', zh_CN='zh-Hans', zh_TW='zh-Hans')
-# The built main process as app/electron/build.mjs writes it; source maps stay out.
-ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 # The velopack SDK with its macOS module, a universal Mach-O that sign_bundle.sh signs with the app.
 VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_osx.node')
 # Electron's own app (loaded when Resources/app is missing) and its icon.
@@ -219,7 +217,7 @@ if __name__ == '__main__':
     parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
     parser.add_argument('--id')
     parser.add_argument('--port', type=int)
-    parser.add_argument('--build-version', default='20261026.2')
+    parser.add_argument('--build-version', required=True)
     parser.add_argument('--ui-art', type=Path, help='UI art directory with art-manifest.json')
     parser.add_argument('--content-override', action='append', metavar='COMPONENT/PATH=SOURCE',
                         help='Copy SOURCE to PATH in the staged component COMPONENT before signing; repeatable')

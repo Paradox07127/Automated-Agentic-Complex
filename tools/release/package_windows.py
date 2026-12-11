@@ -38,7 +38,7 @@ HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
-# The built main process and the preview addon as app/electron/build.mjs writes them on Windows; source maps stay out.
+# The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 

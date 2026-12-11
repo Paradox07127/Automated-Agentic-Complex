@@ -32,7 +32,6 @@ VOICE_LOCK = LOCKS[5]
 # platform a key of VOICE_WHEELS_LOCK's platforms; jieba's wheel has one name and other bytes on each platform.
 VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
 VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
-EXPECTED = {'numpy': '2.5.4'}
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
 # Paths in the prepared runtime (node/ is the official archive's root) and in a venv.
 LAYOUT = {'darwin-arm64': {'node': 'node/bin/node', 'npm': 'node/lib/node_modules/npm/bin/npm-cli.js', 'venv_python': 'bin/python'},
@@ -51,6 +50,11 @@ def locked(lock, platform=HOST):
 
 def lock_hashes(root=ROOT):
     return {name: sha(root / name) for name in LOCKS}
+
+
+def pi_version(root=ROOT):
+    """The Pi SDK version pi-runtime's package-lock.json pins."""
+    return json.loads((root / LOCKS[2]).read_text())['packages']['node_modules/@earendil-works/pi-coding-agent']['version']
 
 
 def voice_wheels(root=ROOT, platform=HOST):
@@ -125,7 +129,7 @@ def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
     lock = json.loads((root / LOCKS[3]).read_text())
     if manifest.get('node_version') != lock['version']: raise ValueError('node_version_mismatch')
     package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text())
-    if package.get('version') != '1.4.0': raise ValueError('pi_sdk_version_mismatch')
+    if package.get('version') != pi_version(root): raise ValueError('pi_sdk_version_mismatch')
     for relative in (LAYOUT[platform]['node'], 'node/LICENSE', 'pi-runtime/runtime-manifest.json', 'pi-runtime/THIRD-PARTY-LICENSES.txt'):
         if not (directory / relative).is_file(): raise ValueError('harness_runtime_incomplete')
     if execute: verify_node(directory / LAYOUT[platform]['node'], lock['version'], platform)
@@ -200,7 +204,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
         install_runtime(staging / 'pi-runtime', staging / layout['npm'], platform=HOST,
                         source=root / 'agent/agentd/character_agent/pi-runtime', node=staging / layout['node'])
         manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(root),
-                    'node_version': lock['version'], 'pi_version': '1.4.0', 'python_packages': EXPECTED,
+                    'node_version': lock['version'], 'pi_version': pi_version(root),
                     'files': inventory_tree(staging)}
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
         validate_runtime(staging, root, execute=True)

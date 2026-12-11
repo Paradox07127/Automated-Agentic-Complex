@@ -83,6 +83,9 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     gh = os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}
     # All built first: a directory without its feed stops the publish before any upload.
     commands = [upload_command(vpk, repo, version, path) for path in releases]
+    names = [channel(path) for path in releases]
+    # A beta channel makes the whole release a prerelease, which stable updaters do not see.
+    if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
     with tempfile.TemporaryDirectory() as out:
         # No release step packs components yet, so the catalog lists none.
         component_index.index([], f'{repo}/releases/download/v{version}/', out)

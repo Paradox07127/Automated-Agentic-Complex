@@ -103,7 +103,8 @@ def build_electron(root):
 
 
 def signing_identity(root):
-    """The identity sign_bundle.sh signs with: AAC_SIGN_IDENTITY, else the first line of the main checkout's .local/signing-identity, else ad hoc."""
+    """The identity the release signs with, which sign_bundle.sh gets as AAC_SIGN_IDENTITY: AAC_SIGN_IDENTITY, else the first
+    line of the main checkout's .local/signing-identity, else ad hoc."""
     if os.environ.get('AAC_SIGN_IDENTITY'):return os.environ['AAC_SIGN_IDENTITY']
     common=Path(git(root,'rev-parse','--path-format=absolute','--git-common-dir'))
     try:return (common.parent/'.local/signing-identity').read_text().splitlines()[0] or '-'
@@ -192,14 +193,15 @@ def build(args,root=ROOT):
     profile_bytes=profile_path.read_bytes();profile=json.loads(profile_bytes)
     if profile['schema']!='endfield-release-config/v1':raise ValueError('Unsupported release profile')
     notary=None if getattr(args,'skip_notarization',False) else profile.get('notary_keychain_profile')
-    if notary and not developer_id(signing_identity(root)):
-        raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
     # A profile's ui_art names the art directory; null or absent ships without UI art and without an app icon.
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
     if art is not None and not (art/'art-manifest.json').is_file():raise ValueError('UI art missing: '+str(art)+'. Render it with tools/release/render_ui_art.py.')
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
     # {path in a component's staged content: repo-relative source} copied over the staged content before signing.
     overrides=[x for relative,source in profile.get('content_overrides',{}).items() for x in ('--content-override',relative+'='+str(root/source))]
+    identity=signing_identity(root);signing=os.environ|dict(AAC_SIGN_IDENTITY=identity)
+    if notary and not developer_id(identity):
+        raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
     state=release_guard(root)
     files,fingerprint=source_fingerprint.compute(root)
     if files.get(source_fingerprint.PROFILE_KEY)!=hashlib.sha256(profile_bytes).hexdigest():
@@ -260,12 +262,12 @@ def build(args,root=ROOT):
         '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),*(['--ui-art',str(art)] if art else []),*overrides,
         '--build-version',build_version]
     if args.port is not None:command+=['--port',str(args.port)]
-    subprocess.run(command,check=True)
+    # The packager signs the component payloads with sign_bundle.sh.
+    subprocess.run(command,check=True,env=signing)
     if json.loads((output/'source-manifest.json').read_text())['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)
     staged=json.loads((output/'staging-manifest.json').read_text());app=output/staged['app']
     sign_bundle=['bash',str(root/'tools/platform/sign_bundle.sh')]
-    subprocess.run([*sign_bundle,str(app)],check=True)
-    identity=signing_identity(root)
+    subprocess.run([*sign_bundle,str(app)],check=True,env=signing)
     vpk,vpk_env=prepare_vpk(root/'.local/cache/velopack',root)
     portable=vpk_pack(vpk,vpk_env,app,output/'releases',package_windows.PACK_ID,version,identity,notary,args.channel,root)
     # From here the app is the one vpk packed, which an update replaces: with UpdateMac and sq.version.
@@ -274,7 +276,7 @@ def build(args,root=ROOT):
     with tempfile.TemporaryDirectory(prefix='.dmg-',dir=output) as folder:
         subprocess.run(['ditto','-x','-k',str(portable),folder],check=True)
         # vpk signs only for a Developer ID; any other identity signs the unpacked app as before, without hardened runtime.
-        if not developer_id(identity):subprocess.run([*sign_bundle,str(Path(folder)/app.name)],check=True)
+        if not developer_id(identity):subprocess.run([*sign_bundle,str(Path(folder)/app.name)],check=True,env=signing)
         # The window a user drags the app from also shows where it goes.
         os.symlink('/Applications',Path(folder)/'Applications')
         subprocess.run(['hdiutil','create','-volname',app.stem,'-srcfolder',folder,'-format','UDZO',str(dmg)],check=True)

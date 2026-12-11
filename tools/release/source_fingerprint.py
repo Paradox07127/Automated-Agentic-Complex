@@ -48,7 +48,8 @@ WEB_PUBLIC = 'web/public/'
 RELEASE_TOOLS = ['tools/release/' + name for name in (
     'release.py', 'package_app.py', 'package_windows.py', 'windows_exe.py', 'build_components.py',
     'component_manifest.py', 'electron_runtime.py', 'harness_runtime.py', 'local_paths.py', 'inventory_app.py',
-    'notarize.py', 'flip_fuses.mjs', 'gate_receipt.py', 'source_fingerprint.py')] + [
+    'notarize.py', 'flip_fuses.mjs', 'gate_receipt.py', 'source_fingerprint.py', 'publish_github.py',
+    'component_index.py')] + [
     'tools/qa/gate.py', 'tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
     'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
     'tools/platform/sign_bundle.sh',

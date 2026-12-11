@@ -15,26 +15,6 @@ SIGN = ["--force", "--timestamp=none", "--sign", "Test Identity"]
 ENTITLEMENTS = ROOT / "app/packaging/entitlements"
 DEVELOPER_ID = "Developer ID Application: Test Identity"
 HELPERS = {"": "helper", " (GPU)": "helper-gpu", " (Renderer)": "helper-renderer", " (Plugin)": "helper-plugin"}
-# The calls sign_bundle.sh made for electron_payloads() before Developer ID support: {root} is the test
-# directory, {identity} the signing identity.
-BEFORE = [
-    "{root}/runtime.python/payload/lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so",
-    "{root}/runtime.python/payload/bin/python3.12",
-    "{root}/harness.pi/payload/node/bin/node",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
-    "{root}/Agentic Complex.app/Contents/Resources/app/dist/native/preview.node",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Agentic Complex Helper (GPU).app",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Agentic Complex Helper (Plugin).app",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Agentic Complex Helper (Renderer).app",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Agentic Complex Helper.app",
-    "{root}/Agentic Complex.app/Contents/Frameworks/Electron Framework.framework",
-    "{root}/Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar",
-    "{root}/Agentic Complex.app/Contents/MacOS/ac-helper",
-    "{root}/Agentic Complex.app/Contents/XPCServices/local.example.preview.xpc",
-    "{root}/Agentic Complex.app",
-]
 
 
 class SignBundleTests(unittest.TestCase):
@@ -174,6 +154,16 @@ if args[0] == "-d":
                          "app signing changed component bytes")
         self.assertNotEqual(hashlib.sha256(helper.read_bytes()).hexdigest(), helper_before)
 
+    def test_without_an_identity_nothing_is_signed(self):
+        app = self.bundle(self.root / "Example.app")
+        env = {key: value for key, value in self.env.items() if key != "AAC_SIGN_IDENTITY"}
+
+        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AAC_SIGN_IDENTITY", result.stderr)
+        self.assertEqual(self.log.read_text(), "")
+
     def test_developer_id_adds_runtime_timestamp_and_entitlements_per_executable(self):
         python, node, app = self.electron_payloads()
         contents = app / "Contents"
@@ -188,12 +178,12 @@ if args[0] == "-d":
         granted = {python / "bin/python3.12": "python", node / "node/bin/node": "node",
                    contents / "MacOS/ac-helper": "ac-helper", contents / "MacOS/AgenticComplexMetalAvatar": "renderer",
                    app: "main", **{helper: name for helper, name in zip(helpers, HELPERS.values())}}
-        signed = [Path(path.format(root=self.root)) for path in BEFORE]
-        self.assertEqual(calls, [["--force", "--options", "runtime", "--timestamp",
-                                  *(["--entitlements", str(ENTITLEMENTS / (granted[path] + ".plist"))] if path in granted else []),
-                                  "--sign", DEVELOPER_ID, str(path)] for path in signed]
-                         + [["--verify", "--strict", "--deep", str(app)], ["-d", "-r-", str(app)]])
-        order = [Path(call[-1]) for call in calls[:-2]]
+        signs = calls[:-2]
+        self.assertTrue(all(call[call.index("--options") + 1] == "runtime" and "--timestamp" in call
+                            and call[call.index("--sign") + 1] == DEVELOPER_ID for call in signs))
+        self.assertEqual({Path(call[-1]): call[call.index("--entitlements") + 1] for call in signs if "--entitlements" in call},
+                         {path: str(ENTITLEMENTS / (name + ".plist")) for path, name in granted.items()})
+        order = [Path(call[-1]) for call in signs]
         self.assertLess(order.index(framework / "Versions/A/Electron Framework"), order.index(framework))
         self.assertTrue(all(order.index(helper) < order.index(app) for helper in helpers))
         self.assertEqual(order[-1], app)

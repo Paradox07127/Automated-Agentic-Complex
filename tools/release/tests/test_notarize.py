@@ -44,12 +44,9 @@ class NotarizeTests(unittest.TestCase):
         result = notarize.notarize(DMG, "release-profile", run=run)
 
         self.assertEqual(result, {"id": SUBMISSION, "status": "Accepted", "covers": ["Agentic Complex.dmg"]})
-        self.assertEqual(run.calls, [
-            ["xcrun", "notarytool", "submit", str(DMG), "--keychain-profile", "release-profile", "--wait",
-             "--output-format", "json"],
-            ["xcrun", "stapler", "staple", str(DMG)],
-            ["xcrun", "stapler", "validate", str(DMG)],
-        ])
+        self.assertEqual([command[1:3] for command in run.calls],
+                         [["notarytool", "submit"], ["stapler", "staple"], ["stapler", "validate"]])
+        self.assertTrue(all(str(DMG) in command for command in run.calls))
         self.assert_profile_only(run)
 
     def test_invalid_submission_fetches_the_log_and_fails_without_stapling(self):

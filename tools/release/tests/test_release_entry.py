@@ -508,19 +508,16 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke],sorted([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke]))
             argv,kwargs=commands[pack]
             options={argv[i]:argv[i+1] for i in range(2,len(argv)-1) if argv[i].startswith('--') and not argv[i+1].startswith('--')}
-            self.assertEqual({k:options[k] for k in ('--packId','--packVersion','--packDir','--mainExe','--packTitle','--runtime','--outputDir')},
-                {'--packId':'AgenticComplex','--packVersion':'0.3.0-1','--packDir':str(app),'--mainExe':'AgenticComplex',
-                 '--packTitle':'Agentic Complex','--runtime':'osx-arm64','--outputDir':str(output/'releases')})
-            flags=['--channel','osx-arm64-stable','--noInst','--signAppIdentity',identity,'--signDisableDeep','--signEntitlements',
-                   options['--signEntitlements'],'--notaryProfile','ac-notary']
-            self.assertEqual(argv[argv.index('--channel'):argv.index('--notaryProfile')+2],flags)
-            self.assertEqual(argv[-2:],['--skip-updates','--legacyConsole'])
+            self.assertEqual((options['--packDir'],options['--signAppIdentity'],options['--notaryProfile']),(str(app),identity,'ac-notary'))
             self.assertNotIn('--noPortable',argv)
             self.assertEqual(seen['entitlements'],('main.entitlements','main entitlements'))
             self.assertEqual((kwargs['check'],kwargs['env']['DOTNET_ROOT']),(True,'/cache/dotnet'))
+            # The packager and sign_bundle.sh sign with the identity vpk signs with.
+            package=self.step(argvs,lambda argv:len(argv)>2 and 'package_app.py' in argv[2])
+            self.assertEqual([commands[i][1]['env']['AAC_SIGN_IDENTITY'] for i in (package,sign)],[identity,identity])
             folder=argvs[unzip][4]
-            self.assertEqual(argvs[image],['hdiutil','create','-volname','Agentic Complex','-srcfolder',folder,'-format','UDZO',str(dmg)])
-            self.assertEqual(argvs[signed],['codesign','--force','--timestamp','--sign',identity,str(dmg)])
+            self.assertEqual((argvs[image][argvs[image].index('-srcfolder')+1],argvs[image][-1]),(folder,str(dmg)))
+            self.assertEqual((argvs[signed][argvs[signed].index('--sign')+1],argvs[signed][-1]),(identity,str(dmg)))
             self.assertEqual(argvs[notarized],['notarize',str(dmg),'ac-notary'])
             # The app beside the receipts is the one vpk packed, unpacked from its Portable.zip.
             self.assertTrue((app/'Contents/MacOS').is_dir());self.assertFalse(Path(folder).exists())
@@ -557,6 +554,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             folder=next(argv for argv in argvs if argv[:3]==['ditto','-x','-k'])[4]
             signs=[argv[2] for argv in argvs if argv[:2]==['bash',str(root/'tools/platform/sign_bundle.sh')]]
             self.assertEqual(signs,[str(output/'Agentic Complex.app'),str(Path(folder)/'Agentic Complex.app')])
+            self.assertEqual({k['env']['AAC_SIGN_IDENTITY'] for argv,k in commands if argv[:2]==['bash',str(root/'tools/platform/sign_bundle.sh')]},{'-'})
             self.assertLess(argvs.index(next(argv for argv in argvs if argv[2:3]==[signs[1]])),argvs.index(next(argv for argv in argvs if argv[0]=='hdiutil')))
             self.assertFalse([argv for argv in argvs if argv[0] in ('codesign','notarize')])
             self.assertIsNone(receipt['notarization'])

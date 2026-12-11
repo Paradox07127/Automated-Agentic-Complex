@@ -3,7 +3,7 @@
 # Signs every Mach-O and nested bundle inside-out, then the app; app mode leaves C11 components alone.
 # A Developer ID identity adds hardened runtime, a secure timestamp and per-executable entitlements;
 # any other identity signs without them. No --deep, no notarization.
-# Identity: AAC_SIGN_IDENTITY, else the first line of .local/signing-identity in the main checkout, else ad hoc ("-").
+# Identity: AAC_SIGN_IDENTITY ("-" for ad hoc), which tools/release/release.py resolves.
 set -euo pipefail
 app=
 components=
@@ -15,9 +15,7 @@ else
     components="$root/Resources/components"
     [ -d "$root" ] || { echo "not an app bundle: $app" >&2; exit 2; }
 fi
-common=$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-identity=${AAC_SIGN_IDENTITY:-$(head -1 "$common/../.local/signing-identity" 2>/dev/null || true)}
-identity=${identity:--}
+identity=${AAC_SIGN_IDENTITY:?set AAC_SIGN_IDENTITY to the signing identity}
 
 # Developer ID only: glob on the path below the app's Contents (or the payload; "." is the app itself)
 # = app/packaging/entitlements/<name>.plist. First match wins; libraries, frameworks and other bundles get none.

@@ -1,7 +1,7 @@
 // Turns off RunAsNode, EnableNodeOptionsEnvironmentVariable and EnableNodeCliInspectArguments in a staged Electron app before it
-// is signed, then prints every fuse read back as JSON. Usage: node tools/release/flip_fuses.mjs <staged .app>
+// is signed, then prints every fuse read back as JSON. Usage: node tools/release/flip_fuses.mjs <staged .app | Windows exe>
 // On macOS the fuse wire is in Contents/Frameworks/Electron Framework.framework/Electron Framework, not in Contents/MacOS
-// (@electron/fuses pathToFuseFile), so the renamed main executable does not matter.
+// (@electron/fuses pathToFuseFile), so the renamed main executable does not matter; on Windows it is in the exe itself.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

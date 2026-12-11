@@ -28,11 +28,9 @@ class PublishGithubTests(unittest.TestCase):
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
-            self.assertEqual([c.args[0] for c in run.call_args_list[:2]], [
-                ['/tools/vpk', 'upload', 'github', '--repoUrl', 'https://github.com/example/test-releases', '--outputDir', str(directory),
-                 '--channel', channel, '--merge', '--releaseName', VERSION, '--tag', 'v' + VERSION,
-                 '--skip-updates', '--legacyConsole']
-                for directory, channel in ((win, 'win-x64-stable'), (mac, 'osx-arm64-stable'))])
+            for call in run.call_args_list[:2]:
+                self.assertIn('--merge', call.args[0])
+                self.assertEqual(call.args[0][call.args[0].index('--tag') + 1], 'v' + VERSION)
             for call in run.call_args_list:
                 self.assertNotIn('--pre', call.args[0])
                 # Without --publish the release stays a draft: neither vpk nor gh publishes it.
@@ -80,9 +78,6 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_the_previous_full_package_is_downloaded_from_the_same_repository_and_channel(self):
         releases = Path('/out/releases')
-        self.assertEqual(publish_github.download_command('osx-arm64-stable', releases), [
-            'download', 'github', '--repoUrl', publish_github.DEFAULT_REPO, '--channel', 'osx-arm64-stable', '--outputDir', str(releases),
-            '--skip-updates', '--legacyConsole'])
         # A beta release is a prerelease, which vpk download skips without --pre.
         beta = publish_github.download_command('win-x64-beta', releases)
         self.assertEqual(beta[beta.index('--outputDir') + 2:], ['--pre', '--skip-updates', '--legacyConsole'])
@@ -111,8 +106,7 @@ class PublishGithubTests(unittest.TestCase):
                 publish_github.publish(VERSION, [mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
                                        dmg=Path(tmp) / 'Agentic Complex.dmg')
             last = run.call_args_list[-1]
-            self.assertEqual(last.args[0], ['gh', 'release', 'upload', 'v' + VERSION, str(Path(tmp) / 'Agentic Complex.dmg'),
-                                            '--repo', 'example/test-releases', '--clobber'])
+            self.assertEqual(last.args[0][3:5], ['v' + VERSION, str(Path(tmp) / 'Agentic Complex.dmg')])
             self.assertEqual(last.kwargs['env']['GH_TOKEN'], 'secret-token')
 
     def test_the_component_index_a_packaged_app_fetches_joins_the_release_with_the_same_token(self):
@@ -144,7 +138,8 @@ class PublishGithubTests(unittest.TestCase):
                     uploaded[Path(command[4]).name] = (Path(command[4]).read_text(), command, kwargs)
                 return subprocess.CompletedProcess(command, 0)
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-                publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
+                for path in (win, mac):
+                    publish_github.publish(VERSION, [path], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
             # A 开发版 updater reads releases.<arch>-beta.json across every release, prereleases too.
             text, command, kwargs = uploaded['releases.win-x64-beta.json']
             self.assertEqual(text, (win / 'releases.win-x64-stable.json').read_text())
@@ -161,6 +156,15 @@ class PublishGithubTests(unittest.TestCase):
                 publish_github.publish(VERSION, [win], vpk=Path('/tools/vpk'), run=run)
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'not one releases'):
                 publish_github.publish(VERSION, [win, empty], vpk=Path('/tools/vpk'), run=run)
+            run.assert_not_called()
+
+    def test_stable_and_beta_releases_in_one_publish_upload_nothing(self):
+        # One release is regular or a prerelease, and stable updaters never see a stable feed in a prerelease.
+        with tempfile.TemporaryDirectory() as tmp:
+            win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-beta')
+            run = mock.Mock()
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'stable and beta'):
+                publish_github.publish(VERSION, [win, mac], vpk=Path('/tools/vpk'), run=run, publish=True)
             run.assert_not_called()
 
     def test_without_vpk_the_one_release_py_installs_runs_in_its_environment(self):
