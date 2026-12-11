@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
+import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../domain';
 import { formatAgo } from '../../domain/time';
 import { navRoute, type NavTarget } from '../../shell/nav';
@@ -271,6 +272,8 @@ export function BubbleRoot() {
     text = due.title;
     time = formatAgo(Date.now() - due.at);
     card = due.id;
+    // A failed complete keeps the card up, so 关闭 can be pressed again.
+    onClose = () => void Promise.all(dueIds.map(completeReminder)).then(() => putCard(due.id), () => {});
     away = { key: pick, text, ms: lingerMs(text) };
   } else if (cards.failed && pick === `card:${cards.failed.id}`) {
     const f = cards.failed;

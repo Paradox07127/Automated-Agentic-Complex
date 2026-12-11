@@ -1,4 +1,4 @@
-import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
@@ -648,13 +648,19 @@ describe('the bubble’s thought and acts', () => {
     expect(document.querySelector('[data-subtitle]')).toBeNull();
   });
 
-  it('a due reminder offers neither 关闭 nor 更多操作 of its own', async () => {
+  it('a due reminder offers 关闭 but no 更多操作; 关闭 completes every commitment on the card and puts it away', async () => {
     const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse');
     await b.presence(presenceOf());
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' }]);
-    screen.getByText('c1 组会');
+    const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: '两条到点', commitment_id: 'a', commitment_ids: ['a', 'b'] };
+    await b.cards([merged as StackPayload['cards'][number]]);
+    screen.getByText('两条到点');
     expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '关闭' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(collapse).toHaveBeenCalledWith('announce-7'));
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/complete', undefined);
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/complete', undefined);
   });
 
   it('a due reminder drawn in the bubble posts /commitments/<id>/seen, every commitment of a merged reminder_due', async () => {
