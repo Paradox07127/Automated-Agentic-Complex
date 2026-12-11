@@ -19,11 +19,6 @@
   --drawer-label: var(--ef-text-2);
 }
 
-/* The Sheet body already pads its content. */
-.root[data-in-sheet] {
-  padding: 0;
-}
-
 /* missionnode_in: each detail row slides in from the right, 33 ms apart. */
 .root > * {
   animation:
@@ -50,7 +45,6 @@
 .head {
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-8);
 }
 
 /* Task name fs 34.45 g. */
@@ -71,10 +65,6 @@
   border-bottom: var(--ef-lw-hair) solid var(--drawer-rule);
   color: var(--ef-accent-text);
   font-size: var(--ef-fs-caption);
-}
-
-.sub:first-child {
-  margin-top: 0;
 }
 
 .loc {

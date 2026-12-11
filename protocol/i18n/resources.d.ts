@@ -3458,7 +3458,6 @@ export interface Resources {
       },
       "runLead": "在终端执行",
       "runInTerminal": "在终端运行",
-      "recheck": "重新检测",
       "switchTo": "改用 {{name}}"
     },
     "plan": {
@@ -3469,8 +3468,7 @@ export interface Resources {
       "steps": "步骤",
       "saved": "已保存的计划",
       "savedComplete": "已保存的计划 │ 已全部完成",
-      "current": "当前：{{step}}",
-      "openInTask": "在任务中打开 │ 看运行瀑布 ↗"
+      "current": "当前：{{step}}"
     },
     "task": {
       "source": {
@@ -3509,7 +3507,6 @@ export interface Resources {
       },
       "drawer": {
         "label": "任务 │ {{title}}",
-        "close": "关闭任务抽屉",
         "fromChat": "来自这段对话",
         "status": "状态",
         "version": "版本",

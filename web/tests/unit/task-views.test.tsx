@@ -71,7 +71,7 @@ describe('reject and drawer', () => {
   });
 
   it('a stopped job offers neither accept / reject nor a resume agentd would refuse', () => {
-    render(<TaskDrawer task={pick(TASKS, T1)} effective="waiting" now={NOW} delivery={v2} stoppedAt={NOW} onAction={vi.fn()} />);
+    render(<TaskDrawer task={{ ...pick(TASKS, T1), status: 'cancelled' }} effective="stopped" now={NOW} delivery={v2} onAction={vi.fn()} />);
     expect(screen.queryByText('接受这一版')).toBeNull();
     expect(screen.queryByText('重新交派')).toBeNull();
     expect(screen.queryByRole('button', { name: '继续' })).toBeNull();

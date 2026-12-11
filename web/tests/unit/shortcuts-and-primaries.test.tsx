@@ -4,22 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { QuestionBox } from '../../src/features/approval';
-import { DeliveryChain } from '../../src/features/delivery';
-import { TaskDrawer } from '../../src/features/task';
-import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
-import { DELIVERIES, NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
+import { NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { ToastHost } from '../../src/shell/toast';
 import { visibleRoutes } from '../../src/shell/registry';
-import { DLV_T1_V2, Q1 } from '../../src/mock/fixtures/ids';
+import { Q1 } from '../../src/mock/fixtures/ids';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-
-const demo = <P,>(list: Array<{ name: string; props: P }>, name: string) => list.find((d) => d.name === name)!.props;
 
 describe('⌘K actions', () => {
   it('the action group offers 快速输入 and 免打扰', () => {
@@ -65,26 +60,9 @@ describe('⌘K actions', () => {
   });
 });
 
-describe('TaskDrawer inside a Sheet', () => {
-  it('drops its own title row and keeps one 在任务中打开', () => {
-    const { container } = render(<TaskDrawer {...demo(TaskDrawerDemos, 'review')} inSheet />);
-    expect(container.querySelector('h2')).toBeNull();
-    expect(screen.getAllByText(/在任务中打开/)).toHaveLength(1);
-    expect(screen.getAllByText(/打开过/)).toHaveLength(1);
-  });
-});
-
 describe('QuestionBox next to another primary', () => {
   it('secondaryEmphasis turns 提交回答 into a secondary button', () => {
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} secondaryEmphasis />);
     expect(screen.getByRole('button', { name: '提交回答' }).getAttribute('data-variant')).toBe('secondary');
-  });
-});
-
-describe('desk DeliveryChain', () => {
-  it('puts span durations on a second line instead of squeezing them between nodes', () => {
-    const { container } = render(<DeliveryChain delivery={pick(DELIVERIES, DLV_T1_V2)} now={NOW} size="desk" />);
-    expect(container.querySelector('ol')?.textContent).not.toMatch(/\d m/);
-    expect(container.textContent).toContain('1 分 │ 3 分');
   });
 });

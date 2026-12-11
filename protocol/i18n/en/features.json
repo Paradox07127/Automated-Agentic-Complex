@@ -228,7 +228,6 @@
     },
     "runLead": "Run in a terminal",
     "runInTerminal": "Run in Terminal",
-    "recheck": "Check Again",
     "switchTo": "Use {{name}}"
   },
   "plan": {
@@ -239,8 +238,7 @@
     "steps": "Steps",
     "saved": "Saved plan",
     "savedComplete": "Saved plan │ All done",
-    "current": "Now: {{step}}",
-    "openInTask": "Open in Tasks │ Run timeline ↗"
+    "current": "Now: {{step}}"
   },
   "task": {
     "source": {
@@ -280,7 +278,6 @@
     },
     "drawer": {
       "label": "Task │ {{title}}",
-      "close": "Close task drawer",
       "fromChat": "From this chat",
       "status": "Status",
       "version": "Version",

@@ -28,7 +28,3 @@
   font-size: var(--ef-fs-caption);
   white-space: nowrap;
 }
-
-.root[data-surface='desk'] .fix {
-  gap: var(--ef-sp-4);
-}

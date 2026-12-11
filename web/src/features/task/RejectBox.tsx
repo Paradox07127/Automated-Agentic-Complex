@@ -9,8 +9,6 @@ export interface RejectBoxProps {
   mode?: 'reject' | 'continue';
   /** 当前选中的内核名，写在开关旁 */
   kernelName?: string;
-  /** 初始补充要求 */
-  initialNote?: string;
   /** 提交中 */
   busy?: boolean;
   /** 提交 */
@@ -19,9 +17,9 @@ export interface RejectBoxProps {
   onCancel?: () => void;
 }
 
-export function RejectBox({ mode = 'reject', kernelName, initialNote = '', busy, onSubmit, onCancel }: RejectBoxProps) {
+export function RejectBox({ mode = 'reject', kernelName, busy, onSubmit, onCancel }: RejectBoxProps) {
   const { t } = useTranslation(['features', 'common']);
-  const [note, setNote] = useState(initialNote);
+  const [note, setNote] = useState('');
   const [useCur, setUseCur] = useState(true);
   const id = useId();
   const empty = note.trim() === '';

@@ -2,11 +2,8 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BracketMeter } from '../../src/charts';
 import { usageText } from '../../src/charts/scale';
-import { VersionChain } from '../../src/features/delivery';
 import { PlanProgress } from '../../src/features/plan';
 import { PlanProgressDemos } from '../../src/features/plan/PlanProgress.demos';
-import { DELIVERIES } from '../../src/mock/fixtures';
-import { T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
 
@@ -48,13 +45,5 @@ describe('90–100 % reads 接近上限, above 100 % reads 超限', () => {
     expect(el?.getAttribute('aria-label')).toBe('P95 15.6/16.7，接近上限');
     expect(el?.textContent).toContain('接近上限');
     expect(el?.textContent).not.toContain('超限');
-  });
-});
-
-describe('version chain', () => {
-  it('without onPick the chain has no dead buttons', () => {
-    const { container } = render(<VersionChain deliveries={DELIVERIES.filter((d) => d.task_id === T1)} />);
-    expect(container.querySelectorAll('button')).toHaveLength(0);
-    expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(2);
   });
 });

@@ -10,8 +10,8 @@ export interface DeliveryChainProps {
   delivery: Delivery;
   /** 当前时间，算「等待 N m」开放段 */
   now: number;
-  /** compact 用在抽屉和总览刚完成，段时长放第二行，默认 main */
-  size?: 'main' | 'compact' | 'desk';
+  /** compact：段时长放第二行 */
+  size: 'compact';
 }
 
 // "查看" is the viewed receipt for the detail view, not for the artifacts.
@@ -44,7 +44,7 @@ function segmentsOf(d: Delivery, now: number): ChainSegment[] {
   });
 }
 
-export function DeliveryChain({ delivery, now, size = 'main' }: DeliveryChainProps) {
+export function DeliveryChain({ delivery, now, size }: DeliveryChainProps) {
   const { t } = useTranslation(['features', 'common']);
   const arts = delivery.artifacts;
   const checked = arts.filter((a) => a.validation?.ok === true).length;
@@ -54,29 +54,27 @@ export function DeliveryChain({ delivery, now, size = 'main' }: DeliveryChainPro
   return (
     <div data-stub="DeliveryChain" data-size={size} data-state={delivery.state} data-verify={delivery.verification_source} className={styles.root} aria-label={t('delivery.chain.label')}>
       <NodeChain nodes={nodesOf(delivery)} segments={segmentsOf(delivery, now)} size={size} label={t('delivery.chain.label')} category="mission" />
-      {size !== 'desk' && (
-        <div className={styles.foot}>
-          <span
-            className={styles.verify}
-            data-tone={auto ? 'ok' : 'warning'}
-            title={t(auto ? 'delivery.verify.autoTip' : delivery.outcome === 'failed' ? 'delivery.verify.failedTip' : 'delivery.verify.manualTip')}
-          >
-            {t(auto ? 'delivery.verify.auto' : delivery.outcome === 'failed' ? 'delivery.verify.failed' : 'shared.unverified')}
-          </span>
-          {arts.length > 0 && (
-            <span className={styles.selfcheck}>
-              {t('delivery.artifacts')}
-              <span className={styles.cells} role="img" aria-label={t(hasResults ? 'delivery.selfcheck.passedLabel' : 'delivery.selfcheck.attemptedLabel', { n: hasResults ? checked : attempted, total: arts.length })}>
-                {arts.map((a) => (
-                  <i key={a.path} data-on={a.validation?.ok || undefined} title={`${a.name} │ ${t(a.validation ? (a.validation.ok ? 'delivery.selfcheck.passed' : 'delivery.selfcheck.failed') : a.self_checked ? 'delivery.selfcheck.attemptedNoResult' : 'delivery.selfcheck.notChecked')}`} />
-                ))}
-              </span>
-              <span className="num">{hasResults ? checked : attempted}</span>
-              <small className={styles.den}>/{arts.length}</small> {t(hasResults ? 'delivery.selfcheck.passed' : 'delivery.selfcheck.attempted')}
+      <div className={styles.foot}>
+        <span
+          className={styles.verify}
+          data-tone={auto ? 'ok' : 'warning'}
+          title={t(auto ? 'delivery.verify.autoTip' : delivery.outcome === 'failed' ? 'delivery.verify.failedTip' : 'delivery.verify.manualTip')}
+        >
+          {t(auto ? 'delivery.verify.auto' : delivery.outcome === 'failed' ? 'delivery.verify.failed' : 'shared.unverified')}
+        </span>
+        {arts.length > 0 && (
+          <span className={styles.selfcheck}>
+            {t('delivery.artifacts')}
+            <span className={styles.cells} role="img" aria-label={t(hasResults ? 'delivery.selfcheck.passedLabel' : 'delivery.selfcheck.attemptedLabel', { n: hasResults ? checked : attempted, total: arts.length })}>
+              {arts.map((a) => (
+                <i key={a.path} data-on={a.validation?.ok || undefined} title={`${a.name} │ ${t(a.validation ? (a.validation.ok ? 'delivery.selfcheck.passed' : 'delivery.selfcheck.failed') : a.self_checked ? 'delivery.selfcheck.attemptedNoResult' : 'delivery.selfcheck.notChecked')}`} />
+              ))}
             </span>
-          )}
-        </div>
-      )}
+            <span className="num">{hasResults ? checked : attempted}</span>
+            <small className={styles.den}>/{arts.length}</small> {t(hasResults ? 'delivery.selfcheck.passed' : 'delivery.selfcheck.attempted')}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -228,7 +228,6 @@
     },
     "runLead": "ターミナルで実行",
     "runInTerminal": "ターミナルで実行",
-    "recheck": "再検出",
     "switchTo": "{{name}} に切り替え"
   },
   "plan": {
@@ -239,8 +238,7 @@
     "steps": "ステップ",
     "saved": "保存された計画",
     "savedComplete": "保存された計画 │ すべて完了",
-    "current": "現在：{{step}}",
-    "openInTask": "タスクで開く │ 実行タイムライン ↗"
+    "current": "現在：{{step}}"
   },
   "task": {
     "source": {
@@ -279,7 +277,6 @@
     },
     "drawer": {
       "label": "タスク │ {{title}}",
-      "close": "タスクのドロワーを閉じる",
       "fromChat": "この会話から",
       "status": "状態",
       "version": "バージョン",

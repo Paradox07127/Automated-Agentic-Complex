@@ -19,14 +19,11 @@
   background: none;
   font-size: var(--ef-fs-caption);
   color: var(--ef-text-1);
+  cursor: pointer;
 }
 
 .node b {
   font-weight: var(--ef-fw-semibold);
-}
-
-button.node {
-  cursor: pointer;
 }
 
 .node[aria-pressed='true'] {

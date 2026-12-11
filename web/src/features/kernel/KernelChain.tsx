@@ -11,16 +11,12 @@ export interface KernelChainProps {
   runtime: RuntimeInfo;
   /** 可改用的已登录内核 */
   alternative?: RuntimeInfo | null;
-  /** 设置页 / 桌面内核卡 / 横幅与新建弹窗里的小链，默认 main */
-  surface?: 'main' | 'desk' | 'inline';
   /** 复制恢复命令 */
   onCopy?: (command: string) => void;
   /** 在终端运行（经原生桥） */
   onRunInTerminal?: (command: string) => void;
   /** 改用另一个内核 */
   onSwitch?: (id: string) => void;
-  /** 重新检测 */
-  onRecheck?: () => void;
 }
 
 const STEPS = ['installed', 'entry', 'signedIn'] as const;
@@ -51,14 +47,13 @@ export function kernelNodes(r: RuntimeInfo): ChainNode[] {
 
 const REASON = ['notInstalled', 'noEntry'] as const;
 
-export function KernelChain({ runtime, alternative = null, surface = 'main', onCopy, onRunInTerminal, onSwitch, onRecheck }: KernelChainProps) {
+export function KernelChain({ runtime, alternative = null, onCopy, onRunInTerminal, onSwitch }: KernelChainProps) {
   const { t } = useTranslation(['features', 'common']);
   const bi = kernelBreak(runtime);
   const cmd = bi === 2 ? (runtime.login_command ?? null) : null;
-  const size = surface === 'desk' ? 'desk' : surface === 'inline' ? 'compact' : 'main';
   return (
-    <div data-stub="KernelChain" data-surface={surface} className={styles.root} aria-label={t('kernel.label', { name: runtime.name })}>
-      <NodeChain nodes={kernelNodes(runtime)} label={t('kernel.label', { name: runtime.name })} size={size} />
+    <div data-stub="KernelChain" className={styles.root} aria-label={t('kernel.label', { name: runtime.name })}>
+      <NodeChain nodes={kernelNodes(runtime)} label={t('kernel.label', { name: runtime.name })} />
       {bi >= 0 && (
         <div className={styles.fix}>
           {cmd ? (
@@ -74,11 +69,6 @@ export function KernelChain({ runtime, alternative = null, surface = 'main', onC
             </>
           ) : (
             <span className={styles.reason}>{t(`kernel.reason.${bi === 2 ? 'noLoginCommand' : REASON[bi]!}`)}</span>
-          )}
-          {onRecheck && (
-            <Btn size="sm" variant="ghost" icon="refresh" onClick={onRecheck}>
-              {t('kernel.recheck')}
-            </Btn>
           )}
           {alternative && (
             <Btn size="sm" variant="text" onClick={() => onSwitch?.(alternative.id)}>
