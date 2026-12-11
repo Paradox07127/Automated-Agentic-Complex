@@ -71,7 +71,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 ### 角色包与画面
 
 - 角色没出现、只显示文字：从源码构建时没有渲染程序，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
-- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页的导入重新导入这个包；仍失败时换一个完整的包。`pack_abi_mismatch` 说明包和当前版本不配套。
+- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页的导入重新导入这个包；仍失败时换一个完整的包。
 - `gpu_unavailable`：更新显卡驱动；Windows 上渲染程序需要装了 Vulkan 的驱动。
 - 实时预览（`preview_*`）失败时先点重试；`preview_adapter_mismatch` 在系统的图形设置里给 app 指定同一块显卡。
 - 角色切换失败（`switch_failed`）的 `message` 是 `<原角色> -> <新角色> <码>`，按其中的码查下表。
@@ -115,16 +115,11 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | 导入角色包 |
 | `pack_frame_missing` | renderer | 角色包缺少渲染数据文件（frame.bin） | 重新导入这个角色包 | 导入角色包 |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | 导入角色包 |
-| `pack_rest_loop_missing` | renderer | 角色包缺少待机循环动作 | 重新导入这个角色包 | 导入角色包 |
-| `pack_abi_mismatch` | renderer | 角色包的数据格式版本与当前 app 不一致 | 更新 app，或导入与当前 app 版本配套的角色包 | 导入角色包 |
-| `pack_corrupt` | renderer | 角色包里的数据已损坏，无法读取 | 重新导入这个角色包 | 导入角色包 |
 | `expression_mapping_unadaptable` | renderer | 角色包的表情映射与当前 app 的表情驱动不匹配 | 更新 app，或重新导入这个角色包 | 导入角色包 |
-| `player_core_rejected` | renderer | 动画核心拒绝了这个角色包的数据 | 查看日志里的详情，再重新导入这个角色包 | 打开日志目录、导入角色包 |
 | `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新显卡驱动后重新打开 app | — |
 | `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
 | `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | 导入角色包 |
-| `file_length_mismatch` | library | 角色包里的文件大小与清单不一致，包可能已损坏 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | 导入角色包 |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | 导入角色包 |
 | `invalid_persona_or_lore` | library | 角色包里的人设或设定资料已损坏 | 重新导入这个角色包 | 导入角色包 |
@@ -137,10 +132,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
 | `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
-| `upgrade_requires_higher_version` | library | 这个角色包的版本不比已有的新，不能用来升级 | 换一个版本更新的角色包再升级 | 导入角色包 |
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | 导入角色包 |
-| `archive_unindexed_payload` | library | 角色包里有清单之外的文件 | 换一个正确的角色包再导入 | 导入角色包 |
-| `file_manager_metadata_in_inventory` | library | 角色包的文件清单含 .DS_Store 等系统文件 | 重新打包后再导入 | 导入角色包 |
 | `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | 导入角色包 |
 | `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | 导入角色包 |
 | `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | 导入角色包 |
@@ -148,7 +140,6 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | 导入角色包 |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | 打开日志目录 |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
-| `preview_shared_texture_failed` | preview | 实时预览的画面无法交给窗口显示 | 点击重试；仍失败时查看日志 | 打开日志目录 |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | 导入角色包 |
 | `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | 打开日志目录 |
 | `preview_render_failed` | preview | 实时预览画这一帧时出错 | 点击重试；反复出现时查看日志 | 打开日志目录 |

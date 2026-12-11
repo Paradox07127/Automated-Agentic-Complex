@@ -71,7 +71,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Character packages and the picture
 
 - No character, text only: a build from source has no renderer; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
-- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the 角色 page; if it still fails, use a complete package. `pack_abi_mismatch` means the package does not match this version.
+- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the 角色 page; if it still fails, use a complete package.
 - `gpu_unavailable`: update the graphics driver; on Windows the renderer needs a driver with Vulkan.
 - When the live preview fails (`preview_*`), retry first; for `preview_adapter_mismatch`, assign the app one GPU in the system's graphics settings.
 - A failed character switch (`switch_failed`) has the `message` `<from> -> <to> <code>`; look that code up below.
@@ -115,16 +115,11 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | `open_import` |
 | `pack_frame_missing` | renderer | 角色包缺少渲染数据文件（frame.bin） | 重新导入这个角色包 | `open_import` |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | `open_import` |
-| `pack_rest_loop_missing` | renderer | 角色包缺少待机循环动作 | 重新导入这个角色包 | `open_import` |
-| `pack_abi_mismatch` | renderer | 角色包的数据格式版本与当前 app 不一致 | 更新 app，或导入与当前 app 版本配套的角色包 | `open_import` |
-| `pack_corrupt` | renderer | 角色包里的数据已损坏，无法读取 | 重新导入这个角色包 | `open_import` |
 | `expression_mapping_unadaptable` | renderer | 角色包的表情映射与当前 app 的表情驱动不匹配 | 更新 app，或重新导入这个角色包 | `open_import` |
-| `player_core_rejected` | renderer | 动画核心拒绝了这个角色包的数据 | 查看日志里的详情，再重新导入这个角色包 | `reveal_logs`, `open_import` |
 | `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新显卡驱动后重新打开 app | — |
 | `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |
 | `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | `open_import` |
-| `file_length_mismatch` | library | 角色包里的文件大小与清单不一致，包可能已损坏 | 重新导入这个角色包 | `open_import` |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | `open_import` |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | `open_import` |
 | `invalid_persona_or_lore` | library | 角色包里的人设或设定资料已损坏 | 重新导入这个角色包 | `open_import` |
@@ -137,10 +132,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | `open_import` |
 | `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
 | `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
-| `upgrade_requires_higher_version` | library | 这个角色包的版本不比已有的新，不能用来升级 | 换一个版本更新的角色包再升级 | `open_import` |
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | `open_import` |
-| `archive_unindexed_payload` | library | 角色包里有清单之外的文件 | 换一个正确的角色包再导入 | `open_import` |
-| `file_manager_metadata_in_inventory` | library | 角色包的文件清单含 .DS_Store 等系统文件 | 重新打包后再导入 | `open_import` |
 | `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | `open_import` |
 | `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | `open_import` |
 | `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | `open_import` |
@@ -148,7 +140,6 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | `open_import` |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | `reveal_logs` |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
-| `preview_shared_texture_failed` | preview | 实时预览的画面无法交给窗口显示 | 点击重试；仍失败时查看日志 | `reveal_logs` |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | `open_import` |
 | `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | `reveal_logs` |
 | `preview_render_failed` | preview | 实时预览画这一帧时出错 | 点击重试；反复出现时查看日志 | `reveal_logs` |

@@ -2858,25 +2858,9 @@ export interface Resources {
       "reason": "角色包缺少它要用的动作文件",
       "next": "重新导入这个角色包"
     },
-    "pack_rest_loop_missing": {
-      "reason": "角色包缺少待机循环动作",
-      "next": "重新导入这个角色包"
-    },
-    "pack_abi_mismatch": {
-      "reason": "角色包的数据格式版本与当前 app 不一致",
-      "next": "更新 app，或导入与当前 app 版本配套的角色包"
-    },
-    "pack_corrupt": {
-      "reason": "角色包里的数据已损坏，无法读取",
-      "next": "重新导入这个角色包"
-    },
     "expression_mapping_unadaptable": {
       "reason": "角色包的表情映射与当前 app 的表情驱动不匹配",
       "next": "更新 app，或重新导入这个角色包"
-    },
-    "player_core_rejected": {
-      "reason": "动画核心拒绝了这个角色包的数据",
-      "next": "查看日志里的详情，再重新导入这个角色包"
     },
     "gpu_unavailable": {
       "reason": "这台电脑的显卡现在无法运行角色渲染",
@@ -2892,10 +2876,6 @@ export interface Resources {
     },
     "unknown_character": {
       "reason": "角色库里没有这个角色",
-      "next": "重新导入这个角色包"
-    },
-    "file_length_mismatch": {
-      "reason": "角色包里的文件大小与清单不一致，包可能已损坏",
       "next": "重新导入这个角色包"
     },
     "catalog_character_identity_mismatch": {
@@ -2946,21 +2926,9 @@ export interface Resources {
       "reason": "升级时这个角色同时在别处被改动了，这次升级没有生效",
       "next": "再升级一次"
     },
-    "upgrade_requires_higher_version": {
-      "reason": "这个角色包的版本不比已有的新，不能用来升级",
-      "next": "换一个版本更新的角色包再升级"
-    },
     "runtime_symlink": {
       "reason": "角色包里有链接或快捷方式",
       "next": "换一个不含链接的角色包再导入"
-    },
-    "archive_unindexed_payload": {
-      "reason": "角色包里有清单之外的文件",
-      "next": "换一个正确的角色包再导入"
-    },
-    "file_manager_metadata_in_inventory": {
-      "reason": "角色包的文件清单含 .DS_Store 等系统文件",
-      "next": "重新打包后再导入"
     },
     "unsupported_package_file": {
       "reason": "所选文件不是角色包",
@@ -2989,10 +2957,6 @@ export interface Resources {
     "preview_first_frame_timeout": {
       "reason": "实时预览没有按时送来第一帧画面",
       "next": "点击重试"
-    },
-    "preview_shared_texture_failed": {
-      "reason": "实时预览的画面无法交给窗口显示",
-      "next": "点击重试；仍失败时查看日志"
     },
     "preview_pack_load_failed": {
       "reason": "实时预览没能载入这个角色包",
@@ -3870,7 +3834,6 @@ export interface Resources {
         "retest_model": "重新测试模型连接",
         "open_import": "导入角色包",
         "open_kernel": "打开内核设置",
-        "open_usage_cap": "调整每日用量上限",
         "open_voice_settings": "打开语音合成设置",
         "open_proxy": "打开代理设置",
         "open_permissions": "打开系统权限",

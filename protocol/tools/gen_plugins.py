@@ -4,17 +4,15 @@ from functools import reduce
 import json
 from pathlib import Path
 import pprint
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "protocol/plugins/plugins.json"
 # Every field each plug-in has; a dict holds the fields of an object, a list is of strings.
-SCHEMA = {"id": str, "default": bool, "version": str, "dependencies": list, "permissions": list, "required_services": list,
+SCHEMA = {"id": str, "default": bool, "permissions": list, "required_services": list,
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
 # What only one plug-in may own; routes and shell subsystems may be shared, on while any of their owners is.
 OWNED = ("web.pages", "web.settings", "required_services")
-VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
 def shape(entry, schema, prefix, name, out):
@@ -47,37 +45,12 @@ def problems(entries):
         name = entry["id"] if isinstance(entry.get("id"), str) else f"plug-in {i}"
         before = len(out)
         shape(entry, SCHEMA, "", name, out)
-        if isinstance(entry.get("version"), str) and not VERSION.fullmatch(entry["version"]):
-            out.append(f"{name}: version: must be major.minor.patch")
         if name in ids:
             out.append(f"{name}: id: repeated")
         if isinstance(entry.get("id"), str):
             ids.add(name)
         if len(out) == before:
             plugins[name] = entry
-    for name, entry in plugins.items():
-        for dep in entry["dependencies"]:
-            if dep not in ids:
-                out.append(f"{name}: dependencies: {dep} is no plug-in")
-            elif dep in plugins and entry["default"] and not plugins[dep]["default"]:
-                out.append(f"{name}: dependencies: {dep} is off by default, {name} on")
-    state = {}
-
-    def visit(name, path):
-        state[name] = "open"
-        path.append(name)
-        for dep in plugins[name]["dependencies"]:
-            if state.get(dep) == "open":
-                loop = path[path.index(dep):] + [dep]
-                out.append(f"{dep}: dependencies: cycle {' -> '.join(loop)}")
-            elif dep in plugins and dep not in state:
-                visit(dep, path)
-        path.pop()
-        state[name] = "done"
-
-    for name in plugins:
-        if name not in state:
-            visit(name, [])
     owners = {}
     for field in OWNED:
         for name, entry in plugins.items():

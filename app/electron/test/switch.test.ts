@@ -174,22 +174,22 @@ test('character_change_failed\'s detail and agentd\'s refusal detail reach the o
   await settle(20);
   sw.avatar({ kind: 'failed', id: 'b', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
   assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
-  const agentd = agentdSwitchPorts({ json: async () => ({ status: 400, body: { error: 'file_length_mismatch', detail: 'persona.md: length differs' } }) });
+  const agentd = agentdSwitchPorts({ json: async () => ({ status: 400, body: { error: 'missing_or_escaping_file', detail: 'persona.md: missing' } }) });
   const refused = setup({ prepare: agentd.prepare, record: (e) => records.push(e) });
   refused.avatar({ kind: 'current', id: 'a' });
-  assert.deepEqual(await refused.switchOutcome('c'), { kind: 'failed', stage: 'prepare', reason: 'file_length_mismatch', detail: 'persona.md: length differs' });
+  assert.deepEqual(await refused.switchOutcome('c'), { kind: 'failed', stage: 'prepare', reason: 'missing_or_escaping_file', detail: 'persona.md: missing' });
   assert.deepEqual(records, [
     { component: 'shell', code: 'switch_failed', message: 'a -> b load_failed', detail: 'Step(b): missing clip idle' },
-    { component: 'shell', code: 'switch_failed', message: 'a -> c file_length_mismatch', detail: 'persona.md: length differs' }]);
+    { component: 'shell', code: 'switch_failed', message: 'a -> c missing_or_escaping_file', detail: 'persona.md: missing' }]);
 });
 
 test('a hello that fell back from the character it was launched with is a failure of that character, logged', () => {
   const lines: string[] = [];
   const sw = setup({ log: (line) => lines.push(line) });
-  sw.avatar({ kind: 'current', id: 'a', fallback: { requested: 'b', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+  sw.avatar({ kind: 'current', id: 'a', fallback: { requested: 'b', code: 'invalid_persona_or_lore', detail: 'persona.json: bad json' } });
   assert.equal(sw.current, 'a');
-  assert.deepEqual(sw.failure, { target: 'b', stage: 'avatar', reason: 'pack_corrupt', detail: 'persona.json: bad json' });
-  assert.deepEqual(lines, ['character b did not load at launch, a shown instead: pack_corrupt: persona.json: bad json']);
+  assert.deepEqual(sw.failure, { target: 'b', stage: 'avatar', reason: 'invalid_persona_or_lore', detail: 'persona.json: bad json' });
+  assert.deepEqual(lines, ['character b did not load at launch, a shown instead: invalid_persona_or_lore: persona.json: bad json']);
 });
 
 test('emptied: with the last character uninstalled none is current, shown or agentd\'s until a new one says hello', async () => {

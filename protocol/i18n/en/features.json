@@ -625,7 +625,6 @@
       "retest_model": "Test model connection again",
       "open_import": "Import Operator pack",
       "open_kernel": "Open AI Engine settings",
-      "open_usage_cap": "Adjust daily usage cap",
       "open_voice_settings": "Open Voice Synthesis settings",
       "open_proxy": "Open proxy settings",
       "open_permissions": "Open system permissions",

@@ -3,8 +3,6 @@ export const PLUGINS = [
   {
     "id": "light_ai",
     "default": true,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -32,8 +30,6 @@ export const PLUGINS = [
   {
     "id": "voice",
     "default": true,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "microphone"
     ],
@@ -61,8 +57,6 @@ export const PLUGINS = [
   {
     "id": "screen_awareness",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "accessibility",
       "screenRecording",
@@ -114,8 +108,6 @@ export const PLUGINS = [
   {
     "id": "screen_reading",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "screenRecording"
     ],
@@ -145,8 +137,6 @@ export const PLUGINS = [
   {
     "id": "daily_brief",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -177,8 +167,6 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -208,8 +196,6 @@ export const PLUGINS = [
   {
     "id": "personal_agent",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -244,8 +230,6 @@ export const PLUGINS = [
   {
     "id": "harness_bridge",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -271,8 +255,6 @@ export const PLUGINS = [
   {
     "id": "computer_use",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "accessibility",
       "screenRecording"
@@ -294,8 +276,6 @@ export const PLUGINS = [
   {
     "id": "external_access",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -317,8 +297,6 @@ export const PLUGINS = [
   {
     "id": "motion_generation",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [
       "motion"
@@ -343,8 +321,6 @@ export const PLUGINS = [
   {
     "id": "motion_capture",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [
       "mocap"

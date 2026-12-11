@@ -2,8 +2,6 @@
   {
     "id": "light_ai",
     "default": true,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -31,8 +29,6 @@
   {
     "id": "voice",
     "default": true,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "microphone"
     ],
@@ -60,8 +56,6 @@
   {
     "id": "screen_awareness",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "accessibility",
       "screenRecording",
@@ -113,8 +107,6 @@
   {
     "id": "screen_reading",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "screenRecording"
     ],
@@ -144,8 +136,6 @@
   {
     "id": "daily_brief",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -176,8 +166,6 @@
   {
     "id": "coding_sessions",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -207,8 +195,6 @@
   {
     "id": "personal_agent",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -243,8 +229,6 @@
   {
     "id": "harness_bridge",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -270,8 +254,6 @@
   {
     "id": "computer_use",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [
       "accessibility",
       "screenRecording"
@@ -293,8 +275,6 @@
   {
     "id": "external_access",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [],
     "agentd": {
@@ -316,8 +296,6 @@
   {
     "id": "motion_generation",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [
       "motion"
@@ -342,8 +320,6 @@
   {
     "id": "motion_capture",
     "default": false,
-    "version": "1.0.0",
-    "dependencies": [],
     "permissions": [],
     "required_services": [
       "mocap"

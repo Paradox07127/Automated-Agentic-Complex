@@ -621,7 +621,6 @@
       "retest_model": "モデル接続を再テスト",
       "open_import": "オペレーターパックをインポート",
       "open_kernel": "AIエンジンの設定を開く",
-      "open_usage_cap": "1日の使用上限を調整",
       "open_voice_settings": "音声合成の設定を開く",
       "open_proxy": "プロキシ設定を開く",
       "open_permissions": "システム権限を開く",

@@ -53,7 +53,7 @@ describe('FixActions', () => {
   });
 
   it('opens 导入角色包 on the character page’s pack management, not the motion importer', () => {
-    render(<FixActions code="pack_corrupt" />);
+    render(<FixActions code="pack_rejected" />);
     fireEvent.click(screen.getByRole('button', { name: /导入角色包/ }));
     expect(window.location.hash).toBe(`#${navRoute({ page: 'character', pane: 'manage' })}`);
   });

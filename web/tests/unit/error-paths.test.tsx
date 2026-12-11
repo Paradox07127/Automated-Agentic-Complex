@@ -51,16 +51,16 @@ describe('package import', () => {
   }
 
   it('shows a check failure inline: the table reason and next step, the code and the tool detail under 详情', async () => {
-    const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'file_length_mismatch: runtime/frame.bin length differs' }];
+    const candidates: PackageCandidate[] = [{ index: 0, source: '/p/x', file: 'x', error: 'missing_or_escaping_file: runtime/frame.bin' }];
     vi.spyOn(window.agenticComplex!.character, 'importPackage').mockResolvedValue({ ok: true, token: 't1', candidates } as never);
     render(<Flow />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
     const item = within(await screen.findByRole('dialog')).getByRole('listitem');
-    expect(item.textContent).toContain(row('file_length_mismatch').user_reason);
-    expect(item.textContent).toContain(row('file_length_mismatch').user_next);
-    expect(item.textContent).toContain('代码 file_length_mismatch');
+    expect(item.textContent).toContain(row('missing_or_escaping_file').user_reason);
+    expect(item.textContent).toContain(row('missing_or_escaping_file').user_next);
+    expect(item.textContent).toContain('代码 missing_or_escaping_file');
     fireEvent.click(within(item).getByRole('button', { name: /详情/ }));
-    expect(item.querySelector('[data-part="raw"]')?.textContent).toBe('runtime/frame.bin length differs');
+    expect(item.querySelector('[data-part="raw"]')?.textContent).toBe('runtime/frame.bin');
   });
 });
 

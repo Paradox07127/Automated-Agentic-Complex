@@ -19,25 +19,9 @@
     "reason": "The Operator pack is missing a motion file it needs",
     "next": "Re-import this Operator pack"
   },
-  "pack_rest_loop_missing": {
-    "reason": "The Operator pack is missing its idle loop motion",
-    "next": "Re-import this Operator pack"
-  },
-  "pack_abi_mismatch": {
-    "reason": "The Operator pack’s data format version doesn’t match this app",
-    "next": "Update the app, or import an Operator pack made for this app version"
-  },
-  "pack_corrupt": {
-    "reason": "The data in the Operator pack is damaged and can’t be read",
-    "next": "Re-import this Operator pack"
-  },
   "expression_mapping_unadaptable": {
     "reason": "The Operator pack’s expression mapping doesn’t match this app’s expression driver",
     "next": "Update the app, or re-import this Operator pack"
-  },
-  "player_core_rejected": {
-    "reason": "The animation core rejected this Operator pack’s data",
-    "next": "Check the details in the log, then re-import this Operator pack"
   },
   "gpu_unavailable": {
     "reason": "This computer’s graphics card can’t run the Operator renderer right now",
@@ -53,10 +37,6 @@
   },
   "unknown_character": {
     "reason": "This Operator isn’t in the Operator library",
-    "next": "Re-import this Operator pack"
-  },
-  "file_length_mismatch": {
-    "reason": "A file size in the Operator pack doesn’t match its manifest; the pack may be damaged",
     "next": "Re-import this Operator pack"
   },
   "catalog_character_identity_mismatch": {
@@ -107,21 +87,9 @@
     "reason": "This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect",
     "next": "Upgrade again"
   },
-  "upgrade_requires_higher_version": {
-    "reason": "This Operator pack isn’t newer than the installed one, so it can’t be used to upgrade",
-    "next": "Upgrade with a newer version of the Operator pack"
-  },
   "runtime_symlink": {
     "reason": "The Operator pack contains links or shortcuts",
     "next": "Import an Operator pack without links instead"
-  },
-  "archive_unindexed_payload": {
-    "reason": "The Operator pack contains files not listed in its manifest",
-    "next": "Import a valid Operator pack instead"
-  },
-  "file_manager_metadata_in_inventory": {
-    "reason": "The Operator pack’s file list includes system files such as .DS_Store",
-    "next": "Repack it, then import it again"
   },
   "unsupported_package_file": {
     "reason": "The selected file isn’t an Operator pack",
@@ -150,10 +118,6 @@
   "preview_first_frame_timeout": {
     "reason": "The live preview didn’t send its first frame in time",
     "next": "Click Retry"
-  },
-  "preview_shared_texture_failed": {
-    "reason": "The live preview’s image can’t be passed to the window for display",
-    "next": "Click Retry; if it still fails, check the log"
   },
   "preview_pack_load_failed": {
     "reason": "The live preview couldn’t load this Operator pack",

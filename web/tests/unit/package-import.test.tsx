@@ -148,8 +148,8 @@ describe('usePackageImport', () => {
 
   it('names an install failure from character_tool by the shared table, and an unknown code as the import not finishing', async () => {
     answer(CANDIDATES, [
-      { index: 0, source: '/picked/aurora', name: '甲', id: 'aurora', outcome: 'failed', reason: 'file_length_mismatch' },
-      { index: 1, source: '/picked/si', name: '乙', id: 'si', outcome: 'failed', reason: 'file_manager_metadata_in_inventory: .DS_Store' },
+      { index: 0, source: '/picked/aurora', name: '甲', id: 'aurora', outcome: 'failed', reason: 'missing_or_escaping_file' },
+      { index: 1, source: '/picked/si', name: '乙', id: 'si', outcome: 'failed', reason: 'runtime_symlink: runtime/link' },
       { index: 2, source: '/picked/x', name: '丙', id: 'x', outcome: 'failed', reason: 'invalid_package: KeyError: inventory' },
       { index: 3, source: '/picked/y', name: '丁', id: 'y', outcome: 'failed', reason: 'quota_exceeded: disk full' },
     ]);
@@ -159,7 +159,7 @@ describe('usePackageImport', () => {
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
-      '成功 0、跳过 0、失败 4；甲：角色包里的文件大小与清单不一致，包可能已损坏，重新导入这个角色包；乙：角色包的文件清单含 .DS_Store 等系统文件，重新打包后再导入'
+      '成功 0、跳过 0、失败 4；甲：角色包缺少文件，或有文件指向包外，重新导入这个角色包；乙：角色包里有链接或快捷方式，换一个不含链接的角色包再导入'
       + '；丙：角色包内容损坏或格式不对，重新导入这个角色包；丁：导入流程没有完成这项操作（代码 quota_exceeded），查看日志里的详情', { severity: 'danger', persistent: true }));
   });
 

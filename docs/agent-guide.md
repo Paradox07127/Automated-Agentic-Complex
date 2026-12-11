@@ -93,7 +93,7 @@ python3 -I tools/dev/dev_console.py
 - **agentd 导入写绝对路径**：`from infra.store import ...`、`from observation.blacklist import ...`；搬模块时改调用方，不留转发模块。见 [agentd 开发约定](architecture/agentd.md#开发约定)。
 - **新 HTTP 路由**：在 `agent/agentd/route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)`，再运行 `python3 -I protocol/tools/gen_routes.py --write`（或 `gen_all.py --write`），它重写 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。不在登记里的路径一律 404。
 - **agentd 存储表**：观察类的派生库（`observation/timeline.py`、`observation/attention.py`，经 `infra/store.py` 的 `open_derived` 打开）改了表或存的形状，就给那个模块的 `SCHEMA_VERSION` 加 1；版本不同的文件会被清空重建，没有迁移。用户库 `agentd.sqlite` 的表在 `infra/store.py` 的 `SCHEMA`，版本是 `USER_VERSION`；它写入更高版本后，旧版 agentd 会拒绝打开（`local_data_newer_version`）。
-- **插件开关**：每个插件的默认值、依赖、路由和设置行登记在 `protocol/plugins/plugins.json`，改完运行 `python3 -I protocol/tools/gen_plugins.py --write`，外壳、网页和 agentd 都读它的生成物。
+- **插件开关**：每个插件的默认值、路由和设置行登记在 `protocol/plugins/plugins.json`，改完运行 `python3 -I protocol/tools/gen_plugins.py --write`，外壳、网页和 agentd 都读它的生成物。
 - **错误码**：给用户看的失败只传码，原因、下一步和修法动作都写在 `protocol/errors/errors.json`，改完运行 `python3 -I protocol/tools/gen_errors.py --write`。外壳 `ERROR_CODES`（`app/electron/src/common/error-record.ts`）和 agentd `CODES`（`agent/agentd/daemon/error_record.py`）里的每个码都要在表里有一行，`protocol/tools/tests/test_errors.py` 会检查。
 - **跨平台**：`app/electron/src/common/` 里不判断平台，平台差异放在 `app/electron/src/main/platform/`；`python3 -I tools/qa/xplat_guard.py "$PWD"` 检查。Windows 的差异见 [Electron 外壳 · Windows 差异](architecture/shell.md#windows-差异)。
 - **素材和隐私**：仓库里不放游戏素材、角色包、密钥或个人信息；测试用自己合成的数据。日志和错误记录里不写提示词、对话正文、工具输入或密钥。

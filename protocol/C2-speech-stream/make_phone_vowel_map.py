@@ -1,8 +1,7 @@
 """Write phone-vowel-map.json: GPT-SoVITS phone -> mouth pose (a/i/u/e/o) and weight.
 
-Rules approved by the user on 2026-10-18:
-compound finals map to their main vowel only; i0 -> i and ir -> e at weight 0.5; the ü finals v, vn -> u;
-every other row as proposed. Phones not in the map (initials, pauses, Japanese N/cl/I/U/consonants) emit no cue.
+Compound finals map to their main vowel only; i0 -> i and ir -> e at weight 0.5; the ü finals v, vn -> u.
+Phones not in the map (initials, pauses, Japanese N/cl/I/U/consonants) emit no cue.
 """
 import json
 import os
@@ -28,8 +27,7 @@ def build():
             phones[final + tone] = {"vowel": vowel, "weight": 0.5 if final in HALF_WEIGHT else 1.0}
     for vowel in JA_VOWELS:
         phones[vowel] = {"vowel": vowel, "weight": 1.0}
-    return {"schema": "endfield-phone-vowel-map-v1", "approved": "user 2026-10-18",
-            "gpt_sovits_commit": "1b47ca07", "phones": phones}
+    return {"schema": "endfield-phone-vowel-map-v1", "phones": phones}
 
 
 if __name__ == "__main__":

@@ -273,7 +273,7 @@ setTimeout(() => process.exit(78), 1500);`);
 });
 
 test('a crash carries its code into the backoff state, host_exit without one; the fifth is crash_loop', async () => {
-  const s = setup(`console.error('error: player_core_rejected: bad keys');
+  const s = setup(`console.error('error: pack_rejected: bad keys');
 process.exit(1);`);
   try {
     const states: ChildState[] = [];
@@ -281,8 +281,8 @@ process.exit(1);`);
       captureDir: s.dir, prefix: s.prefix, timeScale: 0.01, onStatus: (x) => states.push(x) });
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'));
-    assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'player_core_rejected', detail: 'bad keys' });
-    assert.deepEqual(r.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'player_core_rejected: bad keys' });
+    assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'pack_rejected', detail: 'bad keys' });
+    assert.deepEqual(r.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'pack_rejected: bad keys' });
   } finally {
     s.done();
   }
@@ -748,9 +748,9 @@ test('host link: character_change_failed\'s detail and the hello\'s fallback rea
   const avatar = new FakeAvatar(link, { replies: true });
   try {
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [],
-      fallback: { requested: 'birch', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+      fallback: { requested: 'birch', code: 'invalid_persona_or_lore', detail: 'persona.json: bad json' } });
     assert.ok(await until(2, () => events.length === 1));
-    assert.deepEqual(events[0], { kind: 'current', id: 'aster', fallback: { requested: 'birch', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+    assert.deepEqual(events[0], { kind: 'current', id: 'aster', fallback: { requested: 'birch', code: 'invalid_persona_or_lore', detail: 'persona.json: bad json' } });
     link.sendSetCharacter('cedar', null);
     avatar.send({ type: 'character_change_failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
     assert.ok(await until(2, () => events.length === 2));

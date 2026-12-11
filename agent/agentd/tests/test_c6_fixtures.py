@@ -332,7 +332,7 @@ class C6FixtureTest(unittest.TestCase):
         self.server.share_page_text = False
         status, real = self.get("/observation/state", UI)
         self.assertEqual(status, 200)
-        fixture = FIXTURES.parents[1] / "ui-bridge" / "responses" / "observation-state-unauthorized.json"
+        fixture = FIXTURES / "observation-state-unauthorized.json"
         self.assertEqual(real, json.loads(fixture.read_text(encoding="utf-8")))
 
     def test_task_understanding_with_observation_frames_matches_fixture(self):

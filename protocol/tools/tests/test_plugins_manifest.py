@@ -60,9 +60,9 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_a_missing_field_is_named(self):
         bad = copy.deepcopy(MANIFEST)
-        del entry(bad, "screen_reading")["version"]
+        del entry(bad, "screen_reading")["permissions"]
         del entry(bad, "computer_use")["web"]["settings"]
-        self.refused(bad, "screen_reading: version", "computer_use: web.settings")
+        self.refused(bad, "screen_reading: permissions", "computer_use: web.settings")
 
     def test_a_wrong_type_is_named(self):
         bad = copy.deepcopy(MANIFEST)
@@ -74,27 +74,11 @@ class PluginManifestTest(unittest.TestCase):
         bad.append(copy.deepcopy(entry(bad, "external_access")))
         self.refused(bad, "external_access: id")
 
-    def test_a_dependency_on_no_plug_in_is_named(self):
-        bad = copy.deepcopy(MANIFEST)
-        entry(bad, "daily_brief")["dependencies"] = ["screen_awarenes"]
-        self.refused(bad, "daily_brief: dependencies", "screen_awarenes")
-
-    def test_a_dependency_cycle_is_named(self):
-        bad = copy.deepcopy(MANIFEST)
-        entry(bad, "motion_generation")["dependencies"] = ["motion_capture"]
-        entry(bad, "motion_capture")["dependencies"] = ["motion_generation"]
-        self.refused(bad, "motion_generation: dependencies", "motion_capture")
-
     def test_two_plug_ins_owning_one_resource_are_named(self):
         bad = copy.deepcopy(MANIFEST)
         entry(bad, "personal_agent")["web"]["pages"].append("overview")
         entry(bad, "motion_capture")["required_services"].append("motion")
         self.refused(bad, "personal_agent: web.pages", "daily_brief", "motion_capture: required_services", "motion_generation")
-
-    def test_a_default_plug_in_on_one_off_by_default_is_named(self):
-        bad = copy.deepcopy(MANIFEST)
-        entry(bad, "light_ai")["dependencies"] = ["screen_awareness"]
-        self.refused(bad, "light_ai: dependencies", "screen_awareness")
 
     def test_shared_routes_and_subsystems_stay_allowed(self):
         shared = [p["id"] for p in MANIFEST if "/approvals" in p["agentd"]["routes"]]

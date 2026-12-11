@@ -30,7 +30,7 @@ async function body(r: (typeof backed)[number]): Promise<unknown> {
 
 describe('fake agentd bodies match the C6 fixtures', () => {
   it('matches the observation state when observation is not authorized', async () => {
-    const fixture: unknown = JSON.parse(readFileSync(new URL('../../../protocol/ui-bridge/responses/observation-state-unauthorized.json', import.meta.url), 'utf8'));
+    const fixture: unknown = JSON.parse(readFileSync(new URL('observation-state-unauthorized.json', FIXTURES), 'utf8'));
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const res = await bridge.agentd.request('GET', '/observation/state?demo=unauthorized');
     expect(res.status).toBe(200);
