@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { MOTION_PROMPT_MAX } from '../../bridge/character';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';

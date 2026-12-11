@@ -8,7 +8,7 @@ import { motionGroups } from '../../../bridge/motionGroups';
 import { ErrBar, Skel } from '../../../ui';
 import { GameSeg, MicroLabel } from '../../../ui/game';
 import { failure } from '../api';
-import type { Toast } from '../../../features/character/feedback';
+import type { Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import { Candidates } from './Candidates';

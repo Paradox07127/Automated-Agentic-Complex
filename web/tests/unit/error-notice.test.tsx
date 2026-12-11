@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import errors from '../../../protocol/errors/errors.json';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { ErrorNotice } from '../../src/ui/ErrorNotice';
+import { ErrorNotice } from '../../src/features/error';
 
 const ROW = Object.fromEntries(errors.errors.map((e) => [e.code, e]));
 const row = (code: string) => ROW[code]!;

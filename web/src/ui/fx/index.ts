@@ -6,4 +6,4 @@ export * from './MaskSweep';
 export * from './RadialFill';
 export * from './Stage3D';
 export * from './useGameClip';
-export { fxCalm } from './motion';
+export { animate, fxCalm, playOnce } from './motion';

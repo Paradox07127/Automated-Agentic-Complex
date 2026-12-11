@@ -10,7 +10,7 @@ import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
 import { MicroLabel } from '../../ui/game';
-import { MessageText } from '../chat/MessageText';
+import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Pin, Warn } from './Glyphs';
 import { pendingOf } from './model';

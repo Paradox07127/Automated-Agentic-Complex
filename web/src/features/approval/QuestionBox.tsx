@@ -2,9 +2,8 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountdownRing } from '../../charts';
 import { type Question } from '../../domain';
-import { Btn, OptionRow, TextArea } from '../../ui';
+import { Btn, OptionRow, TextArea, useCountdown } from '../../ui';
 import { DecisionBar } from './DecisionBar';
-import { useCountdown } from './useCountdown';
 import { WaitMeter } from './WaitMeter';
 import styles from './QuestionBox.module.css';
 

@@ -1,5 +1,10 @@
-import i18next from '../../i18n';
-import type { GroupId } from './registry';
+// Tabs of pages that the shell's nav targets and palette hints name.
+import i18next from '../i18n';
+
+/** The 简报 page's four tabs. */
+export type BriefTab = 'ov' | 'char' | 'tm' | 'dt';
+
+export type GroupId = 'general' | 'behavior' | 'render' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
 
 const group = (id: GroupId) => ({
   id,

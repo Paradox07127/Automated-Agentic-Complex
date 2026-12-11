@@ -12,7 +12,7 @@ import type {
   WireModelTest,
   WireScope,
 } from './wire';
-import { RUNTIME_ERROR } from './fields';
+import { RUNTIME_ERROR } from '../../domain/runtimeError';
 import i18next from '../../i18n';
 
 export const clock = appNow;

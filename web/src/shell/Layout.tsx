@@ -9,9 +9,9 @@ import { HeaderSlotContext } from './headerSlot';
 import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
+import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { HelpPanel } from '../features/help';
 import { GuideLayer } from '../guide/GuideLayer';
-import type { WireCapabilities } from '../pages/diag/wire';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -48,7 +48,7 @@ export function Layout() {
     let latest = 0;
     const refresh = () => {
       const mine = ++latest;
-      void bridge.agentd.request<WireCapabilities>('GET', '/capabilities').then(
+      void bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities').then(
         (r) => {
           if (live && mine === latest && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
         },

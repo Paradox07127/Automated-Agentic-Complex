@@ -4,7 +4,8 @@ import { fromRuntimePublic } from '../../src/domain';
 import { pick, RUNTIMES, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { DEMO_SCHEMA } from '../../src/mock/settings';
-import { ARCHIVE, KERNEL_LABEL, RUNTIME_ERROR, runtimeBody } from '../../src/pages/settings/fields';
+import { RUNTIME_ERROR } from '../../src/domain/runtimeError';
+import { ARCHIVE, KERNEL_LABEL, runtimeBody } from '../../src/pages/settings/fields';
 import { deleteConfirm } from '../../src/pages/settings/model';
 import { GROUP_IDS, labelOf, REGISTRY, searchSettings } from '../../src/pages/settings/registry';
 

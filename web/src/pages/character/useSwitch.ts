@@ -4,7 +4,7 @@ import { getBridge, type BridgeError, type CharacterSwitchResult } from '../../b
 import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { failureLine, parseFailure, type Failure } from '../../domain/errorText';
-import { SWITCH_STAGES } from '../../features/character/tables';
+import { SWITCH_STAGES } from './switchStages';
 
 export type SwitchState =
   | { phase: 'idle' }

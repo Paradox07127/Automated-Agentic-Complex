@@ -1,7 +1,9 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TILT_MAX } from './useInspect';
 import styles from './ViewCube.module.css';
+
+/** The inspect camera's pitch limit in degrees, either way: the top and bottom faces look from it. */
+export const TILT_MAX = 80;
 
 /** Each face's view; without `turn` the camera keeps its own. The right face is turn −90, where a drag to the left takes the camera. */
 const FACES = [

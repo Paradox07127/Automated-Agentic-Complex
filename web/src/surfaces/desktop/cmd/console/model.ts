@@ -43,25 +43,6 @@ export function doingOf(presence: unknown): string | null {
   return str(obj(obj(presence)?.role)?.doing);
 }
 
-/** The shell's runtime snapshot, kept current; null until read. */
-export function useRuntime(): RuntimeSnapshot | null {
-  const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
-  useEffect(() => {
-    const bridge = getBridge();
-    let live = true;
-    bridge.app.runtime().then(
-      (r) => live && setRuntime((prev) => prev ?? r),
-      () => {},
-    );
-    const off = bridge.app.onRuntime(setRuntime);
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
-  return runtime;
-}
-
 /** 最近消息's rows as native keeps them; empty until pushed. */
 export function useRecent(): RecentAnnouncement[] {
   const [rows, setRows] = useState<RecentAnnouncement[]>([]);

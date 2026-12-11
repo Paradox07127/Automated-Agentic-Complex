@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
-import { MessageText } from './MessageText';
+import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { Head, Who } from './TextMessage';
 import styles from './Messages.module.css';

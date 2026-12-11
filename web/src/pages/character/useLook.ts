@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type AvatarState } from '../../bridge';
+import { ROSTER_KEY } from '../../data/roster';
 
 /** What the avatar shows now, then the menus and the resize overlay; a push beats a later state() reply. */
 export function useLook() {
@@ -39,7 +40,7 @@ export function useRosterFollowsLook(id: string | null) {
   const qc = useContext(QueryClientContext);
   const worn = useRef(id);
   useEffect(() => {
-    if (worn.current != null && id !== worn.current) void qc?.invalidateQueries({ queryKey: ['character', 'list'] });
+    if (worn.current != null && id !== worn.current) void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
     worn.current = id;
   }, [id, qc]);
 }

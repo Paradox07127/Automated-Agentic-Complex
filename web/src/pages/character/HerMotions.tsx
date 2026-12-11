@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import { motionImportReason } from '../../features/character/labels';
 import { Btn, Dialog, Empty, ErrBar, Icon, IconBtn, SecHead, type IconName } from '../../ui';
 import { DarkRow } from '../../ui/game';

@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CHAR_SECTIONS, LIGHT_PAD, SHOWN_WHEN, type CharTab } from '../../src/pages/character/sections';
-import { SETTING_GROUPS } from '../../src/pages/settings/groups';
+import { SETTING_GROUPS } from '../../src/domain/pageTabs';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { REGISTRY } from '../../src/pages/settings/registry';
 import { setNavRouter } from '../../src/shell/nav';

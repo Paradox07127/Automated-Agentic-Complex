@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type BridgeError } from '../../bridge';
 import { checkPackages, installPackages, type PackageCandidate, type PackageRelation } from '../../bridge/character';
 import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { Btn, Dialog, Switch } from '../../ui';
-import { ErrorNotice } from '../../ui/ErrorNotice';
+import { ErrorNotice } from '../../features/error';
 import styles from './PackageImport.module.css';
 
 type Item = { index: number; replace: boolean };

@@ -5,7 +5,7 @@ import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useH
 import { toast, type PushToast } from '../../../shell/toast';
 import { ErrBar, Skel, Slider, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
-import type { Toast } from '../../../features/character/feedback';
+import type { Toast } from '../../../shell/feedback';
 import { LIGHT_PAD, type CharTab } from '../../character/sections';
 import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
 import { readFail, saveSettings, useCharSettings } from '../../character/settings';

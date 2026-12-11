@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { MessageText } from '../../src/pages/chat/MessageText';
+import { MessageText } from '../../src/features/message';
 
 let bridge: AgenticComplexBridge;
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import { Btn, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';

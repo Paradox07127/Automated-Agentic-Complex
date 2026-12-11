@@ -1,16 +1,14 @@
 import { useCallback, useContext, useMemo } from 'react';
 import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
-import { SETTING_GROUPS } from './groups';
 import type { Capabilities } from '../../bridge';
+import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
-
-export type GroupId = 'general' | 'behavior' | 'render' | 'speak' | 'perm' | 'privacy' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
 
 // 能力, 感知 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
 export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);

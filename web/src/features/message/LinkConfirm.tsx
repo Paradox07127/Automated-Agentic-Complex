@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { Btn, Dialog, Icon, OverlayPortal, reasonOf, useOverlayFocus } from '../../ui';
-import styles from './Messages.module.css';
+import styles from './Message.module.css';
 
 /** The address when it is http or https; null for anything else (javascript:, file:, relative paths). */
 export function webUrl(href: string): URL | null {

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type PreviewView } from '../../bridge';
 import { PREVIEW_LAYER } from '../../features/character/usePreview';
+import { TILT_MAX } from '../../features/character/ViewCube';
 
 /** Degrees per device pixel of drag, on her yaw and on her pitch. */
 const TURN_PER_PX = 0.5;
-export const TILT_MAX = 80;
 /** A wheel scales the zoom by exp(deltaY × this); a pinch (Chromium's wheel with `ctrlKey`) by exp(deltaY × PINCH_PER_PX). */
 const ZOOM_PER_PX = 0.0015;
 const PINCH_PER_PX = 0.01;

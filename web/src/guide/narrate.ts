@@ -4,7 +4,7 @@ import { get, previewVoice, readCharacterVoice } from '../bridge/agentd';
 import { speechGain, toBuffer } from '../domain/pcm';
 import type { WireVoiceTuning } from '../domain/wire';
 import { language } from '../i18n';
-import { voiceLanguage } from '../pages/character/voiceLines';
+import { voiceLanguage } from '../domain/pcm';
 
 export interface Narrator {
   /** Reads `text`; a line still loading or playing stops first. */

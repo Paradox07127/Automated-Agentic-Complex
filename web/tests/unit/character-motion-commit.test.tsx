@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook, screen } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { Toast } from '../../src/features/character/feedback';
+import type { Toast } from '../../src/shell/feedback';
 import { MOTIONS } from '../../src/mock/character';
 import { Commit, type CommitProps } from '../../src/pages/character/Commit';
 import { useMotions } from '../../src/pages/character/useMotions';

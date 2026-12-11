@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { Icon, Tabs } from '../../ui';
-import { SETTING_GROUPS } from './groups';
-import { GROUP_ICON, type GroupId } from './registry';
+import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
+import { GROUP_ICON } from './registry';
 import styles from './SetNav.module.css';
 
 /** Settings search (⌘F) in the top bar: a white capsule; Enter opens the first result. On the smallest window it folds to a round button until focused. */

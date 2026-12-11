@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { MotionPlaylist } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, SecHead } from '../../ui';
-import { useGameClip } from '../../ui/fx/useGameClip';
+import { useGameClip } from '../../ui/fx';
 import { GameSeg, YellowKey } from '../../ui/game';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';

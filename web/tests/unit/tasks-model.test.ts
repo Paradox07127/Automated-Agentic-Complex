@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { countWaiting, effectiveState } from '../../src/domain';
 import { ACTIVE_RUNS, APPROVALS, DELIVERIES, GOALS, NOW, PENDING, QUESTIONS, SESSIONS, TASKS } from '../../src/mock/fixtures';
 import type { TasksBase } from '../../src/data/tasksBase';
-import { deriveView, emptyLocal, nextAfter, pendingOf, stopMark, stoppable } from '../../src/pages/tasks/model';
+import { stoppable } from '../../src/domain';
+import { deriveView, emptyLocal, nextAfter, pendingOf, stopMark } from '../../src/pages/tasks/model';
 import { A1, A2, A3, DLV_T1_V2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 
 const base: TasksBase = {

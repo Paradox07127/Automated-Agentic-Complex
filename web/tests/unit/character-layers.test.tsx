@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { ROSTER_KEY } from '../../src/data/roster';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
@@ -168,7 +169,7 @@ describe('角色页 · 服装分层', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(invalidate).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { name: /^制服/ }));
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['character', 'list'] }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ROSTER_KEY }));
   });
 
   it('marks an imported appearance MOD in the appearance rows', () => {

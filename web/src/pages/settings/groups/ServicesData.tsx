@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import type { RuntimeSnapshot } from '../../../bridge/runtimeSnapshot';
 import type { ServiceActionResult, ServiceId, ServiceRecord } from '../../../bridge/services';
+import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { Region, type RegionSource } from '../../../ui';
 import { readServices } from '../api';
 import { useSettings } from '../ctx';
@@ -21,26 +21,6 @@ const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], '
   stop_failed: null,
 };
 
-/** app.runtime's `services`, kept current, and a read again after an op; null until read. */
-function useServiceRuntimes(): [RuntimeSnapshot['services'] | null, () => void] {
-  const [services, setServices] = useState<RuntimeSnapshot['services'] | null>(null);
-  useEffect(() => {
-    const bridge = getBridge();
-    let live = true;
-    bridge.app.runtime().then(
-      (r) => live && setServices((prev) => prev ?? r.services),
-      () => {},
-    );
-    const off = bridge.app.onRuntime((r) => setServices(r.services));
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
-  const reread = useCallback(() => void getBridge().app.runtime().then((r) => setServices(r.services), () => {}), []);
-  return [services, reread];
-}
-
 /** 服务: config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用.
  *  Then 组件 and 网络, which do not wait for the services' read; the voice card shows the built-in engine of 组件's read. */
 export function ServicesData() {
@@ -48,7 +28,9 @@ export function ServicesData() {
   const { model, ro, goPage } = useSettings();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
-  const [runtimes, rereadRuntimes] = useServiceRuntimes();
+  // app.runtime's `services`, read again after an op.
+  const [runtime, rereadRuntimes] = useRuntimeSnapshot();
+  const runtimes = runtime?.services;
   const components = useComponents();
 
   const read = useCallback(

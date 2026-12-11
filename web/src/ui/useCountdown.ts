@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isStill } from '../../ui/still';
+import { isStill } from './still';
 
 /**
  * Seconds left, counting down once a second from `secondsLeft`; restarts when the input changes.

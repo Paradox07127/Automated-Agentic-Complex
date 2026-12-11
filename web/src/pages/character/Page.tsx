@@ -12,16 +12,18 @@ import { Btn, CharacterArt, Empty, ErrBar, Icon, Menu, Spinner, Switch } from '.
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
-import { pageNow, useFeedback, usePageParams, type Toast } from '../../features/character/feedback';
+import { appNow } from '../../bridge/clock';
+import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { MmdPage } from '../mmd/Page';
 import { MotionSettings } from './motions/MotionSettings';
 import { usePackageImport } from './PackageImport';
 import { bytesOf, sizeText } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
-import { SWITCH_STAGES } from '../../features/character/tables';
+import { SWITCH_STAGES } from './switchStages';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
+import { useRoster } from '../../data/roster';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
@@ -130,14 +132,14 @@ export function CharacterPage() {
   // A finished MMD sync changes her actions.
   useMmdSync(canAvatar);
 
-  const list = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: canAvatar });
+  const list = useRoster(canAvatar);
   // Page clock of the last state read: where the curves stop when agentd goes away.
   const [readAt, setReadAt] = useState<number>();
   const cs = useQuery({
     queryKey: ['character', 'state'],
     queryFn: async () => {
       const s = await readState();
-      setReadAt(pageNow());
+      setReadAt(appNow());
       return s;
     },
   });

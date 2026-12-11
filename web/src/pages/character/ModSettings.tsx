@@ -6,7 +6,7 @@ import { ErrBar, Icon, SecHead, SRow, Switch } from '../../ui';
 import { Diamond, Stepper, WhiteCapsule } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';

@@ -1,6 +1,6 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../design/gameClips.generated';
-import { fxCalm, playOnce } from '../ui/fx/motion';
+import { fxCalm, playOnce } from '../ui/fx';
 import { runsEnd, startClip } from '../ui/ToggleClip';
 
 /** The out clip each page plays on its leaving copy. */

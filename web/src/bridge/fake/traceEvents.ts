@@ -2,7 +2,7 @@
 import { isoToMs } from '../../domain';
 import { NOW } from '../../mock/fixtures';
 import type { MockRoute } from '../../mock/types';
-import { lanesDemo } from '../../pages/trace/lanesDemo';
+import { lanesDemo } from '../../mock/lanesDemo';
 import type { TraceEvent, TraceEventsPage } from '../traceEvents';
 
 const PAGE_MAX = 200;

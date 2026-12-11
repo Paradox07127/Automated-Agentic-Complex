@@ -1,9 +1,13 @@
-// Label tables of src/features keyed by ids from data: every id the code knows reads as words in each display language.
+// Label tables of the `features` namespace keyed by ids from data: every id the code knows reads as words in each display language.
 import { afterAll, describe, expect, it } from 'vitest';
 import zh from '../../../protocol/i18n/zh-Hans/features.json';
 import { dangerRuleText } from '../../src/features/approval';
-import { ADJUSTED, BEAT_SOURCE, BEHAVIOR, CAUSE_SHORT, CAUSES, doing, MMD_IGNORED_REASON, OUTFIT_IMPORT_REASON, outfitImportWarning, PLAY_REFUSED, SECTIONS, stateWord } from '../../src/features/character/labels';
-import { CAUSE_LABELS, SWITCH_STAGE_LABELS } from '../../src/features/character/tables';
+import { BEHAVIOR, doing, PLAY_REFUSED, stateWord } from '../../src/features/character/labels';
+import { CAUSE_LABELS } from '../../src/features/character/tables';
+import { ADJUSTED, OUTFIT_IMPORT_REASON, outfitImportWarning, SECTIONS } from '../../src/pages/character/labels';
+import { SWITCH_STAGE_LABELS } from '../../src/pages/character/switchStages';
+import { BEAT_SOURCE, CAUSE_SHORT, CAUSES } from '../../src/pages/diag/stateLabels';
+import { MMD_IGNORED_REASON } from '../../src/pages/mmd/labels';
 import { importStageLabel } from '../../src/features/character/useImportState';
 import { DECIDE_FAIL } from '../../src/features/task';
 import i18n, { UI_LANGUAGES } from '../../src/i18n';

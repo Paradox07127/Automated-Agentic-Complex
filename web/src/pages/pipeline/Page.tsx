@@ -15,7 +15,8 @@ import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel, SkelShapes } from '.
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
-import { KEY, nowOf, pageNow, readTask, taskGuessOf, usePageParams } from '../observe/data';
+import { usePageParams } from '../../shell/feedback';
+import { KEY, nowOf, pageNow, readTask, taskGuessOf } from '../observe/data';
 import { useDiagStream } from '../diag/useDiag';
 import { useNow } from '../overview/nav';
 import { useActions } from '../observe/useActions';

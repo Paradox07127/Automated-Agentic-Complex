@@ -2,8 +2,7 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import { DEFAULT_PINS, ITEM_ORDER, type BriefDay, type BriefItemId } from './briefDay';
 import type { DayTimeline } from './DayTimeline';
-
-export type BriefTab = 'ov' | 'char' | 'tm' | 'dt';
+import type { BriefTab } from '../../domain/pageTabs';
 
 /** Where a readout leads: `open` shows the items it counts, `to` ends its button's name. */
 export interface ItemLink {

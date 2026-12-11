@@ -3,7 +3,7 @@ import type { RuntimeInfo } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
 import { useSettings } from './ctx';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from './fields';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../../domain/runtimeError';
 import { runInTerminal } from './terminal';
 
 /** The chain's nodes, by index. */

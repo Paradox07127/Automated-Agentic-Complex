@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
+import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime } from '../../data/runtime';
 import { TasksLoadError, type TasksBase } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
@@ -272,8 +273,8 @@ export interface ChatCharacter {
 /** The shell's characters, one tab each; `shown` is the one the shell runs (replies by another are signed with theirs). The character page reads the same entry, so an import shows up here. */
 export function useCharacters() {
   return useQuery({
-    queryKey: ['character', 'list'],
-    queryFn: () => getBridge().character.list(),
+    queryKey: ROSTER_KEY,
+    queryFn: readRoster,
     select: (list) => ({
       list: list.map((c): ChatCharacter => ({ id: c.id, name: c.name, ...(c.head ? { head: c.head } : {}) })),
       shown: list.find((c) => c.active)?.id ?? null,

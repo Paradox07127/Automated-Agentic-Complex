@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { messageBlocks } from '../../../pages/chat/MessageText';
+import { messageBlocks } from '../../../features/message';
 import type { NavTarget } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
 import { failOf, type Bar } from '../comm/commReducer';

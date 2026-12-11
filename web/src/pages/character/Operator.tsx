@@ -9,7 +9,7 @@ import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
-import type { ConfirmSpec, Toast } from '../../features/character/feedback';
+import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { CharKeys, HeadStrip } from './HeadStrip';
 import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';

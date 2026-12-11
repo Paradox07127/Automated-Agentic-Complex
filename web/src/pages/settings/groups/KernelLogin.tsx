@@ -3,7 +3,7 @@ import { codeText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import { failure, loginCancel, loginLogout, loginStart } from '../api';
 import { useSettings } from '../ctx';
-import { RUNTIME_ERROR } from '../fields';
+import { RUNTIME_ERROR } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 

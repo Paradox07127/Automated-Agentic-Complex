@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { MessageCode } from './MessageCode';
 import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
-import styles from './Messages.module.css';
+import styles from './Message.module.css';
 
 const KEYWORD = /(~\/[^\s，。、「」]+|[\w-]+\.(?:md|csv|swift|json|log)|\b[A-Z][a-z]+[A-Z][A-Za-z]+\b)/;
 /** A bare web address; it stops before full-width punctuation and brackets. */

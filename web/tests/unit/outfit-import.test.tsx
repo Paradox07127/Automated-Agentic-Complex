@@ -1,16 +1,17 @@
 // 外观的「导入」页签的黄色键调 character.importOutfit，进度卡跟着导入走；导入完「刚导入」横幅落在模组设置或外观最上面；导入的外观在外观页签的行上删除。
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { useRoster } from '../../src/data/roster';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
-import type { Toast } from '../../src/features/character/feedback';
+import type { Toast } from '../../src/shell/feedback';
 import { OUTFIT_IMPORT_REASONS } from '../../src/domain/outfitReasons.generated';
-import { OUTFIT_IMPORT_REASON, outfitImportReason, outfitImportUnknown, outfitImportWarning } from '../../src/features/character/labels';
+import { OUTFIT_IMPORT_REASON, outfitImportReason, outfitImportUnknown, outfitImportWarning } from '../../src/pages/character/labels';
 
 const noop = () => {};
 
@@ -26,9 +27,9 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-/** The roster comes from the page's `['character', 'list']` query, as in Page.tsx; the page opens on 导入. */
+/** The roster comes from useRoster, as in Page.tsx; the page opens on 导入. */
 function Harness({ toast, pane, current }: { toast: Toast; pane: 'import' | 'look' | 'motion'; current?: string | undefined }) {
-  const list = useQuery({ queryKey: ['character', 'list'], queryFn: () => window.agenticComplex!.character.list() });
+  const list = useRoster(true);
   if (!list.data) return null;
   const cur = current ?? list.data.find((c) => c.active)?.id ?? list.data[0]?.id ?? '';
   return (

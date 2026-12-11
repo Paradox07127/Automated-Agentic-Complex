@@ -1,7 +1,7 @@
 // 动作线: which lane each T1 kind is drawn in, and the causation walk over the demo stretch.
 import { describe, expect, it } from 'vitest';
 import { causesOf, effectsOf, laneOf, lanesOf, pack, SOURCES, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
-import { lanesDemo } from '../../src/pages/trace/lanesDemo';
+import { lanesDemo } from '../../src/mock/lanesDemo';
 
 const NOW = Date.parse('2026-11-22T10:00:00-05:00');
 const demo = lanesDemo(NOW);

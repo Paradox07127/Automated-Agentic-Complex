@@ -5,7 +5,8 @@ import { Btn, FilterChips, Icon, IconBtn, SecHead, Switch } from '../../ui';
 import { DarkRow, Diamond, type DarkRowMark } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useCompact } from './compact';
-import { motionFormatLabel, SECTIONS } from '../../features/character/labels';
+import { motionFormatLabel } from '../../features/character/labels';
+import { SECTIONS } from './labels';
 import styles from './MotionTable.module.css';
 
 export interface MotionRow {

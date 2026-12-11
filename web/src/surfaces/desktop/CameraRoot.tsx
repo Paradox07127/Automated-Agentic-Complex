@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
-import { ViewCube } from '../../pages/character/ViewCube';
+import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';

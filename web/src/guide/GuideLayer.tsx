@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
+import { useRoster } from '../data/roster';
 import { GUIDE_DEMO } from '../shell/demo';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
@@ -47,7 +47,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   current.current = page;
   const starting = useRef(false);
   const bridge = getBridge();
-  const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: bridge.capabilities.avatar && run != null });
+  const roster = useRoster(bridge.capabilities.avatar && run != null);
   const me = roster.data?.find((c) => c.active);
   const [voice, setVoice] = useState<Narrator | null>(null);
 

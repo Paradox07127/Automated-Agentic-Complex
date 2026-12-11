@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../bridge';
-import { failureWords, type Failure, type FailureComponent } from '../domain/errorText';
-import { Btn } from './Btn';
-import { ErrBar } from './ErrBar';
-import { Fold } from './Fold';
+import { getBridge } from '../../bridge';
+import { failureWords, type Failure, type FailureComponent } from '../../domain/errorText';
+import { Btn, ErrBar, Fold } from '../../ui';
 import styles from './ErrorNotice.module.css';
 
 /**

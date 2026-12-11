@@ -10,7 +10,8 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, ErrBar, Spinner } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { failure, readHistory, readState, resetState } from '../character/api';
-import { pageNow, useFeedback } from '../../features/character/feedback';
+import { appNow } from '../../bridge/clock';
+import { useFeedback } from '../../shell/feedback';
 import { RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { BEAT_LIMIT, readBeats } from './beats';
 import { Behavior, type Range } from './Behavior';
@@ -26,19 +27,19 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const fb = useFeedback();
   const qc = useQueryClient();
   const [range, setRange] = useState<Range>('today');
-  const now = pageNow();
+  const now = appNow();
   // Page clock of the last state read: where the curves stop when agentd goes away.
   const [readAt, setReadAt] = useState<number>();
   const cs = useQuery({
     queryKey: ['character', 'state'],
     queryFn: async () => {
       const s = await readState();
-      setReadAt(pageNow());
+      setReadAt(appNow());
       return s;
     },
   });
-  const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', pageNow()) });
-  const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, pageNow())) });
+  const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', appNow()) });
+  const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, appNow())) });
   const conn = useAgentdConnection();
   const host = useHostCharacter(getBridge().capabilities.avatar);
 

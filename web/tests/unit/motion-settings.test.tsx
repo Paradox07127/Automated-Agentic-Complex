@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import type { Toast } from '../../src/features/character/feedback';
+import type { Toast } from '../../src/shell/feedback';
 import type { MotionGraph } from '../../src/pages/character/motions/graph';
 import { laneText } from '../../src/pages/character/motions/LoopMap';
 import { MotionSettings } from '../../src/pages/character/motions/MotionSettings';

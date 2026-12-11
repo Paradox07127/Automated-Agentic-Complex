@@ -2,7 +2,7 @@
 // max(200 ms, out), then the entering section plays its in clip; a new switch cancels the run. The rail and the stage stay.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
-import { animate, fxCalm } from '../../ui/fx/motion';
+import { animate, fxCalm } from '../../ui/fx';
 
 /** waitOutDuration's floor. */
 const WAIT = 200;

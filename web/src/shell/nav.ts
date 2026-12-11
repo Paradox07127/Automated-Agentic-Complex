@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { AnyRouter } from '@tanstack/react-router';
 import i18next from '../i18n';
-import type { BriefTab } from '../pages/overview/briefTabs';
+import type { BriefTab } from '../domain/pageTabs';
 import type { PageRoute } from './types';
 
 /**

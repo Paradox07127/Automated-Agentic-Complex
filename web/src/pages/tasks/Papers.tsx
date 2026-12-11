@@ -3,11 +3,9 @@ import { useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { AGENT_NAME, isUrgent, type Approval, type Delivery, type Question } from '../../domain';
 import { verifyText } from '../../domain/errorText';
-import { DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
-import { CmdBlock } from '../../features/approval/CmdBlock';
-import { useCountdown } from '../../features/approval/useCountdown';
+import { CmdBlock, DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
-import { Btn, InfoTip, Kbd } from '../../ui';
+import { Btn, InfoTip, Kbd, useCountdown } from '../../ui';
 import styles from './Paper.module.css';
 
 /** A broker approval, or a role's exact-call approval (an interaction of kind approval). */

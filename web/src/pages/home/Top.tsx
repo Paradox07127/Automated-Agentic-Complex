@@ -1,29 +1,9 @@
-import { useEffect, useState } from 'react';
-import { getBridge } from '../../bridge';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { StatusLamp, StatusRow } from '../../ui/game';
 import type { Box } from './geometry';
-
-/** The shell's runtime snapshot, kept current; null until read, and on a host without app.runtime. */
-function useRuntime(): RuntimeSnapshot | null {
-  const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
-  useEffect(() => {
-    const bridge = getBridge();
-    let live = true;
-    bridge.app.runtime().then(
-      (r) => live && setRuntime((prev) => prev ?? r),
-      () => {},
-    );
-    const off = bridge.app.onRuntime(setRuntime);
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
-  return runtime;
-}
 
 /** The lamp's state for each component state: ✓ runs, □ waits, ■ failed, • idle. */
 type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
@@ -64,7 +44,7 @@ function backend(state: RuntimeChildState | undefined, conn: Conn): [Lamp, strin
 
 /** The components the shell runs, each with its state, across the top of the watch; without app.runtime, 后台 alone. */
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
-  const rt = useRuntime();
+  const [rt] = useRuntimeSnapshot();
   const rows: Array<[string, [Lamp, string]]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn)]];
   if (rt) rows.push([i18next.t('common:nav.operator'), processState(rt.processes.avatar.state)], [i18next.t('plugins:voice'), tts(rt.tts)]);
   return <StatusRow box={box} items={rows.map(([name, [tone, state]]) => ({ name, failed: tone === 'failed', state: <StatusLamp size="sm" state={tone} label={state} /> }))} />;

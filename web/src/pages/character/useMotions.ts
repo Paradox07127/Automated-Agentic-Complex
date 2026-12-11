@@ -1,9 +1,10 @@
 import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { failureLine } from '../../domain/errorText';
-import { ADJUSTED, PLAY_REFUSED, playRefusedSeverity, SECTIONS } from '../../features/character/labels';
+import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
+import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
 

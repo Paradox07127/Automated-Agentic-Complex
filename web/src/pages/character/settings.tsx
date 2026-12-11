@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
+import { useRoster } from '../../data/roster';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Slider, Switch } from '../../ui';
@@ -20,7 +21,7 @@ export const readFail = (e: unknown): string => {
 export function useCharSettings(enabled = true) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(getBridge()), enabled });
-  const list = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled });
+  const list = useRoster(enabled);
   // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
   /** After a save: the written values become the read. */

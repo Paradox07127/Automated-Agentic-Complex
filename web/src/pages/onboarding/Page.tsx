@@ -11,7 +11,7 @@ import { ActionBar, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
-import type { GroupId } from '../settings/registry';
+import type { GroupId } from '../../domain/pageTabs';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';

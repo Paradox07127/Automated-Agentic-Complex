@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { IconBtn } from '../../ui';
-import styles from './Messages.module.css';
+import styles from './Message.module.css';
 
 /** A fenced code block of a reply, with a copy button over its top right. */
 export function MessageCode({ code }: { code: string }) {

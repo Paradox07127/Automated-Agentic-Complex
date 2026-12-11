@@ -1,9 +1,10 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type BridgeError } from '../../bridge';
+import { ROSTER_KEY } from '../../data/roster';
 import i18next from '../../i18n';
-import type { Toast } from '../../features/character/feedback';
-import { outfitImportReason, outfitImportWarning } from '../../features/character/labels';
+import type { Toast } from '../../shell/feedback';
+import { outfitImportReason, outfitImportWarning } from './labels';
 
 export interface OutfitImport {
   state: 'idle' | 'busy' | 'done' | 'error';
@@ -67,7 +68,7 @@ export function useOutfitImport(
             const words = r.warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin'));
             toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: r.warnings.length, words }), { severity: 'warning' });
           }
-          void Promise.resolve(qc?.invalidateQueries({ queryKey: ['character', 'list'] }))
+          void Promise.resolve(qc?.invalidateQueries({ queryKey: ROSTER_KEY }))
             .then(() => (owns() ? now.current.onImported?.(r.appearance, owns) : undefined))
             .finally(() => setState('done'));
         },
@@ -86,7 +87,7 @@ export function useOutfitImport(
           setRemoving(false);
           setLanded((l) => (l?.id === id ? null : l));
           toast(i18next.t('character:outfitImport.removed', { name }));
-          void qc?.invalidateQueries({ queryKey: ['character', 'list'] });
+          void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
         },
         (e: unknown) => {
           setRemoving(false);

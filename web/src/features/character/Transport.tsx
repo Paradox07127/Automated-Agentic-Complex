@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress } from '../../bridge';
 import { Icon } from '../../ui';
-import type { Toast } from './feedback';
+import type { Toast } from '../../shell/feedback';
 import styles from './Transport.module.css';
 
 export type TransportOp = 'pause' | 'resume' | 'seek';

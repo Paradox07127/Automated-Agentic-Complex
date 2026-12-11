@@ -1,9 +1,8 @@
 // Mission list pieces: list title, chapter groups, mission rows and their end shapes.
 import type { CSSProperties, ReactNode } from 'react';
 import type { VisualStateKey } from '../../domain/states';
-import { Icon, Pill, SecHead } from '../../ui';
+import { Icon, Pill, SecHead, useCountdown } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { useCountdown } from '../../features/approval/useCountdown';
 import { Clock, Micro, TypeIcon } from './Glyphs';
 import type { ListRow, RowGroup, Shape } from './rows';
 import page from './Page.module.css';

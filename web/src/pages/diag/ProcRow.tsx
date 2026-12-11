@@ -3,7 +3,7 @@ import { formatClock } from '../../domain';
 import { MINUTE } from '../../domain/units';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
-import { ErrorNotice } from '../../ui/ErrorNotice';
+import { ErrorNotice } from '../../features/error';
 import { LoadBar, ReadTick, StatusLamp } from '../../ui/game';
 import { cpuParts, cpuText, memParts, memText } from './procText';
 import { LIMITS, lampOf, levelOf, PART_OF, type DiagProcess, type ProcKey } from './status';

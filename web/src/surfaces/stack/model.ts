@@ -1,7 +1,7 @@
 // Desktop floating-card stack model. Pure data and ordering rules.
 import type { DesktopStackCard } from '../../bridge/protocol';
 import type { StackCard as DomainStackCard } from '../../domain';
-import { approvalView, isApprovalCard, type ApprovalStackItem } from '../../features/approval/approvalView';
+import { approvalView, isApprovalCard, type ApprovalStackItem } from '../../features/approval';
 
 export type { DesktopStackCard } from '../../bridge/protocol';
 

@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { keyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
@@ -53,8 +53,6 @@ export interface WatchKeyProps {
   off?: string | undefined;
   /** 能力关着：键画暗、照样能点（去开关那一行）；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
-  /** 名字后的小标（PowerMark：能力关着、键照样能点） */
-  mark?: ReactNode;
   /** 右上角的红点；字是它的读屏说明（如「3 条待确认」） */
   dot?: string | undefined;
   /** 滚动列表里看得见的竖向范围（键自己的 px）：`top` 到 `bottom` 之外看不见，两端往里 `fade` px 渐隐 */
@@ -73,7 +71,7 @@ const KEY_DEPTH = 24;
 const SHIFT_BIG = [1.85, 1.2] as const;
 const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant, mark, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useKeyHover<HTMLButtonElement>();
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -98,18 +96,9 @@ export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant
             <span className={styles.icon} data-g="icon">
               <Icon name={icon} size={32} />
             </span>
-            {mark == null ? (
-              <span className={styles.name} data-g="label">
-                {title}
-              </span>
-            ) : (
-              <span className={styles.named}>
-                <span className={styles.name} data-g="label">
-                  {title}
-                </span>
-                {mark}
-              </span>
-            )}
+            <span className={styles.name} data-g="label">
+              {title}
+            </span>
           </span>
           {dot && <span className={styles.dot} role="img" aria-label={dot} title={dot} />}
           {hotkey && (

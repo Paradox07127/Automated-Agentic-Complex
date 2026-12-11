@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { Btn } from '../../../ui';
-import { ErrorNotice } from '../../../ui/ErrorNotice';
+import { ErrorNotice } from '../../../features/error';
 import type { Act } from '../../../domain/stack';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';

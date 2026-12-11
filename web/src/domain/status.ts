@@ -1,6 +1,6 @@
 import i18next from '../i18n';
 import type { EffectiveState, RunState, SessionState, VisualShape, VisualStateKey, VisualTone } from './states';
-import type { Delivery, Task } from './work';
+import type { Delivery, Session, Task } from './work';
 
 /** Failed/stopped/superseded deliveries are inspectable, but cannot be accepted by the backend. */
 export function isReviewableDelivery(d: Delivery, task?: Pick<Task, 'status'>): boolean {
@@ -54,6 +54,20 @@ export function countWaiting(
     tasks: tasks.filter((t) => effectiveState(t, ctx) === 'waiting').length,
     items: (ctx.pending ?? []).filter((p) => !p.resolved).length,
   };
+}
+
+/** jobs.py cancel settles a job only from these. */
+const JOB_STOP = ['queued', 'running', 'waiting_user', 'interrupted'];
+/** An own session's turn is running (own.py LIVE_STATES, and a turn still starting). */
+const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_approval'];
+
+/** Tasks a stop can apply to, by the route stopOne takes: a job agentd can cancel, an own session's live turn, else a live row. */
+export function stoppable(t: Task, view: { sessions: Session[] }): boolean {
+  if (t.source === 'ext') return false;
+  if (t.job_id) return JOB_STOP.includes(t.status);
+  const session = t.target === 'character' && t.task_id ? undefined : view.sessions.find((s) => s.own && s.task_id === t.id);
+  if (session) return TURN_LIVE.includes(session.state);
+  return ['running', 'queued', 'waiting_user', 'returned', 'verifying', 'needs_review'].includes(t.status);
 }
 
 export interface StateVisual {

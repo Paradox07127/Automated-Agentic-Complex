@@ -5,7 +5,7 @@ import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { Btn, Fold, Pill } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { useSettings } from '../ctx';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../fields';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';

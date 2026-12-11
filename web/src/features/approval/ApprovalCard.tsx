@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome, type CardAction } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, Fraction, Menu, type MenuItem } from '../../ui';
+import { Btn, Fraction, Menu, useCountdown, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
 import { labelTable } from '../labelTable';
 import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
@@ -11,7 +11,6 @@ import { dangerRuleText } from './dangerRule';
 import { DecisionBar } from './DecisionBar';
 import { DecisionReceipt } from './DecisionReceipt';
 import { DiffPreview } from './DiffPreview';
-import { useCountdown } from './useCountdown';
 import styles from './ApprovalCard.module.css';
 
 /** 「命中危险规则：强制推送 Git 分支」; an unknown rule keeps only the head, its code in the tooltip. */

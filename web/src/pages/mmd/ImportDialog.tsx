@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { MmdImportPlan, MmdScan } from '../../bridge';
 import { Btn, Dialog, Fold, IconBtn, Select } from '../../ui';
 import { MicroLabel } from '../../ui/game';
-import { MMD_IGNORED_REASON } from '../../features/character/labels';
+import { MMD_IGNORED_REASON } from './labels';
 import dialog from '../../ui/Dialog.module.css';
 import styles from './ImportDialog.module.css';
 

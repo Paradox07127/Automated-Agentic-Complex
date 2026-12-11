@@ -1,8 +1,9 @@
 import { useContext, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
+import { ROSTER_KEY } from '../../data/roster';
 import i18next from '../../i18n';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import { hostReason } from '../../features/character/labels';
 import { previewLookChanged } from '../../features/character/usePreview';
 
@@ -49,7 +50,7 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
         () => {
           setTook((t) => ({ character, shown: { ...(t?.character === character && t.of === seen.current ? t.shown : {}), ...shown }, of: seen.current }));
           answered(character, shown);
-          void qc?.invalidateQueries({ queryKey: ['character', 'list'] });
+          void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
           previewLookChanged();
           toast(done);
           settle();

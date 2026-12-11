@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { MessageText } from './MessageText';
+import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { turnSource, turnState } from './stream';
 import type { TiMem, TurnRes } from './turnTrace';

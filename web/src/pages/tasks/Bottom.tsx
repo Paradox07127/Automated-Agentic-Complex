@@ -3,12 +3,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
-import type { Task } from '../../domain';
+import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
 import { Btn, IconBtn, InfoTip } from '../../ui';
 import type { EditDraft } from './draft';
-import { stoppable } from './model';
 import type { TasksTab } from './params';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';

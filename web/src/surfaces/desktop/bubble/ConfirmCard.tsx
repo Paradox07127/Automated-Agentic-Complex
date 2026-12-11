@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import type { CardAction } from '../../../domain';
 import { approvalView, TimeLeft, useApprove, type ApprovalStackItem } from '../../../features/approval';
-import { useCountdown } from '../../../features/approval/useCountdown';
 import { Btn } from '../../../ui/Btn';
 import { CloseKey } from '../../../ui/game';
 import { Paper } from '../../../ui/Paper';
+import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
 
 export interface ConfirmCardProps {

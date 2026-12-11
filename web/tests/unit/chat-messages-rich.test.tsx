@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { MessageImage } from '../../src/pages/chat/LinkConfirm';
-import { MessageText } from '../../src/pages/chat/MessageText';
+import { MessageImage } from '../../src/features/message/LinkConfirm';
+import { MessageText } from '../../src/features/message';
 
 let bridge: AgenticComplexBridge;
 

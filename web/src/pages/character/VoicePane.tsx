@@ -9,7 +9,7 @@ import { previewVoice, readCharacterVoice, readVoiceBinding, readVoiceReference,
 import { speechGain, toBuffer } from '../../domain/pcm';
 import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
@@ -20,7 +20,8 @@ import { useAppTheme } from './useAppTheme';
 import { failure } from './api';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
-import { voiceLanguage, voiceLines } from './voiceLines';
+import { voiceLanguage } from '../../domain/pcm';
+import { voiceLines } from './voiceLines';
 import rowStyles from './SettingRows.module.css';
 import styles from './VoicePane.module.css';
 

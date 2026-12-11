@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getBridge, type DesktopState, type ProcessState, type ProcessStateText, type RuntimeProcess, type RuntimeSnapshot } from '../../../bridge';
+import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { setRunningPlugins } from '../../../shell/plugins';
 
 function pip(p: RuntimeProcess): ProcessState {
@@ -26,7 +27,6 @@ function withRuntime(s: DesktopState, r: RuntimeSnapshot): ShownDesktopState {
 /** The desktop state native pushes (`desktop.onState`), with the character, the agentd/avatar pips and the voice state from `app.runtime`. */
 export function useDesktopState(): ShownDesktopState | null {
   const [state, setState] = useState<DesktopState | null>(null);
-  const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
   useEffect(
     () =>
       getBridge().desktop.onState((s) => {
@@ -35,19 +35,6 @@ export function useDesktopState(): ShownDesktopState | null {
       }),
     [],
   );
-  useEffect(() => {
-    const bridge = getBridge();
-    let live = true;
-    // A host without app.runtime rejects it, and runtime stays null.
-    bridge.app.runtime().then(
-      (r) => live && setRuntime((prev) => prev ?? r),
-      () => {},
-    );
-    const off = bridge.app.onRuntime(setRuntime);
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
+  const [runtime] = useRuntimeSnapshot();
   return useMemo(() => (state && runtime ? withRuntime(state, runtime) : state), [state, runtime]);
 }

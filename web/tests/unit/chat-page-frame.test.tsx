@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AvatarState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { ROSTER_KEY } from '../../src/data/roster';
 import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
@@ -182,7 +183,7 @@ describe('the topic column and the tabs', () => {
     bridge();
     const { client } = await mount();
     const list = (await window.agenticComplex!.character.list()).slice();
-    act(() => client.setQueryData(['character', 'list'], [...list, { ...list[0]!, id: 'newcomer', name: '新来的', active: false }]));
+    act(() => client.setQueryData(ROSTER_KEY, [...list, { ...list[0]!, id: 'newcomer', name: '新来的', active: false }]));
     expect(await within(screen.getByRole('tablist', { name: '角色' })).findByRole('tab', { name: /^新来的/ })).toBeTruthy();
   });
 });

@@ -9,7 +9,7 @@ import {
   type MocapScreenSource,
   type PickedHandle,
 } from '../../bridge';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';

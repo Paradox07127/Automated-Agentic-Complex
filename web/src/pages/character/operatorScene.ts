@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from 'react';
 import type { AvatarAction } from '../../bridge';
 import i18next from '../../i18n';
 import { useCompactScene } from './compact';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 
 /** What the page under the scene lays the room out by: the stage's action bar and the compact layout. */
 export interface SceneReport {

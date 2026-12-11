@@ -1,12 +1,9 @@
-// Page plumbing: the page clock, the page's hash query, and confirm plus toast feedback.
+// Page plumbing: the page's hash query, and confirm plus toast feedback.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { appNow } from '../../bridge/clock';
-import { toast, type ToastOptions } from '../../shell/toast';
-import { Btn, Dialog, ErrBar } from '../../ui';
-
-export const pageNow = appNow;
+import { Btn, Dialog, ErrBar } from '../ui';
+import { toast, type ToastOptions } from './toast';
 
 /** Page-specific hash query (`?tab=…&ptab=…`) next to the shell's demo flags. */
 export function usePageParams(): URLSearchParams {

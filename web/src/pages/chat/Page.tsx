@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useRouterState } from '@tanstack/react-router';
 import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
@@ -9,6 +8,7 @@ import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
+import { usePageParams } from '../../shell/feedback';
 import { Btn, Empty, ErrBar, Skel } from '../../ui';
 import { emptyLocal, type TasksLocal } from '../tasks/model';
 import { navigate } from '../../shell/nav';
@@ -43,8 +43,7 @@ export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
   const { state, demo, still } = useDemo();
   const dev = useDevMode();
-  const search = useRouterState({ select: (s) => s.location.searchStr });
-  const q = useMemo(() => new URLSearchParams(search), [search]);
+  const q = usePageParams();
   const qc = useQueryClient();
   const off = state === 'loading' || state === 'empty';
   const live = !off && state !== 'error';

@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
+import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
@@ -205,7 +206,7 @@ export function HomePage() {
   const leftKeys = leftTiles(left.length);
   const character = routeOf('character');
   const worn = useLook().id;
-  const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: getBridge().capabilities.avatar });
+  const roster = useRoster(getBridge().capabilities.avatar);
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
   const runs = snap.day.runs;

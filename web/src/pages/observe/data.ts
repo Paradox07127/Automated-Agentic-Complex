@@ -1,6 +1,4 @@
 // 流水线页、片段抽屉和观察简报共用的观察读取，按 agentd 发来的样子；不 import memory 目录。
-import { useMemo } from 'react';
-import { useRouterState } from '@tanstack/react-router';
 import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { callErrorText } from '../../domain/errorText';
@@ -15,12 +13,6 @@ export const pageNow = appNow;
 
 /** No native bridge: the fake bridge serves the mocks. */
 export const isMock = (): boolean => window.agenticComplex == null;
-
-/** Page-specific hash query next to the shell's demo flags. */
-export function usePageParams(): URLSearchParams {
-  const search = useRouterState({ select: (s) => s.location.searchStr });
-  return useMemo(() => new URLSearchParams(search), [search]);
-}
 
 /** task_understanding.py `context()`; both sources include hypothesis state and epoch-second timestamps. */
 export interface WireTaskUnderstanding {

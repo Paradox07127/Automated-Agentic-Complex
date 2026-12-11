@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type CharacterExpression } from '../../bridge';
-import type { Toast } from '../../features/character/feedback';
+import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { Empty, ErrBar, SearchField, Skel } from '../../ui';
 import { DarkRow } from '../../ui/game';

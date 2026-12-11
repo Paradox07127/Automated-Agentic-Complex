@@ -1,14 +1,4 @@
-/* Streaming cursor at the end of her text, and the turn end state under it. */
-.cursor {
-  display: inline-block;
-  width: 6px;
-  height: 1em;
-  margin-left: var(--ef-sp-2);
-  vertical-align: -2px;
-  background: currentColor;
-  opacity: 0.6;
-}
-
+/* The turn end state under her text. */
 .ended {
   margin-top: 4px;
   font-size: 12px;
@@ -190,48 +180,4 @@
 .endText {
   display: inline-block;
   margin-right: 100px;
-}
-
-/* Link confirm: the address, its host marked. */
-.url {
-  margin: 0;
-  padding: 8px 10px;
-  border-left: 3px solid var(--ef-paper-text);
-  background: color-mix(in srgb, var(--ef-paper-text) 5%, transparent);
-  font: 13px/20px var(--ef-font-mono);
-  word-break: break-all;
-}
-
-.url b {
-  padding: 0 2px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font-weight: 600;
-}
-
-.swapWhy {
-  margin: var(--ef-sp-8) 0 0;
-  font: 13px/20px var(--ef-font-sans);
-}
-
-/* The picture large: centred over a dark backdrop; any click closes it. */
-.lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: var(--ef-z-modal);
-  display: grid;
-  place-items: center;
-  padding: 32px;
-  background: color-mix(in srgb, var(--ef-popup-text) 78%, transparent);
-  cursor: zoom-out;
-  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
-}
-
-.lightbox:focus-visible {
-  outline: none;
-}
-
-.lightbox img {
-  max-width: 100%;
-  max-height: 100%;
 }

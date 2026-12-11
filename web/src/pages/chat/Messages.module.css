@@ -71,21 +71,3 @@
   animation: none;
   transition: none;
 }
-
-/* Copy button over a code block's top right, shown while the block is hovered or holds focus. */
-.messageCodeBox {
-  position: relative;
-}
-
-.messageCodeCopy {
-  position: absolute;
-  top: var(--ef-sp-4);
-  right: var(--ef-sp-4);
-  display: inline-flex;
-  opacity: 0;
-}
-
-.messageCodeBox:hover .messageCodeCopy,
-.messageCodeBox:focus-within .messageCodeCopy {
-  opacity: 1;
-}

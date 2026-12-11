@@ -119,20 +119,6 @@ export function nextAfter(ids: readonly string[], removed: string): string | nul
   return rest[Math.min(Math.max(i, 0), rest.length - 1)] ?? null;
 }
 
-/** jobs.py cancel settles a job only from these. */
-const JOB_STOP = ['queued', 'running', 'waiting_user', 'interrupted'];
-/** An own session's turn is running (own.py LIVE_STATES, and a turn still starting). */
-const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_approval'];
-
-/** Tasks a stop can apply to, by the route stopOne takes: a job agentd can cancel, an own session's live turn, else a live row. */
-export function stoppable(t: Task, view: Pick<TasksView, 'sessions'>): boolean {
-  if (t.source === 'ext') return false;
-  if (t.job_id) return JOB_STOP.includes(t.status);
-  const session = t.target === 'character' && t.task_id ? undefined : view.sessions.find((s) => s.own && s.task_id === t.id);
-  if (session) return TURN_LIVE.includes(session.state);
-  return ['running', 'queued', 'waiting_user', 'returned', 'verifying', 'needs_review'].includes(t.status);
-}
-
 /** A task's open items: those naming it, and approvals of its own coding session (approvals carry no task id). */
 export function pendingOf(view: Pick<TasksView, 'pending' | 'sessions'>, taskId: string): PendingItem[] {
   const sessions = new Set(view.sessions.filter((s) => s.task_id === taskId).map((s) => s.id));

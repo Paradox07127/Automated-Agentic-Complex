@@ -4,7 +4,7 @@ export type * from './work';
 export type * from './context';
 export type * from './system';
 export type * from './stack';
-export { effectiveState, countWaiting, stateVisual, isReviewableDelivery } from './status';
+export { effectiveState, countWaiting, stateVisual, isReviewableDelivery, stoppable } from './status';
 export type { EffectiveContext } from './status';
 export { pendingKind, sortPending } from './pending';
 export { dayKey, formatClock, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight } from './time';

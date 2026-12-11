@@ -6,7 +6,7 @@ import type { DiagView } from './diag';
 import type { PermRow } from './perms';
 import type { SettingsModel } from './model';
 import type { Native, SchemaRow } from './native';
-import type { GroupId } from './registry';
+import type { GroupId } from '../../domain/pageTabs';
 import type { WireModelSettings, WireScope } from './wire';
 import type { Go } from '../../shell/nav';
 

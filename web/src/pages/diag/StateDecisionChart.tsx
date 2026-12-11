@@ -4,7 +4,8 @@ import { useWidth } from '../../charts/useWidth';
 import { formatClock, type StateCause, type StatePoint } from '../../domain';
 import { HOUR } from '../../domain/units';
 import type { Beat, BeatSource } from './beats';
-import { BEAT_SOURCE, BEHAVIOR, CAUSE_SHORT, CAUSES } from '../../features/character/labels';
+import { BEHAVIOR } from '../../features/character/labels';
+import { BEAT_SOURCE, CAUSE_SHORT, CAUSES } from './stateLabels';
 import i18next from '../../i18n';
 import styles from './Chart.module.css';
 

@@ -1,4 +1,4 @@
-import type { SWITCH_STAGES } from '../../features/character/tables';
+import type { SWITCH_STAGES } from './switchStages';
 
 /** Filled by src/bridge/fake/demos/character.ts; empty in the app. */
 export const demo: {

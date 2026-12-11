@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import type { Toast } from '../../src/features/character/feedback';
+import type { Toast } from '../../src/shell/feedback';
 import { MotionSettings } from '../../src/pages/character/motions/MotionSettings';
 
 export const IDLE = 'A_clip_birch_idle_loop';

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NodeChain, type ChainNode } from '../../charts';
-import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
+import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
-import { Btn, ErrorNotice, IconBtn } from '../../ui';
+import { ErrorNotice } from '../../features/error';
+import { Btn, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
-import { ViewCube } from './ViewCube';
+import { ViewCube } from '../../features/character/ViewCube';
 import type { SwitchState } from './useSwitch';
 import styles from './Stage.module.css';
 
