@@ -154,6 +154,8 @@ class TickTest(base.MotionCase):
         self.tick()
         self.assertTrue(wait_for(lambda: self.client.calls))
         self.assertEqual(ensurer.calls[0], "request")
+        # The job still writes its tried row; Windows cannot remove the temp dir under an open file.
+        self.assertTrue(wait_for(lambda: len(self.ambient_traces()) == 2))
 
     def test_a_condition_lost_while_the_service_starts_drops_the_motion_silently(self):
         class Starting:

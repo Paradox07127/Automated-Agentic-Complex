@@ -60,6 +60,10 @@ class VoiceTurnTraceTest(TraceServerCase):
         conn.close()
         self.assertTrue(wait_for(lambda: self.of(self.events(said["trace_id"]), "speech.first_audio")))
         [requested] = self.of(self.events(said["trace_id"]), "speech.requested")
+        # The playback event sorts by its receive time; on one clock tick with first_audio it would sort first.
+        [audio] = self.of(self.events(said["trace_id"]), "speech.first_audio")
+        self.assertTrue(wait_for(lambda: datetime.datetime.now().astimezone()
+                                 - datetime.datetime.fromisoformat(audio["t_wall"]) >= datetime.timedelta(milliseconds=2)))
         posted = playback_started(said["trace_id"], said["line_id"], said["generation"],
                                   requested["attrs"]["speech_id"])
         self.assertEqual(self.request("POST", "/trace/events", {"events": [posted]})[1]["accepted"], 1)
