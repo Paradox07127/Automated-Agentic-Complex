@@ -301,5 +301,21 @@ class ReceiptPruneTest(unittest.TestCase):
         self.assertEqual(rows, [(tombstone[0],)])
 
 
+class MalformedBodyTest(unittest.TestCase):
+    def test_malformed_json_is_invalid_payload(self):
+        enable_plugins(self)
+        server = AgentdServer(("127.0.0.1", 0), "h" * 32, "u" * 32)
+        thread = serve_in_thread(server)
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(2)))
+        for raw in (b"{bad", b"\xff\xfe"):
+            with self.subTest(raw=raw):
+                conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                conn.request("POST", "/say", body=raw, headers={
+                    "Authorization": f"Bearer {'u' * 32}", "Content-Type": "application/json"})
+                response = conn.getresponse()
+                self.assertEqual((response.status, json.loads(response.read())), (400, {"error": "invalid_payload"}))
+                conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()

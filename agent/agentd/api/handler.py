@@ -257,7 +257,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             raw = self.rfile.read(size)
         except TimeoutError as error:
             raise RequestReadTimeout() from error
-        return json.loads(raw)
+        try:
+            return json.loads(raw)
+        except ValueError:  # JSONDecodeError and UnicodeDecodeError: the text would reach the client as its code
+            raise ValueError("invalid_payload") from None
 
     def body_or_none(self):
         """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""
@@ -315,7 +318,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         commitment_match = COMMITMENT_PATH.match(path)
         if self.server.closing and (path in ("/sessions", "/say") or session_match):
             return self._json(503, {"error": "shutting_down"})
-        if path in ("/reset", "/voice/reset"):
+        if path == "/reset":
             return getattr(self, action)()
         try:
             body = None if action == "_schedule_run" and not self._unread_body \

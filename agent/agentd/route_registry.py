@@ -98,7 +98,6 @@ class Route:
     summary: str = ""
     response: str | None = None
     request: str | None = None
-    stream: str | None = None
     no_body: tuple = ()  # templates (or the literal path) agentd answers without reading a body
     plugin: str | None = field(init=False, default=None)
     shared_plugins: tuple = field(init=False, default=())

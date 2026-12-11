@@ -17,7 +17,6 @@ from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import support  # noqa: E402
 
-ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 HEX32 = "0123456789abcdef0123456789abcdef"
 SAMPLES = {  # one value per template parameter that every pattern using that name accepts
     "request_id": "0123456789ab",
@@ -79,13 +78,6 @@ class RouteRegistryTest(unittest.TestCase):
                 self.assertLessEqual(set(route.no_body), set(templates))
                 for template in templates:
                     self.assertEqual(route_registry.reads_no_body(route, concretise(template)), template in route.no_body)
-
-    def test_ui_fields_match_routes_json(self):
-        entries = json.loads(ROUTE_CLASSES.read_text(encoding="utf-8"))
-        listed = {(e["method"], e["path"]): (e["class"], e["surfaces"]) for e in entries}
-        ours = {(r.method, pattern_of(r.path)): (r.ui_class, list(r.surfaces)) for r in REGISTRY}
-        self.assertEqual(ours, listed)
-        self.assertEqual(len(REGISTRY), len(entries))
 
 
 

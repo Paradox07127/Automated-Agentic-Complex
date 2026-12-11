@@ -221,6 +221,4 @@ class SessionsMixin:
         except ValueError as exc:
             error = getattr(exc, 'code', str(exc))
             return self._json(404 if error == 'unknown_schedule' else 409, {'error': error})
-        except Exception:
-            return self._json(503, {'error': 'schedule_unavailable'})
         return self._json(202, {'job_id': job['job_id']})

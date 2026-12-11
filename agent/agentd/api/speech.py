@@ -273,11 +273,9 @@ class SpeechMixin:
             with self.server._diag_lock:
                 self.server.speech_readers -= 1
 
-    def _voice_reset(self):
+    def _voice_reset(self, body):
         """POST /voice/reset: forget the voice's failures and probe a remote-ws voice again; {"tts": wire}."""
         voice = self.server.voice
-        if voice is None:
-            return self._json(503, {"error": "no_tts"})
         voice.reset("user")
         if isinstance(voice, EngineVoice):
             voice.probe()

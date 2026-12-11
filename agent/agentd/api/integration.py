@@ -38,8 +38,6 @@ _lock = threading.Lock()
 
 
 def route(h, method, path):
-    if method != "GET" and h._resetting():
-        return True
     match = INTEGRATION_REMINDER_PATH.fullmatch(path)
     if match:
         _reminder_state(h, match[1])

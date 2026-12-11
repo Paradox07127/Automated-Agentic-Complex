@@ -3,8 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, say_text
 from personal import conversation_deletion
-from route_registry import (CONTROL_PANEL, CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH,
-                            OWN_SESSION_PATH, owns)
+from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
 
 def conversations_snapshot(server, character=None):
@@ -29,7 +28,6 @@ def conversations_snapshot(server, character=None):
 
 
 def route(h, method, path):
-    if not owns(CONTROL_PANEL, path): return False
     session = OWN_SESSION_PATH.fullmatch(path)
     # ['conversations', conversation id, action or None]
     conversation = path.split('/')[1:] + [None] if any(p.fullmatch(path) for p in (
@@ -41,7 +39,6 @@ def route(h, method, path):
     if server.resetting or server.closing: return reply(503, {'error': 'unavailable'})
     try:
         if session:
-            if method not in ('PUT', 'DELETE'): return reply(405, {'error': 'method_not_allowed'})
             if server.sessions is None: return reply(503, {'error': 'no_sessions'})
             owned = server.sessions.sessions.get(session[1])
             status, value = server.sessions.manage(session[1], h.body(), delete=method == 'DELETE')
@@ -56,9 +53,12 @@ def route(h, method, path):
                 return reply(*conversations_snapshot(server, character))
             if conversation[2] == 'turns':
                 query = parse_qs(urlparse(h.path).query)
-                before = int(query['before'][0]) if 'before' in query else None
-                return reply(200, store.turns(conversation[1], before, int(query.get('limit', ['100'])[0])))
-            return reply(405, {'error': 'method_not_allowed'})
+                try:
+                    before = int(query['before'][0]) if 'before' in query else None
+                    limit = int(query.get('limit', ['100'])[0])
+                except ValueError:
+                    raise ValueError('invalid_cursor') from None
+                return reply(200, store.turns(conversation[1], before, limit))
         body = h.body()
         if not isinstance(body, dict): raise ValueError('invalid_payload')
         if conversation and conversation[2] == 'messages' and method == 'POST':
@@ -125,7 +125,6 @@ def route(h, method, path):
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()
                 return reply(201, value)
-            if not conversation: return reply(405, {'error': 'method_not_allowed'})
             ident, action = conversation[1:3]
             if action == 'cancel' and method == 'POST':
                 if set(body) != {'run_id', 'generation'} or not isinstance(body['run_id'], str) or type(body['generation']) is not int:
@@ -135,8 +134,6 @@ def route(h, method, path):
                 if controller is None: return reply(503, {'error': 'character_runtime_unavailable'})
                 return reply(*controller.cancel_conversation(ident, body['run_id'], body['generation']))
             activate, delete = action == 'activate', method == 'DELETE'
-            if not ((activate and method == 'POST') or (action is None and method in ('PUT', 'DELETE'))):
-                return reply(405, {'error': 'method_not_allowed'})
             if delete:
                 runs = getattr(server.character_agent, 'store', None)
                 with server._write_lock:
