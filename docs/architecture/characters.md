@@ -61,8 +61,9 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`，均校验 `Authorization: Bearer <token>` |
-| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）+ MediaPipe 面部表情与 3D 手部追踪 |
-| `backend_gemx_fah.py` | 高精度 GPU 后端接口适配 |
+| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体 + MediaPipe 面部表情；整段视频另用 FAH 算手指 |
+| `backend_gemx_fah.py` | 高精度 GPU 后端接口适配（GEM-X 身体 + FAH 手） |
+| `fah_hands.py` | 两个后端共用的 FAH 手部：加载、选设备、每帧取手并换成相对手腕的 Y 向上坐标 |
 | `face_mapper.py` | 混合表情与视线到角色原生 `original-face-controls.json` 映射 |
 
 起服务（本机 `instant` 示例）：
@@ -70,6 +71,18 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 ```sh
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
 ```
+
+`auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
+
+- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；没有这些文件或 `include_hands=false` 时不跑，重定向用 MHR-70 自带的手指点。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/frame` 不跑 FAH（每帧耗时会超过身体模型本身）。
+- **设备**：FAH 在有 CUDA 时用 CUDA；Mac 上有 Core ML 导出时用 Core ML，没有则用 MPS；否则 CPU。`--device cpu` 时 FAH 也用 CPU。`gemx_fah` 的 FAH 部分同样这样选，GEM-X 身体仍是 CUDA 或 CPU。
+- **Core ML 导出（Mac 上一次性准备）**：在装了 `coremltools`（FAH 的 `coreml` extra）的同一环境里，构建一次，产物写到 `<weights-dir>/fah/coreml/`。FAH-L 大约要构建两分钟以上，峰值内存约 9 GB，产物有数 GB，所以不在 analyze 请求里构建：
+
+  ```sh
+  PYTHONPATH=<FAH 仓库> python3 -m fah.build_coreml --backbone l --weights <weights-dir>/fah --sam3d <weights-dir>/sam-3d-body-dinov3
+  ```
+
+  `--backbone l` 对应 `fah/fah`，只有 FAH-S 权重时用 `--backbone s`。
 
 ## 测试
 

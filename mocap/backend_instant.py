@@ -1,4 +1,4 @@
-"""InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
+"""InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + FAH clip hands + Head-ROI MediaPipe facial tracker backend."""
 import io
 import json
 import sys
@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .face_mapper import HeadRoiFaceTracker
+from .fah_hands import fah_ready, load_fah, wrist_local_hands
 
 SCHEMA = 'endfield-mocap-sequence/v1'
 DEFAULT_FPS = 30
@@ -52,7 +53,8 @@ class InstantHmrBackend:
 
     name = 'instant'
 
-    def __init__(self, *, weights_dir, aux_weights_dir=None, instanthmr_dir=None, face_task=None, face_controls=None, device='auto'):
+    def __init__(self, *, weights_dir, aux_weights_dir=None, instanthmr_dir=None, fah_repo=None, face_task=None,
+                 face_controls=None, device='auto'):
         self.weights_dir = Path(weights_dir)
         self.aux_weights_dir = Path(aux_weights_dir) if aux_weights_dir else None
         self.device_pref = device
@@ -81,6 +83,9 @@ class InstantHmrBackend:
             *[d / 'face_landmarker.task' for d in dirs if d is not None],
         )
         self.instanthmr_dir = Path(instanthmr_dir) if instanthmr_dir else None
+        self.fah_dir = self.weights_dir / 'fah'
+        self.fah_repo = Path(fah_repo) if fah_repo else None
+        self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
         self.face_controls = face_controls
         self._loaded = False
         self._device = device
@@ -94,6 +99,8 @@ class InstantHmrBackend:
         self._cv2 = None
         self._ort = None
         self._pose_filter_cls = None
+        self._fah_model = None
+        self.hands_device = None
         if self.weights_ready:
             self._ensure_loaded()
 
@@ -115,6 +122,10 @@ class InstantHmrBackend:
     @property
     def face_ready(self):
         return self._face_tracker.ready
+
+    @property
+    def hands_ready(self):
+        return fah_ready(self.fah_dir, self.sam3d_dir)
 
     def _ensure_loaded(self):
         if self._loaded:
@@ -264,10 +275,17 @@ class InstantHmrBackend:
         return out.astype(np.float32)
 
     def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
-        del include_hands  # MHR-70 already includes body + finger keypoints
+        # Without FAH the MHR-70 finger keypoints stand in for the hands
+        use_hands = include_hands and self.hands_ready
         self._ensure_loaded()
+        if use_hands and self._fah_model is None:
+            self._fah_model, self.hands_device = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         t0 = time.perf_counter()
         frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
+        F = len(frames)
+        hands_l = np.zeros((F, 21, 3), dtype=np.float32)
+        hands_r = np.zeros((F, 21, 3), dtype=np.float32)
+        hands_valid = np.zeros((F, 2), dtype=bool)
         pose_filter = self._pose_filter_cls('one-euro')
         self._face_tracker.reset()
 
@@ -302,6 +320,14 @@ class InstantHmrBackend:
             seq_xyz.append(xyz_rh)
             cam_trans_xy.append([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])])
 
+            if use_hands:
+                for side, local_hj in wrist_local_hands(self._fah_model(bgr)).items():
+                    if side == 0:
+                        hands_l[i] = local_hj
+                    else:
+                        hands_r[i] = local_hj
+                    hands_valid[i, side] = True
+
             if include_face:
                 face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=bbox, dt=dt, t=i * dt))
 
@@ -310,7 +336,6 @@ class InstantHmrBackend:
         joints3d[:, :, 0] += trans_smooth[:, 0:1]
         joints3d[:, :, 1] += trans_smooth[:, 1:2]
         # Estimate L/R stance contact with hysteresis + morphological de-glitching
-        F = len(joints3d)
         contacts = np.zeros((F, 4), dtype=np.float32)
         min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
         vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
@@ -329,6 +354,10 @@ class InstantHmrBackend:
             'joints3d': joints3d.astype(np.float32),
             'foot_contacts': contacts,
         }
+        if use_hands:
+            arrays['hands_left'] = hands_l
+            arrays['hands_right'] = hands_r
+            arrays['hands_valid'] = hands_valid
         face_count = 0
         if include_face:
             face_count = sum(1 for row in face_frames if row['detected'])
@@ -382,7 +411,7 @@ class InstantHmrBackend:
             streams.pop(stream_id, None)
 
     def step_frame(self, bgr, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0):
-        del include_hands
+        del include_hands  # live frames stay without FAH: it would cost more than the body model per frame
         self._ensure_loaded()
         t0 = time.perf_counter()
         if bgr is None or bgr.size == 0:

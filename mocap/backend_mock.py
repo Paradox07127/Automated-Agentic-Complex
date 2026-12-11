@@ -17,6 +17,7 @@ class MockMocapBackend:
     device = 'cpu'
     weights_ready = True
     face_ready = True
+    hands_ready = True
 
     def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=FPS):
         t0 = time.perf_counter()

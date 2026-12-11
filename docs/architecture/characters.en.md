@@ -61,8 +61,9 @@ The backend needs the environment variables `CHECKPOINTS_DIR` (or `CHECKPOINT_DI
 | File | Contents |
 |---|---|
 | `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `POST /v1/frame` (causal single-frame streaming), `POST /v1/stream/reset`; all require `Authorization: Bearer <token>` |
-| `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/MPS/CPU) plus MediaPipe face blendshapes and 3D hands |
-| `backend_gemx_fah.py` | High-accuracy GPU backend adapter |
+| `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body plus MediaPipe face blendshapes; clips also get FAH fingers |
+| `backend_gemx_fah.py` | High-accuracy GPU backend adapter (GEM-X body + FAH hands) |
+| `fah_hands.py` | FAH hands shared by both backends: loading, device choice, and per-frame hands converted to wrist-relative Y-up coordinates |
 | `face_mapper.py` | Facial expression and gaze mapping onto `original-face-controls.json` |
 
 Start the service (`instant` example):
@@ -70,6 +71,18 @@ Start the service (`instant` example):
 ```sh
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
 ```
+
+`auto` picks `gemx_fah` only where CUDA is available; on a Mac it serves `instant`: InstantHMR for the body, FAH for the hands.
+
+- **Hands (FAH)**: when `--weights-dir` holds `fah/fah/model.pt` (or `fah/fah-s/model.pt`) and `sam-3d-body-dinov3/model_config.yaml`, `instant` also runs FAH on every frame of `/v1/analyze`, and the npz carries `hands_left`, `hands_right` and `hands_valid`. Without those files, or with `include_hands=false`, FAH does not run and retargeting uses the MHR-70 finger keypoints. FAH's code comes from `--fah-repo` and loads on the first analyze. `hands_ready` in `/v1/health` says whether the files are all there. Live `/v1/frame` does not run FAH (it would take longer per frame than the body model itself).
+- **Device**: FAH runs on CUDA where available; on a Mac on Core ML when the Core ML export exists, else on MPS; otherwise on the CPU. With `--device cpu` FAH stays on the CPU too. The FAH part of `gemx_fah` is placed the same way, while the GEM-X body stays on CUDA or the CPU.
+- **Core ML export (one-time setup on a Mac)**: build it once, in the same environment with `coremltools` installed (FAH's `coreml` extra); it is written to `<weights-dir>/fah/coreml/`. For FAH-L the build takes over two minutes, peaks around 9 GB of memory and writes several GB, so it is never built inside an analyze request:
+
+  ```sh
+  PYTHONPATH=<FAH repo> python3 -m fah.build_coreml --backbone l --weights <weights-dir>/fah --sam3d <weights-dir>/sam-3d-body-dinov3
+  ```
+
+  `--backbone l` is `fah/fah`; use `--backbone s` when only the FAH-S weights are present.
 
 ## Tests
 

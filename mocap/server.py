@@ -101,6 +101,7 @@ class BackendRouter:
                 weights_dir=wdir,
                 aux_weights_dir=aux_weights_dir,
                 instanthmr_dir=instanthmr_dir,
+                fah_repo=fah_repo,
                 face_task=face_task,
                 face_controls=face_controls,
                 device=device,
@@ -150,6 +151,7 @@ class BackendRouter:
             'device': active.device,
             'weights_ready': bool(active.weights_ready),
             'face_ready': bool(active.face_ready),
+            'hands_ready': bool(active.hands_ready),
         }
 
 

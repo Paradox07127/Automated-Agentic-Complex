@@ -9,6 +9,7 @@ import numpy as np
 
 from .backend_instant import DEFAULT_FPS, _decode_video_frames
 from .face_mapper import HeadRoiFaceTracker
+from .fah_hands import fah_ready, load_fah, wrist_local_hands
 
 SCHEMA = 'endfield-mocap-sequence/v1'
 
@@ -31,6 +32,7 @@ class GemxFahBackend:
         self._predictor = None
         self._detector = None
         self._fah_model = None
+        self.hands_device = None
         self._torch = None
 
     @property
@@ -48,8 +50,11 @@ class GemxFahBackend:
     @property
     def weights_ready(self):
         has_gemx = self.body_ckpt.is_file() or self.motion_ckpt.is_file()
-        has_fah = (self.fah_dir / 'fah/model.pt').is_file() or (self.fah_dir / 'fah-s/model.pt').is_file()
-        return has_gemx and has_fah and (self.sam3d_dir / 'model_config.yaml').is_file()
+        return has_gemx and self.hands_ready
+
+    @property
+    def hands_ready(self):
+        return fah_ready(self.fah_dir, self.sam3d_dir)
 
     @property
     def device(self):
@@ -68,12 +73,9 @@ class GemxFahBackend:
 
         if self.gemx_repo is not None and str(self.gemx_repo) not in sys.path:
             sys.path.insert(0, str(self.gemx_repo))
-        if self.fah_repo is not None and str(self.fah_repo) not in sys.path:
-            sys.path.insert(0, str(self.fah_repo))
 
         from gem.common.detectors import YOLOXONNX
         from gem.pose.api import body_config, load_pose_predictor
-        import fah
 
         det_model = self.weights_dir / 'gemx/yolox_humanart.onnx'
         soma_dir = self.weights_dir / 'soma'
@@ -86,21 +88,8 @@ class GemxFahBackend:
             soma_assets=soma_dir,
             device=dev,
         )
-        fah_name = 'fah-s' if not (self.fah_dir / 'fah/model.pt').is_file() else 'fah'
-        m = fah.load(
-            fah_name,
-            mode='image',
-            weights=str(self.fah_dir),
-            sam3d=str(self.sam3d_dir),
-            device=dev,
-            mesh='none',
-            mano_head=False,
-            contact=False,
-            cuda_graph=False,
-        )
-        # Skip gated MANO_RIGHT.pkl spectral upsample while keeping full 21-joint 3D hands
-        m.method.est.model.keypoint_head.dense_vidx = None
-        self._fah_model = m
+        # GEM-X stays on CUDA or the CPU; FAH alone also runs on Core ML / MPS.
+        self._fah_model, self.hands_device = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self._device)
         self._torch = torch
         self._device = dev
         self._loaded = True
@@ -144,17 +133,7 @@ class GemxFahBackend:
             seq_joints.append(j3)
 
             if include_hands:
-                hand_out = self._fah_model(bgr)
-                best = {}
-                for item in hand_out or ():
-                    side = 1 if item.get('is_right') else 0
-                    sc = float(item.get('score', 1.0))
-                    if side not in best or sc > best[side][0]:
-                        best[side] = (sc, np.asarray(item['joints3d'], dtype=np.float32))
-                for side, (_, hj) in best.items():
-                    local_hj = (hj - hj[0:1]).copy()
-                    local_hj[:, 1] *= -1.0
-                    local_hj[:, 2] *= -1.0
+                for side, local_hj in wrist_local_hands(self._fah_model(bgr)).items():
                     if side == 0:
                         hands_l[f_idx] = local_hj
                     else:
