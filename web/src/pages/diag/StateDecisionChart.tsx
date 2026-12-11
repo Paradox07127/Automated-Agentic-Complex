@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState, type KeyboardEvent, type MouseEvent, typ
 import { Trans, useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useWidth';
 import { formatClock, type StateCause, type StatePoint } from '../../domain';
-import type { Beat, BeatSource } from '../character/api';
+import type { Beat, BeatSource } from './beats';
 import { BEAT_SOURCE, BEHAVIOR, CAUSE_SHORT, CAUSES } from '../../features/character/labels';
 import i18next from '../../i18n';
 import styles from './Chart.module.css';
@@ -77,7 +77,7 @@ function hourTicks(t0: number, t1: number, step: number): number[] {
   return out;
 }
 
-/** 精力（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面三条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
+/** 精力（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面两条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
 export function StateDecisionChart(p: StateDecisionChartProps) {
   const { t } = useTranslation('diag');
   const [box, width] = useWidth<HTMLDivElement>(720);

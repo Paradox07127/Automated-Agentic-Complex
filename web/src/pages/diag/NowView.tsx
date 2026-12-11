@@ -1,5 +1,5 @@
 // `full` demo: the hourly stage aggregate and the process history show only with the mock data.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -56,6 +56,8 @@ export const tabLabel = (id: Tab): string =>
 const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 /** Trace kinds that add a turn to the list or settle one. */
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
+/** The turn list is read again at most once in this long; events inside it share one read at its end. */
+const TURNS_READ_MS = 1000;
 const USER = new Set(['text', 'voice']);
 
 export interface NowViewProps {
@@ -93,10 +95,24 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const seed = useMemo(() => seedOf(full), [full]);
   const procSamples = useProcSamples(side.supervisor, base, enabled && !paused && !still, seed);
 
+  const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
+  useEffect(() => {
+    const r = turnsRead.current;
+    return () => clearTimeout(r.timer);
+  }, []);
   const onItem = useCallback(
     (kind: 'trace' | 'decision', it: WireDiagItem) => {
       if (kind === 'decision') return void qc.invalidateQueries({ queryKey: ['diag', 'decisions'] });
-      if (LIST_KINDS.has(it.kind)) void qc.invalidateQueries({ queryKey: ['diag', 'turns'] });
+      const r = turnsRead.current;
+      if (!LIST_KINDS.has(it.kind) || r.timer) return;
+      const read = () => {
+        r.timer = undefined;
+        r.at = performance.now();
+        void qc.invalidateQueries({ queryKey: ['diag', 'turns'] });
+      };
+      const wait = r.at + TURNS_READ_MS - performance.now();
+      if (wait <= 0) read();
+      else r.timer = setTimeout(read, wait);
     },
     [qc],
   );
@@ -184,6 +200,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const worst = nodes.filter((n) => (n.stat?.fail ?? 0) > 0).sort((a, b) => (b.stat?.fail ?? 0) - (a.stat?.fail ?? 0))[0];
   const hourTotal = full ? (slot.full?.hourly.ctx.count ?? hourTurns.length) : hourTurns.length;
   const hourFails = full ? nodes.reduce((a, n) => a + (n.stat?.fail ?? 0), 0) : failed.length;
+  const turnsUnread = turns.isError && !turns.data ? reasonOf(turns.error) : null;
 
   const caps = side.caps.data ?? null;
   const screenOff = side.perms.data != null && side.perms.data.screenRecording !== 'granted';
@@ -200,13 +217,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     runtime: side.runtime.data ?? null,
     d,
     issues: issuesOf(caps),
+    capsUnread: side.caps.isError && !caps,
     screenOff,
     textOnly: caps?.items.share_screenshots?.reason === 'off',
     fps: last?.fps ?? null,
     p95: last?.p95_ms ?? null,
     over: overBudget(samples),
     renderWhy: why,
-    flow: { turns: hourTotal, fails: hourFails, worst: worst ? { label: worst.label, n: worst.stat?.fail ?? 0 } : null, approvals },
+    flow: { turns: hourTotal, fails: hourFails, worst: worst ? { label: worst.label, n: worst.stat?.fail ?? 0 } : null, approvals, unread: turnsUnread },
     source: side.app.data ?? null,
     highlight,
     go,
@@ -342,7 +360,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
             nodes={nodes}
             edges={edges}
             loading={loading}
-            error={turns.isError && !turns.data ? reasonOf(turns.error) : null}
+            error={turnsUnread}
             onRetry={() => void turns.refetch()}
             turns={hourTotal}
             fails={hourFails}
@@ -362,7 +380,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
             onVoice={() => go({ page: 'settings', group: 'speak', item: 'tts' })}
           >
             <HourBars buckets={bucketsOf(allTurns, range, turns.data?.end ?? now)} range={range} onRange={setRange} onPick={(at) => go({ page: 'diag', tab: 'turns', at })} truncated={turns.data?.truncated ?? false} />
-            <UsageCard budget={d?.budget ?? null} loading={loading} />
+            <UsageCard budget={d?.budget ?? null} loading={loading} unread={ds.isError && !d ? reasonOf(ds.error) : null} />
           </FlowSection>
         </div>
       )}

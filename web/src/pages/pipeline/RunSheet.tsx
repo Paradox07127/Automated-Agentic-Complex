@@ -8,31 +8,9 @@ import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { lastReason, purposeKey, type WireRunDetail } from './data';
 import { BACKEND, runLamp, runState } from './labels';
 import styles from './RunSheet.module.css';
-
-/** GET /memory/runs/{id} (memory_service.py `get`); `detail` is null once redacted, `events` stay. */
-interface WireRunDetail {
-  run_id: string;
-  backend: string;
-  model: string;
-  started_at: number;
-  finished_at: number | null;
-  state: string;
-  prompt_version: string;
-  redacted_reason: string | null;
-  detail: {
-    user_input: string;
-    request: string;
-    request_truncated: boolean;
-    proposals: Array<{
-      proposal: { operation: string; text?: string; evidence_quote?: string; target_quote?: string };
-      receipt: { outcome?: string; fact_id?: string; error?: { code: string } };
-    }>;
-    output?: string | null;
-  } | null;
-  events: Array<{ seq: number; at: number; event: string } & Record<string, unknown>>;
-}
 
 /** The words for a known id, else undefined. */
 const known = <K extends string>(ids: readonly K[], v: string, word: (k: K) => string): string | undefined => ((ids as readonly string[]).includes(v) ? word(v as K) : undefined);
@@ -57,9 +35,6 @@ function rawOf(r: WireRunDetail): string {
   return parts.join('\n\n');
 }
 
-/** The last reason code a failed or rejected run left in its events. */
-const codeOf = (r: WireRunDetail) => [...r.events].reverse().find((e) => typeof e.reason === 'string' && e.reason)?.reason as string | undefined;
-
 /** 生成记录：一批整理拿到了什么、提了什么、写进了什么。只在打开时读，关掉不留。 */
 export function RunSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation(['pipeline', 'common']);
@@ -72,7 +47,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
   });
   const r = q.data;
   const bad = r?.state === 'failed' || r?.state === 'rejected';
-  const code = r && bad ? codeOf(r) : undefined;
+  const code = r && bad ? lastReason(r.events) : null;
   return (
     <Sheet open={id != null} title={t('sheet.title')} width={480} onClose={onClose}>
       {q.isError ? (
@@ -83,7 +58,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
         <div className={styles.sheet}>
           <KV
             items={[
-              { key: t('col.purpose'), value: known(PURPOSES, r.prompt_version.replace(/-v\d+$/, ''), (k) => t(`sheet.purpose.${k}`)) ?? t('sheet.otherPurpose') },
+              { key: t('col.purpose'), value: known(PURPOSES, purposeKey(r.prompt_version), (k) => t(`sheet.purpose.${k}`)) ?? t('sheet.otherPurpose') },
               { key: t('sheet.kv.start'), value: <span className="num">{formatClock(secToMs(r.started_at), { seconds: true })}</span> },
               { key: t('col.result'), value: <StatusLamp {...runLamp(r.state)} /> },
               ...(r.finished_at != null ? [{ key: t('col.duration'), value: <span className="num">{formatMs(secToMs(r.finished_at - r.started_at))}</span> }] : []),

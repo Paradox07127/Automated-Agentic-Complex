@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { formatMs, localMidnight, type Turn } from '../../domain';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
+import { median } from '../pipeline/model';
 import styles from './Flow.module.css';
 
 const HOUR = 3_600_000;
@@ -15,12 +16,6 @@ export interface HourBucket {
   /** Median duration of the bucket's turns; null when it had none. */
   p50: number | null;
 }
-
-const median = (v: number[]) => {
-  if (!v.length) return null;
-  const s = [...v].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)] ?? null;
-};
 
 /** 24 hourly or 7 daily buckets ending at `end`. */
 export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: number): HourBucket[] {

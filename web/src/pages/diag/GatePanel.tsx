@@ -7,6 +7,7 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { MicroLabel, StatusLamp } from '../../ui/game';
 import { readProactiveStats, type ProactiveStats } from '../settings/api';
+import { reasonOf } from './reason';
 import styles from './State.module.css';
 
 export interface GatePanelProps {
@@ -41,17 +42,24 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const dev = useDevMode();
   const [stats, setStats] = useState<ProactiveStats | null>(null);
+  // Why the last stats read failed; shown only while no stats were read.
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (!dev) {
       setStats(null);
+      setFailed(null);
       return;
     }
     let live = true;
     const load = () => {
       readProactiveStats(7).then(
-        (r) => live && setStats(r ?? {}),
-        () => {},
+        (r) => {
+          if (!live) return;
+          setStats(r ?? {});
+          setFailed(null);
+        },
+        (e: unknown) => live && setFailed(reasonOf(e)),
       );
     };
     load();
@@ -106,6 +114,12 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
         <span className={styles.k}>{t('gate.quiet.name')}</span>
         <span className={styles.v}>{gate.quiet_now ? t('gate.quiet.now') : gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
       </div>
+      {dev && stats == null && failed != null && (
+        <>
+          <MicroLabel>LAST 7 DAYS</MicroLabel>
+          <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: failed })}</span>
+        </>
+      )}
       {dev && stats != null && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>

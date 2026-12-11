@@ -6,7 +6,7 @@ import { formatClock, type CharacterState, type StatePoint } from '../../domain'
 import { navigate } from '../../shell/nav';
 import { Btn, Empty, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, ReadoutPlate, StatusLamp, type ReadoutCell } from '../../ui/game';
-import type { Beat } from '../character/api';
+import type { Beat } from './beats';
 import { doing, stateWord } from '../../features/character/labels';
 import i18next from '../../i18n';
 import { attrName, causeName, signed, StateDecisionChart } from './StateDecisionChart';
@@ -18,7 +18,8 @@ export interface BehaviorProps {
   /** undefined while the first read runs; null without a state (503 no_state). */
   state: CharacterState | null | undefined;
   log: StatePoint[];
-  beats: Beat[];
+  /** undefined until the decisions are read, and when their read failed. */
+  beats: Beat[] | undefined;
   /** The decision read came back full: older ones in the window are left out. */
   capped: number | null;
   range: Range;
@@ -66,11 +67,11 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
   ];
 }
 
-/** 行为：她现在的状态，精力与心情曲线和三条决策泳道同轴，旁边列出变化原因；点原因或决策固定光标。 */
+/** 行为：她现在的状态，精力与心情曲线和两条决策泳道同轴，旁边列出变化原因；点原因或决策固定光标。 */
 export function Behavior(p: BehaviorProps) {
   const { t } = useTranslation('diag');
   const s = p.state;
-  const latest = p.beats.at(-1)?.at ?? null;
+  const latest = p.beats?.at(-1)?.at ?? null;
   const [picked, setPicked] = useState<number | null>(null);
   const pick = picked ?? latest;
   const causes = s?.causes ?? [];
@@ -129,13 +130,13 @@ export function Behavior(p: BehaviorProps) {
               <StateDecisionChart
                 log={s ? p.log : []}
                 causes={causes}
-                beats={p.beats}
+                beats={p.beats ?? []}
                 t0={p.t0}
                 t1={p.now}
                 step={p.range === 'today' ? 3 : 4}
                 stoppedAt={p.stoppedAt}
                 noCurve={s ? undefined : t('behavior.noCurve')}
-                noBeats={today ? t('behavior.noBeatsToday') : t('behavior.noBeats24h')}
+                noBeats={!p.beats ? undefined : today ? t('behavior.noBeatsToday') : t('behavior.noBeats24h')}
                 pick={pick}
                 onPick={setPicked}
                 label={today ? t('behavior.chartToday') : t('behavior.chart24h')}

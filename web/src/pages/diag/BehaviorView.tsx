@@ -8,16 +8,16 @@ import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, ErrBar, Spinner } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { failure, readBeats, readHistory, readState, resetState } from '../character/api';
+import { failure, readHistory, readState, resetState } from '../character/api';
 import { pageNow, useFeedback } from '../../features/character/feedback';
-import { DOWN } from '../character/Page';
+import { RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
+import { BEAT_LIMIT, readBeats } from './beats';
 import { Behavior, type Range } from './Behavior';
+import { why } from './useDiagActions';
 import styles from './Behavior.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
 
 const DAY = 24 * 3600_000;
-/** readBeats asks agentd for at most this many decisions, newest first. */
-const BEAT_LIMIT = 200;
 
 const startOf = (range: Range, now: number) => (range === 'today' ? localMidnight(now) : now - DAY);
 
@@ -41,16 +41,27 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', pageNow()) });
   const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, pageNow())) });
   const conn = useAgentdConnection();
-  const sup = useQuery({ queryKey: ['supervisor', 'state'], queryFn: () => getBridge().supervisor.state() });
+  const host = useHostCharacter(getBridge().capabilities.avatar);
 
-  const avatarState = demo === 'offline' ? 'stopped' : sup.data?.avatar?.state;
-  const offline = avatarState != null && DOWN.test(avatarState);
+  const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
+  const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
   const disconnected = conn.data === 'offline' || [cs.error, log.error].some((e) => e != null && failure(e).kind === 'offline');
+  const readError = [beats.error, log.error].find((e) => e != null && failure(e).kind !== 'offline');
+  const reread = () => {
+    if (beats.isError) void beats.refetch();
+    if (log.isError) void log.refetch();
+  };
   const stateError = state === 'error' || (cs.isError && !disconnected);
   const none = state === 'empty' || cs.data === null;
   const charState = state === 'loading' ? undefined : none ? null : cs.data;
   const t0 = startOf(range, now);
-  const restartAgentd = () => void getBridge().supervisor.restart('agentd').then(() => fb.toast(t('behavior.reconnecting')));
+  const restartAgentd = () =>
+    void getBridge()
+      .supervisor.restart('agentd')
+      .then(
+        () => fb.toast(t('behavior.reconnecting')),
+        (e: unknown) => fb.toast(t('actions.restartFailed', { why: why(e) }), { severity: 'danger' }),
+      );
 
   const reset = () => {
     const s = cs.data;
@@ -119,7 +130,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
           </Btn>
         }
       />
-      {(stateError || disconnected) && (
+      {(stateError || disconnected || readError != null) && (
         <div className={styles.bars}>
           {stateError && (
             <ErrBar
@@ -135,12 +146,13 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
               onRetry={restartAgentd}
             />
           )}
+          {readError != null && <ErrBar message={failure(readError).text} onRetry={reread} />}
         </div>
       )}
       <Behavior
         state={charState}
         log={log.data ?? []}
-        beats={beats.data ?? []}
+        beats={beats.data}
         capped={(beats.data?.length ?? 0) >= BEAT_LIMIT ? BEAT_LIMIT : null}
         range={range}
         onRange={setRange}

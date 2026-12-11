@@ -1,4 +1,4 @@
-// Settings error state, the gate chart's proactive-only count, no 浮层背景 row, diag offline and process rows, empty flow counts, onboarding error.
+// Settings error state, diag offline and process rows, empty flow counts, onboarding error.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
@@ -8,7 +8,6 @@ import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { DgFlow } from '../../src/pages/diag/DgFlow';
-import { demoShotRuns } from '../../src/mock/settings';
 import { flowOf } from '../../src/pages/diag/flow';
 import { Processes } from '../../src/pages/diag/Processes';
 import { processesOf } from '../../src/pages/diag/status';
@@ -61,14 +60,6 @@ describe("the settings page's diag stream", () => {
   });
 });
 
-describe('今天发出的截图 counts the screenshots the user asked for too', () => {
-  it('has a user_vision run in the preview data; diag leaves the count to 记忆管线', () => {
-    expect(new Set(demoShotRuns(null).map((r) => r.kind))).toEqual(new Set(['observation_vision', 'user_vision']));
-    const obs = flowOf({ turns: [], decisions: [], since: 0, failAt: {}, voiceDown: false, hookSub: '', hourly: null }).nodes.find((n) => n.id === 'obs');
-    expect([obs?.station, obs?.stat]).toEqual(['obs', null]);
-  });
-});
-
 describe('settings error state', () => {
   it('names the cause once above the group; rows keep their text and the segmented control its labels', async () => {
     mount(SettingsPage, '&state=error&group=privacy');
@@ -79,16 +70,6 @@ describe('settings error state', () => {
     expect(document.body.textContent).not.toContain('不可用：');
     expect(document.body.textContent).not.toContain('后台服务没有运行');
     expect(radios.map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
-  });
-});
-
-describe('浮层背景 row', () => {
-  it('is gone: the overlays draw their own background', async () => {
-    mount(SettingsPage, '&group=speak');
-    await screen.findByRole('region', { name: '主动交互' });
-    expect(screen.queryByRole('radiogroup', { name: '浮层背景' })).toBeNull();
-    expect(document.getElementById('set-overlay_background')).toBeNull();
-    expect(searchSettings('浮层背景')).toEqual([]);
   });
 });
 

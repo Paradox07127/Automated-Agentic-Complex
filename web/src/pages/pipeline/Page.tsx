@@ -15,6 +15,8 @@ import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
 import { KEY, nowOf, pageNow, readTask, taskGuessOf, usePageParams } from '../observe/data';
+import { useDiagStream } from '../diag/useDiag';
+import { useNow } from '../overview/nav';
 import { useActions } from '../observe/useActions';
 import { RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
@@ -29,6 +31,9 @@ import { StoreView } from './StoreView';
 import styles from './Pipeline.module.css';
 
 const DAY_MS = 86_400_000;
+/** The page clock's step: a waiting observation's bar moves once a second. */
+const TICK_MS = 1000;
+const noItem = () => {};
 const NO_DIAG: Partial<WireDiagState> = {};
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
 
@@ -53,16 +58,18 @@ function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state
 /** 记忆页的管线页签（开发者）：观察 → 理解 → 整理 → 记忆库四个工位排成一条线，选中一个看它的详情；Q / E 留给记忆页的页签。 */
 export function PipelineView() {
   const { t } = useTranslation(['pipeline', 'common']);
-  const { state } = useDemo();
+  const { state, still } = useDemo();
   const params = usePageParams();
   const go = useGo();
   const qc = useQueryClient();
-  const now = pageNow();
+  const base = useMemo(() => pageNow(), []);
+  const now = useNow(base, still, TICK_MS);
   const reads = state !== 'loading' && state !== 'error';
   const empty = state === 'empty';
   const day = dayKey(now);
 
   const diag = useDiagState({ enabled: reads });
+  useDiagStream(reads, noItem);
   const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty });
   const mem = useMemory({ enabled: reads });
   const interp = useInterp(reads && !empty, day);

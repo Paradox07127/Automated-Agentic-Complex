@@ -11,7 +11,7 @@ import styles from './Views.module.css';
 
 const SYM: Readonly<Record<Change['op'], string>> = { add: '+', upd: '~', del: '−' };
 
-export const countOps = (xs: readonly Change[]) => ({
+const countOps = (xs: readonly Change[]) => ({
   add: xs.filter((x) => x.op === 'add').length,
   upd: xs.filter((x) => x.op === 'upd').length,
   del: xs.filter((x) => x.op === 'del').length,

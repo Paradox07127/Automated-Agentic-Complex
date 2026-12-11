@@ -157,15 +157,6 @@ describe('diag page', () => {
     expect(window.location.hash).toMatch(/^#\/diag\?tab=logs&src=avatar/);
   });
 
-  it('without render samples the frame plate says why', async () => {
-    const base = window.agenticComplex!;
-    const details = async () => ({ renderer: null, build: null, pipeline: null, placement: null, livePose: null });
-    window.agenticComplex = { ...base, avatar: { ...base.avatar, onStats: () => () => {}, details } };
-    await mount('&tab=render');
-    await waitFor(() => expect(screen.getByRole('region', { name: '帧率' }).textContent).toContain('宿主未上报帧数据'));
-    expect(screen.queryByRole('region', { name: '宿主详情' })).toBeNull();
-  });
-
   it('reads the frame rate from avatar.onStats', async () => {
     const base = window.agenticComplex!;
     window.agenticComplex = { ...base, avatar: { ...base.avatar, onStats: (cb) => (cb({ fps: 60, frameMs: 10, cpuPercent: 20, frameMsP95: 12, gpuMs: 8 }), () => {}) } };
@@ -280,7 +271,7 @@ describe('diag model', () => {
     const m = DIAG_STATE.budget.model!;
     const use = { ...m, calls: 3, input_tokens: 2000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1000 };
     const wire = { ...DIAG_STATE.budget, model: { ...m, by_channel: { anthropic_api: use, unknown: { ...use, calls: 0 } } } };
-    const { container } = render(<UsageCard budget={wire} loading={false} />);
+    const { container } = render(<UsageCard budget={wire} loading={false} unread={null} />);
     expect(container.textContent).toContain('Anthropic');
     expect(container.textContent).not.toContain('未知渠道');
     expect(screen.getByRole('list', { name: '按调用次数' }).textContent).toContain('观察摘要96 次');

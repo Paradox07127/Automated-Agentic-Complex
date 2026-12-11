@@ -92,7 +92,7 @@ export function MemoryPage() {
     if (!anyPlugin) return;
     return getBridge().feed.subscribe(
       (e) => {
-        if (e.event === 'reset') for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
+        if (e.event === 'reset') for (const queryKey of [['memory'], ['pipeline'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
         if (e.event !== 'memory') return;
         let d: { action?: string; fact_id?: string };
         try {
@@ -100,16 +100,19 @@ export function MemoryPage() {
         } catch {
           d = {};
         }
-        // A usage-cap refusal changes no rows, only 上次整理.
-        if (d.action === 'paused') return void qc.invalidateQueries({ queryKey: RUNS_KEY });
+        // A usage-cap refusal changes no rows, only 上次整理 and the 管线 tab's runs.
+        if (d.action === 'paused') {
+          void qc.invalidateQueries({ queryKey: ['pipeline'] });
+          return void qc.invalidateQueries({ queryKey: RUNS_KEY });
+        }
         void qc.invalidateQueries({ queryKey: FACTS_KEY });
         // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
         if (d.action !== 'added') for (const queryKey of EVIDENCE_KEYS) void qc.invalidateQueries({ queryKey });
-        if (d.action === 'extracted') void qc.invalidateQueries({ queryKey: RUNS_KEY });
+        if (d.action === 'extracted') for (const queryKey of [RUNS_KEY, ['pipeline']]) void qc.invalidateQueries({ queryKey });
         if (d.action === 'added' && d.fact_id) setFresh((s) => new Set(s).add(d.fact_id ?? ''));
       },
       () => {
-        for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
+        for (const queryKey of [['memory'], ['pipeline'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
       },
     );
   }, [qc, anyPlugin]);

@@ -32,8 +32,6 @@ import { useAgentdConnection } from '../../data/agentdConnection';
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
-/** Supervisor child states in which the avatar is not running. */
-export const DOWN = /^(stopped|backoff|portInUse|failed)/;
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 /** A rejected bridge call in one line. */
 const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });

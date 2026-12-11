@@ -65,7 +65,7 @@ describe('what a run wrote', () => {
       { proposal: { operation: 'forget', target_quote: '忘掉的' }, receipt: { outcome: 'forgotten', fact_id: 'f5' } },
       { proposal: { operation: 'add', text: '被拒的' }, receipt: { outcome: 'rejected', error: { code: 'x' } } },
     ];
-    expect(digestOf({ ...run, detail: { proposals } }).changes).toEqual([
+    expect(digestOf({ ...run, detail: { user_input: '', request: '', request_truncated: false, proposals } }).changes).toEqual([
       { op: 'add', text: '新的', cand: false },
       { op: 'add', text: '待定的', cand: true },
       { op: 'upd', text: '改后', was: '改前', cand: false },

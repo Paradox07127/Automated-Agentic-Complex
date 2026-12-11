@@ -92,7 +92,7 @@ export const storeState = (candidates: number): StationState => (candidates > 0 
 export type BeltTone = 'fail' | 'block' | 'pause' | null;
 
 /** 一条带子的样子只看它下游的工位：出错红、堵住橙、暂停灰，否则照常。 */
-export const beltTone = (down: Phase, stale: boolean): BeltTone => (stale ? 'pause' : down === 'fail' || down === 'block' || down === 'pause' ? down : null);
+const beltTone = (down: Phase, stale: boolean): BeltTone => (stale ? 'pause' : down === 'fail' || down === 'block' || down === 'pause' ? down : null);
 
 export type States = Readonly<Record<StationId, StationState>>;
 

@@ -40,16 +40,29 @@ interface WireRun {
   redacted_reason: string | null;
 }
 
-/** GET /memory/runs/{id}: only what the table needs is kept from it. */
-interface WireRunDetail extends WireRun {
+/** GET /memory/runs/{id} (memory_service.py `get`); `detail` is null once redacted, `events` stay. */
+export interface WireRunDetail extends WireRun {
   detail: {
+    user_input: string;
+    request: string;
+    request_truncated: boolean;
     proposals: Array<{
-      proposal: { operation: string; text?: string; target_quote?: string };
+      proposal: { operation: string; text?: string; evidence_quote?: string; target_quote?: string };
       receipt: { outcome?: string; fact_id?: string | null; error?: { code?: string } | null };
     }>;
+    output?: string | null;
   } | null;
-  events: Array<{ event: string; reason?: unknown }>;
+  events: Array<{ seq: number; at: number; event: string } & Record<string, unknown>>;
 }
+
+/** The last reason code a failed or rejected run left in its events. */
+export const lastReason = (events: WireRunDetail['events']): string | null => {
+  const r = [...events].reverse().find((e) => typeof e.reason === 'string' && e.reason)?.reason;
+  return typeof r === 'string' ? r : null;
+};
+
+/** A run's prompt_version without its `-vN`: memory_extract, conversation, or another. */
+export const purposeKey = (promptVersion: string) => promptVersion.replace(/-v\d+$/, '');
 
 /** 用途：后台整理（memory_pipeline.py）或对话中（这一轮对话里写的）。 */
 export type Purpose = 'extract' | 'chat' | 'other';
@@ -93,13 +106,12 @@ export function digestOf(d: WireRunDetail): Digest {
     if (!op || !text) return [];
     return [{ op, text, ...(op === 'upd' && p.target_quote && p.target_quote !== text ? { was: p.target_quote } : {}), cand: r.outcome === 'candidate' }];
   });
-  const code = [...d.events].reverse().find((e) => typeof e.reason === 'string' && e.reason)?.reason;
-  return { changes, code: typeof code === 'string' ? code : null };
+  return { changes, code: lastReason(d.events) };
 }
 
 const runOf = (w: WireRun): Run => ({
   id: w.run_id,
-  purpose: PURPOSE[w.prompt_version.replace(/-v\d+$/, '')] ?? 'other',
+  purpose: PURPOSE[purposeKey(w.prompt_version)] ?? 'other',
   state: w.state,
   at: secToMs(w.started_at),
   end: w.finished_at == null ? null : secToMs(w.finished_at),

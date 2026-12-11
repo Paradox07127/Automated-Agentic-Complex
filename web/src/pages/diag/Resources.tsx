@@ -9,7 +9,7 @@ import { GameFrame, ReadTick } from '../../ui/game';
 import { detailRaw, hasDetails, rendererName, suspendedText } from './avatarDetails';
 import styles from './Res.module.css';
 
-export const FRAME_BUDGET_MS = 16.7;
+const FRAME_BUDGET_MS = 16.7;
 const hms = (t: number) => formatClock(t, { seconds: true });
 /** Fits two charts side by side above the host details at 600 px high. */
 const CHART_H = 180;

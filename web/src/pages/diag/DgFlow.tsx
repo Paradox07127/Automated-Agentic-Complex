@@ -32,7 +32,7 @@ const stat = (s: NodeStat) => (
   </>
 );
 
-export function nodeTip(n: FlowNode): string {
+function nodeTip(n: FlowNode): string {
   const t = i18next.t;
   if (n.station) return t('diag:flow.tip.station', { node: n.label });
   const head = `${n.label} │ ${STATE_TEXT[n.state]}`;

@@ -1,7 +1,7 @@
-// Process CPU/memory, avatar.details, settings.onChange and the fake bridge's render readings.
+// Process CPU/memory and the shell's history of them, avatar.details, settings.onChange and the fake bridge's render readings.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -17,6 +17,7 @@ import { Resources } from '../../src/pages/diag/Resources';
 import { RenderGroup } from '../../src/pages/settings/groups/Character';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { processesOf } from '../../src/pages/diag/status';
+import { useProcSamples } from '../../src/pages/diag/useProcSamples';
 
 const SUSPENDED: AvatarDetails = {
   renderer: 'metal',
@@ -81,6 +82,19 @@ describe('diag processes', () => {
     expect(row('agentd')).toContain('pid 1');
     expect(row('avatar')).toMatch(/1\.2\s*GB/);
   });
+
+  it('the samples start with the shell history from before the page opened', () => {
+    const now = Date.now();
+    const history = [
+      { at: now - 20_000, cpuPercent: 3, memoryMB: 100 },
+      { at: now - 10_000, cpuPercent: 5, memoryMB: 110 },
+    ];
+    const read = { data: { agentd: { state: 'running', pid: 1, cpuPercent: 7, memoryMB: 120, history } }, dataUpdatedAt: now + 1, refetch: () => undefined };
+    const { result } = renderHook(() => useProcSamples(read, 1_000_000, false));
+    expect(result.current.map((s) => s.cpu.agentd)).toEqual([3, 5, 7]);
+    expect(result.current[0]!.at).toBeLessThan(result.current[1]!.at);
+    expect(result.current[1]!.at).toBeLessThan(1_000_000);
+  });
 });
 
 describe('avatar details', () => {
@@ -113,12 +127,18 @@ describe('avatar details', () => {
     expect(document.body.textContent).toContain('1520, 84');
   });
 
-  it('the diag page without samples shows the details and the suspend reason', async () => {
+  it('the diag page without samples says why on the frame plate, with the host details only when the host sent some', async () => {
     const fake = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...fake, avatar: { ...fake.avatar, onStats: () => () => {}, details: async () => SUSPENDED } };
     await mountPage(DiagPage, '&tab=render');
     expect((await screen.findByRole('region', { name: '宿主详情' })).textContent).toContain('Metal');
     expect(screen.getByRole('region', { name: '帧率' }).textContent).toContain('画面暂停中 │ 屏幕睡眠');
+    cleanup();
+    const none = async () => ({ renderer: null, build: null, pipeline: null, placement: null, livePose: null });
+    window.agenticComplex = { ...fake, avatar: { ...fake.avatar, onStats: () => () => {}, details: none } };
+    await mountPage(DiagPage, '&tab=render');
+    await waitFor(() => expect(screen.getByRole('region', { name: '帧率' }).textContent).toContain('宿主未上报帧数据'));
+    expect(screen.queryByRole('region', { name: '宿主详情' })).toBeNull();
   });
 });
 

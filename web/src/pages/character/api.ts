@@ -8,8 +8,6 @@ import {
   fromCharacterState,
   fromStatePoint,
   fromTaskRow,
-  isoToMs,
-  isoWithOffset,
   msToEpochSec,
   type CharacterState,
   type StatePoint,
@@ -19,24 +17,6 @@ import {
 } from '../../domain';
 
 export type StateRange = '24h' | '7d';
-
-/** Who settled her activity: behavior.ticked `reason`, hard_rule for the Director's hard schedule, else rules. */
-export type BeatSource = 'rules' | 'hard';
-
-/** One behavior.ticked that chose an activity. */
-export interface Beat {
-  id: string;
-  at: number;
-  chosen: string;
-  source: BeatSource;
-}
-
-interface WireDecision {
-  event_id: string;
-  kind: string;
-  t_wall: string;
-  attrs: Record<string, unknown>;
-}
 
 const SPAN_MS: Record<StateRange, number> = { '24h': 24 * 3600_000, '7d': 7 * 24 * 3600_000 };
 /** agentd's upper bound; a week at one row a minute can still pass it, and then the oldest rows are left out. */
@@ -70,17 +50,6 @@ export async function readHistory(range: StateRange, now: number): Promise<State
 /** DELETE /character/state for the character whose state was read; agentd answers with the fresh state. */
 export async function resetState(s: CharacterState): Promise<CharacterState> {
   return fromCharacterState(await del<WireCharacterState>('/character/state', characterStateReset(s)));
-}
-
-const SOURCE: Record<string, BeatSource> = { hard_rule: 'hard' };
-
-/** behavior.ticked since `since`, oldest first. */
-export async function readBeats(since: number): Promise<Beat[]> {
-  const r = await get<{ events: WireDecision[] }>(`/trace/decisions?kind=behavior.ticked&since=${encodeURIComponent(isoWithOffset(since))}&limit=200`);
-  return r.events
-    .filter((e) => e.kind === 'behavior.ticked' && typeof e.attrs.chosen === 'string')
-    .map((e) => ({ id: e.event_id, at: isoToMs(e.t_wall), chosen: e.attrs.chosen as string, source: SOURCE[String(e.attrs.reason)] ?? 'rules' }))
-    .sort((a, b) => a.at - b.at);
 }
 
 /** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */

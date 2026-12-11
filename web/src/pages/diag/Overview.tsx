@@ -26,6 +26,8 @@ export interface FlowBrief {
   /** 「语音」失败 2 次: the node with most failures. */
   worst: { label: string; n: number } | null;
   approvals: number;
+  /** Why /trace/turns could not be read, while nothing has been; null otherwise. */
+  unread: string | null;
 }
 
 export interface OverviewProps {
@@ -38,6 +40,8 @@ export interface OverviewProps {
   runtime: WireRuntimePublic | null;
   d: WireDiagState | null;
   issues: DiagIssue[];
+  /** /capabilities could not be read: `issues` says nothing about the kernel. */
+  capsUnread: boolean;
   screenOff: boolean;
   textOnly: boolean;
   fps: number | null;
@@ -192,9 +196,11 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     ...(gone
       ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.runtime.gone'), dim: true }
       : h?.runtime.ready
-        ? kernelIssue
-          ? { state: 'warning' as const, stateLabel: kernelIssue.title, why: kernelIssue.detail }
-          : { state: 'ok' as const, stateLabel: t('common:status.ready'), why: t('diag:overview.runtime.ok') }
+        ? p.capsUnread
+          ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.runtime.unreadable') }
+          : kernelIssue
+            ? { state: 'warning' as const, stateLabel: kernelIssue.title, why: kernelIssue.detail }
+            : { state: 'ok' as const, stateLabel: t('common:status.ready'), why: t('diag:overview.runtime.ok') }
         : {
             state: 'failed' as const,
             stateLabel: t('common:status.unavailable'),
@@ -301,22 +307,27 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     name: t('diag:flow.title'),
     sub: t('diag:shared.lastHour'),
     go: { label: t('diag:overview.flow.go'), onClick: () => p.onTab('flow') },
-    reads: [tick(String(f.turns), undefined, t('diag:overview.flow.turns')), tick(String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true)],
+    reads: [
+      tick(f.unread != null ? '—' : String(f.turns), undefined, t('diag:overview.flow.turns')),
+      tick(f.unread != null ? '—' : String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true),
+    ],
     ...(gone
       ? { state: 'idle' as const, stateLabel: at ? t('diag:overview.flow.stoppedAt', { time: at }) : unknown, why: t('diag:overview.flow.gone'), dim: true }
-      : f.fails > 0
-        ? {
-            state: 'warning' as const,
-            stateLabel: t('diag:overview.flow.hasFails'),
-            why: [f.worst ? t('diag:overview.flow.worst', { node: f.worst.label, count: f.worst.n }) : null, f.approvals ? t('diag:shared.approvals', { count: f.approvals }) : null]
-              .filter(Boolean)
-              .join(' │ '),
-          }
-        : f.approvals
-          ? { state: 'waiting' as const, stateLabel: STATE_TEXT.att, why: t('diag:shared.approvals', { count: f.approvals }) }
-          : f.turns === 0
-            ? { state: 'idle' as const, stateLabel: t('common:status.idle'), why: t('diag:shared.noTurnsLastHour') }
-            : { state: 'ok' as const, stateLabel: STATE_TEXT.ok, why: t('diag:overview.flow.noFails') }),
+      : f.unread != null
+        ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:flow.turnsUnreadable', { why: f.unread }), dim: true }
+        : f.fails > 0
+          ? {
+              state: 'warning' as const,
+              stateLabel: t('diag:overview.flow.hasFails'),
+              why: [f.worst ? t('diag:overview.flow.worst', { node: f.worst.label, count: f.worst.n }) : null, f.approvals ? t('diag:shared.approvals', { count: f.approvals }) : null]
+                .filter(Boolean)
+                .join(' │ '),
+            }
+          : f.approvals
+            ? { state: 'waiting' as const, stateLabel: STATE_TEXT.att, why: t('diag:shared.approvals', { count: f.approvals }) }
+            : f.turns === 0
+              ? { state: 'idle' as const, stateLabel: t('common:status.idle'), why: t('diag:shared.noTurnsLastHour') }
+              : { state: 'ok' as const, stateLabel: STATE_TEXT.ok, why: t('diag:overview.flow.noFails') }),
   };
 
   const g = p.d?.gate;

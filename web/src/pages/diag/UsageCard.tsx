@@ -21,10 +21,10 @@ const CALL_LABEL: Readonly<Record<string, string>> = labelTable(['mouth', 'chara
 
 const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input_tokens + u.cache_creation_input_tokens, out: u.output_tokens });
 
-export type BarRow = { k: string; label: string; v: number };
+type BarRow = { k: string; label: string; v: number };
 
 /** Grey bars, the largest one in the emphasis colour. */
-export function DgBars({ rows, label, fmt = (v) => i18next.t('diag:flow.count', { count: v }) }: { rows: BarRow[]; label: string; fmt?: (v: number) => string }) {
+function DgBars({ rows, label, fmt = (v) => i18next.t('diag:flow.count', { count: v }) }: { rows: BarRow[]; label: string; fmt?: (v: number) => string }) {
   const mx = Math.max(1, ...rows.map((r) => r.v));
   const top = rows.reduce<(typeof rows)[number] | null>((a, b) => (!a || b.v > a.v ? b : a), null);
   return (
@@ -46,10 +46,12 @@ export interface UsageCardProps {
   budget: WireDiagBudget | null;
   /** /diag/state is still on its first read. */
   loading: boolean;
+  /** Why /diag/state could not be read, while nothing has been; null otherwise. */
+  unread: string | null;
 }
 
 /** 模型调用 (`/diag/state` budget.model): today's calls by kind and tokens by channel. */
-export function UsageCard({ budget, loading }: UsageCardProps) {
+export function UsageCard({ budget, loading, unread }: UsageCardProps) {
   const { t } = useTranslation('diag');
   const m = budget?.model ?? null;
   const chans = m
@@ -74,7 +76,7 @@ export function UsageCard({ budget, loading }: UsageCardProps) {
       <GameFrame label={t('usage.frame')}>
         <div className={styles.calls}>
           <MicroLabel>BY CALL</MicroLabel>
-          {calls.length > 0 ? <DgBars label={t('usage.byCall')} rows={calls} /> : <p className={styles.note}>{loading ? <><Spinner /> {t('usage.reading')}</> : t('usage.noCalls')}</p>}
+          {calls.length > 0 ? <DgBars label={t('usage.byCall')} rows={calls} /> : <p className={styles.note}>{loading ? <><Spinner /> {t('usage.reading')}</> : unread != null ? i18next.t('ui:readFailed', { reason: unread }) : t('usage.noCalls')}</p>}
           <MicroLabel>BY CHANNEL TOKEN</MicroLabel>
           {chans.length > 0 ? (
             <div className={styles.bars} role="list" aria-label={t('usage.byChannel')}>
