@@ -107,6 +107,17 @@ test('屏幕感知 and 电脑操作 at launch ask for accessibility, the browser
   }
 });
 
+test('语音 asks for no grant when it turns on: push-to-talk asks for the microphone when it first records', async () => {
+  const helper = new FakeHelper({ ...NONE, microphone: 'notDetermined' });
+  const { ctx, done } = setup(helper);
+  try {
+    await askForPluginGrants(ctx, ['voice']);
+    assert.deepEqual(helper.requests, []);
+  } finally {
+    done();
+  }
+});
+
 test('Windows has no grant to ask for: the helper is not asked', async () => {
   const helper = new FakeHelper(NONE);
   const { ctx, call, done } = setup(helper, 'windows');

@@ -4,7 +4,7 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
-import type { PluginId } from '../../common/plugins.ts';
+import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 
@@ -47,17 +47,15 @@ export async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kin
   return null;
 }
 
-/** The grants each plug-in's captures need, as the settings page's bands list them. */
-const PLUGIN_GRANTS: Partial<Record<PluginId, string[]>> = {
-  screen_awareness: ['accessibility', 'screenRecording', 'browserAutomation'], screen_reading: ['screenRecording'], computer_use: ['accessibility', 'screenRecording'],
-};
+/** The grants plug-in `id`'s captures need (plugins.json `permissions`); push-to-talk asks for the microphone when it first records. */
+const pluginGrants = (id: string): readonly string[] => (PLUGINS.find((p) => p.id === id)?.permissions ?? []).filter((k) => k !== 'microphone');
 
 /** On macOS, has the helper, which captures, ask once for each grant `plugins` need and it lacks: its captures only check,
  *  so without this the system never shows its prompt nor lists the app. */
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
   const { platform = 'mac' } = ctx;
   if (!grantPrompts(platform)) return;
-  const kinds = [...new Set(plugins.flatMap((id) => PLUGIN_GRANTS[id as PluginId] ?? []))].sort();
+  const kinds = [...new Set(plugins.flatMap(pluginGrants))].sort();
   if (kinds.length === 0) return;
   const status = await helperStatus(ctx);
   if (status === null) return;
