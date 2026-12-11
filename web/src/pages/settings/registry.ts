@@ -72,7 +72,7 @@ export const DELETE_WHAT: Record<string, string> = {
 export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
 
 /** Pages a search result can live on besides this one. */
-type ElsewhereGroup ='@memory' | '@overview' | '@mmd';
+type ElsewhereGroup = '@memory' | '@overview' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
 export interface RegEntry {
@@ -299,7 +299,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Rows only a developer needs. */
-export const DEV_ROWS: ReadonlySet<string> =new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];
