@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedChannel, type UpdateChannel, type UpdateManagerPort, Updater } from '../src/main/updater.ts';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedChannel, type UpdateChannel, type UpdateManagerPort, Updater, updatesEnabled } from '../src/main/updater.ts';
 
 const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
@@ -111,6 +111,11 @@ test('a dev run (unpackaged) makes no UpdateManager and starts no timer', async 
   } finally {
     mock.timers.reset();
   }
+});
+
+test('a packaged run of a build vpk did not pack (no sq.version) checks nothing; one it packed does', () => {
+  assert.equal(updatesEnabled({ packagedRun: true, repo: true, packed: null }), false);
+  assert.equal(updatesEnabled({ packagedRun: true, repo: true, packed: 'osx-arm64-stable' }), true);
 });
 
 test('a packaged run checks shortly after start and every 6 hours until stopped', async () => {

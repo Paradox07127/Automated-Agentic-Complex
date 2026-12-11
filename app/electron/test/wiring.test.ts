@@ -259,7 +259,7 @@ test('the first character imported into an empty library is the one the renderer
   assert.equal(launchCharacter(config as Config, 'cedar'), 'cedar', 'the last switch still wins');
 });
 
-test('the pages come from the dev deployment\'s ui/ when dev_resources has one, its art inside it (WebMainWindowAssembly.resource)', () => {
+test('the pages come from the dev deployment\'s ui/ when dev_resources has one, its art inside it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dev-'));
   try {
     const base = { devWeb: null, webSrc: '/repo/web', packaged: null, webDist: '/repo/web/dist', uiArt: '/art', devResources: join(dir, 'current') };

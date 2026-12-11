@@ -683,12 +683,15 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }
 
+/** 留在原地: config.json `stay_mode` is `stay` or `framing` is `bust`. */
+export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.stay_mode === 'stay' || saved.framing === 'bust';
+
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
  *  reducedMotion, the system asks for less motion. */
 export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean, reducedMotion = false): Record<string, boolean> {
   const values = current(settingValues(raw), null).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
-    stay_in_place: values.stay_mode === 'stay' || bust,
+    stay_in_place: stayInPlace(values),
     sit_window_top: values.sit_on_windows as boolean,
     hold_window_edge: values.lean_on_edges as boolean,
   };

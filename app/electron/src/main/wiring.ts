@@ -7,6 +7,7 @@ import type { Box } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
 import type { StreamEvent } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
+import { current, settingValues } from '../common/settings.ts';
 import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperReply } from './helper/client.ts';
@@ -71,10 +72,10 @@ export function currentCharacterOf(switcher: { readonly current: string | null }
  *  that would sound only shows its card. */
 export function notifySettings(s: Record<string, unknown>, quiet: boolean): { modes: Record<'done' | 'waiting' | 'error' | 'brief' | 'reminder', NotifyMode>;
   systemNotifications: boolean; } {
-  const mode = (key: string, fallback: NotifyMode): NotifyMode => (['sound', 'card', 'silent'].includes(s[key] as string) ? s[key] as NotifyMode : fallback);
-  const waiting = mode('notify_approval', 'sound');
-  return { modes: { done: mode('notify_done', 'card'), waiting: quiet && waiting === 'sound' ? 'card' : waiting, error: mode('notify_error', 'sound'),
-    brief: mode('notify_brief', 'card'), reminder: mode('notify_reminder', 'sound') }, systemNotifications: s.system_notifications !== false };
+  const values = current(settingValues(s), null).values, mode = (key: string) => values[key] as NotifyMode;
+  const waiting = mode('notify_approval');
+  return { modes: { done: mode('notify_done'), waiting: quiet && waiting === 'sound' ? 'card' : waiting, error: mode('notify_error'),
+    brief: mode('notify_brief'), reminder: mode('notify_reminder') }, systemNotifications: values.system_notifications as boolean };
 }
 
 /** A character package installed: the running shell's config, which the renderer and agentd launch from, takes the roster

@@ -30,6 +30,11 @@ export function packedChannel(executableDir: string): string | null {
   return /<channel>([^<]*)<\/channel>/.exec(manifest)?.[1] ?? null;
 }
 
+/** UpdaterOptions.enabled: a packaged run that is no `--config` run, of a build with an update repository that vpk packed. */
+export function updatesEnabled(o: { packagedRun: boolean; repo: boolean; packed: string | null }): boolean {
+  return o.packagedRun && o.repo && o.packed !== null;
+}
+
 /** The manager on `repo`'s releases, prereleases too when `prerelease`. */
 export async function githubManager(repo: string, prerelease: boolean, options: UpdateOptions): Promise<UpdateManagerPort> {
   const { GithubSource, UpdateManager } = await import('velopack');

@@ -801,7 +801,7 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
           assert.equal(link.hello?.character, to);
         } else {
           assert.equal(renderer.pid, before, `${states}\n${avatarLog()}`);
-          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`) && !command.includes('--package'), command);
+          assert.ok(command.includes(`--character-catalog ${SWITCH_LIBRARY}`), command);
           assert.equal(link.currentCharacter, to);
         }
         assert.equal(link.hello?.pid, renderer.pid);

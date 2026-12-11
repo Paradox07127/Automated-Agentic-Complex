@@ -6,15 +6,15 @@ export type Push = (id: number, stream: string, kind: 'event' | 'reload', payloa
 
 interface Subscription { stream: string; onEvent: (e: { event: string; id: string | null; data: string }) => void; onReload: () => void }
 
+/** The preload's channels for dropped and pasted files (src/main/ops/adopt.ts). */
+export interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: unknown[]): Promise<unknown>; release(handle: string): Promise<void> }
+
 /**
  * Defines `window.agenticComplex` (web/src/bridge/protocol.ts). The preload runs this in the page's world from its
  * source text, so it must use nothing outside its own body. Every op goes to `invoke`; a refusal rejects with an
  * Error carrying `code` and `detail`. A subscription returns its unsubscribe at once and is dropped when refused;
  * the void `window.*` calls send without waiting. `listen` receives the function that delivers pushes.
  */
-/** The preload's channels for dropped and pasted files (src/main/ops/adopt.ts). */
-export interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: unknown[]): Promise<unknown>; release(handle: string): Promise<void> }
-
 export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) => Promise<Reply>, listen: (push: Push) => void,
   files?: FileChannels): void {
   const watch = new Set(boot.kinds.watch), sync = new Set(boot.kinds.sync), streamOps = new Set(boot.kinds.stream);

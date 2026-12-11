@@ -506,10 +506,9 @@ export function catalogDocumentFromObject(doc: unknown):
 }
 
 /**
- * A package's `character.json`: its id must be the library entry's; the name is `display.name` zh-Hans, else the first;
+ * A package's `character.json`, already parsed: its id must be the library entry's; the name is `display.name` zh-Hans, else the first;
  * `nativeBundle` is `components.render.native_bundle.file` (relative to the package), null when it has none.
  */
-/** Character definition decoded from an already-parsed object. */
 export function characterDefinitionFromObject(def: unknown, entryID: string):
   { id: string; name: string; renderEnabled: boolean; nativeBundle: string | null } {
   if (!isObject(def) || def.id !== entryID) throw new CatalogError('catalog_character_identity_mismatch');

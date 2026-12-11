@@ -34,7 +34,7 @@ function harness() {
 const receipt = (part: string, commit = 'abc1234', dirty = false) => ({ schema: 'endfield-dev-runtime/v1', commit, dirty, part,
   created: `${Math.random()}`, ui_sha256: 'u', agentd_sha256: 'a' });
 
-test('without dev_resources nothing is watched and nothing logged (DevResources.listen gives nil)', () => {
+test('without dev_resources nothing is watched and nothing logged', () => {
   const h = harness();
   try {
     devReload({ devResources: null, ...h.ports }).stop();

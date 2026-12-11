@@ -40,7 +40,7 @@ function appendUiLog(path: string, line: string): void {
       renameSync(path, `${path}.1`);
     }
     appendFileSync(path, line);
-  } catch { /* a page's error line is not worth failing for, as WebErrorLog.append's `try?` */ }
+  } catch { /* a page's error line is not worth failing for */ }
 }
 
 /** `surface` is the page's entry, `main` or `stack`. */

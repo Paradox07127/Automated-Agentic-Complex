@@ -43,7 +43,7 @@ import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeCoordinator, runtimeJson, type VoicePids } from '../common/runtime.ts';
-import { current, desktopBubble, desktopHotkeys, firstQuality, gpuDevices, machineQuality, settingValues } from '../common/settings.ts';
+import { current, desktopBubble, desktopHotkeys, firstQuality, gpuDevices, machineQuality, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
@@ -130,7 +130,7 @@ import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
-import { githubManager, packedChannel, type UpdateChannel, Updater } from './updater.ts';
+import { githubManager, packedChannel, type UpdateChannel, Updater, updatesEnabled } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
@@ -199,7 +199,7 @@ let started = () => {};
 const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 // One instance per support dir, taken before the packaged launch writes anything; a later launch shows the main window.
 if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
-  on: (event, listener) => (event === 'activate' ? app.on(event, listener) : app.on(event, listener)),
+  on: (event, listener) => app.on(event as 'second-instance', listener),
   ready: shellStarted, showMain: () => openMain(), pid: process.pid, appPath: app.getAppPath(),
   log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
 appendLog(supportDir, 'companion', `STARTED pid=${process.pid} app=${app.getAppPath()} config=${configPath}`);
@@ -242,8 +242,12 @@ const uiLanguageNow = (): UiLanguage => uiLanguage(readObject(configPath).ui_lan
 await i18n.changeLanguage(uiLanguageNow());
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
-  // The seed tools write the library under the instance lock: no quit until they are done.
-  const holdQuit = (e: { preventDefault(): void }) => e.preventDefault();
+  // The seed tools write the library under the instance lock: a quit asked for meanwhile waits until they are done.
+  let held = false;
+  const holdQuit = (e: { preventDefault(): void }) => {
+    held = true;
+    e.preventDefault();
+  };
   app.on('before-quit', holdQuit);
   try {
     packaged = await preparePackaged({ resources: RESOURCES, supportBase: SUPPORT_BASE, agentdStateDir: DEFAULT_AGENTD_STATE_DIR, platform: shellPlatform() },
@@ -252,6 +256,7 @@ if (!explicitConfig && bootstrapError === null) {
     bootstrapError = e;
   } finally {
     app.off('before-quit', holdQuit);
+    if (held) app.quit();
   }
 }
 /** The packaged launch's components, resolved again at each agentd restart. */
@@ -360,8 +365,8 @@ const hostLink = config && new HostLink({
   onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g),
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
-    const s = readObject(configPath);
-    return { userFps: [30, 45, 60, 120].includes(Number(s.render_fps)) ? Number(s.render_fps) : 60, batteryLow: s.battery_low_fps !== false };
+    const s = current(settingValues(readObject(configPath)), null, shellPlatform()).values;
+    return { userFps: Number(s.render_fps), batteryLow: s.battery_low_fps as boolean };
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
@@ -1306,7 +1311,7 @@ function desktopState(): Record<string, unknown> {
   const id = blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null;
   const name = (c: string) => config?.characters.find((x) => x.id === c)?.name ?? c;
   return {
-    hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: s.stay_mode !== 'stay' && s.framing !== 'bust',
+    hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quietUntil: observation?.quietUntil() ?? null, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
@@ -1403,8 +1408,7 @@ const menus = shellMenus({
   notice: (id, title) => desktop?.source.addFailure(id, title),
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });
-/** Only a packaged app checks for updates, and not a `--config` run of it. */
-const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string';
+const updatesOn = updatesEnabled({ packagedRun: CONTENTS !== null && !explicitConfig, repo: typeof AAC_UPDATE_REPO === 'string', packed: PACKED_CHANNEL });
 const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject(configPath).auto_update_check !== false,
@@ -1623,6 +1627,7 @@ app.on('will-quit', (e) => {
   flushErrors();
   updater.stop();
   store?.stop();
+  forwarding?.stop();
   diagStream?.stop();
   desktop?.stop();
   hotkeys?.stop();
@@ -1701,10 +1706,7 @@ void app.whenReady().then(async () => {
     const space = c3Space(screen, screenKeys ?? undefined);
     const p = placer = new AvatarPlacer({
       link: hostLink, supportDir: config.supportDir, space,
-      stayInPlace: () => {
-        const s = readObject(configPath);
-        return s.stay_mode === 'stay' || s.framing === 'bust';
-      },
+      stayInPlace: () => stayInPlace(readObject(configPath)),
       keyIdle: readKeyIdle,
       // Electron has no occlusion state: a covered main window still counts as shown.
       mainWindow: () => (mainWindow && !mainWindow.isDestroyed()

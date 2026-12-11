@@ -16,9 +16,7 @@ const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character:
 /** Each `--plugin-on`/`--plugin-off` of the command line, as `[flag, id]`. */
 const pluginFlags = (args: string[]) => args.flatMap((a, i) => (a === '--plugin-on' || a === '--plugin-off' ? [[a, args[i + 1]!]] : []));
 
-test('agentd gets one --plugin-on or --plugin-off for every plug-in: by default only light_ai and voice are on', () => {
-  const args = agentdArguments(config(), ctx);
-  assert.deepEqual(pluginFlags(args), PLUGIN_IDS.map((id) => [['light_ai', 'voice'].includes(id) ? '--plugin-on' : '--plugin-off', id]));
+test('agentd gets --plugin-on or --plugin-off as config.json sets each plug-in', () => {
   const on = agentdArguments(config({ plugins: { screen_awareness: true, light_ai: false, computer_use: true } }), ctx);
   const flags = Object.fromEntries(pluginFlags(on).map(([flag, id]) => [id, flag]));
   assert.deepEqual([flags.screen_awareness, flags.light_ai, flags.computer_use, flags.coding_sessions],

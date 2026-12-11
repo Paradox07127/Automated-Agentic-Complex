@@ -38,9 +38,9 @@ function partsOf(url: string): string[] | null {
   return parts.length === 0 || parts.includes('..') ? null : parts;
 }
 
-/** The file under `realRoot` (`art/` under `realArt`) the parts name, or null when the answer is 404. */
 interface StaticEntry { path: string; mtimeMs: number; size: number }
 
+/** The file under `realRoot` (`art/` under `realArt`) the parts name, or null when the answer is 404. */
 function fileFor(realRoot: string, realArt: string | null, parts: string[]): StaticEntry | null {
   if (parts[0] === 'characters') return null;
   const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)] : [realRoot, parts];
