@@ -99,7 +99,7 @@ export const routes: MockRoute[] = [
 Shared mock data (`src/mock/fixtures/`):
 
 - "Now" is fixed at 2026-10-29 14:32:10 local time (`NOW`). Times are local milliseconds, written with `at(h, m, s)`.
-- Each fact is written once and derived elsewhere: `PENDING` (approvals, questions and reviews) is the one source for the overview, pending tasks and the desktop card stack; `FACT_COUNTS` and `ATTENTION_SUMMARY` are computed from the source data.
+- Each fact is written once and derived elsewhere: `PENDING` (approvals, questions and reviews) is the one source for the overview, pending tasks and the desktop card stack.
 - Pick single records with `pick(LIST, id)` and `activeRunOf(taskId)`, which throw when nothing matches.
 
 ## Bridge

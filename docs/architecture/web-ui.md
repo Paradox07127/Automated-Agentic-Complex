@@ -99,7 +99,7 @@ export const routes: MockRoute[] = [
 共享的 mock 数据（`src/mock/fixtures/`）：
 
 - 「现在」固定在 2026-10-29 14:32:10 本地时间（`NOW`）。时间都是本地时间的毫秒数，用 `at(h, m, s)` 写。
-- 同一事实只写一处，别处派生：`PENDING`（审批、提问和复核）是总览、任务待处理和桌面卡片栈的唯一来源；`FACT_COUNTS`、`ATTENTION_SUMMARY` 从源数据算出。
+- 同一事实只写一处，别处派生：`PENDING`（审批、提问和复核）是总览、任务待处理和桌面卡片栈的唯一来源。
 - 取单条用 `pick(LIST, id)` 和 `activeRunOf(taskId)`，找不到时抛错。
 
 ## 桥
