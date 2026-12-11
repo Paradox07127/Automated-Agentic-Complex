@@ -64,17 +64,6 @@ export interface WireDayOwn {
   task_id: string | null;
 }
 
-/** trace_store.py decision row; GET /trace/decisions → {events}. The overview reads proactive gate decisions. */
-export interface WireDecisionEvent {
-  event_id: string;
-  trace_id: string;
-  kind: string;
-  status: string;
-  /** ISO time. */
-  t_wall: string;
-  attrs: Record<string, unknown>;
-}
-
 /** GET /day/segments?date= → {date, projects}. */
 export interface WireDaySegments {
   date: string;

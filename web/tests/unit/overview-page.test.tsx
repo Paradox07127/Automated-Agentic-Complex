@@ -8,7 +8,7 @@ import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes } from '../../src/mock';
-import { APPROVALS, at, NOW, pick, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
+import { APPROVALS, NOW, pick, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
 import { A2 } from '../../src/mock/fixtures/ids';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { codeCounts, nextReminder, runRows, type RunRow } from '../../src/pages/overview/briefModel';
@@ -46,18 +46,6 @@ describe(' brief reads', () => {
     await loadBrief(NOW);
     expect(spy.mock.calls.some(([, p]) => p.startsWith('/memory'))).toBe(false);
     spy.mockRestore();
-  });
-
-  it('主动发言 counts the lines proactive.py let through (back / break / stuck / comment), not announcements or refusals', async () => {
-    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
-    const ev = (kind: string, speak: boolean, t: number) => ({ event_id: kind + t, trace_id: 't', kind: 'gate.decided', status: speak ? 'ok' : 'blocked', t_wall: new Date(t).toISOString(), attrs: { kind, level: 'P2', speak, reason: speak ? null : 'cooldown' } });
-    const events = [ev('comment', true, at(10, 0)), ev('stuck', true, at(11, 0)), ev('break', false, at(12, 0)), ev('dispatch_done', true, at(13, 0))];
-    const spy = vi
-      .spyOn(getBridge().agentd, 'request')
-      .mockImplementation((method, path, body) => (path.startsWith('/trace/decisions') ? Promise.resolve({ status: 200, body: { events } as never }) : dispatch(method, path, body)));
-    const b = await loadBrief(NOW);
-    spy.mockRestore();
-    expect(b.spoke?.map((s) => s.t)).toEqual([at(10, 0), at(11, 0)]);
   });
 
   it('the role band line comes from /diag/state: app, body and observation sources', () => {

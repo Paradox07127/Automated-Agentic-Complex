@@ -8,7 +8,7 @@ import { usePlugins } from '../../shell/plugins';
 import { errText } from './errors';
 import { runtimeOf, withRuntime } from './kernel';
 import { clock, emptyWork, overviewOf, readDay, readRole, readRunning, readSnapshot, sparseWork, type RoleRead, type RunningRead, type SnapshotRead } from './load';
-import { loadBrief, readMood, type MoodPoint, type OverviewBrief } from './loadBrief';
+import { loadBrief, type OverviewBrief } from './loadBrief';
 import type { WireDaySegments } from './wire';
 
 
@@ -16,7 +16,7 @@ import type { WireDaySegments } from './wire';
 const sparseDemo = (demo: string | null) => demo === 'sparse' && !window.agenticComplex;
 
 function sparseBrief(b: OverviewBrief): OverviewBrief {
-  return { episodes: b.episodes && b.episodes.slice(-2), convs: b.convs && b.convs.slice(0, 1).map((c) => ({ ...c, busy: false, turns: c.turns.slice(-1) })), spoke: b.spoke && b.spoke.slice(-1) };
+  return { episodes: b.episodes && b.episodes.slice(-2), convs: b.convs && b.convs.slice(0, 1).map((c) => ({ ...c, busy: false, turns: c.turns.slice(-1) })) };
 }
 
 /** Feed events after which the snapshot is read again. */
@@ -139,7 +139,6 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
   const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole(demo)), ...core });
   const day = useQuery<WireDaySegments, Error>({ queryKey: ['overview', demo, 'day'], queryFn: said(() => readDay(demo, clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
   const bq = useQuery<OverviewBrief, Error>({ queryKey: ['overview', demo, 'brief'], queryFn: said(() => loadBrief(clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
-  const mood = useQuery<MoodPoint[], Error>({ queryKey: ['overview', demo, 'mood'], queryFn: said(() => readMood(clock())), ...once });
   const kernel = useRuntimePublic({ demo: runtimeDemo(demo), select: runtimeOf });
   const { refetch } = q;
   useEffect(() => {
@@ -191,7 +190,7 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
   const brief = useMemo(() => {
     const b = briefOn ? bq.data : undefined;
     if (!b) return b;
-    if (state === 'empty') return { episodes: [], convs: [], spoke: [] };
+    if (state === 'empty') return { episodes: [], convs: [] };
     return sparseDemo(demo) ? sparseBrief(b) : b;
   }, [briefOn, bq.data, state, demo]);
   const activeRuns = useMemo(() => {
@@ -202,5 +201,5 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     }
     return out;
   }, [data, live.plans, live.tools]);
-  return { q, reads: { running, role, day, brief: bq, mood }, data, brief, activeRuns, lost: live.lost };
+  return { q, reads: { running, role, day, brief: bq }, data, brief, activeRuns, lost: live.lost };
 }

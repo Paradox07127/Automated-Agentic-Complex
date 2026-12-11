@@ -312,7 +312,7 @@ describe('overview feed', () => {
     serve();
     // Read while 日报与简报 and the snapshot's owners were on.
     client.setQueryData(['overview', null, 'work', 'snapshot'], await readSnapshot(null, false));
-    client.setQueryData(['overview', null, 'brief'], { episodes: [], convs: [], spoke: [] });
+    client.setQueryData(['overview', null, 'brief'], { episodes: [], convs: [] });
     const { hook, feed } = live(undefined, { snapshot: false, running: true, brief: false }, client);
     await waitFor(() => expect(hook.result.current.reads.running.data).toBeDefined());
     expect(hook.result.current.brief).toBeUndefined();
@@ -397,7 +397,7 @@ describe('overview feed', () => {
     await waitFor(() => expect(snapshots()).toBe(n + 3));
   });
 
-  it('re-reads role, day, brief and mood when the feed resets, and refreshes day and brief every 60 s', async () => {
+  it('re-reads role, day and brief when the feed resets, and refreshes day and brief every 60 s', async () => {
     vi.useFakeTimers();
     try {
       const { spy, reload } = live();
@@ -409,7 +409,6 @@ describe('overview feed', () => {
       expect(resetPaths).toContain('/character/state');
       expect(resetPaths).toContain('/day/segments?date=2026-10-29');
       expect(resetPaths).toContain('/episodes?date=2026-10-29');
-      expect(resetPaths.some((p) => p.startsWith('/character/state/history?since='))).toBe(true);
       spy.mockClear();
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       const tickPaths = spy.mock.calls.map(([, p]) => p);

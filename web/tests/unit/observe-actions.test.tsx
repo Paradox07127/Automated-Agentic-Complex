@@ -91,7 +91,7 @@ describe('observe actions', () => {
 
   it('a deleted episode drops the briefing and timeline copies of it too', async () => {
     const qc = createQueryClient();
-    qc.setQueryData(['overview', null, 'brief'], { episodes: [{ id: 'ep-1' }], convs: [], spoke: [] });
+    qc.setQueryData(['overview', null, 'brief'], { episodes: [{ id: 'ep-1' }], convs: [] });
     qc.setQueryData(['today', null, 'l1', '2026-11-20'], [{ id: 'ep-1' }]);
     const actions = mount(qc);
     vi.mocked(del).mockResolvedValueOnce({ facts: 0 });
