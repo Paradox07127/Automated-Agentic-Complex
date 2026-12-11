@@ -72,7 +72,6 @@ const UNMIGRATED = [
   'src/pages/observe/model.ts',
   // The shell's tool errors the agent reads, log lines, a code compared as text, and a regex the scanner misreads.
   '../app/electron/src/main/control/host.ts',
-  '../app/electron/src/main/packaged.ts',
   '../app/electron/src/main/platform/windows-installation.ts',
   '../app/electron/src/main/platform/index.ts',
 ];
