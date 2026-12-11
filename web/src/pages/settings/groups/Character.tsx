@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
+import i18next from '../../../i18n';
 import { toast, type PushToast } from '../../../shell/toast';
 import { ErrBar, Skel, Slider, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
@@ -38,6 +39,7 @@ export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) 
     <SRow
       id="look-scale"
       title={t('character.size')}
+      desc={i18next.t('settings:rowDesc.lookScale')}
       data-size-row=""
       control={<Slider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
     />

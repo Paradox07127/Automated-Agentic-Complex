@@ -217,7 +217,8 @@
     "days": "天",
     "offReason": "后台服务未运行，这一项暂时只读",
     "unreadTip": "{{label}}：还没读到后台的设置",
-    "unread": "未读到"
+    "unread": "未读到",
+    "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启"
   },
   "overlays": {
     "gotIt": "知道了",
@@ -873,5 +874,42 @@
       "desc": "改用本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
       "tip": "开启后可将内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
     }
+  },
+  "webSearch": {
+    "removeNote": "移除后，角色无法再用该服务联网搜索，直至重新填写密钥。"
+  },
+  "rowDesc": {
+    "logdir": "打开保存运行日志的文件夹，排查问题时使用",
+    "onb": "重新走一遍首次设置：选角色、连接模型、设置声音",
+    "agentd": "查看后台服务是否在运行，出问题时可在此重启",
+    "mainEffort": "模型回答前思考的深浅",
+    "provider": "调用模型时使用哪家服务",
+    "capUsd": "当天模型花费到上限后，后台任务暂停，对话照常",
+    "capTokens": "当天 Token 用量到上限后，后台任务暂停，对话照常",
+    "unpricedIn": "没有公开价格的模型，按此单价估算输入费用",
+    "unpricedOut": "没有公开价格的模型，按此单价估算输出费用",
+    "mainModel": "该内核默认使用的模型",
+    "svc": "Pi 使用哪家的模型",
+    "apiBase": "该提供方的接口地址",
+    "chatModel": "Pi 对话时默认使用的模型",
+    "ctxWindow": "模型一次能读入的最大长度",
+    "maxOut": "模型单次回复的最大长度",
+    "images": "模型能否看图片",
+    "reasoning": "模型能否先思考再回答",
+    "think": "模型回答前思考的深浅",
+    "mtest": "用当前设置发一次请求，确认能连通",
+    "runsrc": "使用随应用内置的 Pi，或本机安装的 Pi",
+    "hk_quick": "在任何应用里呼出输入框，给角色发消息",
+    "hk_look": "让角色看一眼当前屏幕",
+    "hk_hide": "让角色从桌面暂时消失，再按一次回来",
+    "hk_pass": "鼠标点击穿过角色，落到下面的窗口；再按一次恢复",
+    "hk_wheel": "在角色旁打开常用操作的轮盘",
+    "webAccess": "角色能否上网搜索、读网页",
+    "webSearchProvider": "角色联网搜索时使用的服务",
+    "webSearchUrl": "你自己部署的 SearXNG 的地址",
+    "webSearchKey": "所选搜索服务的密钥",
+    "voiceMode": "这项语音服务在哪里运行",
+    "lookScale": "桌面角色在屏幕上的大小",
+    "quietRange": "这段时间里角色不主动搭话"
   }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { get, put } from '../../../bridge/agentd';
+import i18next from '../../../i18n';
 import { Btn, Field, Select } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
@@ -54,10 +55,19 @@ export function WebAccessSection() {
   };
   const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
   const searchVia = via(web?.search_via ?? null);
-  const desc = !web || web.mode === 'off' ? undefined
+  const desc = !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
   const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
+  const removeKey = () =>
+    model.ask({
+      title: t('apiKey.removeTitle', { name: PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '' }),
+      danger: true,
+      warning: t('apiKey.removeWarning'),
+      note: i18next.t('settings:webSearch.removeNote'),
+      confirmLabel: t('common:actions.remove'),
+      onConfirm: () => save({ key: '' }),
+    });
   return (
     <SetSection title={t('webAccess.section')}>
       <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
@@ -80,6 +90,7 @@ export function WebAccessSection() {
           <SetRow
             id="webSearchProvider"
             title={t('webAccess.searchService')}
+            desc={i18next.t('settings:rowDesc.webSearchProvider')}
             indent
             control={<Select label={t('webAccess.searchService')} value={backend.provider ?? ''} options={[{ value: '', label: t('common:status.notSetUp') }, ...PROVIDERS]} disabled={ro} onChange={(v) => void save({ provider: v || null })} />}
           />
@@ -87,6 +98,7 @@ export function WebAccessSection() {
             <SetRow
               id="webSearchUrl"
               title={t('webAccess.url')}
+              desc={i18next.t('settings:rowDesc.webSearchUrl')}
               indent
               control={
                 <Field key={backend.url ?? ''} label={t('webAccess.url')} placeholder="http://127.0.0.1:8888" defaultValue={backend.url ?? ''} disabled={ro} spellCheck={false}
@@ -99,11 +111,19 @@ export function WebAccessSection() {
             <SetRow
               id="webSearchKey"
               title={t('webAccess.key')}
+              desc={i18next.t('settings:rowDesc.webSearchKey')}
               indent
               control={
-                <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro} spellCheck={false}
-                  onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v) void save({ key: v }); }}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                <>
+                  <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro} spellCheck={false}
+                    onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v) void save({ key: v }); }}
+                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                  {backend.key_set && (
+                    <Btn variant="danger" tail="del" disabled={ro} onClick={removeKey}>
+                      {t('common:actions.remove')}
+                    </Btn>
+                  )}
+                </>
               }
             />
           )}

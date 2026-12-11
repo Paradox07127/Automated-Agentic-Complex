@@ -8,6 +8,7 @@ import { stepMarks } from '../../src/pages/onboarding/marks';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
+import { setRunningPlugins } from '../../src/shell/plugins';
 import { pluginsReset } from './plugins';
 
 const LOCAL_KERNELS = [
@@ -170,6 +171,23 @@ describe('onboarding page', () => {
     expect(screen.queryByRole('group', { name: '模型服务' })).toBeNull();
     await toStep(3);
     expect(guide().textContent).toContain('开启对话后可设置：角色念出回答、按住说话');
+  });
+
+  it('offers no 重启后台服务 on AI 对话 while it waits for a restart', async () => {
+    install();
+    mount();
+    await roster();
+    await toStep(2);
+    const sw = await screen.findByRole('switch', { name: 'AI 对话' });
+    await waitFor(() => expect(sw.getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(sw);
+    await waitFor(() => expect(saves).toEqual([{ 'plugins.light_ai': false }]));
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    // As the shell reports before the backend restarted into it.
+    act(() => setRunningPlugins({ light_ai: false }));
+    await within(guide()).findByText(/重启后台后生效/);
+    expect(within(guide()).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 
   it('a step cell jumps there; Q goes back', async () => {

@@ -6,7 +6,7 @@ import { Btn, Fold, Pill } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../../domain/runtimeError';
-import { labelOf } from '../registry';
+import { labelOf, pluginOffText } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';
 import { useKernelActions } from '../useKernelActions';
@@ -52,7 +52,12 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
   const ready = saved ? runtime!.ready : readyOf(cur);
   // agentd's own code wins over the discovery row, which knows nothing of keys, Pi or the runtime settings file.
   const code = !ready && saved ? runtime!.error : null;
-  const reason: RuntimeError | null = ready ? null : code ? (RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN) : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
+  // plugin_off: a restart is due while the kernel's plug-ins are saved on (Pi needs light_ai, the others harness_bridge too); else the switch is off.
+  const pluginsSaved = model.vals['plugins.light_ai'] === true && (cur.id === 'pi' || model.vals['plugins.harness_bridge'] === true);
+  const switchedOff: RuntimeError = { label: pluginOffText('light_ai'), fix: { row: 'plugins.light_ai', action: t('common:actions.turnOnInSettings') } };
+  const reason: RuntimeError | null = ready ? null
+    : code === 'plugin_off' && !pluginsSaved ? switchedOff
+    : code ? (RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN) : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
   const chain = !readyOf(cur) && (!code || DISCOVERY_CODES.has(code));
   const computerUse = model.value('plugins.computer_use') === true;
   const shown = FEATURE.filter((key) => features[key]?.implemented);

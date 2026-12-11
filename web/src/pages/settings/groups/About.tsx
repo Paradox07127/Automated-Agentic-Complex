@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppActionName, type AppInfo } from '../../../bridge';
+import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -70,10 +71,11 @@ export function AboutGroup() {
 
       <SetSection title={t('about.troubleshooting')}>
         <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />
-        <SetRow id="logdir" title={labelOf('logdir')} control={<Btn go onClick={act('reveal_logs', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
+        <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn go onClick={act('reveal_logs', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
           id="onb"
           title={labelOf('onb')}
+          desc={i18next.t('settings:rowDesc.onb')}
           control={
             <Btn
               go
@@ -122,6 +124,7 @@ export function AboutGroup() {
         <SetRow
           id="agentd"
           title={labelOf('agentd')}
+          desc={i18next.t('settings:rowDesc.agentd')}
           control={
             <>
               <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />

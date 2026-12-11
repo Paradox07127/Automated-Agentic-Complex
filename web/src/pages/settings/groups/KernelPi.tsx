@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import i18next from '../../../i18n';
 import { Btn, Missing, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { failure } from '../api';
@@ -83,7 +84,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         control={c.stepper('maxCost', 0.5, 20, 0.5, 2, (n) => `$${n.toFixed(2)}`, unpriced, t('kernelPi.maxCost.unpricedShort'))}
       />
       <WorkspaceRow />
-      <SetRow id="runsrc" title={labelOf('runsrc')} control={c.seg('runsrc', RUNSRC)} />
+      <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />
       {children}
       {shown('piTools') &&
         (piSession ? (

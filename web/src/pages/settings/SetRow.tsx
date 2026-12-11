@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { DevMark, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
-import { DEV_ROWS, useHelperLacks, useRowShown } from './registry';
+import { DEV_ROWS, pluginOffText, useHelperLacks, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
 
 export interface SetRowProps {
@@ -28,14 +28,19 @@ export interface SetRowProps {
 
 /**
  * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
- * control column; a config.json row off its default gets the shared modified line. Absent while its plug-in is off, or outside 开发者模式 for a developer row. A read-only group's cause stays in
- * the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
+ * control column; a config.json row off its default gets the shared modified line. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
+ * 开发者模式 for a developer row. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
  */
 export function SetRow(p: SetRowProps) {
   const { goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();
+  const off = useRowOff()(p.id);
   const lacks = useHelperLacks();
+  if (off) {
+    const why = pluginOffText(off);
+    return <Row {...p} desc={why} descTone={undefined} disabled disabledReason={why} />;
+  }
   if (!shown(p.id)) return null;
   if (!lacks(p.id)) return <Row {...p} />;
   return (

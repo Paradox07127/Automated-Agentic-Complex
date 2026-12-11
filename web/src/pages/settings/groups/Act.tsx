@@ -51,8 +51,8 @@ export function ActGroup() {
           <ScopeList />
         </Band>
         <Band plugin="external_access" />
-        <Band plugin="motion_generation" fold={t('act.motionService')} />
-        <Band plugin="motion_capture" fold={t('act.mocapService')} />
+        <Band plugin="motion_generation" />
+        <Band plugin="motion_capture" />
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

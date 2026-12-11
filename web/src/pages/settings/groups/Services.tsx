@@ -376,6 +376,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
           <SetRow
             id="voiceMode"
             title={t('services.runMode')}
+            desc={i18next.t('settings:rowDesc.voiceMode')}
             control={
               <GameSeg
                 variant="setting"

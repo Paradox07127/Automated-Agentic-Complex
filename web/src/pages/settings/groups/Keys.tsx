@@ -13,14 +13,14 @@ import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
 /** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. `windows` is the desc there. */
-const HOTKEYS: Array<{ id: string; desc?: 'ptt' | 'sel'; windows?: 'pttWindows' }> = [
-  { id: 'hk_ptt', desc: 'ptt', windows: 'pttWindows' },
-  { id: 'hk_quick' },
-  { id: 'hk_look' },
-  { id: 'hk_hide' },
-  { id: 'hk_pass' },
-  { id: 'hk_wheel' },
-  { id: 'hk_sel', desc: 'sel' },
+const HOTKEYS: Array<{ id: string; desc: () => string; windows?: () => string }> = [
+  { id: 'hk_ptt', desc: () => i18next.t('settingsGroups:keys.desc.ptt'), windows: () => i18next.t('settingsGroups:keys.desc.pttWindows') },
+  { id: 'hk_quick', desc: () => i18next.t('settings:rowDesc.hk_quick') },
+  { id: 'hk_look', desc: () => i18next.t('settings:rowDesc.hk_look') },
+  { id: 'hk_hide', desc: () => i18next.t('settings:rowDesc.hk_hide') },
+  { id: 'hk_pass', desc: () => i18next.t('settings:rowDesc.hk_pass') },
+  { id: 'hk_wheel', desc: () => i18next.t('settings:rowDesc.hk_wheel') },
+  { id: 'hk_sel', desc: () => i18next.t('settingsGroups:keys.desc.sel') },
 ];
 
 /** ⌃Space also switches the input method on macOS and in Windows' Chinese input methods; the shell cannot tell, so the row says so. */
@@ -104,8 +104,7 @@ export function KeysGroup() {
         {noHotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
         {HOTKEYS.map((h) => {
           const label = labelOf(h.id);
-          const descKey = (bridge.platform === 'windows' && h.windows) || h.desc;
-          const desc = descKey && t(`keys.desc.${descKey}`);
+          const desc = ((bridge.platform === 'windows' && h.windows) || h.desc)();
           const saved = model.value(h.id);
           const combo = typeof saved === 'string' ? saved : String(native?.rows[h.id]?.default ?? '—');
           const status = native?.statuses[h.id];
@@ -117,7 +116,7 @@ export function KeysGroup() {
               key={h.id}
               id={h.id}
               title={label}
-              desc={status ? hotkeyText(status) : clash ? (bridge.platform === 'windows' ? t('keys.clashWindows') : t('keys.clashMac')) : desc && hotkeyText(desc)}
+              desc={status ? hotkeyText(status) : clash ? (bridge.platform === 'windows' ? t('keys.clashWindows') : t('keys.clashMac')) : hotkeyText(desc)}
               descTone={status || clash ? 'bad' : undefined}
               control={
                 <>

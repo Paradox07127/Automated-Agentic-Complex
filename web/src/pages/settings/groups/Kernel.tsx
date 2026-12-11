@@ -2,13 +2,14 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
+import i18next from '../../../i18n';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar, StatusLamp } from '../../../ui/game';
 import { failure } from '../api';
 import { useControls } from '../controls';
-import { useSettings } from '../ctx';
+import { SettingsCtx, useSettings } from '../ctx';
 import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile, type Vals } from '../fields';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
@@ -53,19 +54,31 @@ export function KernelGroup() {
     <>
       <SetSection title={t('kernel.pickSection')} info={t('kernel.pickInfo')}>
         <AiRow pi={pi} />
-        {!on ? (
-          <div className={band.fold}>{t('kernel.offHint')}</div>
-        ) : runtime ? (
-          <KernelPick acp={acp} />
+        {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
+        {runtime ? (
+          <OffReadOnly off={!on}>
+            <KernelPick acp={acp} />
+          </OffReadOnly>
         ) : (
-          <Skel rows={6} label={t('kernel.readingState')} />
+          on && <Skel rows={6} label={t('kernel.readingState')} />
         )}
       </SetSection>
-      {on && runtime && (pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />)}
-      {on && runtime && <RunSection />}
-      {on && runtime && <CapsSection />}
+      {runtime && (
+        <OffReadOnly off={!on}>
+          {pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />}
+          <RunSection />
+          <CapsSection />
+        </OffReadOnly>
+      )}
     </>
   );
+}
+
+/** While 「AI 对话」 is off its rows stay, read-only, under the line that says so. */
+function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
+  const { t } = useTranslation('settingsGroups');
+  const ctx = useSettings();
+  return off ? <SettingsCtx.Provider value={{ ...ctx, ro: true, roReason: t('kernel.offHint') }}>{children}</SettingsCtx.Provider> : children;
 }
 
 /** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. */
@@ -229,7 +242,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
         <SetRow
           id="mainModel"
           title={labelOf('mainModel')}
-          desc={list ? undefined : t('kernel.mainModelDesc')}
+          desc={list ? i18next.t('settings:rowDesc.mainModel') : kernelModels.failed[mainKey] ? t('shared.modelsFetchFailed', { error: kernelModels.failed[mainKey] }) : t('kernel.mainModelDesc')}
           control={
             <>
               {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))}
@@ -239,7 +252,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
             </>
           }
         />
-        <SetRow id="mainEffort" title={labelOf('mainEffort')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
+        <SetRow id="mainEffort" title={labelOf('mainEffort')} desc={i18next.t('settings:rowDesc.mainEffort')} info={t('model.thinkInfo')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
         {routes}
       </SetSection>
     </>
@@ -259,6 +272,7 @@ function ProviderRow() {
     <SetRow
       id="provider"
       title={labelOf('provider')}
+      desc={i18next.t('settings:rowDesc.provider')}
       control={<Select label={labelOf('provider')} value={String(model.value('provider') ?? '')} options={providerOptions(String(model.value('kernel')), profiles)} disabled={ro || agentdOff} onChange={pick} />}
     />
   );
@@ -277,6 +291,7 @@ function CapsSection() {
       <SetRow
         id="capUsd"
         title={labelOf('capUsd')}
+        desc={i18next.t('settings:rowDesc.capUsd')}
         control={
           <>
             {used && <Used label={t('kernel.usedUsd')} used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
@@ -287,6 +302,7 @@ function CapsSection() {
       <SetRow
         id="capTokens"
         title={labelOf('capTokens')}
+        desc={i18next.t('settings:rowDesc.capTokens')}
         control={
           <>
             {used && <Used label={t('kernel.usedTokens')} used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
@@ -295,8 +311,8 @@ function CapsSection() {
         }
       />
       <Fold label={t('kernel.unpriced')}>
-        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
-        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} desc={i18next.t('settings:rowDesc.unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
       </Fold>
     </SetSection>
   );

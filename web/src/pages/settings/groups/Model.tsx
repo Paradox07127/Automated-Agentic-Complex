@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
+import i18next from '../../../i18n';
 import { Btn, Select } from '../../../ui';
 import { StatusLamp, Stepper } from '../../../ui/game';
 import { failure, readCatalog, readServices } from '../api';
@@ -32,6 +33,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
   const c = useControls();
   const [listed, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<Opt[]>([]);
+  const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const savedCfg = models ? models.backends[models.provider] : undefined;
   const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key].join('\n'));
   // The compatible service's address is the shell's `services.llm`.
@@ -76,11 +78,12 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
   const auto = (!listsOwnModels(svc) || signedIn) && !svcDraft;
   useEffect(() => {
     setCatalog(null);
+    setCatalogFailed(null);
     if (!auto) return;
     let live = true;
     readCatalog().then(
       (r) => live && took(r),
-      () => {},
+      (e: unknown) => live && setCatalogFailed(failure(e).text),
     );
     return () => {
       live = false;
@@ -108,8 +111,8 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
   return (
     <>
       <SetSection title={t('shared.accountOf', { kernel: 'Pi' })}>
-        <SetRow id="svc" title={labelOf('svc')} control={<Select label={labelOf('svc')} value={svcValue} options={svcOpts} disabled={ro || agentdOff} onChange={pickSvc} />} />
-        {svc !== 'chatgpt' && svc !== 'deepseek' && svc !== 'xai' && svc !== 'pi_catalog' && svc !== 'compatible' && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
+        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} control={<Select label={labelOf('svc')} value={svcValue} options={svcOpts} disabled={ro || agentdOff} onChange={pickSvc} />} />
+        {svc !== 'chatgpt' && svc !== 'deepseek' && svc !== 'xai' && svc !== 'pi_catalog' && svc !== 'compatible' && <SetRow id="apiBase" title={labelOf('apiBase')} desc={i18next.t('settings:rowDesc.apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
         {svc === 'compatible' ? (
           <SetRow
             id="apikey"
@@ -144,7 +147,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
         <SetRow
           id="chatModel"
           title={labelOf('chatModel')}
-          desc={picked ? modelCaps(picked) || undefined : undefined}
+          desc={picked ? modelCaps(picked) || i18next.t('settings:rowDesc.chatModel') : !catalog && catalogFailed ? t('shared.modelsFetchFailed', { error: catalogFailed }) : i18next.t('settings:rowDesc.chatModel')}
           control={
             <>
               {catalog?.models.length ? c.select('chatModel', catalog.models.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, t('shared.defaultModel')) : c.text('chatModel', t('shared.defaultModel'), t('shared.modelId'))}
@@ -158,31 +161,32 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
           <>
             {(
               [
-                ['ctxWindow', 4096, 2_000_000, 4096],
-                ['maxOut', 1024, 32_768, 1024],
+                ['ctxWindow', 4096, 2_000_000, 4096, i18next.t('settings:rowDesc.ctxWindow')],
+                ['maxOut', 1024, 32_768, 1024, i18next.t('settings:rowDesc.maxOut')],
               ] as const
-            ).map(([id, min, max, step]) => (
+            ).map(([id, min, max, step, desc]) => (
               <SetRow
                 key={id}
                 id={id}
                 title={labelOf(id)}
+                desc={desc}
                 indent
                 control={
                   <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={formatTokens} freeInput solid disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => model.set(id, n)} />
                 }
               />
             ))}
-            <SetRow id="images" title={labelOf('images')} indent control={c.toggle('images', labelOf('images'), svcDraft, t('model.applyProviderFirst'))} />
-            <SetRow id="reasoning" title={labelOf('reasoning')} indent control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
+            <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} indent control={c.toggle('images', labelOf('images'), svcDraft, t('model.applyProviderFirst'))} />
+            <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} indent control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
           </>
         )}
         {levels && (
-          <SetRow id="think" title={labelOf('think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
+          <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
         )}
         <SetRow
           id="mtest"
           title={labelOf('mtest')}
-          desc={drafted ? t('model.applyAboveToTest') : undefined}
+          desc={drafted ? t('model.applyAboveToTest') : i18next.t('settings:rowDesc.mtest')}
           control={
             <>
               {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}

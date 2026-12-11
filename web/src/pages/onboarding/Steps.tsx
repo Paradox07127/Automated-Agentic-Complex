@@ -251,7 +251,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
           extra={waiting ? undefined : <Btn onClick={g.retryAgentd}>{t('chat.reconnect')}</Btn>}
         />
       )}
-      <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')}>
+      <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
           {g.kernel === 'pi' && <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} />}

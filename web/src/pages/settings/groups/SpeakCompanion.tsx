@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type QuietRange } from '../api';
 import { useSettings } from '../ctx';
@@ -91,6 +92,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
             key={i}
             id={`quiet_range_${i}`}
             title={t('quiet.range', { n: i + 1 })}
+            desc={i18next.t('settings:rowDesc.quietRange')}
             indent
             control={
               <>

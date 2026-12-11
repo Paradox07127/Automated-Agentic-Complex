@@ -67,8 +67,6 @@ export const DELETE_WHAT: Record<string, string> = {
   get agent_sessions() { return i18next.t('settings:deleteWhat.agent_sessions'); },
 };
 
-export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
-
 /** Pages a search result can live on besides this one. */
 type ElsewhereGroup = '@memory' | '@overview' | '@mmd';
 
@@ -79,7 +77,6 @@ export interface RegEntry {
   section: string;
   label: string;
   keywords: string;
-  effect: SettingEffect;
   deletesData: boolean;
   /** Shown and found only while this plug-in is on. */
   plugin?: PluginId;
@@ -274,9 +271,6 @@ const RAW: Raw[] = [
 
 const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecent', 'delact', 'delall']);
 
-/** Rows that run an action instead of holding a value. */
-const ACTIONS = new Set(['testcard', 'datadir', 'delrecent', 'delact', 'reset', 'delall', 'copydiag', 'logdir', 'onb', 'fonts', 'pause', 'dnd_quiet']);
-
 /** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   briefHour: 'daily_brief',
@@ -313,7 +307,6 @@ export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `setti
     get keywords() {
       return tKey(`settings:keywords.${id}`);
     },
-    effect: ACTIONS.has(id) ? 'action' : DRAFT_SECTION[id] ? 'groupApply' : 'instant',
     deletesData: DELETES.has(id),
     ...(plugin ? { plugin } : {}),
     ...(DEV_ROWS.has(id) ? { dev: true as const } : {}),
@@ -379,16 +372,17 @@ const ALL_HELPER: Readonly<Record<HelperBit, true>> = { helperPushToTalk: true, 
 /** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
 const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
 
+const rowPlugin = (id: string, pi: boolean): PluginId | undefined => (pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id]);
+
 /** Whether a row shows: its plug-in is on, and a developer row only in 开发者模式. Ids outside the registry count too. */
 export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi = false): boolean {
-  const p = pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id];
+  const p = rowPlugin(id, pi);
   return (!p || plugins[p]) && (devMode || !DEV_ROWS.has(id));
 }
 
-export function useRowShown(): (id: string) => boolean {
+/** The plug-ins on: inside the settings page a switch saved on counts too, as its Band does; outside it, the running switches alone. */
+function usePluginsOn(): { plugins: PluginState; pi: boolean } {
   const running = usePlugins();
-  const devMode = useDevMode();
-  // Inside the settings page a switch saved on shows its rows too, as its Band does; outside it, the running switches alone.
   const model = useContext(SettingsCtx)?.model;
   const vals = model?.vals;
   const pi = model?.value('kernel') === 'pi';
@@ -396,7 +390,30 @@ export function useRowShown(): (id: string) => boolean {
     () => (vals ? (Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState) : running),
     [running, vals],
   );
+  return { plugins, pi };
+}
+
+export function useRowShown(): (id: string) => boolean {
+  const devMode = useDevMode();
+  const { plugins, pi } = usePluginsOn();
   return useCallback((id: string) => rowShown(id, plugins, devMode, pi), [plugins, devMode, pi]);
+}
+
+/** The plug-in that is off and owns the row, or null; null too for a developer row outside 开发者模式, which does not show. */
+export function useRowOff(): (id: string) => PluginId | null {
+  const devMode = useDevMode();
+  const { plugins, pi } = usePluginsOn();
+  return useCallback((id: string) => {
+    const p = rowPlugin(id, pi);
+    return p && !plugins[p] && (devMode || !DEV_ROWS.has(id)) ? p : null;
+  }, [plugins, devMode, pi]);
+}
+
+/** 「<plug-in>」已关闭, and the group its switch is in. */
+export function pluginOffText(p: PluginId): string {
+  const sw = pluginKey(p);
+  // Every plug-in's switch is a registry row in a settings group.
+  return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: GROUP_LABEL[groupOf(sw)!]! });
 }
 
 /** Whether the row's feature needs helper ops the running helper has not got. */

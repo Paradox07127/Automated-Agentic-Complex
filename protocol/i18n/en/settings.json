@@ -219,7 +219,8 @@
     "days": " days",
     "offReason": "The background service isn’t running, so this is read-only for now",
     "unreadTip": "{{label}}: not read from the background service yet",
-    "unread": "Not Read"
+    "unread": "Not Read",
+    "pluginOff": "{{plugin}} is off. Turn it on in {{group}}"
   },
   "overlays": {
     "gotIt": "Got It",
@@ -883,5 +884,42 @@
       "desc": "Runs chats and tasks with the Claude Code, Codex or ACP agent installed on this computer instead.",
       "tip": "When on, the AI Engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
+  },
+  "webSearch": {
+    "removeNote": "Without it, the Operator can’t search the web through this service until you add a key again."
+  },
+  "rowDesc": {
+    "logdir": "Opens the folder with the app’s logs, for troubleshooting",
+    "onb": "Runs the first-run setup again: Operator, model connection and voice",
+    "agentd": "Shows whether the background service is running; restart it here when something goes wrong",
+    "mainEffort": "How much the model thinks before it answers",
+    "provider": "Which service the models are called through",
+    "capUsd": "Once today’s model spending reaches this, background tasks pause; chat goes on",
+    "capTokens": "Once today’s token use reaches this, background tasks pause; chat goes on",
+    "unpricedIn": "Estimates input cost for models without a published price",
+    "unpricedOut": "Estimates output cost for models without a published price",
+    "mainModel": "The model this AI engine uses by default",
+    "svc": "Whose models Pi uses",
+    "apiBase": "This provider’s API address",
+    "chatModel": "The model Pi chats with by default",
+    "ctxWindow": "The most text the model can take in at once",
+    "maxOut": "The longest reply the model gives at once",
+    "images": "Whether the model can look at images",
+    "reasoning": "Whether the model can think before it answers",
+    "think": "How much the model thinks before it answers",
+    "mtest": "Sends one request with these settings to check the connection",
+    "runsrc": "Use the Pi that comes with the app, or the one installed on this computer",
+    "hk_quick": "Opens the input box from any app to message the Operator",
+    "hk_look": "Has the Operator take a look at your screen",
+    "hk_hide": "Hides the Operator from the desktop; press again to bring her back",
+    "hk_pass": "Clicks pass through the Operator to the window below; press again to stop",
+    "hk_wheel": "Opens a wheel of common actions beside the Operator",
+    "webAccess": "Whether the Operator may search the web and read pages",
+    "webSearchProvider": "The service the Operator searches the web with",
+    "webSearchUrl": "The address of your own SearXNG",
+    "webSearchKey": "The key for the search service you picked",
+    "voiceMode": "Where this voice service runs",
+    "lookScale": "How large the Operator appears on your desktop",
+    "quietRange": "The Operator won’t start a conversation during this time"
   }
 }

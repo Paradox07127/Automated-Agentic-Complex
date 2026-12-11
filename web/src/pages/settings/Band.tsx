@@ -43,11 +43,13 @@ export interface BandProps {
   fold?: string;
   /** Override whether child rows show (onboarding reads saved config directly instead of running plug-ins). */
   open?: boolean;
+  /** 重启后台服务 beside the restart mark; the first-run guide, which may not restart it, offers its own 重新连接. */
+  restartable?: boolean;
   children?: ReactNode;
 }
 
 /** A capability's parent switch band (TitleNode): name, ⓘ, the one-line description, ✕ per permission it needs and lacks, and the switch; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, open, children }: BandProps) {
+export function Band({ plugin, fold, open, restartable = true, children }: BandProps) {
   const { perms, hl, goRow, native, model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const c = useControls();
@@ -78,9 +80,11 @@ export function Band({ plugin, fold, open, children }: BandProps) {
                 <span className={styles.mark} data-k="re">
                   {t('marks.restart')}
                 </span>
-                <Btn size="sm" loading={model.restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
-                  {t('common:actions.restartBackgroundService')}
-                </Btn>
+                {restartable && (
+                  <Btn size="sm" loading={model.restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
+                    {t('common:actions.restartBackgroundService')}
+                  </Btn>
+                )}
               </>
             )}
           </h4>

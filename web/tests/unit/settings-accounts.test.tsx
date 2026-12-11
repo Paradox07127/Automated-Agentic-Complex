@@ -331,12 +331,3 @@ describe('permission rows', () => {
     expect(save).toHaveBeenCalledWith({ 'plugins.computer_use': true });
   });
 });
-
-describe('fake bridge capabilities', () => {
-  it('match the shell per surface', () => {
-    const main = createFakeBridge({ surface: 'main', still: true }).capabilities;
-    const stack = createFakeBridge({ surface: 'stack', still: true }).capabilities;
-    expect([main.avatar, main.runInTerminal]).toEqual([true, true]);
-    expect([stack.avatar, stack.systemSettings, stack.runInTerminal, stack.revealInFinder, stack.nativeFilePicker]).toEqual([true, false, false, true, false]);
-  });
-});

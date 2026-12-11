@@ -616,6 +616,20 @@ describe('联网 › 搜索服务', () => {
     expect(screen.getByRole('button', { name: '搜索服务' })).toBeTruthy();
   });
 
+  it('removes a saved key after a confirm by saving an empty key', async () => {
+    request.mockImplementation((method, p, body) =>
+      p === '/agent/web-search'
+        ? Promise.resolve({ status: 200, body: { provider: 'brave', url: null, key_set: method === 'GET' } } as never)
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={searching()}><ActGroup /></Harness>);
+    await act(async () => {});
+    const row = document.querySelector('[data-row="webSearchKey"]') as HTMLElement;
+    await click(within(row).getByRole('button', { name: '移除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+    expect(sent('PUT', '/agent/web-search')).toEqual({ key: '' });
+    expect(within(document.querySelector('[data-row="webSearchKey"]') as HTMLElement).queryByRole('button', { name: '移除' })).toBeNull();
+  });
+
   it('reads the search service again once the backend is back', async () => {
     const view = render(<Harness d={searching()} agentdOff><ActGroup /></Harness>);
     await act(async () => {});
@@ -716,18 +730,97 @@ describe('外部语音服务', () => {
 });
 
 describe('AI 对话 over the AI tab', () => {
-  it('holds the account and model rows under the switch and folds them into one line while it is off', async () => {
+  it('holds the account and model rows under the switch and shows them disabled, with where to turn it on, while it is off', async () => {
     const { unmount } = render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
     expect(screen.getByRole('switch', { name: 'AI 对话' })).toBeTruthy();
-    expect(document.querySelector('[data-row="svc"]')).not.toBeNull();
+    expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     unmount();
     setPlugins({ 'plugins.light_ai': false });
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(screen.getByText('开启后可设置内核、账号与模型')).toBeTruthy();
-    expect(document.querySelector('[data-row="svc"]')).toBeNull();
-    expect(screen.queryByRole('region', { name: '模型' })).toBeNull();
-    expect(screen.queryByRole('region', { name: '当前内核' })).toBeNull();
+    expect(screen.getAllByText('开启后可设置内核、账号与模型').length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'AI 对话' }).getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
+describe('a row whose plug-in is off', () => {
+  it('stays on the page disabled and says where to turn the plug-in on', () => {
+    setPlugins({ 'plugins.screen_reading': false });
+    render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.screen_reading': false } } }}><KeysGroup /></Harness>);
+    const row = document.querySelector('[data-row="hk_look"]') as HTMLElement;
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.textContent).toContain('「屏幕识读」已关闭，在「感知」开启');
+  });
+});
+
+describe('能力 › 功能 bands without rows of their own', () => {
+  it('draws no folded line for 动作生成 and 动作捕捉 while they are off', () => {
+    setPlugins({ 'plugins.motion_generation': false, 'plugins.motion_capture': false });
+    render(<Harness d={d}><ActGroup /></Harness>);
+    expect(document.body.textContent).not.toMatch(/开启后可设置：(动作|动捕)/);
+  });
+});
+
+describe('内核 card on plugin_off', () => {
+  const offWith = (light: boolean): Loaded => ({
+    ...d,
+    // 电脑操作 on, so the card's only 前往开启 is its reason's.
+    native: { ...d.native, saved: { ...d.native.saved, 'plugins.light_ai': light, 'plugins.computer_use': true } },
+    runtime: { ...d.runtime, backend: 'pi', ready: false, error: 'plugin_off' },
+  });
+
+  it('says the AI switch is off and leads to it while it is saved off', async () => {
+    const goRow = vi.fn();
+    render(<Harness d={offWith(false)} goRow={goRow}><KernelGroup /></Harness>);
+    const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
+    expect(card.textContent).toContain('「AI 对话」已关闭，在「内核」开启');
+    expect(card.textContent).not.toContain('需重启后台服务后生效');
+    await click(within(card).getByRole('button', { name: '前往开启' }));
+    expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
+  });
+
+  it('says a restart is due while the switch is saved on', () => {
+    render(<Harness d={offWith(true)}><KernelGroup /></Harness>);
+    const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
+    expect(card.textContent).toContain('需重启后台服务后生效');
+    expect(within(card).queryByRole('button', { name: '前往开启' })).toBeNull();
+  });
+});
+
+describe('model lists that fail to read', () => {
+  const failing = (path: string) => request.mockImplementation((method, p, body) =>
+    p.startsWith(path) ? Promise.resolve({ status: 0, body: null, error: { code: 'offline' } } as never) : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+
+  it('says on 主会话模型 why its list is missing', async () => {
+    failing('/character/models');
+    render(<Harness d={d} init={{ draft: { kernel: 'codex' } }}><KernelGroup /></Harness>);
+    await act(async () => {});
+    expect(document.querySelector('[data-row="mainModel"]')?.textContent).toContain('未能获取模型列表：后台已断开');
+  });
+
+  it('says on Pi 的模型 why its list is missing', async () => {
+    failing('/model/catalog');
+    render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    await act(async () => {});
+    expect(document.querySelector('[data-row="chatModel"]')?.textContent).toContain('未能获取模型列表：后台已断开');
+  });
+});
+
+describe('agentd rows before their settings are read', () => {
+  it('disables 回复语言 and 历史记录保留时长 and says they are not read yet', () => {
+    render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /><DataGroup /></SettingsHost>);
+    expect(screen.queryByRole('button', { name: '回复语言' })).toBeNull();
+    expect(document.querySelector('[data-row="replyLang"] [title="回复语言：还没读到后台的设置"]')).not.toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: '历史记录保留时长' })).toBeNull();
+    expect(document.querySelector('[data-row="archive"] [title="历史记录保留时长：还没读到后台的设置"]')).not.toBeNull();
+  });
+
+  it('names the AI switch as the cause while both of its plug-ins are off', () => {
+    setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+    render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /></SettingsHost>);
+    expect(document.querySelector('[data-row="replyLang"] [title="「AI 对话」已关闭，在「内核」开启"]')).not.toBeNull();
   });
 });
 

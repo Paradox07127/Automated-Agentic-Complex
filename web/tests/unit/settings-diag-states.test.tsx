@@ -96,7 +96,7 @@ describe('点击角色 row', () => {
     }
     const row = (await fake.settings.schema()).find((r) => r.id === 'avatar_click');
     expect(row).toMatchObject({ group: '@character', default: 'interact', restart: 'none' });
-    expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: 'behavior', section: '常用', effect: 'instant' })]);
+    expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: 'behavior', section: '常用' })]);
     expect(searchSettings('快速输入').some((r) => r.id === 'avatar_click')).toBe(true);
   });
 });

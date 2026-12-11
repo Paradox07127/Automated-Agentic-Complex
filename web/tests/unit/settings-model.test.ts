@@ -30,7 +30,6 @@ describe('settings: registry and search', () => {
   it('covers all eight groups and every deleting switch; restart marks come from the schema, not the registry', () => {
     for (const g of GROUP_IDS) expect(REGISTRY.some((r) => r.group === g), g).toBe(true);
     for (const id of destructive) expect(REGISTRY.find((r) => r.id === id)?.deletesData, id).toBe(true);
-    expect(REGISTRY.filter((r) => r.effect === 'restartBackend')).toEqual([]);
     expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).toEqual(
       expect.arrayContaining(['proxy', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
     );

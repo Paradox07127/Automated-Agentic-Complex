@@ -1,10 +1,11 @@
 import { Field, NumberField, parseTime, PresetField, Select, Slider, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
 import { GameSeg, Stepper } from '../../ui/game';
 import i18next from '../../i18n';
+import { usePlugins } from '../../shell/plugins';
 import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
 import { optionsOf } from './native';
-import { labelOf } from './registry';
+import { labelOf, pluginOffText } from './registry';
 import styles from './groups.module.css';
 
 /** A slider row's unit by its schema format. */
@@ -19,27 +20,34 @@ const UNIT: Record<string, string> = {
 
 /**
  * Control factories bound to the settings model: each reads the draft-or-saved value and writes through `model.set`. Native rows take their options from the schema.
- * An agentd row is read-only while agentd is down, and a switch agentd has not answered for reads「未读到」rather than off.
+ * An agentd row is read-only while agentd is down, and one agentd has not answered for is read-only too: a switch, segments or a
+ * dropdown read「未读到」in its place, saying why (both AI plug-ins off, or not read yet).
  */
 export function useControls() {
   const { model, ro: groupRo, roReason, agentdOff, demo, item, native, schema } = useSettings();
+  const plugins = usePlugins();
   const v = model.value;
-  const lock = (id: string) => groupRo || (agentdOff && targetOf(id) != null);
-  const why = (id: string, reason?: string) => (groupRo ? roReason : lock(id) ? i18next.t('settings:controls.offReason') : reason);
+  const unread = (id: string) => targetOf(id) != null && v(id) === undefined;
+  const unreadWhy = (label: string) => (plugins.light_ai || plugins.harness_bridge ? i18next.t('settings:controls.unreadTip', { label }) : pluginOffText('light_ai'));
+  const lock = (id: string) => groupRo || (agentdOff && targetOf(id) != null) || unread(id);
+  const why = (id: string, reason?: string) =>
+    groupRo ? roReason : agentdOff && targetOf(id) != null ? i18next.t('settings:controls.offReason') : unread(id) ? unreadWhy(labelOf(id)) : reason;
   const opts = (id: string, given?: Opt[]) => given ?? optionsOf(native?.rows[id] ?? schema?.[id]);
+  const unreadMark = (label: string) => (
+    <span className={styles.t3} title={unreadWhy(label)}>
+      {i18next.t('settings:controls.unread')}
+    </span>
+  );
   return {
     toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string) =>
-      targetOf(id) && v(id) === undefined ? (
-        <span className={styles.t3} title={i18next.t('settings:controls.unreadTip', { label })}>
-          {i18next.t('settings:controls.unread')}
-        </span>
-      ) : (
+      unread(id) ? unreadMark(label) : (
         <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
       ),
-    seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) => (
-      <GameSeg variant="setting" label={label} value={String(v(id) ?? '')} options={opts(id, given)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
-    ),
-    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => (
+    seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) =>
+      unread(id) ? unreadMark(label) : (
+        <GameSeg variant="setting" label={label} value={String(v(id) ?? '')} options={opts(id, given)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
+      ),
+    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
         value={String(v(id) ?? '')}
