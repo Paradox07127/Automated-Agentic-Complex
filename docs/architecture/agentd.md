@@ -96,7 +96,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 遮蔽
 
 - agentd 运行时不检查原作台词；构建角色包时的检查在构建工具里。
-- 发给模型前遮蔽（`--redact` 默认开，`--no-redact` 关）：用户自己的话只遮 API key 和令牌；屏幕内容、观察结果和重发的她的台词还遮邮箱和电话。遮蔽次数按类累计，供诊断页读。
+- 发给模型前遮蔽（设置 `redact_sensitive`，默认开）：用户自己的话只遮 API key 和令牌；屏幕内容、观察结果和重发的她的台词还遮邮箱和电话。遮蔽次数按类累计，供诊断页读。
 
 ## 角色与对话请求
 
@@ -219,11 +219,11 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 窗口事件触发文本更新，显式识读按需查询。文本变化后由 judge 判断是否需要图像，默认规则在 AX 和 OCR 的可读文字都少于 200 字时升级。
 - 截图上限：间隔 ≥ 30 s，滚动 1 小时 ≤ 20 张，滚动 24 小时 ≤ 200 张。
 - 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源和字数。
-- `--share-window-text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。`--share-screenshots`：才发图片请求，图交给角色内核的模型描述；关着时 `POST /look` 回 409 `vision_off`。
+- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。`share_screenshots`：才发图片请求，图交给角色内核的模型描述；关着时 `POST /look` 回 409 `vision_off`。
 
 ## 交互档位
 
-外壳的 `interaction_preset` 对应 agentd 的 `--interaction-preset quiet|balanced|active`（默认 `balanced`），控制后台分析、主动发言和自主动作的节奏。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
+设置 `interaction_preset`（`quiet|balanced|active`，默认 `balanced`）控制后台分析、主动发言和自主动作的节奏。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
 
 | 档位 | 行为判断最短间隔 / 无变化刷新 | 主动发言同类冷却 | 随机动作间隔倍率 |
 |---|---|---|---|

@@ -1,22 +1,13 @@
-"""POST /model/*, PUT /behavior/capabilities, /behavior/switches and /settings/live, /proactive/*, and POST /reset."""
+"""POST /model/*, PUT /behavior/capabilities and /behavior/switches, POST /settings/changed, /proactive/*, and POST /reset."""
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import c1
 from api.views import _query_date
-from character.interactions import PRESETS
 from personal.brief_day import brief_day
 from brain.language import SUPPORTED
 
 RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
-# PUT /settings/live: the check of each member; the body has exactly these members
-LIVE_SETTINGS = {
-    **dict.fromkeys(("mute", "proactive_speech", "redact_sensitive", "share_page_text", "share_window_text",
-                     "share_typed_text", "share_agent_sessions", "share_screenshots"), lambda v: type(v) is bool),
-    "interaction_preset": lambda v: isinstance(v, str) and v in PRESETS,
-    "voice_volume": lambda v: type(v) in (int, float) and 0 <= v <= 1,
-    "ui_language": lambda v: isinstance(v, str) and v in SUPPORTED,
-}
 
 
 def _backends_read(agent, saved):
@@ -140,15 +131,6 @@ class SettingsMixin:
         with self.server._switch_lock:  # a switch prepares and installs her reactions for one framing
             switches = self.server.spatial.set_switches(body)
         self._json(200, switches)
-
-    def _live_settings_put(self):
-        """PUT /settings/live: the whole object each time; 200 once every value is in effect."""
-        body = self.body_or_none()
-        if not isinstance(body, dict) or set(body) != set(LIVE_SETTINGS) \
-                or not all(check(body[key]) for key, check in LIVE_SETTINGS.items()):
-            return self._json(400, {"error": "invalid_settings"})
-        self.server.apply_live_settings(body)
-        self._json(200, {"ok": True})
 
     def _settings_changed_post(self, body):
         """POST /settings/changed {"ui_language"}: the shell saved config.json; what agentd takes from it is in effect

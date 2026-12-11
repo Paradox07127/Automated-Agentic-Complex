@@ -208,10 +208,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.summarizer = None  # observation.summary.Summarizer, which the tick thread runs; None makes no summaries
         # Text collection and sharing are opt-in; saved revocations take effect without restart.
         self.share_page_text = share_page_text
-        self.share_typed_text = False  # --share-typed-text: AX field text and hook prompts may be kept
-        self.share_agent_sessions = False  # --share-agent-sessions: live coding-session content may be kept
+        self.share_typed_text = False  # share_typed_text: AX field text and hook prompts may be kept
+        self.share_agent_sessions = False  # share_agent_sessions: live coding-session content may be kept
         self.privacy_config = None
-        self._live_lock = threading.Lock()  # one PUT /settings/live applies at a time
+        self._live_lock = threading.Lock()  # one POST /settings/changed applies at a time
         self.consent = ConsentPolicy(lambda: self.privacy_config, lambda: {
             "window_text": self.capture is not None and self.capture.share_text,
             "page_text": self.share_page_text,
@@ -331,8 +331,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._early_speech = OrderedDict()  # speech_id -> relay events that came before speak() returned
         self._speech_trace_lock = threading.Lock()
         self.muted = False
-        self.voice_volume = 1.0  # her speech volume, 0 to 1: --voice-volume, then PUT /settings/live
-        self.ui_language = "zh-Hans"  # the app's display language: --ui-language, then PUT /settings/live
+        self.voice_volume = 1.0  # her speech volume, 0 to 1: config.json voice_volume
+        self.ui_language = "zh-Hans"  # the app's display language: --ui-language, then POST /settings/changed
         self.voice = NoVoice()  # VoiceProvider; speech and tts_ensurer are its relay() and ensurer once main() builds it
         self.tts_ensurer = None  # ServiceEnsurer that starts the ws TTS on demand (--tts-ensure-host)
         self.tts_credentials = {}  # service id (voice_provider.SERVICES) -> its TtsCredential; main() builds them

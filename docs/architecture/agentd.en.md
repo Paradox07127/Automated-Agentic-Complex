@@ -96,7 +96,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 ## Redaction
 
 - agentd does not check text against original game lines at run time; the build tools check them when a character package is built.
-- Before text goes to a model it is masked (`--redact`, on by default; `--no-redact` turns it off): the user's own words lose only API keys and tokens; screen content, observations and her lines sent again also lose email addresses and phone numbers. Mask counts per kind are kept for the diagnostics page.
+- Before text goes to a model it is masked (the `redact_sensitive` setting, on by default): the user's own words lose only API keys and tokens; screen content, observations and her lines sent again also lose email addresses and phone numbers. Mask counts per kind are kept for the diagnostics page.
 
 ## Characters and conversation requests
 
@@ -219,11 +219,11 @@ Installation and use for users are in the [browser extension](../guides/browser-
 - The judge evaluates whether changed text needs an image. The default rule escalates when both AX and OCR yield fewer than 200 readable characters. Window events trigger new text reads and explicit requests read on demand.
 - Screenshot limits: at least 30 s apart, at most 20 in any rolling hour and 200 in any rolling 24 hours.
 - Continuous observation stores window text, screenshots, and session hook payloads in a shared store with tiered retention: screenshots are kept 2 hours, text and full metadata 24 hours, after which the metadata keeps only a few keys, and a frame's hash row 30 days; strings over 4096 characters in hook payloads keep only their first and last 2048; analyses and cited work events are kept 30 days. `capture.jsonl` records why each request was made, refused, or uploaded; `capture-judge.jsonl` records the judgements with only the app, source, and character count.
-- `--share-window-text`: the live context includes text received from the focused window in the last 300 s. `--share-screenshots`: only then are image requests sent, and the character AI Engine's model describes the images; while off, `POST /look` returns 409 `vision_off`.
+- `share_window_text`: the live context includes text received from the focused window in the last 300 s. `share_screenshots`: only then are image requests sent, and the character AI Engine's model describes the images; while off, `POST /look` returns 409 `vision_off`.
 
 ## Interaction presets
 
-The shell's `interaction_preset` maps to agentd's `--interaction-preset quiet|balanced|active` (default `balanced`) and sets the pace of background analysis, proactive speech, and autonomous movement. It never delays the user's direct requests, stops, or drags, and adds no output tokens per call. `interaction` in `GET /diag/state` returns the actual parameters.
+The `interaction_preset` setting (`quiet|balanced|active`, default `balanced`) sets the pace of background analysis, proactive speech, and autonomous movement. It never delays the user's direct requests, stops, or drags, and adds no output tokens per call. `interaction` in `GET /diag/state` returns the actual parameters.
 
 | Preset | Behavior judgement min interval / refresh without change | Proactive speech same-kind cooldown | Random movement interval factor |
 |---|---|---|---|

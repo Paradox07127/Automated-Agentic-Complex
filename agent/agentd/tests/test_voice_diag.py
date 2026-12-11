@@ -23,7 +23,7 @@ from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice.voice_provider import IDLE, NoVoice, EngineVoice  # noqa: E402
 from voice.providers.gsv_cpp_proc import READY, STARTING, GsvCppStatus  # noqa: E402
-from support import serve_in_thread  # noqa: E402
+from support import saved_config, serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
 
@@ -369,8 +369,9 @@ class VoiceStartupTest(unittest.TestCase):
         (home / ".claude").mkdir()
         self.state = home / "state"
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state), "--no-proactive",
-             "--mute", "--plugin-off", "screen_awareness", "--ledger-root", str(home / "no-ledger"), *extra],
+            [sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state),
+             *saved_config(home, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness",
+             "--ledger-root", str(home / "no-ledger"), *extra],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD),
                  "AAC_TTS_TOKEN_FILE": str(home / "no-tts.token"), **env},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.

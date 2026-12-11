@@ -38,7 +38,7 @@ from components.store import Store as ComponentStore
 from character.focus import Focus
 from character.gate import Gate
 from personal.history import History
-from character.interactions import PRESETS, preset
+from character.interactions import preset
 from character.judge import Judge
 from sessions.day_summary import DEFAULT_ROOT
 from personal.memory import Memory
@@ -93,15 +93,11 @@ def parse_args(argv=None):
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
-    parser.add_argument("--privacy-config", help="Native config.json; re-read text consent before each decision dispatch")
+    parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
     parser.add_argument("--hook-timeout", type=float, default=60.0,
                         help="PermissionRequest hook timeout configured in Claude/Codex")
     parser.add_argument("--margin", type=float, default=5.0,
                         help="approval deadline = hook timeout - margin")
-    parser.add_argument("--proactive", action=argparse.BooleanOptionalAction, default=True,
-                        help="proactive speech (gate master switch); on by default")
-    parser.add_argument("--interaction-preset", choices=tuple(PRESETS), default="balanced",
-                        help="background interaction cadence: quiet, balanced (default), active")
     parser.add_argument("--character-catalog", type=Path,
                         help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG when absent, else no library and no character")
     parser.add_argument("--character",
@@ -158,28 +154,12 @@ def parse_args(argv=None):
                         help="ssh host that runs --llm-ensure-script to start the model API on demand")
     parser.add_argument("--llm-ensure-script",
                         help="script on the model API host whose `ensure` starts the API and answers ready or fail")
-    parser.add_argument("--share-page-text", action="store_true",
-                        help="collect browser page/selection text and allow it in model context; off by default")
-    parser.add_argument("--share-window-text", action="store_true",
-                        help="let window text (AX / OCR) reach the selected agent harness; off by default")
-    parser.add_argument("--share-typed-text", action="store_true",
-                        help="keep AX input field text and hook prompts in events_raw; off by default")
-    parser.add_argument("--share-agent-sessions", action="store_true",
-                        help="keep live coding-session content; Companion enables this by default")
     parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
-    parser.add_argument("--share-screenshots", action="store_true",
-                        help="request budgeted window screenshots and describe them with Claude; off by default")
     parser.add_argument("--tts-token-file", default=os.environ.get("AAC_TTS_TOKEN_FILE"), help="TTS credential reference basename; default $AAC_TTS_TOKEN_FILE, "
                         "else tts-token in the app support directory")
-    parser.add_argument("--redact", action=argparse.BooleanOptionalAction, default=True,
-                        help="mask API keys, tokens, emails and phone numbers before any model call; on by default")
-    parser.add_argument("--mute", action=argparse.BooleanOptionalAction, default=False,
-                        help="lines are shown as text only, as after the spoken 静音; off by default")
     parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
                         help="the app's display language, which her replies follow while reply_language is auto")
-    parser.add_argument("--voice-volume", type=float, default=1.0,
-                        help="her speech volume for every character, 0 to 1; 1 by default")
     parser.add_argument("--ledger-root", default=DEFAULT_ROOT,
                         help="harness event ledger the day summaries read (read only)")
     parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
@@ -236,15 +216,12 @@ def parse_args(argv=None):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
-    if not 0 <= args.voice_volume <= 1:
-        parser.error("--voice-volume: expected a number from 0 to 1")
-    if args.privacy_config is not None:
-        try:
-            saved = saved_settings(args.privacy_config, SAVED_LIVE)
-        except (OSError, ValueError):
-            saved = {}  # the flags stand; the sharing switches still fail closed where consent reads the file
-        for key, value in saved.items():
-            setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
+    try:
+        saved = saved_settings(args.privacy_config, SAVED_LIVE)
+    except (OSError, ValueError):
+        saved = saved_settings(None, SAVED_LIVE)  # the table's defaults: every sharing switch off
+    for key, value in saved.items():
+        setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)

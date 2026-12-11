@@ -1,4 +1,4 @@
-"""PUT /settings/live: the settings the launch arguments set take effect without a restart."""
+"""POST /settings/changed: what config.json says takes effect without a restart, a missing key as its table default."""
 import datetime
 import io
 import json
@@ -24,7 +24,7 @@ from observation.spatial import Spatial  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 import support  # noqa: E402
 
-# what an agentd started without arguments runs with
+# what an agentd started without a config.json runs with
 DEFAULTS = {"mute": False, "proactive_speech": True, "interaction_preset": "balanced", "redact_sensitive": True,
             "share_page_text": False, "share_window_text": False, "share_typed_text": False,
             "share_agent_sessions": False, "share_screenshots": False, "voice_volume": 1, "ui_language": "zh-Hans"}
@@ -58,10 +58,9 @@ class LiveSettingsTest(unittest.TestCase):
         enabled.start()
         self.addCleanup(enabled.stop)
 
-    def request(self, body, token=support.UI, raw=None):
-        payload = raw if raw is not None else json.dumps(body).encode()
-        auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
-        head = (f"PUT /settings/live HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}"
+    def notice(self, body):
+        payload = json.dumps(body).encode()
+        head = (f"POST /settings/changed HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer {support.UI}\r\n"
                 f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode()
         handler = Handler.__new__(Handler)
         handler.server = self.server
@@ -70,8 +69,16 @@ class LiveSettingsTest(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(response)
 
+    def saved(self, text):
+        path = self.tmp / "config.json"
+        path.write_text(text, encoding="utf-8")
+        self.server.privacy_config = str(path)
+
     def put(self, **changes):
-        self.assertEqual(self.request({**DEFAULTS, **changes}), (200, {"ok": True}))
+        """The shell saves config.json with these changes, then sends its change notice."""
+        settings = {**DEFAULTS, **changes}
+        self.saved(json.dumps({k: v for k, v in settings.items() if k != "ui_language"}))
+        self.assertEqual(self.notice({"ui_language": settings["ui_language"]}), (200, {"ok": True}))
 
     def state(self):
         s = self.server
@@ -80,30 +87,6 @@ class LiveSettingsTest(unittest.TestCase):
                 "muted": s.muted, "voice_volume": s.voice_volume,
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
-
-    def test_a_body_that_is_not_exactly_the_settings_answers_400_and_changes_nothing(self):
-        self.put(interaction_preset="active", mute=True, share_window_text=True)
-        before = self.state()
-        missing = dict(DEFAULTS)
-        del missing["mute"]
-        wrong = [("mute", 1), ("mute", None), ("proactive_speech", "true"), ("interaction_preset", "unlimited"),
-                 ("interaction_preset", None), ("redact_sensitive", 0), ("share_page_text", "yes"),
-                 ("share_window_text", None), ("share_typed_text", []), ("share_agent_sessions", 1),
-                 ("share_screenshots", {}), ("voice_volume", 1.05), ("voice_volume", -0.1), ("voice_volume", "1"),
-                 ("voice_volume", True), ("voice_volume", None)]
-        removed = [{**DEFAULTS, "break_reminder_minutes": 60}, {**DEFAULTS, "water_reminder_minutes": 90},
-                   {**DEFAULTS, "ritual_report_time": "17:30"}]
-        bodies = [missing, {**DEFAULTS, "extra": True}, [], None, "balanced", *removed,
-                  *({**DEFAULTS, key: value} for key, value in wrong)]
-        for body in bodies:
-            with self.subTest(body=body):
-                self.assertEqual(self.request(body), (400, {"error": "invalid_settings"}))
-                self.assertEqual(self.state(), before)
-        self.assertEqual(self.request(None, raw=b"{not json"), (400, {"error": "invalid_settings"}))
-        self.assertEqual(self.state(), before)
-        self.assertEqual(self.request(DEFAULTS, token=None)[0], 401)
-        self.assertEqual(self.request(DEFAULTS, token="events-token")[0], 401)
-        self.assertEqual(self.state(), before)
 
     def test_the_preset_reaches_every_copy(self):
         for name, bar, proactive in (("active", .3, True), ("quiet", 1.0, False), ("balanced", .5, True)):
@@ -155,7 +138,6 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertEqual((self.server.ui_language, followed), ("en", ["en"]))
         self.put(ui_language="en")
         self.assertEqual(followed, ["en"])
-        self.assertEqual(self.request({**DEFAULTS, "ui_language": "fr"})[0], 400)
 
     def test_redact(self):
         self.assertNotIn("a@b.example", self.server.egress.observed("mail a@b.example"))
@@ -189,35 +171,6 @@ class LiveSettingsTest(unittest.TestCase):
         self.put(share_window_text=True, share_screenshots=True)
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
 
-    def test_the_saved_config_still_narrows_a_switch_turned_on(self):
-        config = self.tmp / "config.json"
-        config.write_text(json.dumps({"share_page_text": False, "share_typed_text": True}), encoding="utf-8")
-        self.server.privacy_config = str(config)
-        self.put(share_page_text=True, share_typed_text=True)
-        permissions = self.server.consent.snapshot()[0]
-        self.assertEqual((permissions["page_text"], permissions["typed_text"]), (False, True))
-
-
-
-class SettingsChangedTest(LiveSettingsTest):
-    """POST /settings/changed: agentd reads what config.json now says, a missing key as its table default."""
-
-    def notice(self, body):
-        payload = json.dumps(body).encode()
-        head = (f"POST /settings/changed HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer {support.UI}\r\n"
-                f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode()
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(head + payload), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(response)
-
-    def saved(self, text):
-        path = self.tmp / "config.json"
-        path.write_text(text, encoding="utf-8")
-        self.server.privacy_config = str(path)
-
     def test_a_change_notice_applies_what_config_json_now_says(self):
         followed = []
         self.server.character_agent.reply_language = SimpleNamespace(follow=followed.append)
@@ -235,15 +188,17 @@ class SettingsChangedTest(LiveSettingsTest):
         s = self.server
         self.assertEqual((s.muted, s.interaction.name, s.voice_volume), (False, "balanced", 1))
 
-    def test_at_startup_config_json_decides_the_live_settings_over_the_flags(self):
+    def test_at_startup_config_json_alone_sets_them(self):
         from daemon.main import parse_args
+        live = lambda args: (args.mute, args.voice_volume, args.share_page_text, args.redact, args.proactive,  # noqa: E731
+                             args.interaction_preset)
         self.saved(json.dumps({"mute": True, "voice_volume": 0.4, "share_page_text": True, "redact_sensitive": False}))
-        args = parse_args(["--privacy-config", self.server.privacy_config, "--voice-volume", "0.9", "--proactive"])
-        self.assertEqual((args.mute, args.voice_volume, args.share_page_text, args.redact, args.proactive,
-                          args.interaction_preset), (True, 0.4, True, False, True, "balanced"))
+        self.assertEqual(live(parse_args(["--privacy-config", self.server.privacy_config])),
+                         (True, 0.4, True, False, True, "balanced"))
+        defaults = (False, 1, False, True, True, "balanced")
         self.saved("{not json")
-        args = parse_args(["--privacy-config", self.server.privacy_config, "--voice-volume", "0.9"])
-        self.assertEqual((args.voice_volume, args.share_page_text), (0.9, False))
+        self.assertEqual(live(parse_args(["--privacy-config", self.server.privacy_config])), defaults)
+        self.assertEqual(live(parse_args([])), defaults)
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)
@@ -255,6 +210,7 @@ class SettingsChangedTest(LiveSettingsTest):
             with self.subTest(body=body):
                 self.assertEqual(self.notice(body), (400, {"error": "invalid_settings"}))
         self.assertEqual(self.state(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

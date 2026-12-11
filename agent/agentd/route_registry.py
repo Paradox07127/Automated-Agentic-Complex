@@ -606,8 +606,6 @@ REGISTRY = (
           owner=SERVER, action="_motion_prefs_put", summary="The current character's action switches, motion overrides and framing"),
     Route("PUT", "/behavior/switches", UI, "native_only", (),
           owner=SERVER, action="_switches_put", summary="Behavior switches"),
-    Route("PUT", "/settings/live", UI, "native_only", (),
-          owner=SERVER, action="_live_settings_put", summary="Apply the saved launch settings without restarting"),
     Route("POST", "/settings/changed", UI, "native_only", (),
           owner=SERVER, action="_settings_changed_post", summary="Read the settings config.json now holds"),
     Route("PUT", "/avatar/visibility", UI, "host_only", (),

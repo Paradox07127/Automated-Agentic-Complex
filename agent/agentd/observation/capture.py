@@ -523,7 +523,7 @@ class CaptureManager:
             self._secure = bool(on)
 
     def window_text(self):
-        """With --share-window-text, the focus window's latest text while fresh: {"app", "title", "text"} or None."""
+        """With share_window_text, the focus window's latest text while fresh: {"app", "title", "text"} or None."""
         with self._lock:
             self._sync_policy()
             if not self._allowed("window_text"):
@@ -829,7 +829,7 @@ class CaptureManager:
             record = self.observations.get(request_id)
             if not self._allowed("screenshots") or record is None or record["status"] != "pending":
                 return
-            vision = self.vision  # PUT /settings/live may take it away under the lock
+            vision = self.vision  # POST /settings/changed may take it away under the lock
         try:
             text = vision.describe(image, user=user)
         except Exception as e:  # a failed look also drops this window's previous view

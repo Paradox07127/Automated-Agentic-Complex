@@ -15,7 +15,7 @@ sys.path.insert(0, str(AGENTD))
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
-from support import serve_in_thread  # noqa: E402
+from support import saved_config, serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token",
           "integration_token": "integration-token"}
@@ -72,8 +72,9 @@ class MainStartupTest(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state), "--no-proactive",
-             "--mute", "--plugin-on", "screen_awareness", "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger")],
+            [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state),
+             *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
+             "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger")],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

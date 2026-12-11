@@ -513,7 +513,7 @@ class Spatial:
             and self.capabilities["perform/chain"] is None and not self._chains_off
 
     def set_interaction(self, interaction_preset):
-        """PUT /settings/live: the preset of the random tick, wandering and focus walks from now on."""
+        """POST /settings/changed: the preset of the random tick, wandering and focus walks from now on."""
         with self._lock:
             if self.director.set_interaction(interaction_preset):
                 self._trace_input("interaction.preset", {"preset": interaction_preset})

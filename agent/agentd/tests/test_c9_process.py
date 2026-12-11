@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+import support
+
 AGENTD = Path(__file__).resolve().parents[1]
 ROOT = AGENTD.parents[1]
 EXAMPLES = ROOT / "protocol/C9-agentd-process/examples"
@@ -42,7 +44,8 @@ class DiscoveryFilesTest(unittest.TestCase):
             state, ledger = Path(tmp) / "state", Path(tmp) / "ledger"
             ledger.mkdir()
             proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
-                                     "--ledger-root", str(ledger), "--character", "aster", "--no-proactive"],
+                                     "--ledger-root", str(ledger), "--character", "aster",
+                                     *support.saved_config(tmp, proactive_speech=False)],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
             try:
                 files = [state / "ui-runtime.json", state / "events-runtime.json"]
@@ -84,7 +87,7 @@ class LauncherStopTest(unittest.TestCase):
         state, ledger = Path(tmp) / "state", Path(tmp) / "ledger"
         ledger.mkdir()
         return state, ["--port", "0", "--state-dir", str(state), "--ledger-root", str(ledger), "--character", "aster",
-                       "--no-proactive", "--mute", "--plugin-off", "screen_awareness"]
+                       *support.saved_config(tmp, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness"]
 
     def test_stop_request_runs_shutdown_cleanly_and_exits_0(self):
         """The Companion asks for a stop with SIGTERM, or on Windows, which has none, by closing agentd's stdin."""

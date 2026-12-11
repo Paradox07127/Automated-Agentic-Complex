@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+import support
+
 AGENTD = Path(__file__).resolve().parents[1] / "server.py"
 # Stands in for `claude` on PATH: starts a grandchild, records both pids in $G12_PIDS, then waits on stdin.
 FAKE_CLAUDE = f"""#!{sys.executable}
@@ -49,7 +51,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ.get('PATH', '')}",
                     "G12_PIDS": str(self.pids_file)}
         self.argv = [sys.executable, str(AGENTD), "--port", "0", "--state-dir", str(self.root / "state"),
-                     "--ledger-root", str(self.root / "ledger"), "--no-proactive", "--plugin-on", "coding_sessions"]
+                     "--ledger-root", str(self.root / "ledger"), *support.saved_config(self.root, proactive_speech=False), "--plugin-on", "coding_sessions"]
         self.log = open(self.root / "agentd.log", "wb")
         self.addCleanup(self.log.close)
         self.started = []  # every pid this test may leave behind; killed in cleanup

@@ -999,10 +999,8 @@ class ArgsTest(unittest.TestCase):
         # Keys, emails and phones are masked unless the user turns it off in the control panel.
         args = parse_args([])
         self.assertTrue(args.redact)
-        self.assertFalse(parse_args(["--no-redact"]).redact)
         self.assertEqual((args.share_page_text, args.share_window_text, args.share_screenshots, args.share_typed_text),
                          (False, False, False, False))
-        self.assertTrue(parse_args(["--share-typed-text"]).share_typed_text)
 
     def test_motion_and_llm_service_urls_are_checked_once_at_start(self):
         import daemon.main as agentd_main

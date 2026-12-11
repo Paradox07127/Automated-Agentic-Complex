@@ -56,6 +56,13 @@ def enable_plugins(case, *ids):
     case.addCleanup(enabled.stop)
 
 
+def saved_config(directory, **settings):
+    """The agentd arguments of a config.json in directory that holds these settings (protocol/settings keys)."""
+    path = Path(directory) / "config.json"
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    return ["--privacy-config", str(path)]
+
+
 def serve_in_thread(server):
     """Starts server.serve_forever on a daemon thread and returns the thread; the short poll lets shutdown() return at once."""
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)

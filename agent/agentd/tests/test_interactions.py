@@ -1,7 +1,5 @@
 """Interaction presets bound background work; hard gates and explicit/local responses retain their rules."""
-import contextlib
 import datetime
-import io
 import json
 from pathlib import Path
 import sys
@@ -19,12 +17,8 @@ from observation.spatial import Spatial  # noqa: E402
 
 
 class PresetTest(unittest.TestCase):
-    def test_closed_cli_choices_default_and_immutable_parameters(self):
+    def test_closed_choices_default_and_immutable_parameters(self):
         self.assertEqual(parse_args([]).interaction_preset, "balanced")
-        for name in PRESETS:
-            self.assertEqual(parse_args(["--interaction-preset", name]).interaction_preset, name)
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            parse_args(["--interaction-preset", "unlimited"])
         with self.assertRaises(ValueError):
             preset("unlimited")
         with self.assertRaises(TypeError):

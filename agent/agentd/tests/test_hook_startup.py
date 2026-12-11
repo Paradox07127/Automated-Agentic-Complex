@@ -31,7 +31,7 @@ class HookStartupTest(unittest.TestCase):
         """agentd's main in a home of its own; (ui-runtime info, process) once it serves."""
         process = subprocess.Popen(
             [sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(self.state),
-             "--no-proactive", "--mute", "--plugin-on", "coding_sessions", "--ledger-root", str(self.home / "no-ledger")],
+             *support.saved_config(self.home, proactive_speech=False, mute=True), "--plugin-on", "coding_sessions", "--ledger-root", str(self.home / "no-ledger")],
             env={**os.environ, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.claude.parent)},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop, process)

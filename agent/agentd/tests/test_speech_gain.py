@@ -1,4 +1,4 @@
-"""speech.begin's gain on GET /speech: 语音音量 (--voice-volume, PUT /settings/live) times the on-screen character's 响度补偿,
+"""speech.begin's gain on GET /speech: 语音音量 (config.json voice_volume) times the on-screen character's 响度补偿,
 read as each line's begin goes out, whatever engine voices it."""
 import http.client
 import json
@@ -19,7 +19,6 @@ from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 import test_c2_writer as writer_helpers  # noqa: E402
-from test_live_settings import DEFAULTS  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
 
@@ -27,6 +26,7 @@ class SpeechGainTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
         self.tts = speech_helpers.FakeTTS(segments=1)
         serve_in_thread(self.tts)
         self.addCleanup(self.tts.server_close)
@@ -80,7 +80,10 @@ class SpeechGainTest(unittest.TestCase):
     def test_a_live_volume_change_applies_from_the_next_line(self):
         self.start()
         self.assertEqual(self.begin()["gain"], 1.0)
-        self.assertEqual(support.request(self, "PUT", "/settings/live", {**DEFAULTS, "voice_volume": 0.25}),
+        config = self.tmp / "config.json"
+        config.write_text(json.dumps({"voice_volume": 0.25}), encoding="utf-8")
+        self.server.privacy_config = str(config)
+        self.assertEqual(support.request(self, "POST", "/settings/changed", {"ui_language": "zh-Hans"}),
                          (200, {"ok": True}))
         self.assertEqual(self.begin()["gain"], 0.25)
         self.server.voice_tuning.put("aster", {**EMPTY, "loudness_db": -12})

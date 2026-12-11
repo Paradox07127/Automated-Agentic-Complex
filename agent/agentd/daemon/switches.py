@@ -1,4 +1,4 @@
-"""Privacy, pause, quiet and meeting switches, the observation state, and the settings PUT /settings/live applies."""
+"""Privacy, pause, quiet and meeting switches, the observation state, and the saved settings POST /settings/changed applies."""
 import contextlib
 import math
 
@@ -86,8 +86,8 @@ class SwitchesMixin:
         self.apply_live_settings({**saved, "ui_language": ui_language})
 
     def apply_live_settings(self, settings):
-        """PUT /settings/live (body checked by the route): each setting as its launch argument sets it at startup, in
-        effect from now on. A sharing switch whose plug-in is off stays off, as at startup."""
+        """Each saved setting (protocol/settings) as startup sets it, in effect from now on. A sharing switch whose
+        plug-in is off stays off, as at startup."""
         interaction = preset(settings["interaction_preset"])
         with self._live_lock:
             self.gate.set_interaction(settings["proactive_speech"], interaction.name)

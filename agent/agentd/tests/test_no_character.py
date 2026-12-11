@@ -10,6 +10,8 @@ import unittest
 import urllib.error
 import urllib.request
 
+import support
+
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 import character_tool
@@ -25,7 +27,7 @@ class NoCharacterTest(unittest.TestCase):
         ledger.mkdir()
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                       "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
-                                      "--no-proactive", "--plugin-on", "screen_reading", "--plugin-on", "motion_generation"],
+                                      *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation"],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
         self.addCleanup(self.stop)

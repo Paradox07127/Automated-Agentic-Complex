@@ -102,9 +102,11 @@ def probe():
 class PluginStartupTest(unittest.TestCase):
     def run_main(self, *flags, **env):
         with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.json"
+            config.write_text(json.dumps({"mute": True}), encoding="utf-8")
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
-                                   "--no-exit-with-parent", "--mute", *flags],
+                                   "--no-exit-with-parent", "--privacy-config", str(config), *flags],
                                   env={**os.environ, "HOME": directory, **env}, capture_output=True, text=True,
                                   encoding="utf-8", timeout=25)
 
