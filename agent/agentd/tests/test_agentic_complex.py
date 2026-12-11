@@ -142,6 +142,13 @@ class CliTest(unittest.TestCase):
         code, body = self.run_cli("character-notify", "hi")
         self.assertEqual((code, body["error"]), (1, "agentd_unavailable"))
 
+    def test_an_unreadable_runtime_file_is_agentd_unavailable(self):
+        for text in ("{", json.dumps({"schema": 1, "integration_token": "it"})):
+            with self.subTest(text=text):
+                write_secret(self.state / "integration-runtime.json", text)
+                code, body = self.run_cli("character-notify", "hi")
+                self.assertEqual((code, body["error"]), (1, "agentd_unavailable"))
+
     def test_subcommands_reach_agentd(self):
         write_secret(self.state / "integration-runtime.json", json.dumps(
             {"schema": 1, "base_url": f"http://127.0.0.1:{self.server.server_port}", "integration_token": "it"}))

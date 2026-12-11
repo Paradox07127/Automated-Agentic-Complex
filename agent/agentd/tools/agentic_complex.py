@@ -86,11 +86,13 @@ class Client:
         """(status, JSON answer) of one request; AgentdError when agentd cannot be reached."""
         try:
             runtime = json.loads(self.runtime.read_text(encoding="utf-8"))
+            url, token = urlparse(runtime["base_url"]), runtime["integration_token"]
         except FileNotFoundError:
             raise AgentdError(f"agentd has not started: {self.runtime} is missing") from None
-        url = urlparse(runtime["base_url"])
+        except (ValueError, KeyError):  # agentd is still writing it, or wrote it for another version
+            raise AgentdError(f"agentd's {self.runtime} cannot be read") from None
         target = path + ("?" + urlencode(query) if query else "")
-        headers = {"Authorization": f"Bearer {runtime['integration_token']}"}
+        headers = {"Authorization": f"Bearer {token}"}
         raw = None if body is None else json.dumps(body, ensure_ascii=False).encode()
         if raw is not None:
             headers["Content-Type"] = "application/json"
@@ -99,11 +101,15 @@ class Client:
         try:
             connection.request(method, target, body=raw, headers=headers)
             response = connection.getresponse()
-            return response.status, json.loads(response.read() or b"null")
+            status, answer = response.status, response.read()
         except (ConnectionError, TimeoutError) as error:
             raise AgentdError(f"agentd is not answering at {runtime['base_url']}: {error}") from None
         finally:
             connection.close()
+        try:
+            return status, json.loads(answer or b"null")
+        except ValueError:
+            raise AgentdError(f"agentd at {runtime['base_url']} answered without JSON") from None
 
 
 def _timestamp(value):
