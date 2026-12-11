@@ -2,6 +2,7 @@
 import i18next from '../i18n';
 import type { VisualStateKey } from './states';
 import type { Health } from './system';
+import type { VoiceNoVoiceCode, VoiceNotConfiguredCode, VoiceResultCode } from './voiceReasons.generated';
 import type { WireVoice } from './wire';
 
 export type Voice = Health['voice'];
@@ -22,25 +23,24 @@ const TEXT = {
 
 const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
-type ResultKey = 'connectionLost' | 'ttsUnavailable' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
+type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'pluginOff' | 'syncNoAddress'
   | 'gsvEngineMissing' | 'gsvNoAddress' | 'openaiNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
-/** Why agentd runs text only (voice_provider.py NoVoice, main.py). */
+/** Why agentd runs text only (protocol/voice/reasons.json no_voice). */
 const NO_VOICE = {
   'unsupported:no_model': 'noModel',
   'unsupported:no_voice': 'noVoice',
   'unsupported:no_api_voice': 'noApiVoice',
   'unsupported:no_openai_voice': 'noOpenaiVoice',
-} as const satisfies Record<string, ResultKey>;
+} as const satisfies Record<VoiceNoVoiceCode, ResultKey>;
 
-/** tts last result codes (server.py `_tts_last`) and NO_VOICE. */
-const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = {
+/** tts last result and provider failure codes (protocol/voice/reasons.json results). */
+const RESULT = {
   connection_lost: 'connectionLost',
   unreachable: 'unreachable',
-  tts_unavailable: 'ttsUnavailable',
   timeout: 'timeout',
   bad_stream: 'badStream',
   empty_stream: 'emptyStream',
@@ -49,18 +49,21 @@ const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = {
   start_failed: 'startFailed',
   secret_store_unavailable: 'secretStoreUnavailable',
   base_failed: 'baseFailed',
-  ...NO_VOICE,
   plugin_off: 'pluginOff',
-};
+} as const satisfies Record<VoiceResultCode, ResultKey | 'unreachable'>;
 
-/** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
-const UNSUPPORTED: Readonly<Record<string, ResultKey>> = {
-  ...NO_VOICE,
+const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = { ...RESULT, ...NO_VOICE };
+
+/** Why no voice interface is set up (protocol/voice/reasons.json not_configured). */
+const NOT_CONFIGURED = {
   not_configured: 'syncNoAddress',
   'not_configured:gsv_cpp': 'gsvEngineMissing',
   'not_configured:gsv_api': 'gsvNoAddress',
   'not_configured:openai_speech': 'openaiNoAddress',
-};
+} as const satisfies Record<VoiceNotConfiguredCode, ResultKey>;
+
+/** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
+const UNSUPPORTED: Readonly<Record<string, ResultKey>> = { ...NO_VOICE, ...NOT_CONFIGURED };
 
 /** Why a character cannot be read out, as 不支持 says it; null for a reason that is not a refusal. */
 export const voiceUnsupported = (reason: string): string | null => {

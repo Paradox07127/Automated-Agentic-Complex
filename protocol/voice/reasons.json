@@ -1,0 +1,8 @@
+{
+  "schema": "agentic-complex-voice-reasons/v1",
+  "note": "Voice reason codes agentd sends in /diag/state connections.tts reason and the tts last result, each with its own text in web/src/domain/voiceState.ts. no_voice codes go out as unsupported:<code>, not_configured codes as not_configured or not_configured:<provider>. A provider health code goes out as probe:<code>, a base-model failure as base_failed:<detail>, an HTTP error as http_<status>. Run python3 -I protocol/tools/gen_voice_reasons.py --write after a change.",
+  "results": ["connection_lost", "unreachable", "timeout", "bad_stream", "empty_stream", "http_401", "http_503", "start_failed",
+              "secret_store_unavailable", "base_failed", "plugin_off"],
+  "no_voice": ["no_model", "no_voice", "no_api_voice", "no_openai_voice"],
+  "not_configured": ["gsv_cpp", "gsv_api", "openai_speech"]
+}

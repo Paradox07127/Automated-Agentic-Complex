@@ -17,6 +17,9 @@ from voice.providers.gsv_cpp import GsvCppEngine
 from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
+from voice.reasons_generated import (NOT_CONFIGURED, NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP,
+                                     NOT_CONFIGURED_OPENAI_SPEECH, UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL,
+                                     UNSUPPORTED_NO_OPENAI_VOICE, UNSUPPORTED_NO_VOICE)
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
@@ -168,7 +171,7 @@ class NoVoice(VoiceProvider):
     openai_speech), "start_failed", "plugin_off", "unknown_provider:<provider>" or an unsupported() reason."""
     name = "none"
 
-    def __init__(self, reason="not_configured", clock=time.monotonic):
+    def __init__(self, reason=NOT_CONFIGURED, clock=time.monotonic):
         self.reason = reason
         super().__init__(clock)
 
@@ -449,14 +452,14 @@ def unsupported(bindings, character):
     "unsupported:no_api_voice" under gsv_api and "unsupported:no_openai_voice" under openai_speech when her voice on
     that interface is incomplete or unset; None when it can."""
     if bindings.voice(character) is None:
-        return "unsupported:no_voice"
+        return UNSUPPORTED_NO_VOICE
     provider = bindings.provider(character)
     if ENGINES.get(provider) is GsvCppEngine and not bindings.repository.package(character).voice_model_usable:
-        return "unsupported:no_model"
+        return UNSUPPORTED_NO_MODEL
     if provider == "gsv_api" and not gsv_api.usable(bindings.api_voice(character)):
-        return "unsupported:no_api_voice"
+        return UNSUPPORTED_NO_API_VOICE
     if provider == "openai_speech" and not openai_speech.usable(bindings.openai_voice(character)):
-        return "unsupported:no_openai_voice"
+        return UNSUPPORTED_NO_OPENAI_VOICE
     return None
 
 
@@ -480,9 +483,10 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
     local = ENGINES[provider] is GsvCppEngine
     service = SERVICES.get(provider)
     if local and not (args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script):
-        return NoVoice("not_configured:gsv_cpp")
+        return NoVoice(NOT_CONFIGURED_GSV_CPP)
     if not local and not getattr(args, f"{service}_url"):
-        return NoVoice("not_configured" if provider == "gsv_remote" else f"not_configured:{provider}")
+        return NoVoice({"gsv_remote": NOT_CONFIGURED, "gsv_api": NOT_CONFIGURED_GSV_API,
+                        "openai_speech": NOT_CONFIGURED_OPENAI_SPEECH}[provider])
     reason = unsupported(bindings, character)
     if reason is not None:
         return NoVoice(reason)

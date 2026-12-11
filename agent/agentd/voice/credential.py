@@ -5,6 +5,7 @@ import uuid
 
 from infra.secrets import ModelError
 from infra.tokens import read_token, write_secret
+from voice.reasons_generated import SECRET_STORE_UNAVAILABLE
 
 
 @contextmanager
@@ -12,7 +13,7 @@ def _private_files():
     try:
         yield
     except (OSError, SystemExit) as error:
-        raise ModelError("secret_store_unavailable") from error
+        raise ModelError(SECRET_STORE_UNAVAILABLE) from error
 
 
 def _read_reference(path):

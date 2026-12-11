@@ -7,6 +7,7 @@ import time
 from infra.platform import interrupt_socket
 from voice.packs import LANGUAGES as PACK_LANGUAGES
 from voice.providers.base import C2Line, ClauseStream, EngineError
+from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import CUT_POLL, auth_headers, connect, health, request_stream
 
 # Seconds without a byte from a connected TTS before its stream counts as lost.
@@ -33,7 +34,7 @@ class GsvRemoteEngine:
             status = health(conn, endpoint.base, endpoint.token)
             return (True, None) if status == 200 else (False, f"http_{status}")
         except OSError:
-            return False, "unreachable"
+            return False, UNREACHABLE
         except http.client.HTTPException:
             return False, "bad_response"
         finally:
@@ -70,9 +71,9 @@ class _Stream(ClauseStream):
         except OSError as e:
             if self._closed:  # close() interrupted the read
                 raise StopIteration from None
-            raise EngineError("unreachable") from e
+            raise EngineError(UNREACHABLE) from e
         except (ValueError, http.client.HTTPException) as e:
-            raise EngineError("bad_stream") from e
+            raise EngineError(BAD_STREAM) from e
         finally:
             with self._lock:
                 self._busy = False

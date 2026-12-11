@@ -15,6 +15,7 @@ from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import ClauseRequest, EngineError
+from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM
 from voice.spoken import spoken_zh
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
@@ -411,7 +412,7 @@ class SpeechRelay:
             self._expire(speech)
             if speech.played in OVER:
                 return False, "already_ended"
-            if state == "interrupted" and reason == "connection_lost":
+            if state == "interrupted" and reason == CONNECTION_LOST:
                 state = "unknown"
             elif state == "interrupted":
                 speech.interrupted = True
@@ -510,7 +511,7 @@ class SpeechRelay:
         request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,
                                 self.on_screen() if self.on_screen else None, self.package)
-        last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
+        last_seq, sent, ended, first_audio, failure = None, 0, False, None, EMPTY_STREAM
         stream = self.engine.synthesize_clause(request)
         with self._lock:
             speech.stream = stream
@@ -554,7 +555,7 @@ class SpeechRelay:
         except EngineError as e:
             failure = e.code
         except (ValueError, KeyError):
-            failure = "bad_stream"
+            failure = BAD_STREAM
         finally:
             stream.close()
             if last_seq is None and not speech.reason:

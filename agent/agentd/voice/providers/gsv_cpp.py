@@ -22,6 +22,7 @@ from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
 from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED
+from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
 from voice.tuning import INFERENCE
 
@@ -259,7 +260,7 @@ class _Stream(ClauseStream):
                 data = self._response.read1(CHUNK)
                 if not data:
                     if self._odd and not self._closed:
-                        raise EngineError("bad_stream")
+                        raise EngineError(BAD_STREAM)
                     if not self._closed:
                         errors = self._server_errors(urlsplit(self._url), self._token)
                         if errors is not None and errors != self._errors:
@@ -280,12 +281,12 @@ class _Stream(ClauseStream):
                 raise StopIteration from None
             if isinstance(e, TimeoutError) and self._url is not None:
                 self.engine._timed_out(self._url)
-            raise EngineError("unreachable") from e
+            raise EngineError(UNREACHABLE) from e
         except http.client.HTTPException as e:
             self._exit_activity()
             if self._closed:
                 raise StopIteration from None
-            raise EngineError("bad_stream") from e
+            raise EngineError(BAD_STREAM) from e
         except BaseException:
             self._exit_activity()
             raise
@@ -366,11 +367,11 @@ class _Stream(ClauseStream):
         while len(header) < WAV_HEADER:
             data = response.read1(WAV_HEADER - len(header))
             if not data:
-                raise EngineError("bad_stream")
+                raise EngineError(BAD_STREAM)
             header += data
         if header[:4] != b"RIFF" or header[8:16] != b"WAVEfmt " or struct.unpack("<IHHIIHH", header[16:36]) != WAV_FMT \
                 or header[36:40] != b"data":
-            raise EngineError("bad_stream")
+            raise EngineError(BAD_STREAM)
         return response
 
     def _server_errors(self, server, token):
@@ -382,9 +383,9 @@ class _Stream(ClauseStream):
         try:
             errors = json.loads(response.read()).get("errors")
         except (ValueError, AttributeError) as e:
-            raise EngineError("bad_stream") from e
+            raise EngineError(BAD_STREAM) from e
         if type(errors) is not int:
-            raise EngineError("bad_stream")
+            raise EngineError(BAD_STREAM)
         return errors
 
     def _ready(self):

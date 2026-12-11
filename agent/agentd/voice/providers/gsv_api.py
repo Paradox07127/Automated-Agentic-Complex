@@ -11,6 +11,7 @@ from urllib.parse import quote
 from infra.platform import interrupt_socket
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
 from voice.providers.gsv_cpp import TUNING, WAV_HEADER
+from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import CUT_POLL, auth_headers, connect
 
 STREAM_S = 120  # seconds without a byte from the service before its stream counts as lost; a weights switch loads models
@@ -78,7 +79,7 @@ class GsvApiEngine:
                 return (True, None) if status == 200 else (False, f"http_{status}")
             return (True, None) if status in (200, 400) else (False, f"http_{status}")
         except OSError:
-            return False, "unreachable"
+            return False, UNREACHABLE
         except http.client.HTTPException:
             return False, "bad_response"
         finally:
@@ -112,7 +113,7 @@ class HttpStream(ClauseStream):
         except (OSError, http.client.HTTPException) as e:
             if self._closed:  # close() interrupted the read; a chunked body then ends incomplete
                 raise StopIteration from None
-            raise EngineError("unreachable" if isinstance(e, OSError) else "bad_stream") from e
+            raise EngineError(UNREACHABLE if isinstance(e, OSError) else BAD_STREAM) from e
         finally:
             with self._lock:
                 self._busy = False
@@ -240,11 +241,11 @@ class _Stream(HttpStream):
         while len(header) < WAV_HEADER:
             data = response.read1(WAV_HEADER - len(header))
             if not data:
-                raise EngineError("bad_stream")
+                raise EngineError(BAD_STREAM)
             header += data
         # A streamed header's lengths are placeholders (api_v2 writes them for no frames), so only its format counts.
         _, pcm, channels, rate, _, _, bits = struct.unpack("<IHHIIHH", header[16:36])
         if header[:4] != b"RIFF" or header[8:16] != b"WAVEfmt " or header[36:40] != b"data" \
                 or (pcm, channels, bits) != (1, 1, 16) or rate not in RATES:
-            raise EngineError("bad_stream")
+            raise EngineError(BAD_STREAM)
         return pcm_chunks(response, rate)

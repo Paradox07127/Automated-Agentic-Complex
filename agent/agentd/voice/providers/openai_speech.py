@@ -5,6 +5,7 @@ import json
 
 from voice.providers.base import EngineError
 from voice.providers.gsv_api import HttpStream, pcm_chunks
+from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import auth_headers, connect, endpoint as parse_endpoint, port
 
 HEALTH_S = 3.0
@@ -60,7 +61,7 @@ class OpenAiSpeechEngine:
             response = conn.getresponse()
             return (True, None) if response.status == 200 else (False, f"http_{response.status}")
         except OSError:
-            return False, "unreachable"
+            return False, UNREACHABLE
         except http.client.HTTPException:
             return False, "bad_response"
         finally:
@@ -85,5 +86,5 @@ class _Stream(HttpStream):
         if response.status != 200:
             raise EngineError(f"http_{response.status}")
         if (response.getheader("Content-Type") or "").startswith(NOT_AUDIO):
-            raise EngineError("bad_stream")
+            raise EngineError(BAD_STREAM)
         return pcm_chunks(response, SAMPLE_RATE)

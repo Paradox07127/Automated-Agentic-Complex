@@ -8,6 +8,7 @@ import time
 from traces.trace_store import new_trace_id
 from voice.providers.base import EngineError
 from voice.providers.c2_writer import c2_items
+from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE
 from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
                           request_stream)
 
@@ -78,13 +79,13 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
                 return result
             elif event not in ("segment", "cues"):
                 raise ValueError
-        result["reason"] = "bad_stream"
+        result["reason"] = BAD_STREAM
     except TimeoutError:
-        result["reason"] = "timeout"
+        result["reason"] = TIMEOUT
     except OSError:
-        result["reason"] = "unreachable"
+        result["reason"] = UNREACHABLE
     except (ValueError, http.client.HTTPException):
-        result["reason"] = "bad_stream"
+        result["reason"] = BAD_STREAM
     finally:
         conn.close()
     return result
@@ -107,11 +108,11 @@ def synthesized(engine, request, chunks=None):
             elif event == "complete":
                 result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000))
                 return result
-        result["reason"] = "empty_stream"
+        result["reason"] = EMPTY_STREAM
     except EngineError as e:
         result["reason"] = e.code
     except (ValueError, KeyError):
-        result["reason"] = "bad_stream"
+        result["reason"] = BAD_STREAM
     finally:
         stream.close()
     return result

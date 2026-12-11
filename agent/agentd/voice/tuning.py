@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 import wave
 
 from fsutil import atomic_write_json
+from voice.reasons_generated import TIMEOUT, UNREACHABLE
 from voice.speech import auth_headers, connect, read_capped
 
 LOG = logging.getLogger(__name__)
@@ -131,9 +132,9 @@ def profiles(relay, character, language):
                           "default_reference_id": listed["default_reference_id"], "references": listed["references"]})
         return found, None
     except TimeoutError:
-        return [], "timeout"
+        return [], TIMEOUT
     except OSError:
-        return [], "unreachable"
+        return [], UNREACHABLE
     except (ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
         return [], "bad_response"
     finally:
@@ -149,7 +150,7 @@ def reference_audio(relay, character, language, profile, reference_id):
     try:
         status, raw = _get(conn, relay.base, relay.token, "/reference_audio", query, capped=False)
     except (OSError, http.client.HTTPException):
-        return "unreachable", None
+        return UNREACHABLE, None
     finally:
         conn.close()
     if status != 200:
