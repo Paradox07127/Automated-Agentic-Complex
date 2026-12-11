@@ -80,7 +80,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         id="maxCost"
         title={labelOf('maxCost')}
         desc={unpriced ? t('kernelPi.maxCost.unpriced') : t('kernelPi.maxCost.desc')}
-        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, prefix: '$' }, unpriced, t('kernelPi.maxCost.unpricedShort'))}
+        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true }, unpriced, t('kernelPi.maxCost.unpricedShort'))}
       />
       <WorkspaceRow />
       <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />

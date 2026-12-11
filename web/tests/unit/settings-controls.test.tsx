@@ -63,6 +63,38 @@ describe('NumberField', () => {
     fireEvent.keyDown(box, { key: 'ArrowUp', shiftKey: true });
     expect(onChange).toHaveBeenLastCalledWith(8);
   });
+
+  it('with format writes the formatted value and the bare one while typing; with snap steps onto the grid and rounds typed values to it unless freeInput', () => {
+    const onChange = vi.fn();
+    render(<NumberField label="上下文长度" value={128000} min={4096} max={2_000_000} step={4096} int snap format={(n) => `${Math.round(n / 1000)}k`} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '上下文长度' }) as HTMLInputElement;
+    expect(box.value).toBe('128k');
+    expect(box.getAttribute('aria-valuetext')).toBe('128k');
+    fireEvent.click(screen.getByRole('button', { name: '增加上下文长度' }));
+    expect(onChange).toHaveBeenLastCalledWith(131072);
+    fireEvent.click(screen.getByRole('button', { name: '减少上下文长度' }));
+    expect(onChange).toHaveBeenLastCalledWith(126976);
+    fireEvent.focus(box);
+    expect(box.value).toBe('128000');
+    onChange.mockClear();
+    fireEvent.blur(box);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('128k');
+    commit(box, '100000');
+    expect(onChange).toHaveBeenLastCalledWith(98304);
+    cleanup();
+    render(<NumberField label="上下文长度" value={128000} min={4096} max={2_000_000} step={4096} int snap freeInput onChange={onChange} />);
+    commit(screen.getByRole('spinbutton'), '100000');
+    expect(onChange).toHaveBeenLastCalledWith(100000);
+  });
+
+  it('shows min while unread, as the old stepper did; without unread an empty value stays empty', () => {
+    render(<NumberField label="费用" value={null} min={0.5} max={20} format={(n) => `$${n.toFixed(2)}`} unread />);
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('$0.50');
+    cleanup();
+    render(<NumberField label="费用" value={null} min={0.5} max={20} />);
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('PresetField', () => {

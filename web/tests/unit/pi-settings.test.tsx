@@ -171,7 +171,6 @@ describe('the model of a compatible API', () => {
     );
     expect(row('ctxWindow')!.querySelector('[data-stub="NumberField"]')).not.toBeNull();
     expect(row('ctxWindow')!.querySelector('[data-stub="Stepper"]')).toBeNull();
-    expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128000');
     await click(screen.getByRole('button', { name: '增加上下文长度' }));
     await click(screen.getByRole('button', { name: '增加最大输出' }));
     await click(screen.getByRole('switch', { name: '图像输入' }));
@@ -180,11 +179,17 @@ describe('the model of a compatible API', () => {
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({
       provider: 'compatible',
-      context_window: 132096,
+      context_window: 131072,
       max_output_tokens: 5120,
       supports_images: true,
       reasoning: true,
     });
+  });
+
+  it('writes 上下文长度 and 最大输出 in k', () => {
+    render(<Harness d={caps({})}><PiSections /></Harness>);
+    expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128k');
+    expect((row('maxOut')!.querySelector('input') as HTMLInputElement).value).toBe('4k');
   });
 
   it("offers Pi's levels for a thinking model without a level map once 思考 is on", async () => {
@@ -353,6 +358,28 @@ describe("Pi's own section of 角色内核", () => {
     render(<Harness d={pi()}><KernelGroup /></Harness>);
     expect(piRow().textContent).toContain('1.4.0');
     expect(row('kcur')?.textContent).not.toContain('1.4.0');
+  });
+
+  const costBox = () => within(row('maxCost')!).getByRole('spinbutton', { name: '单次运行费用上限' }) as HTMLInputElement;
+
+  it('writes the cost cap as $2.50', () => {
+    render(<Harness d={pi({ max_budget_usd: 2.5 })}><KernelGroup /></Harness>);
+    expect(costBox().value).toBe('$2.50');
+  });
+
+  it('rounds a typed cost cap to $0.50 steps', async () => {
+    render(<Harness d={pi({ capability_flags: flags(true) })}><KernelGroup /><ApplyBar /></Harness>);
+    fireEvent.focus(costBox());
+    fireEvent.change(costBox(), { target: { value: '2.37' } });
+    fireEvent.blur(costBox());
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('PUT', '/character/runtime')).toEqual({ max_budget_usd: 2.5 });
+  });
+
+  it('shows the lowest cost cap, locked, before agentd answered', () => {
+    render(<Harness d={pi({ max_budget_usd: undefined })}><KernelGroup /></Harness>);
+    expect(costBox().value).toBe('$0.50');
+    expect(costBox().disabled).toBe(true);
   });
 
   it('keeps the cost cap editable unless a saved, ready Pi runs a model without a catalog price', () => {

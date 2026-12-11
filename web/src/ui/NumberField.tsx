@@ -26,6 +26,14 @@ export interface NumberFieldProps {
   prefix?: string;
   /** 框内文字后的单位，如 分钟 */
   unit?: string;
+  /** 不在输入时怎么写这个数（「128k」「$2.50」）；输入时写原数 */
+  format?: (value: number) => string;
+  /** − / + 和方向键落在 step 的整数倍上，手输的数也取整到最近的倍数 */
+  snap?: boolean;
+  /** 和 snap 一起用：手输的数只夹到范围，不取整 */
+  freeInput?: boolean;
+  /** 值还没读到：照旧步进器写 min */
+  unread?: boolean;
   /** 高 32 / 24，默认 md */
   size?: 'md' | 'sm';
   /** 打开时聚焦输入（「自定义」刚选中时） */
@@ -40,11 +48,11 @@ export interface NumberFieldProps {
 
 const tidy = (v: number) => Number(v.toFixed(6));
 
-export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, size = 'md', autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
+export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, size = 'md', autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
-  const [shown, set] = useControlled(value, onChange);
+  const [shown, set] = useControlled(value == null && unread ? min : value, onChange);
   const [draft, setDraft] = useState<string | null>(null);
-  const text = draft ?? (shown == null ? '' : String(shown));
+  const text = draft ?? (shown == null ? '' : format ? format(shown) : String(shown));
 
   const put = (v: number | null) => {
     setDraft(null);
@@ -54,16 +62,20 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const clamp = (v: number) => Math.min(max, Math.max(min, int ? Math.round(v) : tidy(v)));
   const commit = () => {
     if (draft === null || disabled) return setDraft(null);
+    // Focus seeds the draft with the value itself: left as it was, it changes nothing, not even onto the grid.
+    if (format && draft === String(shown)) return setDraft(null);
     const t = draft.trim().replace(/,/g, '');
     if (t === '') return nullable ? put(null) : setDraft(null);
     const n = Number(t);
     if (!Number.isFinite(n)) return setDraft(null);
-    put(clamp(n));
+    put(clamp(snap && !freeInput ? Math.round(n / step) * step : n));
   };
   const by = (steps: number) => {
     if (disabled) return;
     const from = draft !== null && Number.isFinite(Number(draft)) && draft.trim() !== '' ? Number(draft) : (shown ?? (Number.isFinite(min) ? min : 0));
-    put(clamp(from + steps * step));
+    // An off-grid value rounds toward the step's direction, so one step lands on the next grid point that way.
+    const k = tidy((from + steps * step) / step);
+    put(clamp(snap ? (steps > 0 ? Math.floor(k) : Math.ceil(k)) * step : from + steps * step));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -96,7 +108,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
         aria-valuenow={shown ?? undefined}
         aria-valuemin={Number.isFinite(min) ? min : undefined}
         aria-valuemax={Number.isFinite(max) ? max : undefined}
-        aria-valuetext={shown == null ? (nullable ? t('numberField.unlimited') : '') : `${prefix ?? ''}${shown}${unit ? ` ${unit}` : ''}`}
+        aria-valuetext={shown == null ? (nullable ? t('numberField.unlimited') : '') : `${prefix ?? ''}${format ? format(shown) : shown}${unit ? ` ${unit}` : ''}`}
         disabled={disabled}
         disabledReason={disabledReason}
         prefix={prefix}
@@ -114,6 +126,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
           </>
         }
         onChange={setDraft}
+        onFocus={format && shown != null ? () => setDraft(String(shown)) : undefined}
         onBlur={commit}
         onKeyDown={onKeyDown}
       />

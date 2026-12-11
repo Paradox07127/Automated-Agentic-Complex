@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
 import { Btn, NumberField, Select, StatusTag } from '../../../ui';
 import { failure, readCatalog, readServices } from '../api';
@@ -170,7 +171,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
                 desc={desc}
                 indent
                 control={
-                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
+                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
                 }
               />
             ))}
