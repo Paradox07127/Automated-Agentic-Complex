@@ -50,7 +50,7 @@ def item(snapshot, name):
 
 def profile(connected, sharing):
     return {"active": "p", "pending": False, "error": None,
-            "profiles": [{"id": "p", "label": "", "email": "", "connected": connected, "sharing": sharing}]}
+            "profiles": [{"id": "p", "email": "", "connected": connected, "sharing": sharing}]}
 
 
 class CollectTest(unittest.TestCase):

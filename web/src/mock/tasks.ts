@@ -363,7 +363,7 @@ export const routes: MockRoute[] = [
       const g = WIRE_GOALS.find((x) => x.goal_id === params.id);
       if (!g) return bad('unknown_goal');
       const b = obj(body);
-      if (b.expected_version !== g.revision) return bad('goal_version_changed');
+      if (b.expected_version !== g.revision) return bad('goal_version_changed', 409);
       return ok({ ...g, state: b.state, revision: g.revision + 1, updated_at: NOW_S });
     },
   },

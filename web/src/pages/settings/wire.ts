@@ -27,7 +27,7 @@ export interface WireChatgpt {
   active: string | null;
   pending: boolean;
   error: string | null;
-  profiles: Array<{ id: string; label: string; email: string; connected: boolean; sharing: boolean }>;
+  profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
 }
 
 /** GET and POST /model/settings (model_backends.py public(), server.py adds mouth_ready on GET): pi's credentials; `provider` and its `model` are pi's default connection. */

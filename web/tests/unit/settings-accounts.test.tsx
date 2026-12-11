@@ -98,9 +98,9 @@ describe('ChatGPT accounts', () => {
     pending: false,
     error: null,
     profiles: [
-      { id: 'p1', label: '连接 1', email: 'lin@example.com', connected: true, sharing: true },
-      { id: 'p2', label: '连接 2', email: 'work@example.com', connected: true, sharing: false },
-      { id: 'p3', label: '连接 3', email: '', connected: false, sharing: false },
+      { id: 'p1', email: 'lin@example.com', connected: true, sharing: true },
+      { id: 'p2', email: 'work@example.com', connected: true, sharing: false },
+      { id: 'p3', email: '', connected: false, sharing: false },
     ],
   };
 

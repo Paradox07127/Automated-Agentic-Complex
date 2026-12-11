@@ -296,7 +296,7 @@ def route(handler, method, path):
     except (ValueError, WorkspaceError) as error:
         code = getattr(error, "code", str(error))
         code = code if code and all(c.isalnum() or c == "_" for c in code) else "invalid_payload"
-        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active", "character_busy") else 400
+        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active", "character_busy", "goal_version_changed") else 400
         return reply(status, {"error": code})
     except OSError:
         return reply(503, {"error": "runtime_storage_unavailable"})

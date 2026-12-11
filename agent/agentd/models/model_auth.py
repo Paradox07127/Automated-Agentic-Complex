@@ -67,7 +67,7 @@ class ChatGPTAuth:
         try:
             lock_file(fd)
             self.data = read_json(self.path, self.data)
-            fields = ("client_id", "label", "subject", "issuer", "email", "expires_at", "scopes")
+            fields = ("client_id", "subject", "issuer", "email", "expires_at", "scopes")
             self.data["profiles"] = {key: {k: p[k] for k in fields if k in p}
                                      for key, p in self.data["profiles"].items()}
             yield
@@ -84,7 +84,7 @@ class ChatGPTAuth:
             profiles = []
             for key, profile in self.data["profiles"].items():
                 connected = "expires_at" in profile and bool(self._credentials(key).get("access_token"))
-                profiles.append({"id": key, "label": profile["label"], "email": profile.get("email", ""),
+                profiles.append({"id": key, "email": profile.get("email", ""),
                                  "connected": connected,
                                  "sharing": connected and "chatgpt.tokens.use.direct" in profile.get("scopes", [])})
             return {"active": self.data["active"], "pending": self.pending is not None,
@@ -216,8 +216,7 @@ class ChatGPTAuth:
                         attempt["client_id"] and client_id != attempt["client_id"]):
                     raise ModelError("invalid_registration")
                 previous = self.data["profiles"].get(attempt["id"], {})
-                profile = {**previous, "client_id": client_id,
-                           "label": previous.get("label", f"连接 {len(self.data['profiles']) + 1}")}
+                profile = {**previous, "client_id": client_id}
                 self.data["profiles"][attempt["id"]] = profile
                 self._save()  # retain issued registration even if code exchange fails
                 code = query.get("code", [""])[0]

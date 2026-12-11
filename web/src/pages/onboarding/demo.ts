@@ -52,7 +52,7 @@ export function demoModels(demo: string | null, m: WireModelSettings): WireModel
     provider: 'chatgpt',
     backends: { ...m.backends, chatgpt: { ...m.backends.chatgpt, model: connected ? 'gpt-6.2-sol' : '' } },
     chatgpt: connected
-      ? { active: 'demo', pending: false, error: null, profiles: [{ id: 'demo', label: '连接 1', email: 'me@example.com', connected: true, sharing: false }] }
+      ? { active: 'demo', pending: false, error: null, profiles: [{ id: 'demo', email: 'me@example.com', connected: true, sharing: false }] }
       : { active: null, pending: false, error: null, profiles: [] },
   };
 }

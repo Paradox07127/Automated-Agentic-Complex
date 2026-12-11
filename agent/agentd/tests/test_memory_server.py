@@ -1209,6 +1209,7 @@ class MemoryErrorTest(MemoryServerCase):
             self.assertEqual(self.request("DELETE", path), (400, {"error": "invalid_scope"}), path)
         self.assertEqual([f["fact_id"] for f in self.memory.active()], [fact_id])
         self.assertEqual(self.request("PUT", "/memory/paused", {"paused": "yes"})[0], 400)
+        self.assertEqual(self.request("PUT", "/memory/paused"), (400, {"error": "invalid_payload"}))
         self.assertFalse(self.memory.paused())
         for method, path, body in (("GET", "/memory", None), ("GET", "/memory/export", None),
                                    ("POST", "/memory/facts", {"text": "x"}), ("PUT", "/memory/paused", {"paused": True}),

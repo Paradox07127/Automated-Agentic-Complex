@@ -22,6 +22,7 @@
       "id": "ses-db554f65c0e6dc6a48babfe7d883bd1f",
       "kind": "agent_session",
       "agent": "claude",
+      "agent_name": "Claude Code",
       "project": "Endfield",
       "title": "验证断线恢复",
       "start": 1793804400.0,

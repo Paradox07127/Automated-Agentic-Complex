@@ -61,7 +61,6 @@
     "profiles": [
       {
         "id": "00000000-0000-4000-8000-000000000001",
-        "label": "连接 1",
         "email": "user@example.com",
         "connected": true,
         "sharing": true

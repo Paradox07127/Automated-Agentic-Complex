@@ -28,7 +28,6 @@ const STATUS: ReadonlyArray<{ id: Status; icon: GlyphName }> = [
   { id: 'done', icon: 'check' },
   { id: 'uncertain', icon: 'dots' },
 ];
-const AGENT: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' };
 
 /** Search over the title, goal and progress, as the fact list searches its text. */
 function projectMatches(t: WorkTask, q: string): boolean {
@@ -140,7 +139,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
   const typed = useRef(goal);
   typed.current = goal;
   const [busy, setBusy] = useState(false);
-  const session = (s: WorkSession) => `${AGENT[s.agent ?? ''] ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`;
+  const session = (s: WorkSession) => `${s.agent_name ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`;
   const edit = () => {
     setGoal(t.goal);
     setRev(t.revision);

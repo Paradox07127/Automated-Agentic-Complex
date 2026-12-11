@@ -128,8 +128,8 @@ class MemoryMixin:
         else:
             try:
                 return self.server.memory, self._body()
-            except ValueError as e:
-                self._json(400, {"error": str(e)})
+            except ValueError:
+                self._json(400, {"error": "invalid_payload"})
         return None
 
     def _memory_delete(self, fact_match):

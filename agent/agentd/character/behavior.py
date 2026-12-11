@@ -97,7 +97,7 @@ class Behavior:
             if self.state is not None:
                 self.state.on_event("activity", activity=activity)
             self.emit(activity, mood)
-            self._report({"options": [activity], "chosen": activity, "mood": mood, "reason": reason, "cause": cause,
+            self._report({"chosen": activity, "mood": mood, "reason": reason, "cause": cause,
                           "previous": previous})
 
     def _report(self, attrs):

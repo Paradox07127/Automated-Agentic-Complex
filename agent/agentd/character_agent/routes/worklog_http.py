@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 from personal.worklog import work_row_allowed
 from route_registry import MEMORY_TASK_PATH, WORKLOG_HTTP, owns
+from sessions.registry import APPS
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
@@ -22,7 +23,7 @@ def _date(value):
 
 
 def _session(row):
-    return {**{key: row[key] for key in SESSION_FIELDS},
+    return {**{key: row[key] for key in SESSION_FIELDS}, 'agent_name': APPS.get(row['agent'], row['agent']),
             **{key: row['body'].get(key, '' if key in ('goal', 'outcome') else [])
                for key in ('goal', 'outcome', 'did')},
             # The summarizer stores {text, owner}; the C6 shape lists the text.

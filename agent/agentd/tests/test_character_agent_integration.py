@@ -451,6 +451,8 @@ class IntegrationTests(IntegrationFixture):
         status, goal = self.request('POST', '/agent/goals', {'title': '核查费用', 'objective': '持续整理费用证据'})
         self.assertEqual(status, 201)
         self.assertEqual(self.request('POST', '/agent/goals/' + goal['goal_id'], {'expected_version': 1, 'state': 'completed'})[0], 400)
+        self.assertEqual(self.request('POST', '/agent/goals/' + goal['goal_id'], {'expected_version': 9, 'state': 'paused'}),
+                         (409, {'error': 'goal_version_changed'}))
         self.line('普通聊天无需建立长期目标')
         self.assertEqual(len(self.request('GET', '/agent/goals')[1]['goals']), 1)
 

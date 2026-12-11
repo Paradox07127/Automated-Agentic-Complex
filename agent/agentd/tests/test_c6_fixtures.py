@@ -139,7 +139,7 @@ class C6FixtureTest(unittest.TestCase):
         state = Path(self.tmp.name)
         # One signed-in profile, so the array item is compared too.
         atomic_write_json(state / "chatgpt-auth.json", {"host_id": "urn:uuid:" + PROFILE, "active": PROFILE, "profiles": {
-            PROFILE: {"label": "连接 1", "email": "user@example.com", "expires_at": 9999999999,
+            PROFILE: {"email": "user@example.com", "expires_at": 9999999999,
                       "scopes": ["chatgpt.tokens.use.direct"]}}})
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48810), HOOK, UI, events_token=EVENTS)

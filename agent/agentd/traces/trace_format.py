@@ -156,7 +156,7 @@ KINDS = {
     "gate.decided": {"kind": _str, "level": _str, "speak": _bool, "reason": _opt_str},
     "judge.decided": {"backend": _enum("rules", "haiku", "character_agent"),
                       "answers": _answers},
-    "behavior.ticked": {"options": _list, "chosen": _opt_str, "reason": _opt_str},
+    "behavior.ticked": {"chosen": _opt_str, "reason": _opt_str},
     "behavior.dispatched": {"behavior_id": _str, "behavior_type": _str},
     "behavior.receipt": {"behavior_id": _str, "behavior_type": _str, "phase": _str, "reason": _opt_str},
     "behavior.refused": {"behavior_type": _str, "trigger_source": _str, "trigger_event": _opt_str,

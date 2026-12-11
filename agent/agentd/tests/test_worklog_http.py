@@ -105,6 +105,15 @@ class WorklogHTTPTest(unittest.TestCase):
         row = next(r for r in body['sessions'] if r['id'] == ident)
         self.assertEqual(row['next_steps'], ['验证主窗口展示'])
 
+    def test_sessions_carry_the_agent_display_name(self):
+        session = fixture('sessions')['sessions'][0]
+        for key, agent in (('session-codex', 'codex'), ('session-other', 'gemini'), ('session-none', None)):
+            ident = self.work.add_segment(session['kind'], key, session['start'], session['end'], input_sha256=key,
+                                          requires=[], sources=['source-1'], agent=agent, project=session['project'])
+            self.work.complete_segment(ident, stored(session))
+        names = {r['agent']: r['agent_name'] for r in self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']}
+        self.assertEqual(names, {'claude': 'Claude Code', 'codex': 'Codex', 'gemini': 'gemini', None: None})
+
     def test_day_fixtures(self):
         status, body = self.request('GET', f'/memory/days?from={DAY}&to={DAY}')
         self.assertEqual(status, 200)

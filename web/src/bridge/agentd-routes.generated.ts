@@ -624,6 +624,7 @@ export interface MemorySessionsResponse {
     id: string;
     kind: string;
     agent: string | null;
+    agent_name: string | null;
     project: string | null;
     title: string;
     start: number;
@@ -680,6 +681,7 @@ export interface MemoryTaskResponse {
     id: string;
     kind: string;
     agent: string | null;
+    agent_name: string | null;
     project: string | null;
     title: string;
     start: number;
@@ -1057,7 +1059,7 @@ export interface ModelSettingsResponse {
     active: string | null;
     pending: boolean;
     error: unknown;
-    profiles: Array<{ id: string; label: string; email: string; connected: boolean; sharing: boolean }>;
+    profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
   error: unknown;
   mouth_ready: boolean;

@@ -60,8 +60,8 @@ class BehaviorTest(unittest.TestCase):
         b.show("wait", "normal", "hard_rule", "pending", "relax")
         self.assertEqual(self.emitted, [("relax", "normal"), ("wait", "normal")])
         [(kind, first, key), (_, hard, _)] = seen
-        self.assertEqual((kind, first["options"], first["chosen"], first["reason"]),
-                         ("behavior.ticked", ["relax"], "relax", "rules"))
+        self.assertEqual((kind, first["chosen"], first["reason"]), ("behavior.ticked", "relax", "rules"))
+        self.assertNotIn("options", first)
         self.assertEqual((hard["chosen"], hard["reason"], hard["cause"], hard["previous"]),
                          ("wait", "hard_rule", "pending", "relax"))
         self.assertRegex(key, r"^[0-9a-f]{16}$")

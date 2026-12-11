@@ -38,8 +38,8 @@ export const CHATGPT: WireModelSettings['chatgpt'] = {
   pending: false,
   error: null,
   profiles: [
-    { id: 'c1a2', label: '连接 1', email: 'lin@example.com', connected: true, sharing: true },
-    { id: 'c3b4', label: '连接 2', email: 'lin.work@example.com', connected: true, sharing: false },
-    { id: 'c5d6', label: '连接 3', email: '', connected: false, sharing: false },
+    { id: 'c1a2', email: 'lin@example.com', connected: true, sharing: true },
+    { id: 'c3b4', email: 'lin.work@example.com', connected: true, sharing: false },
+    { id: 'c5d6', email: '', connected: false, sharing: false },
   ],
 };
