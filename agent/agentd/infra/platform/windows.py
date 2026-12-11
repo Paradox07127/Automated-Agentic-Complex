@@ -40,7 +40,6 @@ import threading
 import time
 import winreg
 
-from infra.secrets import ModelError
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -489,6 +488,12 @@ def watch_parent(pid, stop, *, hard=True):
     threading.Thread(target=stdin_eof, daemon=True).start()
 
 
+def _unavailable():
+    # Imported here, not at the top: infra.platform loads without the rest of infra (tools/qa/test_artifact_smoke.py:79).
+    from infra.secrets import ModelError
+    return ModelError("secret_store_unavailable")
+
+
 class DPAPI:
     def __init__(self, directory):
         self.directory = Path(directory) / "credentials"
@@ -504,7 +509,7 @@ class DPAPI:
         result = _Blob()
         # CRYPTPROTECT_UI_FORBIDDEN, current user (no CRYPTPROTECT_LOCAL_MACHINE).
         if not function(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
-            raise ModelError("secret_store_unavailable") from ctypes.WinError(ctypes.get_last_error())
+            raise _unavailable() from ctypes.WinError(ctypes.get_last_error())
         try:
             return ctypes.string_at(result.data, result.size)
         finally:
@@ -520,7 +525,7 @@ class DPAPI:
             make_private_dir(self.directory)
             write_secret(self._path(name), base64.b64encode(protected).decode("ascii"))
         except (OSError, SystemExit) as error:
-            raise ModelError("secret_store_unavailable") from error
+            raise _unavailable() from error
 
     def get(self, name):
         from infra.tokens import read_token
@@ -529,14 +534,14 @@ class DPAPI:
         except FileNotFoundError:
             return None
         except (OSError, ValueError, SystemExit) as error:
-            raise ModelError("secret_store_unavailable") from error
+            raise _unavailable() from error
         return self._crypt(self.unprotect, protected)
 
     def delete(self, name):
         try:
             self._path(name).unlink(missing_ok=True)
         except OSError as error:
-            raise ModelError("secret_store_unavailable") from error
+            raise _unavailable() from error
 
 
 def secret_store(directory):

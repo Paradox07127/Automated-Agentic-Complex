@@ -17,7 +17,6 @@ import sys
 import tempfile
 import threading
 
-from infra.secrets import ModelError
 
 
 def lock_file(file, blocking=True):
@@ -197,6 +196,12 @@ def _declare(function, result, *args):
     function.restype, function.argtypes = result, args
 
 
+def _unavailable():
+    # Imported here, not at the top: infra.platform loads without the rest of infra (tools/qa/test_artifact_smoke.py:79).
+    from infra.secrets import ModelError
+    return ModelError("secret_store_unavailable")
+
+
 class Keychain:
     def __init__(self, service="Agentic Complex"):
         self.service = service
@@ -229,7 +234,7 @@ class Keychain:
     @staticmethod
     def _check(status):
         if status:
-            raise ModelError("secret_store_unavailable") from OSError(status, "Keychain")
+            raise _unavailable() from OSError(status, "Keychain")
 
     def _item(self, name, operation, value=None):
         cf, sec, keys = self.cf, self.security, self.keys
@@ -287,5 +292,5 @@ class Keychain:
 
 def secret_store(directory):
     if sys.platform != "darwin":
-        raise ModelError("secret_store_unavailable")
+        raise _unavailable()
     return Keychain()
