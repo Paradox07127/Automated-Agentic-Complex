@@ -6,7 +6,7 @@ import { BoundedQueue } from './bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from './json.ts';
 
-export type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
+type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
 
 /** One item of `POST /context/events`; every field is sent, null as null. */
 export interface ActivityEvent {
@@ -185,9 +185,9 @@ export class ActivityCoalescer {
 
 // ---- Blocking (capture-rules.ts)
 
-export const WINDOW_MAX = 256;
-export const DOC_MAX = 512;
-export const LABEL_MAX = 120;
+const WINDOW_MAX = 256;
+const DOC_MAX = 512;
+const LABEL_MAX = 120;
 
 /** Counted in code points, as agentd counts. */
 const prefix = (s: string, n: number) => [...s].slice(0, n).join('');
@@ -202,11 +202,11 @@ export function captureWindow(e: ActivityEvent, front: AttentionWindow | null, f
   return { window, incognito: same ? frontIncognito : (mayBePrivate(e.bundleId) ? null : false), secureInput };
 }
 
-/** ActivityRecorder.Policy: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
+/** `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
 export interface ActivityPolicy { allowTypedText: boolean; senseCounts: boolean; redact: boolean }
 
-/** ActivityRecorder.Policy's values when no settings are saved. */
-export const DEFAULT_POLICY: ActivityPolicy = { allowTypedText: false, senseCounts: false, redact: true };
+/** The settings' defaults, for when no settings are saved. */
+export const DEFAULT_POLICY: ActivityPolicy = { allowTypedText: false, senseCounts: true, redact: true };
 
 /** The event as it may be queued, or null when it is dropped. */
 export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: BlacklistRules, ownPids: readonly number[],

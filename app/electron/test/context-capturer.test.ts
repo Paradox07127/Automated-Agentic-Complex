@@ -300,6 +300,37 @@ test('requests: one read at a time', async () => {
   await settle(30);
 });
 
+test('requests: an image request while a read runs is reported capture_failed', async () => {
+  let release!: (a: HelperAnswer) => void;
+  const s = await running({ policy: ALL_ON });
+  s.helper['ax.window_text'] = () => new Promise<HelperAnswer>((r) => { release = r; });
+  await s.request('text');
+  await s.request('image', 640, 'judge', 'r2');
+  assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=read_busy'));
+  assert.ok(!s.ops().includes('capture.window'));
+  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r2', window_id: 640, url_host: null, error: 'capture_failed' }]);
+  release(axText('x'));
+  await settle(30);
+});
+
+test('requests: an OCR request that finds a read started while it looked the window up is dropped and reported', async () => {
+  let releaseList!: (a: HelperAnswer) => void, releaseText!: (a: HelperAnswer) => void;
+  let lists = 0;
+  const s = await running({ policy: ALL_ON });
+  s.helper['windows.list'] = () => (lists++ === 0 ? new Promise<HelperAnswer>((r) => { releaseList = r; }) : list(TEXTEDIT, NOTES));
+  s.helper['ax.window_text'] = () => new Promise<HelperAnswer>((r) => { releaseText = r; });
+  await s.request('ocr', 640, 'judge', 'r1');
+  await s.request('text', 640, 'judge', 'r2');
+  assert.ok(s.ops().includes('ax.window_text'));
+  releaseList(list(TEXTEDIT, NOTES));
+  await settle(30);
+  assert.ok(!s.ops().includes('ocr.recognize'));
+  assert.ok(s.logs.includes('CAPTURE request_dropped id=r1 reason=read_busy'), s.logs.join('\n'));
+  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'capture_failed' }]);
+  releaseText(axText('x'));
+  await settle(30);
+});
+
 test('requests: an unknown mode is dropped', async () => {
   const s = await running({ policy: ALL_ON });
   await s.request('video');

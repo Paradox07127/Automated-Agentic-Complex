@@ -302,6 +302,19 @@ test('a refused ax.watch is logged and records nothing', async () => {
   assert.deepEqual(t.logs, ['ACTIVITY ax.watch failed pid=702 code=permission_denied']);
 });
 
+test('a refused ax.watch is asked again at the next attach of the same app', async () => {
+  const t = setup({ helper: { 'ax.watch': err('permission_denied') } });
+  await t.start();
+  assert.equal(t.watches().length, 1);
+  t.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid });
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  await settle(20);
+  assert.deepEqual(t.watches().map((p) => p.pid), [702, 702]);
+  t.notify('focus');
+  await t.run(5);
+  assert.deepEqual(t.kinds(), ['app', 'focus']);
+});
+
 test('50 queued events are posted at the next tick, 50 at a time', async () => {
   const t = setup();
   await t.start();

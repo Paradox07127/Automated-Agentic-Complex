@@ -31,7 +31,7 @@ export interface ShellContextOptions {
   log(line: string): void;
   /** Tests drive the timers; Unix milliseconds. */
   clock?: Pick<ContextPorts, 'now' | 'after'>;
-  /** ContextCapturer.onLook: each 屏幕识读 that ended, with the front window's title when it was asked (null when unknown). */
+  /** Each 屏幕识读 that ended, with the front window's title when it was asked (null when unknown). */
   onLook?(title: string | null, result: LookResult): void;
 }
 
@@ -43,7 +43,7 @@ export interface ShellContext {
   sampled(s: AttentionSample, freshWorkspace?: boolean): void;
   /** Every `/feed` event. */
   feed(e: { event: string; data: string }): void;
-  /** ContextCapturer.lookNow's answer. */
+  /** ContextCapturer.look's answer. */
   look(): Promise<LookResult>;
   /** The selected text for `hotkey_selection`. */
   readSelection(): Promise<{ decision: SelectionDecision; app: string | null }>;
@@ -91,7 +91,7 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
   };
   const capturer = startContext({
     helper: o.helper, axWatch: o.axWatch, post: agentdPost(o.agentd), blacklist: () => o.blacklist.rules(),
-    // `store.saved()` nil is the default policy, `contextPolicy({})`.
+    // No saved settings is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
     user: () => {
       const a = o.attention();

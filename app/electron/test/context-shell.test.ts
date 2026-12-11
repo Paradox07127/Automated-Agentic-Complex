@@ -148,7 +148,7 @@ test('ports: a feed request is answered through agentd\'s POST, under config.jso
   }
 });
 
-test('agentd running starts it, stopped stops it: feed requests are answered only in between (AgentdReadyPlan .context(on:))', async () => {
+test('agentd running starts it, stopped stops it: feed requests are answered only in between', async () => {
   const s = setup();
   try {
     await s.request('image', 'before');
@@ -199,6 +199,25 @@ test('each attention sample, the helper\'s hello and its ax.notification events 
   }
 });
 
+test('stopped right after a helper restart, it still drops its watch: the next subscriber is not watched on the old app', async () => {
+  const s = setup({ settings: { share_window_text: true } });
+  const watches = () => s.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
+  try {
+    s.context!.agentd(true);
+    await s.beat();
+    assert.deepEqual(watches(), [702]);
+    s.helper(false);
+    s.helper(true);
+    s.context!.agentd(false);
+    await settle(30);
+    await s.axWatch.set('activity', { pid: 800, notifications: ['value'], onNotification: () => {} });
+    assert.equal(watches().at(-1), 800);
+  } finally {
+    s.context!.stop();
+    s.done();
+  }
+});
+
 test('the automatic reads follow the attention sampler\'s answer; without a sampler the user is present', async () => {
   const s = setup({ settings: { share_window_text: true } });
   const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
@@ -234,7 +253,7 @@ test('before agentd answers whether its intake is paused, a feed request is refu
   }
 });
 
-test('look: agentd\'s POST /look answer, as ContextCapturer.lookNow and the main window\'s look read it', async () => {
+test('look: agentd\'s POST /look answer, as ContextCapturer.look and the main window\'s look read it', async () => {
   const answers: Record<string, { status: number; body: Record<string, unknown> }> = {
     requested: { status: 202, body: { request_id: 'look-1' } },
     blocked: { status: 409, body: { error: 'blocked', reason: 'paused' } },

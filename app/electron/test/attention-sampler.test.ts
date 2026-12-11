@@ -115,7 +115,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
 }
 
-test('no beat before agentd runs; a sample and a POST each 2 s while it runs; none after it stops (AgentdReadyPlan, AttentionBeats)', async () => {
+test('no beat before agentd runs; a sample and a POST each 2 s while it runs; none after it stops', async () => {
   const t = setup();
   t.sampler.helper(true);
   await t.second();
@@ -620,6 +620,22 @@ test('the pause stops the whole ax.watch: another subscriber\'s value-reading wa
   await t.second();
   await t.debounce();
   assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined], [702, true]]);
+  t.sampler.agentd(false);
+});
+
+test('a pause after the helper restarted stops the watch the supervisor gave the new helper back', async () => {
+  const t = setup({ helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual(watches(), [702]);
+  t.axWatch.helper(false);
+  t.sampler.helper(false);
+  t.axWatch.helper(true);
+  t.sampler.helper(true);
+  t.sampler.pauseIntake();
+  await settle(5);
+  assert.deepEqual(watches(), [702, null]);
   t.sampler.agentd(false);
 });
 

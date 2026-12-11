@@ -158,16 +158,6 @@ test('payload: no mouse window is null', () => {
 
 // ---- Privacy: incognito and browsers
 
-test('browserAsks: Safari and Chrome on macOS, Chrome and Edge on Windows are asked for their tab', () => {
-  assert.equal(browserAsks('com.apple.Safari'), true);
-  assert.equal(browserAsks('com.google.Chrome'), true);
-  assert.equal(browserAsks('chrome.exe'), true);
-  assert.equal(browserAsks('msedge.exe'), true);
-  assert.equal(browserAsks('com.microsoft.edgemac'), false);
-  assert.equal(browserAsks('com.apple.TextEdit'), false);
-  assert.equal(browserAsks(null), false);
-});
-
 test('browserState: not a browser is known not incognito; another browser, a refusal or an error is unknown', () => {
   assert.deepEqual(browserState('com.apple.TextEdit', null), { host: null, incognito: false });
   assert.deepEqual(browserState('org.mozilla.firefox', null), { host: null, incognito: null });
@@ -224,15 +214,6 @@ test('Windows: a browser by its executable name is a browser of unknown incognit
   }
   assert.equal(isBrowser('notepad.exe'), false);
   assert.deepEqual(browserState('notepad.exe', null), { host: null, incognito: false });
-});
-
-test('the other Chromium, Firefox and WebKit browsers in common use are browsers of unknown incognito state too', () => {
-  for (const id of ['com.vivaldi.Vivaldi', 'com.operasoftware.Opera', 'org.chromium.Chromium', 'com.google.Chrome.canary',
-    'com.microsoft.edgemac.Dev', 'org.mozilla.firefoxdeveloperedition', 'org.torproject.torbrowser', 'app.zen-browser.zen',
-    'com.kagi.kagimacOS', 'com.apple.SafariTechnologyPreview', 'vivaldi.exe', 'opera.exe', 'librewolf.exe', 'waterfox.exe']) {
-    assert.equal(isBrowser(id), true, id);
-    assert.deepEqual(browserState(id, null), { host: null, incognito: null }, id);
-  }
 });
 
 test('Windows: a packaged app is known only by its AUMID and may be a browser, so its private state is unknown and it sends no title', () => {

@@ -65,7 +65,8 @@ const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fe
 
 export interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer>; readonly hello: Record<string, unknown> | null };
+  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer>;
+    readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
   /** The T1 marks of the line `/say` took. */
   marks?: TurnMarks;
@@ -121,7 +122,7 @@ export async function replyLocale(agentd: AgentdApi['json'], uiLanguage: UiLangu
   return speechLocale(typeof language === 'string' ? language : null, uiLanguage);
 }
 
-/** ErrorText.recovery with `short`. */
+/** The short recovery for a role runtime's `code`; null for any other code. */
 function shortRecovery(code: string, runtime: string | null): string | null {
   if (code === 'native_login_required' && runtime === 'codex') return i18n.t('appCommon:pushToTalk.recovery.codexLogin');
   if (code === 'native_login_required' && runtime === 'claude') return i18n.t('appCommon:pushToTalk.recovery.claudeLogin');
@@ -247,8 +248,8 @@ export class PushToTalk {
   private modelReady = false;
   /** The locale and size of the model the ask shows. */
   private asked: { locale: string; bytes: number | null } | null = null;
-  /** The speech.fetch session downloading the model; null while none runs. */
-  private fetching: string | null = null;
+  /** The speech.fetch session downloading the model and its cancel; null while none runs. */
+  private fetching: { session: string; abort: AbortController } | null = null;
   private _held = false;
   private session: string | null = null;
   private sessions = 0;
@@ -280,11 +281,9 @@ export class PushToTalk {
       this.helperEpoch += 1;
       this.modelReady = false;
       this.dropAsk();
-      if (this.registered !== null) {
-        this.registered = null;
-        // Neither the release nor the recording outlives the helper.
-        this.released();
-      }
+      this.registered = null;
+      // Neither the release nor the recording outlives the helper, with a registered key or from 说话.
+      this.released();
     }
     this.sync();
   }
@@ -330,11 +329,13 @@ export class PushToTalk {
   async download(): Promise<void> {
     const asked = this.asked, shown = this.hint.state?.kind;
     if (this.fetching !== null || asked === null || (shown !== 'downloadAsk' && shown !== 'downloadFailed')) return;
-    const session = `ptt-${++this.sessions}`;
-    this.fetching = session;
+    const fetching = { session: `ptt-${++this.sessions}`, abort: new AbortController() };
+    this.fetching = fetching;
     this.ports.log('VOICE asset_download');
     this.emit((h) => h.downloading(0, 0, (asked.bytes ?? 0) / 1e6));
-    const reply = await this.ports.helper.request('speech.fetch', { session, locale: asked.locale });
+    const reply = await this.ports.helper.request('speech.fetch', { session: fetching.session, locale: asked.locale }, fetching.abort.signal);
+    // Voice went off meanwhile (dropAsk).
+    if (this.fetching !== fetching) return;
     this.fetching = null;
     this.cancelDismissal?.();
     if (!reply.ok) {
@@ -355,7 +356,7 @@ export class PushToTalk {
     if (name === 'ptt.down') return this.pressed();
     if (name === 'ptt.up') return this.released();
     if (name === 'ptt.typed') return this.typed();
-    if (name === 'speech.download' && data.session === this.fetching && this.fetching !== null && typeof data.fraction === 'number'
+    if (name === 'speech.download' && this.fetching !== null && data.session === this.fetching.session && typeof data.fraction === 'number'
       && typeof data.completed === 'number' && typeof data.total === 'number') {
       // Read as bytes: the system's progress does not name its unit.
       return this.emit((h) => h.downloading(data.fraction as number, data.completed as number / 1e6, data.total as number / 1e6));
@@ -645,11 +646,13 @@ export class PushToTalk {
     return false;
   }
 
-  /** Voice went off: the model's ask or its failure no longer holds, so 下载 on it does nothing. */
+  /** Voice went off: the model's ask, its download or its failure no longer holds, so 下载 on it does nothing. */
   private dropAsk(): void {
     this.asked = null;
+    this.fetching?.abort.abort();
+    this.fetching = null;
     const shown = this.hint.state?.kind;
-    if (shown === 'downloadAsk' || shown === 'downloadFailed') this.emit((h) => h.dismiss());
+    if (shown === 'downloadAsk' || shown === 'downloading' || shown === 'downloadFailed') this.emit((h) => h.dismiss());
   }
 
   /** `op` failed before recording: `permission_denied` is the denied card, any other code a reason for `RESULT_LINGER_MS`. */

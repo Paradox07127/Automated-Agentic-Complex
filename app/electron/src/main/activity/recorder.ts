@@ -186,7 +186,7 @@ export class ActivityRecorder {
     }
   }
 
-  /** ActivityRecorder.refreshWindow with the window the helper read. */
+  /** A window event with the window the helper read. */
   private windowChanged(target: Front, window: Record<string, unknown> | null, now: number): void {
     const title = str(window?.title), doc = str(window?.doc);
     if (this.focusedInfo) this.focusedInfo = { ...this.focusedInfo, windowTitle: title, doc };

@@ -67,7 +67,7 @@ export interface WatcherOptions {
   clock?: { now(): number; every(ms: number, fn: () => void): () => void };
 }
 
-export interface ShellWatchers {
+interface ShellWatchers {
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
@@ -114,7 +114,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     return playEnabled;
   }
   const link = o.link;
-  // HostLink.Connection's: new at each hello.
+  // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
   let cells = new NearClickCells();
   /** The rects of the latest `pass_through`, the `control` source's. */
@@ -274,7 +274,7 @@ export interface RecorderOptions {
   clock?: { every(ms: number, fn: () => void): () => void };
 }
 
-export interface ShellRecorders {
+interface ShellRecorders {
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;

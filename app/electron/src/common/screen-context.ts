@@ -16,7 +16,7 @@ const blank = (s: string) => s.trim() === '';
 
 // ---- Consent
 
-export type ScreenContextLevel = 'status' | 'focused' | 'window';
+type ScreenContextLevel = 'status' | 'focused' | 'window';
 
 /** Separate consent for text and pixels. A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
  *  its image never leaves the machine, so it needs the text consent, not the image one. */
@@ -166,7 +166,7 @@ export function decodeWindows(result: Obj): RawWindow[] {
   return out;
 }
 
-/** ContextCapturer.captureWindowNow: the listed window `windowId` with the browser state the front sample gives; null
+/** The listed window `windowId` with the browser state the front sample gives; null
  *  when it is not on screen. Only the front tab can be read, so a background window that may be private reads as unknown.
  *  `bounds` is CG global, as `ax.window_text`'s `window_bounds`. */
 export function windowNow(windows: readonly RawWindow[], windowId: number, sample: AttentionSample | null,
@@ -248,12 +248,12 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
 // ---- Observations
 
 /** `bounds` is `[x, y, width, height]`. */
-export interface ObservationNode {
+interface ObservationNode {
   id: number; parent: number; role: string; label: string | null; value: string | null; selection: string | null; bounds: number[] | null;
 }
 
 /** What was actually read, not what a transport page fits. */
-export interface ObservationCoverage {
+interface ObservationCoverage {
   status: string; scope: string; reasons: string[]; capturedNodes: number; capturedChars: number; nextCursor: string | null;
 }
 
@@ -314,7 +314,7 @@ export function ocrObservation(result: Obj, snapshotId: string, redact: boolean)
   };
 }
 
-/** observationTextPages: transport pages keep every Unicode scalar; an empty text is one empty page. */
+/** Transport pages keep every Unicode scalar; an empty text is one empty page. */
 export function textPages(text: string, pageScalars = 64_000): string[] {
   const all = [...text];
   const pages: string[] = [];
@@ -326,7 +326,7 @@ export function textPages(text: string, pageScalars = 64_000): string[] {
 
 export const TITLE_MAX = 512;
 
-/** JSONEncoder leaves nil optionals out. */
+/** A node's null fields are left out. */
 function nodeJson(n: ObservationNode): Obj {
   const out: Obj = { id: n.id, parent: n.parent, role: n.role };
   if (n.label !== null) out.label = n.label;
@@ -432,7 +432,7 @@ export function resultText(r: ContextResult | LookResult | null): string {
   }
 }
 
-/** ContextCapturer.lookNow: the front window's title, else its app; null when unknown. */
+/** ContextCapturer.look: the front window's title, else its app; null when unknown. */
 export function lookTitle(sample: AttentionSample | null): string | null {
   const f = sample?.front;
   return [f?.title, f?.app].find((s): s is string => typeof s === 'string' && s !== '') ?? null;
@@ -441,19 +441,19 @@ export function lookTitle(sample: AttentionSample | null): string | null {
 // ---- Selection
 
 /** agentd's `POST /say` limit (`MAX_SAY`), counted in Unicode scalars. */
-export const SAY_LIMIT = 2000;
+const SAY_LIMIT = 2000;
 /** 100 scalars under `SAY_LIMIT` leave room for a quick input action's instruction or prefix. */
 export const SELECTION_LIMIT = SAY_LIMIT - 100;
 /** nspasteboard.org markers of a password or a one-off item. */
 const SKIPPED_TYPES = ['org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'];
 
-export interface SelectionRead { source: 'selection' | 'clipboard'; text: string; truncated: boolean }
+interface SelectionRead { source: 'selection' | 'clipboard'; text: string; truncated: boolean }
 
 /** `refused` says why nothing was read; `empty`: no selected text and no usable clipboard text. */
 export type SelectionDecision = { kind: 'read'; read: SelectionRead } | { kind: 'refused'; message: string } | { kind: 'empty' };
 
 /** The clipboard's first item. */
-export interface ClipItem { types: string[]; text: string | null }
+interface ClipItem { types: string[]; text: string | null }
 
 /** `clipboard.read`'s first item; null when there is none (a concealed clipboard has none). */
 export function firstClipItem(result: Obj): ClipItem | null {
@@ -468,7 +468,7 @@ export function selectionBlockReason(front: CaptureWindow | null, rules: Blackli
   return captureBlockReason(front, rules, ownPids) ?? (front.incognito === true ? 'incognito' : null);
 }
 
-export function selectionMessage(reason: string): string {
+function selectionMessage(reason: string): string {
   switch (reason) {
     case 'secure_input': case 'blacklisted': case 'incognito': case 'browser_unknown': return i18n.t(`appCommon:selection.${reason}`);
     default: return i18n.t('appCommon:selection.noWindow');

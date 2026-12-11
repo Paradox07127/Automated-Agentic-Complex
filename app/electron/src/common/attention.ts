@@ -16,10 +16,10 @@ export interface AttentionWindow {
 }
 
 /** AX role and subrole of the window that holds the focused element. */
-export interface FocusWindow { role: string | null; subrole: string | null }
+interface FocusWindow { role: string | null; subrole: string | null }
 
-export interface InputCounters { keys: number; leftClicks: number; rightClicks: number; scrolls: number; moves: number }
-export interface InputIdles { key: number; pointer: number; scroll: number; click: number }
+interface InputCounters { keys: number; leftClicks: number; rightClicks: number; scrolls: number; moves: number }
+interface InputIdles { key: number; pointer: number; scroll: number; click: number }
 /** Only counts and idle seconds; never a key code. */
 export interface InputSnapshot {
   idles: InputIdles;
@@ -91,7 +91,7 @@ export function mayBePrivate(bundleId: string | null | undefined): boolean {
 }
 
 /** The AX title of the focused window when it has one, else the CG window name. */
-export function chooseTitle(ax: string | null, cg: string | null): string | null {
+function chooseTitle(ax: string | null, cg: string | null): string | null {
   return ax !== null && ax !== '' ? ax : cg;
 }
 
@@ -121,7 +121,7 @@ export const EMPTY_BLACKLIST: BlacklistRules = { mode: 'allow', incognito: true,
   titles: [], allowBundles: new Set(), allowNames: new Set(), allowDomains: [] };
 
 /** The Companion's own bundle, hidden whatever the blacklist file says. */
-export const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
+const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
 
 /** Python's str.casefold, as blacklist.py folds: equal exactly when the casefolded strings are (ß and ẞ fold as ss, ı
  *  stays apart from i). */
@@ -129,7 +129,7 @@ const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase
 
 const strings = (v: unknown): string[] => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : []);
 
-/** A pattern NSRegularExpression would take; an invalid pattern is skipped. */
+/** A blacklist title pattern as a RegExp; an invalid pattern is skipped. */
 function pattern(p: string): RegExp | null {
   for (const flags of ['u', '']) {
     try {
@@ -180,7 +180,7 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
 
 // ---- Redaction
 
-// NSRegularExpression is ICU: \w, \b and \d are Unicode-aware there, so they are spelled out here.
+// agentd's patterns (brain/egress.py) are Python's: \w, \b and \d are Unicode-aware there, so they are spelled out here.
 const W = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}‌‍]`;
 const D = String.raw`\p{Nd}`;
 const SECRET_KEY = String.raw`(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|passwd|password|secret|authorization)["']?\s*[:=]\s*)`;
@@ -243,7 +243,7 @@ function anyActive(states: readonly (boolean | null)[]): boolean | null {
 }
 
 /** The helper's `audio_client`; `app` is its app name, for the blacklist. */
-export interface AudioClient { pid: number; bundleId: string | null; app: string | null; runningInput: boolean; runningOutput: boolean | null }
+interface AudioClient { pid: number; bundleId: string | null; app: string | null; runningInput: boolean; runningOutput: boolean | null }
 
 /** Whether the front process plays audio, null when unknown. */
 export function frontAudioOut(clients: readonly AudioClient[], frontPid: number | null): boolean | null {
@@ -257,7 +257,7 @@ export function sensedFields(senseInput: boolean, frontOut: boolean | null,
 }
 
 /** The indicator stays up this long (s) after the mic or camera stops. */
-export const INDICATOR_LINGER = 3;
+const INDICATOR_LINGER = 3;
 
 /** Whether the screen is captured, with the memory of when the mic and camera were first seen stopped and of the value
  *  from before our own capture. `ts` is when the indicator and devices were read, in Unix seconds. */
@@ -517,13 +517,13 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
 
 const ASKED = new Set(['com.apple.Safari', 'com.google.Chrome', 'chrome.exe', 'msedge.exe']);
 
-/** AttentionSampler.browserState: only these browsers are asked (`browser.front_tab`): Safari and Chrome on macOS, Chrome and
+/** Only these browsers are asked (`browser.front_tab`): Safari and Chrome on macOS, Chrome and
  *  Edge on Windows. */
 export function browserAsks(bundleId: string | null): boolean {
   return bundleId !== null && ASKED.has(bundleId);
 }
 
-/** AttentionSampler.browserState: an app that is not mayBePrivate is known not incognito; another browser, a packaged app,
+/** An app that is not mayBePrivate is known not incognito; another browser, a packaged app,
  *  or a tab that could not be read (no Automation grant, an error), is unknown. `reply` is the `browser.front_tab` answer,
  *  null when not asked. */
 export function browserState(bundleId: string | null, reply: HelperAnswer | null): { host: string | null; incognito: boolean | null } {
@@ -544,7 +544,7 @@ function normalHost(host: string | null): string | null {
 }
 
 /** What the sample needs besides the helper's reading. */
-export interface SampleContext {
+interface SampleContext {
   browser: { host: string | null; incognito: boolean | null };
   /** `screens.list` frames, in helper coordinates. */
   displays: readonly Rect[];
@@ -684,7 +684,7 @@ export const appKitY: HelperY = (top, height, mainHeight) => mainHeight - top - 
 export const helperY: HelperY = (top) => top;
 
 /** A rect in helper coordinates in C3 global points; `mainHeight` is the main display's height. */
-export function toAppKit(r: Rect, mainHeight: number, y: HelperY): Rect {
+function toAppKit(r: Rect, mainHeight: number, y: HelperY): Rect {
   return { x: r.x, y: y(r.y, r.height, mainHeight), width: r.width, height: r.height };
 }
 
@@ -693,7 +693,7 @@ export interface ReflexState { kind: 'video' | 'game'; rect: Rect }
 /** "video" while the front app plays one, "game" for a games-category app or a fullscreen window that kept the GPU busy for
  *  3 beats; null otherwise. Rects in C3 global points. */
 export class Reflex {
-  /** AttentionSampler.gameGpu: a saturating Metal loop reads about 0.4 of wall time on the Mac it was measured on. */
+  /** A saturating Metal loop reads about 0.4 of wall time on the Mac it was measured on. */
   static readonly GAME_GPU = 0.2;
   private gpuBeats = 0;
   private readonly y: HelperY;

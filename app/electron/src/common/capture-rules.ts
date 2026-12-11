@@ -4,7 +4,7 @@ import { type AttentionWindow, type BlacklistRules, hides } from './attention.ts
 /** `incognito` null is a browser window whose incognito state and URL host couldn't be read. */
 export interface CaptureWindow { window: AttentionWindow; incognito: boolean | null; secureInput: boolean }
 
-export type BlockReason = 'blacklisted' | 'incognito' | 'browser_unknown' | 'secure_input';
+type BlockReason = 'blacklisted' | 'incognito' | 'browser_unknown' | 'secure_input';
 
 /** The reason agentd would give for dropping this window's content, or null. A title rule that can't be checked
  *  because the title is unreadable blocks the window. */

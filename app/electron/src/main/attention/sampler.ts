@@ -220,12 +220,12 @@ export class AttentionSampler {
       this.workspaceSample = null;
       this.mediaSample = null;
       this.mediaDue = false;
+      this.ports.axWatch.pause(true);
       void this.ports.axWatch.set('attention', null);
       this.pendingEdges = [];
       this.coarseEdges = [];
       this.polledLocked = null;
       this.answer = null;
-      this.ports.axWatch.pause(true);
     }
   }
 

@@ -74,8 +74,8 @@ export class ContextCapturer {
   private reading = false;
   private readAgain = false;
   private sending: Promise<void> = Promise.resolve();
-  /** The pid the `context` watch is on. */
-  private observedPid: number | null = null;
+  /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
+  private observedPid: number | null | undefined = null;
   /** An unfinished `ax.window_text` walk, continued by the next automatic or front-window read of the same app and level. */
   private walk: { pid: number; level: string; cursor: string } | null = null;
   private skipped = 0;
@@ -87,10 +87,6 @@ export class ContextCapturer {
   constructor(ports: ContextPorts) {
     this.ports = ports;
     this.consent = new ContextConsent(ports.policy());
-  }
-
-  private get running(): boolean {
-    return this.active;
   }
 
   private get policy(): ContextPolicy {
@@ -130,7 +126,7 @@ export class ContextCapturer {
   /** agentd is up. A restarted agentd has forgotten every window's text, so the dedup and trigger
    *  state start over. */
   start(): void {
-    if (this.running) return;
+    if (this.active) return;
     this.consent.invalidate();
     this.triggers = new CaptureTriggers();
     this.lastSent = new Map();
@@ -152,7 +148,7 @@ export class ContextCapturer {
 
   /** The helper said hello (true) or went (false); a new helper has no watches and no walks. */
   helper(_running: boolean): void {
-    this.observedPid = null;
+    this.observedPid = undefined;
     this.watchAvailable = this.observesValue = false;
     this.sampleKey = null;
     this.walk = null;
@@ -177,7 +173,7 @@ export class ContextCapturer {
 
   /** Every `/feed` event; `request`s are handled only between `start()` and `stop()`. */
   feed(e: { event: string; data: string }): void {
-    if (!this.running) return;
+    if (!this.active) return;
     const request = feedRequest(e);
     if (request) void this.handle(request);
   }
@@ -187,7 +183,7 @@ export class ContextCapturer {
     return this.own.recent(this.ports.now());
   }
 
-  /** ContextCapturer.lookNow: asks agentd to look at the front window; the front window's title when it was asked. */
+  /** Asks agentd to look at the front window; the front window's title when it was asked. */
   async look(): Promise<{ title: string | null; result: LookResult }> {
     const title = lookTitle(this.sample);
     const result = lookResult(await this.ports.post('/look', {}));
@@ -294,7 +290,7 @@ export class ContextCapturer {
     return r.ok && (r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable');
   }
 
-  /** ContextCapturer.captureWindowNow over `windows.list`. */
+  /** screen-context's windowNow over `windows.list`. */
   private async windowNow(windowId: number): Promise<ReturnType<typeof windowNow>> {
     const list = await this.ports.helper.request('windows.list', { include_titles: true });
     if (!list.ok) return null;
@@ -465,7 +461,11 @@ export class ContextCapturer {
       if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'permission_denied');
       return;
     }
-    if (this.reading) return log(`CAPTURE request_dropped id=${id} reason=read_busy`);
+    if (this.reading) {
+      log(`CAPTURE request_dropped id=${id} reason=read_busy`);
+      if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'capture_failed');
+      return;
+    }
     const found = await this.windowNow(request.windowId);
     if (this.pausedSince(request, found?.window ?? namedWindow(request.windowId))) return;
     if (!found) {
@@ -567,7 +567,11 @@ export class ContextCapturer {
   }
 
   private async answerWithOCR(request: FeedRequest, window: CaptureWindow): Promise<void> {
-    if (!allowsOCR(this.policy) || this.reading) return;
+    if (!allowsOCR(this.policy)) return;
+    if (this.reading) {
+      this.ports.log(`CAPTURE request_dropped id=${request.requestId} reason=read_busy`);
+      return this.reportFailure(request, window, 'capture_failed');
+    }
     if (this.ports.now() < this.ocrOffUntil) return this.reportFailure(request, window, 'capture_failed');
     this.reading = true;
     const generation = this.consent.generation, id = request.requestId;

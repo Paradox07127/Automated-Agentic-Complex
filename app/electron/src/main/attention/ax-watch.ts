@@ -1,7 +1,7 @@
 // Shared `ax.watch` multiplexer so ActivityRecorder and ContextCapturer reuse a single helper AXObserver per PID.
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
-export interface AxWatchSubscriber {
+interface AxWatchSubscriber {
   pid: number | null;
   notifications: readonly string[];
   readSelectedText?: boolean;
@@ -10,7 +10,7 @@ export interface AxWatchSubscriber {
   onNotification(data: Record<string, unknown>): void;
 }
 
-export interface AxWatchHelper {
+interface AxWatchHelper {
   request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer>;
 }
 
@@ -20,7 +20,8 @@ export class AxWatchMux {
   private readonly helperRef: AxWatchHelper;
   private readonly subscribers = new Map<string, AxWatchSubscriber>();
   private watchedKey: string | null = null;
-  private watchedPid: number | null = null;
+  /** undefined: not known since the helper went, whose next run may get the last watch back from the supervisor. */
+  private watchedPid: number | null | undefined = null;
   private lastAnswer: HelperAnswer | null = null;
   private pending: Promise<HelperAnswer> | null = null;
   private paused = false;
@@ -44,7 +45,7 @@ export class AxWatchMux {
   helper(running: boolean): void {
     if (!running) {
       this.watchedKey = null;
-      this.watchedPid = null;
+      this.watchedPid = undefined;
       this.lastAnswer = null;
     }
   }
@@ -91,7 +92,11 @@ export class AxWatchMux {
     this.pending = req;
     try {
       const answer = await req;
-      if (this.watchedKey === key) this.lastAnswer = answer;
+      // A refusal is not kept, so the next set() asks again.
+      if (this.watchedKey === key) {
+        if (answer.ok) this.lastAnswer = answer;
+        else this.watchedKey = null;
+      }
       return answer;
     } finally {
       if (this.pending === req) this.pending = null;

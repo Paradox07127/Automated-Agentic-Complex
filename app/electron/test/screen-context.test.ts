@@ -36,14 +36,14 @@ const observation = (text = 'hello', roles: string[] = ['AXStaticText']): Observ
 
 // ---- Consent
 
-test('ScreenContextPolicy: config.json keys, defaults and an unknown level as focused', () => {
+test('contextPolicy: config.json keys, defaults and an unknown level as focused', () => {
   assert.deepEqual(contextPolicy({}), { allowText: false, allowImages: false, level: 'focused', redact: true });
   assert.deepEqual(contextPolicy({ share_window_text: true, share_screenshots: true, screen_context_level: 'window', redact_sensitive: false }),
     { allowText: true, allowImages: true, level: 'window', redact: false });
   assert.equal(contextPolicy({ screen_context_level: 'everything' }).level, 'focused');
 });
 
-test('ScreenContextPolicy.allowsRequest: text and OCR need text and a level above status, OCR not images; image needs images', () => {
+test('allowsRequest: text and OCR need text and a level above status, OCR not images; image needs images', () => {
   assert.equal(allowsRequest(policy({ allowText: true }), 'text'), true);
   assert.equal(allowsRequest(policy({ allowText: true, level: 'status' }), 'text'), false);
   assert.equal(allowsRequest(policy({ allowText: true }), 'ocr'), true);
@@ -57,13 +57,13 @@ test('ScreenContextPolicy.allowsRequest: text and OCR need text and a level abov
   assert.equal(allowsOCR(policy({ allowText: true, allowImages: true, level: 'window' })), true);
 });
 
-test('ScreenContextPolicy.allowsAutomaticText: needs the Accessibility permission too', () => {
+test('allowsAutomaticText: needs the Accessibility permission too', () => {
   assert.equal(allowsAutomaticText(policy({ allowText: true }), true), true);
   assert.equal(allowsAutomaticText(policy({ allowText: true }), false), false);
   assert.equal(allowsAutomaticText(policy({ allowText: true, level: 'status' }), true), false);
 });
 
-test('ScreenContextConsent: a change bumps the generation, the same policy does not', () => {
+test('ContextConsent: a change bumps the generation, the same policy does not', () => {
   const c = new ContextConsent(policy());
   assert.equal(c.configure(policy()), false);
   assert.equal(c.generation, 0);
@@ -194,7 +194,7 @@ test('captureTargetChange: gone, now blocked, incognito changed, another page', 
   assert.equal(captureTargetChange(pinned, cw({ urlHost: 'other.com' }), NO_RULES, []), 'capture_failed');
 });
 
-test('WindowReadPlan.decide: gone, not allowed, blocked or a background window at the focused level, no Accessibility, else the level', () => {
+test('windowReadPlan: gone, not allowed, blocked or a background window at the focused level, no Accessibility, else the level', () => {
   const focused = policy({ allowText: true }), whole = policy({ allowText: true, level: 'window' });
   assert.equal(windowReadPlan(false, whole, true, null, true), 'window_gone');
   assert.equal(windowReadPlan(true, policy(), true, null, true), 'permission_denied');
@@ -249,7 +249,7 @@ const windowText = {
   coverage: { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], captured_nodes: 6, captured_chars: 31, next_cursor: 'snap-1' },
 };
 
-test('ScreenContextRedaction: the text and node texts are redacted when redact_sensitive is on', () => {
+test('axObservation: the text and node texts are redacted when redact_sensitive is on', () => {
   const on = axObservation(windowText, true).observation;
   assert.equal(on.text, '标签: Mail\n可见文字: write to [邮箱已遮蔽]');
   assert.equal(on.nodes[1]?.value, 'write to [邮箱已遮蔽]');
@@ -258,13 +258,13 @@ test('ScreenContextRedaction: the text and node texts are redacted when redact_s
   assert.equal(off.nodes[1]?.value, 'write to a@b.com');
 });
 
-test('ScreenContextNode.secure: password nodes and what hangs under them are left out, while static labels stay', () => {
+test('axObservation: password nodes and what hangs under them are left out, while static labels stay', () => {
   const o = axObservation(windowText, false).observation;
   assert.deepEqual(o.nodes.map((n) => n.id), [0, 1, 5]);
   assert.equal(o.coverage.capturedNodes, 3);
 });
 
-test('ObservationAX: nodes as ObservationElement, coverage counted after redaction, the cursor kept', () => {
+test('axObservation: nodes as ObservationNode, coverage counted after redaction, the cursor kept', () => {
   const r = axObservation(windowText, true);
   assert.equal(r.matched, true);
   assert.deepEqual(r.observation.nodes[0], { id: 0, parent: -1, role: 'AXWindow', label: 'Mail', value: null, selection: null, bounds: [0, 25, 800, 600] });
@@ -273,7 +273,7 @@ test('ObservationAX: nodes as ObservationElement, coverage counted after redacti
   assert.equal(axObservation({ ...windowText, matched: false }, true).matched, false);
 });
 
-test('OCR.recognizeObservation: lines as OCRText nodes, boxes moved to a bottom-left origin, partial coverage', () => {
+test('ocrObservation: lines as OCRText nodes, boxes moved to a bottom-left origin, partial coverage', () => {
   const o = ocrObservation({ text: 'Hello\nWorld', languages: ['en-US'], lines: [
     { text: 'Hello', bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.2 }, confidence: 0.9 },
     { text: 'World', bounds: { x: 0.1, y: 0.5, width: 0.4, height: 0.1 } },
@@ -285,7 +285,7 @@ test('OCR.recognizeObservation: lines as OCRText nodes, boxes moved to a bottom-
     capturedNodes: 2, capturedChars: 11, nextCursor: null });
 });
 
-test('OCR.recognizeObservation: the text and each line redacted when redact_sensitive is on, chars counted after', () => {
+test('ocrObservation: the text and each line redacted when redact_sensitive is on, chars counted after', () => {
   const result = { text: 'mail a@b.com', lines: [{ text: 'mail a@b.com', bounds: { x: 0, y: 0, width: 1, height: 0.5 } }] };
   const on = ocrObservation(result, 'ocr-1', true);
   assert.equal(on.nodes[0]?.value, 'mail [邮箱已遮蔽]');
@@ -296,14 +296,14 @@ test('OCR.recognizeObservation: the text and each line redacted when redact_sens
   assert.equal(ocrObservation(result, 'ocr-1', false).nodes[0]?.value, 'mail a@b.com');
 });
 
-test('observationTextPages: 64000-scalar pages, an empty text as one page', () => {
+test('textPages: 64000-scalar pages, an empty text as one page', () => {
   assert.deepEqual(textPages(''), ['']);
   assert.deepEqual(textPages('ab😀c', 2), ['ab', '😀c']);
 });
 
 // ---- Bodies
 
-test('ContextSender.sendText: body fields, redacted title cut to 512, null incognito as true, request id on page 0', () => {
+test('contextTextBodies: body fields, redacted title cut to 512, null incognito as true, request id on page 0', () => {
   const title = `token=abc ${'x'.repeat(600)}`;
   const built = contextTextBodies(cw({ title, urlHost: 'example.com' }, false), 'call +1 415 555 0100 now', 'ax', 'r1',
     observation('call', ['AXStaticText']), true, NO_RULES, []);
@@ -323,13 +323,13 @@ test('ContextSender.sendText: body fields, redacted title cut to 512, null incog
   assert.equal(unknown, null, 'browser_unknown is blocked');
 });
 
-test('ContextSender.sendText: a long text in pages, the request id on the first, the nodes on the last, whose metadata agentd keeps', () => {
+test('contextTextBodies: a long text in pages, the request id on the first, the nodes on the last, whose metadata agentd keeps', () => {
   const built = contextTextBodies(cw(), 'a'.repeat(64_001), 'ax', 'r1', observation('a'.repeat(64_001), ['AXStaticText']), false, NO_RULES, []);
   assert.deepEqual(built?.bodies.map((b) => [b.snapshot_page, b.snapshot_pages, b.request_id, (b.text as string).length, (b.nodes as unknown[]).length]),
     [[0, 2, 'r1', 64_000, 0], [1, 2, null, 1, 1]]);
 });
 
-test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
+test('contextTextBodies: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
   const send = (w: CaptureWindow, own: number[] = []) => contextTextBodies(w, 't', 'ax', null, observation(), true, rules, own);
   assert.equal(send(cw({ bundleId: 'com.secret' })), null);
   assert.equal(send(cw({ app: 'vault' })), null);
@@ -345,7 +345,7 @@ test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, 
   assert.equal(contextImageBody(cw({ bundleId: 'com.secret' }), 'r1', 'AAAA', rules, []), null);
 });
 
-test('ContextSender: the dedup signature changes with the text, title and node roles, not with bounds', () => {
+test('contextTextBodies: the dedup signature changes with the text, title and node roles, not with bounds', () => {
   const sig = (title: string, text: string, roles: string[]) =>
     contextTextBodies(cw({ title }), text, 'ax', null, observation(text, roles), false, NO_RULES, [])?.signature;
   const base = sig('a', 'b', ['AXStaticText']);
@@ -385,7 +385,7 @@ test('lookNow: the front title, else its app', () => {
 
 const pass = async () => null;
 
-test('SelectionReadPolicy.blockReason: no window, blocked, and incognito whatever the blacklist says', () => {
+test('selectionBlockReason: no window, blocked, and incognito whatever the blacklist says', () => {
   assert.equal(selectionBlockReason(null, NO_RULES, []), 'no_window');
   assert.equal(selectionBlockReason(cw({ bundleId: 'com.secret' }), rules, []), 'blacklisted');
   assert.equal(selectionBlockReason(cw({}, true), NO_RULES, []), 'incognito');
@@ -393,7 +393,7 @@ test('SelectionReadPolicy.blockReason: no window, blocked, and incognito whateve
   assert.equal(selectionBlockReason(cw(), NO_RULES, []), null);
 });
 
-test('SelectionReadPolicy.decide: secure input and a block refuse before anything is read', async () => {
+test('decideSelection: secure input and a block refuse before anything is read', async () => {
   let reads = 0;
   const ax = async () => { reads += 1; return 'x'; };
   const clip = async () => { reads += 1; return { types: ['public.utf8-plain-text'], text: 'y' }; };
@@ -402,7 +402,7 @@ test('SelectionReadPolicy.decide: secure input and a block refuse before anythin
   assert.equal(reads, 0);
 });
 
-test('SelectionReadPolicy.decide: the selection, else the clipboard, cut to the limit; concealed items are not read', async () => {
+test('decideSelection: the selection, else the clipboard, cut to the limit; concealed items are not read', async () => {
   const none = async () => null;
   assert.deepEqual(await decideSelection(false, null, async () => 'abcdef', pass, none, 4),
     { kind: 'read', read: { source: 'selection', text: 'abcd', truncated: true } });
@@ -418,7 +418,7 @@ test('SelectionReadPolicy.decide: the selection, else the clipboard, cut to the 
   assert.deepEqual(await decideSelection(false, null, none, pass, none, 10), { kind: 'empty' });
 });
 
-test('SelectionReadPolicy.decide: a block found after the selection read refuses before the clipboard', async () => {
+test('decideSelection: a block found after the selection read refuses before the clipboard', async () => {
   let clipboardRead = false;
   const clip = async () => { clipboardRead = true; return { types: ['public.utf8-plain-text'], text: 'y' }; };
   assert.deepEqual(await decideSelection(false, null, async () => null, async () => 'secure_input', clip, 10),

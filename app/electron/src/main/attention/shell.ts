@@ -6,7 +6,7 @@ import { agentdPost } from '../context/shell.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { type AttentionPorts, type AttentionSampler, startAttention } from './sampler.ts';
 
-export interface ShellAttentionOptions {
+interface ShellAttentionOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
   argv: readonly string[];
   helper: AttentionPorts['helper'];

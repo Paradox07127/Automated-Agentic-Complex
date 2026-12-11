@@ -40,6 +40,8 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
+  /** The last abort signal sent with each op. */
+  const signals = new Map<string, AbortSignal>();
   const posts: [string, unknown][] = [];
   /** The headers of each post, in `posts`' order. */
   const headers: (Record<string, string> | undefined)[] = [];
@@ -65,8 +67,9 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   const ptt = new PushToTalk(o.name ?? 'control+option+space', {
     helper: {
       hello: { ops: advertised },
-      request: async (op, params = {}) => {
+      request: async (op, params = {}, signal) => {
         requests.push([op, params]);
+        if (signal) signals.set(op, signal);
         const a = helper[op];
         if (a === undefined || !advertised.includes(op)) return err('unsupported');
         return typeof a === 'function' ? a(params) : a;
@@ -94,7 +97,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     ...(o.platform && { platform: o.platform }),
   });
   const s = {
-    ptt, requests, posts, headers, stops, hints, logs, settle,
+    ptt, requests, signals, posts, headers, stops, hints, logs, settle,
     ops: () => requests.map(([op]) => op),
     /** The hints so far as phases; a download has none. */
     states: () => hints.map(pushToTalkState),
@@ -489,6 +492,21 @@ test('a helper that exits while recording ends the hold as a recognition error: 
   assert.deepEqual(s.last(), { phase: 'error', error: '语音识别出错，消息未发送' });
 });
 
+test('a helper that exits while 说话 records without a registered hot key ends the hold the same way', async () => {
+  const s = setup({ helper: { 'ptt.register': err('hotkey_in_use'), 'mic.stop': err('helper_exited') } });
+  await s.up();
+  assert.equal(s.ptt.failedHotkey, 'control+option+space');
+  s.ptt.talk('start');
+  await s.advance(800);
+  assert.equal(s.ptt.held, true);
+  s.ptt.helper(false);
+  await s.settle(20);
+  assert.equal(s.ptt.held, false);
+  assert.ok(s.ops().includes('mic.stop'));
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(s.last(), { phase: 'error', error: '语音识别出错，消息未发送' });
+});
+
 test('held (the sampler\'s user_speaking) is true from ptt.down to ptt.up and false once the helper goes', async () => {
   const s = setup();
   await s.up();
@@ -558,7 +576,7 @@ test('a line /say took marks ui.submitted and ui.ack', async () => {
   assert.deepEqual(marks, ['ui.submitted t1 l1 8', 'ui.ack t1 l1 8']);
 });
 
-test('an undecided speech grant is asked for on a press with the microphone allowed; that press records nothing (PushToTalkPress.steps)', async () => {
+test('an undecided speech grant is asked for on a press with the microphone allowed; that press records nothing', async () => {
   let speech = 'notDetermined';
   const s = setup({ helper: { 'permissions.status': () => ok({ microphone: 'granted', speech }),
     'permissions.request': () => { speech = 'granted'; return ok({ state: 'granted' }); } } });
@@ -690,6 +708,29 @@ test('voice turned off takes the download ask or its failure away, and its 下�
   }
 });
 
+test('voice turned off during the download cancels it: neither its progress nor its answer shows a card', async () => {
+  for (const off of ['agentd', 'helper'] as const) {
+    const fetched = later<HelperAnswer>();
+    const s = setup({ helper: { 'speech.model': MISSING, 'speech.fetch': () => fetched.promise } });
+    await s.up();
+    await s.hold(800);
+    s.ptt.download();
+    await s.settle(20);
+    const session = s.requests.find(([op]) => op === 'speech.fetch')![1].session;
+    assert.equal(s.hints.at(-1)?.kind, 'downloading');
+    if (off === 'agentd') s.ptt.agentd(false);
+    else s.ptt.helper(false);
+    await s.settle(20);
+    assert.equal(s.signals.get('speech.fetch')?.aborted, true, off);
+    assert.equal(s.hints.at(-1), null, off);
+    await s.event('speech.download', { session, fraction: 0.5, completed: 1, total: 2 });
+    assert.equal(s.hints.at(-1), null, off);
+    fetched.resolve(err('cancelled'));
+    await s.settle(20);
+    assert.equal(s.hints.at(-1), null, off);
+  }
+});
+
 test('a ready model records as before; speech.model is read once per helper run', async () => {
   const s = setup();
   await s.up();
@@ -729,7 +770,7 @@ test('a locale without a model says so for 1.5 s and records nothing; a failed r
   }
 });
 
-test('a key typed in right Option\'s window is Option typing: nothing starts and its release shows nothing (PushToTalkPress.decide)', async () => {
+test('a key typed in right Option\'s window is Option typing: nothing starts and its release shows nothing', async () => {
   const s = setup({ name: 'right_option' });
   await s.up();
   await s.event('ptt.down');
