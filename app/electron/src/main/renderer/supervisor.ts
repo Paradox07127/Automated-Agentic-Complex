@@ -257,8 +257,11 @@ export interface RendererOptions {
   prefix?: string[];
   onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
-  /** Scales every delay; tests shorten the backoff and the startup deadline with it. */
+  /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
+  /** Scales the startup deadline alone, for the test that waits it out: a renderer starting slowly under load must not
+   *  outlast a deadline the backoff tests shortened. */
+  startupTimeScale?: number;
 }
 
 const seconds = () => Date.now() / 1000;
@@ -272,6 +275,7 @@ export class RendererSupervisor {
   private config: Config;
   private readonly backoff = new Backoff(seconds);
   private readonly scale: number;
+  private readonly startupScale: number;
   private current: ChildState;
   private child: ChildProcess | null = null;
   private generation = 0;
@@ -294,6 +298,7 @@ export class RendererSupervisor {
     this.options = options;
     this.config = options.config;
     this.scale = options.timeScale ?? 1;
+    this.startupScale = options.startupTimeScale ?? 1;
     this.current = rendererPreflight(options.config) ?? { kind: 'stopped' };
   }
 
@@ -457,7 +462,7 @@ export class RendererSupervisor {
         stage = 'connecting';
       } else stage = status.stage;
     }
-    if ((seconds() - began) / this.scale >= RENDERER_TIMING.startup) {
+    if ((seconds() - began) / this.startupScale >= RENDERER_TIMING.startup) {
       // Its exit clears `child`; a restart waits for it.
       this.quitReasons.set(gen, { reason: 'startup_timeout', logged: false });
       this.generation += 1;

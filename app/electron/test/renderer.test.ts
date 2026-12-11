@@ -47,8 +47,8 @@ function setup(body: string, extra: Record<string, unknown> = {}) {
   const states: string[] = [];
   const count = () => (existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').filter(Boolean).length : 0);
   const prefix = [script];
-  const supervisor = (timeScale = 0.01) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}),
-    character: () => 'aster', link: null, captureDir: join(dir, 'captures'), timeScale, prefix,
+  const supervisor = (timeScale = 0.01, startupTimeScale = 1) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}),
+    character: () => 'aster', link: null, captureDir: join(dir, 'captures'), timeScale, startupTimeScale, prefix,
     onStatus: (s: ChildState) => states.push(stateText(s)) });
   const rewrite = (next: string) => writeFileSync(script, fakeRenderer(launches, next));
   return { dir, config, states, count, supervisor, prefix, rewrite, done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) };
@@ -399,7 +399,7 @@ test('two restarts at once start one renderer; stop() leaves none running', asyn
 test('a renderer that writes no ready status within the startup deadline is killed and fails without a restart', async () => {
   const s = setup(STAY);
   try {
-    const r = s.supervisor();
+    const r = s.supervisor(0.01, 0.01);
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
     assert.equal(s.states.at(-1), 'failed(角色渲染程序没有在限定时间内完成启动)');
