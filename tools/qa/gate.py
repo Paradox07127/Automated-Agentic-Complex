@@ -19,7 +19,8 @@ profile order, then
 A suite with paths, outside a lock block and not fatal reuses a stored PASS of the same inputs (see cache_keys) unless
 another suite that runs requires it; --no-cache reads no stored result. A run stores the PASS of each such suite it ran
 whose key did not change during the run (none when the shipping sources changed) under
-<main checkout>/.local/cache/gate-results/, shared by all worktrees.
+<main checkout>/.local/cache/gate-results/, shared by all worktrees; a run SIGTERM stops stores those of the suites
+that ended before it, by the same rule.
 A suite's "os" lists the systems it runs on (default macos); elsewhere it is skipped. A suite with "host": "win" runs on
 the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout),
 which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
@@ -576,9 +577,9 @@ def schedule(phases):
     return nodes
 
 
-def run_profile(phases, ctx, hits=None):
+def run_profile(phases, ctx, hits=None, finished=None):
     """(lines, results, skipped suites, passed, seconds per phase). hits: {suite id: SuiteResult} reused in place of
-    running the suite.
+    running the suite; finished: called with the results of each item as it ends.
 
     An item starts once the items it waits for (see schedule) are done and fewer items run than the widest phase has
     lanes, earlier items first. A failed fatal suite skips the rest of its lane, a failed suite fatal to the gate every
@@ -627,6 +628,8 @@ def run_profile(phases, ctx, hits=None):
                     node, results = nodes[n], future.result()
                     spans[n] = (node['began'], time.monotonic())
                     done[n] = node['skips'] + [(node['ran'], results)]
+                    if finished:
+                        finished(results)
                     failed.update(result.id for result in results if result.status == 'FAIL')
                     entry = node['entry']
                     if entry[0] == 'suite' and results[0].status == 'FAIL' and entry[1].get('fatal'):
@@ -939,7 +942,21 @@ def main(argv=None):
         changed = set(git(repo, 'diff', '--name-only', 'HEAD').splitlines()) | set(
             git(repo, 'ls-files', '--others', '--exclude-standard').splitlines())
         setup_s = round(time.monotonic() - clock - queued, 1)
-        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits)
+        origin = dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile)
+        ended = []
+
+        def stopped_keeping(signum, frame):
+            # A mac run gives its slot away so: what passed before is not run again when it holds one again.
+            for pid in list(RUNNING):
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(pid, signal.SIGKILL)
+            if source_fingerprint.compute(repo)[1] == f0:
+                now = cache_keys(doc, phases, repo, ctx, tools, index=clean_index(repo))
+                store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
+            os._exit(128 + signal.SIGTERM)
+        signal.signal(signal.SIGTERM, stopped_keeping)
+        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.extend)
+        signal.signal(signal.SIGTERM, stopped)
         ended = time.monotonic()
         lines = head + lines
         digests = {}
@@ -966,8 +983,7 @@ def main(argv=None):
                 suites = sorted(sid for sid in keys.keys() | final_keys.keys() if keys.get(sid) != final_keys.get(sid))
                 lines.append(f'SOURCES-CHANGED affected suites ({len(suites)}): {json.dumps(suites[:DRIFT_LIMIT])}')
         # A suite whose inputs did not change during the run keeps its PASS.
-        store_results(results, keys, folder,
-                      dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile),
+        store_results(results, keys, folder, origin,
                       {sid for sid, key in keys.items() if final_keys and final_keys.get(sid) == key})
         passed = passed and same
         finished = datetime.datetime.now(datetime.timezone.utc)

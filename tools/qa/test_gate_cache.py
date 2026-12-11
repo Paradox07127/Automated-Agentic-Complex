@@ -38,12 +38,15 @@ SUITES = {
                   run=['bash', '-c', 'echo e >> {repo}/../ran; echo "x = $RANDOM" > agent/agentd/edited.py']),
         't': dict(stub_suite('t', paths=['t/']),
                   run=['bash', '-c', 'echo t >> {repo}/../ran; echo "$RANDOM" > t/x.txt']),
+        'h': dict(stub_suite('h', paths=['h/']),
+                  run=['bash', '-c', 'echo h >> {repo}/../ran; until [ -e {repo}/../go ]; do sleep 0.05; done']),
     },
     'profiles': {
         'p': {'phases': [{'lanes': [['a', 'b', 'n', 'f'], ['dep', 'user']]},
                          {'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l']}]]}]},
         'edit': {'phases': [{'lanes': [['a', 'e']]}]},
         'inputs': {'phases': [{'lanes': [['a', 't']]}]},
+        'stop': {'phases': [{'lanes': [['a']]}, {'lanes': [['h']]}]},
     },
 }
 STORED = {'a', 'b', 'dep', 'user'}
@@ -57,7 +60,7 @@ class Cache(unittest.TestCase):
         self.logs = Path(self.tmp.name, 'logs').resolve()
         tree(self.root)
         write(self.root / 'tools/qa/suites.json', json.dumps(SUITES, indent=1))
-        for folder in ('a', 'b', 'f', 'd', 'u', 'l', 'e', 't'):
+        for folder in ('a', 'b', 'f', 'd', 'u', 'l', 'e', 't', 'h'):
             write(self.root / folder / 'x.txt', f'{folder}\n')
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'suites']):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
@@ -105,6 +108,24 @@ class Cache(unittest.TestCase):
 
     def stored(self):
         return {p.parent.name for p in self.cache.glob('*/*.json')}
+
+    def test_a_run_stopped_after_a_suite_passed_reuses_that_pass_when_run_again(self):
+        # As the gate runner's mac run is stopped to give its slot away, then run again.
+        ran = Path(self.tmp.name, 'ran')
+        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                '--logs', str(self.logs), '--profile', 'stop'], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env=dict(os.environ, AGENTD_PYTHON=sys.executable))
+        self.addCleanup(lambda: (run.kill(), run.wait()))
+        deadline = time.monotonic() + 60
+        while not (ran.exists() and 'h' in ran.read_text().split()):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        run.terminate()
+        self.assertEqual(run.wait(30), 143)
+        Path(self.tmp.name, 'go').touch()
+        result = self.gate(profile='stop')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.ran, self.reused()), ({'h'}, {'a'}))
 
     def test_a_second_run_of_the_same_tree_reuses_every_cacheable_suite(self):
         first = self.gate()
