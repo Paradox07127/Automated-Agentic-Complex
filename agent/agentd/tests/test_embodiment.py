@@ -82,7 +82,7 @@ class EmbodimentTests(unittest.TestCase):
                 self.store.event('work', 'completed', {'outcome': outcome})
                 value = self.publish()
                 self.assertEqual((value['state'], value['intent']), (state, intent))
-        self.now += 9
+        self.now = time.time() + 9  # past the store's ended_at, which it writes by the real clock
         self.assertEqual(self.publish()['state'], 'idle')
 
     def test_cancel_old_character_semantic_and_unverified_legacy_completion_do_not_celebrate(self):
