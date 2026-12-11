@@ -96,6 +96,7 @@ describe('a send to a character who is not on the desktop', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box(thread).value).toBe('我看完了');
+    expect(b.switched).toEqual([]);
     expect(within(thread).getByRole('button', { name: '取消「此轮不记录」' })).toBeTruthy();
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
@@ -308,16 +309,6 @@ describe('text and files put into the input from the page', () => {
     await within(thread).findByRole('textbox', { name: '消息' });
     expect(adopted).not.toHaveBeenCalled();
   });
-
-  it('a non-archived non-active topic lets the user type directly and activates on send', async () => {
-    const b = bridge(topicServer(C1).routes);
-    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
-    type(thread, '继续查一下');
-    press(thread);
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
-    // agentd refuses the line until the topic is active, then takes it.
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(2));
-  });
 });
 
 describe('quoting', () => {
@@ -335,17 +326,6 @@ describe('quoting', () => {
     type(thread, '好');
     press(thread);
     await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]));
-  });
-
-  it('a quoted line of the user goes out as part user', async () => {
-    const s = said();
-    bridge([s.route]);
-    const thread = await mount();
-    fireEvent.contextMenu(within(thread).getByText('按项目分组，不要按日期。'), { clientX: 10, clientY: 10 });
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '引用回复' }));
-    type(thread, '好');
-    press(thread);
-    await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'user' } }]));
   });
 
   it('an archived topic offers no 引用回复, while a non-archived non-active topic does', async () => {

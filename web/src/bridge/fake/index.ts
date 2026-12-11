@@ -232,7 +232,7 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
     });
     return { ok: true, results };
   };
-  return run;
+  return run as CharacterOps['importPackage'];
 }
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {

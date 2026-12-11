@@ -55,6 +55,7 @@ afterEach(() => {
   pluginsReset();
   localStorage.removeItem('ef.devMode');
   delete window.agenticComplex;
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 describe('动作 tabs', () => {

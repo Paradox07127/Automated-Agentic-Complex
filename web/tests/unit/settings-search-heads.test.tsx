@@ -1,18 +1,15 @@
 // Settings checks; the memory, character and diag cases live with those pages.
-import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { routes as settingsRoutes } from '../../src/mock/settings';
-import { diagView } from '../../src/pages/settings/diag';
 import { SearchField, SecHead } from '../../src/ui';
 import { SetNav, SetSearch } from '../../src/pages/settings/SetNav';
-import { runtimeView, SettingsCtx, type RuntimeView, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { useSettingsModel } from '../../src/pages/settings/model';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 const noop = () => {};
 
@@ -75,37 +72,6 @@ async function loggedOutRuntime(): Promise<RuntimeView> {
   return runtimeView(res.body as WireRuntimePublic);
 }
 
-function Harness({ children, runtime }: { children: ReactNode; runtime: RuntimeView }) {
-  const model = useSettingsModel({}, { runtime: runtime.wire });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff: false,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native: null,
-    runtime,
-    runtimeChecking: false,
-    recheckRuntime: async () => runtime,
-    models: null,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: null,
-    reload: noop,
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: noop,
-    goPage: noop,
-  };
-  return (
-    <SettingsCtx.Provider value={ctx}>
-      {children}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-    </SettingsCtx.Provider>
-  );
-}
 
 describe('settings kernel', () => {
   it('「改用 Pi」applies at once, like the desktop card, and shows the result', async () => {
@@ -114,9 +80,9 @@ describe('settings kernel', () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const runtime = await loggedOutRuntime();
     render(
-      <Harness runtime={runtime}>
+      <SettingsHost runtime={runtime} scopes={null} recheckPerms={async () => 'denied'}>
         <KernelGroup />
-      </Harness>,
+      </SettingsHost>,
     );
     await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '改用 Pi' })[0]!));
     expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { backend: 'pi', runtime_source: 'bundled' });
@@ -130,9 +96,9 @@ describe('settings kernel', () => {
     pluginsOn('harness_bridge');
     const runtime = await loggedOutRuntime();
     render(
-      <Harness runtime={runtime}>
+      <SettingsHost runtime={runtime} scopes={null} recheckPerms={async () => 'denied'}>
         <KernelGroup />
-      </Harness>,
+      </SettingsHost>,
     );
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重新检测' })));
     expect(screen.getByTestId('toast').textContent).toBe('重新检测：Codex 仍未登录（停在「已登录」这一格）');

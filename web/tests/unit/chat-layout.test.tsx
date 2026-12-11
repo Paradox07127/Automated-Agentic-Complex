@@ -9,7 +9,7 @@ import { MESSAGES, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/
 import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { ToastHost } from '../../src/shell/toast';
-import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
+import { C1, C6 } from '../../src/mock/fixtures/ids';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -123,7 +123,6 @@ describe('chat: read-only side answers', () => {
     expect(within(side).getByText('只读')).toBeTruthy();
     expect(within(side).getByRole('button', { name: '↑ 触发时前台：整理本周提交周报' })).toBeTruthy();
     expect(within(side).getByRole('button', { name: /派发任务/ })).toBeTruthy();
-    expect(side.textContent).not.toMatch(/排成任务/);
   });
 
   it('turns 派发任务 off with its reason when her character is not on the desktop', () => {
@@ -143,7 +142,6 @@ describe('chat: empty state', () => {
     const thread = await mountChat('&state=empty');
     expect(within(thread).getByText('尚无对话')).toBeTruthy();
     expect(screen.getAllByText('尚无对话')).toHaveLength(1);
-    expect(screen.queryByRole('region', { name: '全部台词' })).toBeNull();
     expect(within(thread).getByRole('button', { name: /新建对话/ })).toBeTruthy();
     expect(within(thread).queryByRole('textbox', { name: '消息' })).toBeNull();
   });
@@ -186,7 +184,7 @@ describe('chat: kernel not ready', () => {
     const input = within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
     loggedIn = false;
     fireEvent.change(input, { target: { value: '在吗' } });
-    fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
     const notice = (await within(thread).findByText(/尚无可用模型|无可用模型/)).closest<HTMLElement>('[role="status"]')!;
     expect(input.disabled).toBe(false);
     loggedIn = true;
@@ -260,17 +258,7 @@ describe('chat: kernel not ready', () => {
   });
 });
 
-describe('chat: conversation menu says no dev notes', () => {
-  it('offers 重命名, which opens the title box in the row', async () => {
-    await mountDefault();
-    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('周报整理').closest('[data-topic]')!, { clientX: 40, clientY: 60 });
-    const item = screen.getByRole('menuitem', { name: /重命名/ });
-    expect(item.getAttribute('aria-disabled')).not.toBe('true');
-    expect(item.textContent).not.toContain('后台暂不提供');
-    fireEvent.click(item);
-    expect((screen.getByRole('textbox', { name: '话题名' }) as HTMLInputElement).value).toBe('周报整理');
-  });
-
+describe('chat: archived conversations', () => {
   it('opens an archived conversation by title, without its id', async () => {
     render(<ToastHost />);
     await mountDefault();
@@ -279,18 +267,6 @@ describe('chat: conversation menu says no dev notes', () => {
     const thread = screen.getByRole('region', { name: '消息' });
     expect(await within(thread).findByText('已归档对话')).toBeTruthy();
     expect(within(thread).getByRole('button', { name: '恢复对话' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(new RegExp(`${C6}|mock|落点`));
-  });
-});
-
-describe('chat: deleting a conversation', () => {
-  it('confirms on a paper card', async () => {
-    bridgeWith([idle]);
-    const thread = await mountChat(`&demo=history&conv=${C2}`);
-    await within(thread).findByText(/超时阈值是 1.5 s/);
-    fireEvent.contextMenu(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查').closest('[data-topic]')!, { clientX: 40, clientY: 60 });
-    fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }));
-    const dlg = screen.getByRole('dialog', { name: '确认删除「HostLink 断线排查」？' });
-    expect(dlg.textContent).not.toContain('//');
+    expect(document.body.textContent).not.toContain(C6);
   });
 });

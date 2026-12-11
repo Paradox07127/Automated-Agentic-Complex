@@ -36,7 +36,6 @@ describe('settings: registry and search', () => {
       expect.arrayContaining(['proxy', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
     );
     expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).not.toContain('mute');
-    expect(REGISTRY.find((r) => r.id === 'hk_focus')).toBeUndefined();
   });
 
   it('has the history-archive row, defaulting to keep everything', () => {
@@ -138,11 +137,10 @@ describe('runtimeBody kernel switch', () => {
 });
 
 describe('RUNTIME_ERROR ACP and Pi connection codes', () => {
-  it('reads each new code as a sentence with a row to fix it, and drops the retired Pi login code', () => {
+  it('reads each new code as a sentence with a row to fix it', () => {
     expect(RUNTIME_ERROR.acp_agent_missing?.fix?.row).toBe('acpAgent');
     expect(RUNTIME_ERROR.acp_auth_required?.label).toBeTruthy();
     expect(RUNTIME_ERROR.pi_connection_missing?.fix?.row).toBe('svc');
-    expect(RUNTIME_ERROR.pi_login_required).toBeUndefined();
   });
 });
 

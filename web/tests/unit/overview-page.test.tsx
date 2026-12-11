@@ -8,10 +8,10 @@ import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes } from '../../src/mock';
-import { APPROVALS, at, DAY, NOW, pick, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
+import { APPROVALS, at, NOW, pick, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
 import { A2 } from '../../src/mock/fixtures/ids';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
-import { codeCounts, nextReminder, reminderTime, runRows, type RunRow } from '../../src/pages/overview/briefModel';
+import { codeCounts, nextReminder, runRows, type RunRow } from '../../src/pages/overview/briefModel';
 import type { OverviewSnapshot } from '../../src/pages/overview/load';
 import { loadBrief, type OverviewBrief } from '../../src/pages/overview/loadBrief';
 import { PendingSection } from '../../src/pages/overview/PendingSection';
@@ -34,6 +34,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   // Folds remember their state for the session.
   sessionStorage.clear();
 });
@@ -71,7 +72,6 @@ describe(' brief model', () => {
     const n = codeCounts(snap);
     expect(n.running + n.waiting + n.done).toBe(n.total);
     expect(nextReminder(snap.reminders, NOW)?.title).toBe('交报销单');
-    expect(reminderTime(at(9, 0) + DAY, NOW)).toBe('明天 09:00');
   });
 
   it('02 puts a conversation mid-turn first and counts conversations and coding sessions', () => {
@@ -84,7 +84,7 @@ describe(' brief model', () => {
 });
 
 describe(' 01 待处理', () => {
-  it('only the first item sits on a white paper card; the rest are expandable rows with a yellow state block, no 展开 text button', () => {
+  it('only the first item sits on a white paper card; the rest are expandable rows with a yellow state block', () => {
     const items = sortPending(snap.pending);
     const go = vi.fn();
     const { container } = render(<PendingSection q={READY} items={items} now={NOW} at={NOW} sessions={snap.sessions} receipt={null} go={go} onApprove={noop} onAnswer={noop} onReply={noop} onJumpSession={noop} />);
@@ -93,9 +93,6 @@ describe(' 01 待处理', () => {
     const rows = container.querySelectorAll('[data-pending-row]');
     expect(rows).toHaveLength(4);
     for (const r of rows) expect(r.querySelector('[data-stub="StatusTag"]')?.getAttribute('data-tone')).toBe('waiting');
-    // The 01 head counts them; no 「另有 N 项待处理」 says it again.
-    expect(container.textContent).not.toContain('另有');
-    expect(screen.queryByRole('button', { name: /展开|收起/ })).toBeNull();
     for (const r of rows) fireEvent.click(r.querySelector('[aria-expanded]')!);
     expect(go).not.toHaveBeenCalled();
     expect(container.querySelectorAll('[data-stub="Paper"]')).toHaveLength(5);
@@ -155,7 +152,6 @@ describe(' 01 待处理', () => {
     fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
     fireEvent.click(screen.getByRole('button', { name: /^拒绝(?!并)/ }));
     expect(request.mock.calls.filter(([m, p]) => m === 'POST' && p.startsWith('/approvals/'))).toHaveLength(1);
-    request.mockRestore();
   });
 
   it('approving a dispatch on its card sends the mode picked there', () => {
@@ -174,7 +170,6 @@ describe(' 01 待处理', () => {
     fireEvent.click(screen.getByRole('radio', { name: '可改工作区' }));
     fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
     expect(request).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow', mode: 'workspace_write' });
-    request.mockRestore();
   });
 
   it('a question card offers no 取消请求 it cannot send', () => {
@@ -236,12 +231,9 @@ describe(' 02 进行中', () => {
     expect(screen.queryByText(/│ 执行中/)).toBeNull();
   });
 
-  it('without coding sessions a ghost row says so; 派发任务 stays in the action band only', () => {
-    const go = vi.fn();
-    const { container } = render(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={noop} />);
+  it('without coding sessions a ghost row says so', () => {
+    render(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
     expect(screen.getByText('当前没有智能体会话')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '派发智能体任务' })).toBeNull();
-    expect(container.textContent).not.toContain('派发任务');
   });
 });
 

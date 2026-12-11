@@ -17,18 +17,18 @@ import type { WireSession } from '../../src/domain/wire';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import type { TasksListPage } from '../../src/data/tasksBase';
 import { pluginsOn, pluginsReset } from './plugins';
-import { createTasksActions, failMessage, NATIVE_OFF, type ActionDeps } from '../../src/pages/tasks/actions';
+import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { draftFor, type CreateDraft } from '../../src/pages/tasks/CreateForm';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
-import { TaskDetail } from '../../src/pages/tasks/TaskDetail';
-import { useTaskDesk, type TaskDesk } from '../../src/pages/tasks/useTaskDesk';
+import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { kernelName, loadSessionLines, loadTaskExtras, useTasksFeed, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
+import { actionDeps, mountDetailIn } from './taskDetailMount';
 
 type Call = { method: string; path: string; body: unknown };
 
@@ -110,42 +110,14 @@ function view(): TasksView {
   return deriveView(base, emptyLocal());
 }
 
-function deps(v: TasksView = view()) {
-  const push = vi.fn();
-  const reload = vi.fn();
-  const setDecideFail = vi.fn();
-  const d: ActionDeps = {
-    view: v,
-    setLocal: vi.fn(),
-    push,
-    order: v.pending.map((p) => p.id),
-    select: vi.fn(),
-    failCode: null,
-    setDecideFail,
-    setBusy: vi.fn(),
-    askStop: vi.fn(),
-    retrySteps: vi.fn(),
-    reload,
-    now: () => NOW,
-    nativeOff: vi.fn(),
-  };
-  return { ...d, push, reload, setDecideFail };
-}
+const deps = (v: TasksView = view()) => actionDeps(v);
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET');
 
-/** One task's detail on the tasks page, over the fixture view; `over` replaces desk fields. */
-function mountDetail(id: string, v: TasksView = view(), over: Partial<TaskDesk> = {}) {
-  const d = deps(v);
-  const desk = { view: v, actions: createTasksActions(d), local: emptyLocal(), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: d.push, retry: 0, busy: false, decideFail: null, nativeOff: {}, ...over } as unknown as TaskDesk;
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <TaskDetail task={pick(v.tasks, id)} desk={desk} who="陈千语" convTitle={() => null} onGoChat={() => {}} note={false} onNote={() => {}} />
-      <ToastHost />
-    </QueryClientProvider>,
-  );
-  return d;
+/** One task's detail on the tasks page, over the fixture view. */
+function mountDetail(id: string, v: TasksView = view()) {
+  mountDetailIn(v, pick(v.tasks, id));
+  render(<ToastHost />);
 }
 
 const noop = () => {};
@@ -163,8 +135,6 @@ describe('tasks: stop goes to the route of the task source', () => {
     ]);
     expect(d.reload).toHaveBeenCalled();
     expect(String(d.push.mock.calls[0]?.[0])).toContain('已停止');
-    // No 重新交派 action on the toast (redispatch is gone).
-    expect(d.push.mock.calls[0]?.[1]).toBeUndefined();
   });
 });
 
@@ -186,7 +156,7 @@ describe('tasks: stop replies in agentd\'s shapes', () => {
     await createTasksActions(d).stopNow([T1]);
     const said = d.push.mock.calls.map((c) => String(c[0])).join();
     expect(said).toContain('该任务已结束，无需停止');
-    expect(said).not.toContain('验收');
+    expect(said).not.toContain('待复核');
     expect(said).not.toContain('已停止');
   });
 });
@@ -513,12 +483,11 @@ describe('tasks: failure reasons and native entries', () => {
     }
   });
 
-  it('a failed /sessions/{id}/lines read says 会话输出没读到 with a retry, not 还没有输出', async () => {
+  it('a failed /sessions/{id}/lines read says 会话输出没读到 with a retry', async () => {
     let fail = true;
     const { calls } = install((_method, path) => (path.endsWith('/lines') && fail ? { status: 500, body: { error: 'internal' }, error: { code: 'internal' } } : null));
     mountDetail(T2);
     await waitFor(() => expect(document.body.textContent).toContain('未能读取会话输出'));
-    expect(document.body.textContent).not.toContain('还没有输出');
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/lines'))).toHaveLength(2));

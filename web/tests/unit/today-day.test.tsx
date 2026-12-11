@@ -262,19 +262,39 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
     expect(sheet.textContent).toContain(L1.outcome);
   });
 
-  it('allows stepping back beyond 6 days according to configured history_retention', async () => {
+  /** A client that already holds the runtime with `retention`, which agentd also answers. */
+  async function retained(retention: string) {
     const request = getBridge().agentd.request.bind(getBridge().agentd);
+    const runtime = (await request<WireRuntimePublic>('GET', '/character/runtime')).body!;
+    const client = createQueryClient();
+    client.setQueryData(RUNTIME_KEY, { ...runtime, history_retention: retention });
     vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
-      method === 'GET' && path === '/runtime/public'
-        ? Promise.resolve({ status: 200, body: { version: '0.1', mode: 'dev', history_retention: '30d', capabilities: {} } })
+      method === 'GET' && path === '/character/runtime'
+        ? Promise.resolve({ status: 200, body: { ...runtime, history_retention: retention } })
         : request(method as never, path, body)) as typeof request);
-    mount();
-    const prev = await screen.findByRole('button', { name: '前一日' });
+    return client;
+  }
+  const prev = () => screen.getByRole('button', { name: '前一日' });
+  const prevOff = () => prev().getAttribute('aria-disabled') === 'true';
+
+  it('allows stepping back beyond 6 days according to configured history_retention', async () => {
+    mount('', OverviewPage, await retained('30d'));
+    await screen.findByRole('button', { name: '前一日' });
     for (let i = 0; i < 10; i += 1) {
-      expect(prev.hasAttribute('disabled')).toBe(false);
-      fireEvent.click(prev);
+      expect(prevOff()).toBe(false);
+      fireEvent.click(prev());
     }
-    expect(prev.hasAttribute('disabled')).toBe(false);
+    expect(prevOff()).toBe(false);
+  });
+
+  it('stops 前一日 on the 7th day back with a 7d history_retention', async () => {
+    mount('', OverviewPage, await retained('7d'));
+    await screen.findByRole('button', { name: '前一日' });
+    for (let i = 0; i < 6; i += 1) {
+      expect(prevOff()).toBe(false);
+      fireEvent.click(prev());
+    }
+    expect(prevOff()).toBe(true);
   });
 });
 

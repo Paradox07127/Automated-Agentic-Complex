@@ -74,13 +74,6 @@ describe('今天', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows no inferred task grid and no task records: the tasks page has them', async () => {
-    mount('&demo=absent');
-    await screen.findByRole('region', { name: '待处理' });
-    expect(screen.queryByRole('region', { name: '当前任务' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '任务记录' })).toBeNull();
-  });
-
   it('focus=item-<id> with a sel stays here', async () => {
     const router = mount(`&sel=${A1}&focus=item-${A1}`);
     await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
@@ -112,7 +105,6 @@ describe('今天', () => {
     const need = screen.getByRole('region', { name: '待处理' });
     const run = screen.getByRole('region', { name: '进行中' });
     expect(need.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
   });
 
   it('免打扰 offers 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会', async () => {

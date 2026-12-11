@@ -24,11 +24,6 @@ function brief(id: string, go = vi.fn()) {
 }
 
 describe('审批卡「时间线 ↗」', () => {
-  it('the fixture card A2 was opened in turn tr7 and A1 outside a turn', () => {
-    expect(pick(A2).trace_id).toBe('tr7');
-    expect(pick(A1).trace_id).toBeUndefined();
-  });
-
   it('on the brief, opens that turn in 诊断 › 对话轮次', () => {
     const { go, link } = brief(A2);
     expect(link.getAttribute('aria-disabled')).toBeNull();

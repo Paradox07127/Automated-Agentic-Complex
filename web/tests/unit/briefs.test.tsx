@@ -1,5 +1,4 @@
 // 观察简报：设置 › 观察 › 每日简报带里的每日 / 每周开关，「简报」区块（今天页一句话日报的回退详情）的列表、打开和不再显示。
-import type { ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -9,18 +8,15 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { routes as observeRoutes } from '../../src/mock/observe';
-import { NOW, PERMISSIONS } from '../../src/mock/fixtures';
+import { NOW } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
-import { diagView } from '../../src/pages/settings/diag';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { useSettingsModel } from '../../src/pages/settings/model';
-import type { Native } from '../../src/pages/settings/native';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -46,32 +42,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function Harness({ children, native, agentdOff = false }: { children: ReactNode; native: Native; agentdOff?: boolean }) {
-  const model = useSettingsModel({}, { native });
-  const ctx: SettingsCtxValue = {
-    model,
-    ro: false,
-    agentdOff,
-    hl: null,
-    demo: null,
-    item: null,
-    caps: window.agenticComplex!.capabilities,
-    native,
-    runtime: null,
-    runtimeChecking: false,
-    recheckRuntime: async () => null,
-    models: null,
-    diag: diagView(null),
-    blacklist: null,
-    scopes: [],
-    reload: () => {},
-    perms: PERMISSIONS,
-    recheckPerms: async () => 'denied',
-    goRow: () => {},
-    goPage: () => {},
-  };
-  return <SettingsCtx.Provider value={ctx}>{children}</SettingsCtx.Provider>;
-}
 
 function mountObserve() {
   const root = createRootRoute({
@@ -96,9 +66,9 @@ describe('settings › 观察 › 每日简报', () => {
     const spy = install();
     const native = await demoNative(null);
     render(
-      <Harness native={native}>
+      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
         <SeeGroup />
-      </Harness>,
+      </SettingsHost>,
     );
     // The 每日简报 band's own switch carries the same name; the brief's switch is the one in its row.
     const dailyRow = () => within(document.getElementById('set-brief_daily')!);
@@ -114,9 +84,9 @@ describe('settings › 观察 › 每日简报', () => {
     install();
     const native = await demoNative(null);
     render(
-      <Harness native={native} agentdOff>
+      <SettingsHost native={native} agentdOff recheckPerms={async () => 'denied'}>
         <SeeGroup />
-      </Harness>,
+      </SettingsHost>,
     );
     const weekly = await screen.findByRole('switch', { name: '启用每周简报' });
     expect(weekly.getAttribute('aria-disabled')).toBe('true');

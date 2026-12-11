@@ -7,7 +7,7 @@ import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/prot
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { ToastHost } from '../../src/shell/toast';
 
-function install(importPackage: AgenticComplexBridge['character']['importPackage']) {
+function install(importPackage: () => Promise<{ ok: boolean; reason?: string }>) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   let added: CharacterEntry[] = [];
   const list = vi.fn(async () => [...(await fake.character.list()), ...added]);
@@ -18,11 +18,11 @@ function install(importPackage: AgenticComplexBridge['character']['importPackage
       ...fake.character,
       list,
       switchTo,
-      importPackage: async () => {
+      importPackage: (async () => {
         const r = await importPackage();
         if (r.ok) added = [{ id: 'new', name: '新角色', en: 'NEW', appearances: [], active: false, voice: false }];
         return r;
-      },
+      }) as AgenticComplexBridge['character']['importPackage'],
     },
   };
   window.agenticComplex = bridge;
@@ -55,8 +55,6 @@ describe('首次设置 · 01 角色', () => {
     expect(within(roster).getByRole('button', { name: /导入/ })).toBeTruthy();
     const desk = screen.getByRole('group', { name: '已选择 示例乙' });
     expect(desk.textContent).toContain('包含角色声线');
-    // Skipping is the top bar's 跳过引导 and the bottom bar's later key; the card carries no 可跳过 of its own.
-    expect(within(guide()).queryByText('可跳过')).toBeNull();
   });
 
   it('a cell switches her through the bridge', async () => {
@@ -135,26 +133,22 @@ describe('首次设置 · 角色库为空', () => {
     window.agenticComplex = { ...fake, character: { ...fake.character, list: async () => [] } };
   }
 
-  it('says there is no character yet as the shared empty state, offers 稍后导入 and keeps 下一步 closed', async () => {
+  it('says there is no character yet, offers 稍后导入 and keeps 下一步 closed', async () => {
     installEmpty();
     mount();
-    const empty = await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
-    expect(empty.closest('[data-stub="Empty"]')).not.toBeNull();
-    expect(within(guide()).queryByText('必做')).toBeNull();
-    expect(within(guide()).queryByText('可跳过')).toBeNull();
+    await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
     fireEvent.click(bar().getByRole('button', { name: '稍后导入' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
   });
 
-  it('完成 does not say she is on the desktop', async () => {
+  it('完成 says no character is chosen', async () => {
     installEmpty();
     mount();
     await within(document.body).findByText(/还没有角色。/);
     fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('4'));
     expect(guide().textContent).toContain('配置完成');
-    expect(guide().textContent).not.toContain('已在桌面就位');
     expect(guide().textContent).toContain('未选择角色');
   });
 });

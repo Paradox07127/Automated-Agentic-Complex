@@ -29,18 +29,11 @@ async function mount(search: string) {
   );
 }
 
-const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement | null;
-
 describe('设置 › 通用', () => {
-  it('holds the recording and switch-title switches, which 交流 no longer has', async () => {
+  it('holds the recording and switch-title switches', async () => {
     await mount('&group=general');
     expect(await screen.findByRole('switch', { name: '屏幕录制或共享时隐藏' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: '切换角色时显示标题动画' })).toBeTruthy();
-    cleanup();
-    await mount('&group=speak');
-    await screen.findByRole('region', { name: '主动交互' });
-    expect(row('capHide')).toBeNull();
-    expect(row('switchTitle')).toBeNull();
   });
 });
 

@@ -86,6 +86,8 @@ export type CharacterOps = ImportStateOps & {
   switchTo(id: string): Promise<CharacterSwitchResult>;
   /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
+  importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;
+  importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
   removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
@@ -232,16 +234,13 @@ export type PackageImportRequest =
   | { step: 'check'; folder: boolean }
   | { step: 'install'; token: string; items: { index: number; replace: boolean }[] };
 
-const batchImport = <T>(ops: Pick<CharacterOps, 'importPackage'>, request: PackageImportRequest): Promise<T> =>
-  (ops.importPackage as unknown as (request: PackageImportRequest) => Promise<T>)(request);
-
 /** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
  *  and checks each package found: a picked package file, and in a picked folder each `.acchar` directly in it. Nothing is
  *  written. */
 export const checkPackages = (ops: Pick<CharacterOps, 'importPackage'>, folder: boolean): Promise<PackageCheckResult> =>
-  batchImport(ops, { step: 'check', folder });
+  ops.importPackage({ step: 'check', folder });
 
 /** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the import
  *  events title each `第 i/N 个：名字`. The token is spent. */
 export const installPackages = (ops: Pick<CharacterOps, 'importPackage'>, token: string, items: { index: number; replace: boolean }[]):
-  Promise<PackageInstallResult> => batchImport(ops, { step: 'install', token, items });
+  Promise<PackageInstallResult> => ops.importPackage({ step: 'install', token, items });

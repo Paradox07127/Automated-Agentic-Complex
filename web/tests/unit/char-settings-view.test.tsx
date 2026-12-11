@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/character/sections';
@@ -23,9 +24,11 @@ const toast = vi.mocked(shellToast);
 beforeEach(() => {
   localStorage.clear();
   toast.mockClear();
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
 });
 afterEach(() => {
   cleanup();
+  delete window.agenticComplex;
   vi.useRealTimers();
   localStorage.clear();
   window.location.hash = '';
@@ -281,13 +284,9 @@ describe('展示台 follows the character', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: '展示台' })).toBeTruthy());
     cleanup();
     await getBridge().character.switchTo('voice_a');
-    try {
-      view('render');
-      await waitFor(() => expect(screen.getAllByRole('switch').length).toBeGreaterThan(0));
-      expect(screen.queryByRole('switch', { name: '展示台' })).toBeNull();
-    } finally {
-      await getBridge().character.switchTo('si');
-    }
+    view('render');
+    await waitFor(() => expect(screen.getAllByRole('switch').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('switch', { name: '展示台' })).toBeNull();
   });
 });
 

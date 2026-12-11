@@ -139,7 +139,7 @@ describe('看一眼屏幕 needs screenshot sharing', () => {
     expect(look.getAttribute('title')).toBe('隐私里没开「看一下」时附上截图');
     fireEvent.click(look);
     fireEvent.change(screen.getByLabelText('消息'), { target: { value: '看看这个' } });
-    fireEvent.click(screen.getByRole('button', { name: /发送/ }));
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
     expect(onSend).toHaveBeenLastCalledWith('看看这个', { look: false, no_memory: false });
   });
 });

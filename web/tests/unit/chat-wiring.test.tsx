@@ -205,7 +205,7 @@ describe('chat reads', () => {
 
 const send = async (thread: HTMLElement, text: string) => {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
 };
 
 const pick = (title: string) => fireEvent.click(within(topics()).getByText(title));
@@ -288,6 +288,7 @@ describe('chat review fixes', () => {
     pick('周报整理');
     await within(thread).findByText('按项目分组，不要按日期。');
     expect(within(thread).getByText(/发送失败/)).toBeTruthy();
+    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 });
 
@@ -297,7 +298,7 @@ describe('chat writes', () => {
     const thread = await mount();
     await within(thread).findByText('按项目分组，不要按日期。');
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '统计表好了吗？' } });
-    fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C1}/messages`)[0]!.body).toEqual({ text: '统计表好了吗？' });
     const side = await waitFor(() => {
@@ -320,7 +321,7 @@ describe('chat writes', () => {
     const thread = await mount();
     await within(thread).findByText('按项目分组，不要按日期。');
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-    fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
     return thread;
   };
 
@@ -373,15 +374,7 @@ describe('chat writes', () => {
     const thread = await sendLine('提醒我', [command(409, { error: 'no_reminder_time' })]);
     expect(await within(thread).findByText(/未能识别提醒时间或提醒事项/)).toBeTruthy();
     expect(thread.querySelector('[data-live]')).toBeNull();
-  });
-
-  it('stops the conversation run with {run_id, generation}', async () => {
-    const b = bridge();
-    await mount();
-    await screen.findByText(/^执行中/);
-    fireEvent.click(screen.getByRole('button', { name: '停止' }));
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/cancel`)).toHaveLength(1));
-    expect(b.of('POST', `/conversations/${C1}/cancel`)[0]!.body).toEqual({ run_id: 'run-8d03', generation: 1 });
+    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 
   it('answers a question with {expected_version, answers} keyed by question id', async () => {

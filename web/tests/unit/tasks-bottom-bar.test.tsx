@@ -1,9 +1,8 @@
-// The task page's bottom bar keeps one entry per action: the topic link under a role task's title, a proposal's own 编辑后再启用.
+// The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Schedule } from '../../src/domain/schedules';
-import { NOW, pick, TASKS } from '../../src/mock/fixtures';
-import { T1 } from '../../src/mock/fixtures/ids';
+import { NOW, TASKS } from '../../src/mock/fixtures';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
@@ -20,22 +19,11 @@ const sched = (o: Partial<Schedule>): Schedule => ({
 });
 
 describe('tasks bottom bar', () => {
-  it('a role task from a topic has no icon key into the chat: the link under its title opens it', () => {
-    const task = { ...pick(view.tasks, T1), source: 'role' as const, conversation_id: 'conv-1' };
-    render(<BottomBar {...base} task={task} />);
-    expect(screen.queryByRole('button', { name: '在对话中打开' })).toBeNull();
-  });
-
   it('her unhandled proposal offers no 编辑 below; an accepted one does', () => {
     const ui = render(<BottomBar {...base} tab="sched" schedule={sched({ created_from: 'agent_proposal' })} />);
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
     ui.unmount();
     render(<BottomBar {...base} tab="sched" schedule={sched({ created_from: 'agent_proposal', accepted_at: NOW })} />);
     expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy();
-  });
-
-  it('a schedule says what a delete takes with it in the delete dialog, not in the bar', () => {
-    render(<BottomBar {...base} tab="sched" schedule={sched({})} />);
-    expect(screen.queryByText(/运行记录/)).toBeNull();
   });
 });

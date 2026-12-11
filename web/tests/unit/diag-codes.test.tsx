@@ -1,35 +1,18 @@
-// The memory run sheet (opened from 记忆管线), capability codes in Chinese, the last unspoken line, old diag links.
+// Diag in Chinese: capability reason codes, and NowPanel's last unspoken line.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
 import { isoWithOffset } from '../../src/domain/units';
 import { NOW } from '../../src/mock/fixtures';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { NowPanel } from '../../src/pages/diag/NowPanel';
 import { issuesOf } from '../../src/pages/diag/status';
 
-let calls: Array<[HttpMethod, string]>;
-
-function install() {
-  const fake = createFakeBridge({ surface: 'main', still: true });
-  const bridge: AgenticComplexBridge = {
-    ...fake,
-    agentd: { ...fake.agentd, request: (m, p, b) => (calls.push([m, p]), fake.agentd.request(m, p, b)) },
-    diag: { subscribe: () => () => {} },
-  };
-  window.agenticComplex = bridge;
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
-  calls = [];
-  install();
 });
 afterEach(() => {
   cleanup();
-  delete window.agenticComplex;
   vi.useRealTimers();
 });
 

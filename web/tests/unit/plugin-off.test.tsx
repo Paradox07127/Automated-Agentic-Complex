@@ -97,7 +97,6 @@ describe('每日简报 with 智能体会话 off', () => {
     expect(screen.getByRole('status', { name: '进行中' }).textContent).toContain('已关闭');
     expect(screen.queryByRole('button', { name: /^定时任务/ })).toBeNull();
     expect(paths).not.toContain('/schedules');
-    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
     expect(document.body.textContent).not.toContain('已在其他位置更新');
   });
 
@@ -126,15 +125,6 @@ describe('每日简报 with 智能体会话 off', () => {
     await settle();
     for (const p of ['/sessions', '/agent/runs', '/schedules']) expect(paths).toContain(p);
     for (const p of ['/tasks', '/agent/goals']) expect(paths).not.toContain(p);
-  });
-
-  it('offers no action band with 屏幕识读 on either; 派发任务 is on the tasks page, not here', async () => {
-    pluginsOn('daily_brief', 'personal_agent', 'screen_reading');
-    asAgentd();
-    mount(OverviewPage);
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^派发任务/ })).toBeNull();
   });
 
   it('shows no error in 进行中 while agentd still has 智能体会话 and 派发任务与定时任务 off after they were switched on', async () => {

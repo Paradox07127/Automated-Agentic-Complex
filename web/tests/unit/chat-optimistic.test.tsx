@@ -56,7 +56,7 @@ async function mount() {
 
 function send(thread: HTMLElement, text: string) {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
 }
 
 const live = (thread: HTMLElement) => [...thread.querySelectorAll<HTMLElement>('[data-live]')];

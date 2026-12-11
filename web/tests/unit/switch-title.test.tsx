@@ -17,18 +17,18 @@ afterEach(() => {
 
 describe('the title page', () => {
   it('shows her name with her English name under it', () => {
-    window.location.hash = `#/title?${new URLSearchParams({ name: '佩丽卡', en: 'Perlica' }).toString()}`;
+    window.location.hash = `#/title?${new URLSearchParams({ name: '示例甲', en: 'Example' }).toString()}`;
     render(<TitleRoot />);
     const root = document.querySelector('[data-surface-root="title"]')!;
-    expect(root.querySelector('[data-slot="name"]')?.textContent).toBe('佩丽卡');
-    expect(root.querySelector('[data-slot="sub"]')?.textContent).toBe('Perlica');
+    expect(root.querySelector('[data-slot="name"]')?.textContent).toBe('示例甲');
+    expect(root.querySelector('[data-slot="sub"]')?.textContent).toBe('Example');
     expect(root.querySelector('[data-slot="shadow"]')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('leaves the subtitle line out without an English name', () => {
-    window.location.hash = '#/title?name=%E7%AE%A1%E7%90%86%E5%91%98';
+    window.location.hash = '#/title?name=%E7%A4%BA%E4%BE%8B%E7%94%B2';
     render(<TitleRoot />);
-    expect(document.querySelector('[data-slot="name"]')?.textContent).toBe('管理员');
+    expect(document.querySelector('[data-slot="name"]')?.textContent).toBe('示例甲');
     expect(document.querySelector('[data-slot="sub"]')).toBeNull();
   });
 });

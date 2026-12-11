@@ -952,6 +952,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
         expect(into).toHaveBeenCalledTimes(1);
       } finally {
         delete (Element.prototype as Partial<Element>).scrollIntoView;
+        localStorage.removeItem('ef.devMode');
       }
     });
   });

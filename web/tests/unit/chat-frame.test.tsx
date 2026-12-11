@@ -70,7 +70,7 @@ const rightClick = (el: Element) => fireEvent.contextMenu(el, { clientX: 40, cli
 const menuItem = (name: string | RegExp) => within(screen.getByRole('menu')).getByRole('menuitem', { name });
 const send = (thread: HTMLElement, text: string) => {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
 };
 
 describe('chat v2: character tabs', () => {
@@ -264,18 +264,6 @@ describe('chat v2: a character not on the desktop', () => {
     const sent = b.calls.findIndex((c) => c.method === 'POST' && c.path.endsWith('/messages'));
     expect(b.calls.slice(0, sent).some((c) => c.path === '/state')).toBe(true);
     await waitFor(() => expect(tab('示例甲').getAttribute('aria-label')).toBe('示例甲，在桌面'));
-  });
-
-  it('先不换 sends nothing and keeps the text in the input', async () => {
-    const b = bridge();
-    const thread = await mount();
-    fireEvent.click(tab('示例甲'));
-    await within(thread).findByText('不急。看完告诉我一声就行。');
-    send(thread, '我看完了');
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe('我看完了');
-    expect(b.switched).toEqual([]);
   });
 
   it('a 409 character_not_present shows the card again', async () => {

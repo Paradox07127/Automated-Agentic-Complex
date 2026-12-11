@@ -49,7 +49,7 @@ async function mount() {
 
 async function send(thread: HTMLElement, text: string, n: number) {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: /发送/ }));
+  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
   await waitFor(() => expect(thread.querySelector(`[data-live="line-${n}"]`)).toBeTruthy());
   return thread.querySelector<HTMLElement>(`[data-live="line-${n}"]`)!;
 }

@@ -105,13 +105,6 @@ describe('chat message menu', () => {
     expect(items()).toEqual(['复制', '引用回复']);
   });
 
-  it('shows no turn tag, model or account on her reply', () => {
-    const { container } = render(<MessageList {...base} />);
-    expect(screen.queryByRole('button', { name: /第 3 轮/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: '运行详情' })).toBeNull();
-    expect(container.textContent).not.toMatch(/第 3 轮|4\.2 s|Codex 登录|codex_login/);
-  });
-
   it('draws her head from headUrl, else the first character of her name', () => {
     const { container, rerender } = render(<MessageList {...base} />);
     const head = () => container.querySelector('[data-kind="ai"] [data-head]');

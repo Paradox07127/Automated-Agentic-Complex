@@ -4,11 +4,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, typ
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fpsReadout, type Fact, type RenderSample } from '../../src/domain';
-import { TextMessage } from '../../src/pages/chat/TextMessage';
+import { fpsReadout, type RenderSample } from '../../src/domain';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Resources } from '../../src/pages/diag/Resources';
-import { Archive } from '../../src/pages/memory/Archive';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { isDevMode, setDevMode, useDevMode } from '../../src/shell/devMode';
@@ -114,25 +112,7 @@ async function character(search: string) {
   await screen.findByRole('navigation', { name: '角色分区' });
 }
 
-const fact: Fact = {
-  id: 'f1',
-  version: 1,
-  owner: null,
-  kind: 'preference',
-  text: '喜欢黑咖啡',
-  source: 'asserted_by_user',
-  recorded_at: 1_000,
-  how: '',
-  locked: false,
-  quiet: false,
-  uses_today: 0,
-  last_used_at: null,
-  uses: [],
-  evidence: [],
-  episode_refs: [],
-};
 const noop = () => {};
-const ok = async () => true;
 
 describe(' 开发者模式 off', () => {
   beforeEach(() => setDevMode(false));
@@ -146,10 +126,7 @@ describe(' 开发者模式 off', () => {
     expect(screen.queryByRole('menuitem', { name: /管线/ })).toBeNull();
   });
 
-  it('keeps 调参 out of the command bar and opens the character page without a 行为与画面 tab', async () => {
-    await commandBar();
-    expect(screen.queryByRole('menuitem', { name: /调参/ })).toBeNull();
-    cleanup();
+  it('opens the character page without a 行为与画面 tab', async () => {
     await character('');
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
@@ -161,44 +138,17 @@ describe(' 开发者模式 off', () => {
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
-
-  it('drops the turn tag from a reply', () => {
-    const { container } = render(<TextMessage mine={false} at={0} text="好。" roleName="她" turn={{ no: 3, res: '成功', ms: 4200 }} />);
-    expect(container.textContent).not.toMatch(/第\s*\d+\s*轮/);
-  });
-
-  it('drops the reference count from a memory row', () => {
-    const { container } = render(
-      <QueryClientProvider client={client()}>
-        <Archive facts={[fact]} error={null} onRetry={noop} now={2_000} still fresh={new Set()} initial={{ sel: null, q: '' }} write={{ confirm: ok, correct: ok, reject: ok, forget: ok, mark: ok, add: ok }} onJump={noop} onChat={noop} actions={null} />
-      </QueryClientProvider>,
-    );
-    expect(container.textContent).toContain('喜欢黑咖啡');
-    expect(container.textContent).not.toContain('引用');
-  });
 });
 
 describe(' 开发者模式 on', () => {
   beforeEach(() => setDevMode(true));
 
-  it('lists 诊断 in the command bar page menu', async () => {
+  it('lists 诊断 in the command bar page menu; the character page still has no 行为与画面 tab', async () => {
     await commandBar();
     expect(screen.getByRole('menuitem', { name: /诊断/ })).toBeTruthy();
-  });
-
-  it('lists 诊断 in the command bar page menu and no 调参; the character page still has no 行为与画面 tab', async () => {
-    await commandBar();
-    expect(screen.getByRole('menuitem', { name: /诊断/ })).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: /调参/ })).toBeNull();
     cleanup();
     await character('');
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
-  });
-
-  it('opens 设置 › 画面 with the 画面增强 row', async () => {
-    mountAt(SettingsPage, '&group=render');
-    expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
 });
 

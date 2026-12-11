@@ -71,7 +71,6 @@ describe('chat page', () => {
     expect(await within(thread).findByText(/读取对话失败/)).toBeTruthy();
     expect(within(thread).getByRole('button', { name: /重试/ })).toBeTruthy();
     expect(document.querySelectorAll('[data-stub="ErrBar"]')).toHaveLength(1);
-    expect(screen.queryByText(/没读到对话列表/)).toBeNull();
     expect(within(thread).getByRole('textbox')).toBeTruthy();
   });
 

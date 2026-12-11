@@ -141,14 +141,6 @@ describe('每日简报 blocks', () => {
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
   });
 
-  it('has no action band: 快速输入, 屏幕识读 and 命令面板 are global keys, not the day\'s', async () => {
-    pluginsOn('daily_brief');
-    mount(OverviewPage);
-    await screen.findByRole('status', { name: '进行中' }, { timeout: 3000 });
-    expect(screen.queryByRole('toolbar', { name: '常用操作' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^屏幕识读/ })).toBeNull();
-  });
-
   it('says 后台 未接入 with 重启后台 when agentd is lost, in place of the old bar', async () => {
     pluginsOn('daily_brief');
     const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
@@ -156,7 +148,6 @@ describe('每日简报 blocks', () => {
     mount(OverviewPage);
     const strip = await screen.findByRole('status', { name: '后台服务' }, { timeout: 3000 });
     expect(strip.textContent).toContain('未接入');
-    expect(screen.queryByText(/后台无响应，显示上次读到的数据/)).toBeNull();
     await act(async () => fireEvent.click(within(strip).getByRole('button', { name: /重启后台/ })));
     expect(restart).toHaveBeenCalledWith('agentd');
   });

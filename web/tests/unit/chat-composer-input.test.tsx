@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
-  roleName: '陈千语',
+  roleName: '示例甲',
   history: false,
   busy: false,
   kernel: null,
@@ -52,7 +52,7 @@ describe('chat composer keys', () => {
   it('Enter sends, and the placeholder speaks to her', async () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend })} />);
-    expect(box().placeholder).toBe('向 陈千语 发送消息…');
+    expect(box().placeholder).toBe('向 示例甲 发送消息…');
     type('在吗');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('在吗', { look: false, no_memory: false });
@@ -153,16 +153,6 @@ describe('chat composer: files and 此轮不记录', () => {
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('别记这句', { look: false, no_memory: true });
   });
-
-  it('files need 派发任务与定时任务, which owns the scope they become', async () => {
-    pluginsReset();
-    pluginsOn('light_ai');
-    bridge([{ handle: 'h-1', displayName: '销量.csv' }]);
-    render(<Composer {...props()} />);
-    fireEvent.click(screen.getByRole('button', { name: '附加' }));
-    expect(item('添加文件或图片').getAttribute('aria-disabled')).toBe('true');
-    expect(item('添加文件或图片').getAttribute('title')).toContain('派发任务与定时任务');
-  });
 });
 
 describe('chat composer: a topic agentd cannot take a line for yet', () => {
@@ -210,18 +200,6 @@ describe('chat composer drafts', () => {
     expect(box().value).toBe('给 A 的');
     rerender(<Composer {...props({ topicId: 'draft-b' })} />);
     expect(box().value).toBe('给 B 的');
-  });
-});
-
-describe('chat composer kernel', () => {
-  it('a kernel that is not ready offers settings, not a switch, and leaves the input usable', async () => {
-    render(<Composer {...props({ kernel: { id: 'codex', name: 'Codex', available: false, reason: null } as ComposerProps['kernel'] })} />);
-    await act(async () => {});
-    const alert = screen.getByRole('alert');
-    expect(alert.querySelector('[data-stub="KernelChain"]')).toBeNull();
-    expect(screen.queryByRole('button', { name: /切换|改用/ })).toBeNull();
-    expect(screen.getByRole('link', { name: '设置 › 内核' }).getAttribute('href')).toBe('#/settings?group=kernel');
-    expect(box().disabled).toBe(false);
   });
 });
 

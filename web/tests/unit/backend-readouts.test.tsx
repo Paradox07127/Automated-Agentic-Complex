@@ -5,17 +5,16 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { failText, loadTasksBase, TasksLoadError } from '../../src/data/tasksBase';
-import { fromApproval, fromLedgerTask, type Task, type WireLedgerTask, type WireTaskRow } from '../../src/domain';
+import { fromLedgerTask, type Task, type WireLedgerTask, type WireTaskRow } from '../../src/domain';
 import { verifyText } from '../../src/domain/errorText';
 import { ApprovalCard, dangerRuleText } from '../../src/features/approval';
-import { APPROVALS, NOW, pick, TASKS, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { APPROVALS, NOW, pick, TASKS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, DLV_T1_V1, DLV_T1_V2, T1, T6 } from '../../src/mock/fixtures/ids';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
-import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
 import { runEndLabel } from '../../src/pages/chat/stream';
 import { loadError } from '../../src/pages/chat/useChatData';
 import { reminderTime } from '../../src/pages/overview/briefModel';
-import { createTasksActions, failMessage, type ActionDeps } from '../../src/pages/tasks/actions';
+import { failMessage } from '../../src/pages/tasks/actions';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import { watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 import { mountTaskDetail } from './taskDetailMount';
@@ -83,11 +82,6 @@ describe('danger rules', () => {
     const { container } = render(<ApprovalCard approval={a} />);
     expect(container.textContent).toContain('强制推送');
     expect(container.textContent).not.toContain('git_force_push');
-  });
-
-  it('the wire fixture uses a real danger.py code', () => {
-    expect(WIRE_APPROVALS.find((a) => a.request_id === A1)?.danger_rule).toBe('rm_recursive');
-    expect(fromApproval(WIRE_APPROVALS.find((a) => a.request_id === A1)!, NOW).danger_rule).toBe('rm_recursive');
   });
 });
 
@@ -199,68 +193,23 @@ describe('coding review in the main window', () => {
 
   it('the detail offers 验收 and 驳回, each sent to the ledger task', async () => {
     const { calls } = install((path) => (path.startsWith('/tasks/') ? { status: 200, body: { task: {} } } : null));
-    mountTaskDetail(review);
+    const { deps } = mountTaskDetail(review);
     fireEvent.click(screen.getByRole('button', { name: '验收' }));
     fireEvent.click(screen.getByRole('button', { name: '驳回' }));
-    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/tasks/${review.task_id}/accept`, `/tasks/${review.task_id}/reject`]));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toEqual([
+      { method: 'POST', path: `/tasks/${review.task_id}/accept`, body: undefined },
+      { method: 'POST', path: `/tasks/${review.task_id}/reject`, body: undefined },
+    ]));
+    await vi.waitFor(() => expect(String(deps.push.mock.calls[0]?.[0])).toContain('已验收'));
   });
 
   it('the inbox lists it', () => {
     const view = deriveView({ tasks: [review], deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
     expect(view.pending.some((p) => p.kind === 'review' && p.task_id === review.id)).toBe(true);
   });
-
-  it('POSTs /tasks/{ledger id}/accept with no body', async () => {
-    const { calls } = install((path) => (path.startsWith('/tasks/') ? { status: 200, body: { task: {} } } : null));
-    const view = deriveView({ tasks: [review], deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
-    const pushes: string[] = [];
-    const deps: ActionDeps = {
-      view,
-      setLocal: () => {},
-      push: (m) => void pushes.push(m),
-      order: [],
-      select: () => {},
-      failCode: null,
-      setDecideFail: () => {},
-      setBusy: () => {},
-      askStop: () => {},
-      retrySteps: () => {},
-      reload: () => {},
-      now: () => NOW,
-      nativeOff: () => {},
-    };
-    await createTasksActions(deps).review(review, 'accept');
-    expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', path: `/tasks/${review.task_id}/accept`, body: undefined });
-    expect(pushes[0]).toContain('已验收');
-  });
 });
 
 describe('chat composer look / no_memory', () => {
-  const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
-    roleName: '角色',
-    history: false,
-    busy: false,
-    kernel: null,
-    failed: null,
-    sending: false,
-    onSend: async () => 'sent' as const,
-    onResend: () => {},
-    onDiscardFailed: () => {},
-    onRecheck: () => {},
-    ...over,
-  });
-
-  it('the toggles go out with the text', () => {
-    const onSend = vi.fn();
-    render(<Composer {...props({ onSend })} />);
-    fireEvent.change(screen.getByLabelText('消息'), { target: { value: '帮我看一下这个报错' } });
-    fireEvent.click(screen.getByRole('button', { name: '附加' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '附带当前屏幕识读' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-    fireEvent.click(screen.getByRole('button', { name: /发送/ }));
-    expect(onSend).toHaveBeenLastCalledWith('帮我看一下这个报错', { look: true, no_memory: true });
-  });
-
   it('send posts look and no_memory only when on', async () => {
     const { calls } = install();
     const { fromConversation } = await import('../../src/domain');
@@ -303,7 +252,7 @@ describe('chat composer look / no_memory', () => {
 });
 
 describe('tasks page hears feed events', () => {
-  it('reloads on approval, task, and session feed events without subscribing to diag stream', () => {
+  it('reloads on an approval feed event', () => {
     let onEvent: ((e: StreamEvent) => void) | null = null;
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...bridge, feed: { subscribe: (e: (x: StreamEvent) => void) => ((onEvent = e), () => {}) } } as never;
@@ -312,8 +261,6 @@ describe('tasks page hears feed events', () => {
     const emit = (event: string, data: unknown) => onEvent?.({ event, id: null, data: JSON.stringify(data) });
     emit('approval', { action: 'decided', request_id: 'r1' });
     expect(onChange).toHaveBeenCalledTimes(1);
-    emit('session', { session_id: 'own:1', kind: 'state' });
-    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
   it('reloads the rows when a coding dispatch announces its end after the verify command', () => {

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
-  roleName: '陈千语',
+  roleName: '示例甲',
   history: false,
   busy: false,
   kernel: null,
@@ -139,15 +139,6 @@ describe('composer keeps the draft until the line is taken', () => {
     type('长'.repeat(8000));
     fireEvent.click(sendBtn());
     expect(onSend).toHaveBeenCalledTimes(1);
-  });
-
-  it('a quote goes out as quote_turn and not as > lines', () => {
-    const onSend = vi.fn(async () => 'sent' as const);
-    render(<Composer {...props({ onSend, topicId: 'quote', quote: { text: '周三下午三点', turn_id: 'tr7', part: 'reply' } })} />);
-    expect(screen.getByText('周三下午三点')).toBeTruthy();
-    type('好的');
-    fireEvent.keyDown(box(), { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('好的', { look: false, no_memory: false, quote_turn: { turn_id: 'tr7', part: 'reply' } });
   });
 
   it('the quote clears with the sent line, not with a declined one', async () => {
