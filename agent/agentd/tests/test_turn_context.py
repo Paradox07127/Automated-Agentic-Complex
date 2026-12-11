@@ -130,7 +130,7 @@ class TurnContextTests(unittest.TestCase):
         self.server.proactive_log.shown('l1', 'line', 'comment', None, '要我把周报发给你吗', None, None, 1.0)
         self.fixture.script = self.ask_then_chat
         self.prepare('整理费用，先询问用途')
-        self.server.speech = SimpleNamespace(interrupted=lambda: 'prev-line')
+        self.server.speech = SimpleNamespace(interrupted=lambda: 'prev-line', language=None)
         self.server.attention = SimpleNamespace(
             idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []},
             latest_selection=lambda: None, current_page=lambda: None, recent_page=lambda: None)

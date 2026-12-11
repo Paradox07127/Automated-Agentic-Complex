@@ -75,7 +75,7 @@ class HarnessSiteConfigTests(unittest.TestCase):
                                           _credential=lambda config: "fixture-key", server=SimpleNamespace(models=None))
             config = {"backend": "pi", "provider": "", "runtime_source": "bundled", "executable": None, "max_budget_usd": 1.0,
                       "pi_tool_approval": True, "unpriced_usd_per_mtok": {"input": 3.0, "output": 15.0}}
-            common = {"state_dir": tmp, "model": "fixture", "runtime_source": "bundled", "native_tools": False}
+            common = {"state_dir": tmp, "model": "fixture", "native_tools": False}
             session = HARNESSES["pi"].session(integration, config, common, [])
             self.assertEqual((session.config.node, session.config.runtime_dir),
                              (str(site / NODE), str(site / "pi-runtime")))
