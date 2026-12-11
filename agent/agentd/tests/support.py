@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import SUFFIX, container  # noqa: E402
 
 UI = "ui-token"
-# The development library: sources/<id>/ is each package's tree, packages/ the files built from them (not in git).
+# The development library: sources/<id>/ is each package's tree, packages/ the files built from them.
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 
 
