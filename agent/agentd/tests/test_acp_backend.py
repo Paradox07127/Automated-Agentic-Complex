@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from brain.egress import EgressPolicy
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import classify_failure
 from character_agent.harness.registry import HARNESSES
@@ -110,7 +111,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.decision = None
         self.interactions = InteractionService(self.store, emit=self.card)
         self.controller = SimpleNamespace(python=sys.executable, store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
-                                          _acp_logins={}, server=SimpleNamespace(_turn_trace=None))
+                                          _acp_logins={}, server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
         self.handled = []
         approve = MethodType(CharacterAgentController._harness_permission, self.controller)
         self.controller._harness_permission = lambda request, source, name: \

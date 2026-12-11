@@ -1,4 +1,4 @@
-"""web_search and web_fetch for character runs. The query and URL a model sends leave through redact; what comes back
+"""web_search and web_fetch for character runs. The query and URL a model sends leave through egress; what comes back
 reaches the model through egress and inside an external-content marker."""
 from collections import namedtuple
 import json
@@ -11,7 +11,6 @@ import warnings
 import httpx
 from urllib3.exceptions import DependencyWarning
 
-from brain.egress import redact
 from brain.language import localized
 from character_agent.services import documents
 from character_agent.services.interactions import REFUSED
@@ -280,13 +279,13 @@ class WebTurn:
 
     def _search(self, args, report):
         report(POLICY.web("web_search"))
-        query = redact(args["query"])[0]
+        query = self.observed(args["query"])
         results = search(self.backend, query, args.get("count", 5), transport=self.transport)
         return {"query": query, "provider": self.backend.provider, "trust": "external_untrusted", "notice": NOTICE,
                 "results": [{key: self.observed(value) for key, value in item.items()} for item in results]}
 
     def _fetch(self, args, report):
-        url = redact(args["url"])[0]
+        url = self.observed(args["url"])
         try:
             host = (urllib.parse.urlsplit(url).hostname or "").rstrip(".")
         except ValueError:

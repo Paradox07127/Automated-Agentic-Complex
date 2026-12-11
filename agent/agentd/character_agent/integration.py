@@ -13,7 +13,6 @@ import threading
 import time
 import uuid
 
-from brain.egress import redact
 from brain.markers import MarkerStream
 from brain.persona import called, localized, render_brief_persona
 from character.binding import bound, effective, motion_service_available
@@ -392,7 +391,7 @@ class CharacterAgentController:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, job['run_id']),
             lambda: knowledge, self.workspace, tasks=s.tasks, backend=config['backend'], model=self._model(config),
             event_sink=lambda event: self._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, effort=config['_turn_effort'])
+            run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
         with self._lock: self._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent"})
@@ -818,8 +817,8 @@ class CharacterAgentController:
         # The card is stored and shown: its command may carry a credential.
         preview = {"source": source, "agent": agent_name, "title": request.get("title"), "kind": request.get("kind"),
                    "locations": request.get("locations"),
-                   "raw_input": json.loads(redact(json.dumps(request.get("raw_input"), ensure_ascii=False), contacts=False)[0])}
-        if isinstance(preview["title"], str): preview["title"] = redact(preview["title"], contacts=False)[0]
+                   "raw_input": json.loads(self.server.egress.user_text(json.dumps(request.get("raw_input"), ensure_ascii=False)))}
+        if isinstance(preview["title"], str): preview["title"] = self.server.egress.user_text(preview["title"])
         dangerous, rule = harness_danger(request)
         # The kernel's own calls (its MCP servers among them) pass no tool gateway; the turn trace records this card.
         trace = run_trace(self.server, run_id)
@@ -1406,7 +1405,7 @@ class CharacterAgentController:
                 runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, spoken=True),
                     self.knowledge, self.workspace, tasks=self.server.tasks, backend=config["backend"],
                     model=self._model(config), event_sink=self._event, run_store=self.store, tools=self.tools,
-                    native_tools=native, native_handler=self._native, effort=config['_turn_effort'])
+                    native_tools=native, native_handler=self._native, effort=config['_turn_effort'], egress=self._egress())
                 if self.server.history is not None:
                     runtime.conversation_id = self.server.history.conversations.active
                 self.runtime, self._runtime_config = runtime, config
@@ -1906,7 +1905,8 @@ class CharacterAgentController:
         return PersonalAgentRuntime(paths.character_agent(self.state_dir),
             self._session_factory_bound(config, actor_id, spoken=True),
             self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
-            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], **native)
+            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=self._egress(),
+            **native)
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share, rebuilt when the route, the native tools or the active

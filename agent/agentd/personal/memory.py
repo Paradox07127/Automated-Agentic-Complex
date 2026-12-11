@@ -191,7 +191,7 @@ class Memory:
         return affected
 
     def tombstoned(self, fact_id):
-        """The other fact_ids correcting or deleting fact_id retires (the walk of _tombstone), sorted; KeyError unless
+        """The other fact_ids deleting fact_id retires (the walk of _tombstone), sorted; KeyError unless
         fact_id is active or a candidate. Writes nothing."""
         with self.lock:
             if not self._live(fact_id):
@@ -297,9 +297,8 @@ class Memory:
             self.db.commit()
         return row[1]
 
-    def correct(self, fact_id, text, *, expected_version=None, cascade=None):
-        """cascade: the other fact_ids its preview (tombstoned) showed; CascadeChanged when they differ now."""
-        return self._revise(fact_id, text, expected_version=expected_version, cascade=cascade)
+    def correct(self, fact_id, text, *, expected_version=None):
+        return self._revise(fact_id, text, expected_version=expected_version)
 
     def confirm(self, fact_id, *, expected_version=None):
         return self._revise(fact_id, None, expected_version=expected_version)
@@ -335,7 +334,7 @@ class Memory:
             self.db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (fact_id,))
 
     def delete(self, fact_id, *, expected_version=None, cascade=None):
-        """cascade as in correct()."""
+        """cascade: the other fact_ids its preview (tombstoned) showed; CascadeChanged when they differ now."""
         with self.lock:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
@@ -700,7 +699,7 @@ class Memory:
         if text and state in ("active", "candidate"):
             self.db.execute("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)", (row_id, _fts_body(text)))
 
-    def _revise(self, fact_id, text, *, expected_version=None, cascade=None):
+    def _revise(self, fact_id, text, *, expected_version=None):
         """Supersede the active version with one the user has touched; text None keeps the old text."""
         if text is not None and not text.strip():
             raise ValueError("blank text")

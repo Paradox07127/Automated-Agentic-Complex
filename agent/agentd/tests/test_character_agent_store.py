@@ -66,6 +66,41 @@ class RunStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list(), []); self.assertIsNone(self.store.get('run'))
         self.assertEqual(self.store.db.execute('SELECT COUNT(*) FROM character_run_events').fetchone()[0], 0)
 
+    def expire(self, retention):
+        """semantic-old ended 8 days ago, semantic-recent yesterday; live has run for 9 days. Each has an event,
+        a checkpoint, an effect and a question. Then the hourly expiry runs once."""
+        self.store.close()
+        self.store = RunStore(self.path, retention=retention)
+        now = time.time()
+        for ident, ended in (('semantic-old', now - 8 * 86400), ('semantic-recent', now - 86400), ('live', None)):
+            self.begin(ident)
+            self.store.event(ident, 'running', {'work_kind': 'semantic'})
+            self.store.checkpoint(ident, ident, {'task_id': ident})
+            EffectLedger(self.store).prepare(ident, ident, 'tool', 'hash')
+            self.store.db.execute("INSERT INTO character_interactions(request_id,run_id,kind,state,revision,created_at,"
+                                  "expires_at) VALUES(?,?,'question','answered',1,?,?)", ('q-' + ident, ident, now, now))
+            if ended is not None:
+                self.store.finish(ident, 'completed', task_id=ident)
+                self.store.db.execute('UPDATE character_runs SET started_at=?,ended_at=? WHERE run_id=?', (ended - 60, ended, ident))
+            else:
+                self.store.db.execute('UPDATE character_runs SET started_at=? WHERE run_id=?', (now - 9 * 86400, ident))
+        self.store.db.commit()
+        self.store._item_expiry.cancel()
+        self.store._expire_items()
+
+    def kept(self):
+        return {table: {row[0] for row in self.store.db.execute(f'SELECT DISTINCT run_id FROM {table}')}
+                for table in ('character_runs', 'character_run_events', 'character_effects', 'character_checkpoints',
+                              'character_interactions')}
+
+    def test_ended_runs_older_than_the_history_retention_go_with_their_records(self):
+        self.expire(lambda: 7 * 86400)
+        self.assertEqual(self.kept(), dict.fromkeys(self.kept(), {'semantic-recent', 'live'}))
+
+    def test_keeping_all_history_keeps_every_run(self):
+        self.expire(lambda: None)
+        self.assertEqual(self.kept(), dict.fromkeys(self.kept(), {'semantic-old', 'semantic-recent', 'live'}))
+
     def test_forget_conversation_removes_background_runs_and_questions_only_for_it(self):
         from character_agent.services.interactions import InteractionService
         service = InteractionService(self.store, wait_seconds=0)

@@ -7,6 +7,7 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.signals import REPEAT_RECHECK, Signals  # noqa: E402
 from daemon.ingest import IngestMixin  # noqa: E402
@@ -381,6 +382,20 @@ class SignalsTest(unittest.TestCase):
         self.now += 600
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：[已遮蔽:密钥] 已经配好。')
+
+    def test_a_masked_assistant_message_counts_in_the_redactions(self):
+        self.signals.egress = egress = EgressPolicy()
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
+        self.assertEqual(egress.redactions['key'], 1)
+
+    def test_the_assistant_message_is_quoted_as_written_while_masking_is_off(self):
+        self.signals.egress = EgressPolicy(redact=False)
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 好了。')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：sk-test-1234567890abcdefghij 好了。')
 
     def test_failed_long_turn_has_no_done_message_and_signals_keep_their_daily_cap(self):
         for i in range(13):

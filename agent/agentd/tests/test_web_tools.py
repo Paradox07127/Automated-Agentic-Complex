@@ -320,6 +320,22 @@ class SearchTests(unittest.TestCase):
         self.assertIn('[已遮蔽:密钥]', sent)
         self.assertEqual(result['query'], sent)
 
+    def test_the_query_leaves_as_written_while_masking_is_off(self):
+        server, query = SearchServer(), 'why does ' + KEY + ' fail'
+        turn(observed=EgressPolicy(redact=False).observed, transport=server.transport).call('web_search', {'query': query})
+        self.assertEqual(server.requests[0].url.params['q'], query)
+
+    def test_a_masked_query_counts_in_the_redactions(self):
+        egress, server = EgressPolicy(), SearchServer()
+        turn(observed=egress.observed, transport=server.transport).call('web_search', {'query': 'why does ' + KEY + ' fail'})
+        self.assertIn('[已遮蔽:密钥]', server.requests[0].url.params['q'])
+        self.assertEqual(egress.redactions['key'], 1)
+
+    def test_the_url_leaves_as_written_while_masking_is_off(self):
+        fetch, url = FakeFetch(), 'https://lake.example/a?' + KEY
+        turn(observed=EgressPolicy(redact=False).observed, fetch=fetch).call('web_fetch', {'url': url})
+        self.assertEqual(fetch.urls[0], url)
+
     def test_backend_failures_have_their_own_codes(self):
         for status, code in ((401, 'search_auth_failed'), (403, 'search_auth_failed'), (429, 'search_rate_limited'), (500, 'search_failed')):
             with self.subTest(status=status):

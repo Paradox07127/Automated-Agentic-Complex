@@ -45,7 +45,8 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
 
 class RunStore:
     def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True):
-        """retention() -> seconds a run item is kept after its last update, None to keep every item."""
+        """retention() -> seconds a run item is kept after its last update, and an ended run with its records after
+        it ended; None keeps them all."""
         self.retention = retention
         self.accepts_run = accepts_run
         self.db = open_private_db(path, RUN_STORE_SCHEMA, row_factory=sqlite3.Row)
@@ -70,7 +71,13 @@ class RunStore:
                 return
             keep = self.retention()
             if keep is not None:
-                self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (time.time() - keep,))
+                cutoff = time.time() - keep
+                self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
+                ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
+                         "AND ended_at<?")
+                for table in ('character_run_events', 'character_effects', 'character_checkpoints',
+                              'character_interactions', 'character_runs'):
+                    self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
                 self.db.commit()
             self._item_expiry = threading.Timer(3600, self._expire_items)
             self._item_expiry.daemon = True

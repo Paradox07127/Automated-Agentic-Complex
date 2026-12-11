@@ -631,7 +631,7 @@ def main(secret_store=None):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
             args.hook_timeout, store=store_db, computer_control=server.computer_control,
-            reply_language=server.reply_language_code)
+            reply_language=server.reply_language_code, egress=egress)
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change
         server.sessions.tasks = server.dispatcher.tasks = server.tasks

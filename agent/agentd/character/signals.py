@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 
-from brain.egress import redact
+from brain.egress import EgressPolicy
 from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
@@ -112,7 +112,8 @@ class Signals:
         self._held_at = None  # clock time _held was held for typing; None when held for an absence
         self._day, self._count, self._tick_at = None, 0, None
         self.worklog, self.semantic, self.report_time = worklog, semantic, report_time
-        self.egress, self.spawn, self.work_allowed = egress, spawn, work_allowed
+        self.egress = egress if egress is not None else EgressPolicy()
+        self.spawn, self.work_allowed = spawn, work_allowed
         self._task_at = self._present_since = self._repeat_day = None
         self._repeat_checked = None  # clock time of the last evidence count that found too few days
         self._category_days = {}
@@ -163,7 +164,7 @@ class Signals:
                     turn['check'] = result
             if event.kind == 'stop':
                 message = body.get('last_assistant_message')
-                turn['message'] = redact(message, contacts=False)[0] if isinstance(message, str) else ''
+                turn['message'] = self.egress.user_text(message) if isinstance(message, str) else ''
             if event.kind == 'stop_failure':
                 error = body.get('error_type') or body.get('error')
                 turn['error'] = error if isinstance(error, str) else ''

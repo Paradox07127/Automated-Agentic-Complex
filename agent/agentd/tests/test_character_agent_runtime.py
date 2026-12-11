@@ -957,6 +957,21 @@ class RuntimeTests(unittest.TestCase):
         for summary in [row['summary'], *published]:
             self.assertIn('[已遮蔽:密钥]', summary); self.assertNotIn('sk-test-1234567890', summary)
 
+    def test_a_native_command_summary_follows_the_masking_switch(self):
+        command = 'curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'
+        def commanded(session, prompt, options):
+            yield {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'completed', 'name': 'shell',
+                   'summary': command}
+            yield from chat(session, prompt, options)
+        self.script = commanded
+        self.runtime.egress = egress = EgressPolicy()
+        self.assertIsNone(self.run_agent(scope_id=None).error)
+        self.assertEqual(egress.redactions['key'], 1)
+        egress.set_redact(False)
+        self.assertIsNone(self.run_agent(run='run-2', scope_id=None).error)
+        row = next(r for r in self.runtime.store.items('run-2') if r['item_id'] == 'cmd')
+        self.assertEqual(row['summary'], command)
+
     def test_a_fact_read_two_turns_ago_still_ends_the_reused_session(self):
         fact = self.memory.add('The meeting room is on floor 3', 'asserted_by_user')
         def reads(session, prompt, options):

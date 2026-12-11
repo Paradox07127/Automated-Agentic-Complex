@@ -7,6 +7,7 @@ from unittest.mock import patch
 import support
 import test_character_agent_semantic as fixture
 from api.handler import Handler  # noqa: F401
+from brain.egress import EgressPolicy
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from test_c6_fixtures import FIXTURES, mismatches
@@ -53,6 +54,7 @@ class LookRouteTest(unittest.TestCase):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
+        server.egress = EgressPolicy()
         self.server = server
         self.addCleanup(server.server_close)
 
@@ -105,6 +107,16 @@ class LookRouteTest(unittest.TestCase):
             self.assertNotIn(gone, sent)
         self.assertIn("[已遮蔽:密钥]", sent)
         self.assertEqual([item["id"] for item in call["evidence"]["shared"]], ["error"])
+
+    def test_the_key_mask_follows_the_masking_switch_and_counts(self):
+        self.preview(preview_body("load_failed", f"api_key={KEY}"))
+        self.assertEqual(self.server.egress.redactions["key"], 1)
+        self.server.egress.set_redact(False)
+        items = self.preview(preview_body("load_failed", f"api_key={KEY} from 10.0.0.7"))
+        self.assertIn(KEY, items["error"])
+        self.assertNotIn("10.0.0.7", items["error"])
+        (_, _), semantic = self.look({"code": "x", "items": [{"id": "error", "text": f"token {KEY}"}]})
+        self.assertIn(KEY, json.dumps(semantic.calls[0]["evidence"]))
 
     def test_look_refuses_an_unknown_item_id(self):
         (status, reply), semantic = self.look({"code": "x", "items": [{"id": "settings", "text": "y"}]})

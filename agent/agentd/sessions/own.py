@@ -25,7 +25,7 @@ from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
-from brain.egress import redact
+from brain.egress import EgressPolicy
 from brain.language import localized
 from character_agent.harness.transport import without_own_env
 
@@ -180,7 +180,7 @@ class _Process:
 
     def stderr_tail(self):
         """stderr since the current turn began, keys and contacts masked."""
-        return redact(bytes(self._stderr).decode("utf-8", "replace").strip())[0]
+        return self.manager.egress.observed(bytes(self._stderr).decode("utf-8", "replace").strip())
 
     def alive(self):
         return self.proc.poll() is None
@@ -538,11 +538,13 @@ class CodexProcess(_Process):
 
 class SessionManager:
     def __init__(self, broker, announce, state_dir, hook_url, hook_token, hook_timeout,
-                 argv=real_argv, idle_after=IDLE_AFTER, store=None, computer_control=None, reply_language=lambda: None):
+                 argv=real_argv, idle_after=IDLE_AFTER, store=None, computer_control=None, reply_language=lambda: None,
+                 egress=None):
         """reply_language() -> the reply language's code, or None for the Chinese text."""
         self.broker, self.announce, self.argv, self.idle_after = broker, announce, argv, idle_after
         self.reply_language = reply_language
         self.computer_control = computer_control
+        self.egress = egress if egress is not None else EgressPolicy()
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = None  # callable(dict) fired on line/state transitions

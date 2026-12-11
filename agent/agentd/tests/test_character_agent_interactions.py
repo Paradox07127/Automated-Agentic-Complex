@@ -274,15 +274,16 @@ class HarnessPermissionDangerTest(unittest.TestCase):
         self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
         self.addCleanup(self.tmp.cleanup); self.addCleanup(self.store.close)
 
-    def card(self, run_id, request):
+    def card(self, run_id, request, egress=None):
         """The approval row the harness permission request opened, as it read while pending."""
         from types import MethodType, SimpleNamespace
+        from brain.egress import EgressPolicy
         from character_agent.integration import CharacterAgentController
         rows = []
         service = InteractionService(self.store, emit=lambda e: rows.append(service.get(e['request_id'])), wait_seconds=0)
         self.addCleanup(service.close)
         controller = SimpleNamespace(store=self.store, interactions=service, semantic=SimpleNamespace(reply=lambda: None),
-                                     server=SimpleNamespace(_turn_trace=None))
+                                     server=SimpleNamespace(_turn_trace=None, egress=egress or EgressPolicy()))
         self.store.begin(run_id, 'c' * 32, 'aster', 1)
         MethodType(CharacterAgentController._harness_permission, controller)(
             {'run_id': run_id, 'options': [{'option_id': 'allow-once', 'kind': 'allow_once'}], **request}, 'claude', 'Claude Code')
@@ -310,3 +311,13 @@ class HarnessPermissionDangerTest(unittest.TestCase):
         stored = ' '.join(str(row[0]) for row in self.store.db.execute('SELECT data FROM character_interactions'))
         self.assertNotIn('sk-test-1234567890', stored)
         self.assertIn('[已遮蔽:密钥]', data['preview']['raw_input']['command'])
+
+    def test_the_stored_preview_follows_the_masking_switch_and_counts(self):
+        from brain.egress import EgressPolicy
+        command = 'curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'
+        request = {'title': 'Bash: ' + command, 'kind': None, 'locations': None, 'raw_input': {'command': command}}
+        egress = EgressPolicy()
+        self.card('masked', request, egress)
+        self.assertEqual(egress.redactions['key'], 2)
+        data = self.card('plain', request, EgressPolicy(redact=False))
+        self.assertEqual((data['preview']['title'], data['preview']['raw_input']['command']), ('Bash: ' + command, command))

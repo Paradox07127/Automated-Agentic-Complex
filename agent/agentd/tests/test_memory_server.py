@@ -1121,7 +1121,7 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual(self.request("GET", "/memory/facts/missing/cascade"), (404, {"error": "unknown_fact"}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, alone})
         self.assertEqual(len(self.episodes.between(0, self.now)), 1)
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}), (200, {"version": 2}))
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", {"expected_version": 1, "text": "我养了一只狗"}), (200, {"version": 2}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, alone})
         self.assertEqual(len(self.episodes.between(0, self.now)), 1)
 
@@ -1162,13 +1162,12 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
         self.assertEqual(len(self.episodes.between(0, self.now)), 2)
 
-    def test_a_patch_names_the_cascade_it_previewed(self):
+    def test_a_patch_needs_no_cascade_and_ignores_one_sent(self):
         alone = self.memory.add("在写 agentd", "asserted_by_user")
-        for cascade in (None, "x"):
-            body = {"expected_version": 1, "text": "在写 web"} | ({} if cascade is None else {"cascade": cascade})
-            self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", body), (400, {"error": "cascade_required"}))
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", {"expected_version": 1, "text": "在写 web",
-                                                                         "cascade": []}), (200, {"version": 2}))
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", {"expected_version": 1, "text": "在写 web"}),
+                         (200, {"version": 2}))
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", {"expected_version": 2, "text": "在写 app",
+                                                                         "cascade": "x"}), (200, {"version": 3}))
 
     def test_clearing_one_owner_keeps_the_others_facts_on_a_shared_episode(self):
         shared, own = self.episode(self.now - 1800), self.episode(self.now - 1200)

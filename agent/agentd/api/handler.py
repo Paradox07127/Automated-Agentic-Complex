@@ -585,7 +585,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _say_look(self, body):
         if self.server.character_agent is None:
             return self._json(503, {"error": "character_runtime_unavailable"})
-        return self._json(*look.ask(self.server.character_agent.semantic, body))
+        return self._json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
 
     def _session_post(self, *_groups, body):
         return self._sessions_post(self.route_match, body)
@@ -663,16 +663,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self._json(400, {"error": "invalid_text"})
         if not isinstance(body, dict) or type(body.get('expected_version')) is not int:
             return self._json(400, {'error':'expected_version_required'})
-        cascade = body.get('cascade')  # the fact_ids GET /memory/facts/<id>/cascade showed
-        if not isinstance(cascade, list) or not all(isinstance(ident, str) for ident in cascade):
-            return self._json(400, {'error':'cascade_required'})
-        from personal.memory import CascadeChanged, VersionConflict
+        from personal.memory import VersionConflict
         try:
-            version = memory.correct(fact_id, text, expected_version=body['expected_version'], cascade=cascade)
+            version = memory.correct(fact_id, text, expected_version=body['expected_version'])
         except VersionConflict as error:
             return self._json(409, {'error':'version_conflict', 'current_version':error.current_version})
-        except CascadeChanged as error:
-            return self._json(409, {'error':'cascade_changed', 'fact_ids':error.fact_ids})
         except KeyError:
             return self._json(404, {"error": "unknown_fact"})
         self.server._memory_changed(fact_id)

@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from brain.egress import redact
+from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError
@@ -84,12 +84,13 @@ class PersonalAgentRuntime:
     """
     def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, tasks=None,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None, run_store=None, tools=None,
-                 effort=None):
+                 effort=None, egress=None):
         self.state_dir = Path(state_dir)
         self.session_factory, self.knowledge_factory = session_factory, knowledge_factory
         self.workspace, self.tasks = workspace, tasks
         self.backend, self.model, self.event_sink = backend, model, event_sink
         self.effort = effort
+        self.egress = egress if egress is not None else EgressPolicy()
         self.native_tools, self.native_handler = list(native_tools), native_handler
         self.store = run_store or RunStore(self.state_dir / "runs.sqlite")
         self.tools = tools or ToolGateway(self.store)
@@ -604,7 +605,7 @@ class PersonalAgentRuntime:
                         if event.get(key) is not None:
                             item[key] = event[key]
                     if summary is not None:
-                        item['summary'] = redact(summary, contacts=False)[0][:200]
+                        item['summary'] = self.egress.user_text(summary)[:200]
                     # A tool the agent runs itself (a command, an edit) never passes the tool handler, so its item is
                     # the only report of that work; Endfield's own tools are reported by the transport's events.
                     native = event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in own_tools

@@ -3,7 +3,6 @@ import ipaddress
 from pathlib import Path
 import re
 
-from brain.egress import redact
 from infra.errors_generated import ACTIONS, ERRORS
 from models import capabilities
 
@@ -34,9 +33,9 @@ def _address(match):
     return ADDRESS
 
 
-def redact_look(text):
-    """text with egress's masks, the home directory as `~` and IP addresses masked."""
-    text, _ = redact(text)
+def redact_look(egress, text):
+    """text with egress.observed's masks, the home directory as `~` and IP addresses masked."""
+    text = egress.observed(text)
     home = str(Path.home())
     if len(home) > 1:
         text = text.replace(home, "~")
@@ -89,7 +88,7 @@ def preview(server, body):
     for ident in IDS:
         text = "\n".join(line for line in texts[ident] or () if line)
         if text:
-            items.append({"id": ident, "text": redact_look(text)[:TEXT_MAX]})
+            items.append({"id": ident, "text": redact_look(server.egress, text)[:TEXT_MAX]})
     return 200, {"items": items}
 
 
@@ -103,7 +102,7 @@ def check(value):
         raise ValueError("invalid_look_actions")
 
 
-def ask(semantic, body):
+def ask(semantic, egress, body):
     """(status, reply) of POST /say/look: one 'look' run over what the user kept, masked again here."""
     items = body.get("items") if isinstance(body, dict) else None
     if not isinstance(body, dict) or set(body) != {"code", "items"} or not isinstance(body["code"], str) \
@@ -111,8 +110,8 @@ def ask(semantic, body):
             or not all(isinstance(i, dict) and set(i) == {"id", "text"} and i["id"] in IDS and isinstance(i["text"], str)
                        for i in items) or len({i["id"] for i in items}) != len(items):
         return 400, {"error": "invalid_request"}
-    evidence = {"code": redact_look(body["code"])[:TEXT_MAX],
-                "shared": [{"id": i["id"], "text": redact_look(i["text"])[:TEXT_MAX]} for i in items],
+    evidence = {"code": redact_look(egress, body["code"])[:TEXT_MAX],
+                "shared": [{"id": i["id"], "text": redact_look(egress, i["text"])[:TEXT_MAX]} for i in items],
                 "actions": [{"id": ident, "label": action["label"]} for ident, action in ACTIONS.items()]}
     try:
         value = semantic.run("look", INSTRUCTIONS, evidence, validate_output=check)["value"]

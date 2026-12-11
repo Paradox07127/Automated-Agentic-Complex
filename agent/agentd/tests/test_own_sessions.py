@@ -12,6 +12,7 @@ import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.dispatch import Dispatcher  # noqa: E402
 from sessions.lifecycle import SessionRun  # noqa: E402
@@ -161,6 +162,19 @@ class ReaderTest(OwnSessionTestCase):
         with self.assertLogs("sessions.own", "WARNING") as logs:
             self.ends_in_error(script)
         self.assertNotIn("sk-ant-abc123secret", json.dumps([logs.output, self.announced]))
+
+    def test_stderr_tail_follows_the_masking_switch_and_counts(self):
+        script = "import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n'); sys.stderr.flush(); sys.exit(1)"
+        for on in (True, False):
+            with self.subTest(on=on):
+                egress = EgressPolicy(redact=on)
+                manager = self.manager(script_argv(script))
+                manager.egress = egress
+                session = manager.create("claude", self.folder, "x")
+                with self.assertLogs("sessions.own", "WARNING") as logs:
+                    self.wait(lambda: not session.busy)
+                self.assertEqual("sk-ant-abc123secret" in json.dumps(logs.output), not on)
+                self.assertEqual(egress.redactions["key"], 1 if on else 0)
 
     def test_stderr_of_an_earlier_turn_is_not_a_later_turns_error(self):
         script = ("import sys; sys.stdin.readline(); sys.stderr.write('warning of turn one\\n'); sys.stderr.flush();"
