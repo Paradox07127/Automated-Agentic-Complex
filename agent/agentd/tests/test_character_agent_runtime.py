@@ -4,8 +4,10 @@ No CLI, model endpoint, production state or Dispatcher is used by this suite.
 """
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 from types import SimpleNamespace
 import unittest
@@ -1203,6 +1205,198 @@ class PreparedReplyTests(unittest.TestCase):
         streamed.delta('Let me check.', 'i1'); streamed.delta('It is sunny.', 'i2')
         streamed.prepared(PreparedReply(mouth, 'Let me check.It is sunny.', 'test'))
         self.assertEqual(''.join(streamed.stream('Question', '')), 'Let me check.\n\nIt is sunny.')
+
+
+class CheckpointLockOrderTests(unittest.TestCase):
+    def test_parallel_checkpoint_and_workspace_revocation_do_not_deadlock_or_deliver_late_results(self):
+        # A subprocess bounds the regression itself: the former lock inversion must
+        # fail this test instead of wedging fixture teardown or the whole test suite.
+        script = textwrap.dedent(r'''
+            import contextvars, json, os, sys, threading
+            sys.path[:0] = json.loads(sys.argv[1])
+            from test_character_agent_integration import IntegrationTests
+            from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
+            f = IntegrationTests(); f.setUp()
+            s = f.server; workspace = f.controller.workspace
+            # The ticker's sync_privacy would cancel the run as context_changed before snapshot() notices.
+            s._stopped.set(); s._ticker.join(2)
+            policy = f.root/'privacy.json'
+            policy.write_text(json.dumps({'share_page_text':True}))
+            s.share_page_text = True; s.privacy_config = str(policy)
+            scope = workspace.create_scope([str(f.inputs)], str(f.root/'out'))['scope_id']
+            s.memory.add('private-knowledge-payload', 'asserted_by_user', kind='preference')
+            held_workspace, held_runtime, done = (threading.Event() for _ in range(3))
+            original_current, original_artifacts = workspace._current, workspace.run_artifacts
+            results = {}; direct_results = {}; phase = False
+
+            def gated_current(run_id, is_current):
+                if phase and threading.current_thread().name == 'character-tool' and not held_workspace.is_set():
+                    held_workspace.set()
+                    assert held_runtime.wait(2), 'checkpoint did not reach runtime lock'
+                    # No sync_privacy/revoke call: current must notice a saved permission
+                    # change through snapshot(), without running cancellation under this lock.
+                    policy.write_text(json.dumps({'share_page_text':False}))
+                return original_current(run_id, is_current)
+
+            def gated_artifacts(run_id):
+                if phase and threading.current_thread().name == 'character-tool':
+                    assert f.controller.runtime._lock._is_owned()
+                    held_runtime.set()
+                return original_artifacts(run_id)
+
+            workspace._current, workspace.run_artifacts = gated_current, gated_artifacts
+
+            def script(session, prompt, options):
+                global phase
+                yield from session.use(options, 'task_plan', {'title':'Synthetic task','outputs':['blocked.md']})
+                # Use the actual adapter's concurrent dispatch and final cancellation
+                # filter without launching its subprocess or requesting a model.
+                bridge = ManagedCodexSession(CodexConfig(f.root/'fixture-runner', 'test', api_key='synthetic',
+                    workspace_dir=str(f.root), native_tools=True), f.definitions[-1])
+                def domain_call(name, args):
+                    value = options['tool_handler'](name, args)
+                    direct_results[name] = value
+                    return value
+                bridge._active = {'id':options['run_id'], 'handler':domain_call,
+                                  'cancel_signal':options['cancelled'], 'cancelled':False,
+                                  'context':contextvars.copy_context()}
+                def received(proc, call_id, run_id, result, failed):
+                    results[call_id] = result
+                    if len(results) == 2: done.set()
+                bridge._tool_result = received
+                phase = True
+                bridge._dispatch_tool(None, bridge._generation, bridge._events, {'run_id':options['run_id'], 'tool_call_id':'write',
+                    'name':'artifact_write', 'args':{'path':'blocked.md','content':'must-not-be-written'}})
+                assert held_workspace.wait(2), 'workspace lock not reached'
+                bridge._dispatch_tool(None, bridge._generation, bridge._events, {'run_id':options['run_id'], 'tool_call_id':'knowledge',
+                    'name':'personal_profile','args':{}})
+                if not done.wait(2):
+                    print('deadlock: concurrent domain tools did not finish', flush=True)
+                    f.tmp.cleanup(); os._exit(2)
+                assert all(value.get('error') == 'run_cancelled' for value in results.values()), results
+                assert 'private-knowledge-payload' not in json.dumps(results)
+                if direct_results.get('personal_profile', {}).get('error', {}).get('code') != 'run_cancelled':
+                    print('domain result escaped after checkpoint waited across revocation', flush=True)
+                    f.tmp.cleanup(); os._exit(3)
+                assert workspace.run_artifacts(options['run_id']) == []
+                assert not list((f.root/'out').rglob('blocked.md'))
+                yield {'type':'result', 'success':True, 'final_text':'late response'}
+
+            f.script = script
+            cancel = threading.Event(); s._line_cancel = cancel; s._live_lines.add(cancel)
+            s._line_consent[cancel] = s.sync_privacy()[1]
+            trace = s._open_trace('lock-fixture', s.turn_generation, 'text', 'synthetic')
+            answer = f.controller.prepare('lock-fixture', 'synthetic', cancel, s.turn_generation, 'text', trace, scope_id=scope)
+            assert answer.error == 'cancelled', answer.error
+            assert done.is_set() and len(results) == 2
+            print('bounded parallel revocation passed', flush=True)
+            f.tmp.cleanup(); os._exit(0)
+        ''')
+        result = subprocess.run([sys.executable, '-c', script, json.dumps(sys.path)], capture_output=True,
+                                text=True, timeout=10, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('bounded parallel revocation passed', result.stdout)
+
+
+class RuntimeLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = RuntimeTests()
+        self.fixture.setUp()
+
+    def tearDown(self):
+        self.fixture.tearDown()
+
+    def test_unrelated_verification_cannot_resolve_an_unknown_native_effect(self):
+        f = self.fixture
+        f.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
+                                 for name in ('desktop_act', 'desktop_verify')]
+        f.runtime.native_handler = lambda name, args, **kw: {
+            'effect': 'unknown' if name == 'desktop_act' else 'confirmed'}
+
+        def script(session, prompt, options):
+            yield from session.use(options, 'desktop_act', {
+                'snapshot_id': 'app-A', 'action': 'press', 'element_id': 'send-A'})
+            yield from session.use(options, 'desktop_verify', {
+                'snapshot_id': 'app-B', 'element_id': 'unrelated-B', 'expected_title': 'Already existed'})
+            yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+
+        f.script = script
+        result = f.run_agent(scope_id=None)
+        self.assertIsNone(result.error)
+        self.assertFalse(result.result['ok'])
+        self.assertEqual(f.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
+        self.assertEqual(f.tasks.get(result.task_id)['state'], 'failed')
+        resumed = f.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
+        self.assertEqual(resumed.error, 'effect_unknown')
+        self.assertEqual(sum(len(session.calls) for session in f.sessions), 1)
+
+    def _race_forget_with_admitted_write(self, owner, method):
+        """A reset may wait for a short admitted write; it must win over every late write."""
+        f = self.fixture
+        entered, release, reset_started, reset_done = (threading.Event() for _ in range(4))
+        original = getattr(owner, method)
+        replies, failures = [], []
+
+        def held_write(*args, **kwargs):
+            entered.set()
+            if not release.wait(3):
+                raise AssertionError('write barrier timed out')
+            return original(*args, **kwargs)
+
+        def reset():
+            try:
+                reset_started.set()
+                f.runtime.forget()
+                f.workspace.forget()
+                with f.tasks.lock:
+                    f.tasks.db.execute('DELETE FROM task_events')
+                    f.tasks.db.execute('DELETE FROM tasks')
+                    f.tasks.db.commit()
+            except Exception as error:
+                failures.append(error)
+            finally:
+                reset_done.set()
+
+        def script(session, prompt, options):
+            yield from session.use(options, 'task_plan', {'title': 'synthetic private user goal', 'outputs': []})
+            yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+
+        f.script = script
+        with patch.object(owner, method, held_write):
+            worker = threading.Thread(target=lambda: replies.append(f.run_agent(scope_id=None)), daemon=True)
+            worker.start()
+            self.assertTrue(entered.wait(2))
+            resetter = threading.Thread(target=reset, daemon=True)
+            resetter.start()
+            self.assertTrue(reset_started.wait(1))
+            # Before the fix reset completes here and a late write survives. With a write fence,
+            # reset waits; releasing the short write lets it clear the admitted row afterwards.
+            reset_done.wait(0.15)
+            release.set()
+            worker.join(3); resetter.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(resetter.is_alive())
+        self.assertEqual(failures, [])
+        self.assertEqual(f.runtime.store.list(), [])
+        self.assertEqual(f.tasks.list(), [])
+        self.assertEqual(f.runtime.tools.ledger.effects('run-1'), [])
+
+    def test_reset_during_task_creation_cannot_recreate_private_goal(self):
+        self._race_forget_with_admitted_write(self.fixture.tasks, 'create')
+
+    def test_reset_during_run_creation_cannot_recreate_private_run(self):
+        self._race_forget_with_admitted_write(self.fixture.runtime.store, 'begin')
+
+    def test_read_only_runtime_refuses_persistent_expectations_and_resume(self):
+        f = self.fixture
+        for index, options in enumerate(({'expected_outputs': f.expected()}, {'resume_run_id': 'old-run'})):
+            with self.subTest(options=options):
+                result = f.run_agent(run='readonly-' + str(index), allow_actions=False, **options)
+                self.assertEqual(result.error, 'read_only_run')
+        self.assertEqual(f.sessions, [])
+        self.assertEqual(f.runtime.store.list(), [])
+        self.assertEqual(f.tasks.list(), [])
+        self.assertEqual(f.workspace.db.execute('SELECT COUNT(*) FROM expectations').fetchone()[0], 0)
 
 
 if __name__ == '__main__': unittest.main()

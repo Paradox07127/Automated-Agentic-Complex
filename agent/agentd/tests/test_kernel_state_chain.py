@@ -1,6 +1,5 @@
 """Real pi, ACP and Claude Code sessions driven by PersonalAgentRuntime: the run events and items the character's state
 is built from."""
-from dataclasses import replace
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -142,7 +141,7 @@ class PiChainTest(Chain, unittest.TestCase):
     def make_session(self, definitions):
         config = PiConfig(self.root / 'private', 'endfield-fixture', 'fixture', node=NODE, runtime_dir=RUNTIME,
                           auth_source='none', base_url=self.model.url)
-        session = ManagedPiSession(replace(config), definitions)
+        session = ManagedPiSession(config, definitions)
         self.addCleanup(session.close)
         return session
 

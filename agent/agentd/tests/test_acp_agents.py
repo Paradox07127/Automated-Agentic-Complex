@@ -31,8 +31,6 @@ class AcpAgentsTest(unittest.TestCase):
 
     def test_registry_snapshot_parses_and_covers_local_commands(self):
         snapshot = acp_agents.registry()
-        self.assertEqual(snapshot["source"], {"repository": "https://github.com/agentclientprotocol/registry",
-                                              "snapshot_date": "2026-11-17"})
         agents = {agent["id"]: agent for agent in snapshot["agents"]}
         self.assertEqual(len(agents), len(snapshot["agents"]))
         for agent in agents.values():

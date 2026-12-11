@@ -87,9 +87,11 @@ async def _account_models(command, timeout, agent_cls, env):
             await agent.request("initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES,
                 "clientInfo": {"name": "endfield_personal_agent", "version": "1"}}, timeout=timeout)
             session = await agent.request("session/new", {"cwd": cwd, "mcpServers": []}, timeout=timeout)
-            return [option["value"] for config in session.get("configOptions") or [] if config.get("id") == "model"
-                    for group in config.get("options") or [] if group.get("group") == "deepseek-account"
-                    for option in group.get("options") or []]
+            return [option["value"] for config in session.get("configOptions") or []
+                    if isinstance(config, dict) and config.get("id") == "model"
+                    for group in config.get("options") or []
+                    if isinstance(group, dict) and group.get("group") == "deepseek-account"
+                    for option in group.get("options") or [] if isinstance(option, dict)]
         except (RunnerFailure, AcpError):
             return []
         finally:

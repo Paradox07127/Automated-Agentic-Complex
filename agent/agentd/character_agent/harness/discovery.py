@@ -185,7 +185,7 @@ class DiscoveryService:
                 if self._cached is not None:
                     if self._stale():
                         self._start_background()
-                    elif self.clock() - self._login_at >= self.cache_seconds:
+                    elif not self._fresh(self._login_at, self.cache_seconds):
                         self._start_background(login=True)
                     return copy.deepcopy(self._cached)
                 if not wait:
@@ -201,8 +201,12 @@ class DiscoveryService:
     def _changed(self):
         return [self._identity(row["path"]) for row in self._cached["runtimes"]] != self._identities
 
+    def _fresh(self, at, seconds):
+        """Whether `at` is less than `seconds` ago; a wall clock set back before it expires it as well."""
+        return 0 <= self.clock() - at < seconds
+
     def _stale(self):
-        return self._changed() or self.clock() - self._cached["scanned_at"] >= self.scan_seconds
+        return self._changed() or not self._fresh(self._cached["scanned_at"], self.scan_seconds)
 
     def _start_background(self, login=False):
         if self._background is None:
@@ -287,9 +291,9 @@ class DiscoveryService:
         key = (backend, str(candidate))
         with self._lock:
             cached = self._inspected.get(key)
-            if not refresh and cached and cached[0] == identity and self.clock()-cached[1] < self.cache_seconds:
+            if not refresh and cached and cached[0] == identity and self._fresh(cached[1], self.cache_seconds):
                 return copy.deepcopy(cached[2])
-            if not refresh and self._cached is not None and self.clock()-self._login_at < self.cache_seconds:
+            if not refresh and self._cached is not None and self._fresh(self._login_at, self.cache_seconds):
                 for row, scanned_identity in zip(self._cached['runtimes'], self._identities):
                     if row.get('backend') == backend and scanned_identity == identity:
                         return {**copy.deepcopy(row), 'path': str(candidate), 'runtime_source': 'local_cli'}

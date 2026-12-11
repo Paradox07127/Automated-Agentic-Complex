@@ -22,7 +22,7 @@ if __package__ in (None, ""):
     from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
 else:
     from .transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
-from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
+from infra.platform import on_stop_signals, stop_own_group
 from tool_gateway.policy import POLICY
 
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
@@ -153,10 +153,12 @@ class Runner:
             loop.call_soon_threadsafe(self._accept, {"type": "protocol_error"})
         finally:
             loop.call_soon_threadsafe(self._accept, {"type": "close"})
-            # A dead agentd can close the pipe while initialize() is still waiting
-            # for the native runtime. Signal this dedicated process group as well,
-            # so its CLI cannot survive waiting for the main queue to be serviced.
-            stop_own_group()
+            self.stdin_closed()
+
+    def stdin_closed(self):
+        """A dead agentd can close the pipe while initialize() is still waiting for the native runtime. Signal this
+        dedicated process group as well, so its CLI cannot survive waiting for the main queue to be serviced."""
+        stop_own_group()
 
     async def tool(self, name, args, call_id=None, *, item_id=None, kind="tool_call"):
         if self.active is None or self.active["cancelled"]:
@@ -408,9 +410,8 @@ async def preseed_backfill(cli, env, settings, home):
 
 
 class AppServer:
-    def __init__(self, argv, env, cwd, handler, *, process_group=False):
+    def __init__(self, argv, env, cwd, handler):
         self.argv, self.env, self.cwd, self.handler = argv, env, cwd, handler
-        self.process_group = process_group
         self.proc = None
         self.pending = {}
         self.events = asyncio.Queue(maxsize=512)
@@ -440,9 +441,7 @@ class AppServer:
     async def start(self):
         self.proc = await asyncio.create_subprocess_exec(*self.argv, cwd=self.cwd, env=self.env,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            limit=MAX_FRAME, **(new_group_options() if self.process_group else {}))
-        if self.process_group:
-            track_group(self.proc)
+            limit=MAX_FRAME)
         self.reader = asyncio.create_task(self.read())
 
     async def write(self, message):
@@ -520,12 +519,8 @@ class AppServer:
         for task in list(self.handlers):
             task.cancel()
         if self.proc:
-            await end_child(self.proc, (lambda force: signal_group(self.proc, force)) if self.process_group else
-                            (lambda force: self.proc.kill() if force else self.proc.terminate()))
-        if self.proc and self.process_group:
-            try: signal_group(self.proc, force=True)
-            except ProcessLookupError: pass
-            finally: release_group(self.proc)
+            # app-server shares the runner's process group, which agentd ends.
+            await end_child(self.proc, lambda force: self.proc.kill() if force else self.proc.terminate())
         if self.reader and not self.reader.done():
             self.reader.cancel()
 
@@ -559,11 +554,13 @@ class CodexRunner(Runner):
             return b"".join(chunks)
         try:
             out = await asyncio.wait_for(collect(), 10)
-        except (asyncio.TimeoutError, RunnerFailure):
+        except (asyncio.TimeoutError, RunnerFailure) as error:
             if process.returncode is None:
                 process.kill(); await process.wait()
-            raise RunnerFailure("codex_command_timeout")
-        if process.returncode or len(out) > MAX_FRAME:
+            if isinstance(error, RunnerFailure):
+                raise
+            raise RunnerFailure("codex_command_timeout") from None
+        if process.returncode:
             raise RunnerFailure("codex_runtime_unavailable")
         return out.decode()
 
@@ -892,10 +889,11 @@ class CodexRunner(Runner):
                             streamed_items.add(item_id)
                         self.emit(frame)
                 elif method == "thread/tokenUsage/updated":
-                    total = params.get("tokenUsage", {}).get("total", {})
+                    usage_info = params.get("tokenUsage") or {}
+                    total = usage_info.get("total", {})
                     tokens = {name: value - previous_usage.get(name, 0) for name, value in total.items()}
                     self.token_usage = total
-                    last = params["tokenUsage"].get("last", {}).get("inputTokens")
+                    last = usage_info.get("last", {}).get("inputTokens")
                     context_tokens = last if isinstance(last, int) else context_tokens
                     # Codex input includes cache hits; the meter counts fresh input and cache reads separately.
                     usage = {"input_tokens": tokens.get("inputTokens", 0) - tokens.get("cachedInputTokens", 0),
@@ -959,5 +957,8 @@ class CodexRunner(Runner):
 if __name__ == "__main__":
     try:
         asyncio.run(CodexRunner().main())
+        sys.stdout.flush()
     except (BrokenPipeError, KeyboardInterrupt):
         pass
+    # The stdin reader thread may still block in readline; interpreter shutdown would abort on its lock.
+    os._exit(0)

@@ -7,7 +7,7 @@ from infra.urls import api_url_problem
 from tool_gateway.policy import POLICY
 
 from .acp_agents import search_path
-from .transport import (STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessError, ManagedClaudeSession, check_cli_path,
+from .transport import (STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessError, ManagedRunnerSession, check_cli_path,
                         check_local_config)
 
 
@@ -21,7 +21,6 @@ class ClaudeConfig:
     cli_path: str | None = None
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
-    persist_session: bool = False
     # The CLI owns its login.
     auth_mode: str = "existing_login"
     # product_login: Agentic Complex's own profile directory of the CLI; None with the other auth modes.
@@ -40,8 +39,6 @@ class ClaudeConfig:
         if self.auth_mode not in ("existing_login", "product_login"):
             raise ValueError("unsupported_auth_source")
         check_cli_path(self.cli_path)
-        if self.persist_session:
-            raise ValueError("claude_native_session_persistence_not_supported")
         return self
 
     def wire(self):
@@ -55,7 +52,7 @@ class ClaudeConfig:
                 "model": self.model, "protocol": "claude-stream-json", "cost_limit_supported": False}
 
 
-class ManagedClaudeCodeSession(ManagedClaudeSession):
+class ManagedClaudeCodeSession(ManagedRunnerSession):
     def __init__(self, config: ClaudeConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None):
         super().__init__(config, tool_definitions, tool_handler, permission_handler,
@@ -71,7 +68,6 @@ class CodexConfig:
     cli_path: str | None = None
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
-    persist_session: bool = False
     base_url: str = "https://api.openai.com/v1"
     auth_mode: str = "api_key"
     # product_login: Agentic Complex's own profile directory of the CLI; None with the other auth modes.
@@ -98,26 +94,22 @@ class CodexConfig:
         check_cli_path(self.cli_path)
         if self.auth_mode != "api_key" and self.base_url != "https://api.openai.com/v1":
             raise ValueError("native_login_requires_native_provider")
-        if self.persist_session:
-            raise ValueError("codex_native_session_persistence_not_supported")
         return self
 
     def wire(self):
         self.validate(require_key=False)
         return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model,
-                "api_key": self.api_key, "cli_path": self.cli_path,
-                "tool_timeout": self.tool_timeout, "persist_session": False,
-                "base_url": self.base_url, "auth_mode": self.auth_mode, "runtime_source": self.runtime_source,
+                "api_key": self.api_key, "cli_path": self.cli_path, "tool_timeout": self.tool_timeout,
+                "base_url": self.base_url, "auth_mode": self.auth_mode,
                 "effort": self.effort, "workspace_dir": self.workspace_dir, "native_tools": self.native_tools,
                 "web_access": self.web_access}
 
     def public(self):
         return {"backend": self.backend, "runtime_source": self.runtime_source, "auth_mode": self.auth_mode,
-                "model": self.model, "has_key": bool(self.api_key), "persist_session": False,
-                "protocol": "app-server-stdio", "experimental": True, "cost_limit_supported": False}
+                "model": self.model, "has_key": bool(self.api_key), "protocol": "app-server-stdio", "experimental": True, "cost_limit_supported": False}
 
 
-class ManagedCodexSession(ManagedClaudeSession):
+class ManagedCodexSession(ManagedRunnerSession):
     # Native threads are ephemeral. The next runner receives the saved turn history on its first query.
     IDLE_SECONDS = 120
 
@@ -172,7 +164,7 @@ class AcpConfig:
                 "agent_id": self.agent_id, "model": self.model, "protocol": "acp-stdio", "cost_limit_supported": False}
 
 
-class ManagedAcpSession(ManagedClaudeSession):
+class ManagedAcpSession(ManagedRunnerSession):
     # The runner may spend 2 s on session/close and 1 s more waiting for the agent to exit.
     CLOSE_WAIT = 5
 

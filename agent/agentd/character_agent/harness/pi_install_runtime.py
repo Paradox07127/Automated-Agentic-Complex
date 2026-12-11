@@ -96,7 +96,7 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
                          'license': actual.get('license'), 'license_files': licenses})
     (destination / LICENSES).write_bytes(b''.join(notices))
     bundle_runtime(destination, platform)
-    manifest = {'pi_version': '1.4.0', 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
+    manifest = {'pi_version': lock['packages'][PI]['version'], 'entry_kind': 'node_sdk',
                 'lock_sha256': hashlib.sha256((source / 'package-lock.json').read_bytes()).hexdigest(),
                 'licenses': LICENSES, 'packages': packages}
     (destination / 'runtime-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')

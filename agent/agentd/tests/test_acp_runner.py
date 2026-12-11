@@ -48,8 +48,7 @@ class RunnerProcess:
                        "agent_env": {"FAKE_ACP_SCRIPT": script, "FAKE_ACP_SYSTEM_PROMPT": system_prompt_mode,
                                      "FAKE_ACP_LOG": self.log, **(agent_env or {})},
                        "state_dir": os.path.join(self.dir.name, "state"), "model": model,
-                       "session_meta": {"endfield": {"character": "test"}}, "tool_timeout": 10, "max_turns": 8,
-                       **config}
+                       "session_meta": {"endfield": {"character": "test"}}, "tool_timeout": 10, **config}
         self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
 
     def read(self):
@@ -124,8 +123,8 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertEqual(session["systemPrompt"], {"mode": "append", "content": [{"type": "text", "text": SYSTEM_PROMPT}]})
         self.assertTrue(Path(session["cwd"]).parent == Path(runner.config["state_dir"]) / "workspace")
         server = session["mcpServers"][0]
-        self.assertEqual((server["name"], server["command"], server["args"][:5], server["env"]),
-                         ("agentic_complex", sys.executable, ["-I", "-B", "-X", "utf8", str(BRIDGE)], []))
+        self.assertEqual((server["name"], Path(server["command"]).resolve(), server["args"][:5], server["env"]),
+                         ("agentic_complex", Path(sys.executable).resolve(), ["-I", "-B", "-X", "utf8", str(BRIDGE)], []))
         self.assertEqual([t["name"] for t in runner.agent_log("tools")[0]["tools"]], ["fixture_read"])
 
         runner.query("run-1")

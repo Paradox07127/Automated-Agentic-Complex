@@ -453,7 +453,7 @@ class PiRunnerOutputTests(unittest.TestCase):
         for subtype, code in (("max_budget", "budget_limit"), ("max_turns", "turn_limit")):
             with self.subTest(subtype):
                 session._queue({"type": "result", "run_id": "run-1", "success": False, "subtype": subtype,
-                                "error_message": ""}, session._generation, None)
+                                "error_message": ""}, session._events, None)
                 failure = session._events.get_nowait()["failure"]
                 self.assertEqual((failure["code"], failure["retryable"]), (code, False))
 

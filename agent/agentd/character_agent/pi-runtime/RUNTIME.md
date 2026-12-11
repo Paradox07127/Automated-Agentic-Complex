@@ -17,8 +17,8 @@ removes the rest of `node_modules` except the files Node resolves by package nam
 (quickjs-wasi's wasm, photon-node). Every dependency's license and notice files are
 joined, under its name and version, into `THIRD-PARTY-LICENSES.txt`.
 
-The app layout is the `harness.pi` component's `node/bin/node` and
-`pi-runtime/`, with a standalone Node distribution whose original
+The app layout is the `harness.pi` component's `node/bin/node` (macOS) or
+`node/node.exe` (Windows) and `pi-runtime/`, with a standalone Node distribution whose original
 LICENSE is kept. `pi_runner.mjs` ships with the Python adapter.
 
 The adapter uses the official `createAgentSession`, `ModelRuntime`,
@@ -43,7 +43,8 @@ work runs; model retries keep the SDK defaults. Product history and checkpoints 
 conversation after invalidation; raw Pi transcripts are not migrated. Context
 overflow is reported as a failure, not silently truncated.
 
-Turn and wall-clock limits are enforced; provider catalog cost is an estimate
+Turn and budget limits are enforced; background tasks also have a deadline, while
+conversation turns end at their result or a cancel. Provider catalog cost is an estimate
 checked after each response. Custom endpoint prices are unknown and return
 `total_cost_usd: null` plus `cost_tracking: unpriced_custom_endpoint`; the USD limit
 cannot constrain an unpriced endpoint. API credentials reach the runner only through

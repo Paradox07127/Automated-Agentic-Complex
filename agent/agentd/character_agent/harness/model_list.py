@@ -93,7 +93,7 @@ def claude(cli, env, cwd):
             "--disable-slash-commands"]
 
     async def listed():
-        client = ClaudeCli(argv, env, cwd, lambda _message: None, lambda _failure: None, lambda _request: None)
+        client = ClaudeCli(argv, env, cwd, lambda _message: None, lambda _failure: None)
         try:
             await client.start()
             return await client.control({"subtype": "initialize"}, timeout=TIMEOUT)

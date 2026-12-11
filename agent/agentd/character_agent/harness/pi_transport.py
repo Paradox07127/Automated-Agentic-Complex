@@ -11,9 +11,7 @@ import time
 from infra.platform import new_group_options, release_group, signal_group, track_group
 
 from .pi_config import PiConfig, pi_runner_environment
-from .profile_cleanup import lock_runner_actor, release_runner_actor
-from .transport import (MAX_FRAME, HarnessError, ManagedClaudeSession, _reaping, _reaping_lock, cancelled_now, classify_failure,
-                        end_untracked)
+from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
@@ -69,8 +67,10 @@ def list_models(node, runtime_dir, state_dir, provider, timeout=30.0):
     return {"providers": frame["providers"], "models": frame["models"]}
 
 
-class ManagedPiSession(ManagedClaudeSession):
-    """Share process lifecycle/IPC, but never create a Claude session or loop."""
+class ManagedPiSession(ManagedRunnerSession):
+    """Pi's Node runner over the shared runner IPC."""
+    UNAVAILABLE = "pi_runtime_unavailable"
+
     def __init__(self, config: PiConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None, credential=None, on_ready=None, service_ready=None):
         super().__init__(config, tool_definitions, tool_handler, permission_handler,
@@ -98,7 +98,7 @@ class ManagedPiSession(ManagedClaudeSession):
         finally:
             self._stream_lock.release()
 
-    def _queue(self, event, generation, proc):
+    def _queue(self, event, events, proc):
         # The model's own error text is classified here and goes no further: it may quote request content.
         if event.get("type") == "result" and "error_message" in event:
             event = dict(event)
@@ -114,7 +114,7 @@ class ManagedPiSession(ManagedClaudeSession):
                 status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
                 event.update(error=event.get("subtype"), failure=classify_failure(
                     event.get("subtype"), errors=[text], status=int(status.group(1)) if status else None))
-        super()._queue(event, generation, proc)
+        super()._queue(event, events, proc)
 
     def stream(self, prompt, *, cancelled=None, run_id=None, timeout=None, **options):
         run_id = run_id or secrets.token_hex(12)
@@ -139,82 +139,16 @@ class ManagedPiSession(ManagedClaudeSession):
                 raise HarnessError(str(error)) from None
         super()._write(message, proc)
 
-    def _spawn(self, system_prompt):
-        """A new runner for this session; system_prompt None marks one prewarm started, which awaits its init."""
-        with _reaping_lock:
-            pending = _reaping.get(Path(self.config.state_dir).absolute())
-        if pending is not None:
-            pending.join()
-        with self._state_lock:
-            self._generation += 1
-            generation = self._generation
-            self._events = queue.Queue(maxsize=512)
-            self._seen_tools = set()
-            proc = None
-            try:
-                env = pi_runner_environment(self.config.state_dir)
-                self._runner_actor = lock_runner_actor(self.config.state_dir)
-                options = new_group_options()
-                if self._runner_actor and self._runner_actor.dir_fds:
-                    options["pass_fds"] = (self._runner_actor.lock,)
-                # The runtime directory lets the runner import the SDK before its init arrives.
-                proc = subprocess.Popen([self.config.node, str(self.runner_path), str(self.config.runtime_dir)],
-                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                    cwd=str(Path(self.config.state_dir).resolve() / "workspace"), env=env,
-                    bufsize=0, close_fds=True, **options)
-                track_group(proc)
-            except OSError as error:
-                end_untracked(proc)
-                release_runner_actor(self._runner_actor)
-                self._runner_actor = None
-                raise HarnessError("pi_runtime_unavailable") from error
-            self._proc = proc
-            self._system_prompt = system_prompt
-            self._first_query = True
-            threading.Thread(target=self._read, args=(proc, generation), name="pi-runner-reader",
-                             daemon=True).start()
-            return proc
+    def _command(self):
+        # The runtime directory lets the runner import the SDK before its init arrives.
+        return [self.config.node, str(self.runner_path), str(self.config.runtime_dir)]
 
-    def _ensure(self, system_prompt, cancelled=None):
-        self.config.validate(require_key=False)
-        with self._state_lock:
-            running = self._proc is not None and self._proc.poll() is None
-            if running and self._system_prompt == system_prompt and self._ready is not None:
-                return self._ready
-            spare = self._proc if running and self._ready is None and self._system_prompt is None else None
-            if spare is not None:
-                self._system_prompt = system_prompt
-        if spare is not None:
-            proc = spare
-        else:
-            self.close()
-            proc = self._spawn(system_prompt)
-        # Until its ready frame is published the runner is provisional: any failure closes it.
-        try:
-            self._write({"type": "init", "config": self.config.wire(), "system_prompt": system_prompt,
-                         "tools": self.tool_definitions})
-            deadline = time.monotonic() + self.config.startup_timeout
-            while time.monotonic() < deadline:
-                if cancelled_now(cancelled):
-                    raise HarnessError("cancelled")
-                try:
-                    event = self._events.get(timeout=min(.1, max(.001, deadline-time.monotonic())))
-                except queue.Empty:
-                    continue
-                if event["type"] == "ready":
-                    with self._state_lock:
-                        # A close() during the wait has already let this runner go.
-                        if self._proc is not proc:
-                            raise HarnessError("runner_not_running")
-                        self._ready = event
-                        self.session_id = event.get("session_id")
-                        self.capabilities = event["capabilities"]
-                    if self.on_ready is not None:
-                        self.on_ready(event)
-                    return event
-                if event["type"] in ("error", "eof"):
-                    raise HarnessError(event.get("code", "pi_runtime_unavailable"))
-            raise HarnessError("sdk_startup_timeout")
-        except BaseException:
-            self.close()
-            raise
+    def _environment(self):
+        return pi_runner_environment(self.config.state_dir)
+
+    def _cwd(self):
+        return str(Path(self.config.state_dir).resolve() / "workspace")
+
+    def _on_ready(self, event):
+        if self.on_ready is not None:
+            self.on_ready(event)

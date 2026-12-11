@@ -259,12 +259,14 @@ def capabilities_valid(capabilities):
         for key, allowed in CAPABILITIES.items())
 
 
-class ManagedClaudeSession:
+class ManagedRunnerSession:
     # Grace period for delivering an interrupt or exiting after close.
     CLOSE_WAIT = 1
     # How long steer() waits for the runner's steer_result.
     STEER_WAIT = 5
     IDLE_SECONDS = None
+    # The code of a runner that cannot start or ends before its ready frame.
+    UNAVAILABLE = "sdk_unavailable"
 
     def __init__(self, config, tool_definitions=None, tool_handler=None, permission_handler=None, *, runner_path):
         self.config = config
@@ -322,16 +324,14 @@ class ManagedClaudeSession:
         writer.start()
         return writer
 
-    def _queue(self, event, generation, proc):
-        """proc: the runner the event came from, the one a full queue ends."""
-        if generation != self._generation:
-            return
+    def _queue(self, event, events, proc):
+        """events: the queue of proc, the runner the event came from, which a full queue ends."""
         try:
-            self._events.put(event, timeout=0.2)
+            events.put(event, timeout=0.2)
         except queue.Full:
             self._terminate(proc)
 
-    def _read(self, proc, generation):
+    def _read(self, proc, generation, events):
         last_seq = 0
         try:
             while True:
@@ -353,9 +353,9 @@ class ManagedClaudeSession:
                 if message.get("type") == "ready" and not capabilities_valid(message.get("capabilities")):
                     raise ValueError("invalid_protocol")
                 if message.get("type") == "tool_request":
-                    self._dispatch_tool(proc, generation, message)
+                    self._dispatch_tool(proc, generation, events, message)
                 elif message.get("type") == "permission_request":
-                    self._dispatch_permission(proc, generation, message)
+                    self._dispatch_permission(proc, generation, events, message)
                 elif message.get("type") == "steer_result":
                     with self._state_lock:
                         waiter = self._steers.get(message.get("steer_id"))
@@ -363,15 +363,19 @@ class ManagedClaudeSession:
                         waiter[1] = message
                         waiter[0].set()
                 else:
-                    self._queue(message, generation, proc)
+                    self._queue(message, events, proc)
         except (ValueError, OSError, TypeError):
             self._queue({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"},
-                        generation, proc)
+                        events, proc)
             self._terminate(proc)
         finally:
-            self._queue({"type": "eof"}, generation, proc)
+            self._queue({"type": "eof"}, events, proc)
+            with self._state_lock:
+                # A runner that ended between turns; while it starts or runs a turn, its caller closes it.
+                if self._proc is proc and self._active is None and self._ready is not None:
+                    self.close()
 
-    def _dispatch_tool(self, proc, generation, message):
+    def _dispatch_tool(self, proc, generation, events, message):
         call_id, run_id = message.get("tool_call_id"), message.get("run_id")
         with self._state_lock:
             active = self._active
@@ -393,7 +397,7 @@ class ManagedClaudeSession:
                 if name not in {t["name"] for t in self.tool_definitions} or not isinstance(args, dict):
                     raise HarnessError("unknown_tool")
                 self._queue({"type": "tool_started", "run_id": run_id, "tool_call_id": call_id,
-                             "name": name, "args": args, **fields}, generation, proc)
+                             "name": name, "args": args, **fields}, events, proc)
                 handler = active["handler"]
                 if handler is None:
                     raise HarnessError("tool_unavailable")
@@ -416,13 +420,13 @@ class ManagedClaudeSession:
                     logging.getLogger(__name__).warning('character tool %s failed: %s', message.get('name'), error_type)
                 result, failed = {"error": code}, True
                 if code == 'interaction_pending':
-                    self._queue({'type': 'waiting_user', 'run_id': run_id}, generation, proc)
+                    self._queue({'type': 'waiting_user', 'run_id': run_id}, events, proc)
             finally:
                 self._tool_slots.release()
             self._queue({"type": "tool_finished", "run_id": run_id, "tool_call_id": call_id,
                          "name": message.get("name"), "result": result,
                          **({**fields, 'item_id': fields['item_id'] + ':result', 'kind': 'tool_result',
-                             'status': 'completed', 'parent_item_id': fields['item_id']} if fields.get('item_id') else {})}, generation, proc)
+                             'status': 'completed', 'parent_item_id': fields['item_id']} if fields.get('item_id') else {})}, events, proc)
             with self._state_lock:
                 current = self._active is active and not active["cancelled"] and generation == self._generation
             if not current or cancelled_now(active["cancel_signal"]):
@@ -431,7 +435,7 @@ class ManagedClaudeSession:
 
         threading.Thread(target=active["context"].copy().run, args=(work,), name="character-tool", daemon=True).start()
 
-    def _dispatch_permission(self, proc, generation, message):
+    def _dispatch_permission(self, proc, generation, events, message):
         request_id, run_id = message.get("request_id"), message.get("run_id")
         with self._state_lock:
             active = self._active
@@ -445,7 +449,7 @@ class ManagedClaudeSession:
             return
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
-        self._queue({"type": "permission_requested", **request}, generation, proc)
+        self._queue({"type": "permission_requested", **request}, events, proc)
         handler = active["permission_handler"]
         if handler is None:
             self._permission_result(proc, request_id, run_id, None)
@@ -478,6 +482,22 @@ class ManagedClaudeSession:
         except (HarnessError, ValueError, TypeError):
             pass
 
+    def _command(self):
+        return [self.config.python, "-I", "-B", "-X", "utf8", str(self.runner_path)]
+
+    def _environment(self):
+        env = runner_environment(self.config.state_dir, auth_mode=getattr(self.config, "auth_mode", "api_key"))
+        if getattr(self.config, "native_home", None):
+            env[NATIVE_HOME_VAR[self.config.backend]] = self.config.native_home
+        return env
+
+    def _cwd(self):
+        """The runner's working directory; None: agentd's own."""
+        return None
+
+    def _on_ready(self, event):
+        """Called with the ready frame of each runner this session starts."""
+
     def _spawn(self, system_prompt):
         """A new runner for this session; system_prompt None marks one prewarm started, which awaits its init."""
         with _reaping_lock:
@@ -487,32 +507,31 @@ class ManagedClaudeSession:
         with self._state_lock:
             self._generation += 1
             generation = self._generation
-            self._events = queue.Queue(maxsize=512)
+            # The reader keeps its own runner's queue: a closed runner's last events cannot reach the next runner's.
+            events = self._events = queue.Queue(maxsize=512)
             self._seen_tools = set()
             self._seen_permissions = set()
-            env = runner_environment(self.config.state_dir, auth_mode=getattr(self.config, "auth_mode", "api_key"))
-            if getattr(self.config, "native_home", None):
-                env[NATIVE_HOME_VAR[self.config.backend]] = self.config.native_home
             proc = None
             try:
+                env = self._environment()
                 self._runner_actor = lock_runner_actor(self.config.state_dir)
                 options = new_group_options()
                 if self._runner_actor and self._runner_actor.dir_fds:
                     options["pass_fds"] = (self._runner_actor.lock,)
-                proc = subprocess.Popen([self.config.python, "-I", "-B", "-X", "utf8", str(self.runner_path)],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, env=env, bufsize=0,
+                proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, cwd=self._cwd(), env=env, bufsize=0,
                                         close_fds=True, **options)
                 track_group(proc)
             except OSError as error:
                 end_untracked(proc)
                 release_runner_actor(self._runner_actor)
                 self._runner_actor = None
-                raise HarnessError("sdk_unavailable") from error
+                raise HarnessError(self.UNAVAILABLE) from error
             self._proc = proc
             self._system_prompt = system_prompt
             self._first_query = True
-            threading.Thread(target=self._read, args=(proc, generation), name="character-runner-reader", daemon=True).start()
+            threading.Thread(target=self._read, args=(proc, generation, events), name="character-runner-reader",
+                             daemon=True).start()
             return proc
 
     def _ensure(self, system_prompt, cancelled=None):
@@ -549,9 +568,10 @@ class ManagedClaudeSession:
                         self._ready = event
                         self.session_id = event.get("session_id")
                         self.capabilities = event["capabilities"]
+                    self._on_ready(event)
                     return event
                 if event["type"] in ("error", "eof"):
-                    raise HarnessError(event.get("code", "sdk_unavailable"), event.get("message"))
+                    raise HarnessError(event.get("code", self.UNAVAILABLE), event.get("message"))
             raise HarnessError("sdk_startup_timeout")
         except BaseException:
             self.close()

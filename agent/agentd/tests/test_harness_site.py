@@ -1,19 +1,15 @@
-"""The harness.pi site reaches the Pi session and availability; Codex is local only."""
+"""The harness.pi site reaches the Pi session and availability."""
 import contextlib
 import io
-import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.pi_config import resolve_pi_runtime
 from character_agent.harness.registry import HARNESSES
 from character_agent.integration import CharacterAgentController
@@ -63,18 +59,6 @@ class HarnessSiteArgumentsTests(unittest.TestCase):
                         parse_args(["--character", "aster", *argv])
                     self.assertEqual(raised.exception.code, 2)
                     self.assertIn(reason, stderr.getvalue())
-
-
-class CodexRunnerLocalOnlyTests(unittest.TestCase):
-    def test_codex_runner_without_local_cli_fails_instead_of_a_bundled_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            message = {"v": 1, "type": "init", "system_prompt": "Fixture", "tools": [],
-                       "config": {"state_dir": tmp, "model": "fixture"}}
-            done = subprocess.run([sys.executable, "-I", "-S", "-B", str(AGENTD / "character_agent/harness/codex_runner.py")],
-                                  input=json.dumps(message) + "\n", capture_output=True, text=True, timeout=10, encoding="utf-8")
-            self.assertEqual(done.returncode, 0, done.stderr)
-            frames = [json.loads(line) for line in done.stdout.splitlines()]
-            self.assertEqual([(f["type"], f["code"]) for f in frames], [("error", "local_cli_path_required")])
 
 
 class HarnessSiteConfigTests(unittest.TestCase):
@@ -134,17 +118,6 @@ class HarnessSiteConfigTests(unittest.TestCase):
                     controller._auto_select()
                     snapshot = controller.settings.snapshot()
                     self.assertEqual((snapshot["backend"], snapshot["runtime_source"]), (backend, source))
-
-    def test_discovery_lists_local_codex_and_claude_but_no_bundled_runtime(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            cli = Path(tmp) / "codex"; cli.write_text("#!/bin/sh\n", encoding="utf-8"); cli.chmod(0o700)
-            with patch("pathlib.Path.home", return_value=Path(tmp)), \
-                 patch("character_agent.harness.discovery.shutil.which", side_effect=lambda name: str(cli) if name == "codex" else None):
-                candidates = DiscoveryService()._local_candidates()
-            self.assertEqual({backend for backend, _, _ in candidates}, {"codex", "claude"})
-            self.assertEqual({source for _, source, _ in candidates}, {"local_cli", "app_cli"})
-            self.assertEqual(candidates[0], ("codex", "local_cli", cli))
-            self.assertEqual([path for backend, _, path in candidates if backend == "claude"][0], Path(tmp) / ".local/bin/claude")
 
 
 if __name__ == "__main__":

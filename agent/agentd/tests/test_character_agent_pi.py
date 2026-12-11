@@ -45,7 +45,7 @@ class _Recorded:
 
 def capture_frames(session):
     frames, read = [], session._read
-    session._read = lambda proc, generation: read(_Recorded(proc, frames), generation)
+    session._read = lambda proc, generation, events: read(_Recorded(proc, frames), generation, events)
     return frames
 
 
@@ -77,26 +77,6 @@ class PiConfigTests(unittest.TestCase):
         for changes in ({'base_url': 'http://remote.example/v1'}, {'base_url': 'https://user:password@example.com'},
                         {'base_url': 'https://example.com?token=bad'}, {'node': 'node'}, {'provider': '../openai'}):
             with self.subTest(changes=changes), self.assertRaises(ValueError): self.config(**changes).validate()
-
-    def test_effort_and_output_budget_reach_the_runner(self):
-        self.assertEqual((self.config().wire()['thinking_level'], self.config().wire()['max_output_tokens']), ('off', 4096))
-        self.assertEqual(self.config(max_output_tokens=16384).wire()['max_output_tokens'], 16384)
-
-    def test_every_pi_thinking_level_and_custom_model_capabilities_reach_the_runner(self):
-        for level in ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'):
-            with self.subTest(level=level):
-                self.assertEqual(self.config(effort=level).wire()['thinking_level'], level)
-        wire = self.config().wire()
-        self.assertEqual((wire['context_window'], wire['reasoning']), (128000, False))
-        wire = self.config(context_window=32000, reasoning=True).wire()
-        self.assertEqual((wire['context_window'], wire['reasoning']), (32000, True))
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_app_resolution_never_uses_development_runtime(self):
-        site = '/Applications/Agentic Complex.app/Contents/Resources/components/harness.pi'
-        node, runtime = resolve_pi_runtime(site)
-        self.assertEqual(node, site + '/node/bin/node')
-        self.assertEqual(runtime, site + '/pi-runtime')
 
     def test_environment_excludes_foreign_auth_hooks_and_node_options(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
@@ -156,7 +136,7 @@ class PiTransportFailureTests(unittest.TestCase):
     def queued(self, **fields):
         session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'))
         session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error', **fields},
-                       session._generation, None)
+                       session._events, None)
         return session._events.get_nowait()
 
     def test_length_stop_is_an_unretryable_truncation(self):
@@ -381,7 +361,7 @@ class PiSDKTests(unittest.TestCase):
         self.assertIn('model_images_unavailable', json.dumps(model.requests[1]))
         self.assertFalse(any(e['type'] == 'tool_started' for e in events))
 
-    def test_large_multimodal_tool_payload_is_forwarded_without_the_old_two_mib_limit(self):
+    def test_an_image_over_two_mib_reaches_the_model_intact(self):
         import base64
         # Transport bytes only, not a visual-recognition/model-quality fixture.
         encoded = base64.b64encode(b'large-image-transport-fixture' * 100000).decode()

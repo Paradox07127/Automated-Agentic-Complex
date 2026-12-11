@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -51,7 +52,7 @@ class _Recorded:
 
 def capture_frames(session):
     frames, read = [], session._read
-    session._read = lambda proc, generation: read(_Recorded(proc, frames), generation)
+    session._read = lambda proc, generation, events: read(_Recorded(proc, frames), generation, events)
     return frames
 
 
@@ -499,6 +500,29 @@ class CodexPrewarmTests(unittest.TestCase):
         child.wait(timeout=5)
 
 
+class CodexRunnerExitTests(unittest.TestCase):
+    def test_a_runner_whose_init_fails_exits_cleanly_while_its_stdin_is_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.Popen([sys.executable, "-I", "-B", codex_runner.__file__], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            try:
+                proc.stdin.write((json.dumps({"v": 1, "type": "init", "system_prompt": "Fixture", "tools": [],
+                                              "config": {"state_dir": tmp, "model": "fixture"}}) + "\n").encode())
+                proc.stdin.flush()
+                frame = json.loads(proc.stdout.readline())
+                code = proc.wait(10)
+                stderr = proc.stderr.read().decode()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                for stream in (proc.stdin, proc.stdout, proc.stderr):
+                    stream.close()
+        self.assertEqual((frame["type"], frame["code"]), ("error", "local_cli_path_required"))
+        self.assertEqual(code, 0, stderr)
+        self.assertNotIn("Fatal Python error", stderr)
+
+
 # An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood") or with the
 # turn's end ("complete"), and ends the turn once turn/interrupt names it. turn/steer is taken, or refused as a review
 # turn's ("not-steerable"). argv[2], if given, records each request.
@@ -675,7 +699,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertIsNone(c8.check(frames))
                 self.assertEqual((capabilities["tool_injection"], capabilities["native_questions"]), ("dynamic_tools", False))
 
-    def test_original_png_larger_than_old_ipc_limit_reaches_native_model(self):
+    def test_a_png_over_two_mib_reaches_the_model_intact(self):
         import base64, random, struct, zlib
         width,height=1400,700
         pixels=random.Random(42).randbytes(width*height*3)

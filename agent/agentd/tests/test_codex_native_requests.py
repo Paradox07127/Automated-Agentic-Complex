@@ -39,7 +39,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                        'questions': [{'id': 'q', 'header': 'Choice', 'question': 'Which?',
                                       'options': [{'label': 'A', 'description': 'First'}]}]}
 
-    async def test_k10_resume_installs_structured_original_call_and_output(self):
+    async def test_an_answered_question_is_replayed_as_its_original_call_and_output(self):
         self.runner.model = 'model'
         await self.client.events.put({'method': 'turn/completed', 'params': {'turn': {'id': 'turn', 'status': 'completed'}}})
         await self.runner.run({'prompt': 'original-goal', 'ask_user_result': {
@@ -54,7 +54,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             'output': '{"answers": {"q": ["real-answer"]}}'})
         self.assertNotIn('private-question', json.dumps([item for item in history if item.get('role') == 'user']))
 
-    async def test_k10_timeout_explicitly_declines_request(self):
+    async def test_a_question_that_times_out_is_declined_and_interrupts(self):
         self.runner.config['tool_timeout'] = .001
         await self.client.answer({'id': 19, 'method': 'item/tool/requestUserInput', 'params': self.params})
         self.assertEqual(self.client.writes, [{'id': 19, 'error': {

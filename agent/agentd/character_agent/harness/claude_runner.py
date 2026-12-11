@@ -81,9 +81,9 @@ def tool_key(name, args):
 class ClaudeCli:
     """stream-json over the CLI's stdio, one JSON message per line each way; control requests carry a request_id."""
 
-    def __init__(self, argv, env, cwd, on_message, on_exit, on_hook):
+    def __init__(self, argv, env, cwd, on_message, on_exit):
         self.argv, self.env, self.cwd = argv, env, cwd
-        self.on_message, self.on_exit, self.on_hook = on_message, on_exit, on_hook
+        self.on_message, self.on_exit = on_message, on_exit
         self.proc = None
         self.pending = {}
         self.write_lock = asyncio.Lock()
@@ -147,11 +147,8 @@ class ClaudeCli:
                     else:
                         future.set_exception(RunnerFailure("claude_control_rejected"))
                 elif kind == "control_request":
-                    # Permission prompts are off; a hook the runner did not register and anything else asked is refused.
-                    request = message.get("request") if isinstance(message.get("request"), dict) else {}
-                    output = self.on_hook(request) if request.get("subtype") == "hook_callback" else None
-                    asyncio.create_task(self.refuse(message.get("request_id")) if output is None else
-                                        self.answer(message.get("request_id"), output))
+                    # Permission prompts are off and the runner registers no hook; anything the CLI asks is refused.
+                    asyncio.create_task(self.refuse(message.get("request_id")))
                 elif kind != "control_cancel_request":
                     self.on_message(message)
         except ValueError:
@@ -170,13 +167,6 @@ class ClaudeCli:
         except RunnerFailure:
             pass
 
-    async def answer(self, request_id, response):
-        try:
-            await self.write({"type": "control_response", "response": {"subtype": "success", "request_id": request_id,
-                                                                       "response": response}})
-        except RunnerFailure:
-            pass
-
     async def disconnect(self):
         if self.proc:
             # The CLI shares the runner's process group, which agentd ends.
@@ -192,11 +182,12 @@ class ClaudeRunner(Runner):
         self.model = ""
         self.tools = []
         self.inventory_verified = False
-        self.failure = None
         self.ready_sent = False
         # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
         self.tool_ids = defaultdict(deque)
         self.seen_tool_ids = set()
+        # Cancelled turns the CLI did not stop and has not yet sent the result of; their output belongs to no run.
+        self.abandoned = 0
         self.total_cost_usd = 0.0
         self.workspace = None
         self.bridge = None
@@ -231,7 +222,7 @@ class ClaudeRunner(Runner):
             cwd.mkdir(mode=0o700, parents=True)
         env = {**os.environ, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
         self.client = ClaudeCli(cli_argv(str(Path(cli).resolve()), config), env, str(cwd), self.cli_message,
-                                self.cli_exited, self.hook)
+                                self.cli_exited)
         await self.client.start()
 
     async def initialize(self, message):
@@ -271,8 +262,6 @@ class ClaudeRunner(Runner):
             SERVER: {"type": "stdio", "command": command, "args": args, "env": {}}}}, timeout=120)
         if SERVER not in (servers.get("added") or []) or (servers.get("errors") or {}).get(SERVER):
             raise RunnerFailure("claude_mcp_unavailable")
-        if self.failure:
-            raise RunnerFailure(self.failure)
         extra = {"effort_applied": True} if config.get("effort") else {}
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model, "effort": config.get("effort"),
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": self.inventory_verified,
@@ -281,16 +270,15 @@ class ClaudeRunner(Runner):
                    "cli_pid": self.client.proc.pid, **extra})
         self.ready_sent = True
 
-    def hook(self, request):
-        return None
-
     async def mcp_call(self, name, args):
         if self.native and name == PERMISSION_TOOL and isinstance(args, dict):
-            allowed = await self.permission(args)
+            allowed = not self.abandoned and await self.permission(args)
             decision = {"behavior": "allow"} if allowed else {"behavior": "deny", "message": "The user did not allow this"}
             return {"content": [{"type": "text", "text": json.dumps(decision)}]}
         if name not in self.allowed_names or not isinstance(args, dict):
             return {"isError": True, "content": [{"type": "text", "text": "unknown_tool"}]}
+        if self.abandoned:
+            return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
         ids = self.tool_ids[tool_key(name, args)]
         # The tool_use id names the call, so its tool_request lines up with the model's own item.
         return mcp_result(await self.tool(name, args, ids.popleft() if ids else None))
@@ -311,12 +299,6 @@ class ClaudeRunner(Runner):
             "raw_input": preview_input(raw) if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS})
         return option_id == "allow_once" and not run["cancelled"] and self.active is run
 
-    def fail(self, code):
-        self.failure = code
-        done = self.active.get("done") if self.active else None
-        if done and not done.done():
-            done.set_exception(RunnerFailure(code))
-
     def cli_message(self, message):
         kind = message.get("type")
         if kind == "system" and message.get("subtype") == "init":
@@ -334,6 +316,10 @@ class ClaudeRunner(Runner):
             if unexpected:
                 logging.getLogger(__name__).warning("claude_unexpected_tools: %s", ", ".join(map(str, unexpected)))
             self.inventory_verified = set(tools) == expected
+            return
+        if self.abandoned and kind in ("stream_event", "assistant", "result"):
+            if kind == "result":
+                self.abandoned -= 1
             return
         run = self.active
         # A subagent's messages carry the tool_use id that started it; there is no subagent tool here.
@@ -424,8 +410,6 @@ class ClaudeRunner(Runner):
             prompt = ask_user_prompt(prompt, message["ask_user_result"])
         prompt = history_prompt(prompt, message.get("history"))
         try:
-            if self.failure:
-                raise RunnerFailure(self.failure)
             await self.client.write({"type": "user", "message": {"role": "user", "content": prompt},
                                      "parent_tool_use_id": None, "session_id": self.session_id or "default"})
             result = await run["done"]
@@ -460,12 +444,15 @@ class ClaudeRunner(Runner):
                            status if isinstance(status, int) else None),
                        "error": None if success else outcome})
         except asyncio.CancelledError:
+            # Cancelled while it waited for the result, which the CLI still sends.
+            if run["done"].cancelled():
+                self.abandoned += 1
             self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code),
                        "message": "Claude Code character harness failed"})
-            if self.client.closed or self.failure:
+            if self.client.closed:
                 self._accept({"type": "close"})
         finally:
             if self.active is run:

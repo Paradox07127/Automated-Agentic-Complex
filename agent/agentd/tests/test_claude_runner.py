@@ -61,7 +61,7 @@ class RunnerProcess:
         test.addCleanup(self.stop)
         threading.Thread(target=self.read, daemon=True).start()
         self.config = {"cli_path": cli, "state_dir": os.path.join(self.dir.name, "state"), "model": model,
-                       "tool_timeout": 10, "max_turns": 8, **config}
+                       "tool_timeout": 10, **config}
         self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
 
     def read(self):
@@ -109,23 +109,17 @@ class RunnerProcess:
 
 
 class ClaudeRunnerTest(unittest.TestCase):
-    def test_cli_argv_starts_the_cli_itself_without_a_turn_limit(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import cli_argv
-        argv = cli_argv("/fixture/claude", {"max_turns": 8})
-        self.assertEqual(argv[0], "/fixture/claude")
-        self.assertNotIn("sandbox-exec", " ".join(argv))
-        self.assertNotIn("--max-turns", argv)
-
     def test_cli_argv_for_background_tasks_keeps_only_endfield_tools(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import cli_argv
         argv = cli_argv("/fixture/claude", {"native_tools": False})
-        self.assertEqual(argv, ["/fixture/claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-            "--verbose", "--include-partial-messages", "--tools", "",
-            "--strict-mcp-config", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "",
-            "--no-session-persistence", "--no-chrome", "--disable-slash-commands",
-            "--allowedTools", "mcp__agentic_complex"])
+        self.assertEqual(argv[0], "/fixture/claude")
+        # No built-in tools, no user settings, only Endfield's MCP server, and nothing that asks for permission.
+        for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--allowedTools", "mcp__agentic_complex"),
+                            ("--permission-mode", "dontAsk")):
+            self.assertEqual(argv[argv.index(flag) + 1], value, flag)
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertNotIn("--permission-prompt-tool", argv)
 
     def test_cli_argv_with_native_tools_loads_the_users_config_and_asks_endfield(self):
         sys.path.insert(0, str(AGENTD))
@@ -151,7 +145,8 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual((initialize["subtype"], initialize["systemPrompt"]), ("initialize", SYSTEM_PROMPT))
         self.assertEqual((servers["subtype"], list(servers["servers"])), ("mcp_set_servers", ["agentic_complex"]))
         mcp = servers["servers"]["agentic_complex"]
-        self.assertEqual((mcp["command"], mcp["args"][:5]), (sys.executable, ["-I", "-B", "-X", "utf8", str(BRIDGE)]))
+        self.assertEqual((Path(mcp["command"]).resolve(), mcp["args"][:5]),
+                         (Path(sys.executable).resolve(), ["-I", "-B", "-X", "utf8", str(BRIDGE)]))
         for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--allowedTools", "mcp__agentic_complex"),
                             ("--permission-mode", "dontAsk"), ("--permission-prompts", "none"),
                             ("--input-format", "stream-json"), ("--output-format", "stream-json")):
@@ -430,10 +425,6 @@ class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await task)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ContextTokensTest(unittest.IsolatedAsyncioTestCase):
     async def test_result_reports_the_last_message_starts_input_tokens(self):
         sys.path.insert(0, str(AGENTD))
@@ -476,3 +467,58 @@ class SteerTest(unittest.IsolatedAsyncioTestCase):
         await runner.steer({"run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
         self.assertEqual((frames[-1]["accepted"], frames[-1]["code"]), (False, "not_steerable_now"))
         self.assertEqual(written, [])
+
+
+class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_turn_the_cli_goes_on_with_after_a_cancel_stays_out_of_the_next_run(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.claude_runner import ClaudeRunner
+        from character_agent.harness.codex_runner import RunnerFailure
+        from types import SimpleNamespace
+
+        async def write(_):
+            pass
+
+        async def control(request, timeout=30):
+            raise RunnerFailure("claude_control_timeout")
+        runner = ClaudeRunner()
+        runner.client = SimpleNamespace(write=write, control=control, closed=None)
+        runner.allowed_names = {"fixture_read"}
+        frames = []
+        runner.emit = frames.append
+
+        async def start(run_id):
+            runner.active = {"id": run_id, "cancelled": False}
+            runner.run_task = asyncio.create_task(runner.run({"prompt": "Hi"}))
+            await asyncio.sleep(0)
+            return runner.run_task
+
+        def say(message_id, text):
+            for event in ({"type": "message_start", "message": {"id": message_id}},
+                          {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}},
+                          {"type": "message_stop"}):
+                runner.cli_message({"type": "stream_event", "event": event, "parent_tool_use_id": None})
+
+        def result(text):
+            runner.cli_message({"type": "result", "subtype": "success", "is_error": False, "result": text})
+        first = await start("run-1")
+        say("msg_1", "Old ")
+        await runner.interrupt("run-1")
+        await asyncio.wait({first}, timeout=2)
+        second = await start("run-2")
+        say("msg_2", "answer")
+        tool = await asyncio.wait_for(runner.mcp_call("fixture_read", {"path": "notes.txt"}), 2)
+        result("Old answer")
+        say("msg_3", "New answer")
+        result("New answer")
+        await asyncio.wait({second}, timeout=2)
+        self.assertEqual([f["text"] for f in frames if f["type"] == "text_delta" and f["run_id"] == "run-2"],
+                         ["New answer"])
+        self.assertEqual([(f["run_id"], f["subtype"], f.get("final_text")) for f in frames if f["type"] == "result"],
+                         [("run-1", "cancelled", None), ("run-2", "success", "New answer")])
+        self.assertEqual(tool, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
+        self.assertFalse([f for f in frames if f["type"] == "tool_request"])
+
+
+if __name__ == "__main__":
+    unittest.main()

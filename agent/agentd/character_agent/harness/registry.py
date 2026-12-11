@@ -4,6 +4,8 @@ from typing import Callable, Optional
 
 from infra import paths
 
+from . import deepseek
+
 
 @dataclass(frozen=True)
 class Harness:
@@ -70,7 +72,7 @@ def _cli_common(integration, config, common):
     if not selected or not selected["entry_supported"]:
         raise ValueError("runtime_unavailable")
     common.update(python=integration.python, cli_path=selected["path"],
-                  auth_mode=config["auth_source"], persist_session=False, effort=config.get('_semantic_effort') or config.get('_turn_effort'),
+                  auth_mode=config["auth_source"], effort=config.get('_semantic_effort') or config.get('_turn_effort'),
                   native_home=str(integration.logins.home(config["backend"])) if config["auth_source"] == "product_login" else None)
 
 
@@ -102,9 +104,6 @@ def acp_agent(config):
     launcher = config["acp_launcher"]
     rows = acp_agents.find_local() if launcher == "local" else acp_agents.launchable()
     return next((a for a in rows if a["id"] == config["acp_agent"] and a["source"] == launcher), None)
-
-
-from . import deepseek
 
 
 def _acp_session(integration, config, common, definitions):

@@ -151,6 +151,24 @@ class DiscoveryTests(unittest.TestCase):
                 service.scan(); settled()
                 self.assertEqual(version.call_count, 3)
 
+    def test_a_clock_set_back_expires_the_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = codex_cli(tmp)
+            now = [1000.0]
+            service = DiscoveryService(candidates=[("codex", "local_cli", cli)], clock=lambda: now[0])
+            inspected = []
+            def inspect(candidate):
+                inspected.append(candidate)
+                return {"backend": "codex", "path": str(candidate[2])}
+            with patch.object(service, "_inspect", side_effect=inspect):
+                service.scan()
+                now[0] = 400.0
+                service.scan()
+                for _ in range(250):
+                    if service._background is None: break
+                    time.sleep(0.02)
+                self.assertEqual(len(inspected), 2)
+
     def test_saved_scan_answers_a_new_service_without_probing(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = codex_cli(tmp)

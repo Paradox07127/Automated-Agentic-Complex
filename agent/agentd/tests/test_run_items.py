@@ -76,7 +76,6 @@ class RunItemTests(unittest.TestCase):
         frames.extend([{'type': 'item', 'item_id': 'answer', 'kind': 'assistant_text', 'status': 'completed'},
                        {'type': 'result', 'success': True}])
         writes, rows = self.persist_frames(frames)
-        self.assertLessEqual(len(writes), 2)
         self.assertFalse(any(write['status'] == 'delta' for write in writes))
         self.assertEqual([write['status'] for write in writes], ['started', 'completed'])
         self.assertEqual([write['seq'] for write in writes], [1, 1])
@@ -251,7 +250,7 @@ class RunItemTests(unittest.TestCase):
                            'context': contextvars.copy_context()}
         done = threading.Event()
         session._tool_result = lambda *args: done.set()
-        session._dispatch_tool(None, 0, {'type': 'tool_request', 'run_id': 'run', 'tool_call_id': 'call',
+        session._dispatch_tool(None, 0, session._events, {'type': 'tool_request', 'run_id': 'run', 'tool_call_id': 'call',
             'name': 'lookup', 'args': {'q': 'fixture'}, 'item_id': 'call', 'kind': 'tool_call',
             'phase': 'commentary', 'status': 'started', 'parent_item_id': 'parent'})
         self.assertTrue(done.wait(2))

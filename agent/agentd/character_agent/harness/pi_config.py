@@ -6,7 +6,7 @@ import re
 import shutil
 import sys
 
-from infra.platform import child_environment
+from infra.platform import child_environment, make_private_dir
 from infra.urls import api_url_problem, is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import POLICY
@@ -125,8 +125,7 @@ def user_pi_dirs():
 def pi_runner_environment(state_dir):
     root = Path(state_dir).resolve()
     for child in (root, root / "home", root / "agent", root / "workspace", root / "tmp"):
-        child.mkdir(mode=0o700, parents=True, exist_ok=True)
-        child.chmod(0o700)
+        make_private_dir(child)
     env = {**child_environment(root / "tmp"), "HOME": str(root / "home"), "LANG": "en_US.UTF-8",
            "PI_CODING_AGENT_DIR": str(root / "agent"), "PI_OFFLINE": "1", "DO_NOT_TRACK": "1", "NO_COLOR": "1"}
     # Pi's own tools run the user's programs; on Windows it looks for Git Bash and PowerShell under ProgramFiles.

@@ -16,7 +16,7 @@ from character_agent.harness import transport
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
-from character_agent.harness.transport import HarnessError, ManagedClaudeSession, join_reapers, runner_environment
+from character_agent.harness.transport import HarnessError, ManagedRunnerSession, join_reapers, runner_environment
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
@@ -116,7 +116,7 @@ class ManagedTransportTests(unittest.TestCase):
 
     def session(self, permission_handler=None, **config):
         cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
-        session = ManagedClaudeSession(cfg, [{"name": "fixture", "description": "Test only",
+        session = ManagedRunnerSession(cfg, [{"name": "fixture", "description": "Test only",
                                               "input_schema": {"type": "object"}}],
                                       lambda name, args: {"answer": args["query"]}, permission_handler,
                                       runner_path=self.runner)
@@ -404,15 +404,14 @@ class ManagedTransportTests(unittest.TestCase):
                           node=sys.executable, runtime_dir=str(self.root))
         pi = ManagedPiSession(config, runner_path=self.runner)
         self.sessions.append(pi)
-        for session, module, code in ((self.session(), "transport", "sdk_unavailable"),
-                                      (pi, "pi_transport", "pi_runtime_unavailable")):
-            with self.subTest(module=module):
+        for session, code in ((self.session(), "sdk_unavailable"), (pi, "pi_runtime_unavailable")):
+            with self.subTest(code=code):
                 spawned = []
 
                 def refuse(proc):
                     spawned.append(proc)
                     raise OSError("job assignment refused")
-                with patch(f"character_agent.harness.{module}.track_group", refuse), \
+                with patch("character_agent.harness.transport.track_group", refuse), \
                         self.assertRaisesRegex(HarnessError, code):
                     session.probe("persona")
                 self.assertIsNotNone(spawned[0].poll())
@@ -540,7 +539,7 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertNotIn("fixture-key", text)
         received = [r["frame"] for r in records if r["dir"] == "in"]
         self.assertEqual([f["type"] for f in received], [e["type"] for e in events])
-        self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Claude", self.sessions[0].pid)})
+        self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Runner", self.sessions[0].pid)})
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
@@ -607,6 +606,49 @@ class ManagedTransportTests(unittest.TestCase):
         for url in ("http://example.com", "https://user:pass@api.openai.com", "https://api.openai.com?key=x"):
             with self.assertRaisesRegex(ValueError, "invalid_api_url"):
                 CodexConfig(self.root, "model", "key", cli_path="/fixture/codex", base_url=url, **WORK).validate()
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_a_closed_runners_end_never_reaches_the_next_runners_events(self):
+        class Racing(ManagedRunnerSession):
+            # The old runner's reader is held after its generation check while the next runner starts.
+            old_reader = respawn = None
+
+            @property
+            def _events(self):
+                if self.respawn is not None and threading.current_thread() is self.old_reader:
+                    respawn, self.respawn = self.respawn, None
+                    respawn()
+                return self.__dict__["_events"]
+
+            @_events.setter
+            def _events(self, value):
+                self.__dict__["_events"] = value
+        cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **WORK)
+        session = Racing(cfg, [], runner_path=self.runner)
+        self.sessions.append(session)
+        before = set(threading.enumerate())
+        session.probe("persona")
+        [session.old_reader] = [t for t in threading.enumerate() if t not in before and t.name == "character-runner-reader"]
+        session.respawn = lambda: session._spawn("persona")
+        session.close()
+        session.old_reader.join(10)
+        if session.respawn is not None:
+            # The reader never looked at the session's queue.
+            session.respawn()
+        self.assertEqual(list(session._events.queue), [])
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_a_runner_that_exits_between_turns_is_reaped_at_once(self):
+        session = self.session()
+        list(session.stream("hello", system_prompt="persona"))
+        proc = session._proc
+        proc.kill()
+        deadline = time.monotonic() + 5
+        while session.pid is not None and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertIsNone(session.pid)
+        join_reapers()
+        self.assertTrue(proc.stdout.closed)
 
 
 if __name__ == "__main__":

@@ -2627,3 +2627,133 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         status = self.controller.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']),
                          ('pi', 'bundled', False))
+
+
+class IntegrationLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = IntegrationTests()
+        self.fixture.setUp()
+
+    def tearDown(self):
+        self.fixture.tearDown()
+        self.fixture.doCleanups()
+
+    def test_cancel_stale_task_does_not_cancel_another_runtime(self):
+        f = self.fixture
+        f.server.tasks.create('old-task', 'character', '/synthetic', 'Old task', 'workspace_write')
+        f.server.tasks.transition('old-task', 'approved')
+        f.server.tasks.transition('old-task', 'running')
+        with patch.object(f.controller, 'cancel') as cancel:
+            code, _ = f.request('POST', '/tasks/old-task/cancel', {})
+        self.assertEqual(code, 409)
+        cancel.assert_not_called()
+
+    def test_continuation_text_is_not_a_new_top_level_memory_command(self):
+        f = self.fixture
+        task_id = 'task-1'
+        f.server.tasks.create(task_id, 'character', '/synthetic', 'Goal', 'workspace_write')
+        for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+            f.server.tasks.transition(task_id, state)
+        store = f.controller.store
+        store.begin('old-run', store.conversation_id, f.server.character, 1)
+        store.finish('old-run', 'completed', task_id=task_id)
+        store.checkpoint('old-run', task_id, {'task_id': task_id, 'scope_id': None, 'goal': 'Goal', 'dependencies': []})
+        conn, response = f.open_feed()
+        try:
+            code, body = f.request('POST', '/tasks/task-1/continue', {'text': '记住我喜欢安静'})
+            self.assertEqual(code, 202, body)
+            f.lines_until_final(response)
+        finally:
+            conn.close()
+        self.assertEqual(f.server.memory.active(), [])
+        self.assertEqual(sum(len(session.calls) for session in f.sessions), 1)
+
+    def _expired_default_scope(self):
+        f = self.fixture
+        scope = f.controller.workspace.create_scope([str(f.inputs)], str(f.root / 'out'), ttl=10)
+        f.controller.settings.save({**f.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
+        f.controller.workspace.clock = lambda: scope['expires_at'] + 1
+        return scope
+
+    def test_expired_default_scope_does_not_block_conversation_or_extend_permission(self):
+        f = self.fixture
+        scope = self._expired_default_scope()
+        body, _ = f.line('你好，今天想聊一会儿')
+        self.assertEqual(body['scope_warning'], 'scope_expired')
+        self.assertIsNone(f.controller.store.get(body['run_id'])['scope_id'])
+        self.assertEqual(f.controller.workspace.get_scope(scope['scope_id'])['expires_at'], scope['expires_at'])
+        with self.assertRaisesRegex(ValueError, 'scope_expired'):
+            f.controller.workspace.validate_scope(scope['scope_id'])
+
+    def test_expired_default_scope_warns_once_and_is_no_longer_the_default(self):
+        f = self.fixture
+        self._expired_default_scope()
+        body, _ = f.line('你好，今天想聊一会儿')
+        self.assertEqual(body['scope_warning'], 'scope_expired')
+        self.assertIsNone(f.controller.settings.snapshot()['scope_id'])
+        body, _ = f.line('再聊一句')
+        self.assertNotIn('scope_warning', body)
+
+    def test_unavailable_default_scope_stays_the_default(self):
+        f = self.fixture
+        scope = f.controller.workspace.create_scope([str(f.inputs)], str(f.root / 'out'))
+        f.controller.settings.save({**f.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
+        f.inputs.rename(f.root / 'moved')
+        body, _ = f.line('你好，今天想聊一会儿')
+        self.assertEqual(body['scope_warning'], 'scope_changed')
+        self.assertEqual(f.controller.settings.snapshot()['scope_id'], scope['scope_id'], "a folder can come back")
+
+    def test_explicit_expired_scope_is_refused_before_model_request(self):
+        f = self.fixture
+        scope = self._expired_default_scope()
+        code, body = f.request('POST', '/say', {'text': '请整理这些资料', 'scope_id': scope['scope_id']})
+        self.assertEqual(code, 409, body)
+        self.assertEqual(body['error'], 'scope_expired')
+        self.assertEqual(f.sessions, [])
+        self.assertEqual(f.controller.store.list(), [])
+
+    def test_temporary_harness_only_reads_explicit_memory_and_keeps_no_persistent_words(self):
+        f = self.fixture
+        explicit = f.server.memory.add('I prefer quiet venues.', 'asserted_by_user', kind='preference')
+        confirmed = f.server.memory.add('I prefer short answers.', 'confirmed_by_user', kind='preference')
+        inferred = f.server.memory.add('Synthetic inferred preference.', 'inferred_hypothesis', kind='preference')
+
+        def script(session, prompt, options):
+            profile = yield from session.use(options, 'personal_profile', {})
+            self.assertEqual({row['id'] for row in profile['items']}, {explicit, confirmed})
+            hidden = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': inferred})
+            self.assertEqual(hidden['error']['code'], 'source_unavailable')
+            for source in ('history', 'episodes', 'commitments'):
+                denied = yield from session.use(options, 'knowledge_read', {'source': source, 'id': 'synthetic'})
+                self.assertEqual(denied['error']['code'], 'source_not_permitted')
+            behavior = yield from session.use(options, 'behavior_context', {})
+            self.assertFalse(behavior['available'])
+            for name in ('artifact_write', 'desktop_act', 'task_plan'):
+                refused[name] = (yield from session.use(options, name, {}))['error']['code']
+            yield {'type': 'result', 'success': True, 'final_text': 'Temporary answer.'}
+
+        refused = {}
+
+        f.script = script
+        body, _ = f.line('search temporary-synthetic-private-text', no_memory=True)
+        self.assertEqual(body['runtime'], 'pi')
+        self.assertEqual(f.server.history.export(), [])
+        self.assertEqual(f.server.tasks.list(), [])
+        self.assertEqual(len(f.server.memory.active()), 3)
+        names = {tool['name'] for tool in f.definitions[-1]}
+        self.assertEqual(refused, {name: 'tool_not_allowed_in_mode' if name in names else 'tool_not_available' for name in refused})
+        self.assertEqual(set(refused), {'artifact_write', 'desktop_act', 'task_plan'})
+        self.assertNotIn('temporary-synthetic-private-text', str(f.controller.store.list()))
+
+    def test_temporary_request_rejects_persistent_task_parameters_before_admission(self):
+        f = self.fixture
+        for options in ({'expected_outputs': {'artifacts': [{'path': 'private-goal-title.md'}]}},
+                        {'resume_run_id': 'old-run'}):
+            with self.subTest(options=options):
+                code, body = f.request('POST', '/say', {'text': '临时阅读', 'no_memory': True, **options})
+                self.assertEqual(code, 400, body)
+                self.assertEqual(body['error'], 'temporary_action_not_allowed')
+        self.assertEqual(f.sessions, [])
+        self.assertEqual(f.controller.store.list(), [])
+        self.assertEqual(f.server.tasks.list(), [])
+        self.assertEqual(f.controller.workspace.db.execute('SELECT COUNT(*) FROM expectations').fetchone()[0], 0)

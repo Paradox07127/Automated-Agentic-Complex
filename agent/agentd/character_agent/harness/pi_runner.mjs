@@ -492,7 +492,7 @@ process.stdin.on("data", data => {
     const raw = buffer.subarray(0, boundary); buffer = buffer.subarray(boundary + 1);
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
-      const safe = new Set(["pi_node_version_mismatch", "sdk_policy_capability_missing", "credentials_missing",
+      const safe = new Set(["pi_node_version_mismatch", "sdk_policy_capability_missing",
         "pi_model_unavailable", "tool_inventory_mismatch", "invalid_tool_inventory"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });

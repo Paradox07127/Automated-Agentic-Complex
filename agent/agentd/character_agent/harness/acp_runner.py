@@ -19,11 +19,11 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from character_agent.harness.codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child
     from character_agent.harness.tool_bridge import BridgeServer
-    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure, history_prompt
+    from character_agent.harness.transport import MAX_FRAME, classify_failure, history_prompt
 else:
     from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child
     from .tool_bridge import BridgeServer
-    from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure, history_prompt
+    from .transport import MAX_FRAME, classify_failure, history_prompt
 from infra.platform import new_group_options, release_group, signal_group, stop_own_group, track_group
 
 AGENT_EXITED = "acp_agent_exited"
@@ -300,27 +300,12 @@ class AcpRunner(Runner):
         self.workspace = None
         self.bridge = None
 
-    def read(self, loop):
-        """Runner.read, except that once a session exists the end of stdin is a plain close, so the agent
-        still gets session/close instead of a SIGTERM to the whole process group."""
-        try:
-            while True:
-                raw = sys.stdin.buffer.readline(MAX_FRAME + 1)
-                if not raw:
-                    break
-                if len(raw) > MAX_FRAME or not raw.endswith(b"\n"):
-                    raise ValueError("frame_too_large")
-                message = json.loads(raw)
-                if not isinstance(message, dict) or message.get("v") != PROTOCOL_VERSION:
-                    raise ValueError("invalid_protocol")
-                loop.call_soon_threadsafe(self._accept, message)
-        except (ValueError, OSError):
-            loop.call_soon_threadsafe(self._accept, {"type": "protocol_error"})
-        finally:
-            loop.call_soon_threadsafe(self._accept, {"type": "close"})
-            # Before ready, initialize() may be blocked on the agent and there is no session to close.
-            if not self.ready_sent:
-                stop_own_group()
+    def stdin_closed(self):
+        """Once a session exists the end of stdin is a plain close, so the agent still gets session/close instead of
+        a SIGTERM to the whole process group. Before ready, initialize() may be blocked on the agent and there is no
+        session to close."""
+        if not self.ready_sent:
+            stop_own_group()
 
     def capabilities(self):
         return {"cancel": "native", "tool_injection": "mcp_stdio", "builtin_tools": "unverified",
@@ -331,7 +316,6 @@ class AcpRunner(Runner):
         if self.client is not None:
             raise RunnerFailure("already_initialized")
         config = self.config = message.get("config", {})
-        sys.path[:0] = config.get("site_dirs", [])
         argv, agent_env, state_dir = config["agent_command"], config.get("agent_env") or {}, config["state_dir"]
         definitions = message.get("tools", [])
         if not isinstance(definitions, list) or len(definitions) > 128:

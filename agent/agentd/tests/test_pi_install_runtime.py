@@ -42,13 +42,15 @@ class InstallEnvironmentTest(unittest.TestCase):
             for name in ("package.json", "dependencies.json", "RUNTIME.md"):
                 (source / name).write_text("{}", encoding="utf-8")
             (source / "package-lock.json").write_text(json.dumps(
-                {"packages": {"": {}, "node_modules/example": {"version": "1.0.0"}}}), encoding="utf-8")
+                {"packages": {"": {}, "node_modules/example": {"version": "1.0.0"}, PI: {"version": "9.9.9"}}}),
+                encoding="utf-8")
 
             def npm_ci(*_, **__):
-                package = destination / "node_modules/example"
-                package.mkdir(parents=True)
-                (package / "package.json").write_text(json.dumps({"name": "example", "version": "1.0.0"}), encoding="utf-8")
-                (package / "LICENSE").write_bytes(notice)
+                for relative, name, version in (("node_modules/example", "example", "1.0.0"), (PI, "pi", "9.9.9")):
+                    package = destination / relative
+                    package.mkdir(parents=True)
+                    (package / "package.json").write_text(json.dumps({"name": name, "version": version}), encoding="utf-8")
+                    (package / "LICENSE").write_bytes(notice)
             with mock.patch.object(pi_install_runtime.subprocess, "run", npm_ci), \
                     mock.patch.object(pi_install_runtime, "bundle_runtime"):
                 manifest = pi_install_runtime.install_runtime(destination, Path(__file__).resolve(), platform="darwin-arm64",
@@ -56,6 +58,7 @@ class InstallEnvironmentTest(unittest.TestCase):
             self.assertIn(notice, (destination / pi_install_runtime.LICENSES).read_bytes())
         self.assertEqual(manifest["packages"][0]["license_files"],
                          [{"name": "LICENSE", "sha256": hashlib.sha256(notice).hexdigest()}])
+        self.assertEqual(manifest["pi_version"], "9.9.9")
 
 
 class BundleTest(unittest.TestCase):
