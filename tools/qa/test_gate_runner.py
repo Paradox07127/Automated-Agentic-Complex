@@ -201,6 +201,31 @@ class StubTree(unittest.TestCase):
                                                           'PRIVATE-P ok'])
         self.assertEqual(self.receipt()['selection']['changed'], ['docs/n.md', 'private/renderer/p/x.py'])
 
+    def test_a_swift_suite_builds_afresh_after_a_c_header_its_modules_name_changes(self):
+        # SwiftPM does not recompile Swift against a changed header of a system library module: stale struct layouts.
+        bin_dir = Path(self.tmp.name, 'bin')
+        write(bin_dir / 'swift', '#!/bin/bash\n[ -e .build/gate/obj ] && echo reused >> ../builds || echo fresh >> ../builds\n'
+                                 'mkdir -p .build/gate && touch .build/gate/obj\n', mode=0o755)
+        write(self.root / 'pkg/Package.swift', 'let package = Package(dependencies: [.package(path: "../dep")])\n')
+        write(self.root / 'dep/Package.swift', '')
+        write(self.root / 'dep/Sources/C/module.modulemap', 'module C [system] {\n    header "../../../include/c.h"\n}\n')
+        write(self.root / 'include/c.h', '#include "inner.h"\n')
+        write(self.root / 'include/inner.h', 'typedef struct { int a; int b; } c_t;\n')
+        doc = dict(SUITES, suites=dict(SUITES['suites'], swift=dict(run=['swift', 'test', '--scratch-path', '.build/gate'],
+                                                                     cwd='pkg', parse='exit',
+                                                                     line={'pass': 'SWIFT ok', 'fail': 'SWIFT fail'})),
+                   profiles=dict(SUITES['profiles'], swift={'phases': [{'lanes': [['swift']]}]}))
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
+        env = dict(os.environ, AGENTD_PYTHON=sys.executable, PATH=f'{bin_dir}:{os.environ["PATH"]}')
+        for change in (None, None, 'typedef struct { int a; int pad; int b; } c_t;\n'):
+            if change:
+                write(self.root / 'include/inner.h', change)
+            result = subprocess.run([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                     '--logs', str(self.logs), '--profile', 'swift'], capture_output=True, text=True,
+                                    env=env, timeout=300)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(Path(self.root, 'builds').read_text().split(), ['fresh', 'reused', 'fresh'])
+
     def test_sigterm_kills_the_running_suite_and_exits_143(self):
         pid_file = Path(self.tmp.name, 'slow.pid')
         doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done')),

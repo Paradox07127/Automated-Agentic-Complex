@@ -415,7 +415,7 @@ def run_command(argv, cwd, env, log, timeout):
 def stopped(_signum, _frame):
     """SIGTERM: kills the suites running now, each in a session a signal to gate.py's group does not reach."""
     for pid in list(RUNNING):
-        with contextlib.suppress(ProcessLookupError):
+        with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for a group of zombies only
             os.killpg(pid, signal.SIGKILL)
     os._exit(128 + signal.SIGTERM)
 
@@ -457,6 +457,52 @@ def run_suite(suite, ctx):
         return run_one(suite, ctx)
 
 
+def c_headers(package):
+    """The C headers that the module.modulemap files of a SwiftPM package and of its local dependencies name, with the
+    headers they include by quoted name."""
+    seen, todo, headers = set(), [Path(package).resolve()], set()
+    while todo:
+        root = todo.pop()
+        if root in seen:
+            continue
+        seen.add(root)
+        manifest = root / 'Package.swift'
+        if manifest.is_file():
+            todo += [(root / path).resolve() for path in re.findall(r'\.package\(\s*path:\s*"([^"]+)"', manifest.read_text())]
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [name for name in dirs if name != '.build']
+            if 'module.modulemap' in files:
+                text = Path(directory, 'module.modulemap').read_text()
+                headers |= {Path(directory, name).resolve() for name in re.findall(r'header\s+"([^"]+)"', text)}
+    todo = list(headers)
+    while todo:
+        header = todo.pop()
+        for name in re.findall(r'#\s*include\s+"([^"]+)"', header.read_text(errors='replace')):
+            included = (header.parent / name).resolve()
+            if included.is_file() and included not in headers:
+                headers.add(included)
+                todo.append(included)
+    return sorted(headers)
+
+
+def fresh_swift_build(suite, cwd):
+    """Empties a swift suite's --scratch-path when the C headers its modules name changed since it was built: SwiftPM
+    does not recompile Swift against them, and stale objects read old struct layouts."""
+    run = suite['run']
+    if run[0] != 'swift' or '--scratch-path' not in run:
+        return
+    scratch = cwd / run[run.index('--scratch-path') + 1]
+    digest = hashlib.sha256()
+    for header in c_headers(cwd):
+        digest.update(str(header).encode() + b'\0' + header.read_bytes())
+    stamp = scratch / 'c-headers.sha256'
+    if stamp.is_file() and stamp.read_text() == digest.hexdigest():
+        return
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir(parents=True)
+    stamp.write_text(digest.hexdigest())
+
+
 def run_one(suite, ctx):
     start = time.time()
     logs = Path(ctx['logs'])
@@ -488,8 +534,9 @@ def run_one(suite, ctx):
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
         log = f'{suite["id"]}.log'
-        code, output = run_command(command(suite, ctx), Path(ctx['repo']) / fill(suite.get('cwd', '.'), ctx), env,
-                                   logs / log, timeout)
+        cwd = Path(ctx['repo']) / fill(suite.get('cwd', '.'), ctx)
+        fresh_swift_build(suite, cwd)
+        code, output = run_command(command(suite, ctx), cwd, env, logs / log, timeout)
     result = evaluate(suite, output, code, modules)
     if code == 124:
         result.lines.append(f'{suite["id"]}: FAIL timed out after {timeout} s')

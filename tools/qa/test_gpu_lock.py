@@ -83,7 +83,7 @@ class FifoLock(unittest.TestCase):
                 pass
         try:
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):  # Darwin: EPERM for a group left with zombies only
             pass
         proc.wait()
 

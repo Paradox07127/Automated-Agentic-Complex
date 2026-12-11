@@ -220,7 +220,7 @@ def run(name, label, argv, yields, exclusive=False):
         # A --yield command runs in a group of its own so that yielding stops it alone; nothing it left there may
         # outlive its turn. Without --yield it stays in the caller's group, which a caller's killpg reaches.
         if yields:
-            with contextlib.suppress(ProcessLookupError):
+            with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for zombies only
                 os.killpg(child.pid, signal.SIGKILL)
     def stop(child, signum):
         child.send_signal(signum)
