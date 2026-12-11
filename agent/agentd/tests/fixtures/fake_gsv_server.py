@@ -34,10 +34,33 @@ SEGMENT_SAMPLES = 2400  # 48 kHz samples per segment
 
 def record(who, **extra):
     path = os.environ.get("FAKE_GSV_RECORD")
-    if path:
-        with open(path, "a", encoding="utf-8") as file:
-            file.write(json.dumps({"who": who, "pid": os.getpid(), "argv": sys.argv[2:], "at": time.time(), **extra})
-                       + "\n")
+    if not path:
+        return
+    line = (json.dumps({"who": who, "pid": os.getpid(), "argv": sys.argv[2:], "at": time.time(), **extra}) + "\n").encode()
+    if os.name != "nt":
+        with open(path, "ab") as file:
+            file.write(line)
+        return
+    # Windows' "a" mode seeks to the end and then writes, so processes recording at once overwrite each other's lines; a
+    # handle opened with only FILE_APPEND_DATA appends each WriteFile whole.
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                     wintypes.DWORD, wintypes.HANDLE]
+    kernel32.WriteFile.argtypes = [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                                   wintypes.LPVOID]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.CreateFileW(path, 0x4, 0x7, None, 4, 0x80, None)  # FILE_APPEND_DATA, share all, OPEN_ALWAYS
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        written = wintypes.DWORD()
+        if not kernel32.WriteFile(handle, line, len(line), ctypes.byref(written), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def segment_pcm(index):

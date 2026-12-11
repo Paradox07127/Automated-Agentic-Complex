@@ -129,6 +129,21 @@ class FakeSpeed(VoiceSpeed):
         return {**super()._environment(), **self.env}
 
 
+class FakeRecordTest(unittest.TestCase):
+    def test_records_appended_by_processes_at_once_each_stay_one_whole_line(self):
+        """The sidecar, the device listing and gsv_server record into one file at the same time."""
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp) / "record.jsonl"
+            script = ("import sys; sys.path.insert(0, sys.argv[1]); import fake_gsv_server as f; "
+                      "[f.record('who', n=n, pad='x' * 200) for n in range(300)]")
+            procs = [subprocess.Popen([sys.executable, "-I", "-c", script, str(FIXTURES)],
+                                      env={**os.environ, "FAKE_GSV_RECORD": str(record)}) for _ in range(6)]
+            for proc in procs:
+                self.assertEqual(proc.wait(timeout=60), 0)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len([json.loads(line) for line in lines]), 1800)
+
+
 class VoiceSpeedTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
