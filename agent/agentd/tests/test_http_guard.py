@@ -17,6 +17,8 @@ from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+# Loaded here, not by the first /agent/ request: under gate load that import alone outlasts the 2 s reply timeouts.
+import character_agent.routes.http  # noqa: E402,F401
 from daemon.constants import RECEIPTS_KEPT  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
