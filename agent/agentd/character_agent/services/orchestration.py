@@ -1,4 +1,6 @@
 """Run-scoped goal/job tools. Workers cannot recursively create more workers."""
+import hashlib
+
 from character_agent.services.interactions import REFUSED, approved
 from brain.language import localized
 
@@ -19,6 +21,8 @@ WORK_CARD = {
     'en': {'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}', 'cancelled': 'Cancel goal: {}'},
     'ja': {'continue': 'タスクを続ける：{}（{}）', 'completed': '目標を完了する：{}', 'cancelled': '目標を取り消す：{}'},
 }
+# Tools that create something: the same call again in one turn returns the first result instead of a second one.
+CREATES = ('background_start', 'goal_create', 'schedule_propose')
 # The schedule fields a card's action relies on; a change to any while it waits voids the approval.
 SCHEDULE_SHOWN = ('title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id')
 
@@ -41,8 +45,9 @@ class OrchestrationTurn:
         self.character_id, self.scope_id, self.source_run_id = character_id, scope_id, source_run_id
         self.current = lambda: False
         self.spawned = []
+        self._writes = {}
         from character_agent.services.reminders import ReminderTurn
-        self.reminders = ReminderTurn(controller, text, source_run_id)
+        self.reminders = ReminderTurn(controller, source_run_id)
         from character_agent.services.focus_tool import FocusTurn
         self.focus = FocusTurn(controller)
         from character_agent.services.dispatch_tool import DispatchTurn
@@ -102,7 +107,7 @@ class OrchestrationTurn:
                  'Applies directly and returns the new settings.', settings)]
         base = [*ReminderTurn.tool_definitions(), *FocusTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
         if not jobs:
-            return [*base, *settings_tools]
+            return base
         return [*base,
             tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
                  'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
@@ -167,6 +172,11 @@ class OrchestrationTurn:
             value = self.focus.call(name, args, tool_call_id)
         elif name in {t['name'] for t in self.dispatch.tool_definitions()}:
             value = self.dispatch.call(name, args, tool_call_id)
+        elif name in CREATES:
+            key = hashlib.sha256(repr([self.source_run_id, name, args]).encode()).hexdigest()
+            value = self._writes.get(key) or self._dispatch(name, args)
+            if 'error' not in value:
+                self._writes[key] = value
         else:
             value = self._dispatch(name, args)
         return self.controller.knowledge().sanitize(value, part='orchestration')
@@ -174,17 +184,17 @@ class OrchestrationTurn:
     def _dispatch(self, name, args):
         c = self.controller
         if not self.current(): return {'error': {'code': 'run_cancelled'}}
-        definitions = {d['name']: d['input_schema'] for d in self.catalog()}
+        definitions = {d['name']: d['input_schema'] for d in self.tool_definitions()}
         from character_agent.services.workspace import _validate_arguments
         try:
             if name not in definitions: raise ValueError('unknown_orchestration_tool')
             _validate_arguments(args, definitions[name])
+            if c.jobs is None:
+                raise ValueError('job_store_unavailable')
             if name == 'settings_read':
                 return self._settings_read()
             if name == 'settings_update':
                 return self._settings_update(args)
-            if c.jobs is None:
-                raise ValueError('job_store_unavailable')
             if name in ('schedule_propose', 'schedules_list', 'schedule_update'):
                 store = c.server.schedules_store()
                 if store is None:

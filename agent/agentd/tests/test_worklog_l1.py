@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
+from personal.worklog import WorkLog
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
@@ -96,6 +97,7 @@ class WorkLogL1Test(unittest.TestCase):
         memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None)
+        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.sanitized = []
 
         def sanitize(value, part="knowledge"):
@@ -253,6 +255,54 @@ class WorkLogL1Test(unittest.TestCase):
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual(self.rows(), [])
+
+    def test_a_delete_after_the_frames_are_read_keeps_their_segment_out(self):
+        self.session()
+        self.service.client = Client([summary()])
+        get = self.obs.get
+
+        def get_then_delete(ident):
+            row = get(ident)
+            self.service.log.clear()
+            return row
+        self.obs.get = get_then_delete
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.service.client.calls, [])
+
+    def test_add_segment_with_a_passed_generation_writes_nothing(self):
+        log = self.service.log
+        generation = log.generation
+        log.clear()
+        self.assertIsNone(log.add_segment("agent_session", "s1", T0, T0 + MIN, input_sha256="h",
+                                          requires=["agent_sessions"], sources=["obs-1"], generation=generation))
+        self.assertEqual(self.rows(), [])
+
+    def test_a_delete_resets_what_the_service_remembers(self):
+        self.session()
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertTrue(self.service.held)
+        service = self.service
+        service.tasks_at, service.tasks_asked = self.now, {"ses-x"}
+        service.days_tried, service.refreshed = {("day", "2026-11-04", True): (3, self.now)}, ("2026-11-04", 6)
+        service.log.clear()
+        self.paused = True
+        service.tick(self.now)
+        self.assertEqual((service.held, service.tasks_at, service.tasks_asked, service.days_tried, service.refreshed,
+                          service.held_generation), ({}, 0.0, set(), {}, (None, 0), service.log.generation))
+
+    def test_segments_outside_the_recent_window_leave_held(self):
+        self.session()
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual([key[2] for key in self.service.held], [T0])
+        self.now = T0 + 3 * 86400
+        self.service.tick(self.now)
+        self.assertEqual(self.service.held, {})
 
 
 

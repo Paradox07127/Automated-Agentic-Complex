@@ -1,4 +1,4 @@
-"""settings_read and settings_update: a few of the user's settings, each change behind a one-time approval card."""
+"""settings_read and settings_update: a few of the user's settings, each change applied directly."""
 from pathlib import Path
 import sys
 import time
@@ -104,7 +104,7 @@ class SettingsToolTests(unittest.TestCase):
         self.assertIsNone(self.server.paused_until)
         self.assertIsNone(result['paused_until'])
 
-    def test_settings_outside_the_list_are_refused_before_any_card(self):
+    def test_settings_outside_the_list_are_refused_and_nothing_changes(self):
         before = self.state()
         for args in ({}, {'backend': 'codex'}, {'scope_id': 'scope-1'}, {'blacklist': []}, {'credential': 'x'},
                      {'quiet_enabled': True, 'history_retention': '7d'}):
@@ -114,7 +114,7 @@ class SettingsToolTests(unittest.TestCase):
         self.assertEqual(self.state(), before)
         self.controller.configure.assert_not_called()
 
-    def test_invalid_values_are_refused_before_any_card(self):
+    def test_invalid_values_are_refused_and_nothing_changes(self):
         before = self.state()
         for args in ({'quiet_ranges': [[1440, 8]]}, {'quiet_ranges': [[8, 8]]}, {'quiet_ranges': [[8]]},
                      {'quiet_ranges': [[-1, 8]]}, {'quiet_ranges': [[1, 2]] * 9}, {'quiet_ranges': [[1.0, 2]]},
@@ -126,14 +126,16 @@ class SettingsToolTests(unittest.TestCase):
                 self.controller.interactions.approve.assert_not_called()
         self.assertEqual(self.state(), before)
 
-    def test_settings_update_works_without_jobs(self):
+    def test_settings_tools_are_withheld_without_jobs(self):
         self.controller.jobs = None
         turn = self.turn()
-        self.assertEqual(set(turn.call('settings_read', {})), READ)
-        result = turn.call('settings_update', {'companion_mode': False})
-        self.assertFalse(result['companion_mode'])
-        self.assertNotIn('goal_create', [d['name'] for d in turn.tool_definitions()])
-        self.assertIn('settings_update', [d['name'] for d in turn.tool_definitions()])
+        before = self.state()
+        offered = [d['name'] for d in turn.tool_definitions()]
+        self.assertFalse({'settings_read', 'settings_update', 'goal_create'} & set(offered))
+        self.assertIn('error', turn.call('settings_read', {}))
+        self.assertIn('error', turn.call('settings_update', {'companion_mode': False}))
+        self.assertEqual(self.state(), before)
+        self.controller.configure.assert_not_called()
 
     def test_dispatch_is_offered_only_where_a_task_ledger_takes_it(self):
         self.controller.jobs = None

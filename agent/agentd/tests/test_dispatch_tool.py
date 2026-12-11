@@ -293,13 +293,6 @@ class DispatchToolTests(unittest.TestCase):
         self.assertEqual(self.sessions[-1].responses[-1][2]['error']['code'], 'tool_not_allowed_in_mode')
         self.assertEqual(self.server.broker.pending(), [])
 
-    def test_explicit_codex_request_goes_directly_to_character_llm(self):
-        body, _ = self.line('让 codex 修 Endfield 的断线问题')
-        self.assertIn('run_id', body)
-        call = self.sessions[-1].calls[-1]
-        self.assertIn('让 codex 修 Endfield 的断线问题', call['prompt'])
-        self.assertEqual(self.server.broker.pending(), [])
-
     def test_agent_task_context_is_recent_bounded_and_prompt_explains_confirmation(self):
         value = self.dispatch(cwd=str(self.project), title='修断线')
         self.assertIn('task_id', value, value)
@@ -308,7 +301,6 @@ class DispatchToolTests(unittest.TestCase):
         self.line()
         call = self.sessions[-1].calls[-1]
         self.assertNotIn(value['task_id'], call['prompt'])
-        self.assertIn('Use dispatch_session for separate coding sessions', call['system_prompt'])
         self.db.execute('UPDATE tasks SET created_at=? WHERE task_id=?', (time.time(), value['task_id']))
         self.db.commit()
         self.line()

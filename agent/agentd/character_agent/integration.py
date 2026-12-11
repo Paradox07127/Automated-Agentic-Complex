@@ -23,7 +23,7 @@ from character_agent.services.memory_service import MemoryJournal
 from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
-from character_agent.services.personal import persona_personal_instructions
+from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import RETENTION, ROUTES, RuntimeSettings
@@ -359,7 +359,7 @@ class CharacterAgentController:
                              service_available=motion_service_available(s))
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.reply_language.current(setting)), None if s.memory is None else s.memory.title())
-        system = render_brief_persona(card) + '\n' + persona_personal_instructions(card)
+        system = render_brief_persona(card) + '\n' + PERSONAL_INSTRUCTIONS
         system += ('\n<background_job>\n'
                    'Background job: the user handed you this work and is not waiting on your words; they will read your result directly and '
                    'the character will report it, so it must stand on its own.\n'

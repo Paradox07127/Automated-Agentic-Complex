@@ -4,6 +4,7 @@ import hashlib
 import math
 
 from character_agent.services.workspace import _validate_arguments
+from infra import plugins
 
 
 def tool(name, description, properties, required=()):
@@ -12,8 +13,8 @@ def tool(name, description, properties, required=()):
 
 
 class ReminderTurn:
-    def __init__(self, controller, text, source_run_id):
-        self.controller, self.text, self.run_id = controller, text, source_run_id
+    def __init__(self, controller, source_run_id):
+        self.controller, self.run_id = controller, source_run_id
         self.current = lambda: False
 
     def open(self, current):
@@ -21,6 +22,8 @@ class ReminderTurn:
 
     @staticmethod
     def tool_definitions():
+        """Completing and snoozing only while personal_agent is on."""
+        personal = plugins.on('personal_agent')
         due = {'type': 'string', 'minLength': 20, 'maxLength': 64,
                'description': 'Future ISO 8601 date and time with an explicit UTC offset, e.g. 2026-11-18T09:00:00+08:00. Ask the user if their date/time is ambiguous.'}
         trigger = {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
@@ -43,13 +46,17 @@ class ReminderTurn:
                  {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500, 'description': 'What to remind about.'}, 'due_at': due,
                   'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'For repeating reminders.'}, 'trigger': trigger},
                  ('text',)),
-            tool('reminder_update', 'Cancel, reschedule, complete or snooze a saved reminder, with its id and current revision from reminders_list. '
-                 'For reschedule and snooze give the new due_at: snooze moves only this occurrence of a repeating reminder, '
-                 'reschedule moves its series too. This changes only the reminder, not the underlying task.',
+            tool('reminder_update', ('Cancel, reschedule, complete or snooze' if personal else 'Cancel or reschedule')
+                 + ' a saved reminder, with its id and current revision from reminders_list. '
+                 + ('For reschedule and snooze give the new due_at: snooze moves only this occurrence of a repeating reminder, '
+                    'reschedule moves its series too.' if personal else
+                    'For reschedule give the new due_at; it moves a repeating reminder\'s series too.')
+                 + ' This changes only the reminder, not the underlying task.',
                  {'reminder_id': {'type': 'string', 'minLength': 1, 'maxLength': 128},
                   'expected_revision': {'type': 'integer', 'minimum': 1, 'description': 'The reminder\'s current revision from reminders_list.'},
-                  'action': {'type': 'string', 'enum': ['cancel', 'reschedule', 'complete', 'snooze']},
-                  'due_at': {**due, 'description': 'reschedule and snooze only: the new time. ' + due['description']}},
+                  'action': {'type': 'string', 'enum': ['cancel', 'reschedule', *(('complete', 'snooze') if personal else ())]},
+                  'due_at': {**due, 'description': ('reschedule and snooze only' if personal else 'reschedule only')
+                             + ': the new time. ' + due['description']}},
                  ('reminder_id', 'expected_revision', 'action')),
         ]
 

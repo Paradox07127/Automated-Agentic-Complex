@@ -103,9 +103,9 @@ class WorkLog:
         self.generation = 0  # each delete adds 1, so a result asked for before it is not stored
 
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
-                    cwd=None, yours=0, agent_events=0, away=False):
+                    cwd=None, yours=0, agent_events=0, away=False, generation=None):
         """A segment waiting for its L1 summary; the same kind, session_key and start update the one row, which waits
-        again when its input changed. Returns its id."""
+        again when its input changed. Returns its id, or None when a delete has passed generation."""
         character_id = self.character()
         ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
@@ -116,6 +116,8 @@ class WorkLog:
                "sources": _dump(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
                "updated_at": now}
         with self.lock:
+            if generation is not None and generation != self.generation:
+                return None
             self.db.execute(
                 f"INSERT INTO session_summaries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
                 " ON CONFLICT(id) DO UPDATE SET end = excluded.end, project = excluded.project, cwd = excluded.cwd,"

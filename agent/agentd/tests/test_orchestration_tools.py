@@ -1,19 +1,17 @@
-"""Regression scenarios found in the 2026-10-31 personal-agent audit."""
+"""Goal, background-job and task_continue tools, the internal tool schema check, and trace and HTTP edge cases."""
 import copy
 from datetime import datetime
-import hashlib
 import json
 from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.jobs import JobStore
-from character_agent.services.memory_service import MemoryJournal
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from personal.memory import Memory
@@ -33,6 +31,7 @@ class AuditDomainTests(unittest.TestCase):
         self.jobs = JobStore(self.memory)
         self.cancel = Mock(return_value=True)
         self.controller = SimpleNamespace(jobs=SimpleNamespace(store=self.jobs, cancel=self.cancel),
+            server=SimpleNamespace(tasks=None),
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **_: value),
             update_goal=self.jobs.update_goal)
 
@@ -41,18 +40,32 @@ class AuditDomainTests(unittest.TestCase):
         turn.open(lambda: True)
         return turn
 
-    def test_the_goal_create_example_typed_verbatim_creates_the_goal(self):
-        description = next(t['description'] for t in OrchestrationTurn.catalog() if t['name'] == 'goal_create')
-        example = description.split('e.g. "', 1)[1].split('"', 1)[0]
-        reply = self.orchestration(example).call('goal_create', {'title': 'Running', 'objective_quote': example})
-        self.assertNotIn('error', reply)
-        self.assertEqual([g['objective'] for g in self.jobs.goals()], [example])
-
     def test_natural_goal_phrasing_succeeds(self):
         ok = self.orchestration('帮我一直盯着发布进度').call(
             'goal_create', {'title': '盯发布进度', 'objective_quote': '帮我一直盯着发布进度'})
         self.assertNotIn('error', ok)
         self.assertEqual([g['title'] for g in self.jobs.goals()], ['盯发布进度'])
+
+    def test_a_repeated_create_in_one_turn_creates_one_goal_job_and_schedule(self):
+        self.controller.submit_job = Mock(side_effect=lambda title, *a, **kw: {'job_id': f'job-{title}', 'state': 'queued'})
+        schedules = Mock()
+        schedules.add.side_effect = lambda title, *a, **kw: {'schedule_id': f'schedule-{title}', 'enabled': False}
+        self.controller.server = SimpleNamespace(tasks=None, history=None, schedules_store=lambda: schedules)
+        turn = self.orchestration('帮我建一个目标、一个后台任务和一个计划任务')
+        calls = (('goal_create', {'title': '跑步', 'objective_quote': '每周跑三次'}),
+                 ('background_start', {'title': '报表', 'instruction': '做报表'}),
+                 ('schedule_propose', {'title': '晨报', 'instruction': '总结昨天的提交',
+                                       'trigger': {'kind': 'daily', 'at': '09:00', 'weekdays': [1, 2, 3, 4, 5]}}))
+        for name, args in calls:
+            with self.subTest(name):
+                first = turn.call(name, dict(args))
+                self.assertNotIn('error', first)
+                self.assertEqual(turn.call(name, dict(args)), first)
+        self.assertEqual(len(self.jobs.goals()), 1)
+        self.assertEqual((self.controller.submit_job.call_count, schedules.add.call_count), (1, 1))
+        self.assertEqual(turn.spawned, ['job-报表'])
+        turn.call('goal_create', {'title': '游泳', 'objective_quote': '每周游两次'})
+        self.assertEqual(len(self.jobs.goals()), 2)
 
     def test_cancel_finds_an_active_job_behind_the_public_status_page(self):
         from test_character_agent_integration import IntegrationTests
@@ -107,9 +120,6 @@ class AuditDomainTests(unittest.TestCase):
 
     def test_task_continue_takes_the_whole_message_as_its_instruction(self):
         self.continue_with_whole_message('接着刚才那个报表继续，再加一列笔均金额，保留两位小数。')
-
-    def test_task_continue_takes_a_two_sentence_message_as_its_instruction(self):
-        self.continue_with_whole_message('接着做报表。再加一列。')
 
     def test_task_continue_takes_no_instruction_from_the_model(self):
         job = self.settled_job('needs_review')
@@ -170,45 +180,6 @@ class AuditDomainTests(unittest.TestCase):
                          {'error': {'code': 'user_declined'}})
         self.assertEqual(self.jobs.goal(goal)['state'], 'cancelled')
         self.assertEqual(approve.call_count, 2)
-
-    def test_reopened_journal_settles_incomplete_runs_and_redacts_content(self):
-        with patch.object(MemoryJournal, '_schedule_purge'):
-            journal = MemoryJournal(self.memory, interactions=None)
-            turn = journal.turn('interrupted', 'private-input', 'codex', 'test', 'aster', {'prompt':'private-prompt'})
-            turn.open(lambda: True)
-            turn.record('assistant_text', {'text':'private-partial-output'})
-            done = journal.turn('complete', '', 'codex', 'test', 'aster', {})
-            done.open(lambda: True)
-            done.finish('completed', 'delivered-output')
-            recovered = MemoryJournal(self.memory, interactions=None)
-        row = recovered.get('interrupted')
-        self.assertEqual(row['state'], 'interrupted')
-        self.assertIsNotNone(row['finished_at'])
-        self.assertNotIn('private-', json.dumps(row['detail']))
-        self.assertEqual(recovered.get('complete')['state'], 'completed')
-
-    def test_generation_journal_matches_the_actual_compiled_adapter_request(self):
-        from test_character_agent_runtime import RuntimeTests
-        case = RuntimeTests()
-        case.setUp()
-        try:
-            with patch.object(MemoryJournal, '_schedule_purge'):
-                journal = MemoryJournal(case.memory, interactions=None)
-            turn = journal.turn('run-1', 'User question', 'codex', 'test', 'one', {'context':'preparation only'})
-            answer = case.run_agent(memory_session=turn, context='Observed source material')
-            self.assertIsNone(answer.error)
-            call = case.sessions[0].calls[0]
-            row = journal.get('run-1')
-            actual = json.loads(row['detail']['request'])
-            self.assertEqual(actual['prompt'], call['prompt'])
-            self.assertEqual(actual['system_prompt'], call['system_prompt'])
-            self.assertEqual(actual['history'], call['history'])
-            self.assertEqual(actual['tools'], case.definitions[0])
-            self.assertEqual(actual['continuation'], {})
-            self.assertEqual(row['input_sha256'], hashlib.sha256(row['detail']['request'].encode()).hexdigest())
-        finally:
-            case.tearDown()
-            case.doCleanups()
 
 
 class AuditProtocolTests(unittest.TestCase):

@@ -5,7 +5,7 @@ from brain.egress import redact
 from brain.language import SYSTEM_RULE
 from brain.persona import catchphrases_in, prompt_user, render_persona
 from character_agent.services import worklog_digest
-from character_agent.services.personal import persona_personal_instructions
+from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from infra.platform import USER_MACHINE
 
 SIDE_INSTRUCTIONS = (
@@ -250,7 +250,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     offered: the tool names this turn's run offers the model."""
     phrases = getattr(mouth, "motion_phrases", None)
     system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + \
-        persona_personal_instructions(card) + "\n" + (SIDE_INSTRUCTIONS if side else foreground_instructions(offered))
+        PERSONAL_INSTRUCTIONS + "\n" + (SIDE_INSTRUCTIONS if side else foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "

@@ -213,7 +213,7 @@ class DeliveryTests(unittest.TestCase):
             {'path': '/out/b.md', 'op': 'modify', 'added': None, 'removed': None, 'run_id': two['run_id']}]})
         self.assertEqual(self.request('GET', '/agent/tasks/job:' + 'f' * 32 + '/files'), (404, {'error': 'not_found'}))
 
-    def test_legacy_and_standalone_tasks_remain_readable(self):
+    def test_a_task_without_runs_is_listed(self):
         self.tasks.create('legacy-task', 'codex', str(self.root), 'Old task', 'read_only')
         [task] = self.service.tasks_page()['tasks']
         self.assertEqual(task['canonical_task_id'], 'task:legacy-task')

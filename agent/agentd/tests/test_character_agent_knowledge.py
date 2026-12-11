@@ -309,6 +309,25 @@ class KnowledgeTests(unittest.TestCase):
         alias_found = self.service.call("knowledge_search", {"query": "简洁", "sources": ["memory"]})
         self.assertEqual(alias_found["items"][0]["id"], alias)
 
+    def test_behavior_tool_honors_availability_consent_ttl_and_dependency_invalidation(self):
+        now, permission = [150], [True]
+        snapshot = {"observed_at": 100, "state": "searching", "source_refs": ["obs-1"]}
+        service = KnowledgeService(permitted=lambda source, item: permission[0],
+                                   behavior_context=lambda: snapshot, clock=lambda: now[0])
+        result = service.call("behavior_context", {})
+        self.assertTrue(result["available"])
+        self.assertEqual(result["items"][0]["authority"], "inferred_hypothesis")
+        self.assertTrue(service.valid())
+        permission[0] = False
+        self.assertFalse(service.valid())
+        self.assertFalse(service.call("behavior_context", {})["available"])
+        permission[0] = True
+        now[0] = 221
+        self.assertFalse(service.valid())
+        self.assertFalse(service.call("behavior_context", {})["available"])
+        snapshot.update(available=False, observed_at=221)
+        self.assertFalse(service.call("behavior_context", {})["available"])
+
 
 if __name__ == "__main__":
     unittest.main()

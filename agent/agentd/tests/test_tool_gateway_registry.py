@@ -144,11 +144,12 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertEqual(seen, [True])
         names = {d['name'] for d in self.definitions[-1]}
         for expected in ('ask_user', 'reminders_list', 'reminder_create', 'reminder_update',
-                         'dispatch_session', 'dispatch_status', 'settings_read', 'settings_update'):
+                         'dispatch_session', 'dispatch_status'):
             self.assertIn(expected, names)
         for job_only in ('schedule_propose', 'schedules_list', 'schedule_update',
                          'goals_list', 'goal_create', 'goal_update',
-                         'background_start', 'background_status', 'background_cancel', 'task_continue'):
+                         'background_start', 'background_status', 'background_cancel', 'task_continue',
+                         'settings_read', 'settings_update'):
             self.assertNotIn(job_only, names)
 
 

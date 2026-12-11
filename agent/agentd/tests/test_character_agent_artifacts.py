@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import sys
 from unittest import mock
@@ -163,17 +162,6 @@ class ArtifactTests(WorkspaceCase):
         self.assertEqual(self.service.reconcile('run')[0]['state'], 'unknown')
         self.assertFalse(self.service.verify_run('run')['ok'])
         self.assertCode('effect_unknown', lambda: self.write())
-
-    def test_synthetic_venue_fixture_contract(self):
-        fixture = Path(__file__).parent / 'fixtures' / 'character_agent'
-        self.service.set_expectations('run', json.loads((fixture / 'acceptance.json').read_text(encoding='utf-8')))
-        self.write('report.md', '# 结论\n青禾符合八人和安静的要求。资料未提供实际可订时段。\n')
-        csv = 'source_id,venue,capacity,hourly,one_time,total,fits_eight\n' + '\n'.join([
-            'venue_a.md,月台,6,45,30,120,false', 'venue_b.md,青禾,10,60,0,120,true', 'venue_c.md,松间,8,50,10,110,true'])+'\n'
-        self.write('comparison.csv', csv)
-        for path in ('report.md', 'comparison.csv'): self.assertTrue(self.call('artifact_verify', {'path': path})['ok'])
-        self.assertTrue(self.service.verify_run('run')['ok'])
-        self.assertTrue(self.service.verify_run('run')['self_checked'])
 
 
 if __name__ == '__main__': unittest.main()

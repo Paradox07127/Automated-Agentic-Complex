@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
+from personal.worklog import WorkLog
 import test_git_state
 import test_worklog_l1 as l1
 
@@ -85,6 +86,7 @@ class WorkLogL2Test(unittest.TestCase):
         memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None)
+        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.language = "zh-Hans"
         controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: self.language), server=self.server, observations=Observations(self.db, self.lock),
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))

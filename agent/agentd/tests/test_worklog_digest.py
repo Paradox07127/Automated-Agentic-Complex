@@ -99,6 +99,18 @@ class WorkLogDigestTest(unittest.TestCase):
                 self.assertEqual([line["text"] for line in made["lines"] if line["tag"] == tag],
                                  ["修重连", "顺便补测试"])
 
+    def test_a_windows_cwd_names_its_project_and_its_worktrees(self):
+        cut = segments(self.work(T0, 30, cwd="C:\\Users\\me\\src\\Endfield\\"), [], T0 + 120 * MIN)
+        self.assertEqual([(s["kind"], s["project"]) for s in cut], [("agent_session", "Endfield")])
+        cwd = "C:\\Users\\me\\src\\Endfield\\.claude\\worktrees\\agent-abc123"
+        cut = segments(self.work(T0, 30, cwd=cwd), [], T0 + 120 * MIN)
+        self.assertEqual(cut[0]["project"], "Endfield")
+        self.assertEqual([line["tag"] for line in digest(cut[0], None)["lines"] if line["text"] == "修重连"],
+                         ["orchestrator"])
+        cut = segments(self.work(T0, 8, session="w1", cwd="C:\\Users\\me\\src\\Endfield-20261104-100000-ab0"), [],
+                       T0 + 120 * MIN)
+        self.assertEqual([(s["kind"], s["project"]) for s in cut], [("worker_batch", "Endfield")])
+
     def test_a_short_session_in_the_main_repository_keeps_the_users_prompt(self):
         frames = [self.frame(T0, "prompt_submit", {"prompt": "跑一下门禁"})]
         frames += [self.frame(T0 + i * MIN, "tool_end", bash("make", "ok"), tool="Bash") for i in range(1, 10)]

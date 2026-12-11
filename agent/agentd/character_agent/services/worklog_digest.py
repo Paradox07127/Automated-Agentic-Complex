@@ -43,9 +43,14 @@ def _role(frame):
     return frame["metadata"].get("role")
 
 
+def _posix(cwd):
+    """cwd with a Windows path's separators as "/"."""
+    return cwd.replace("\\", "/")
+
+
 def _repo(cwd):
     """cwd without a Claude worktree or worker suffix."""
-    path = WORKTREE.sub("", cwd.rstrip("/"))
+    path = WORKTREE.sub("", _posix(cwd).rstrip("/"))
     match = WORKER.match(path)
     return match["repo"] if match else path
 
@@ -114,7 +119,7 @@ def segments(frames, attention_runs, now):
         pieces = _pieces(rows, now)
         cwd = next((f["metadata"]["doc"] for f in reversed(rows) if f["metadata"].get("doc")), None)
         finished = _role(rows[-1]) == "session_end" or now - rows[-1]["at"] >= IDLE
-        if cwd and WORKER.match(WORKTREE.sub("", cwd.rstrip("/"))) or finished and (
+        if cwd and WORKER.match(WORKTREE.sub("", _posix(cwd).rstrip("/"))) or finished and (
                 rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN and sum(_role(f) == "prompt_submit" for f in rows) == 1):
             hour = datetime.datetime.fromtimestamp(rows[0]["at"]).replace(minute=0, second=0, microsecond=0)
             batches.setdefault((_repo(cwd) if cwd else "", hour), []).append((agent, cwd, rows, finished))
@@ -216,7 +221,7 @@ def _fit(made):
 
 def _in_worktree(cwd):
     """A worker's checkout: its prompts are the orchestrating agent's tasks, not the user's words."""
-    return bool(cwd) and bool(WORKER.match(cwd.rstrip("/")) or AGENT_WORKTREE.search(cwd))
+    return bool(cwd) and bool(WORKER.match(_posix(cwd).rstrip("/")) or AGENT_WORKTREE.search(_posix(cwd)))
 
 
 def digest(segment, previous):

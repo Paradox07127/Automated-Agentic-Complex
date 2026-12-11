@@ -1,4 +1,5 @@
 """Actual stores: trusted inputs, mutation receipts, erasure and generation visibility."""
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -358,6 +359,45 @@ class RoleMemoryTests(unittest.TestCase):
         self.now += RUN_KEEP
         self.assertIsNone(self.journal.get('one'))
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM memory_agent_events').fetchone()[0], 0)
+
+    def test_reopened_journal_settles_incomplete_runs_and_redacts_content(self):
+        with patch.object(MemoryJournal, '_schedule_purge'):
+            journal = MemoryJournal(self.memory, interactions=None)
+            turn = journal.turn('interrupted', 'private-input', 'codex', 'test', 'aster', {'prompt':'private-prompt'})
+            turn.open(lambda: True)
+            turn.record('assistant_text', {'text':'private-partial-output'})
+            done = journal.turn('complete', '', 'codex', 'test', 'aster', {})
+            done.open(lambda: True)
+            done.finish('completed', 'delivered-output')
+            recovered = MemoryJournal(self.memory, interactions=None)
+        row = recovered.get('interrupted')
+        self.assertEqual(row['state'], 'interrupted')
+        self.assertIsNotNone(row['finished_at'])
+        self.assertNotIn('private-', json.dumps(row['detail']))
+        self.assertEqual(recovered.get('complete')['state'], 'completed')
+
+    def test_generation_journal_matches_the_actual_compiled_adapter_request(self):
+        from test_character_agent_runtime import RuntimeTests
+        case = RuntimeTests()
+        case.setUp()
+        try:
+            with patch.object(MemoryJournal, '_schedule_purge'):
+                journal = MemoryJournal(case.memory, interactions=None)
+            turn = journal.turn('run-1', 'User question', 'codex', 'test', 'one', {'context':'preparation only'})
+            answer = case.run_agent(memory_session=turn, context='Observed source material')
+            self.assertIsNone(answer.error)
+            call = case.sessions[0].calls[0]
+            row = journal.get('run-1')
+            actual = json.loads(row['detail']['request'])
+            self.assertEqual(actual['prompt'], call['prompt'])
+            self.assertEqual(actual['system_prompt'], call['system_prompt'])
+            self.assertEqual(actual['history'], call['history'])
+            self.assertEqual(actual['tools'], case.definitions[0])
+            self.assertEqual(actual['continuation'], {})
+            self.assertEqual(row['input_sha256'], hashlib.sha256(row['detail']['request'].encode()).hexdigest())
+        finally:
+            case.tearDown()
+            case.doCleanups()
 
 
 

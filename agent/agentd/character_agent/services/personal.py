@@ -19,11 +19,6 @@ You are the user's long-term personal assistant in this character's voice, not a
 </rules>"""
 
 
-def persona_personal_instructions(card=None):
-    """Append to render_persona(card); this does not replace or mutate the card."""
-    return PERSONAL_INSTRUCTIONS
-
-
 def activity_assessment(value, now=None, ttl=120.0):
     """Keep source-labelled activity clues, never infer mental characteristics.
 

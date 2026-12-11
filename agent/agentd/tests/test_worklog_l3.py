@@ -42,6 +42,7 @@ class WorkLogL3Test(unittest.TestCase):
         memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None)
+        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.language = "zh-Hans"
         controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: self.language), server=self.server, observations=Observations(self.db, self.lock),
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))

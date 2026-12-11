@@ -14,7 +14,7 @@ from character_agent.services.memory_pipeline import HEDGE
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from personal.rituals import REPORT_TIME
-from personal.worklog import TASK_FIELDS, WorkLog
+from personal.worklog import TASK_FIELDS
 from sessions.git_state import landed, snapshot
 
 LOG = logging.getLogger(__name__)
@@ -167,9 +167,8 @@ def _timezone():
 class WorkLogService:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
-        memory = self.server.memory
         # One store with the HTTP routes and the privacy deletes, so a delete's generation stops this service's writes.
-        self.log = getattr(self.server, 'worklog', None) or WorkLog(memory.db, lambda: self.server.character, lock=memory.lock, clock=clock)
+        self.log = self.server.worklog
         self.stopped = threading.Event()
         self.worker = None
         self.tick_lock = threading.Lock()
@@ -207,12 +206,20 @@ class WorkLogService:
         if not self.tick_lock.acquire(blocking=False):
             return
         try:
+            if self.held_generation != self.log.generation:
+                self.held, self.tasks_at, self.tasks_asked = {}, 0.0, set()
+                self.days_tried, self.refreshed, self.held_generation = {}, (None, 0), self.log.generation
             observations = getattr(self.controller, "observations", None)
             if observations is None or self.server.memory.paused() \
                     or not observations.allowed(("agent_sessions",)):
                 return
             # Segments never cross local midnight, so cutting from one keeps the cuts of every later segment.
             since = datetime.datetime.combine(datetime.date.fromtimestamp(now - RECENT), datetime.time()).timestamp()
+            self.held = {key: value for key, value in self.held.items() if key[2] >= since}
+            today = datetime.date.fromtimestamp(now)
+            # The Monday of last week is the oldest date _days_due names.
+            oldest = (today - datetime.timedelta(days=today.weekday() + 7)).isoformat()
+            self.days_tried = {key: value for key, value in self.days_tried.items() if key[1] >= oldest}
             attention = getattr(self.server, "attention", None)
             runs = attention.afk_runs(since, now) if attention is not None else []
             for segment in segments(self._frames(observations, since), runs, now):
@@ -226,6 +233,7 @@ class WorkLogService:
                 return
             if self._tasks_due(now):
                 self.merge_tasks(now)
+                self.tasks_asked &= {s["id"] for s in self.log.pending_sessions()}
             else:
                 self.log.finish_landed(self.landed)
                 self.log.park_stale(now)
@@ -248,14 +256,13 @@ class WorkLogService:
     def run_session(self, segment, now):
         """Store a closed segment and, while its summary waits, ask for it once. Its row's state after, or
         "usage_cap" / "unavailable" when no call could be made."""
-        if self.held_generation != self.log.generation:
-            self.held, self.held_generation = {}, self.log.generation
         key = (segment["kind"], segment["session_key"], segment["start"])
         held = self.held.get(key)
         before = held[1] if held is not None and held[0] == segment["sources"] else None
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):
             return before["state"]
+        generation = self.log.generation
         observations = self.controller.observations
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
         if not frames:
@@ -263,12 +270,12 @@ class WorkLogService:
         full = {**segment, "frames": frames, "sources": [f["id"] for f in frames],
                 "requires": sorted({r for f in frames for r in f["requires"]})}
         material = digest(full, self._previous(full))
-        generation = self.log.generation
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],
             input_sha256=hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
             requires=full["requires"], sources=full["sources"], agent=full["agent"], project=full["project"],
-            cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"])
+            cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"],
+            generation=generation)
         row = self._row(ident, full["start"])
         if row is None:  # a delete came between
             return "skipped"

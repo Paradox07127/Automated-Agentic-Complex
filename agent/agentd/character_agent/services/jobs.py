@@ -347,8 +347,7 @@ class JobCoordinator:
     def cancel_all(self, reason):
         for job in self.store.list(states=('queued', 'running', 'interrupted', 'waiting_user'), limit=None):
             if reason == 'shutdown' and job['state'] in ('queued', 'waiting_user'): continue
-            if job['state'] in ('queued', 'running', 'interrupted', 'waiting_user'):
-                self.cancel(job['job_id'], reason, interrupted=reason == 'shutdown')
+            self.cancel(job['job_id'], reason, interrupted=reason == 'shutdown')
 
     def close(self):
         with self.lock:
