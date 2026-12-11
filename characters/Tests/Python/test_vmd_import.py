@@ -285,5 +285,47 @@ class VmdImportTests(unittest.TestCase):
         dots=np.sum(q[:,1]*deriv,axis=1)
         self.assertLess(float(np.max(np.abs(dots))),1e-6)
 
+    def package(self,face=None):
+        """The authored rig as a package (agentd's motion fixture), with face as its original-face-controls.json."""
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
+        from test_motion_tool import motion_fixture
+        from support import pack
+        from character_library import Package
+        tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
+        if face:
+            for name,doc in [('original-face-controls.json',face),('emotion-lipsync.json',dict(default='normal'))]:
+                (tree/'animation'/name).write_text(json.dumps(doc),encoding='utf-8')
+        return Package(pack(tree))
+    def imported(self,package,vmd,**options):
+        from agentic_complex_build.import_vmd import import_motion
+        from agentic_complex_build.package_copy import overlay_stage
+        stage=self.root/('stage%d'%len(list(self.root.glob('stage*'))))
+        return stage,import_motion(overlay_stage(package,stage),vmd,stage,**options)
+    def testAFaceClipIsNamedInTheCoverage(self):
+        face=dict(schema='endfield-original-face-controls-v2',controls=[dict(name='mouth_A_ctrl',bones=['b'])],
+                  poses=[dict(name='A',weights=[dict(control='mouth_A_ctrl',weight=.5)])],lipsync_groups=[dict(label='normal',vowels=dict(a='A'))])
+        path=self.root/'face.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))],
+                      morphs=[MorphKey('あ',0,0.0),MorphKey('あ',15,1.0),MorphKey('あ',30,0.0)]),path)
+        _,report=self.imported(self.package(face),path)
+        self.assertTrue(report['face']['applied'])
+        self.assertEqual(report['coverage']['morph_status'],'mapped to face controls')
+    def testCameraCutsKeepTheirTimeAtAnySampleOrSourceRate(self):
+        """The camera VMD counts 30 fps frames whatever the body's source fps or the sample rate: its cut from frame 30 to 31
+        stays at 31/30 s and the distance ramp of frames 0..30 is halfway at 0.5 s."""
+        body,camera=self.root/'body.vmd',self.root/'camera.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',180,(0,0,0),(0,0,0,1))]),body)
+        lin=bytes([20,107,20,107]*6)
+        write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),
+                               (31,-5.0,(0,0,0),(0,0,0),lin,30,0),(90,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
+        package=self.package()
+        for options in (dict(sample_rate=60),dict(source_fps=60),dict()):
+            with self.subTest(**options):
+                stage,report=self.imported(package,body,duration=2,camera=camera,**options)
+                doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
+                rate=doc['frame_rate'];self.assertEqual(len(doc['cuts']),1)
+                self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
+                self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
+
 
 if __name__=='__main__':unittest.main()

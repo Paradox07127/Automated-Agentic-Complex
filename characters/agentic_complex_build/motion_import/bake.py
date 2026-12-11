@@ -7,8 +7,8 @@ from ..import_generated import contact_intervals, despike, lock_schedule
 from ..import_vmd import install_clips, package_rig, taken_names
 from ..mmd import rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
-from ..mmd.retarget import TWISTS, SIDES, unit, _twist_angle
-from ..mmd.rig_math import Retarget, bone, swing
+from ..mmd.retarget import SIDES
+from ..mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
 from ..package_copy import slug, unique
 from .take import CANONICAL, CANONICAL_PARENTS, FPS, audio_track, report_document, resample
 
@@ -33,14 +33,7 @@ def derive_contacts(ankles, fps):
 class HumanoidToRig:
     def __init__(self, rig, take):
         self.rig = r = rig; self.take = take; self.ret = Retarget(rig, take.skeleton()); ids = r.humanoid
-        # (roll axis in the segment's frame, segment child, [(twist node, roll axis in its parent's frame)], shares)
-        self.twist = []
-        for side, _, _ in SIDES:
-            for _, _, seg, end, nodes, shares in TWISTS:
-                S, E = ids[bone(side, seg)], ids[bone(side, end)]
-                axis = unit(r.rest[E, :3, 3]-r.rest[S, :3, 3])
-                js = [ids[bone(side, n)] for n in nodes if bone(side, n) in ids]
-                self.twist.append((r.restR[S].T@axis, E, [(j, r.restR[r.parent[j]].T@axis) for j in js], shares))
+        self.twist = twists(r)
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.hips = CANONICAL.index('Hips'); self.parents = CANONICAL_PARENTS
@@ -60,15 +53,6 @@ class HumanoidToRig:
                     chain.append((nodes[k], name, turn@r.restR[nodes[k]]))
                 self.fingers.append((ids[bone(side, 'Hand')], chain))
         self.finger_nodes = sum(name is not None for _, chain in self.fingers for _, name, _ in chain)
-
-    def spread_twists(self, q):
-        r = self.rig
-        for u, E, nodes, shares in self.twist:
-            tau = _twist_angle(rotation.compose(q[E], rotation.inv(r.q0[E])), u)
-            prev = 0.0
-            for (j, axis), share in zip(nodes, shares):
-                q[j] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau), q[j])
-                prev = share
 
     def bake_fingers(self, Q, worlds):
         """Q's finger nodes from the source fingers' global rotations, under the hands' world rotations in worlds."""
@@ -93,14 +77,13 @@ class HumanoidToRig:
         intervals = {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')}
         overshoot = 0.0
         for side in 'LR' if foot_lock else '':
-            th, ca, fo, to = self.leg[side]
-            for f, (weight, interval) in enumerate(lock_schedule(intervals[side], F)):
-                if not weight: continue
-                w = worlds[f]; fwd = w[to, :3, 3]-w[fo, :3, 3]; fwd[1] = 0
-                goal = (1-weight)*free[side][f]+weight*free[side][interval[0]]
-                hint = (w[ca, :3, 3]-w[th, :3, 3])+.05*unit(fwd)
-                overshoot = max(overshoot, r.solve_limb(Q[f], T[f], (th, ca, fo), goal, endR=r.rotations(w)[fo], hint=hint))
-        for f in range(F): self.spread_twists(Q[f])
+            th, ca, fo, to = self.leg[side]; schedule = lock_schedule(intervals[side], F)
+            weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
+            w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
+            goal = (1-weight[frames, None])*free[side][frames]+weight[frames, None]*free[side][first]
+            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd)
+            overshoot = max(overshoot, r.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=r.rotations(w[:, fo]), hints=hint, frames=frames))
+        spread_twists(r, self.twist, Q)
         return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
             solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, finger_nodes=self.finger_nodes,
             despiked_frames=despiked,

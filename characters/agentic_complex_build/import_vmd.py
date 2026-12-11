@@ -478,7 +478,9 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
               bgm=dict(source=bgm,start=start if bgm_start is None else bgm_start,file=identity+'.wav') if bgm else None)
     if camera_vmd:
         from .mmd import camera as mmd_camera
-        sampled=mmd_camera.sample(camera_vmd.cameras,first_src,count,frame_times=frame_times)
+        # A camera VMD counts 30 fps frames whatever the body's source fps.
+        camera_times=first_src*30/src_fps + np.arange(count, dtype=float)*(30/sample_rate)
+        sampled=mmd_camera.sample(camera_vmd.cameras,first_src,count,frame_times=camera_times)
         # The source hips the bake measures the root offset from (VmdToNative.bake's init).
         source_origin=conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']]
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
@@ -511,7 +513,7 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     def report(installed):
         [(metadata,music_info)]=installed
         doc=dict(schema=VMD_SCHEMA,character=package.id,action=action,clip=name,frames=total_frames,duration=metadata['length'],target_nodes=rig.N,
-            provenance=provenance,coverage=coverage(conv,vmd),bgm=music_info,
+            provenance=provenance,coverage=coverage(conv,vmd,'face' in clip),bgm=music_info,
             scope='retargeted body/fingers; source morph/camera/light/physics are not applied')
         # Without a face clip the report keeps its earlier bytes.
         if 'face' in clip:

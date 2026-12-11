@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from . import formats, generated, vmd
+from .bake import import_take
 from .take import bad_source
 
 
@@ -26,9 +27,5 @@ def import_file(package, path, fmt, stage, *, take=0, title=None, bgm=None, bgm_
     if fmt == 'generated': return generated.import_file(package, path, stage, title=title)
     module = formats.importer(fmt)
     motion = module.load(path, take, {'bone_map': bone_map})
-    try: from .bake import import_take
-    except ModuleNotFoundError as error:
-        if error.name.endswith('.bake'): raise ValueError('unsupported_format: bake') from error
-        raise
     return import_take(package, motion, stage, title=title, bgm=bgm, bgm_start=bgm_start, foot_lock=foot_lock,
                        bone_map=bone_map, progress=progress)

@@ -70,6 +70,19 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertEqual(quality['self_collision_frames'], 0)
         self.assertIsNone(face)
 
+    def test_travel_is_taken_out_before_the_quality_and_reported(self):
+        """A subject walking 2 m keeps her place, as Performer keeps a generated clip's; quality names what was taken out."""
+        F = 61
+        joints = np.load(io.BytesIO(_synthetic_mhr70(F)))['joints3d']
+        joints[:, :, 2] += np.linspace(0, 2.0, F, dtype=np.float32)[:, None]
+        buf = io.BytesIO()
+        np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=np.ones((F, 4), np.float32))
+        meta, _, _, quality = self.rt.retarget_npz(buf.getvalue(), 'mc-0011223344556677', anime_style=True)
+        self.assertGreater(quality['removed_travel_m'], 0.25)
+        self.assertEqual(meta['curve_provenance']['quality'], quality)
+        _, _, _, still = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)
+        self.assertEqual(still['removed_travel_m'], 0.0)
+
     def test_noisy_contacts_and_knee_flip_stabilized(self):
         F = 24
         joints = np.zeros((F, 70, 3), dtype=np.float32)

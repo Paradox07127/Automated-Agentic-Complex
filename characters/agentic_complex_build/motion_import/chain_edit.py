@@ -15,7 +15,7 @@ from pathlib import Path
 from character import pack_rows
 from character_library import PackageError, need, read_json
 from ..motion_families import chain_timing, check_families, pooled
-from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text
+from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text, walk_exits
 from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
@@ -36,15 +36,6 @@ class Refused(PackageError):
 
 def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def walk(start, entries, returns):
-    """(clips from start along each source return, else next, else exit; whether a clip repeats)."""
-    out, clip = [], start
-    while clip and clip not in out:
-        out.append(clip); entry = entries.get(clip) or {}
-        clip = returns.get(clip) or entry.get('next') or entry.get('exit')
-    return out, bool(clip)
 
 
 def apply(edit, entries, blends, clips, returns, keys):
@@ -91,7 +82,7 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
         if reason not in found: found.append(reason)
     stance = lambda clip, key: (metadata.get(clip) or {}).get(key, 'stand')
     names = set(clips) | set(entries)
-    old = {c: walk(c, before, returns) for c in names}; new = {c: walk(c, entries, returns) for c in names}
+    old = {c: walk_exits(c, before, returns) for c in names}; new = {c: walk_exits(c, entries, returns) for c in names}
     reached = {x for c in names for x in [returns.get(c), (entries.get(c) or {}).get('next'), (entries.get(c) or {}).get('exit')] if x and x != c}
     drawn, rows = pooled(mapping), {c for row in actions for c in row.get('clips') or []}
     links = {pair for path, _ in old.values() for pair in zip(path, path[1:])}
@@ -108,6 +99,11 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
         elif families and start in drawn and start in metadata:
             try: check_families(families, mapping, metadata, {start})
             except ValueError as error: add(str(error))
+    # A clip with a next leaves by its exit only when interrupted, which the walks above do not take.
+    for a in sorted(names):
+        b = (entries.get(a) or {}).get('exit')
+        if b and b != (before.get(a) or {}).get('exit') and stance(a, 'stance_end') != stance(b, 'stance_start'):
+            add('stance_breaks:%s>%s' % (a, b))
     for clip in sorted(rows & set(graphs[0]['chains']) - set(graphs[1]['chains'])): add('chain_key_lost:' + clip)
     return found
 

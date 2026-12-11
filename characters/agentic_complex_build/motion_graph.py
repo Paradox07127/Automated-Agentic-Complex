@@ -81,6 +81,16 @@ def policy_chain(start, next_clip):
     return out
 
 
+def walk_exits(start, entries, returns):
+    """(clips from start along each source return, else next, else exit; the clip that repeats, None without one).
+    entries: intent-motion-map clips; returns: {clip: its source auto-return clip}."""
+    out, clip = [], start
+    while clip and clip not in out:
+        out.append(clip); entry = entries.get(clip) or {}
+        clip = returns.get(clip) or entry.get('next') or entry.get('exit')
+    return out, clip or None
+
+
 def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), previous=None, humanoid=None):
     """The motion-graph document.
 
@@ -195,15 +205,8 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
         return next((c for c in chain(start) if held(c)), None)
 
     def last(c):
-        x, seen = c, set()
-        while x not in seen:
-            seen.add(x)
-            e = entries.get(x) or {}
-            n = returns.get(x) or e.get('next') or e.get('exit')
-            if not n:
-                break
-            x = n
-        return x
+        path, repeat = walk_exits(c, entries, returns)
+        return repeat or path[-1]
 
     postures = {'stand', 'sit', 'floor', 'lie'} | lifted
 

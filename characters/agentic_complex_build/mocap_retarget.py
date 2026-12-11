@@ -371,6 +371,37 @@ class MocapRetarget:
         self.face_profile = _package_face_profile(package)
         self.allowed_face_controls = self.face_profile[0] if self.face_profile is not None else None
 
+    def _rig_leg(self):
+        """The rig's left thigh and shin length."""
+        rig = self.rig
+        return float(
+            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
+            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
+        )
+
+    @staticmethod
+    def _source_leg(p):
+        """The mean of the source's left and right thigh and shin lengths, of _body_points p."""
+        return 0.5 * (
+            float(np.linalg.norm(p['leftLowerLeg'] - p['leftUpperLeg']) + np.linalg.norm(p['leftFoot'] - p['leftLowerLeg']))
+            + float(np.linalg.norm(p['rightLowerLeg'] - p['rightUpperLeg']) + np.linalg.norm(p['rightFoot'] - p['rightLowerLeg']))
+        )
+
+    def _hip_height(self, p, scale):
+        """The hips' height: a softmin across the L/R hip-to-ankle extension of _body_points p, instead of hard
+        left<=right switches, scaled onto the rig."""
+        rig = self.rig
+        rest_ankle_y = self.meta[4]
+        rig_hip_y_off = 0.5 * float(
+            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
+            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
+        )
+        d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
+        d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
+        y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
+        w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
+        return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + rig_hip_y_off * 0.1
+
     def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height):
         rig = self.rig
         child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd = self.meta
@@ -751,38 +782,16 @@ class MocapRetarget:
 
         # Sequence-constant median leg scale and zero-phase pre-smoothing of lower-body landmarks
         rig = self.rig
-        rig_leg = float(
-            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
-            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
-        )
-        src_legs = np.array([
-            0.5 * (
-                float(np.linalg.norm(p['leftLowerLeg'] - p['leftUpperLeg']) + np.linalg.norm(p['leftFoot'] - p['leftLowerLeg']))
-                + float(np.linalg.norm(p['rightLowerLeg'] - p['rightUpperLeg']) + np.linalg.norm(p['rightFoot'] - p['rightLowerLeg']))
-            )
-            for p, _ in body_seq
-        ], dtype=float)
-        scale = rig_leg / max(float(np.median(src_legs)), 0.2)
+        src_legs = np.array([self._source_leg(p) for p, _ in body_seq], dtype=float)
+        scale = self._rig_leg() / max(float(np.median(src_legs)), 0.2)
 
         for key in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'):
             smoothed = _smooth_gaussian_1d(np.array([p[key] for p, _ in body_seq], dtype=float), passes=1)
             for f in range(F):
                 body_seq[f][0][key] = smoothed[f]
 
-        # Smooth pelvis height via softmin across L/R hip-to-ankle extension instead of hard left<=right switches
-        _, _, finger_nodes, _, rest_ankle_y, _, _ = self.meta
-        rig_hip_y_off = 0.5 * float(
-            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
-            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
-        )
-        raw_heights = np.empty(F, dtype=float)
-        for f, (p, _) in enumerate(body_seq):
-            d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
-            d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
-            y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
-            w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
-            src_hip_ankle = w_l * d_l + (1.0 - w_l) * d_r
-            raw_heights[f] = src_hip_ankle * scale + rest_ankle_y + rig_hip_y_off * 0.1
+        finger_nodes = self.meta[2]
+        raw_heights = np.array([self._hip_height(p, scale) for p, _ in body_seq], dtype=float)
         hip_heights = _smooth_gaussian_1d(raw_heights, passes=2)
 
         # Derive clean de-glitched L/R stance contacts + smooth continuous blend weights
@@ -820,19 +829,20 @@ class MocapRetarget:
             Q = _smooth_quats(Q, leg_nodes, passes=1)
             T[:, rig.hips, :] = _smooth_gaussian_1d(T[:, rig.hips, :], passes=1)
 
-        quality = self._compute_quality(Q, T, contacts_used)
+        # Remove net straight-line drift on non-root motion so characters stay near stage anchor like Performer.clip;
+        # the quality measures the clip as written and names the travel taken out, as live_motion's does.
+        hips = self.rig.hips
+        net = T[-1, hips, [0, 2]] - T[0, hips, [0, 2]]
+        removed = float(np.hypot(*net)) if float(np.hypot(*net)) > 0.25 else 0.0
+        if removed:
+            T[:, hips, [0, 2]] -= np.linspace(0, 1, F)[:, None] * net
+        quality = dict(self._compute_quality(Q, T, contacts_used), removed_travel_m=removed)
         q, t = self.rig.unity_pose(Q, T)
         if self.secondary is not None:
             saved_fingers = q[:, finger_nodes].copy() if finger_nodes else None
             q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
             if saved_fingers is not None:
                 q[:, finger_nodes] = saved_fingers
-
-        # Remove net straight-line drift on non-root motion so characters stay near stage anchor like Performer.clip
-        hips = self.rig.hips
-        net = t[-1, hips, [0, 2]] - t[0, hips, [0, 2]]
-        if float(np.hypot(*net)) > 0.25:
-            t[:, hips, [0, 2]] -= np.linspace(0, 1, F)[:, None] * net
 
         provenance = dict(
             kind=CLIP_KIND,
@@ -957,20 +967,12 @@ class MocapRetarget:
         p['hips'][2] -= state.root0_xz[1]
 
         # Running causal leg scale: adapt fast over first 15 frames, then very slow EMA
-        src_leg = 0.5 * (
-            float(np.linalg.norm(p['leftLowerLeg'] - p['leftUpperLeg']) + np.linalg.norm(p['leftFoot'] - p['leftLowerLeg']))
-            + float(np.linalg.norm(p['rightLowerLeg'] - p['rightUpperLeg']) + np.linalg.norm(p['rightFoot'] - p['rightLowerLeg']))
-        )
-        state.src_leg_samples.append(max(src_leg, 0.2))
+        state.src_leg_samples.append(max(self._source_leg(p), 0.2))
         if len(state.src_leg_samples) > 15:
             state.src_leg_samples.pop(0)
         med_leg = float(np.median(state.src_leg_samples))
         rig = self.rig
-        rig_leg = float(
-            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
-            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
-        )
-        scale_obs = rig_leg / max(med_leg, 0.2)
+        scale_obs = self._rig_leg() / max(med_leg, 0.2)
         if state.scale is None:
             state.scale = scale_obs
         elif state.frame_idx < 15:
@@ -985,17 +987,9 @@ class MocapRetarget:
                 p[key] = 0.55 * p[key] + 0.45 * state.lower_pts[key]
             state.lower_pts[key] = p[key].copy()
 
-        # Softmin hip height + causal EMA
-        _, _, finger_nodes, _, rest_ankle_y, _, _ = self.meta
-        rig_hip_y_off = 0.5 * float(
-            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
-            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
-        )
-        d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
-        d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
-        y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
-        w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
-        raw_h = (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + rig_hip_y_off * 0.1
+        # Causal EMA on the hip height
+        finger_nodes = self.meta[2]
+        raw_h = self._hip_height(p, scale)
         if state.hip_height is None:
             state.hip_height = raw_h
         else:

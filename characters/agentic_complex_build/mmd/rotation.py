@@ -79,7 +79,11 @@ def compose(p, q):
                            p[..., 3:] * q[..., 3:] - np.sum(p[..., :3] * q[..., :3], -1, keepdims=True)], -1)
 
 
+def slerp_quat(a, b, w):
+    """slerp of quaternions a, b (..., 4); w broadcasts against their rotation vectors (..., 3)."""
+    return compose(a, from_rotvec(as_rotvec(compose(inv(a), b)) * w))
+
+
 def slerp(a, b, w):
     """Slerp([0, 1], Rotation.from_matrix([a, b]))(w).as_matrix() for rotation matrices a, b."""
-    qa, qb = from_matrix(np.stack([a, b]))
-    return as_matrix(compose(qa, from_rotvec(as_rotvec(compose(inv(qa), qb)) * w)))
+    return as_matrix(slerp_quat(*from_matrix(np.stack([a, b])), w))

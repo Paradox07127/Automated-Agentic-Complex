@@ -1,4 +1,4 @@
-"""Original-rig math and compact GLB export for the local and remote experiment."""
+"""Native-rig math the importers share: humanoid.json lookup, FK, two-bone IK, twist shares and the bone-direction Retarget."""
 import json
 import numpy as np
 from character import pack_rows
@@ -55,6 +55,37 @@ def swings(a,b):
     return out
 def basis(right,up):
     x=unit(right);y=unit(up-x*np.dot(up,x));return np.stack([x,y,np.cross(x,y)],axis=1)
+# Segment, its child (humanoid bones), twist nodes (extras.twist names) and the cumulative share of the roll on each (node
+# at the segment start, then mid-segment, its child). Upper arm: the centre of the half segment each node skins, as miku_v2
+# spreads 腕捩 (腕捩1/2/3 at 25/50/75%). Forearm: VoiceA's own clips keep the twist on Hand and put 1/3 and 2/3 of it on
+# these nodes; the skin weights are painted for that split.
+TWIST_SHARES=(('UpperArm','LowerArm',('UpperArmTwist','UpperArmTwist1'),(.25,.75)),
+              ('LowerArm','Hand',('LowerArmTwist','LowerArmTwist1'),(1/3,2/3)))
+def twist_angle(q,u):
+    """Signed roll of quaternions q (...,4) about the unit axis u."""
+    q=q*np.where(q[...,3:]>=0,1,-1)
+    return 2*np.arctan2(q[...,:3]@u,q[...,3])
+def twists(rig):
+    """[(roll axis in the segment's frame, segment child, [(twist node, roll axis in its parent's frame)], shares)] of
+    TWIST_SHARES on each side, with the twist nodes the rig's humanoid map names."""
+    out=[];ids=rig.humanoid
+    for side in 'LR':
+        for seg,end,nodes,shares in TWIST_SHARES:
+            S,E=ids[bone(side,seg)],ids[bone(side,end)];axis=units(rig.rest[E,:3,3]-rig.rest[S,:3,3])
+            js=[ids[bone(side,n)] for n in nodes if bone(side,n) in ids]
+            out.append((rig.restR[S].T@axis,E,[(j,rig.restR[rig.parent[j]].T@axis) for j in js],shares))
+    return out
+def spread_roll(nodes,shares,tau,q):
+    """Turn each twist node (node, roll axis in its parent's frame) of q (...,N,4), in place, by its share of the roll tau
+    (...); the shares are cumulative because the second node is the first one's child."""
+    prev=0.0
+    for (j,axis),share in zip(nodes,shares):
+        q[...,j,:]=rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau[...,None]),q[...,j,:]);prev=share
+def spread_twists(rig,twist,q):
+    """q (...,N,4) in place: the twist nodes of each twists(rig) entry take their shares of the segment child's roll
+    relative to rest."""
+    for u,E,nodes,shares in twist:
+        spread_roll(nodes,shares,twist_angle(rotation.compose(q[...,E,:],rotation.inv(rig.q0[E])),u),q)
 class Rig:
     """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid, hips and twists, which a subclass sets."""
     def chain(self,j):

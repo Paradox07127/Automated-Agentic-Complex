@@ -1,14 +1,10 @@
 """Authored standard-control reference; not a recovered character/model asset."""
 import numpy as np
 from .io import Pmd, PmdBone, PmdIK
+from .rig_math import unit
 FINGER_LAYOUT = {  # base offset (along forearm f, along index-side a, along palmar n) and joint spacings
     '人指': ((0.95, 0.32, 0.0), (0.42, 0.30)), '中指': ((1.0, 0.08, 0.0), (0.46, 0.32)),
     '薬指': ((0.95, -0.15, 0.0), (0.42, 0.30)), '小指': ((0.85, -0.36, 0.0), (0.32, 0.24))}
-
-
-def unit(v):
-    v = np.asarray(v, float)
-    return v / np.linalg.norm(v)
 
 
 def mirror_pos(p):

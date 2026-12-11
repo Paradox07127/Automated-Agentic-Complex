@@ -8,7 +8,7 @@ import numpy as np
 
 from .common import need
 from .mmd.rig_math import humanoid_ids
-from .stance import Rig, _matrices
+from .stance import Rig
 
 SCHEMA = 'endfield-pose-families/v1'
 # The key bones by their humanoid.json bones, the first one present wins.
@@ -45,11 +45,7 @@ class Poses:
         rotations, positions = rotations[ends], positions[ends]
         scales = np.broadcast_to(self.rig.scales, positions.shape) if scales is None else np.asarray(scales, dtype=float)[ends]
         stances = [self.rig.classify(h) for h in self.rig.heights(rotations, positions, scales)]
-        local = _matrices(rotations, positions, scales)
-        world = np.empty_like(local)
-        for i, p in enumerate(self.rig.parent):
-            world[:, i] = local[:, i] if p < 0 else world[:, p] @ local[:, i]
-        points = world[:, self.keys][..., :3, 3]
+        points = self.rig.world(rotations, positions, scales)[:, self.keys][..., :3, 3]
         points = points-points[:, :1]
         lateral = points[:, self.thighs[0]]-points[:, self.thighs[1]]
         angle = np.arctan2(lateral[:, 2], lateral[:, 0])[:, None]

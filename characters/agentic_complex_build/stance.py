@@ -6,6 +6,7 @@ standing reference. The pelvis is the humanoid hips, the ankles the feet, the he
 import numpy as np
 
 from .common import need
+from .mmd import rotation
 from .mmd.rig_math import humanoid_ids
 
 # LIFTED stances are never measured: a config names them per clip.
@@ -21,19 +22,6 @@ LIE_TORSO_DEGREES = 35
 # ... and the head is below this fraction of its bind height (a deep forward bend keeps it higher).
 LIE_HEAD = .40
 BONES = ('hips', 'head', 'leftFoot', 'rightFoot')
-
-
-def _matrices(rotations, positions, scales):
-    """Local TRS matrices; rotations are xyzw quaternions."""
-    x, y, z, w = np.moveaxis(rotations/np.linalg.norm(rotations, axis=-1, keepdims=True), -1, 0)
-    m = np.empty(rotations.shape[:-1]+(4, 4))
-    m[..., 0, :3] = np.stack([1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], -1)
-    m[..., 1, :3] = np.stack([2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], -1)
-    m[..., 2, :3] = np.stack([2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)], -1)
-    m[..., :3, :3] *= scales[..., None, :]
-    m[..., :3, 3] = positions
-    m[..., 3, :] = [0, 0, 0, 1]
-    return m
 
 
 class Rig:
@@ -59,11 +47,18 @@ class Rig:
         need(scales.shape == positions.shape, 'stance_pose_shape')
         need(np.isfinite(rotations).all() and np.isfinite(positions).all() and np.isfinite(scales).all(), 'stance_pose_nonfinite')
         need((np.linalg.norm(rotations, axis=-1) > 1e-8).all(), 'stance_pose_zero_rotation')
-        local = _matrices(rotations, positions, scales)
+        return self.world(rotations, positions, scales)[:, self.bones][..., :3, 3]
+
+    def world(self, rotations, positions, scales):
+        """World matrices [frames, nodes, 4, 4] of local TRS samples; rotations are xyzw quaternions."""
+        local = np.zeros(rotations.shape[:-1]+(4, 4))
+        local[..., :3, :3] = rotation.as_matrix(rotations)*scales[..., None, :]
+        local[..., :3, 3] = positions
+        local[..., 3, 3] = 1
         world = np.empty_like(local)
         for i, p in enumerate(self.parent):
             world[:, i] = local[:, i] if p < 0 else world[:, p] @ local[:, i]
-        return world[:, self.bones][..., :3, 3]
+        return world
 
     def heights(self, rotations, positions, scales=None):
         """[frames, 4]: pelvis, head and lower-ankle heights, and the torso's elevation from horizontal in degrees."""

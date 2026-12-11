@@ -18,48 +18,17 @@ hand and finger joints use a full frame (segment direction + index-to-little axi
 """
 import numpy as np
 from . import rotation
-from .rig_math import bone
+from .rig_math import TWIST_SHARES, basis, bone, spread_roll, twist_angle, units
 from .skeleton import qmul, qconj, qpow, qrot, qmat
-
-FACE_BONES = [
-    'eyeRtJoint', 'faceRtIrisJoint', 'faceRtPupilJoint', 'faceRtHighlightJoint', 'eyeRt01Joint', 'eyeRt01EyelashJoint',
-    'eyeRt02Joint', 'eyeRt02EyelashJoint', 'eyeRt03Joint', 'eyeRt03EyelashJoint', 'eyeRt03IrissdJoint', 'eyeRt04Joint',
-    'eyeRt04EyelashJoint', 'eyeRt05Joint', 'eyeRt05EyelashJoint', 'eyeRt06Joint', 'eyeRt07Joint', 'eyeRt08Joint',
-    'eyeLfJoint', 'faceLfIrisJoint', 'faceLfPupilJoint', 'faceLfHighlightJoint', 'eyeLf01Joint', 'eyeLf01EyelashJoint',
-    'eyeLf02Joint', 'eyeLf02EyelashJoint', 'eyeLf03Joint', 'eyeLf03EyelashJoint', 'eyeLf03IrissdJoint', 'eyeLf04Joint',
-    'eyeLf04EyelashJoint', 'eyeLf05Joint', 'eyeLf05EyelashJoint', 'eyeLf06Joint', 'eyeLf07Joint', 'eyeLf08Joint',
-    'browRt01Joint', 'browRt02Joint', 'browRt03Joint', 'browRt04Joint', 'browRt05Joint', 'browLf01Joint',
-    'browLf02Joint', 'browLf03Joint', 'browLf04Joint', 'browLf05Joint', 'faceLfCheekOtJoint', 'faceLfCheekOtDnJoint',
-    'faceMdJawDnJoint', 'faceMdToothDnJoint', 'faceMdToothUpJoint', 'faceRtCheekOtJoint', 'faceRtCheekOtDnJoint',
-    'browLineRt01Joint', 'browLineRt02Joint', 'browLineRt03Joint', 'browLineLf01Joint', 'browLineLf02Joint',
-    'browLineLf03Joint', 'NoseMd01Joint', 'lipRup1Joint', 'lipRup2Joint', 'lipRup3Joint', 'lipRup4Joint',
-    'lipMupJoint', 'lipLup4Joint', 'lipLup3Joint', 'lipLup2Joint', 'lipLup1Joint', 'lipRdn1Joint', 'lipRdn2Joint',
-    'lipRdn3Joint', 'lipRdn4Joint', 'lipMdnJoint', 'lipLdn4Joint', 'lipLdn3Joint', 'lipLdn2Joint', 'lipLdn1Joint',
-    'jawJoint', 'TongueMd01Joint', 'TongueMd02Joint', 'line_jnt', 'head_mid_jnt', 'head_up_jnt', 'head_dn_jnt']
 
 SIDES = [('L', '左', 'Left'), ('R', '右', 'Right')]
 MMD_FINGERS = {0: ['親指０', '親指１', '親指２'], 1: ['人指１', '人指２', '人指３'], 2: ['中指１', '中指２', '中指３'],
                3: ['薬指１', '薬指２', '薬指３'], 4: ['小指１', '小指２', '小指３']}
 ARM = [('Shoulder', '肩'), ('Arm', '腕'), ('ForeArm', 'ひじ'), ('Hand', '手首')]
 LEG = [('Leg', '足'), ('Shin', 'ひざ'), ('Foot', '足首'), ('ToeBase', 'つま先')]
-# Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind), the MMD bone its
-# roll axis points to, VoiceA segment, its child (humanoid bones), twist nodes (extras.twist names), cumulative share of
-# the roll on each node (node at the segment start, then mid-segment, its child). Upper arm: the centre of the half segment each
-# node skins, as miku_v2 spreads 腕捩 (腕捩1/2/3 at 25/50/75%). Forearm: VoiceA's own clips keep the twist on Hand and
-# put 1/3 and 2/3 of it on these nodes; the skin weights are painted for that split.
-TWISTS = [('腕捩', 'ひじ', 'UpperArm', 'LowerArm', ['UpperArmTwist', 'UpperArmTwist1'], (.25, .75)),
-          (None, '手首', 'LowerArm', 'Hand', ['LowerArmTwist', 'LowerArmTwist1'], (1 / 3, 2 / 3))]
-
-
-def unit(v):
-    v = np.asarray(v, float)
-    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
-
-
-def basis(a, b):
-    x = unit(a)
-    y = unit(b - x * np.dot(b, x))
-    return np.stack([x, y, np.cross(x, y)], axis=1)
+# Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind) and the MMD bone
+# its roll axis points to, then the rig_math.TWIST_SHARES row.
+TWISTS = [('腕捩', 'ひじ') + TWIST_SHARES[0], (None, '手首') + TWIST_SHARES[1]]
 
 
 class MmdSource:
@@ -153,9 +122,7 @@ class VmdToNative:
         self.ret = Retarget(rig, self.src.skeleton())
         r, C, b = rig, self.ret.C, sk.idx
         self.C = C
-        self.face = [r.ids[n] for n in FACE_BONES if n in r.ids]
         self.fingers = []  # (voice_a node, mmd bone or None, cal)
-        self.hand_frame = {}
         ids = r.humanoid
         for side, s, _ in SIDES:
             foot = ids[bone(side, 'Foot')]
@@ -168,7 +135,6 @@ class VmdToNative:
             p_fwd = r.rest[ids[bone(side, 'MiddleProximal')], :3, 3] - r.rest[h, :3, 3]
             s_fwd = sk.rest[b[s + '中指１']] - sk.rest[b[s + '手首']]
             self.ret.cal[h] = basis(C @ s_fwd, C @ s_across) @ basis(p_fwd, p_across).T @ r.restR[h]
-            self.hand_frame[side] = (p_across, s_across)
             for n, mnames in MMD_FINGERS.items():
                 chain = r.finger(side, n)
                 if None in chain:
@@ -193,8 +159,8 @@ class VmdToNative:
                 if mmd is not None and s + mmd not in b:
                     continue
                 S, E = ids[bone(side, seg)], ids[bone(side, end)]
-                axis = unit(r.rest[E, :3, 3] - r.rest[S, :3, 3])
-                u = r.restR[S].T @ axis if mmd is None else unit(sk.rest[b[s + nxt]] - sk.rest[b[s + mmd]])
+                axis = units(r.rest[E, :3, 3] - r.rest[S, :3, 3])
+                u = r.restR[S].T @ axis if mmd is None else units(sk.rest[b[s + nxt]] - sk.rest[b[s + mmd]])
                 js = [ids[bone(side, n)] for n in nodes if bone(side, n) in ids]
                 self.twist.append((None if mmd is None else b[s + mmd], u, E,
                                    [(j, r.restR[r.parent[j]].T @ axis) for j in js], shares))
@@ -238,16 +204,11 @@ class VmdToNative:
         return world
 
     def spread_twists(self, q, lq):
-        """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll; the shares are
-        cumulative because the second node is the first one's child. q (F,N,4), lq (F,B,4)."""
+        """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll. q (F,N,4), lq (F,B,4)."""
         r = self.rig
         for m, u, E, nodes, shares in self.twist:
             d = lq[:, m] if m is not None else rotation.compose(q[:, E], rotation.inv(r.q0[E]))
-            tau = _twist_angle(d, u)
-            prev = 0.0
-            for (j, axis), share in zip(nodes, shares):
-                q[:, j] = rotation.compose(rotation.from_rotvec(axis * (share - prev) * tau[:, None]), q[:, j])
-                prev = share
+            spread_roll(nodes, shares, twist_angle(d, u), q)
 
     def bake(self, ev, foot_ik=False, frames=None, init=None, progress=None):
         """ev: MmdSkeleton.evaluate output. init: source hips position the root offset is measured from (None = frame 0;
@@ -265,7 +226,7 @@ class VmdToNative:
         Q = np.zeros((F, r.N, 4))
         T = np.zeros((F, r.N, 3))
         P = np.zeros((F, r.N, 3))
-        overshoot = np.zeros((F, 2))
+        overshoot = 0.0
         # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles.
         step = max(1, F // 50)
         for first in range(0, F, step):
@@ -282,62 +243,25 @@ class VmdToNative:
                 ankle0 = {side: w[0, self.leg[side][2], :3, 3].copy() for side in 'LR'}
             if foot_ik:
                 Rw = r.rotations(w)
-                for k, side in enumerate('LR'):
+                for side in 'LR':
                     th, ca, fo, to = self.leg[side]
                     a = self.src_ankle[side]
                     goal = ankle0[side] + (wp[s, a] - wp[0, a]) @ (ret.scale * C).T
                     fwd = w[:, to, :3, 3] - w[:, fo, :3, 3]
                     fwd[:, 1] = 0
-                    hint = (w[:, ca, :3, 3] - w[:, th, :3, 3]) + .05 * unit(fwd)
-                    # Rig.solve_limb over the block's frames.
-                    lw = r.fk(q, t, [th, ca, fo])
-                    wa, wb = r.rotations(lw[:, [th, ca]]).swapaxes(0, 1)
-                    p, e, h = lw[:, th, :3, 3], lw[:, ca, :3, 3], lw[:, fo, :3, 3]
-                    l1, l2 = np.linalg.norm(e - p, axis=-1), np.linalg.norm(h - e, axis=-1)
-                    d = goal - p
-                    rawdist = np.linalg.norm(d, axis=-1)
-                    d = unit(d)
-                    dist = np.clip(rawdist, abs(l1 - l2) + 1e-6, l1 + l2 - 1e-6)
-                    along = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
-                    height = np.sqrt(np.maximum(0, l1 * l1 - along * along))
-                    pole = hint - d * np.sum(hint * d, -1, keepdims=True)
-                    pole = np.where(np.linalg.norm(pole, axis=-1, keepdims=True) < 1e-6,
-                                    np.where(abs(d[:, 2:]) < .8, np.cross(d, [0, 0, 1]), np.cross(d, [1, 0, 0])), pole)
-                    desired_elbow = p + d * along[:, None] + unit(pole) * height[:, None]
-                    clamped = p + d * dist[:, None]
-                    for j, R in ((th, _swing(e - p, desired_elbow - p) @ wa), (ca, _swing(h - e, clamped - desired_elbow) @ wb),
-                                 (fo, Rw[:, fo])):
-                        par = r.parent[j]
-                        q[:, j] = rotation.from_matrix(np.linalg.inv(r.fk(q, t, [par])[:, par, :3, :3]) @ R)
-                    overshoot[s, k] = np.maximum(0, rawdist - l1 - l2)
+                    hint = (w[:, ca, :3, 3] - w[:, th, :3, 3]) + .05 * units(fwd)
+                    overshoot = max(overshoot, r.solve_limb_frames(q, t, (th, ca, fo), goal, endR=Rw[:, fo], hints=hint))
             self.spread_twists(q, ev['lq'][s])
             Q[s], T[s] = q, t
             P[s] = r.fk(q, t)[..., :3, 3]
             if progress is not None:
                 progress(min(first + step, F) / F)
-        return {'Q': Q, 'T': T, 'P': P, 'xyz': xyz, 'overshoot_max_m': float(overshoot.max()), 'scale': float(ret.scale)}
+        return {'Q': Q, 'T': T, 'P': P, 'xyz': xyz, 'overshoot_max_m': float(overshoot), 'scale': float(ret.scale)}
 
 
-def _swing(a, b):
-    """rig_math.swing over a leading frame axis: a, b (F,3) -> (F,3,3)."""
-    a, b = unit(a), unit(b)
-    v = np.cross(a, b)
-    c = np.sum(a * b, -1)
-    k = np.zeros(a.shape + (3,))
-    k[:, 0, 1], k[:, 0, 2], k[:, 1, 2] = -v[:, 2], v[:, 1], -v[:, 0]
-    k[:, 1, 0], k[:, 2, 0], k[:, 2, 1] = v[:, 2], -v[:, 1], v[:, 0]
-    axis = unit(np.where(abs(a[:, :1]) < .8, np.cross(a, [1, 0, 0]), np.cross(a, [0, 1, 0])))
-    return np.where((c < -.999999)[:, None, None], rotation.as_matrix(rotation.from_rotvec(axis * np.pi)),
-                    np.eye(3) + k + k @ k / np.maximum(1 + c, 1e-12)[:, None, None])
-
-
-def _twist_angle(q, u):
-    q = q * np.where(q[..., 3:] >= 0, 1, -1)
-    return 2 * np.arctan2(q[..., :3] @ u, q[..., 3])
-
-
-def coverage(conv, vmd):
-    """Every keyed VMD bone -> mapped / ignored with a reason; morph keys are dropped (faces out of scope)."""
+def coverage(conv, vmd, face=False):
+    """Every keyed VMD bone -> mapped / ignored with a reason; morph keys are mapped to face controls with face (the import
+    wrote a face clip), else dropped."""
     from .io import name_key
     sk = conv.sk
     table = conv.mapping_table()
@@ -376,4 +300,5 @@ def coverage(conv, vmd):
         rows.append({'bone': name, 'keys': n_keys, 'status': st, 'reason': why})
     morphs = sorted({m.name for m in vmd.morphs})
     return {'bones': rows, 'mapped': sum(r['status'] == 'mapped' for r in rows), 'ignored': sum(r['status'] == 'ignored' for r in rows),
-            'morph_keys': len(vmd.morphs), 'morph_names': morphs, 'morph_status': 'dropped: faces are out of scope'}
+            'morph_keys': len(vmd.morphs), 'morph_names': morphs,
+            'morph_status': 'mapped to face controls' if face else 'dropped: faces are out of scope'}

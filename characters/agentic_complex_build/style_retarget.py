@@ -17,8 +17,7 @@ from . import import_generated, secondary_fit
 from .import_vmd import package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.retarget import _twist_angle
-from .mmd.rig_math import basis, bone, unit, units
+from .mmd.rig_math import basis, bone, twist_angle, unit, units
 
 STAND_SCHEMA = 'endfield-kimodo-stand-reference/v2'
 STAND_FILE = 'kimodo_stand_reference.json'
@@ -307,11 +306,6 @@ def upright_neck_guard(rig, Q, T, max_neck_deg=NECK_PITCH_MAX_DEG, blend=0.70):
     return Q
 
 
-def _slerp(a, b, w):
-    """Quaternions a, b (..., 4) slerped by w (...)."""
-    return rotation.compose(a, rotation.from_rotvec(rotation.as_rotvec(rotation.compose(rotation.inv(a), b))*np.asarray(w)[..., None]))
-
-
 def _turn(P, rotvec, q):
     """Local quaternions q (F, 4) whose world rotation, under parent world rotations P (F, 3, 3), is turned by the world
     rotation vectors rotvec (F, 3)."""
@@ -484,7 +478,7 @@ def _ends_at_rest(shape, Q, T, fps):
         goal = np.broadcast_to(shape.stand_q[shape.upper], (len(span), len(shape.upper), 4)).copy()
         # The spine takes the stand pose's world rotation, so a pelvis still tipped at an end leaves the torso upright.
         goal[:, 0] = rotation.from_matrix(np.swapaxes(R[span, parent], -1, -2)@shape.stand_world(lat[span], [spine])[:, 0])
-        Q[span[:, None], shape.upper] = _slerp(Q[span[:, None], shape.upper], goal, w)
+        Q[span[:, None], shape.upper] = rotation.slerp_quat(Q[span[:, None], shape.upper], goal, w[..., None])
     return Q
 
 
@@ -576,7 +570,7 @@ def _arm_push_out(shape, Q, T, fps):
 def _respread_twists(Q_before, Q, rig, twist):
     """Turn each twist node by its share of the change of its segment's roll between Q_before and Q, in place."""
     for u, E, nodes, shares in twist:
-        roll = lambda q: _twist_angle(rotation.compose(q[:, E], rotation.inv(rig.q0[E])), u)
+        roll = lambda q: twist_angle(rotation.compose(q[:, E], rotation.inv(rig.q0[E])), u)
         change = np.angle(np.exp(1j*(roll(Q)-roll(Q_before))))
         prev = 0.0
         for (j, axis), share in zip(nodes, shares):

@@ -18,7 +18,7 @@ from character import pack_rows
 from character_library import Package
 from . import keys_v2
 from .common import need
-from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
+from .mmd.rig_math import DIGITS, TWIST_SHARES, bone, humanoid_ids, pack_humanoid
 from .mmd.skeleton import qconj, qmat, qmul
 
 SCHEMA = 'endfield-secondary-fit-v1'
@@ -41,11 +41,11 @@ MIN_VARIANCE = 1e-8
 CLUSTERS = 4
 # Share rule baseline (segment, its child, roll source, twist nodes (extras.twist names), cumulative roll share per node).
 # 'self': the segment's own roll, which its twist children inherit in full; 'child': the child's roll relative to the
-# segment. UpperArm and LowerArm are mmd/retarget.py's TWISTS; UpperLeg and LowerLeg copy them.
-TWIST_RULES = (('UpperArm', 'LowerArm', 'self', ('UpperArmTwist', 'UpperArmTwist1'), (.25, .75)),
-               ('LowerArm', 'Hand', 'child', ('LowerArmTwist', 'LowerArmTwist1'), (1/3, 2/3)),
-               ('UpperLeg', 'LowerLeg', 'self', ('UpperLegTwist', 'UpperLegTwist1'), (.25, .75)),
-               ('LowerLeg', 'Foot', 'child', ('LowerLegTwist', 'LowerLegTwist1'), (1/3, 2/3)))
+# segment. UpperArm and LowerArm are rig_math's TWIST_SHARES; UpperLeg and LowerLeg copy their shares.
+ARM, FOREARM = TWIST_SHARES
+TWIST_RULES = (ARM[:2]+('self',)+ARM[2:], FOREARM[:2]+('child',)+FOREARM[2:],
+               ('UpperLeg', 'LowerLeg', 'self', ('UpperLegTwist', 'UpperLegTwist1'), ARM[3]),
+               ('LowerLeg', 'Foot', 'child', ('LowerLegTwist', 'LowerLegTwist1'), FOREARM[3]))
 
 
 def node_names(rig_doc):
@@ -60,7 +60,7 @@ def rig_humanoid(rig_doc, humanoid=None):
 def pack_pelvis(pack_path):
     """The path the rig-profile.json that the presentation document at pack_path (a Traversable at the package root) lists in
     interaction.data gives its PELVIS slot, None without either."""
-    path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text()), 'interaction', 'rig-profile.json')
+    path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text(encoding='utf-8')), 'interaction', 'rig-profile.json')
     if path is None:
         return None
     blob = path.read_bytes()
@@ -129,7 +129,7 @@ def roll(d, axis):
 # Package reading: root is the package root, a Traversable; a clip's files are entry names from it.
 def _clips(root, manifest):
     for entry in manifest['clips']:
-        yield entry['name'], json.loads((root/entry['file']).read_text())
+        yield entry['name'], json.loads((root/entry['file']).read_text(encoding='utf-8'))
 
 
 def _oracle(root, clip):
@@ -202,8 +202,8 @@ def sample_clip(root, clip, rest, times, nodes):
 
 def dataset(root, rate=RATE):
     """Dense samples of the character's own clips at the body, corrective, twist and finger nodes; root: the package root."""
-    manifest = json.loads((root/'actor'/'manifest.json').read_text())
-    rig_doc = json.loads((root/manifest['rig']['file']).read_text())
+    manifest = json.loads((root/'actor'/'manifest.json').read_text(encoding='utf-8'))
+    rig_doc = json.loads((root/manifest['rig']['file']).read_text(encoding='utf-8'))
     humanoid = pack_humanoid(root/'presentation.json')
     body, kinds, fingers = roles(rig_doc, humanoid, pack_pelvis(root/'presentation.json'))
     names = node_names(rig_doc)
@@ -212,7 +212,8 @@ def dataset(root, rate=RATE):
     poses, groups, clip_names = [], [], []
     skipped, check = {}, dict(position=0., rotation_deg=0., samples=0)
     for name, clip in _clips(root, manifest):
-        source = clip.get('curve_provenance', {}).get('kind')
+        # An installed package's clips lack curve_provenance; a time window keeps its source_time_range.
+        source = FOREIGN[1] if clip.get('source_time_range') else clip.get('curve_provenance', {}).get('kind')
         if source in FOREIGN:
             skipped.setdefault(source, []).append(name)
             continue
@@ -519,7 +520,7 @@ def main(argv=None):
                   dense_vs_oracle_max_abs=data['oracle_check'])
     for path, doc in [(args.out, model), (args.report, report)]:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(json.dumps(doc, indent=1, allow_nan=False)+'\n')
+        Path(path).write_text(json.dumps(doc, indent=1, allow_nan=False)+'\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

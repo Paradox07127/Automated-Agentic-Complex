@@ -39,5 +39,21 @@ class RestingEdgeTest(unittest.TestCase):
         self.assertIn("fly_loop: a chain rests in air with no exit back to standing", doc["unmapped"])
 
 
+class ChainEditExitTest(unittest.TestCase):
+    def test_a_new_exit_keeps_the_stance_even_when_the_clip_has_a_next(self):
+        """An interrupted clip leaves by its exit, so setting a standing clip's exit to an air loop breaks the stance as setting
+        its next would."""
+        from agentic_complex_build.motion_import.chain_edit import apply, problems_of
+        clips = {n: {"loop": r[1]} for n, r in CLIPS.items()}
+        metadata = {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in CLIPS.items()}
+        before = {"nod": {"next": "relax_loop"}, "fly_loop": {}}
+        for key in ("exit", "next"):
+            with self.subTest(key=key):
+                entries = {n: dict(e) for n, e in before.items()}
+                apply({"op": "set", "clip": "nod", key: "fly_loop"}, entries, {}, clips, {}, set())
+                found = problems_of({"clips": entries}, before, metadata, None, [], {}, clips, ({"chains": {}}, {"chains": {}}))
+                self.assertIn("stance_breaks:nod>fly_loop", found)
+
+
 if __name__ == "__main__":
     unittest.main()

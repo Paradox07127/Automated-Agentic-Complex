@@ -1,10 +1,10 @@
 """Authored fixtures only: a SOMA-30 skeleton laid on the authored rig, synthetic Kimodo outputs, no model or game assets."""
 from dataclasses import replace
+import json
 import math
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -12,7 +12,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import keys_v2,secondary_fit,stance
 from agentic_complex_build.import_generated import SomaToRig
-from agentic_complex_build.live_motion import LiveRetarget, cache_stem, window_seated_fraction
+from agentic_complex_build.live_motion import LiveRetarget, window_seated_fraction
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.rig_math import bone
@@ -81,9 +81,6 @@ class GeneratedImportTests(unittest.TestCase):
             [[0, 1, 0], [0, 1, 0.5], [1, 1, 0], [1, 1, 0.5]],
         ], dtype=float)
         self.assertAlmostEqual(window_seated_fraction(hips_knees), 1 / 3)
-    def testCacheStemNamesTheInstalledPackageFile(self):
-        first,second=(SimpleNamespace(key_text='jsspsi@1.2.141#0',path=Path('/library/packages/jsspsi')/name) for name in ('1.2.141.acchar','1.2.141-2.acchar'))
-        self.assertNotEqual(cache_stem(first),cache_stem(second))
 
     def testCompactRuntimeClipSamplesTheEmbeddedCurveTable(self):
         curve = dict(node=0, attribute='position', component=0, offset=8, count=1, stride=28,
@@ -150,6 +147,21 @@ class GeneratedImportTests(unittest.TestCase):
         rules=lambda doc,hum:[(k,v[3])for k,v in secondary_fit.twist_rules(doc,hum).items()]
         self.assertEqual(len(rules(self.doc,humanoid)),8)
         self.assertEqual([share for _,share in rules(other,other_map)],[share for _,share in rules(self.doc,humanoid)])
+    def testASecondaryFitLeavesOutTimeWindowsOfAnInstalledPackage(self):
+        """An installed package's clips lack curve_provenance; a window still names its source_time_range."""
+        root=self.root/'package';put=lambda name,doc:((root/name).parent.mkdir(parents=True,exist_ok=True),
+                                                      (root/name).write_text(json.dumps(doc),encoding='utf-8'))
+        put('presentation.json',dict(animation=dict(data=[dict(file='animation/humanoid.json')])))
+        put('animation/humanoid.json',humanoid_map(self.doc));put('actor/rig.json',self.doc)
+        names=['own%d'%k for k in range(5)]+['window'];rows=[]
+        for name in names:
+            (root/'actor').joinpath(name+'.keys').write_bytes(keys_v2.MAGIC1)
+            clip=dict(name=name,length=1.0,keys=dict(file='actor/'+name+'.keys'),curves=[])
+            if name=='window':clip.update(source_clip_name='own0',source_time_range=[0,.5])
+            put('actor/'+name+'.json',clip);rows.append(dict(name=name,file='actor/'+name+'.json'))
+        put('actor/manifest.json',dict(rig=dict(file='actor/rig.json'),clips=rows))
+        data=secondary_fit.dataset(root)
+        self.assertEqual((data['clip_names'],data['skipped']),(names[:5],{'immutable-source-time-window':['window']}))
     def testTheRigProfilePelvisLeadsTheSecondaryBodyBones(self):
         humanoid=humanoid_map(self.doc);other,other_map=renamed(self.doc,humanoid)
         for path in ['Armature/Rig_Spine','Rig_Spine']:
@@ -194,35 +206,6 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertEqual(info['contact_intervals'],dict(L=1,R=0));self.assertEqual(info['solve_limb_overshoot_max_m'],0)
         self.assertAlmostEqual(info['contact_ankle_speed_cm_s']['before_lock']['median'],30,places=2)
         self.assertLess(info['contact_ankle_speed_cm_s']['after_lock']['p95'],3)
-    def testSolveLimbFramesMatchesSolveLimbOnEachFrame(self):
-        rig=self.rig;F=6;rng=np.random.default_rng(7)
-        Q=np.repeat(rig.q0[None],F,0);T=np.repeat(rig.t0[None],F,0)
-        for name in ('Bip001_L_Thigh','Bip001_L_Calf','Bip001_L_Foot','Bip001_Spine'):
-            j=rig.ids[name];Q[:,j]=rotation.compose(rotation.from_rotvec(rng.normal(0,.3,(F,3))),Q[:,j])
-        chain=tuple(rig.ids[f'Bip001_L_{n}']for n in ('Thigh','Calf','Foot'))
-        p=rig.fk(Q,T,chain)[:,chain[0],:3,3];frames=np.array([0,2,3,4,5])
-        # Frame 0 within reach; 2 beyond it; 3 and 4 with the hint along the reach (the fallback poles off z and x).
-        offsets=np.array([[.05,-.4,.1],[0,-5,1],[.1,-.3,0],[0,.1,.35],[-.1,-.5,.05]])
-        targets=p[frames]+offsets;hints=rng.normal(0,1,(5,3));hints[2]=2*offsets[2];hints[3]=-offsets[3]
-        endR=rotation.as_matrix(rotation.from_rotvec(rng.normal(0,.5,(5,3))))
-        for kwargs in (dict(endR=endR,hints=hints),dict()):
-            each=Q.copy();expected=0
-            for k,f in enumerate(frames):
-                expected=max(expected,rig.solve_limb(each[f],T[f],chain,targets[k],endR=kwargs.get('endR',[None]*5)[k],
-                                                     hint=kwargs.get('hints',[None]*5)[k]))
-            batch=Q.copy();got=rig.solve_limb_frames(batch,T,chain,targets,frames=frames,**kwargs)
-            np.testing.assert_allclose(batch,each,atol=1e-6);np.testing.assert_array_equal(batch[1],Q[1])
-            self.assertGreater(expected,4);self.assertAlmostEqual(got,expected,places=9)
-    def testSpreadTwistsOverFramesMatchesEachFrame(self):
-        convert=SomaToRig(self.rig,self.sk);F=5;rng=np.random.default_rng(3)
-        Q=np.repeat(self.rig.q0[None],F,0)
-        for side in 'LR':
-            for n in ('UpperArm','Forearm','Hand'):
-                j=self.rig.ids[f'Bip001_{side}_{n}'];Q[:,j]=rotation.compose(rotation.from_rotvec(rng.normal(0,.6,(F,3))),Q[:,j])
-        before=Q.copy();each=Q.copy()
-        for f in range(F):convert.spread_twists(each[f])
-        convert.spread_twists(Q);np.testing.assert_allclose(Q,each,atol=1e-9)
-        self.assertGreater(np.abs(Q-before).max(),.01)
     def testReferencePoseHipsTakeTheSourceHipsRotation(self):
         doc=twisted_rig()
         # The thighs on the hips' lateral axis, as on the game rigs, so pitching the hips leaves the legs in place.

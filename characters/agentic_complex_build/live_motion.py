@@ -15,9 +15,8 @@ from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_inte
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
 from .mmd import rotation
-from .mmd.retarget import _twist_angle
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import bone
+from .mmd.rig_math import bone, spread_roll, twist_angle
 
 TRACKS = 'endfield-generated-tracks/v1'
 SEATED = ('window_loop', 'sit_enter', 'sit_loop', 'sit_exit')
@@ -108,17 +107,14 @@ class LiveRetarget:
         chain = [rig.humanoid[bone(side, n)] for n in ('UpperArm', 'LowerArm', 'Hand')]
         twists = [entry for entry in self.convert.twist if entry[1] in chain[1:]]
         goal = np.asarray(geometry['grip'], float)*MIRROR; weight = np.clip((np.arange(len(Q))/FPS-.5)/.5, 0, 1)
-        Q = Q.copy(); world = rig.fk(Q, T, chain); overshoot = 0.0
-        roll = lambda f: [_twist_angle(rotation.compose(Q[f, E], rotation.inv(rig.q0[E])), u) for u, E, _, _ in twists]
-        for f in np.flatnonzero(weight):
-            s, e, h = world[f, chain, :3, 3]; before = roll(f)
-            overshoot = max(overshoot, rig.solve_limb(Q[f], T[f], chain, h+weight[f]*(goal-h),
-                                                      endR=rig.rotations(world[f, chain[2:]])[0], hint=e-(s+h)/2))
-            # spread_twists again on this arm: its twist nodes take the change of their segment's roll.
-            for (_, _, nodes, shares), old, new in zip(twists, before, roll(f)):
-                prev = 0.0
-                for (j, axis), share in zip(nodes, shares):
-                    Q[f, j] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*(new-old)), Q[f, j]); prev = share
+        Q = Q.copy(); frames = np.flatnonzero(weight); world = rig.fk(Q[frames], T[frames], chain)
+        roll = lambda: [twist_angle(rotation.compose(Q[frames, E], rotation.inv(rig.q0[E])), u) for u, E, _, _ in twists]
+        s, e, h = (world[:, j, :3, 3] for j in chain); before = roll()
+        overshoot = rig.solve_limb_frames(Q, T, chain, h+weight[frames, None]*(goal-h), endR=rig.rotations(world[:, chain[2]]),
+                                          hints=e-(s+h)/2, frames=frames)
+        # spread_twists again on this arm: its twist nodes take the change of their segment's roll.
+        for (_, _, nodes, shares), old, new in zip(twists, before, roll()):
+            q = Q[frames]; spread_roll(nodes, shares, new-old, q); Q[frames] = q
         return Q, float(overshoot)
 
     def stand_keyframe(self, t_sec):

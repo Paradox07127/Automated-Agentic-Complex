@@ -257,10 +257,11 @@ class MmdSkeleton:
         return out
 
 def add_semi_standard_bones(pmd):
-    """Copy of a PMD with the semi-standard body bones it lacks appended (全ての親, グルーブ, 上半身2, 足IK親, 親指０), so
+    """Copy of a PMD with the semi-standard body bones it lacks appended (全ての親, グルーブ, 上半身2, 足IK親, 親指０, 足先EX), so
     VMDs made for semi-standard models keep those keys. Each new bone is inserted between an existing bone and its
     children, at rest identity, so a VMD that does not key it gives the same pose. Placement: 全ての親 at the origin;
-    グルーブ on センター; 上半身2 halfway 上半身-首; 足IK親 under 足ＩＫ on the floor; 親指０ halfway 手首-親指１."""
+    グルーブ on センター; 上半身2 halfway 上半身-首; 足IK親 under 足ＩＫ on the floor; 親指０ halfway 手首-親指１; 足先EX
+    halfway 足首-つま先 (on 足首 without つま先)."""
     bones = [replace(b) for b in pmd.bones]
     idx = {b.name: i for i, b in enumerate(bones)}
 

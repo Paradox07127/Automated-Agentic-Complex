@@ -19,8 +19,8 @@ from .package_copy import overlay_stage, publish_generation, slug, unique
 from . import secondary_fit, style_retarget
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.retarget import TWISTS, SIDES, unit, _twist_angle
-from .mmd.rig_math import Retarget, bone, swing
+from .mmd.retarget import SIDES
+from .mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
 
 KIND = 'kimodo-soma-retargeted-linear-samples'
 DEFAULT_MODEL = 'Kimodo-SOMA-RP-v1.2'
@@ -126,14 +126,7 @@ class SomaToRig:
             h = ids[bone(side, 'Hand')]
             ret.cal[h] = swing(r.rest[ids[bone(side, 'MiddleProximal')], :3, 3]-r.rest[h, :3, 3],
                                ret.C@(ret.neutral[si[word+'HandMiddleEnd']]-ret.neutral[si[word+'Hand']]))@r.restR[h]
-        # (roll axis in the segment's frame, segment child, [(twist node, roll axis in its parent's frame)], shares)
-        self.twist = []
-        for side, _, _ in SIDES:
-            for _, _, seg, end, nodes, shares in TWISTS:
-                S, E = ids[bone(side, seg)], ids[bone(side, end)]
-                axis = unit(r.rest[E, :3, 3]-r.rest[S, :3, 3])
-                js = [ids[bone(side, n)] for n in nodes if bone(side, n) in ids]
-                self.twist.append((r.restR[S].T@axis, E, [(j, r.restR[r.parent[j]].T@axis) for j in js], shares))
+        self.twist = twists(r)
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
@@ -143,16 +136,6 @@ class SomaToRig:
             style_retarget.calibrate(self, stand, reference)
             self.calibration, self.reference_clip = 'reference-pose', reference['clip']
             ret.hips_from_rotation = True
-
-    def spread_twists(self, q):
-        """q (..., N, 4) in place; leading frame axes are batched."""
-        r = self.rig
-        for u, E, nodes, shares in self.twist:
-            tau = _twist_angle(rotation.compose(q[..., E, :], rotation.inv(r.q0[E])), u)[..., None]
-            prev = 0.0
-            for (j, axis), share in zip(nodes, shares):
-                q[..., j, :] = rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau), q[..., j, :])
-                prev = share
 
     def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False):
         """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields."""
@@ -172,9 +155,9 @@ class SomaToRig:
             weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
             w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
             goal = (1-weight[frames, None])*free[side][frames]+weight[frames, None]*free[side][first]
-            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*unit(fwd)
+            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd)
             overshoot = max(overshoot, r.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=r.rotations(w[:, fo]), hints=hint, frames=frames))
-        self.spread_twists(Q)
+        spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         locked = dict(L=ankles[:, 0], R=ankles[:, 1])
         before = np.concatenate([ankle_speeds(free[side], intervals[side]) for side in 'LR'])

@@ -50,7 +50,10 @@ def sample(keys, first, count, frame_times=None):
     start = np.clip(np.searchsorted(kf, f, side='right') - 1, 0, None)
     out['perspective'] = [ks[i][6] == 0 for i in start]
     base_f = float(f[0]) if out_frames else float(first)
-    out['cuts'] = [int(b - base_f) for a, b in zip(kf, kf[1:]) if b - a == 1 and base_f <= b <= (float(f[-1]) if out_frames else base_f)]
+    # A cut is at the output frame nearest its key frame.
+    step = float(f[1] - f[0]) if out_frames > 1 else 1.0
+    out['cuts'] = [int(round((b - base_f) / step)) for a, b in zip(kf, kf[1:])
+                   if b - a == 1 and base_f <= b <= (float(f[-1]) if out_frames else base_f)]
     return out
 
 
