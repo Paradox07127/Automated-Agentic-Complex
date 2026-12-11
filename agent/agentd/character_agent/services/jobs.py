@@ -9,8 +9,6 @@ import threading
 import time
 import uuid
 
-from infra.store import ensure_delivery_schema
-
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
@@ -38,9 +36,6 @@ class JobStore:
         self.db, self.lock, self.clock = memory.db, memory.lock, clock
         self.changed = threading.Condition()  # notified with each revision: a job event, or a goal's new state
         self.revision = 0
-        with self.lock:
-            ensure_delivery_schema(self.db)
-            self.db.commit()
 
     def _remember_run(self, job_id, run_id, generation, conversation_id, payload, at):
         first_event_seq = self.db.execute('SELECT COALESCE(MAX(seq),0)+1 FROM personal_job_events WHERE job_id=?', (job_id,)).fetchone()[0]

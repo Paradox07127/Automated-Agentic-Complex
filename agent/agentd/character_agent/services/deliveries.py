@@ -9,7 +9,6 @@ import json
 import re
 import time
 
-from infra.store import ensure_delivery_schema as ensure_schema
 from brain.language import localized
 
 
@@ -85,9 +84,6 @@ class DeliveryService:
         from infra.store import path_of
         if tasks is not None and path_of(tasks.db) != path_of(self.db) or jobs is not None and jobs.db is not self.db:
             raise ValueError('delivery_shared_store_required')
-        with self.lock:
-            ensure_schema(self.db)
-            self.db.commit()
 
     def _row(self, delivery_id):
         row = self.db.execute('SELECT * FROM personal_deliveries WHERE delivery_id=?', (delivery_id,)).fetchone()

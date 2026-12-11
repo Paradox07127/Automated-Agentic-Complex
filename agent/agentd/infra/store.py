@@ -23,15 +23,10 @@ DELIVERY_SCHEMA = (
     " redacted INTEGER NOT NULL DEFAULT 0, schema_version INTEGER NOT NULL DEFAULT 1,"
     " delivery_version INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS personal_deliveries_owner ON personal_deliveries(conversation_id,produced_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS personal_delivery_version ON personal_deliveries(canonical_task_id,delivery_version)",
     "CREATE TABLE IF NOT EXISTS personal_delivery_events (delivery_id TEXT NOT NULL, revision INTEGER NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(delivery_id,revision))",
 )
-
-
-def ensure_delivery_schema(db):
-    for statement in DELIVERY_SCHEMA:
-        db.execute(statement)
-    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS personal_delivery_version ON personal_deliveries(canonical_task_id,delivery_version)')
 
 
 OBSERVATION_BRIEF_SCHEMA = (
