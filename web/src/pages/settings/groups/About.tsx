@@ -128,7 +128,7 @@ export function AboutGroup() {
           control={
             <>
               <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
-              {running && (
+              {running && devMode && (
                 <Btn go onClick={() => goPage({ page: 'diag' })}>
                   {t('about.agentd.goDiag')}
                 </Btn>

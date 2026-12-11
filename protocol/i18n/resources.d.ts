@@ -7298,8 +7298,6 @@ export interface Resources {
         "info": "仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
       },
       "featuresSection": "功能",
-      "motionService": "动作生成服务",
-      "mocapService": "动捕服务",
       "perm": {
         "section": "系统权限",
         "openedSettings": "已打开系统设置 › {{name}} │ 完成授权后请返回点击「重新检测」",

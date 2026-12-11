@@ -121,8 +121,6 @@
       "info": "Only controls the Operator’s question cards; turning it off cancels unanswered background questions. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
     },
     "featuresSection": "Features",
-    "motionService": "Motion Generation Service",
-    "mocapService": "Motion Capture Service",
     "perm": {
       "section": "System Permissions",
       "openedSettings": "Opened System Settings › {{name}} │ After granting access, come back and click Check Again",

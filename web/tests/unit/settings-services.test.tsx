@@ -15,6 +15,7 @@ import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings/groups/Services';
 import { ServicesData } from '../../src/pages/settings/groups/ServicesData';
 import { joinCommand, splitCommand } from '../../src/pages/settings/servicesDraft';
+import { setDevMode } from '../../src/shell/devMode';
 import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -533,6 +534,16 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「能力」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
+  });
+
+  it('offers no logs key outside developer mode, where 诊断 does not open', async () => {
+    await bridge().services.save('tts', { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '', command: [], cwd: '' });
+    setDevMode(false);
+    onTestFinished(() => localStorage.removeItem('ef.devMode'));
+    await mount();
+    await vi.waitFor(() => expect(lamp(VOICE)).toBe('运行中'));
+    expect(within(head(VOICE)).getByRole('button', { name: `重启${SYNC}` })).toBeTruthy();
+    expect(within(head(VOICE)).queryByRole('button', { name: `${SYNC}日志` })).toBeNull();
   });
 
   it('runs 应用内置 on the engine 组件 reads, shown under it with the base model download instead of in 组件', async () => {

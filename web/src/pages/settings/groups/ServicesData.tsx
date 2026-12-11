@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { ServiceActionResult, ServiceId, ServiceRecord } from '../../../bridge/services';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
+import { useDevMode } from '../../../shell/devMode';
 import { Region, type RegionSource } from '../../../ui';
 import { readServices } from '../api';
 import { useSettings } from '../ctx';
@@ -26,6 +27,7 @@ const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], '
 export function ServicesData() {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, goPage } = useSettings();
+  const devMode = useDevMode();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
   // app.runtime's `services`, read again after an op.
@@ -78,7 +80,7 @@ export function ServicesData() {
             onStart={(id) => void run('start')(id)}
             onStop={(id) => void run('stop')(id)}
             onRestart={(id) => void run('restart')(id)}
-            onLogs={() => goPage({ page: 'diag', tab: 'logs', src: 'services' })}
+            onLogs={devMode ? () => goPage({ page: 'diag', tab: 'logs', src: 'services' }) : undefined}
             disabled={ro || busy}
           />
         )}

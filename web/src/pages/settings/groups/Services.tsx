@@ -30,7 +30,8 @@ export interface ServicesGroupProps {
   onStart: (id: ServiceId) => void;
   onStop: (id: ServiceId) => void;
   onRestart: (id: ServiceId) => void;
-  onLogs: (id: ServiceId) => void;
+  /** Opens the service log in 诊断; absent outside developer mode, where 诊断 does not open. */
+  onLogs?: (id: ServiceId) => void;
   disabled: boolean;
   /** 组件's read, for the built-in voice engine's row. */
   components?: Components;
@@ -178,7 +179,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
           <IconBtn icon="play" label={t('services.start', { name })} disabled={disabled || !rt} disabledReason={disabled ? offReason : t('services.notReadState')} onClick={() => onStart(id)} />
         ))}
       {managed && live && kind !== 'starting' && <IconBtn icon="refresh" label={t('services.restart', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRestart(id)} />}
-      {runs && <IconBtn icon="file" label={t('services.logs', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onLogs(id)} />}
+      {runs && onLogs && <IconBtn icon="file" label={t('services.logs', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onLogs(id)} />}
     </>
   );
   return { managed, rt, controls, note };
