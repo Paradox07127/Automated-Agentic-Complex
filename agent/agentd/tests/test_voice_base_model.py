@@ -212,7 +212,7 @@ class BaseModelTest(unittest.TestCase):
         # Stopped after model.bin's rename, before the marker named it.
         marker = model.root / base_model.MARKER
         recorded = json.loads(marker.read_bytes())
-        marker.write_text(json.dumps({"files": [f for f in recorded["files"] if f["name"] != "model.bin"]}))
+        marker.write_text(json.dumps({"files": [f for f in recorded["files"] if f["name"] != "model.bin"]}), encoding="utf-8")
         self.server.requests.clear()
         again = self.model()
         self.assertEqual(again.state().name, "absent")

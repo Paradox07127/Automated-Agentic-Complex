@@ -437,7 +437,7 @@ class VoiceStartupTest(unittest.TestCase):
             time.sleep(.02)
             tts = self.tts()
         self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
-                         (True, "remote-ws", "cold", "probe:ConnectionRefusedError"))
+                         (True, "remote-ws", "cold", "probe:unreachable"))
 
     def test_a_start_failure_is_degraded_and_text_only(self):
         degraded, tts = self.start("--tts-url", "http://127.0.0.1:9", TEST_BREAK_VOICE="1")
