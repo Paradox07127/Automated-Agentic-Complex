@@ -216,7 +216,7 @@ def read_table(data, layouts=LAYOUTS):
 
 def write_table(header, tables, version=VERSION, layouts=LAYOUTS):
     """Frame table bytes of version `version` of `header` and `tables` (read_table's): each table 16-byte aligned after the
-    Header, as private/render-export/tools/windows_package.Package.serialize writes them."""
+    Header, as the Windows package writer lays them out."""
     head = layouts[version]['Header']; layout = []; offset = head.size
     for t in TABLES:
         body = bytes(tables[t]) if t == 'strings' else b''.join(record_struct(layouts[version], t).pack(r) for r in tables[t])
