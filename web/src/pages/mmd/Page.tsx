@@ -144,7 +144,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   // Her MMD dances: only these can be in her list.
   const mine = ch ? (motions.data ?? []).filter((a) => a.id.startsWith('mmd_')) : [];
   const ids = mine.map((a) => a.id);
-  const setlist = useSetlist(current, ids, toast);
+  const setlist = useSetlist(current, ids, toast, lib && !offline && !switching);
   const listOff = playOff ?? setlist.off;
   const transport = useActionTransport(toast);
   // 舞蹈播放: where the desktop plays a dance, a config.json row like the character page's.

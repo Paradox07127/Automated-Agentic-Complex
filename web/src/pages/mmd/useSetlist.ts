@@ -37,7 +37,7 @@ export interface Setlist {
 
 /** The MMD list of every character (`character.getPlaylist/setPlaylist`) as far as it is hers, and the desktop's run of it
  *  (`avatar.playPlaylist/stopPlaylist/playlistState`), read only while she has `mmd_` actions (`ids`). */
-export function useSetlist(character: string, ids: string[], toast: Toast): Setlist {
+export function useSetlist(character: string, ids: string[], toast: Toast, active: boolean): Setlist {
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
@@ -73,17 +73,45 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     };
   }, [character, shown, attempt]);
 
-  const poll = () =>
-    void getBridge()
-      .avatar.playlistState()
-      .then(setNow, () => setNow(IDLE));
-  // Polled only while the list is drawn.
+  // Keep desktop playback independent of page visibility. A late reply cannot update a different list.
+  const refresh = useRef<(() => void) | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   useEffect(() => {
-    if (!shown) return;
-    poll();
-    const t = setInterval(poll, 1000);
-    return () => clearInterval(t);
-  }, [shown]);
+    if (!shown || !active) return;
+    let timer: number | undefined;
+    let request = 0;
+    const stop = () => {
+      ++request;
+      window.clearTimeout(timer);
+      refresh.current = null;
+    };
+    const poll = async () => {
+      window.clearTimeout(timer);
+      const seq = ++request;
+      try {
+        const next = await getBridge().avatar.playlistState();
+        if (seq !== request) return;
+        setNow(next);
+        setPlaybackError(null);
+      } catch (e) {
+        if (seq !== request) return;
+        setPlaybackError(said('readFailed', e));
+      }
+      timer = window.setTimeout(poll, 1000);
+    };
+    const follow = () => {
+      stop();
+      if (document.visibilityState !== 'visible') return;
+      refresh.current = poll;
+      void poll();
+    };
+    follow();
+    document.addEventListener('visibilitychange', follow);
+    return () => {
+      document.removeEventListener('visibilitychange', follow);
+      stop();
+    };
+  }, [shown, active, character]);
 
   const items = saved.items.filter((id) => ids.includes(id));
   const save = (next: MotionPlaylist) => {
@@ -120,15 +148,18 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     setSpeed: (speed) => save({ ...saved, speed }),
     toggle: () =>
       void (now.playing
-        ? getBridge().avatar.stopPlaylist().then(poll, failed('stopFailed', toast))
+        ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed', toast))
         : getBridge()
             .avatar.playPlaylist()
             .then((r) => {
               if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
-              poll();
+              refresh.current?.();
             }, failed('playFailed', toast))),
-    off: read === character ? null : i18next.t(readError ? 'mmd:setlist.unread' : 'mmd:setlist.reading'),
-    readError,
-    retry: () => setAttempt((n) => n + 1),
+    off: read === character ? playbackError : i18next.t(readError ? 'mmd:setlist.unread' : 'mmd:setlist.reading'),
+    readError: readError ?? playbackError,
+    retry: () => {
+      if (readError) setAttempt((n) => n + 1);
+      if (playbackError) refresh.current?.();
+    },
   };
 }

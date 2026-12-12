@@ -878,12 +878,54 @@ describe('MMD desk playback and setlist races', () => {
       expect(speed2(list).disabled).toBe(false);
     });
 
+    it('stops checking the desktop in other tabs and hidden windows, then ignores an old reply', async () => {
+      vi.useFakeTimers();
+      const late = deferred<Awaited<ReturnType<AgenticComplexBridge['avatar']['playlistState']>>>();
+      const read = vi.spyOn(bridge.avatar, 'playlistState').mockReturnValueOnce(late.promise)
+        .mockResolvedValue({ playing: true, index: 0, id: 'mmd_a' });
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      try {
+        const { result, rerender, unmount } = renderHook((active) => useSetlist('si', IDS, vi.fn(), active), { initialProps: true });
+        rerender(false);
+        await act(async () => vi.advanceTimersByTimeAsync(3100));
+        expect(read).toHaveBeenCalledTimes(1);
+        visibility.mockReturnValue('hidden');
+        rerender(true);
+        await act(async () => vi.advanceTimersByTimeAsync(3100));
+        expect(read).toHaveBeenCalledTimes(1);
+        visibility.mockReturnValue('visible');
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(read).toHaveBeenCalledTimes(2);
+        await act(async () => late.resolve({ playing: false, index: null, id: null }));
+        expect(result.current.now.playing).toBe(true);
+        visibility.mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await act(async () => vi.advanceTimersByTimeAsync(3100));
+        expect(read).toHaveBeenCalledTimes(2);
+        unmount();
+      } finally {
+        visibility.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not show a failed playback read as stopped and can recover', async () => {
+      vi.spyOn(bridge.avatar, 'playlistState').mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ playing: true, index: 0, id: 'mmd_a' });
+      const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
+      await waitFor(() => expect(result.current.readError).toContain('角色渲染进程无响应'));
+      expect(result.current.off).not.toBeNull();
+      await act(async () => result.current.retry());
+      expect(result.current.readError).toBeNull();
+      expect(result.current.now.playing).toBe(true);
+    });
+
     it('is not saved before it is read', async () => {
       const read = deferred<MotionPlaylist>();
       vi.spyOn(bridge.character, 'getPlaylist').mockReturnValue(read.promise);
       const set = vi.spyOn(bridge.character, 'setPlaylist');
       vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null });
-      const { result } = renderHook(() => useSetlist('si', IDS, vi.fn()));
+      const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
       act(() => result.current.put(['mmd_b']));
       expect(set).not.toHaveBeenCalled();
       await act(async () => read.resolve({ items: ['mmd_a'], loop: 'off', speed: 1 }));
@@ -898,7 +940,7 @@ describe('MMD desk playback and setlist races', () => {
       const first = deferred<{ ok: true }>();
       vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockResolvedValue({ ok: true });
       const toast = vi.fn();
-      const { result } = renderHook(() => useSetlist('si', IDS, toast));
+      const { result } = renderHook(() => useSetlist('si', IDS, toast, true));
       await act(async () => {});
       act(() => result.current.put(['mmd_a']));
       await act(async () => result.current.put(['mmd_a', 'mmd_b']));
