@@ -77,7 +77,7 @@ Mac 上的依赖在带 hash 的 `mocap/requirements-mac.lock`：用 Python 3.12 
 
 `auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
 
-- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；没有这些文件或 `include_hands=false` 时不跑，重定向用 MHR-70 自带的手指点。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/frame` 不跑 FAH（每帧耗时会超过身体模型本身）。
+- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；开启手指识别但缺少这些文件时，重定向用 MHR-70 自带的手指点。关闭手指识别后，视频和实时跟跳都保留手腕动作，手指回到自然姿势。返回的 `has_hands` 表示实际有手指动作数据参与重定向。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/frame` 不跑 FAH（每帧耗时会超过身体模型本身）。
 - **设备**：FAH 在有 CUDA 时用 CUDA；Mac 上有 Core ML 导出时用 Core ML，没有则用 MPS；否则 CPU。`--device cpu` 时 FAH 也用 CPU。`gemx_fah` 的 FAH 部分同样这样选，GEM-X 身体仍是 CUDA 或 CPU。
 - **Core ML 导出（Mac 上一次性准备）**：在装了 `coremltools`（FAH 的 `coreml` extra）的同一环境里，构建一次，产物写到 `<weights-dir>/fah/coreml/`。FAH-L 大约要构建两分钟以上，峰值内存约 9 GB，产物有数 GB，所以不在 analyze 请求里构建：
 

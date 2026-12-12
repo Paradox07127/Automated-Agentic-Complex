@@ -14,7 +14,7 @@ sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARA
 
 from agentic_complex_build import keys_v2, secondary_fit  # noqa: E402
 from agentic_complex_build.live_motion import cache_stem  # noqa: E402
-from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
+from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGERS, MocapRetarget  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
@@ -116,6 +116,32 @@ class MocapRetargetTests(unittest.TestCase):
         pose = secondary_fit.sample_clip(root, meta, rest, np.arange(frames) / 30, list(range(len(nodes))))
         Q, T = self.rt.rig.unity_pose(pose[..., 3:7], pose[..., :3])
         return self.rt.rig.fk(Q, T)
+
+    def test_hand_switch_gates_body_keypoints_in_clips_and_live_frames(self):
+        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
+            joints = data['joints3d']
+        for i, node in enumerate(MHR70_FINGERS['L']['Index']):
+            joints[:, node] = [0.32, 0.90 - 0.025 * i, 0.12]
+        frame = dict(format='mhr70', joints3d=joints[0].tolist())
+        state = LiveRetargetState()
+        # A body with no usable finger span should not report tracking merely because the switch is on.
+        with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
+            self.rt.step_live(dict(format='mhr70', joints3d=bare['joints3d'][0].tolist()), state)
+        self.assertFalse(state.has_hands)
+        on = self.rt.step_live(frame, state)
+        self.assertTrue(state.has_hands)
+        off = self.rt.step_live(frame, state, include_hands=False)
+        self.assertFalse(state.has_hands)
+        fingers = set(self.rt.meta[2])
+        def tracked(pose):
+            return [bone for bone in pose['bones'] if bone[0] in fingers]
+        self.assertNotEqual(tracked(on), tracked(off))
+        self.assertEqual(tracked(off), tracked(self.rt.step_live(frame, LiveRetargetState(), include_hands=False)))
+        buffer = io.BytesIO()
+        np.savez(buffer, fps=30, format='mhr70', joints3d=joints)
+        for enabled in (False, True):
+            _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
+            self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)
 
     def test_a_package_without_face_controls_is_an_error(self):
         bare = mocap_package(Path(self.tmp.name) / 'bare', face=False)

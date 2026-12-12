@@ -149,6 +149,7 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(ccode, 200, craw)
             clip = json.loads(craw)["clip"]
             self.assertRegex(clip["id"], r"^mc-[0-9a-f]{16}$")
+            self.assertTrue(clip["has_hands"])
             self.assertTrue(clip["has_face"])
             self.assertGreater(clip["face_frames"], 0)
             self.assertLessEqual(clip["quality"]["finger_lateral_max_deg"], 5.0)
@@ -187,6 +188,12 @@ class MocapRoutesTests(unittest.TestCase):
             doc = json.loads(raw)
             self.assertTrue(doc["ok"])
             self.assertTrue(doc["detected_face"])
+            self.assertTrue(doc["has_hands"])
+            code, off = _req(self.server, "POST", "/mocap/live/frame", {
+                "jpeg_b64": b64, "stream_id": "screen-1", "include_hands": False,
+            })
+            self.assertEqual(code, 200, off)
+            self.assertFalse(json.loads(off)["has_hands"])
             self.assertTrue(doc["pose"]["active"])
             self.assertGreater(len(doc["pose"]["bones"]), 15)
             self.assertIsInstance(doc["pose"]["face"], list)
@@ -230,7 +237,7 @@ class CaptureCharacterTests(unittest.TestCase):
 
             def retarget(package, cache_dir):
                 retargeted.append(package.id)
-                fit = lambda npz, clip_id, anime_style: ({"length": 1.0}, b"keys", None, {"frames": 30})  # noqa: E731
+                fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, {"frames": 30, "hand_frames": 0})  # noqa: E731
                 return type("Fit", (), {"rig_package": package.id + "@1.0.0", "retarget_npz": staticmethod(fit)})()
             packages = {cid: SimpleNamespace(id=cid, key=(cid, "1.0.0", cid, None)) for cid in "ab"}
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
@@ -249,7 +256,7 @@ class CaptureCharacterTests(unittest.TestCase):
 
             def retarget(package, cache_dir):
                 made.append(package.key)
-                fit = lambda npz, clip_id, anime_style: ({"length": 1.0}, b"keys", None, {"frames": 30})  # noqa: E731
+                fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, {"frames": 30, "hand_frames": 0})  # noqa: E731
                 return type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
                                    service_url="http://127.0.0.1:1", retarget=retarget,

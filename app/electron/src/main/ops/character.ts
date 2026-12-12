@@ -1161,7 +1161,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           streamId,
           detected: body.detected_person === true || body.detected === true,
           detectedFace: body.detected_face === true,
-          hasHands: opts.includeHands !== false,
+          hasHands: body.has_hands === true,
           hasFace: opts.includeFace !== false && body.detected_face === true,
           faceControls: faceCount,
           delivered,

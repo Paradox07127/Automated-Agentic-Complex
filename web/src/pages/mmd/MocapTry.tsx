@@ -279,13 +279,14 @@ export function MocapTry(p: MocapTryProps) {
       const vw = vid && vid.videoWidth > 0 ? vid.videoWidth : 480;
       const vh = vid && vid.videoHeight > 0 ? vid.videoHeight : 270;
       const scale = vw > 512 ? 512 / vw : 1;
-      canvas.width = Math.max(2, Math.round(vw * scale));
-      canvas.height = Math.max(2, Math.round(vh * scale));
+      // Assigning even the same dimensions clears the backing store on every captured frame.
+      const width = Math.max(2, Math.round(vw * scale));
+      const height = Math.max(2, Math.round(vh * scale));
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       const ctx2d = canvas.getContext('2d');
-      if (ctx2d && vid) {
-        ctx2d.drawImage(vid, 0, 0, canvas.width, canvas.height);
-      }
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      if (ctx2d && vid) ctx2d.drawImage(vid, 0, 0, width, height);
+      const dataUrl = ctx2d && vid ? canvas.toDataURL('image/jpeg', 0.72) : '';
       const comma = dataUrl.indexOf(',');
       const imageBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
       const nowMs = performance.now();

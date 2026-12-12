@@ -393,7 +393,7 @@ class MocapRetarget:
         w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
         return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + rig_hip_y_off * 0.1
 
-    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height):
+    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height, *, include_hands):
         rig = self.rig
         child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd = self.meta
 
@@ -598,10 +598,14 @@ class MocapRetarget:
                 rig.solve_limb(q, t, (rig.humanoid['rightUpperArm'], rig.humanoid['rightLowerArm'], rh_n), rh_p - sep)
 
         # Finger retargeting + V3 1-DoF PIP/DIP hinge & resting micro-curl
+        # Whole-body keypoints can drive fingers even when the service sent no separate hand tracks.
+        if not include_hands:
+            return q, t, False
+        tracked = False
         body_fingers = SOMA77_FINGERS if fmt == 'soma77' else MHR70_FINGERS
         for side, hand_obs in (('L', hand_left), ('R', hand_right)):
             has_obs = hand_obs is not None and np.isfinite(hand_obs).all()
-            if not has_obs and fmt == 'mhr70' and anime_style:
+            if not has_obs and fmt == 'mhr70':
                 # Full-body MHR70 hands can be noisy at distance: blend toward clean curl if finger span is degenerate
                 idx_idxs = body_fingers[side]['Index']
                 span = float(np.linalg.norm(raw_j[idx_idxs[-1]] - raw_j[idx_idxs[0]]))
@@ -633,6 +637,7 @@ class MocapRetarget:
                     seg_vec = fpts[k + 1] - fpts[k]
                     if np.linalg.norm(seg_vec) < 1e-6:
                         continue
+                    tracked = True
                     obs_dir = unit(seg_vec)
                     w_now = rig.fk(q, t, [j_idx, next_idx])
                     par_R = rig.rotations(w_now[rig.parent[j_idx]])
@@ -657,7 +662,7 @@ class MocapRetarget:
                         delta_clean = rotation.from_rotvec(hinge_local * theta_flex + lat_vec)
                     q[j_idx] = rotation.compose(rig.q0[j_idx], delta_clean)
 
-        return q, t
+        return q, t, tracked
 
     def _compute_quality(self, Q, T, contacts_used):
         rig = self.rig
@@ -733,7 +738,7 @@ class MocapRetarget:
             'finite': bool(np.isfinite(Q).all() and np.isfinite(T).all()),
         }
 
-    def retarget_npz(self, npz_bytes, motion_id, *, anime_style=True):
+    def retarget_npz(self, npz_bytes, motion_id, *, anime_style=True, include_hands=True):
         """Retarget an endfield-mocap-sequence/v1 NPZ payload to (meta_dict, keys_bytes, face_doc_or_None, quality_dict)."""
         with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
             need('fps' in data and 'format' in data and 'joints3d' in data, 'invalid_mocap_npz')
@@ -752,9 +757,9 @@ class MocapRetarget:
 
             F = joints3d.shape[0]
             foot_contacts = np.asarray(data['foot_contacts'], dtype=float) if 'foot_contacts' in data else None
-            hands_left = np.asarray(data['hands_left'], dtype=float) if 'hands_left' in data else None
-            hands_right = np.asarray(data['hands_right'], dtype=float) if 'hands_right' in data else None
-            hands_valid = np.asarray(data['hands_valid'], dtype=bool) if 'hands_valid' in data else None
+            hands_left = np.asarray(data['hands_left'], dtype=float) if include_hands and 'hands_left' in data else None
+            hands_right = np.asarray(data['hands_right'], dtype=float) if include_hands and 'hands_right' in data else None
+            hands_valid = np.asarray(data['hands_valid'], dtype=bool) if include_hands and 'hands_valid' in data else None
             face_doc = None
             if 'face_controls_json' in data:
                 raw_face = bytes(np.asarray(data['face_controls_json']).tobytes()).decode('utf-8')
@@ -802,14 +807,16 @@ class MocapRetarget:
         Q = np.zeros((F, self.rig.N, 4), dtype=float)
         T = np.zeros((F, self.rig.N, 3), dtype=float)
         ankle_anchor = {'L': None, 'R': None}
+        hand_frames = 0
         for f in range(F):
             hl = hands_left[f] if hands_left is not None and (hands_valid is None or bool(hands_valid[f, 0])) else None
             hr = hands_right[f] if hands_right is not None and (hands_valid is None or bool(hands_valid[f, 1])) else None
             c_pair = (float(weights_lr[f, 0]), float(weights_lr[f, 1])) if anime_style else (0.0, 0.0)
-            Q[f], T[f] = self._solve_frame(
+            Q[f], T[f], tracked = self._solve_frame(
                 body_seq[f][0], body_seq[f][1], fmt, hl, hr,
-                c_pair, anime_style, flip_yz, ankle_anchor, scale, float(hip_heights[f]),
+                c_pair, anime_style, flip_yz, ankle_anchor, scale, float(hip_heights[f]), include_hands=include_hands,
             )
+            hand_frames += int(tracked)
 
         if anime_style:
             leg_nodes = [
@@ -830,7 +837,7 @@ class MocapRetarget:
             legs = {side: tuple(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')) for side in 'LR'}
             intervals = {side: contact_intervals(contacts_used[:, k]) for k, side in enumerate('LR')}
             lock_ankles(rig, Q, T, rig.fk(Q, T, sum(legs.values(), ())), legs, intervals)
-        quality = dict(self._compute_quality(Q, T, contacts_used), removed_travel_m=removed)
+        quality = dict(self._compute_quality(Q, T, contacts_used), removed_travel_m=removed, hand_frames=hand_frames)
         q, t = self.rig.unity_pose(Q, T)
         saved_fingers = q[:, finger_nodes].copy() if finger_nodes else None
         q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
@@ -1003,9 +1010,9 @@ class MocapRetarget:
             if arr.ndim == 2 and arr.shape[0] in (21, 25) and arr.shape[1] == 3:
                 hr = arr
 
-        q_raw, t_raw = self._solve_frame(
+        q_raw, t_raw, state.has_hands = self._solve_frame(
             p, norm_j, fmt, hl, hr, c_pair,
-            bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height,
+            bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height, include_hands=include_hands,
         )
 
         # Causal hemisphere-aligned SLERP smoothing across consecutive frames
@@ -1031,6 +1038,9 @@ class MocapRetarget:
                 if nm > 1e-8:
                     q_raw[nidx] = blended / nm
             t_raw[rig.hips] = 0.50 * t_raw[rig.hips] + 0.50 * state.prev_hips_t
+        if not include_hands and finger_nodes:
+            # A live switch must clear finger poses left by the previous frame's smoothing.
+            q_raw[finger_nodes] = rig.q0[finger_nodes]
         state.prev_q = q_raw.copy()
         state.prev_hips_t = t_raw[rig.hips].copy()
         state.frame_idx += 1
@@ -1062,6 +1072,7 @@ class LiveRetargetState:
 
     def __init__(self):
         self.frame_idx = 0
+        self.has_hands = False
         self.flip_yz = None
         self.root0_xz = None
         self.src_leg_samples = []

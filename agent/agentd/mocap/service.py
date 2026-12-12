@@ -350,7 +350,7 @@ class MocapService:
         try:
             rt = self._retarget_for(package)
             clip_id = "mc-" + secrets.token_hex(8)
-            meta, keys, face_doc, quality = rt.retarget_npz(npz_bytes, clip_id, anime_style=eff_anime)
+            meta, keys, face_doc, quality = rt.retarget_npz(npz_bytes, clip_id, anime_style=eff_anime, include_hands=eff_hands)
         except Exception as err:
             raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
@@ -370,7 +370,7 @@ class MocapService:
             "frames": int(quality.get("frames", 0)),
             "fps": int(quality.get("fps", 30)),
             "engine": hdrs.get("x-mocap-engine", eff_engine),
-            "has_hands": bool(eff_hands),
+            "has_hands": quality["hand_frames"] > 0,
             "has_face": face_doc is not None,
             "face_frames": int(face_doc.get("detected_frames", 0)) if face_doc is not None else 0,
             "quality": quality,
@@ -431,6 +431,7 @@ class MocapService:
                     include_hands=eff_hands,
                     include_face=eff_face,
                 )
+                has_hands = state.has_hands
         except Exception as err:
             raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
@@ -438,6 +439,7 @@ class MocapService:
         return {
             "ok": True,
             "pose": pose,
+            "has_hands": has_hands,
             "detected_person": bool(frame_doc.get("detected_person", False)),
             "detected_face": bool(frame_doc.get("detected_face", False)),
             "engine": str(frame_doc.get("engine", eff_engine)),

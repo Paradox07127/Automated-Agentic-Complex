@@ -361,6 +361,33 @@ describe('视频动捕', () => {
     await waitFor(() => expect(status.textContent).toContain('20.0 FPS'));
   });
 
+  it('keeps the capture surface across equal frames and resizes when the video changes', async () => {
+    mocapService('url');
+    const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });
+    const writeWidth = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set');
+    const writeHeight = vi.spyOn(HTMLCanvasElement.prototype, 'height', 'set');
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await act(async () => streams[0]!.resolve());
+    const video = view.container.querySelector('video')!;
+    const frame = async (width: number, height: number) => {
+      Object.defineProperty(video, 'videoWidth', { value: width, configurable: true });
+      Object.defineProperty(video, 'videoHeight', { value: height, configurable: true });
+      await act(async () => frames.splice(0).forEach((f) => f()));
+    };
+    await frame(480, 270);
+    writeWidth.mockClear();
+    writeHeight.mockClear();
+    await frame(480, 270);
+    expect(writeWidth).not.toHaveBeenCalled();
+    expect(writeHeight).not.toHaveBeenCalled();
+    await frame(1024, 768);
+    expect(writeWidth).toHaveBeenLastCalledWith(512);
+    expect(writeHeight).toHaveBeenLastCalledWith(384);
+    expect(pushFrame).toHaveBeenCalledTimes(3);
+  });
+
   it('shows no stats row once the follow stopped by hiding the tab', async () => {
     mocapService('url');
     const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });

@@ -128,7 +128,7 @@ const answers = new Map<string, { status: number; body: unknown }>([
     has_hands: true, has_face: true, face_frames: 42,
     quality: { frames: 60, fps: 30, finger_lateral_max_deg: 0.0, self_collision_frames: 0, stance_hover_mm: 4.2, foot_slide_mm_per_step: 1.8, finite: true },
     timing_ms: { analyze: 420.5, retarget: 120.2, total: 545.1 } } } }],
-  ['POST /mocap/live/frame', { status: 200, body: { ok: true, detected_person: true, detected_face: true, engine: 'instant',
+  ['POST /mocap/live/frame', { status: 200, body: { ok: true, detected_person: true, detected_face: true, has_hands: true, engine: 'instant',
     timing_ms: { analyze: 38.2, retarget: 2.4, total: 41.0 },
     pose: { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] } } }],
   ['POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } }],
