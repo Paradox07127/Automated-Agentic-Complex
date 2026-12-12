@@ -93,7 +93,10 @@ def concrete_path(pattern, base, token, listings):
         try:
             listings[list_path] = json.loads(body) if status == 200 else None
         except ValueError:
-            listings[list_path] = None
+            listings[list_path] = (ValueError(f'{list_path} answered 200 with a body that is not JSON')
+                                   if status == 200 else None)
+    if isinstance(listings[list_path], ValueError):
+        raise listings[list_path]
     segments = top_segments(rest)
     tail = ''.join('/' + s for s in segments[1:]).rstrip('$')
     if any(c in REGEX_CHARS for c in tail):
@@ -120,7 +123,12 @@ def main(argv=None, routes=None):
     for route in ui_routes(routes):
         path = route['path']
         if path.startswith('^'):
-            path = concrete_path(route['path'], base, token, listings)
+            try:
+                path = concrete_path(route['path'], base, token, listings)
+            except ValueError as e:
+                failed += 1
+                print(f"FAIL  {route['path']}  {e}", flush=True)
+                continue
             if path is None:
                 skipped += 1
                 print(f"SKIP  {route['path']}  {NO_SAMPLE}", flush=True)

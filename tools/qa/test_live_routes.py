@@ -47,6 +47,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == '/broken':
             return self.reply(500, {'error': 'boom'})
+        if self.path == '/garbled':
+            body = b'not json'
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         replies = {'/ok': {'ok': True}, '/things': {'things': [{'id': 'abc123', 'title': 'x'}]},
                    '/things/abc123/detail': {'id': 'abc123'}, '/empty': {'items': []}}
         if self.path in replies:
@@ -92,10 +98,10 @@ class LiveRoutesTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def run_script(self):
+    def run_script(self, routes=ROUTES):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = live_routes.main(['--runtime', str(self.runtime)], routes=ROUTES)
+            code = live_routes.main(['--runtime', str(self.runtime)], routes=routes)
         return code, out.getvalue().splitlines()
 
     def test_closed_connection_and_server_error_fail_the_run(self):
@@ -111,6 +117,12 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(any(l.startswith('PASS  /things/abc123/detail  200') for l in lines), lines)
         self.assertIn('SKIP  ^/empty/([a-z0-9]{1,16})$  跳过：没有样本 id', lines)
         self.assertIn('/empty', Handler.requests)
+
+    def test_a_list_route_with_a_body_that_is_not_json_fails_the_run(self):
+        regex = '^/garbled/([a-z0-9]{1,16})$'
+        code, lines = self.run_script([{'method': 'GET', 'path': regex, 'class': 'read', 'surfaces': ['main']}])
+        self.assertEqual(code, 1)
+        self.assertTrue(any(l.startswith(f'FAIL  {regex}') for l in lines), lines)
 
     def test_only_ui_read_routes_are_requested(self):
         self.run_script()
