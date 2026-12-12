@@ -141,6 +141,24 @@ class _TTSHandler(BaseHTTPRequestHandler):
 
 
 class SpeechRelayTest(unittest.TestCase):
+    def test_first_audio_distinguishes_waiting_for_an_earlier_clause_from_provider_work(self):
+        tts, relay, release = self.held(0)
+        now = [100.0]
+        relay.clock = lambda: now[0]
+        first = {}
+        relay.on_event = lambda kind, sid, attrs: first.update({sid: attrs}) if kind == "speech.first_audio" else None
+        utterance = relay.begin_utterance("line")
+        a = relay.add_clause(utterance, "第一句。")
+        self.assertTrue(wait_for(lambda: len(tts.bodies) == 1))
+        now[0] += 0.25
+        b = relay.add_clause(utterance, "第二句。")
+        relay.end_utterance(utterance)
+        now[0] += 0.75
+        release.set()
+        self.assertTrue(wait_for(lambda: b in first))
+        self.assertEqual(first[a], {"relay_wait_ms": 0, "relay_prepare_ms": 0, "provider_first_audio_ms": 1000})
+        self.assertEqual(first[b], {"relay_wait_ms": 750, "relay_prepare_ms": 0, "provider_first_audio_ms": 0})
+
     def test_http_and_https_endpoints_without_user_information(self):
         for url in ("ftp://tts.example", "http://", "tts.example:9888", "http://user:pw@tts.example:9888"):
             with self.subTest(url=url), self.assertRaises(ValueError):

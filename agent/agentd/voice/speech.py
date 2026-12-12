@@ -55,7 +55,8 @@ def _line(line, last_seq):
 
 
 class _Speech:
-    def __init__(self, turn_id, speech_id, generation=None, text=""):
+    def __init__(self, turn_id, speech_id, generation=None, text="", *, enqueued):
+        self.enqueued = enqueued
         self.turn_id, self.speech_id = turn_id, speech_id
         self.generation = generation  # turn_generation it was spoken for; None is never compared
         self.text = text  # what went to synthesis
@@ -181,7 +182,7 @@ class SpeechRelay:
         stopped = []
         with self._lock:
             self._stop(self._current, "superseded", stopped)
-            speech = self._current = _Speech(turn_id, secrets.token_hex(6), generation, text)
+            speech = self._current = _Speech(turn_id, secrets.token_hex(6), generation, text, enqueued=self.clock())
             self._speeches[speech.speech_id] = speech
             while len(self._speeches) > HISTORY:
                 self._speeches.popitem(last=False)
@@ -214,7 +215,7 @@ class SpeechRelay:
             if utterance.closed or utterance.stopped:
                 return None
             index = len(utterance.clauses)
-            speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text)
+            speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text, enqueued=self.clock())
             speech.text_language = text_language
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             # clause_id is the utterance_id plus the index: unique within the utterance, apart from speech_id.
@@ -504,6 +505,7 @@ class SpeechRelay:
         return connect(scheme, host, port, CONNECT_S)
 
     def _run(self, speech, text):
+        dispatched = self.clock()
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
         text_language = speech.text_language or (self.text_language() if self.text_language else None)
@@ -512,6 +514,7 @@ class SpeechRelay:
                                 int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,
                                 self.on_screen() if self.on_screen else None, self.package)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, EMPTY_STREAM
+        provider_start = self.clock()
         stream = self.engine.synthesize_clause(request)
         with self._lock:
             speech.stream = stream
@@ -535,10 +538,17 @@ class SpeechRelay:
                 if line["event"] == "audio":
                     sent += line["samples"]
                     speech.sent_samples = sent
-                    first_audio = first_audio or self.clock()
+                    if first:
+                        first_audio = self.clock()
                 self.lines.publish(None, line)
                 if first:
-                    self._event("speech.first_audio", speech, {})
+                    # Measure inside the relay: a queued clause may wait behind the previous one.
+                    # The provider interval includes transport and producing the first publishable audio.
+                    self._event("speech.first_audio", speech, {
+                        "relay_wait_ms": max(0, round((dispatched - speech.enqueued) * 1000)),
+                        "relay_prepare_ms": max(0, round((provider_start - dispatched) * 1000)),
+                        "provider_first_audio_ms": max(0, round((first_audio - provider_start) * 1000)),
+                    })
                 if line["event"] == "complete":
                     self._event("speech.finished", speech, {"total_samples": line["total_samples"]})
                 elif line["event"] == "cancelled":  # the TTS ended it itself

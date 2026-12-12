@@ -169,6 +169,8 @@ class TypedTurnTest(TraceServerCase):
         self.assertEqual((requested["producer"], requested["attrs"]["line_id"], requested["attrs"]["clause_id"]),
                          ("agentd", said["line_id"], tts.bodies[0][1]["clause_id"]))
         self.assertEqual((first["producer"], first["attrs"]["speech_id"]), ("tts", speech_id))
+        for field in ("relay_wait_ms", "relay_prepare_ms", "provider_first_audio_ms"):
+            self.assertGreaterEqual(first["attrs"][field], 0)
         self.assertEqual((finished["producer"], finished["status"], finished["attrs"]["total_samples"]),
                          ("tts", "ok", 89600))
         self.assertIsInstance(finished["duration_ms"], int)

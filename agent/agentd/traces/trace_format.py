@@ -275,6 +275,10 @@ def validate_event(e):
     if e["kind"] == "judge.decided" and "failure_reason" in e["attrs"] \
             and e["attrs"]["failure_reason"] not in (*TRACE_FAILURE_REASONS, "decision_failed"):
         errors.append(f"bad attrs.failure_reason: {e['attrs']['failure_reason']!r}")
+    if e["kind"] == "speech.first_audio":
+        for key in ("relay_wait_ms", "relay_prepare_ms", "provider_first_audio_ms"):
+            if key in e["attrs"] and not _int(e["attrs"][key]):
+                errors.append(f"bad attrs.{key}: {e['attrs'][key]!r}")
     if e["kind"] == "model.finished":
         # Optional: only when the harness reported the count.
         for key in ("cached_tokens", "reasoning_tokens"):
