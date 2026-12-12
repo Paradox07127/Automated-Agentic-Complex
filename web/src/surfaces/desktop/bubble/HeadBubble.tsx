@@ -18,8 +18,9 @@ const R = 16;
 const TAIL_W = 16;
 const TAIL_H = 12;
 const TAIL_TOP = 20;
-/** ✕'s inset from the card's top and right edges: inside the card, clear of the corner's arc. */
-const X_AT = 6;
+/** ✕'s size; its centre sits on the corner's arc at 45°, so half of it reaches out past the corner. */
+const X = 22;
+const X_AT = R * (1 - Math.SQRT1_2) - X / 2;
 
 export interface HeadBubbleProps {
   kind: BubbleKind;
@@ -33,7 +34,7 @@ export interface HeadBubbleProps {
   textKey?: string;
   /** Shown on hover only, under the card: 回复 · 停止 · the votes. */
   acts?: ReactNode;
-  /** ✕, inside the card's top right corner, on hover only. */
+  /** ✕, on the card's top right corner, on hover only. */
   close?: ReactNode;
   /** The one action a result or an error always shows (打开, 查看详情). */
   one?: ReactNode;

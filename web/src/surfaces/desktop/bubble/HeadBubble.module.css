@@ -134,15 +134,10 @@
   margin-top: 8px;
 }
 
-/* ✕ inside the top right corner (HeadBubble places it); it shows with the actions. */
+/* ✕ on the top right corner (HeadBubble places it), over the time line; it shows with the actions. */
 .close {
   position: absolute;
   z-index: 4;
-}
-
-/* The kind row's time stays clear of ✕. */
-.bubble:has(.close) .kind {
-  padding-right: var(--ef-sp-24);
 }
 
 /* Under the card, so hovering does not change its size; keyboard focus inside shows them too. Over everything else. */

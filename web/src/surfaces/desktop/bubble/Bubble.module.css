@@ -243,7 +243,7 @@
   align-self: flex-start;
 }
 
-/* 关闭: the game's close key, inside the card's top right corner over the text it covers. */
+/* 关闭: the game's close key; HeadBubble puts it on the card's top right corner. */
 .x {
   display: grid;
 }

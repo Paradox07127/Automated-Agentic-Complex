@@ -73,7 +73,7 @@ const parts = () => [...card().children] as HTMLElement[];
 const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, script, style' });
 
 describe('the bubble card in layers', () => {
-  it('puts ✕, the game close key, inside its top right corner, and reports it as a region once shown', async () => {
+  it('puts ✕, the game close key, outside its top right corner, its centre on the rounded corner, and reports it as a region once shown', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
     await b.line('l1', '构建失败在第 42 行，补上分号再跑一次。', true);
@@ -81,9 +81,11 @@ describe('the bubble card in layers', () => {
     const x = screen.getByRole('button', { name: '关闭' }).closest<HTMLElement>('[data-region]')!;
     const holder = x.parentElement!;
     expect(holder.parentElement).toBe(card());
-    // Inside the card, clear of the corner's arc.
-    expect(parseFloat(holder.style.top)).toBeGreaterThan(R * (1 - Math.SQRT1_2));
-    expect(parseFloat(holder.style.right)).toBeGreaterThan(R * (1 - Math.SQRT1_2));
+    // The corner's arc at 45°, ✕'s centre on it: half of ✕ out past the top and the right edge.
+    const onArc = R * (1 - Math.SQRT1_2);
+    expect(parseFloat(holder.style.top) + X / 2).toBeCloseTo(onArc, 1);
+    expect(parseFloat(holder.style.right) + X / 2).toBeCloseTo(onArc, 1);
+    expect(parseFloat(holder.style.top)).toBeLessThan(0);
 
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return this === x ? DOMRect.fromRect({ x: 330, y: 16, width: X, height: X }) : DOMRect.fromRect({ x: 16, y: 22, width: 320, height: 80 });

@@ -18,7 +18,7 @@ export interface NoticeStripProps {
   text?: string;
   /** Its one action (打开, 查看详情). */
   one?: ReactNode;
-  /** ✕, inside the top right corner, on hover only. */
+  /** ✕, on the top right corner, on hover only. */
   close?: ReactNode;
   /** The time line along the bottom. */
   timer?: CollapseTimer | null;
