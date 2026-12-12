@@ -37,6 +37,9 @@ export class GiveWay {
   private mainHeight: number | null = null;
   private rects: KeepClearRect[] = [];
   private feeding = false;
+  private revision = 0;
+  private screenRequest = 0;
+  private focusFailures = 0;
   private feedAgain = false;
   private running = false;
   private readonly hider = new FullscreenHider();
@@ -60,8 +63,10 @@ export class GiveWay {
 
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
+    this.invalidate();
     this.running = running;
     if (!running) {
+      ++this.screenRequest;
       this.mainHeight = null;
       if (this.rects.length > 0) this.handOn([]);
       return;
@@ -75,28 +80,63 @@ export class GiveWay {
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
-    if (data.reason === 'screens') void this.readScreens();
+    if (!this.running) return;
+    // A new desktop or window can have exactly the same field coordinates.
+    this.invalidate();
+    if (data.reason === 'screens') {
+      this.mainHeight = null;
+      if (this.rects.length) this.handOn([]);
+      if (!this.ports.avatarHidden() && !this.ports.systemPaused?.()) void this.readScreens();
+    } else if (data.reason === 'front_app' || data.reason === 'space') {
+      const kept = this.rects.filter((rect) => rect.kind !== 'text_input' && rect.kind !== 'caret' && rect.kind !== 'dialog');
+      if (kept.length !== this.rects.length) this.handOn(kept);
+    }
   }
 
   /** After each attention sample. */
   sampled(s: AttentionSample, freshWorkspace = true): void {
-    if (freshWorkspace) void this.feed();
     const p = this.ports;
     const step = this.hider.sampled(s, p.avatarHidden(), { hideOnScreenCapture: () => p.hideOnScreenCapture() });
-    if (step === null) return;
-    p.setHidden(step.hide, step.hide ? 'fullscreen' : 'fullscreen_exit');
-    p.log(step.hide ? 'FULLSCREEN hide captured=true' : 'FULLSCREEN show');
+    if (step !== null) {
+      p.setHidden(step.hide, step.hide ? 'fullscreen' : 'fullscreen_exit');
+      p.log(step.hide ? 'FULLSCREEN hide captured=true' : 'FULLSCREEN show');
+    }
+    if (s.locked || s.asleep || step?.hide) this.suspend();
+    else if (freshWorkspace) void this.feed();
   }
 
   /** She was hidden or shown for a reason other than this rule's. */
   userSetHidden(): void {
     this.hider.userSet();
+    this.suspend();
   }
 
   stop(): void {
     this.running = false;
+    this.invalidate();
+    ++this.screenRequest;
     this.unsubWorkspace?.();
     this.unsubWorkspace = null;
+  }
+
+  private clearButtons(): void {
+    this.lastDialogKey = null;
+    this.lastDialogButtons = [];
+  }
+
+  private invalidate(): void {
+    ++this.revision;
+    this.clearButtons();
+  }
+
+  private suspend(): void {
+    this.invalidate();
+    this.feedAgain = false;
+    if (this.rects.length) this.handOn([]);
+  }
+
+  private current(revision: number): boolean {
+    return this.running && revision === this.revision && !this.ports.systemPaused?.() && !this.ports.avatarHidden();
   }
 
   /** Logs a failed op once until it answers again; true when it answered. */
@@ -111,7 +151,9 @@ export class GiveWay {
   }
 
   private async readScreens(): Promise<void> {
+    const request = ++this.screenRequest;
     const r = await this.ports.helper.request('screens.list', {});
+    if (!this.running || request !== this.screenRequest) return;
     if (!this.answered('screens.list', r) || !Array.isArray(r.result.screens)) return;
     const main = (r.result.screens as Record<string, unknown>[]).find((s) => s?.primary === true);
     this.mainHeight = decodeRect(main?.frame)?.height ?? null;
@@ -124,20 +166,19 @@ export class GiveWay {
 
   private async feed(): Promise<void> {
     if (!this.running) return;
+    const revision = this.revision;
+    if (!this.current(revision)) return this.suspend();
     if (this.feeding) {
       this.feedAgain = true;
-      return;
-    }
-    if (this.ports.systemPaused?.() || this.ports.avatarHidden()) {
-      if (this.rects.length > 0) this.handOn([]);
       return;
     }
     this.feeding = true;
     try {
       if (this.mainHeight === null) await this.readScreens();
-      const [target, overlays] = await Promise.all([this.focus(), this.ports.helper.request('ax.overlays', {})]);
+      if (!this.current(revision) || this.mainHeight === null) return;
+      const [target, overlays] = await Promise.all([this.focus(revision), this.ports.helper.request('ax.overlays', {})]);
       const mainHeight = this.mainHeight;
-      if (mainHeight === null || !this.running || this.ports.avatarHidden()) return;
+      if (mainHeight === null || !this.current(revision) || !target) return;
       const seen = this.answered('ax.overlays', overlays);
       const f = target.focus && fromHelper(target.focus.frame, mainHeight, this.ports.helperY);
       const rects = feedRects({ ...target, banners: seen ? decodeRects(overlays.result.banners) : [],
@@ -155,16 +196,25 @@ export class GiveWay {
 
   /** The focus of another app and its dialog buttons. The app is `ax.focused`'s `app_pid`, even
    *  without a focused control; without the field (Windows) it is the focus's. */
-  private async focus(): Promise<{ focus: Focus | null; buttons: ReturnType<typeof decodeRects> }> {
+  private async focus(revision: number): Promise<{ focus: Focus | null; buttons: ReturnType<typeof decodeRects> } | null> {
     const r = await this.ports.helper.request('ax.focused', {});
-    if (!this.answered('ax.focused', r)) return { focus: null, buttons: [] };
+    if (!this.current(revision)) return null;
+    if (!this.answered('ax.focused', r)) {
+      // Unknown focus cannot authorize reuse of a dialog from the previous sample.
+      ++this.focusFailures;
+      this.clearButtons();
+      return { focus: null, buttons: [] };
+    }
+    if (this.focusFailures) {
+      this.ports.log('GIVEWAY ax.focused recovered after=' + this.focusFailures);
+      this.focusFailures = 0;
+    }
     const own = this.ports.ownPids();
     const app = r.result.app_pid;
     const focus = othersFocus(decodeFocus(r.result.focus), own);
     const pid = 'app_pid' in r.result ? (typeof app === 'number' && !own.includes(app) ? app : null) : focus?.pid ?? null;
     if (pid === null) {
-      this.lastDialogKey = null;
-      this.lastDialogButtons = [];
+      this.clearButtons();
       return { focus: null, buttons: [] };
     }
     const key = `${pid}:${focus?.editable ? 1 : 0}:${focus?.frame ? `${focus.frame.x},${focus.frame.y},${focus.frame.width},${focus.frame.height}` : ''}`;
@@ -173,7 +223,12 @@ export class GiveWay {
       return { focus, buttons: this.lastDialogButtons };
     }
     const b = await this.ports.helper.request('ax.dialog_buttons', { pid });
-    const buttons = this.answered('ax.dialog_buttons', b) ? decodeRects(b.result.buttons) : [];
+    if (!this.current(revision)) return null;
+    if (!this.answered('ax.dialog_buttons', b)) {
+      this.clearButtons();
+      return { focus, buttons: [] };
+    }
+    const buttons = decodeRects(b.result.buttons);
     this.lastDialogKey = key;
     this.lastDialogAt = now;
     this.lastDialogButtons = buttons;

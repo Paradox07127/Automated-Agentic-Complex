@@ -181,6 +181,108 @@ test('a failed read counts as nothing there, and is logged once per error code',
   assert.deepEqual(t.logs.filter((l) => l.includes('ax.focused')), ['GIVEWAY ax.focused failed code=ax_timeout']);
 });
 
+test('a focus timeout drops cached buttons, reports recovery and leaves independent overlays active', async () => {
+  const t = setup({ helper: { 'ax.dialog_buttons': ok({ buttons: [r(100, 50, 92, 24)] }),
+    'ax.overlays': ok({ banners: [], ime: [r(300, 300, 200, 40)] }) } });
+  await t.start();
+  await t.feed();
+  t.helper['ax.focused'] = err('ax_timeout');
+  await t.feed();
+  await t.feed();
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['ime']);
+  t.helper['ax.focused'] = ok({ focus: FIELD });
+  t.helper['ax.dialog_buttons'] = ok({ buttons: [] });
+  await t.feed();
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['text_input', 'ime']);
+  assert.equal(t.logs.filter((line) => line.includes('ax.focused recovered after=2')).length, 1);
+});
+
+test('a failed dialog search is retried on the next sample even with the same editable field', async () => {
+  const t = setup({ helper: { 'ax.dialog_buttons': err('ax_timeout') } });
+  await t.start();
+  await t.feed();
+  t.helper['ax.dialog_buttons'] = ok({ buttons: [r(100, 50, 92, 24)] });
+  await t.feed();
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['text_input', 'dialog']);
+  await t.feed();
+  assert.equal(t.ops().filter((op) => op === 'ax.dialog_buttons').length, 2);
+});
+
+test('responses from the old helper or foreground window cannot start a dialog read', async () => {
+  for (const change of ['restart', 'front_app', 'space', 'geometry', 'hide', 'pause']) {
+    const slow = later<HelperAnswer>();
+    const t = setup({ helper: { 'ax.focused': () => slow.promise } });
+    let paused = false;
+    t.ports.systemPaused = () => paused;
+    await t.start();
+    await t.feed();
+    if (change === 'restart') { t.giveWay.helper(false); await t.start(); }
+    else if (change === 'hide') { t.state.hidden = true; t.giveWay.userSetHidden(); }
+    else if (change === 'pause') paused = true;
+    else t.workspace.event('workspace.changed', { reason: change, front_pid: 703 });
+    slow.resolve(ok({ focus: FIELD }));
+    await settle(20);
+    assert.equal(t.ops().includes('ax.dialog_buttons'), false, change);
+    assert.deepEqual(t.keepClear, [], change);
+    t.state.hidden = false;
+    paused = false;
+    t.helper['ax.focused'] = ok({ focus: { ...FIELD, pid: 703 } });
+    await t.feed();
+    assert.deepEqual(t.requests.find(([op]) => op === 'ax.dialog_buttons')?.[1], { pid: 703 });
+  }
+});
+
+test('a late dialog answer cannot poison the next read at the same coordinates', async () => {
+  const slow = later<HelperAnswer>();
+  const t = setup({ helper: { 'ax.dialog_buttons': () => slow.promise } });
+  await t.start();
+  await t.feed();
+  t.workspace.event('workspace.changed', { reason: 'space', front_pid: FIELD.pid });
+  slow.resolve(ok({ buttons: [r(200, 50, 80, 22)] }));
+  await settle(20);
+  assert.equal(t.keepClear.length, 0);
+  t.helper['ax.dialog_buttons'] = ok({ buttons: [] });
+  await t.feed();
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['text_input']);
+});
+
+test('a foreground change removes old focus geometry without dropping independent banners', async () => {
+  const t = setup({ helper: { 'ax.focused': ok({ focus: { ...FIELD, caret: r(108, 104, 1, 16) } }),
+    'ax.overlays': ok({ banners: [r(1000, 40, 360, 80)], ime: [] }),
+    'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }) } });
+  await t.start();
+  await t.feed();
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['text_input', 'caret', 'dialog', 'banner']);
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 802 });
+  assert.deepEqual(t.keepClear.at(-1)?.map((v) => v.kind), ['banner']);
+});
+
+test('a delayed display response cannot overwrite new screen coordinates', async () => {
+  const slow = later<HelperAnswer>();
+  const t = setup({ helper: { 'screens.list': () => slow.promise } });
+  await t.start();
+  t.helper['screens.list'] = ok({ screens: [{ primary: true, frame: r(0, 0, 1600, 1000) }] });
+  t.workspace.event('workspace.changed', { reason: 'screens' });
+  await settle(20);
+  slow.resolve(SCREENS);
+  await settle(20);
+  await t.feed();
+  assert.equal(t.keepClear.at(-1)?.[0]?.frame.y, 876);
+});
+
+test('capture and suspension clear targets without a fresh accessibility read', async () => {
+  for (const reason of ['locked', 'asleep', 'screenCaptured']) {
+    const t = setup();
+    await t.start();
+    await t.feed();
+    t.requests.length = 0;
+    t.giveWay.sampled(sample({ [reason]: true }));
+    await settle(20);
+    assert.deepEqual(t.ops(), [], reason);
+    assert.deepEqual(t.keepClear.at(-1), [], reason);
+  }
+});
+
 test('samples during a read in flight start one more read after it, not one each', async () => {
   const slow = later<HelperAnswer>();
   const t = setup({ helper: { 'ax.focused': () => slow.promise } });
@@ -203,7 +305,7 @@ test('the main display height comes from screens.list, read again when the displ
   t.workspace.event('workspace.changed', { reason: 'screens', front_pid: 702 });
   await settle(20);
   await t.feed();
-  assert.deepEqual(t.keepClear.map((x) => x[0]!.frame.y), [776, 876]);
+  assert.deepEqual(t.keepClear.map((x) => x[0]?.frame.y), [776, undefined, 876]);
 });
 
 test('the helper going away stops the reads and clears the targets', async () => {
