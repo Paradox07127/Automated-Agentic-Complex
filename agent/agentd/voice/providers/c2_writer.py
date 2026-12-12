@@ -47,14 +47,23 @@ class C2Writer:
                                     expires_at_ms=request.expires_at_ms, **(request.v2 or {})))
         if item.sample_rate != self.rate:
             raise ValueError("sample rate changed within a clause")
-        self.pending.frombytes(item.pcm)
-        return lines + self._audio(False)
+        # Local PCM already has the playback clock. Forward its exact bytes without interpolating
+        # every sample between itself and its neighbour. Other rates keep their fractional tail.
+        if self.rate == SAMPLE_RATE:
+            if len(item.pcm) % 2:
+                raise ValueError("incomplete PCM sample")
+            if item.pcm:
+                lines.append(self._pcm(item.pcm))
+        else:
+            self.pending.frombytes(item.pcm)
+            lines.extend(self._audio(False))
+        return lines
 
     def finish(self):
         """The rest of the audio, the segment and complete."""
         if self.rate is None:
             return []
-        lines = self._audio(True)
+        lines = [] if self.rate == SAMPLE_RATE else self._audio(True)
         total = self.written
         lines.append(self._line("segment", segment_index=0, norm_text=self.request.text, phones=[], start_sample=0,
                                 speech_samples=total, tail_silence_samples=0))
@@ -87,6 +96,10 @@ class C2Writer:
         self.base = keep
         if not out:
             return []
-        start, self.written = self.written, k
-        return [self._line("audio", segment_index=0, start_sample=start, samples=len(out),
-                           pcm_base64=base64.b64encode(out.tobytes()).decode("ascii"))]
+        return [self._pcm(out.tobytes())]
+
+    def _pcm(self, data):
+        start, samples = self.written, len(data) // 2
+        self.written += samples
+        return self._line("audio", segment_index=0, start_sample=start, samples=samples,
+                          pcm_base64=base64.b64encode(data).decode("ascii"))

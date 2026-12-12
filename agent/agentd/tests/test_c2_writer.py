@@ -107,6 +107,17 @@ class WriterTest(unittest.TestCase):
         self.assertEqual((lines[0]["schema"], lines[0]["lang"]), ("endfield-speech-timeline-v1", "ja"))
         self.assertNotIn("utterance_id", lines[0])
 
+    def test_native_chunks_keep_signed_samples_and_boundaries_even_across_empty_reads(self):
+        chunks = [pcm([-32768]), b"", pcm([32767, -1, 0, 1]), pcm([-2, 17])]
+        audio, segment = self.check(write(AudioChunk(chunk, 48000) for chunk in chunks))
+        self.assertEqual([base64.b64decode(a["pcm_base64"]) for a in audio], [c for c in chunks if c])
+        self.assertEqual([a["start_sample"] for a in audio], [0, 1, 5])
+        self.assertEqual(segment["speech_samples"], 7)
+
+    def test_native_stream_rejects_half_a_sample(self):
+        with self.assertRaises(ValueError):
+            write([AudioChunk(pcm([0]), 48000), AudioChunk(bytes([123]), 48000)])
+
     def test_resamples_to_48k_with_exact_counts(self):
         for rate, sizes in ((24000, (1000, 333, 2401)), (32000, (1000, 333, 2401, 1))):
             with self.subTest(rate=rate):
