@@ -33,7 +33,7 @@ export function useSeenReceipt(due: Record<string, number> | undefined, shown: b
           if (live) sent.current.set(id, revision);
           inFlight.delete(id);
         };
-        void call('POST', '/commitments/' + seg(id) + '/seen', { revision }).then(done, (error: unknown) => {
+        void call('POST', `/commitments/${seg(id)}/seen`, { revision }).then(done, (error: unknown) => {
           if (error instanceof AgentdCallError && error.status >= 400 && error.status < 500) return done();
           inFlight.delete(id);
           if (!live || timer !== undefined) return;

@@ -295,9 +295,11 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_a_shown_card_is_the_delivery_evidence(self):
         shown, unseen = self.store.add('提交报告', self.now), self.store.add('喝水', self.now)
-        self.store.due()
-        self.store.seen(shown['id'])
-        result = self.turn().call('reminders_list', {})
+        due = {item['id']: item['revision'] for item in self.store.due()}
+        self.store.seen(shown['id'], due[shown['id']])
+        active = self.turn().call('reminders_list', {})
+        self.assertEqual([i['id'] for i in active['items']], [unseen['id']])
+        result = self.turn().call('reminders_list', {'active_only': False})
         self.assertEqual({i['id']: i['delivery_evidence'] for i in result['items']},
                          {shown['id']: 'card_shown', unseen['id']: 'not_confirmed'})
 
