@@ -32,6 +32,15 @@ class SuiteCoverageTest(unittest.TestCase):
         tracked = [Path('private', f).as_posix() for f in listed.split('\0') if f and (REPO / 'private' / f).is_file()]
         self.assertEqual(unplaced(tracked, gate.load_suites()['suites'], REPO), [])
 
+    def test_every_path_a_suite_names_exists(self):
+        # A path that went away keeps the suite from rerunning when what replaced it changes.
+        private = (REPO / 'private/suites.json').exists()
+        for sid, suite in gate.load_suites()['suites'].items():
+            for path in suite.get('paths', []):
+                if private or Path(path).parts[0] != 'private':
+                    with self.subTest(sid=sid):
+                        self.assertTrue((REPO / path).exists(), path)
+
     def test_a_suite_names_the_repo_files_its_tests_read_by_relative_path(self):
         # --changed and the result cache see only `paths`; a test reading '../../x' outside them goes stale silently.
         # Files the installer under test reads for it (install_hooks.py's imports) are not found here.
