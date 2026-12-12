@@ -54,8 +54,10 @@ def plist_fingerprint(app):
 def content_import_error(config):
     """None when the component python imports numpy and the staged VMD importer, else the reason."""
     agentd = Path(config['agentd_dir'])
-    run = subprocess.run([config['python'], '-c', CONTENT_PROBE, str(agentd.parent), str(agentd.parent / 'content'),
-        str(agentd)], capture_output=True, text=True, timeout=120)
+    try:
+        run = subprocess.run([config['python'], '-c', CONTENT_PROBE, str(agentd.parent), str(agentd.parent / 'content'),
+            str(agentd)], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired as e: return 'bundled python import probe: timed out after %d s' % e.timeout
     if run.returncode == 0: return None
     lines = run.stderr.strip().splitlines()
     return 'bundled python cannot import numpy and content.import_vmd: ' + (lines[-1] if lines else 'exit %d' % run.returncode)
@@ -66,6 +68,7 @@ def fbx_tool_error(config):
     tool = Path(config['agentd_dir']).parent / 'tools/fbx-motion'
     try: run = subprocess.run([str(tool), '--version'], capture_output=True, text=True, timeout=30)
     except OSError as e: return 'fbx-motion --version: ' + str(e)
+    except subprocess.TimeoutExpired as e: return 'fbx-motion --version: timed out after %d s' % e.timeout
     if run.returncode == 0: return None
     lines = run.stderr.strip().splitlines()
     return 'fbx-motion --version: ' + (lines[-1] if lines else 'exit %d' % run.returncode)

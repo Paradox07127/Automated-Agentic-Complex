@@ -222,6 +222,21 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('cannot import numpy and content.import_vmd: ModuleNotFoundError', result['error'])
 
+    def test_a_probe_that_times_out_fails_with_a_result(self):
+        app = stub_app(self.root)
+        real_run = subprocess.run
+
+        def run(command, *args, **kwargs):
+            if '-c' in command: raise subprocess.TimeoutExpired(command, 120)
+            return real_run(command, *args, **kwargs)
+
+        output = self.root / 'result.json'
+        with mock.patch.object(artifact_smoke.subprocess, 'run', side_effect=run), \
+                mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
+            code = artifact_smoke.main(['--app', str(app), '--fingerprint', F, '--output', str(output)])
+        self.assertNotEqual(code, 0)
+        self.assertIn('timed out', json.loads(output.read_text())['error'])
+
     def test_a_default_character_missing_from_the_library_fails_with_a_result(self):
         app = stub_app(self.root)
         with mock.patch.object(artifact_smoke, 'codesign_verify', return_value=None), \
