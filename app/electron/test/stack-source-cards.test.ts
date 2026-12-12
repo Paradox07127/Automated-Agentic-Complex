@@ -130,12 +130,12 @@ function codingTask(id = 't9', o: { target?: string; state?: string } = {}): Jso
     result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd' } };
 }
 
-const commitment = (id = 'c1', text = '16:00 组会') => ({ id, text, due_at: 999_990.0, state: 'triggered' });
+const commitment = (id = 'c1', text = '16:00 组会') => ({ id, text, revision: 2, due_at: 999_990.0, state: 'triggered' });
 
 function reminderDue(seq: number, o: { origin?: string; ids?: string[]; silent?: boolean } = {}): string {
   const a: Json = { seq, level: 'P0', kind: 'reminder_due', headline: '提醒你：交报销单', detail: null, speak: true, gate: null, project: null,
     session_id: null, origin: o.origin ?? 'c-42' };
-  a.commitment_ids = o.ids ?? [a.origin];
+  a.commitment_revisions = Object.fromEntries((o.ids ?? [a.origin]).map((id) => [String(id), 2]));
   if (o.silent) a.silent = true;
   return JSON.stringify(a);
 }
@@ -581,7 +581,7 @@ test('a due reminder card pushed to a page names its commitments', () => {
   h.listen();
   assert.equal(h.source.announce(reminderDue(9, { origin: 'a', ids: ['a', 'b'] })), true);
   const cards = h.pushes.at(-1)!.cards as Json[];
-  assert.deepEqual(cards.find((c) => c.id === 'announce-9')!.commitment_ids, ['a', 'b']);
+  assert.deepEqual(cards.find((c) => c.id === 'announce-9')!.commitment_revisions, { a: 2, b: 2 });
 });
 
 test('a reminder nothing shows is not seen', async () => {
@@ -622,6 +622,25 @@ test('a listed reminder sent to a system notification is seen only once the syst
   assert.deepEqual(h.postedIds, ['rem-c1', 'rem-c2']);
   await h.source.refresh();
   assert.deepEqual(h.seen, ['/commitments/c1/seen']);
+});
+
+test('a failed seen retries with its original firing on refresh, and snoozing allows another notification', async () => {
+  const h = new Harness();
+  h.hidden = true;
+  const seen = '/commitments/c1/seen';
+  h.transport.set('GET', COMMITMENTS, { commitments: [commitment()] });
+  h.transport.set('POST', seen, {}, 503);
+  await h.source.refresh();
+  await pause(0);
+  h.transport.set('POST', seen, {});
+  await h.source.refresh();
+  await h.source.refresh();
+  assert.deepEqual(h.postedIds, ['rem-c1']);
+  h.transport.set('GET', COMMITMENTS, { commitments: [{ ...commitment(), revision: 4 }] });
+  await h.source.refresh();
+  await until(() => h.seen.length === 3, 'seen after snooze');
+  assert.deepEqual(h.transport.calls.filter(c => c.path === seen).map(c => c.json), [{ revision: 2 }, { revision: 2 }, { revision: 4 }]);
+  assert.deepEqual(h.postedIds, ['rem-c1', 'rem-c1']);
 });
 
 test('a hidden reminder follows the reminder notify setting', async () => {
@@ -1214,9 +1233,9 @@ test('feed speech_failed is one notice per reason in 10 minutes, its reason in w
   assert.deepEqual(titles(), ['这句没能读出来：语音服务令牌无效']);
 });
 
-test('reminder_due without an array commitment_ids does not throw', () => {
+test('reminder_due without a commitment revision map does not throw', () => {
   const h = new Harness();
   assert.equal(h.source.announce(JSON.stringify({ seq: 9, level: 'P0', kind: 'reminder_due', headline: '喝水', detail: null,
-    speak: false, gate: null, project: null, session_id: null, origin: 'c-1', commitment_ids: null })), true);
+    speak: false, gate: null, project: null, session_id: null, origin: 'c-1', commitment_revisions: null })), true);
   assert.equal(h.card('announce-9')?.title, '喝水');
 });

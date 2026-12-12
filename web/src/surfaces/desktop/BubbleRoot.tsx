@@ -173,7 +173,7 @@ export function BubbleRoot() {
   const docked = anchor?.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
   // A `reminder_due` announce card may merge several commitments.
-  const dueIds = due?.commitment_ids ?? (due?.commitment_id ? [due.commitment_id] : []);
+  const dueIds = Object.keys(due?.commitment_revisions ?? {});
 
   // A thought pops up once: a thought already shown, here or on an earlier page, or put away, does not come back.
   const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(() => new Set(shownThoughts()));
@@ -431,7 +431,7 @@ export function BubbleRoot() {
     if (said && ownId != null && hovered && !commOpen) seen.current = ownId;
   }, [said, ownId, hovered, commOpen]);
   // The reminder is seen only where a body below draws `main`: when neither the 通讯窗, a drop card nor an approval covers it and she is on screen.
-  useSeenReceipt(dueIds, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !cards.drop && !confirm && !docked);
+  useSeenReceipt(due?.commitment_revisions, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !cards.drop && !confirm && !docked);
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !docked && !cards.drop && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);

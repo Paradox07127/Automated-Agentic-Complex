@@ -343,12 +343,25 @@ class Commitments:
             self.db.commit()
         return item
 
-    def seen(self, commitment_id):
-        """Its card was on screen: the first receipt since it came due is kept; None for an unknown id."""
-        with self.lock:
-            self.db.execute("UPDATE commitments SET seen_at = ? WHERE id = ? AND seen_at IS NULL",
-                            (self.clock(), commitment_id))
-            self.db.commit()
+    def seen(self, commitment_id, revision):
+        """Acknowledge this firing only. Delivery may already have fulfilled or re-armed it once."""
+        with self.lock, self.db:
+            item = self._get(commitment_id)
+            if item is None:
+                return None
+            delivered = item["state"] == "fulfilled" or (item["state"] == "armed" and item["repeat"] is not None)
+            firing = item["revision"] - 1 if delivered else item["revision"]
+            if item["handled_at"] is not None or firing != revision or not (delivered or item["state"] == "triggered"):
+                raise ValueError("commitment_changed")
+            if item["seen_at"] is not None:
+                return item
+            now = self.clock()
+            changed = self.db.execute("UPDATE commitments SET seen_at = ? WHERE id = ? AND revision = ? AND seen_at IS NULL",
+                                      (now, commitment_id, item["revision"]))
+            if changed.rowcount != 1:
+                raise ValueError("commitment_changed")
+            if item["state"] == "triggered" and item["repeat"] is None:
+                return self._move(commitment_id, "fulfilled", now, expected_revision=revision)
             return self._get(commitment_id)
 
     def cancel(self, commitment_id, *, expected_revision=None, request_key=None):

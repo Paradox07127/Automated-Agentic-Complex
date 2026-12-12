@@ -46,7 +46,7 @@ export interface CodingTask {
   result?: { reason?: string | null; output_tail?: string | null; run_id?: string | null; artifacts?: Artifact[] | null } | null;
 }
 
-export interface Commitment { id: string; text: string; due_at?: number | null; state: string; handled_at?: number | null }
+export interface Commitment { id: string; revision: number; text: string; due_at?: number | null; state: string; handled_at?: number | null }
 
 export type DropItem = { kind: 'file'; path: string } | { kind: 'url'; url: string } | { kind: 'text'; text: string };
 /** A drop as its card holds it: each file with the handle the shell issued for it (DropHandover.dropped). */

@@ -94,7 +94,7 @@ class CommitmentServerTest(unittest.TestCase):
         self.now += 120
         self.server._commitments_due()
         water, meeting = self.server.commitments.list()
-        self.assertEqual([(a["kind"], a["headline"], a["origin"], a["commitment_ids"]) for a in self.feed("announce")],
+        self.assertEqual([(a["kind"], a["headline"], a["origin"], list(a["commitment_revisions"])) for a in self.feed("announce")],
                          [("reminder_due", "日程提醒：喝水；开会", water["id"], [water["id"], meeting["id"]])])
         self.assertEqual([c["state"] for c in self.server.commitments.list()], ["fulfilled", "fulfilled"])
         self.assertEqual(len(self.feed("commitment")), 2)
@@ -116,7 +116,7 @@ class CommitmentServerTest(unittest.TestCase):
                 self.assertEqual(kept["state"], "triggered")
                 own = lambda: [c for c in self.changes() if c["commitment"]["id"] == item["id"]]  # noqa: E731
                 self.assertEqual(own(), [])
-                status, body = self.request("POST", f"/commitments/{item['id']}/seen", {})
+                status, body = self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2})
                 done = body["commitment"]
                 self.assertEqual((status, done["state"], done["seen_at"]), (200, "fulfilled", self.now))
                 self.assertEqual([c["action"] for c in own()], ["seen", "fulfilled"])
@@ -361,13 +361,32 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(body["commitment"]["state"], "cancelled")
         self.assertEqual(self.changes(), [{"action": "cancelled", "commitment": body["commitment"]}])
 
+    def test_delayed_receipt_cannot_deliver_a_snoozed_reminder(self):
+        self.server.muted = True
+        item = self.server.commitments.add("喝水", self.now)
+        self.server._commitments_due()
+        ident = item["id"]
+        path = f"/commitments/{ident}"
+        first = self.feed("announce")[-1]["commitment_revisions"][ident]
+        self.assertEqual(self.request("POST", path + "/snooze", {"minutes": 10})[0], 200)
+        self.now += 600
+        self.server.avatar["visible"] = False
+        self.server._commitments_due()
+        second = self.feed("announce")[-1]["commitment_revisions"][ident]
+        count = len(self.changes())
+        self.assertEqual(self.request("POST", path + "/seen", {"revision": first})[0], 409)
+        [kept] = self.server.commitments.list()
+        self.assertEqual((kept["state"], kept["seen_at"], len(self.changes())), ("triggered", None, count))
+        status, body = self.request("POST", path + "/seen", {"revision": second})
+        self.assertEqual((status, body["commitment"]["state"]), (200, "fulfilled"))
+
     def test_a_shown_card_is_recorded_once(self):
         item = self.server.commitments.add("喝水", self.now)
         self.server._commitments_due()
         [due] = self.feed("announce")
-        self.assertEqual(due["commitment_ids"], [item["id"]])
+        self.assertEqual(due["commitment_revisions"], {item["id"]: item["revision"] + 1})
         self.now += 5
-        status, body = self.request("POST", f"/commitments/{item['id']}/seen", {})
+        status, body = self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2})
         self.assertEqual(status, 200)
         seen = body["commitment"]
         self.assertEqual((seen["id"], seen["state"], seen["seen_at"]), (item["id"], "fulfilled", self.now))
@@ -375,19 +394,19 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(self.changes()[-1], {"action": "seen", "commitment": seen})
         changes = len(self.changes())
         self.now += 5
-        self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {}), (200, {"commitment": seen}))
+        self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2}), (200, {"commitment": seen}))
         self.assertEqual(len(self.changes()), changes)
-        self.assertEqual(self.request("POST", "/commitments/nope/seen", {}), (404, {"error": "unknown_commitment"}))
-        for payload in ({"at": 1}, [], "x"):
+        self.assertEqual(self.request("POST", "/commitments/nope/seen", {"revision": 2}), (404, {"error": "unknown_commitment"}))
+        for payload in ({}, {"at": 1}, [], "x", {"revision": True}, {"revision": 2.0}, {"revision": 1}):
             with self.subTest(payload=payload):
                 self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", payload),
                                  (400, {"error": "invalid_payload"}))
         for token in (None, HOOK):
             with self.subTest(token=token):
-                self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {}, token=token)[0], 401)
+                self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2}, token=token)[0], 401)
         self.assertEqual(len(self.changes()), changes)
         self.server.commitments = None
-        self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {}), (503, {"error": "no_commitments"}))
+        self.assertEqual(self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2}), (503, {"error": "no_commitments"}))
 
     def test_quiet_mode_delivers_due_reminder_as_silent_card(self):
         item = self.server.commitments.add("喝水", self.now + 600)
@@ -464,7 +483,7 @@ class CommitmentServerTest(unittest.TestCase):
                 self.server._commitments_due()
                 [again] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
                 self.assertEqual((again["state"], again["due_at"]), ("armed", local(25, 8)))
-                status, body = self.request("POST", f"/commitments/{item['id']}/seen", {})
+                status, body = self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2})
                 self.assertEqual((status, body["commitment"]["state"], body["commitment"]["due_at"]),
                                  (200, "armed", local(25, 8)))
                 self.now = local(25, 8)

@@ -560,7 +560,7 @@ class AnnounceMixin:
         # whose holders wait on the store.
         delivered = self._announce_commitment("reminder_due", "P0", headline,
                                               items[0]["id"], silent=silent,
-                                              commitment_ids=[i["id"] for i in items])
+                                              commitment_revisions={i["id"]: i["revision"] for i in items})
         if delivered or silent:
             self.focus.count("reminders", len(items))
         with self.commitments.lock:
@@ -609,9 +609,9 @@ class AnnounceMixin:
         self.announce({"ts": time.time(), "level": "P1", "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
 
-    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_ids=None):
-        """silent: a card only, never voiced (quiet mode); commitment_ids: every reminder the headline joins."""
+    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None):
+        """silent: a card only, never voiced (quiet mode); commitment_revisions: the triggered revision of each reminder."""
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": origin,
                               **({"silent": True} if silent else {}),
-                              **({"commitment_ids": commitment_ids} if commitment_ids is not None else {})})
+                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})})

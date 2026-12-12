@@ -65,7 +65,7 @@ export type StackCard =
       /** `reminder`: the commitment its 延后 and 完成 post to. */
       commitment_id?: string;
       /** `reminder` due card: every commitment it stands for. */
-      commitment_ids?: string[];
+      commitment_revisions?: Record<string, number>;
     });
 
 /** History row: the original card, so a click can bring it back. */

@@ -51,13 +51,20 @@ export interface Approval {
   dispatch?: { target?: string; cwd?: string; prompt?: string; source?: string; utterance?: string | null; mode?: string;
     modes?: string[]; verify_cmd?: string | null } | null;
 }
+type Occurrences = Record<string, number>;
+
+function occurrences(value: unknown): Occurrences {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, revision]) => Number.isSafeInteger(revision) && revision > 0));
+}
+
 interface Announce {
   seq: number; level: string; headline: string; detail?: string | null; session_id?: string | null; trace_id?: string | null;
   project?: string | null; kind?: string | null; state?: string | null;
   /** A reminder's commitment id; of any other kind, the ledger task of its dispatch. */
   origin?: string | null;
   /** Every commitment a `reminder_due` merges; set on every `reminder_due`. */
-  commitment_ids?: string[] | null;
+  commitment_revisions?: Occurrences | null;
   /** A reminder due during quiet: shown without sound. */
   silent?: boolean | null;
 }
@@ -245,9 +252,11 @@ export class StackSource implements EventSource {
   /** Delivery cards that ran out their time or went to a system notification; a later read does not bring them back. */
   private retired = new Set<string>();
   /** Card ids sent to a system notification instead of the stack. */
-  private sentAway = new Set<string>();
+  private sentAway = new Map<string, number>();
+  /** Retry failed notification acknowledgements on the next successful read, without posting the notification twice. */
+  private unseen = new Map<string, number>();
   /** Card ids whose system notification the system did not add: they take their card. */
-  private unposted = new Set<string>();
+  private unposted = new Map<string, number>();
   /** What a click on each of those notifications opens; kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
   /** `bytes_total` of the base model ask the card shows, and of the last one the user closed. */
@@ -502,6 +511,9 @@ export class StackSource implements EventSource {
       if (epoch !== this.epoch) return;
       if (commitments !== 'failed' && newest('reminders', n)) {
         const rows = commitments === 'absent' ? [] : commitments;
+        const retry = Object.fromEntries(this.unseen);
+        this.unseen.clear();
+        this.see(retry);
         this.syncReminders(rows);
         this.settleDue(rows);
       }
@@ -560,10 +572,10 @@ export class StackSource implements EventSource {
   private syncReminders(list: Commitment[]): void {
     this.sync('reminders', list.filter((c) => c.state === 'triggered'
       // A due announcement's card already stands for its commitment.
-      && ![...this.entries.values()].some((e) => e.part === 'announce' && e.card.commitment_id === c.id)
-      && (this.entries.has(`rem-${c.id}`) || !this.sendAway(`rem-${c.id}`, 'reminder', c.text, REMINDERS_PATH, c.id)))
-      .map((c) => ({ id: `rem-${c.id}`, key: c.id, record: { kind: 'reminder', commitment: c },
-        card: { id: `rem-${c.id}`, kind: 'notice', variant: 'reminder', title: c.text, commitment_id: c.id }, at: ms(c.due_at ?? 0),
+      && ![...this.entries.values()].some((e) => e.part === 'announce' && occurrences(e.card.commitment_revisions)[c.id] === c.revision)
+      && (this.entries.has(`rem-${c.id}`) || !this.sendAway(`rem-${c.id}`, 'reminder', c.text, REMINDERS_PATH, c)))
+      .map((c) => ({ id: `rem-${c.id}`, key: String(c.revision), record: { kind: 'reminder', commitment: c },
+        card: { id: `rem-${c.id}`, kind: 'notice', variant: 'reminder', title: c.text, commitment_id: c.id, commitment_revisions: { [c.id]: c.revision } }, at: ms(c.due_at ?? 0),
         title: `${i18n.t('appCommon:stack.reminder')} · ${c.text}` })));
   }
 
@@ -574,7 +586,7 @@ export class StackSource implements EventSource {
     for (const x of [...this.order]) {
       const e = this.entries.get(x);
       if (e?.part !== 'announce') continue;
-      const ids = [e.card.commitment_id, ...(Array.isArray(e.card.commitment_ids) ? e.card.commitment_ids : [])]
+      const ids = [e.card.commitment_id, ...Object.keys(occurrences(e.card.commitment_revisions))]
         .filter((id): id is string => typeof id === 'string');
       if (ids.length > 0 && !ids.some((id) => open.has(id))) this.toHistory(x, now);
     }
@@ -584,21 +596,24 @@ export class StackSource implements EventSource {
    *  instead, posted once per id; a click on it opens main window route `path`. True when it stays off the stack. `shown`
    *  runs once the system added it, or at once when nothing is posted; one the system did not add reads everything again,
    *  and the id takes its card. */
-  private sendAway(id: string, kind: AnnounceKind, text: string, path: string, commitmentId: string | null = null,
+  private sendAway(id: string, kind: AnnounceKind, text: string, path: string, commitment: Commitment | null = null,
     shown: () => void = () => {}): boolean {
     const settings = this.options.notify(), hidden = this.options.avatarHidden(), fullscreen = this.options.frontFullscreen();
-    if (!settings.systemNotifications || !(hidden || fullscreen) || this.unposted.has(id)) return false;
-    if (!this.sentAway.has(id)) {
-      this.sentAway.add(id);
+    const revision = commitment?.revision ?? 0;
+    if (!settings.systemNotifications || !(hidden || fullscreen) || this.unposted.get(id) === revision) return false;
+    if (this.sentAway.get(id) !== revision) {
+      this.sentAway.set(id, revision);
       this.awayPaths.set(id, path);
       const mode = settings.modes[kind] ?? 'silent';
       if (mode === 'silent' || !this.options.notifier) shown();
       else {
-        this.post({ id, kind, text, sound: mode === 'sound', sessionId: null, traceId: null, commitmentId }, commitmentId !== null ? [commitmentId] : [],
+        this.post({ id, kind, text, sound: mode === 'sound', sessionId: null, traceId: null, commitmentId: commitment?.id ?? null },
+          commitment ? { [commitment.id]: commitment.revision } : {},
           (added) => {
             if (added) return shown();
+            if (this.sentAway.get(id) !== revision) return;
             this.sentAway.delete(id);
-            this.unposted.add(id);
+            this.unposted.set(id, revision);
             this.requestRefresh();
           });
       }
@@ -607,7 +622,7 @@ export class StackSource implements EventSource {
   }
 
   /** Posts `note`; once the system added it, tells agentd that it showed each of `due`. `done` hears whether it did. */
-  private post(note: SystemNote, due: string[], done: (added: boolean) => void = () => {}): void {
+  private post(note: SystemNote, due: Occurrences, done: (added: boolean) => void = () => {}): void {
     const notifier = this.options.notifier;
     if (!notifier) return;
     void notifier.post(note).catch(() => false).then((added) => {
@@ -616,12 +631,15 @@ export class StackSource implements EventSource {
     });
   }
 
-  /** Tells agentd that a notification showed each commitment; the reply is not read. */
-  private see(ids: string[]): void {
-    for (const id of ids) {
+  private see(due: Occurrences): void {
+    for (const [id, revision] of Object.entries(due)) {
       const s = segment(id);
-      // A failed receipt is not retried.
-      if (s !== null) this.options.request('POST', `/commitments/${s}/seen`, {}).catch(() => {});
+      if (s === null) continue;
+      const retry = () => this.unseen.set(id, Math.max(this.unseen.get(id) ?? 0, revision));
+      void this.options.request('POST', `/commitments/${s}/seen`, { revision }).then(
+        ({ status }) => { if (status >= 500 || status === 0) retry(); },
+        retry,
+      );
     }
   }
 
@@ -734,8 +752,8 @@ export class StackSource implements EventSource {
     const settings = this.options.notify();
     // SystemNotifier.deliver: a silent reminder never sounds.
     const mode = reminder && a.silent === true && settings.modes[kind] === 'sound' ? 'card' : settings.modes[kind] ?? 'silent';
-    const due = a.kind === 'reminder_due' && Array.isArray(a.commitment_ids)
-      ? a.commitment_ids.filter((id): id is string => typeof id === 'string') : [];
+    const due = a.kind === 'reminder_due' ? occurrences(a.commitment_revisions) : {};
+    const ids = Object.keys(due);
     if (mode === 'silent') return true;
     // 简报 never becomes a system notification.
     const system = (settings.systemNotifications ?? false) && kind !== 'brief';
@@ -744,9 +762,9 @@ export class StackSource implements EventSource {
       if (reminder) this.awayPaths.set(id, REMINDERS_PATH);
       this.post({ id, kind, text: a.headline, sound: mode === 'sound', sessionId: a.session_id ?? null, traceId: a.trace_id ?? null,
         commitmentId: reminder ? a.origin ?? null : null }, due, (added) => {
-        if (added || due.length === 0) return;
+        if (added || ids.length === 0) return;
         // Still due: each takes its listed card, which waits for her.
-        for (const c of due) this.unposted.add(`rem-${c}`);
+        for (const [c, revision] of Object.entries(due)) this.unposted.set(`rem-${c}`, revision);
         this.requestRefresh();
       });
       return true;
@@ -766,9 +784,14 @@ export class StackSource implements EventSource {
     } else if (kind === 'reminder' && a.kind === 'reminder_due') {
       card = { id, kind: 'notice', variant: 'reminder', title: a.headline };
       if (a.origin != null) card.commitment_id = a.origin;
-      if (due.length > 0) card.commitment_ids = due;
-      // It takes the place of its commitment's listed card.
-      if (a.origin != null && this.entries.delete(`rem-${a.origin}`)) this.order = this.order.filter((x) => x !== `rem-${a.origin}`);
+      card.commitment_revisions = due;
+      // A merged card replaces only the listed firings it actually covers.
+      for (const c of ids) {
+        const listed = `rem-${c}`;
+        if (this.entries.get(listed)?.key !== String(due[c])) continue;
+        this.entries.delete(listed);
+        this.order = this.order.filter((x) => x !== listed);
+      }
     } else if (a.kind === 'usage_near_cap') {
       card = { id, kind: 'notice', variant: 'usage', title: a.headline };
       until = now + BRIEF_LIFE_MS;

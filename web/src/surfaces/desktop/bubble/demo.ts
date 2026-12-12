@@ -46,7 +46,7 @@ export function bubbleCards(demo: string | null): StackPayload | null {
   if (window.agenticComplex) return null;
   const now = Date.now();
   const cards: Partial<Record<string, Card>> = {
-    reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '16:00 组会：带上周报', commitment_id: 'd1' },
+    reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '16:00 组会：带上周报', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
     done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '桌面叠卡的设计说明补好了，三处截图已更新。', task_id: null },
     error: { id: 'err-d1', kind: 'error', at: now, task_id: 't-d1', title: '构建替换测试包', reason: 'swift build 在 HostLink 处失败：缺少 import' },
     voice: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'listening', title: '正在录音', elapsed_s: 3 },

@@ -135,21 +135,26 @@ class SessionsMixin:
     def _commitment_seen(self, commitment_id, body):
         """POST /commitments/<id>/seen: the reminder's card was on screen, which delivers a due one-off reminder; a
         repeating one its tick already re-armed only records it."""
-        if body != {}:
+        if (not isinstance(body, dict) or set(body) != {"revision"}
+                or type(body["revision"]) is not int or body["revision"] < 2):
             return self._json(400, {"error": "invalid_payload"})
         commitments = self.server.commitments
         if commitments is None:
             return self._json(503, {"error": "no_commitments"})
         with commitments.lock:
             before = commitments._get(commitment_id)
-            item = commitments.seen(commitment_id)
+            try:
+                item = commitments.seen(commitment_id, body["revision"])
+            except ValueError as err:
+                if str(err) != "commitment_changed":
+                    raise
+                return self._json(409, {"error": "commitment_changed"})
             if item is None:
                 return self._json(404, {"error": "unknown_commitment"})
             if before["seen_at"] is None:
                 self.server.feed.publish("commitment", {"action": "seen", "commitment": item})
-            if item["state"] == "triggered" and item["repeat"] is None:
-                item = commitments.fulfill(commitment_id, None)
-                self.server.feed.publish("commitment", {"action": "fulfilled", "commitment": item})
+                if before["state"] == "triggered" and item["state"] == "fulfilled":
+                    self.server.feed.publish("commitment", {"action": "fulfilled", "commitment": item})
         return self._json(200, {"commitment": item})
 
     def _schedules_get(self):

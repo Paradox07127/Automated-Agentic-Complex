@@ -222,7 +222,7 @@ describe('the bubble', () => {
     const b = mountBubble();
     const collapse = vi.spyOn(b.bridge.stack, 'collapse');
     await b.presence(presenceOf());
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' }]);
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
     screen.getByText('c1 组会');
     expect(document.querySelector('[data-strip]')?.getAttribute('data-tone')).toBe('remind');
     screen.getByText('提醒');
@@ -235,7 +235,7 @@ describe('the bubble', () => {
   it('a due reminder takes the thought’s place, the newest first, with no button of its own', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
-    const rem = (id: string, at: number) => ({ id: `rem-${id}`, kind: 'notice' as const, variant: 'reminder' as const, at, title: `${id} 组会`, commitment_id: id });
+    const rem = (id: string, at: number) => ({ id: `rem-${id}`, kind: 'notice' as const, variant: 'reminder' as const, at, title: `${id} 组会`, commitment_id: id, commitment_revisions: { [id]: 2 } });
     await b.cards([rem('c1', SAMPLED * 1000 - 60_000), rem('c2', SAMPLED * 1000)]);
     screen.getByText('c2 组会');
     expect(said('c1 组会')).toBeNull();
@@ -653,7 +653,7 @@ describe('the bubble’s thought and acts', () => {
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     const collapse = vi.spyOn(b.bridge.stack, 'collapse');
     await b.presence(presenceOf());
-    const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: '两条到点', commitment_id: 'a', commitment_ids: ['a', 'b'] };
+    const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: '两条到点', commitment_id: 'a', commitment_revisions: { a: 2, b: 4 } };
     await b.cards([merged as StackPayload['cards'][number]]);
     screen.getByText('两条到点');
     expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
@@ -667,13 +667,13 @@ describe('the bubble’s thought and acts', () => {
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     await b.presence(presenceOf());
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' }]);
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
     screen.getByText('c1 组会');
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/c1/seen', {});
-    const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 1, title: '两条到点', commitment_id: 'a', commitment_ids: ['a', 'b'] };
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/c1/seen', { revision: 2 });
+    const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 1, title: '两条到点', commitment_id: 'a', commitment_revisions: { a: 2, b: 4 } };
     await b.cards([merged as StackPayload['cards'][number]]);
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/seen', {});
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/seen', {});
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/seen', { revision: 2 });
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/seen', { revision: 4 });
   });
 
   it('a due reminder posts no seen while she is hidden and the bubble does not draw it', async () => {
@@ -685,14 +685,14 @@ describe('the bubble’s thought and acts', () => {
     });
     cleanup();
     render(<BubbleRoot />);
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' }]);
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
     expect(said('c1 组会')).toBeNull();
     expect(request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'))).toHaveLength(0);
   });
 
   it('a due reminder under an approval card posts no seen until the approval goes and it is drawn', async () => {
     const approval = bubbleCards('confirm')!.cards[0]!;
-    const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;
+    const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } } as const;
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     const seen = () => request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'));
@@ -703,13 +703,13 @@ describe('the bubble’s thought and acts', () => {
     expect(seen()).toHaveLength(0);
     await b.cards([reminder]);
     screen.getByText('c1 组会');
-    expect(seen()).toEqual([['POST', '/commitments/c1/seen', {}]]);
+    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }]]);
   });
 
   it('a due reminder under a drop card does not run out and comes back once the drop card goes', async () => {
     vi.useFakeTimers();
     const drop = { id: 'drop-1', kind: 'notice', variant: 'drop', at: SAMPLED * 1000, title: '拖给角色', truncated: false, items: [{ kind: 'text', text: 'hello' }] };
-    const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;
+    const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } } as const;
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     const collapse = vi.spyOn(b.bridge.stack, 'collapse');
@@ -723,7 +723,7 @@ describe('the bubble’s thought and acts', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('button', { name: '关闭' }));
     await b.cards([reminder]);
     screen.getByText('c1 组会');
-    expect(seen()).toEqual([['POST', '/commitments/c1/seen', {}]]);
+    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }]]);
   });
 });
 

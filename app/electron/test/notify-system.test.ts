@@ -186,7 +186,7 @@ test('with StackSource: a hidden avatar\'s reminder goes to a notification, is s
     avatarHidden: () => true, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
   h.path = (id) => source.notificationPath(id);
-  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P2', kind: 'reminder_due', headline: '喝水', origin: 'c1', commitment_ids: ['c1'], silent: true })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P2', kind: 'reminder_due', headline: '喝水', origin: 'c1', commitment_revisions: { c1: 2 }, silent: true })), true);
   assert.equal(source.announce(JSON.stringify({ seq: 8, level: 'P1', kind: 'task', headline: '构建失败', session_id: 's-1', trace_id: 't-9' })), true);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(h.notes.map((n) => n.content), [
@@ -213,14 +213,14 @@ test('with StackSource: a hidden avatar\'s reminder the system would not show is
     request: async (method, path) => {
       calls.push(`${method} ${path}`);
       if (path === '/commitments?state=armed&state=triggered&state=fulfilled&state=cancelled') {
-        return { status: 200, body: JSON.stringify({ commitments: [{ id: 'c1', text: '喝水', due_at: 1, state: 'triggered' }] }) };
+        return { status: 200, body: JSON.stringify({ commitments: [{ id: 'c1', text: '喝水', due_at: 1, state: 'triggered', revision: 2 }] }) };
       }
       return { status: 404, body: '{"error":"not_found"}' };
     },
     notify: () => ({ modes: { reminder: 'card' }, systemNotifications: true }),
     avatarHidden: () => hidden, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
-  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_ids: ['c1'] })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_revisions: { c1: 2 } })), true);
   // No poll runs while she is hidden; the refused post reads the list itself.
   for (let i = 0; i < 200 && source.entryOf('rem-c1') === undefined; i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(source.entryOf('rem-c1'), 'the listed reminder waits on the stack');
@@ -230,5 +230,6 @@ test('with StackSource: a hidden avatar\'s reminder the system would not show is
   const card = source.snapshot().cards.find((c) => c.id === 'rem-c1');
   // The page that draws it reports it seen (useSeenReceipt) by this commitment id.
   assert.equal(card?.commitment_id, 'c1');
+  assert.deepEqual(card?.commitment_revisions, { c1: 2 });
   assert.deepEqual(calls.filter((c) => c.endsWith('/seen')), []);
 });

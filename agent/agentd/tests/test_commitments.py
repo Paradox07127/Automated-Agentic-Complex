@@ -305,24 +305,28 @@ class CommitmentsTest(unittest.TestCase):
                     done = getattr(self.commitments, act)(item["id"], self.now + 600)
                 self.assertEqual(done["handled_at"], self.now)
 
-    def test_a_shown_card_is_recorded_once_and_leaves_the_reminder_alone(self):
+    def test_a_shown_card_is_recorded_once_and_delivers_the_one_off(self):
         item = self.commitments.add("喝水", 1000.0)
         [due] = self.commitments.due()
         self.assertIsNone(due["seen_at"])
         self.now = 1005.0
-        seen = self.commitments.seen(item["id"])
-        self.assertEqual(seen, {**due, "seen_at": 1005.0})
+        seen = self.commitments.seen(item["id"], due["revision"])
+        self.assertEqual((seen["seen_at"], seen["state"]), (1005.0, "fulfilled"))
         self.now = 1010.0
-        self.assertEqual(self.commitments.seen(item["id"]), seen)
-        self.assertIsNone(self.commitments.seen("nope"))
+        self.assertEqual(self.commitments.seen(item["id"], due["revision"]), seen)
+        self.assertIsNone(self.commitments.seen("nope", 2))
 
     def test_each_time_a_repeating_reminder_comes_due_it_is_unseen_again(self):
         item = self.commitments.add("吃药", 1000.0, repeat="daily")
-        self.commitments.due()
-        self.assertEqual(self.commitments.seen(item["id"])["seen_at"], 1000.0)
+        [due] = self.commitments.due()
+        self.assertEqual(self.commitments.seen(item["id"], due["revision"])["seen_at"], 1000.0)
         again = self.commitments.fulfill(item["id"], None)
+        first_revision = due["revision"]
         self.now = again["due_at"]
         [due] = self.commitments.due()
+        with self.assertRaisesRegex(ValueError, "commitment_changed"):
+            self.commitments.seen(item["id"], first_revision)
+        self.assertIsNone(self.commitments.list()[0]["seen_at"])
         self.assertEqual((due["id"], due["state"], due["seen_at"]), (item["id"], "triggered", None))
 
     def test_session_done_trigger_fires_once(self):
