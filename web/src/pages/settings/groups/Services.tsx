@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../../bridge';
 import i18next from '../../../i18n';
-import { importVoiceBase, post, retryVoiceBase } from '../../../bridge/agentd';
+import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { usePlugins, type PluginId } from '../../../shell/plugins';
@@ -314,7 +314,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       (e) => model.notify({ message: t('services.baseDownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
     );
   const cancelBase = () =>
-    void post('/voice/base/cancel').then(
+    void cancelVoiceBase().then(
       () => reload('diag'),
       (e) => model.notify({ message: t('services.baseCancelFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
     );
