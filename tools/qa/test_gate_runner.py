@@ -228,6 +228,42 @@ class StubTree(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(Path(self.root, 'builds').read_text().split(), ['fresh', 'reused', 'fresh'])
 
+    def test_changed_with_no_merge_base_is_an_error_not_a_pass(self):
+        def git(*args):
+            subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                           check=True, capture_output=True)
+        git('checkout', '-q', '--orphan', 'other')
+        git('commit', '-q', '--allow-empty', '-m', 'orphan')
+        git('checkout', '-q', 'main')
+        result = self.gate('--profile', 'p', '--changed', 'other')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('--changed: git diff', result.stderr)
+        self.assertNotIn('GATE PASS', result.stdout)
+
+    def test_sighup_kills_the_running_suite_and_exits_129(self):
+        pid_file = Path(self.tmp.name, 'slow.pid')
+        doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done')),
+                   profiles=dict(SUITES['profiles'], slow={'phases': [{'lanes': [['slow']]}]}))
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
+        env = dict(os.environ, AGENTD_PYTHON=sys.executable, AAC_LOCK_DIR=str(Path(self.tmp.name, 'locks')))
+        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                '--logs', str(self.logs), '--profile', 'slow'], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env=env)
+        self.addCleanup(lambda: (run.kill(), run.wait()))
+        deadline = time.monotonic() + 60
+        while not (pid_file.is_file() and pid_file.read_text().strip()):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        suite = int(pid_file.read_text())
+        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{suite}'], stderr=subprocess.DEVNULL))
+        run.send_signal(signal.SIGHUP)
+        code = run.wait(30)
+        deadline = time.monotonic() + 10
+        while subprocess.run(['kill', '-0', str(suite)], stderr=subprocess.DEVNULL).returncode == 0:
+            self.assertLess(time.monotonic(), deadline, 'the suite outlived gate.py')
+            time.sleep(0.05)
+        self.assertEqual(code, 129)
+
     def test_sigterm_kills_the_running_suite_and_exits_143(self):
         pid_file = Path(self.tmp.name, 'slow.pid')
         doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done')),

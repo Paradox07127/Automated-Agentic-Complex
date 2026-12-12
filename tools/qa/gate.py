@@ -412,12 +412,12 @@ def run_command(argv, cwd, env, log, timeout):
     return code, log.read_text(errors='replace')
 
 
-def stopped(_signum, _frame):
-    """SIGTERM: kills the suites running now, each in a session a signal to gate.py's group does not reach."""
+def stopped(signum, _frame):
+    """SIGTERM or SIGHUP: kills the suites running now, each in a session a signal to gate.py's group does not reach."""
     for pid in list(RUNNING):
         with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for a group of zombies only
             os.killpg(pid, signal.SIGKILL)
-    os._exit(128 + signal.SIGTERM)
+    os._exit(128 + signum)
 
 
 def module_names(suite, ctx):
@@ -924,6 +924,8 @@ def store_results(results, keys, folder, origin, store):
 def main(argv=None):
     clock = time.monotonic()
     signal.signal(signal.SIGTERM, stopped)
+    if hasattr(signal, 'SIGHUP'):
+        signal.signal(signal.SIGHUP, stopped)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--profile')
     parser.add_argument('--checkout', type=Path, default=RUNNER_ROOT)
@@ -947,10 +949,16 @@ def main(argv=None):
             if subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', '-q', f'{args.changed}^{{commit}}'],
                               capture_output=True).returncode:
                 parser.error(f'--changed: {args.changed} is not a commit in {repo}')
-            changed_files = sorted({path for listing in (git(repo, 'diff', '--name-only', f'{args.changed}...HEAD'),
-                                                         git(repo, 'diff', '--name-only', 'HEAD'),
-                                                         git(repo, 'ls-files', '--others', '--exclude-standard'))
-                                    for path in listing.splitlines() if path}
+            def listing(*git_args):
+                done = subprocess.run(['git', '-C', str(repo), *git_args], capture_output=True, text=True)
+                if done.returncode:
+                    parser.error(f'--changed: git {" ".join(git_args)} failed: {done.stderr.strip()}')
+                return done.stdout
+
+            changed_files = sorted({path for output in (listing('diff', '--name-only', f'{args.changed}...HEAD'),
+                                                        listing('diff', '--name-only', 'HEAD'),
+                                                        listing('ls-files', '--others', '--exclude-standard'))
+                                    for path in output.splitlines() if path}
                                    | private_changes(repo, doc, args.changed))
             only, full = select(doc, changed_files)
             if not changed_files and doc['profiles'][args.profile].get('empty_changes') == 'none':
@@ -1000,10 +1008,14 @@ def main(argv=None):
             if source_fingerprint.compute(repo)[1] == f0:
                 now = cache_keys(doc, phases, repo, ctx, tools, index=clean_index(repo))
                 store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
-            os._exit(128 + signal.SIGTERM)
+            os._exit(128 + signum)
         signal.signal(signal.SIGTERM, stopped_keeping)
+        if hasattr(signal, 'SIGHUP'):
+            signal.signal(signal.SIGHUP, stopped_keeping)
         lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.extend)
         signal.signal(signal.SIGTERM, stopped)
+        if hasattr(signal, 'SIGHUP'):
+            signal.signal(signal.SIGHUP, stopped)
         ended = time.monotonic()
         lines = head + lines
         digests = {}
