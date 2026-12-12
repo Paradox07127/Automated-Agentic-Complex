@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -480,6 +481,33 @@ class GateDaemonTest(unittest.TestCase):
         c1 = self.commit_file('one', 'x', 'one')
         self.until(lambda: self.green() == c1, 15)
 
+    def test_sigterm_to_serve_stops_the_running_gate(self):
+        self.write('tools/qa/gate.py', 'import os, time\n'
+                                       'from pathlib import Path\n'
+                                       'pid = Path(os.environ["GATE_STUB_CTL"], "gate-pid")\n'
+                                       'pid.with_suffix(".tmp").write_text(str(os.getpid()))\n'
+                                       'pid.with_suffix(".tmp").replace(pid)\n'
+                                       'time.sleep(600)\n')
+        self.commit('A gate that runs on')
+        serve = self.serve(None, 600)
+        self.until(lambda: (self.ctl / 'gate-pid').exists())
+        pid = int((self.ctl / 'gate-pid').read_text())
+
+        def stop():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        self.addCleanup(stop)
+        serve.send_signal(signal.SIGTERM)
+        serve.wait(10)
+
+        def gone():
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            return False
+        self.until(gone, 10)
+
     def test_pack_reinstalls_web_and_electron_packages_before_building(self):
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
@@ -687,6 +715,44 @@ class GateDaemonTest(unittest.TestCase):
             gate_daemon.ensure(self.daemon)
         checkout.assert_not_called()
         self.assertTrue(os.access(hook, os.X_OK))
+
+    def test_ensure_leaves_an_installed_hook_untouched(self):
+        hook = self.repo / '.git/hooks/reference-transaction'
+        with mock.patch.object(self.daemon, 'running_pid', return_value=os.getpid()):
+            gate_daemon.ensure(self.daemon)
+            first = hook.stat()
+            time.sleep(0.01)
+            gate_daemon.ensure(self.daemon)
+        second = hook.stat()
+        self.assertEqual((second.st_mtime_ns, second.st_ino), (first.st_mtime_ns, first.st_ino))
+
+    def test_ensure_stops_a_gate_left_running_in_gr_before_checkout(self):
+        left = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(600)',
+                                 str(self.daemon.gr / 'tools/qa/gate.py')])
+        self.addCleanup(lambda: (left.kill(), left.wait()))
+        popen = subprocess.Popen
+
+        def start(argv, **kw):
+            return popen(argv, **kw) if argv[-1] != 'serve' else mock.Mock(pid=1)
+        out = io.StringIO()
+        with mock.patch.object(gate_daemon.subprocess, 'Popen', start), contextlib.redirect_stdout(out):
+            self.assertEqual(gate_daemon.ensure(self.daemon), 0)
+        self.assertIsNotNone(left.poll())
+        self.assertIn(f'gate-daemon: stopped gate.py left running in {self.daemon.gr}: pids {left.pid}', out.getvalue())
+
+    def test_status_updates_from_two_processes_all_land(self):
+        script = ('import sys\n'
+                  'sys.path.insert(0, sys.argv[1])\n'
+                  'import gate_daemon\n'
+                  'daemon = gate_daemon.Daemon(sys.argv[2])\n'
+                  'for i in range(200):\n'
+                  '    daemon.update(**{f"{sys.argv[3]}{i}": i})\n')
+        writers = [subprocess.Popen([sys.executable, '-I', '-c', script, str(DAEMON.parent), str(self.repo), name])
+                   for name in ('a', 'b')]
+        for writer in writers:
+            self.assertEqual(writer.wait(60), 0)
+        status = self.status()
+        self.assertEqual(sorted(k for k in status if k[0] in 'ab'), sorted(f'{n}{i}' for n in 'ab' for i in range(200)))
 
     def test_ensure_installs_a_git_hook_that_records_who_moved_main_and_red_names_them(self):
         self.daemon.tick()

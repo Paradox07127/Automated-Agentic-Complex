@@ -45,6 +45,7 @@ State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log
 the git reference-transaction hook ensure installs records who moved main, via tools/qa/main_moved.py). Stdlib only.
 """
 import argparse
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -53,6 +54,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -166,6 +168,8 @@ class Daemon:
         # The two tiers' threads share status.json, events.jsonl and the log directory.
         self.mutex = threading.RLock()
         self.busy = set()
+        # The pids of the gate.py runs going on now, each the leader of its own session.
+        self.children = set()
 
     def running_pid(self):
         try:
@@ -188,13 +192,16 @@ class Daemon:
 
     def update(self, **fields):
         with self.mutex:
-            status = self.load()
-            status.update(fields)
             self.state.mkdir(parents=True, exist_ok=True)
-            tmp = self.state / f'.status.{os.getpid()}.tmp'
-            tmp.write_text(json.dumps(status, indent=1) + '\n')
-            os.replace(tmp, self.state / 'status.json')
-            return status
+            # Other processes (pack, release, a test) update status.json too.
+            with open(self.state / 'status.lock', 'a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                status = self.load()
+                status.update(fields)
+                tmp = self.state / f'.status.{os.getpid()}.tmp'
+                tmp.write_text(json.dumps(status, indent=1) + '\n')
+                os.replace(tmp, self.state / 'status.json')
+                return status
 
     def event(self, kind, **fields):
         with self.mutex:
@@ -278,19 +285,24 @@ class Daemon:
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
         self.busy.add(logs_name)
+        child = None
         try:
-            done = subprocess.run(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                  env=env)
+            child = subprocess.Popen(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     env=env, start_new_session=True)
+            self.children.add(child.pid)
+            output, _ = child.communicate()
         finally:
             self.busy.discard(logs_name)
-        print(done.stdout, end='', flush=True)
-        lines = done.stdout.splitlines()
+            if child:
+                self.children.discard(child.pid)
+        print(output, end='', flush=True)
+        lines = output.splitlines()
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
         red = []
         if receipt and Path(receipt).is_file():
             red = [s['id'] for s in json.loads(Path(receipt).read_text()).get('suites', []) if s.get('status') == 'FAIL']
         prune(self.logs, set(self.busy))
-        return done.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
+        return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
     def suspects(self, since, sha):
         """The commits after since up to sha, newest first, each with who moved main to it (landed.jsonl)."""
@@ -475,6 +487,14 @@ def serve(daemon):
         lock.truncate(0)
         lock.write(f'{os.getpid()}\n')
         lock.flush()
+
+        def stopped(signum, _frame):
+            # Each gate.py runs in a session of its own; its SIGTERM handler kills its suites.
+            for pid in list(daemon.children):
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(pid, signal.SIGTERM)
+            os._exit(128 + signum)
+        signal.signal(signal.SIGTERM, stopped)
         daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_mac=None)
         daemon.event('serve', pid=os.getpid())
         reloading = threading.Event()
@@ -501,21 +521,46 @@ def serve(daemon):
             daemon.sleep(POLL_S, seen, lambda: reloading.is_set() and not mac.is_alive())
 
 
+def stop_orphans(gr):
+    """Stops the gate.py runs of gr that no serve owns: SIGTERM, then SIGKILL what is left after 30 s."""
+    def running():
+        out = subprocess.run(['pgrep', '-f', re.escape(str(gr / 'tools/qa/gate.py'))], capture_output=True, text=True)
+        return [int(pid) for pid in out.stdout.split()]
+    pids = running()
+    if not pids:
+        return
+    for pid in pids:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + 30
+    while (left := running()) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    for pid in left:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGKILL)
+    print(f'gate-daemon: stopped gate.py left running in {gr}: pids {" ".join(map(str, pids))}')
+
+
 def ensure(daemon):
     # --git-path follows core.hooksPath.
     hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/reference-transaction'))
     if hook.is_file() and main_moved.HOOK.splitlines()[1] not in hook.read_text():
         print(f'gate-daemon: {hook} is not the one ensure installs; move it away, then run ensure again', file=sys.stderr)
         return 1
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(main_moved.HOOK)
-    hook.chmod(0o755)
+    if not hook.is_file() or hook.read_text() != main_moved.HOOK or not os.access(hook, os.X_OK):
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        # git may run the hook at any moment: it sees the old file or the whole new one.
+        tmp = hook.parent / f'.reference-transaction.{os.getpid()}.tmp'
+        tmp.write_text(main_moved.HOOK)
+        tmp.chmod(0o755)
+        os.replace(tmp, hook)
     pid = daemon.running_pid()
     if pid is not None:
         print(f'gate-daemon: running, pid {pid}')
         return 0
     # A runner stopped mid-run leaves gr on an older commit, whose gate_daemon.py would run.
     with fifo_lock.held('runner', 'gate-daemon ensure', daemon.locks):
+        stop_orphans(daemon.gr)
         daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
     script = daemon.gr / 'tools/qa/gate_daemon.py'
     daemon.state.mkdir(parents=True, exist_ok=True)
