@@ -17,7 +17,7 @@ def book(entries, budget=100):
 
 
 def entry(id, keys, text="设定。", **extra):
-    return {"id": id, "kind": "world", "keys": keys, "text": text,
+    return {"id": id, "keys": keys, "text": text,
             "tier": "official", "source_ref": "voice", "game_version": None, **extra}
 
 

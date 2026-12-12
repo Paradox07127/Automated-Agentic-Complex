@@ -1,13 +1,11 @@
 """Keyword lorebook:setting entries in our own words, injected for the turns that mention them.
 
-Each entry: id, kind (KINDS), keys, text, tier, source_ref, game_version and optional aliases,
+Each entry: id, keys, text, tier, source_ref, game_version and optional aliases,
 priority (higher first), sticky (turns it stays after a match) and cooldown (turns after a sticky stay before a match
 starts another; a match itself always injects the entry, and without sticky cooldown does nothing).
 Keys and aliases with ASCII letters or digits require ASCII word boundaries; others match substrings."""
 import json
 import re
-
-KINDS = ("world", "relations", "events")
 
 
 class Lorebook:
