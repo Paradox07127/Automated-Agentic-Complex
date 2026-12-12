@@ -49,6 +49,15 @@ class PackagedE2ETest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix='ace2e-test-'))
         self.addCleanup(lambda: subprocess.run(['rm', '-rf', str(self.root)]))
 
+    def test_a_trace_read_failure_is_a_failure_not_an_empty_table(self):
+        run = make_run(self.root)
+        run.support = self.root / 'support'
+        (run.support / 'agentd').mkdir(parents=True)
+        (run.support / 'agentd/agentd.sqlite').write_bytes(b'not a sqlite database' * 100)
+        with self.assertRaises(P.Failure) as caught:
+            run.last_trace_row()
+        self.assertIn('trace read', str(caught.exception))
+
     def test_a_setup_failure_before_the_config_still_writes_the_report_and_removes_the_work_dir(self):
         (self.root / 'app.app/Contents').mkdir(parents=True)
         (self.root / 'app.app/Contents/Info.plist').write_bytes(b'')

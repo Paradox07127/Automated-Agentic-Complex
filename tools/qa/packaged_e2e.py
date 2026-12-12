@@ -321,7 +321,7 @@ class Run:
         db = self.db()
         if db is None: return 0
         try: return db.execute('SELECT COALESCE(MAX(id), 0) FROM trace_events').fetchone()[0]
-        except sqlite3.Error: return 0
+        except sqlite3.Error as e: raise Failure('agentd.sqlite trace read: %s' % e)
         finally: db.close()
 
     # setup
@@ -485,6 +485,7 @@ class Run:
             return turn
         deadline = time.monotonic() + wait_s
         events = []
+        self.trace_error = None
         while time.monotonic() < deadline:
             events = self.turn_events(before)
             if self.turn_done(events, playback): break
@@ -498,6 +499,7 @@ class Run:
             turn['error'] = 'settled=%s, missing %s%s%s' % (turn.get('settled'), ', '.join(missing) or '-',
                                                             '' if ended else ', playback end ' + json.dumps(turn.get('playback_end')),
                                                             '' if turn.get('failures') is None else ', failures ' + json.dumps(turn['failures'], ensure_ascii=False))
+            if self.trace_error: turn['error'] += ', trace read: ' + self.trace_error
         self.result['turns'].append(turn)
         self.step('say.' + label, turn['ok'], turn.get('error'), first_token_s=turn.get('first_token_s'),
                   first_audio_s=turn.get('first_audio_s'), playback_s=turn.get('playback_s'))
@@ -512,7 +514,8 @@ class Run:
             if row is None: return []
             return [dict(json.loads(e), _text=t) for e, t in
                     db.execute('SELECT event, text FROM trace_events WHERE trace_id = ? ORDER BY id', (row[0],))]
-        except sqlite3.Error:
+        except sqlite3.Error as e:
+            self.trace_error = str(e)
             return []
         finally:
             db.close()
