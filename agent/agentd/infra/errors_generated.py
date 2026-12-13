@@ -25,7 +25,7 @@ ACTIONS = {'copy_diagnostics': {'label': '复制诊断信息', 'kind': 'op', 'ta
                        'target': {'page': 'settings', 'group': 'privacy', 'item': 'exclude'}},
  'open_data_settings': {'label': '打开数据设置',
                         'kind': 'nav',
-                        'target': {'page': 'settings', 'group': 'data', 'item': 'delall'}},
+                        'target': {'page': 'settings', 'group': 'about', 'item': 'delall'}},
  'open_tasks': {'label': '打开任务页', 'kind': 'nav', 'target': {'page': 'tasks'}}}
 # code -> component, user_reason, user_next, severity, actions; a code ending in `_` stands for every code that starts with it.
 ERRORS = {'switching': {'component': 'renderer',

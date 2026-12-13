@@ -13,7 +13,7 @@
     "open_proxy": {"label": "打开代理设置", "kind": "nav", "target": {"page": "settings", "group": "services", "item": "proxy"}},
     "open_permissions": {"label": "打开系统权限", "kind": "nav", "target": {"page": "settings", "group": "perm", "item": "perms"}},
     "open_exclude_list": {"label": "打开排除名单", "kind": "nav", "target": {"page": "settings", "group": "privacy", "item": "exclude"}},
-    "open_data_settings": {"label": "打开数据设置", "kind": "nav", "target": {"page": "settings", "group": "data", "item": "delall"}},
+    "open_data_settings": {"label": "打开数据设置", "kind": "nav", "target": {"page": "settings", "group": "about", "item": "delall"}},
     "open_tasks": {"label": "打开任务页", "kind": "nav", "target": {"page": "tasks"}}
   },
   "errors": [
