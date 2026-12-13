@@ -91,6 +91,39 @@ describe('tasks page: the editor choices read apart', () => {
   });
 });
 
+describe('tasks page: each number and action once', () => {
+  const total = /^\[(\d+|—)\]$/;
+
+  it('a grouped list carries only its groups’ counts; 历史记录 keeps the total by its search box', async () => {
+    install(() => undefined);
+    for (const tab of ['', '&tab=sched']) {
+      mountTasks(tab);
+      const l = await list();
+      await waitFor(() => expect(within(l).getAllByText('[').length).toBeGreaterThan(0));
+      expect(within(l).queryByText(total)).toBeNull();
+      cleanup();
+    }
+    mountTasks('&tab=done');
+    const l = await list();
+    await waitFor(() => expect(within(l).getByText(total)).toBeTruthy());
+    expect(within(l).getByRole('textbox', { name: '搜索历史任务' })).toBeTruthy();
+  });
+
+  it('her unhandled proposal is deleted from its own card, not from the bar; once enabled the bar deletes again', async () => {
+    install(() => undefined);
+    const bottom = document.body.appendChild(document.createElement('div'));
+    mountTasks('&tab=sched&sel=schedule-2', bottom);
+    await list();
+    const enable = await within(detail()).findByRole('button', { name: '启用' });
+    expect(within(detail()).getByRole('button', { name: '删除' })).toBeTruthy();
+    expect(within(bottom).getByRole('button', { name: '立即运行' })).toBeTruthy();
+    expect(within(bottom).queryByRole('button', { name: '删除定时任务' })).toBeNull();
+    fireEvent.click(enable);
+    await waitFor(() => expect(within(bottom).getByRole('button', { name: '删除定时任务' })).toBeTruthy());
+    bottom.remove();
+  });
+});
+
 describe('tasks page: a bare sel waits for its tab', () => {
   it('opening a schedule by sel says nothing of 未找到 while the schedules are still on their way', async () => {
     let land: () => void = () => {};

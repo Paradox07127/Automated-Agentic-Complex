@@ -9,23 +9,14 @@ import page from './Page.module.css';
 import gs from './Group.module.css';
 import styles from './List.module.css';
 
-/** ListTitleNode's count and yellow bracket (the tab already names the list); `extra` sits after it (the search box). */
-export function ListCount({ count, extra }: { count: number | null; extra?: ReactNode }) {
-  return (
-    <>
-      <b className={`num ${page.total}`}>[{count ?? '—'}]</b>
-      <span className={page.br} aria-hidden="true" />
-      {extra}
-    </>
-  );
-}
-
-/** ListTitleNode on a line of its own, for a list without a group head to carry the count. */
+/** ListTitleNode for the ungrouped 历史记录: count and yellow bracket (the tab already names the list); `extra` sits after it (the search box). */
 export function ListHead({ count, extra }: { count: number | null; extra?: ReactNode }) {
   return (
     <div className={page.lhead}>
       <span className={page.ln} aria-hidden="true" />
-      <ListCount count={count} extra={extra} />
+      <b className={`num ${page.total}`}>[{count ?? '—'}]</b>
+      <span className={page.br} aria-hidden="true" />
+      {extra}
     </div>
   );
 }
@@ -131,11 +122,11 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
   );
 }
 
-/** One chapter card of rows; `start` numbers the rows' fade-in across groups; `right` ends its head (the first one carries the list's count). */
-export function Group({ group, start, selected, onSelect, right }: { group: RowGroup; start: number; selected: string | null; onSelect: (id: string) => void; right?: ReactNode }) {
+/** One chapter card of rows; `start` numbers the rows' fade-in across groups. */
+export function Group({ group, start, selected, onSelect }: { group: RowGroup; start: number; selected: string | null; onSelect: (id: string) => void }) {
   return (
     <section className={gs.grp} aria-label={group.title}>
-      <SecHead title={group.title} count={group.rows.length} info={group.note} right={right} />
+      <SecHead title={group.title} count={group.rows.length} info={group.note} />
 
       <div className={gs.rows} role="listbox" aria-label={group.title}>
         {group.rows.map((r, i) => (

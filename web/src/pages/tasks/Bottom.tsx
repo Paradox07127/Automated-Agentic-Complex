@@ -118,15 +118,17 @@ export function BottomBar(p: BottomBarProps) {
       );
     }
   } else if (schedule) {
-    // Her unhandled proposal carries its own 编辑后再启用.
+    // Her unhandled proposal carries its own 删除 and 编辑后再启用.
     const proposal = schedule.created_from === 'agent_proposal' && schedule.accepted_at == null;
     right = (
       <>
-        <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
         {!proposal && (
-          <Btn variant="ghost" onClick={p.onEdit}>
-            {t('common:actions.edit')}
-          </Btn>
+          <>
+            <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
+            <Btn variant="ghost" onClick={p.onEdit}>
+              {t('common:actions.edit')}
+            </Btn>
+          </>
         )}
         <Btn variant="ghost" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
           {t('bottom.runNow')}

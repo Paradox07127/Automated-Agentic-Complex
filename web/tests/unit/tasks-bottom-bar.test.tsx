@@ -20,12 +20,15 @@ const sched = (o: Partial<Schedule>): Schedule => ({
 });
 
 describe('tasks bottom bar', () => {
-  it('her unhandled proposal offers no 编辑 below; an accepted one does', () => {
+  it('her unhandled proposal offers no 编辑 or 删除定时任务 below; an accepted one does', () => {
     const ui = render(<BottomBar {...base} tab="sched" schedule={sched({ created_from: 'agent_proposal' })} />);
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '删除定时任务' })).toBeNull();
+    expect(screen.getByRole('button', { name: '立即运行' })).toBeTruthy();
     ui.unmount();
     render(<BottomBar {...base} tab="sched" schedule={sched({ created_from: 'agent_proposal', accepted_at: NOW })} />);
     expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '删除定时任务' })).toBeTruthy();
   });
 
   it('a coding session started here offers no 跳转终端, which would only come back to this page', () => {
