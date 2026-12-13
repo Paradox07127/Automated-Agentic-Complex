@@ -2899,6 +2899,25 @@ class LocalMotionsTest(SpatialCase):
             self.run_clock(1)
             self.step(0, **over)
 
+    def test_a_seated_move_and_its_destination_play_within_one_sit(self):
+        for name, row in (("interaction/motion-metadata.json", {"transition_from": "sit_loop"}),
+                          ("animation/intent-motion-map.json", {"next": "sit_think", "interruptible": False})):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            doc["clips"]["sit_nod"].update(row)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        self.start(enter=False)
+        self.assertEqual(self.sit(), (True, None))
+        seat = self.sent[-1]["behavior_id"]
+        self.run_clock(2)
+        self.spatial.motion_intent({"intent": "think", "state": "thinking", "activity": None, "mood": None,
+                                    "display_session": "claude:A"}, False)
+        self.run_expiring(12)
+        self.assertEqual([(m["clip"]["id"], m["within"]) for m in self.within()][:2],
+                         [("sit_nod", seat), ("sit_think", seat)])
+        self.assertIn(seat, self.spatial.active)
+        self.assertValid()
+
     def test_her_seated_tier_clip_plays_within_the_sit(self):
         self.start(enter=False)
         self.assertEqual(self.sit(), (True, None))

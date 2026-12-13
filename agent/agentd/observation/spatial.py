@@ -1686,6 +1686,10 @@ class Spatial:
         hold), and a one-shot plays to its end as in the chooser. Idle variants and posture detours of the held loop and
         source returns stay the chooser's clip by clip."""
         chooser, pack = self.chooser, self.chooser.pack
+        # A directed move has its own handoff blend, timed by the chooser.
+        # A pre-scheduled chain would use the destination's general blend instead.
+        if clip in pack.landings:
+            return None
         held, steps = pack.requested_loop(clip), pack.held_chain(clip)
         if held is not None:
             r, e = chooser.requested, pack.entries[held]

@@ -271,6 +271,31 @@ class PoseFamilyTest(unittest.TestCase):
         self.assertIn(("relax_loop", "return to base"), plays[0])
         self.assertEqual(plays[1], plays[0])
 
+    def test_seat_pick_waits_for_the_entire_directed_move_once(self):
+        for name, extra in (("interaction/motion-metadata.json", {"transition_from": "sit_loop"}),
+                            ("animation/intent-motion-map.json", {"next": "sit_read", "interruptible": False,
+                                                                  "end_at_length": True})):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            doc["clips"]["sit_sp"].update(extra)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        for disabled in (False, True):
+            with self.subTest(disabled=disabled):
+                chooser = MotionChooser(self.pack)
+                chooser.set_motion_overrides({}, {"idle.t2": [{"clip": "sit_read", "weight": 1}]}, {})
+                if disabled:
+                    chooser.disabled.add("sit_sp")
+                replay(chooser, 1)
+                chooser.send({"kind": "sit"})
+                steps = [(i, c["clip"]) for i in range(1200) for c in chooser.tick(FRAME)]
+                read = next(i for i, (_, clip) in enumerate(steps) if clip == "sit_read")
+                if disabled:
+                    self.assertNotIn("sit_sp", [clip for _, clip in steps])
+                else:
+                    self.assertEqual(steps[read - 1][1], "sit_sp")
+                    self.assertAlmostEqual((steps[read][0] - steps[read - 1][0]) * FRAME, 2, delta=FRAME + 1e-5)
+                self.assertEqual(steps[read + 1][1], "sit_loop")
+
     def test_a_seated_detour_blends_over_its_pose_gap_and_returns_over_at_least_0_8_s(self):
         """As HostSeat blends its own variants: into the clip over the gap from the seat's loop, back over that gap and
         at least offLoopReturnBlend."""

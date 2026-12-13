@@ -250,6 +250,19 @@ class Pack:
         self.entries = {c: Entry.load(m["clips"][c]) for c in self.ordered}
         metadata = _read(root / "interaction" / "motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
+        # Optional directed moves. The destination is the move's normal next clip,
+        # so a manual preview and a draw use the same chain.
+        self.moves = {}
+        self.landings = {}
+        for via, row in metadata.items():
+            source = row.get("transition_from")
+            if not source or via not in self.entries or self.loop(via):
+                continue
+            dest = self.entries[via].next
+            if (source in self.rules and dest in self.rules and via not in (source, dest)
+                    and self.posture(source) == self.start_posture(via) and self.posture(via) == self.start_posture(dest)):
+                self.moves[source, dest] = via
+                self.landings[via] = dest
         blends = _read(root / "interaction" / "blend-times.json")["clips"]
         self.pack_blend_in = {c: f32(r["blend_in_s"]) for c, r in blends.items()}
         self.blend_in = dict(self.pack_blend_in)
@@ -1111,6 +1124,8 @@ class MotionChooser:
         staged = d is not None and d.entry
         if staged and d.base == to and d.clip != to:
             return {"kind": "stage", "stage": d.clip, "why": "base before " + d.clip, "plan": self._drawn_plan(d.clip)}
+        if self._seat and to == self._seat.loop and frm in self.pack.landings:
+            return {**self._seat_choice(("seat", "loop", self._seat.id)), "plan": self._plan_id()}
         if b and b[0] == to:
             return {"kind": "bridge", "toward": b[1], "why": "toward " + b[1],
                     "plan": self._drawn_plan(d.clip) if staged else self._plan_id()}
@@ -1364,6 +1379,23 @@ class MotionChooser:
         move that is not urgent and would stage at a base plays the loop it leaves out through that loop's end clip
         first."""
         p, a = self.pack, self._play
+        if p.moves:
+            source = self._leaving()
+            if self.bridging and self.current in p.landings:
+                return clip in (self.current, p.landings[self.current])
+            via = p.moves.get((source, p.landings.get(clip, clip)))
+            if via and start_time is None and self._enabled(via) and self._enabled(p.landings[via]):
+                if self.current != via:
+                    if not keep_staged:
+                        self.deferred = None
+                    self.handover = None
+                    a.transition(via, p.blend_in.get(via, duration), None)
+                    self.bridging = (via, p.landings[via], False)
+                    self._transitions.append((source, via))
+                    self._missing = None
+                    if source in p.idle_bases:
+                        self.departed_base = source
+                return True
         if self._seated_blocks(clip):
             self.deferred = None
             return False
@@ -1580,6 +1612,17 @@ class MotionChooser:
         if a.target is not None or b[0] not in p.lengths:
             return
         length, r = p.lengths[b[0]], p.rules.get(b[0])
+        if b[0] in p.landings:
+            if a.time + EPS < length:
+                return
+            self.bridging = None
+            dest = b[1]
+            if not self._enabled(dest):
+                dest = p.normal if p.posture(b[0]) == "stand" else self.posture_base
+            if dest:
+                self._transition(dest, p.blend_out.get(b[0], 0.0), source_duration=True, over_gap=True, keep_staged=True)
+                self.handover = a.target
+            return
         at = f32(r.return_at * length) if r and r.return_at is not None else f32(length - p.crossfade)
         if a.time < at:
             return
@@ -1938,7 +1981,11 @@ class MotionChooser:
             if clip == s.loop and a.target is None:
                 s.detour = None
             else:
-                if clip == s.detour[0] and a.target is None and t >= f32(s.detour[1] - SEAT_BLEND):
+                # An authored return takes the loop's last pose. Only a crossfade
+                # needs to start while the detour still plays.
+                via = p.moves.get((clip, s.loop))
+                lead = 0.0 if via and self._enabled(via) else SEAT_BLEND
+                if clip == s.detour[0] and a.target is None and t + EPS >= f32(s.detour[1] - lead):
                     gap = p.families.redraw_gap_cm(s.loop, clip) if p.families else None
                     loop_again(max(SEAT_RETURN, blend_seconds(gap) if gap is not None else 0.0), verbatim=True)
                 return
