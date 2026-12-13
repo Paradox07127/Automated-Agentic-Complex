@@ -19,10 +19,10 @@ for (const [w, h] of [[1280, 800], [900, 600]] as const) {
     await expect(row).toBeVisible();
     const heads = (await row.boundingBox())!;
     const crumb = (await bar.getByRole('button', { name: '角色', exact: true }).boundingBox())!;
-    const more = (await bar.getByRole('button', { name: '更多' }).boundingBox())!;
+    const help = (await bar.getByRole('button', { name: '帮助' }).boundingBox())!;
     const top = (await bar.boundingBox())!;
     expect(heads.x).toBeGreaterThanOrEqual(crumb.x + crumb.width);
-    expect(heads.x + heads.width).toBeLessThanOrEqual(more.x);
+    expect(heads.x + heads.width).toBeLessThanOrEqual(help.x);
     expect(heads.y).toBeGreaterThanOrEqual(top.y);
     expect(heads.y + heads.height).toBeLessThanOrEqual(top.y + top.height);
     // The page under the bar starts at its top: no band left for the row.
