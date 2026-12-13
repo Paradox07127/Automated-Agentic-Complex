@@ -322,7 +322,8 @@ export function createTasksActions(d: ActionDeps) {
     else d.reload();
   };
 
-  const answer = async (q: Question, answers: Record<string, string[]>) => {
+  /** `unmounted`: sent by a card no longer on screen, so the selection stays where the user has gone since. */
+  const answer = async (q: Question, answers: Record<string, string[]>, unmounted = false) => {
     let resume: (() => Promise<void>) | undefined;
     try {
       ({ resume } = await sendAnswer(q, answers));
@@ -331,7 +332,7 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     resolve([q.id]);
-    leave(q.id);
+    if (!unmounted) leave(q.id);
     const text = Object.values(answers).flat()[0] ?? '';
     const onResume = async (go: () => Promise<void>) => {
       try {

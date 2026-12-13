@@ -11,7 +11,7 @@ const UNDO_S = 5;
 
 type Answers = Record<string, string[]>;
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，答案先留 5 秒可撤销再发出；紧凑版是一行小按钮，多道题时选完点「提交回答」直接发出。 */
+/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。紧凑版是一行小按钮。 */
 export interface QuestionBoxProps {
   /** 提问数据 */
   question: Question;
@@ -25,8 +25,8 @@ export interface QuestionBoxProps {
   text?: string;
   /** 第一题选择或输入 */
   onChange?: (next: { selected: string | null; text: string }) => void;
-  /** 提交：每个题目 id 对应 1–2 条回答（选项、文字）；返回 Promise 时卡片等它结束，期间不再收回答 */
-  onAnswer?: (answers: Answers) => void | Promise<unknown>;
+  /** 提交：每个题目 id 对应 1–2 条回答（选项、文字）；`unmounted` 为真时卡片已不在屏上，只该把答案送出。返回 Promise 时卡片等它结束，期间不再收回答 */
+  onAnswer?: (answers: Answers, unmounted: boolean) => void | Promise<unknown>;
   /** 取消请求 */
   onCancel?: () => void;
   /** 同屏已有别的黄色主按钮（如对话页的发送）：提交回答降为 secondary */
@@ -39,15 +39,15 @@ const answerOf = (d: Draft | undefined): string[] => [d?.selected ?? '', d?.text
 
 /** ↑↓←→ step through the options, 1–9 jump to one; ⏎ or a click answers with it. */
 function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const opts = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
   const at = opts.indexOf(document.activeElement as HTMLElement);
   const to = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? at - 1 : /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
-  const next = to == null ? undefined : opts[to];
-  if (!next) return;
-  // The tasks page moves its list on ↑↓ from the document.
+  if (to == null) return;
+  // The tasks page moves its list on ↑↓ from the document, also past the first and last option.
   e.preventDefault();
   e.stopPropagation();
-  next.focus();
+  opts[to]?.focus();
 }
 
 export function QuestionBox({ question, now, compact, selected = null, text = '', onChange, onAnswer, onCancel, secondaryEmphasis }: QuestionBoxProps) {
@@ -76,12 +76,12 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   useEffect(() => {
     send.current = onAnswer;
   });
-  const go = () => {
+  const go = (unmounted = false) => {
     const a = unsent.current;
     if (!a) return;
     unsent.current = null;
     setHeld((h) => h && { ...h, sending: true });
-    void Promise.resolve(send.current?.(a)).finally(() => {
+    void Promise.resolve(send.current?.(a, unmounted)).finally(() => {
       if (alive.current) setHeld(null);
     });
   };
@@ -89,28 +89,31 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
     alive.current = true;
     return () => {
       alive.current = false;
-      go();
+      go(true);
     };
   }, []);
   useEffect(() => {
     if (!held || held.sending) return;
     undoBtn.current?.focus();
-    const id = setTimeout(go, UNDO_S * 1000);
-    window.addEventListener('pagehide', go);
+    const now = () => go();
+    const id = setTimeout(now, UNDO_S * 1000);
+    window.addEventListener('pagehide', now);
     return () => {
       clearTimeout(id);
-      window.removeEventListener('pagehide', go);
+      window.removeEventListener('pagehide', now);
     };
   }, [held]);
   useEffect(() => {
     if (held || refocus.current == null) return;
     const i = refocus.current;
     refocus.current = null;
+    // Only when focus went nowhere (the undo key it was on is gone), not when the user moved it while the answer was out.
+    const at = document.activeElement;
+    if (at && at !== document.body && !root.current?.contains(at)) return;
     (i >= 0 ? root.current?.querySelectorAll<HTMLElement>('[role="option"]')[i] : root.current?.querySelector('textarea'))?.focus();
   }, [held]);
 
   const answer = (a: Answers, option: number) => {
-    if (compact && !oneTap) return void onAnswer?.(a);
     unsent.current = a;
     refocus.current = option;
     setHeld({ text: Object.values(a).flat().join(' │ '), sending: false });

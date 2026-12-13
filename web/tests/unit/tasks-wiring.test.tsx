@@ -886,6 +886,25 @@ describe('tasks: a decided approval moves the selection', () => {
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '批准' })));
     await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-selected')).toBe('true'));
   });
+
+  it('an answer still held when its paper goes away is only sent: no selection moves', async () => {
+    const q = pick(QUESTIONS, Q1);
+    const { calls } = install();
+    const v = view();
+    const { deps: d, unmount } = mountDetailIn(v, pick(v.tasks, T1));
+    fireEvent.click(screen.getByRole('option', { name: '包含' }));
+    await act(async () => unmount());
+    await waitFor(() => expect(d.reload).toHaveBeenCalled());
+    expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]);
+    expect(d.select).not.toHaveBeenCalled();
+  });
+
+  it('an answer sent from the shown paper moves on to the next waiting task', async () => {
+    install();
+    const d = deps();
+    await createTasksActions(d).answer(pick(QUESTIONS, Q1), { scope: ['单列一节'] });
+    expect(d.select).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('tasks: a running task names its current tool from the live feed', () => {
