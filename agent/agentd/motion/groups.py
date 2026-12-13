@@ -113,6 +113,12 @@ def propose(pack, graph):
               "unclassified": 0, "proposals": 0}
     for row in graph["clips"]:
         c = row["name"]
+        # Handoffs have a fixed source and destination. Drawing one as an
+        # independent gesture would land on an unrelated action.
+        if c in p.landings:
+            excluded.append({"clip": c, "reason": "wired"})
+            counts["excluded"] += 1
+            continue
         start = p.start_posture(c)
         rule = next((r["reason"] for r in RULES["exclude"] if _matches(c, r["tokens"])), None)
         if c in pooled:

@@ -115,6 +115,19 @@ class ProposeTest(unittest.TestCase):
         self.assertEqual(out["counts"], {"clips": 28, "pooled": 10, "proposed": 7, "rejected": 1, "excluded": 9,
                                          "unclassified": 1, "proposals": 25})
 
+    def test_a_handoff_is_not_suggested_as_a_random_gesture(self):
+        metadata = self.pack / "interaction/motion-metadata.json"
+        order = self.pack / "animation/intent-motion-map.json"
+        doc = json.loads(metadata.read_text())
+        doc["clips"]["blink"]["transition_from"] = "base_loop"
+        metadata.write_text(json.dumps(doc))
+        doc = json.loads(order.read_text())
+        doc["clips"]["blink"]["next"] = "nod"
+        order.write_text(json.dumps(doc))
+        out = propose(MotionChooser(self.pack).pack, self.graph)
+        self.assertIn({"clip": "blink", "reason": "wired"}, out["excluded"])
+        self.assertFalse(any(r["clip"] == "blink" for pool in out["pools"].values() for r in pool["proposal"]))
+
     def test_every_clip_is_counted_once_by_its_first_place(self):
         out = propose(self.chooser.pack, self.graph)
         pooled = {r["clip"] for p in out["pools"].values() for r in p["pack"]}

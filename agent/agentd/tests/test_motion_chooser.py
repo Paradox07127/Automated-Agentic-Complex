@@ -255,6 +255,27 @@ class PoseFamilyTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         self.pack = families_pack(root)
 
+    def test_pool_accepts_a_nonbase_gesture_only_with_a_complete_hub_round_trip(self):
+        # The single gesture no longer ends on an idle pose. Use the demo
+        # pack's two one-shots as its directed entrance and return.
+        families = self.pack / "animation/pose-families.json"
+        doc = json.loads(families.read_text())
+        doc["clips"]["nod"]["end"] = "other"
+        families.write_text(json.dumps(doc))
+        order = self.pack / "animation/intent-motion-map.json"
+        doc = json.loads(order.read_text())
+        doc["clips"]["tap"] = {"next": "nod"}
+        doc["clips"]["wave"] = {"next": "base_loop"}
+        order.write_text(json.dumps(doc))
+        meta = self.pack / "interaction/motion-metadata.json"
+        doc = json.loads(meta.read_text())
+        doc["clips"]["tap"]["transition_from"] = "base_loop"
+        meta.write_text(json.dumps(doc))
+        self.assertEqual(MotionChooser(self.pack).pack.pool_rejection(["nod"], "stand"), "no_return")
+        doc["clips"]["wave"]["transition_from"] = "nod"
+        meta.write_text(json.dumps(doc))
+        self.assertIsNone(MotionChooser(self.pack).pack.pool_rejection(["nod"], "stand"))
+
     def test_a_session_intent_repeated_while_she_speaks_leaves_her_speaking_base_when_the_speech_ends(self):
         """With or without the registry's identical repeat during her speech, once the speech ends she leaves
         base_loop, her base while speaking, for relax_loop."""

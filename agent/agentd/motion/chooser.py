@@ -526,7 +526,7 @@ class Pack:
     def pool_rejection(self, clips, posture):
         """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all. A clip passes
         when it is in the archive, starts in that posture, starts and comes to rest outside the excluded pose families,
-        and its chain comes to rest in that posture, standing on a base family; an unbridged library clip skips the
+        and its chain comes to rest in that posture, standing on a base family or connected both ways to the hub. An unbridged library clip skips the
         family checks. A grounded posture's detour plays back to the loop it left, so there its own chain is checked,
         not a held loop's exit."""
         f = self.families
@@ -543,6 +543,8 @@ class Pack:
                                                      f.clips[rest][1] if rest in f.clips else None)):
                 return "excluded_family"
             on_base = posture != "stand" or not bridged or f is None or f.family(rest) in f.bases
+            if not on_base:
+                on_base = (self.normal, c) in self.moves and (rest, self.normal) in self.moves
             if self.posture(rest) != posture or not on_base:
                 return "no_return"
         return None
