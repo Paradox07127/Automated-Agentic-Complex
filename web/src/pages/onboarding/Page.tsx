@@ -181,9 +181,12 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               )}
             </nav>
             <span className={styles.rt}>
-              <span className={styles.lamp} title={t('page.backend')} role="status" aria-atomic="true">
-                <StatusLamp state={lamp.tone} label={lamp.text} onDark />
-              </span>
+              {/* Only a background service that is not ready shows; a narrow bar keeps its lamp and moves the words to the hover. */}
+              {g.backendStatus !== 'ready' && (
+                <span className={styles.lamp} title={lamp.text} role="status" aria-atomic="true">
+                  <StatusLamp state={lamp.tone} label={lamp.text} onDark />
+                </span>
+              )}
               {step !== 4 && (
                 <Btn disabled={!live} onClick={askSkip}>
                   {t('page.skipGuide')}

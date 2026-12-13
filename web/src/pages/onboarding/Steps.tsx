@@ -298,11 +298,21 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
   const { voice, voiceSource: source } = g.ctx.diag;
   const [voiceTone, voiceLabel]: [VisualStateKey, string] = voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
+  // An unfinished 对话 names what to fix there: the background service, the account read, the account, the model or the test.
+  const backend = backendIndicator(g.backendStatus);
+  const pi = g.kernel === 'pi';
+  const [chatTone, chatLabel]: [VisualStateKey, string] =
+    !backendReachable(g.backendStatus) ? [backend.tone, backend.text]
+      : pi && g.accountError ? ['broken', t('chat.accountUnread')]
+      : pi && g.ctx.models === null ? ['waiting', t('chat.accountReading')]
+      : g.blocker === 'test_failed' ? ['broken', blockerText('test_failed')]
+      : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
+      : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
     [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn variant="link" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
-      !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" state="waiting" label={t('done.noAccount')} />,
+      !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" state={chatTone} label={chatLabel} />,
       g.talks && !ready && <Btn variant="link" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
     ],
     [

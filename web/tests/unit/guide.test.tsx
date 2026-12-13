@@ -58,6 +58,16 @@ describe('weak tour', () => {
     expect(onEnd).toHaveBeenCalledWith('done');
   });
 
+  it('counts only the steps this run shows', () => {
+    anchor('here');
+    render(<GuideRun tour={{ ...tour, steps: [tour.steps[1]!, { target: 'off', speaker: 'tip', text: '关着的一步' }, tour.steps[2]!, tour.steps[0]!] }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    expect(card()?.textContent).toContain('1/2');
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(card()?.textContent).toContain('最后一句');
+    expect(card()?.textContent).toContain('2/2');
+    expect(screen.getByRole('button', { name: '完成' })).toBeTruthy();
+  });
+
   it('a click on the target moves on and the target still gets it', () => {
     const el = anchor('here');
     const own = vi.fn();

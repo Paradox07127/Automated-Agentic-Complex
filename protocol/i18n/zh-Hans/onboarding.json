@@ -5,7 +5,6 @@
     "loading": "正在加载首次设置…",
     "region": "首次设置 │ {{step}}",
     "steps": "首次设置的步骤",
-    "backend": "后台服务",
     "skipGuide": "跳过引导",
     "actions": "首次设置操作",
     "back": "上一步"

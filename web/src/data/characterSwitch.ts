@@ -21,6 +21,8 @@ export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s:
     if (switching || current === last) return;
     last = current;
     for (const queryKey of PER_CHARACTER) void client.invalidateQueries({ queryKey });
-    void client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' });
+    // A read still out with no data yet would be joined, not redone: cancel it first so the role is read after the switch.
+    const role = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
+    void client.cancelQueries(role).then(() => client.invalidateQueries(role));
   });
 }

@@ -68,7 +68,7 @@ export interface NowViewProps {
   tabs: (marks: Partial<Record<Tab, string>>) => ReactNode;
 }
 
-/** 现在: 总览, 进程, 帧与负载, 链路, 内部状态. */
+/** 现在: 总览, 进程, 帧与负载, 管道, 内部状态. */
 export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const { t } = useTranslation(['diag', 'common']);
   const { state, demo, still } = useDemo();

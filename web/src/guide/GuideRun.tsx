@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, CharacterArt, Icon } from '../ui';
-import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, type Box } from './engine';
+import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, type Box } from './engine';
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
 import styles from './Guide.module.css';
@@ -48,6 +48,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const { t } = useTranslation(['guide', 'common']);
   const strong = tour.kind === 'strong';
   const [index, setIndex] = useState(() => nextStep(tour, 0));
+  // The weak steps already shown before this one: the count leaves out the steps passed over.
+  const [passed, setPassed] = useState(0);
   const step = index >= 0 ? tour.steps[index] : undefined;
   const [box, setBox] = useState<Box | null>(null);
   const [card, setCard] = useState<Size>({ width: 0, height: 0 });
@@ -70,8 +72,9 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
       return;
     }
     const n = nextStep(tour, from);
-    if (n >= 0) setIndex(n);
-    else end('done');
+    if (n < 0) return end('done');
+    setIndex(n);
+    setPassed((p) => p + 1);
   };
   const live = useRef({ go, end });
   live.current = { go, end };
@@ -166,6 +169,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const tip = !isHer && frame ? placeTip(frame, card, view) : null;
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
   const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
+  const count = strong ? `${index + 1}/${tour.steps.length}` : `${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
   const button = !strong || step.next === true;
   const text = fillKeys(step.text, saved);
   // A strong step without a target goes on with a click anywhere once armed.
@@ -206,7 +210,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
           <div className={styles.head}>
             {who && <b className={styles.who}>{who}</b>}
             <span className={styles.count} aria-hidden="true">
-              {index + 1}/{tour.steps.length}
+              {count}
             </span>
           </div>
           <p className={styles.text} aria-live="polite">

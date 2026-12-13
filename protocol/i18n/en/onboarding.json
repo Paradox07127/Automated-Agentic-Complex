@@ -5,7 +5,6 @@
     "loading": "Loading first-time setup…",
     "region": "First-Time Setup │ {{step}}",
     "steps": "First-time setup steps",
-    "backend": "Background service",
     "skipGuide": "Skip Setup",
     "actions": "First-time setup actions",
     "back": "Back"

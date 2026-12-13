@@ -235,7 +235,7 @@
     "voiceReconnectFailed": "ボイスに再接続できませんでした：{{why}}",
     "avatarDown": "オペレータープロセス停止中",
     "hourFails_other": "直近1時間で {{count}} ターン失敗",
-    "linkReads": "<long>接続</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
+    "linkReads": "<long>サービス</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
     "live": "リアルタイム",
     "asOf": " │ <num>{{time}}</num> 時点",
     "keys": {
@@ -304,7 +304,7 @@
     "ritualCounts": "発動待ち {{pending}} │ 今日発動済み {{today}}"
   },
   "overview": {
-    "link": "接続",
+    "link": "サービス",
     "run": "稼働",
     "screenOff": "画面収録が許可されていません",
     "screenOffTextOnly": "画面収録が許可されていません │ 観察はウィンドウのテキストのみ読み取り、画面は撮影しません",

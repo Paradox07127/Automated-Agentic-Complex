@@ -129,7 +129,8 @@ export function TasksPage() {
     if (h && draft) setDraft({ ...draft, cwd: h });
   };
   const submit = async () => {
-    if (!draft || problem || busy) return;
+    // A new task or schedule is made only in 开发者模式; editing a saved schedule is not.
+    if (!draft || problem || busy || (!dev && draft.scheduleId == null)) return;
     setBusy(true);
     try {
       if (draft.when === 'now') {
@@ -160,6 +161,11 @@ export function TasksPage() {
     if (dev) open(newDraft(params.create));
     put({ create: undefined });
   }, [params.create]);
+
+  // 开发者模式 turned off closes a new draft.
+  useEffect(() => {
+    if (!dev && draft && draft.scheduleId == null) close();
+  }, [dev]);
 
   const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew, dev });
   latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew, dev };

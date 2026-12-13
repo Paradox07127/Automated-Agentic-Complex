@@ -237,7 +237,7 @@
     "avatarDown": "Operator process not running",
     "hourFails_one": "{{count}} failed turn in the last hour",
     "hourFails_other": "{{count}} failed turns in the last hour",
-    "linkReads": "<long>Links</long><num>{{ok}}</num>OK<sl></sl>Errors<bad>{{bad}}</bad>",
+    "linkReads": "<long>Services</long><num>{{ok}}</num>OK<sl></sl>Errors<bad>{{bad}}</bad>",
     "live": "Live",
     "asOf": " │ as of <num>{{time}}</num>",
     "keys": {
@@ -309,7 +309,7 @@
     "ritualCounts": "Pending {{pending}} │ Done today {{today}}"
   },
   "overview": {
-    "link": "Links",
+    "link": "Services",
     "run": "Runtime",
     "screenOff": "Screen Recording not allowed",
     "screenOffTextOnly": "Screen Recording not allowed │ observation reads window text only and takes no screenshots",

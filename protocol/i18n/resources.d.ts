@@ -1861,7 +1861,7 @@ export interface Resources {
       "label": "诊断页签",
       "proc": "进程",
       "render": "帧与负载",
-      "flow": "链路",
+      "flow": "管道",
       "state": "内部状态",
       "lanes": "事件线",
       "behavior": "行为决策"
@@ -2073,7 +2073,7 @@ export interface Resources {
       "voiceReconnectFailed": "没能重新连接语音：{{why}}",
       "avatarDown": "角色进程未运行",
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
-      "linkReads": "<long>链路</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
+      "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
       "live": "实时",
       "asOf": " │ 截至 <num>{{time}}</num>",
       "keys": {
@@ -2142,7 +2142,7 @@ export interface Resources {
       "ritualCounts": "待触发 {{pending}} │ 今日已触发 {{today}}"
     },
     "overview": {
-      "link": "链路",
+      "link": "服务",
       "run": "运行",
       "screenOff": "屏幕录制未授权",
       "screenOffTextOnly": "屏幕录制未授权 │ 观察功能仅读取窗口文本，不截取画面",
@@ -2180,7 +2180,7 @@ export interface Resources {
         "why": "由应用托管的隧道或本地进程"
       },
       "flow": {
-        "go": "查看链路",
+        "go": "查看管道",
         "turns": "轮",
         "stoppedAt": "停于 {{time}}",
         "gone": "后台服务未运行，以下为最后缓存的数据",
@@ -5185,7 +5185,6 @@ export interface Resources {
       "loading": "正在加载首次设置…",
       "region": "首次设置 │ {{step}}",
       "steps": "首次设置的步骤",
-      "backend": "后台服务",
       "skipGuide": "跳过引导",
       "actions": "首次设置操作",
       "back": "上一步"

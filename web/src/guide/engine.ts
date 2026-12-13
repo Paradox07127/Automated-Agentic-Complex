@@ -50,6 +50,9 @@ export function nextStep(tour: GuideTour, from: number): number {
   return -1;
 }
 
+/** How many steps after `index` a weak tour will still show: those whose targets are on screen now. */
+export const shownAfter = (tour: GuideTour, index: number): number => tour.steps.slice(index + 1).filter(stepShown).length;
+
 /**
  * A tour opens once its first targeted step's target is on screen, so a page still loading does not lose its opening steps;
  * later steps whose targets are missing are passed over. A tour without targets always can.

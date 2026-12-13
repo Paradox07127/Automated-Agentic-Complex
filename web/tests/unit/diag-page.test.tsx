@@ -112,10 +112,18 @@ describe('diag page', () => {
     expect(text.indexOf('语音文本前端')).toBeLessThan(text.indexOf('界面'));
   });
 
+  it('总览 lists the parts under 服务 and the pipeline tab is 管道, one name each', async () => {
+    mount('');
+    await waitFor(() => expect(row('agentd')).not.toBeNull());
+    expect(screen.getByRole('heading', { name: /^服务/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /管道/ })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('链路');
+  });
+
   it('a row\'s › opens its tab', async () => {
     mount('');
     await waitFor(() => expect(row('flow')).not.toBeNull());
-    fireEvent.click(within(row('flow')!).getByRole('button', { name: '查看链路' }));
+    fireEvent.click(within(row('flow')!).getByRole('button', { name: '查看管道' }));
     expect(window.location.hash).toContain('/diag?tab=flow');
   });
 

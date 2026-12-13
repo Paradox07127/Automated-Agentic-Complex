@@ -5,7 +5,6 @@
     "loading": "初期設定を読み込み中…",
     "region": "初期設定 │ {{step}}",
     "steps": "初期設定のステップ",
-    "backend": "バックグラウンドサービス",
     "skipGuide": "ガイドをスキップ",
     "actions": "初期設定の操作",
     "back": "前へ"

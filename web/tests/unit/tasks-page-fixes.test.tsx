@@ -206,6 +206,34 @@ describe('tasks page: new tasks are told in the chat', () => {
     expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     bottom.remove();
   });
+
+  it('turning 开发者模式 off closes a new draft and ⌘Enter sends nothing; an open schedule edit stays', async () => {
+    setDevMode(true);
+    install(() => undefined);
+    const posts = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const bottom = bar();
+    mountTasks('', bottom);
+    await rows();
+    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    const form = await screen.findByRole('form', { name: '派发任务' });
+    fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '迁移桌面层' } });
+    fireEvent.change(within(form).getByLabelText('任务要求'), { target: { value: '把浮窗栈迁过去' } });
+    act(() => setDevMode(false));
+    await act(async () => fireEvent.keyDown(document, { key: 'Enter', metaKey: true }));
+    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
+    expect(posts.mock.calls.filter(([m]) => m === 'POST')).toEqual([]);
+    cleanup();
+    bottom.remove();
+    setDevMode(true);
+    const sched = bar();
+    mountTasks('&tab=sched&sel=schedule-1', sched);
+    await within(await list()).findByText('日报');
+    fireEvent.click(within(sched).getByRole('button', { name: '编辑' }));
+    await screen.findByRole('form', { name: /编辑定时任务/ });
+    act(() => setDevMode(false));
+    expect(screen.getByRole('form', { name: /编辑定时任务/ })).toBeTruthy();
+    sched.remove();
+  });
 });
 
 describe('tasks page: a bare sel waits for its tab', () => {
