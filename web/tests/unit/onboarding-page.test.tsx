@@ -139,22 +139,23 @@ describe('onboarding page', () => {
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
     expect(guide().textContent).toContain('示例乙 已就绪');
     expect(guide().textContent).toContain('已配置');
+    expect(within(guide().querySelector('header') as HTMLElement).queryByRole('button', { name: '跳过引导' })).toBeNull();
+    expect(guide().textContent?.split('已在桌面运行')).toHaveLength(2);
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '完成' })]);
     press('完成');
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
-  it('without a configured account 下一步 waits; manual 测试 handles failure; 稍后配置 passes the step as skipped', async () => {
+  it('without a configured account the one 下一步 passes the step as skipped', async () => {
     install({}, { chatgpt: true, testOk: false });
     mount();
     await roster();
     await toStep(2);
     await waitFor(() => expect(within(guide()).queryByRole('button', { name: '模型' })).toBeTruthy());
-    const next = bar().getByRole('button', { name: '下一步' });
-    expect(next).toHaveProperty('disabled', true);
-    expect(next.getAttribute('title')).toBe('还没选模型，或点击「稍后配置」');
-    press('稍后配置');
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '下一步' })]);
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    press('下一步');
     await waitFor(() => expect(step()).toBe('3'));
     expect(calls).toContain('advance {"skip":true}');
     expect(screen.getAllByRole('tab')[1]?.querySelector('[data-step]')?.getAttribute('data-step')).toBe('skip');
@@ -212,6 +213,7 @@ describe('onboarding page', () => {
     expect(within(row).getByText('还没问过')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: '授权' }));
     await waitFor(() => expect(asked).toContain('request'));
+    expect(within(guide()).queryByRole('button', { name: '重新检测' })).toBeNull();
     const before = asked.filter((k) => k === 'status').length;
     act(() => void window.dispatchEvent(new Event('focus')));
     await waitFor(() => expect(asked.filter((k) => k === 'status').length).toBeGreaterThan(before));
@@ -241,17 +243,18 @@ describe('onboarding page', () => {
     await waitFor(() => expect(diagReads).toBeGreaterThan(before));
   });
 
-  it('a failed 测试 holds 下一步 on 对话 even with an account and a model saved', async () => {
+  it('a failed 测试 makes 下一步 skip 对话 even with an account and a model saved', async () => {
     install({}, { testOk: false });
     mount();
     await roster();
     await toStep(2);
     await within(guide()).findByText('尚未测试');
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
     fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
     await within(guide()).findByText('连接失败：模型未响应');
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
-    expect(bar().getByRole('button', { name: '下一步' }).getAttribute('title')).toBe('连接测试没通过，或点击「稍后配置」');
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    press('下一步');
+    await waitFor(() => expect(step()).toBe('3'));
+    expect(calls).toContain('advance {"skip":true}');
   });
 
   it('picking a ChatGPT model saves it without auto-testing and frees 下一步; a 测试 result belongs to that model', async () => {
@@ -314,7 +317,9 @@ describe('onboarding page', () => {
     await toStep(2);
     await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeNull());
     await act(async () => {});
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
+    press('下一步');
+    await waitFor(() => expect(step()).toBe('3'));
+    expect(calls).toContain('advance {"skip":true}');
   });
 
   it('offers no kernel row when no kernel is signed in on this machine', async () => {
@@ -423,12 +428,14 @@ describe('onboarding page', () => {
     expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色念出回答、按住说话');
     expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
     expect(screen.queryByRole('group', { name: '令牌' })).toBeNull();
-    await toStep(4);
-    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
-    expect(row.textContent).toContain('语音未开启');
     fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
     expect(paper.textContent).toContain('按住语音输入暂未启用');
+    fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
+    await toStep(4);
+    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
+    expect(row.textContent).toContain('语音未开启');
   });
 
   it('跳过引导 asks on white paper, then ends the guide', async () => {

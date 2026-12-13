@@ -111,12 +111,12 @@ describe('首次设置 · 角色库为空', () => {
     window.agenticComplex = { ...fake, character: { ...fake.character, list: async () => [] } };
   }
 
-  it('says there is no character yet, offers 稍后导入 and keeps 下一步 closed', async () => {
+  it('says there is no character yet, and the one 下一步 goes on without one', async () => {
     installEmpty();
     mount();
     await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
-    fireEvent.click(bar().getByRole('button', { name: '稍后导入' }));
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '下一步' })]);
+    fireEvent.click(bar().getByRole('button', { name: '下一步' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
   });
 

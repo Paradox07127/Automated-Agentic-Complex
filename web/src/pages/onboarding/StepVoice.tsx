@@ -139,11 +139,6 @@ function YourVoice() {
       model.notify({ message: t('perm.openFailed', { settings: settingsName, perm: p.label }), severity: 'danger', persistent: true });
     }
   };
-  const recheck = async (p: PermRow) => {
-    const s = await recheckPerms(p.kind);
-    if (s === 'granted') model.notify({ message: t('perm.grantedNow', { perm: p.label, features: p.features.join(t('listSep')) }), severity: 'success' });
-    else model.notify({ message: t('perm.withState', { perm: p.label, state: s ? (s === 'notDetermined' ? t('perm.notAsked') : t(`perm.state.${s}`)) : t('perm.unreadable') }), severity: 'warning', persistent: true });
-  };
   const ask = async (p: PermRow) => {
     let s;
     try {
@@ -192,7 +187,6 @@ function YourVoice() {
                       {t('perm.openSettings')}
                     </Btn>
                   )}
-                  {p.state !== 'granted' && p.state !== 'loading' && <Btn onClick={() => void recheck(p)}>{t('perm.recheck')}</Btn>}
                 </>
               }
             />

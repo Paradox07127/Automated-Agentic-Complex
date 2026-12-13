@@ -331,9 +331,6 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
           </span>
         )}
         <span className={styles.line} />
-        <span className={styles.here}>
-          {her ? <StatusLamp size="sm" state={DESK[o.desk]} label={t(`desk.${o.desk}`)} /> : <StatusLamp size="sm" state="idle" label={t('done.noneOnDesk')} />}
-        </span>
       </div>
       <div className={styles.side} data-g="text">
         <h1 className={card.h1} data-g="title">

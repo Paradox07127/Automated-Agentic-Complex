@@ -181,15 +181,6 @@
   background: var(--ef-set-rule);
 }
 
-.here {
-  position: absolute;
-  bottom: 14px;
-  left: 24px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .side {
   display: grid;
   gap: 12px;
@@ -299,7 +290,6 @@
     bottom: 20px;
   }
 
-  .here,
   .lead {
     display: none;
   }

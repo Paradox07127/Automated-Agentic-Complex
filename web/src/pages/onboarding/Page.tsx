@@ -20,7 +20,7 @@ import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
 import { StepVoice } from './StepVoice';
 import { stepMarks } from './marks';
-import { blockerText, GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
+import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useOnboarding, type Onboarding } from './useOnboarding';
 import styles from './Page.module.css';
 
@@ -142,22 +142,14 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       </section>
     );
 
-  const next = (reason: string) => (
-    <Primary>
-      <YellowKey label={t('common:actions.next')} micro="Next" icon="chev" busy={o.busy === 'advance'} disabled={!canNext} disabledReason={reason} onClick={() => advance()} />
-    </Primary>
-  );
+  // 下一步 always goes on; a step it leaves unfinished is passed as skipped and listed on 完成.
   let right = null;
-  if (live && step === 1) right = roster > 0 ? next('') : <>
-      <Btn onClick={() => advance(true)}>{t('page.importLater')}</Btn>
-      {next(t('page.importFirst'))}
-    </>;
-  if (live && step === 2)
-    right = chatReady || !g.blocker ? next('') : <>
-      <Btn onClick={() => advance(true)}>{t('page.setUpLater')}</Btn>
-      {next(t('page.blockerOr', { why: blockerText(g.blocker) }))}
-    </>;
-  if (live && step === 3) right = next('');
+  if (live && step < 4)
+    right = (
+      <Primary>
+        <YellowKey label={t('common:actions.next')} micro="Next" icon="chev" busy={o.busy === 'advance'} onClick={() => advance(!canNext)} />
+      </Primary>
+    );
   // 完成 is the one way out: it closes the guide onto the main window.
   if (live && step === 4)
     right = (
@@ -192,9 +184,11 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               <span className={styles.lamp} title={t('page.backend')} role="status" aria-atomic="true">
                 <StatusLamp state={lamp.tone} label={lamp.text} onDark />
               </span>
-              <Btn disabled={!live} onClick={askSkip}>
-                {t('page.skipGuide')}
-              </Btn>
+              {step !== 4 && (
+                <Btn disabled={!live} onClick={askSkip}>
+                  {t('page.skipGuide')}
+                </Btn>
+              )}
             </span>
           </header>
           <i className={styles.tri} aria-hidden="true" />

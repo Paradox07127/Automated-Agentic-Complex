@@ -54,21 +54,21 @@ afterEach(() => {
 });
 
 describe('onboarding blocker', () => {
-  it('a saved key without a model says 还没选模型 on the model row and on 下一步', async () => {
+  it('a saved key without a model says 还没选模型 on the model row; 下一步 stays open', async () => {
     install({ key: true, model: '' });
     mount();
     await toStep(2);
     const row = await waitFor(() => document.querySelector('[data-row="chatModel"]') as HTMLElement);
     await waitFor(() => expect(row.textContent).toContain('还没选模型'));
-    expect(next()).toHaveProperty('disabled', true);
-    expect(next().getAttribute('title')).toBe('还没选模型，或点击「稍后配置」');
+    expect(next()).toHaveProperty('disabled', false);
   });
 
-  it('no key says 还没填 API Key, and the model row says nothing about the model', async () => {
+  it('no key: the model row says nothing about the model; 下一步 stays open', async () => {
     install({ key: false, model: 'deepseek-flash' });
     mount();
     await toStep(2);
-    await waitFor(() => expect(next().getAttribute('title')).toBe('还没填 API Key 或登录账号，或点击「稍后配置」'));
+    await screen.findByRole('switch', { name: 'AI 对话' });
+    expect(next()).toHaveProperty('disabled', false);
     expect(document.querySelector('[data-row="chatModel"]')?.textContent).not.toContain('还没选模型');
   });
 });
