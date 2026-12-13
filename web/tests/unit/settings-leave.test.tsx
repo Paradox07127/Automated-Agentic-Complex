@@ -72,6 +72,7 @@ describe('leaving 设置 with a kernel picked that its plug-in turned away', () 
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '更换内核' })));
     const codex = await screen.findByRole('radio', { name: 'Codex' });
     await act(async () => fireEvent.click(codex.closest('tr')!));
     await act(async () => void router.navigate({ to: '/chat' }));

@@ -149,7 +149,6 @@ const RAW: Raw[] = [
   ['capHide', 'general', 'desktop', 'settingsItems:items.hide_on_screen_capture'],
   ['switchTitle', 'general', 'desktop', 'settingsItems:items.switch_title'],
   ['plugins.light_ai', 'kernel', 'engine', 'plugins:light_ai'],
-  ['plugins.harness_bridge', 'kernel', 'engine', 'plugins:harness_bridge'],
   ['kcur', 'kernel', 'engine'],
   ['kernel', 'kernel', 'engine'],
   ['acpAgent', 'kernel', 'engine'],
@@ -289,7 +288,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Rows only a developer needs. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];
@@ -329,13 +328,16 @@ function onShell(r: RegEntry): RegEntry {
   return text && window.agenticComplex?.platform === 'windows' ? { ...r, ...text } : r;
 }
 
-/** Drafts another row's control sets (acpAgent's, svc's): a name in the draft lists, no search result of their own. */
+/** Drafts another row's control sets (acpAgent's, svc's, a gated kernel's pick): a name in the draft lists, no search result of their own. */
 const DRAFT_LABEL: Readonly<Record<string, string>> = {
   get acpLauncher() {
     return i18next.t('settings:draftLabel.acpLauncher');
   },
   get piProvider() {
     return i18next.t('settings:draftLabel.piProvider');
+  },
+  get 'plugins.harness_bridge'() {
+    return i18next.t('plugins:harness_bridge');
   },
 };
 
@@ -378,37 +380,46 @@ export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi 
   return (!p || plugins[p]) && (devMode || !DEV_ROWS.has(id));
 }
 
+/** The running switches, and those saved on that wait for the restart. */
+export const pluginsSavedOn = (running: PluginState, vals: Readonly<Record<string, unknown>>): PluginState =>
+  Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState;
+
 /** The plug-ins on: inside the settings page a switch saved on counts too, as its Band does; outside it, the running switches alone. */
-function usePluginsOn(): { plugins: PluginState; pi: boolean } {
+export function usePluginsOn(): { plugins: PluginState; pi: boolean } {
   const running = usePlugins();
   const model = useContext(SettingsCtx)?.model;
   const vals = model?.vals;
   const pi = model?.value('kernel') === 'pi';
-  const plugins = useMemo(
-    () => (vals ? (Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState) : running),
-    [running, vals],
-  );
+  const plugins = useMemo(() => (vals ? pluginsSavedOn(running, vals) : running), [running, vals]);
   return { plugins, pi };
 }
 
-export function useRowShown(): (id: string) => boolean {
+/** Whether developer rows show: in 开发者模式, and the one a link or fix button led to (`?item=`) outside it too. */
+function useDevRow(): (id: string) => boolean {
   const devMode = useDevMode();
-  const { plugins, pi } = usePluginsOn();
-  return useCallback((id: string) => rowShown(id, plugins, devMode, pi), [plugins, devMode, pi]);
+  const item = useContext(SettingsCtx)?.item;
+  return useCallback((id: string) => devMode || id === item, [devMode, item]);
 }
 
-/** The plug-in that is off and owns the row, or null; null too for a developer row outside 开发者模式, which does not show. */
+export function useRowShown(): (id: string) => boolean {
+  const dev = useDevRow();
+  const { plugins, pi } = usePluginsOn();
+  return useCallback((id: string) => rowShown(id, plugins, dev(id), pi), [plugins, dev, pi]);
+}
+
+/** The plug-in that is off and owns the row, or null; null too for a developer row that does not show. */
 export function useRowOff(): (id: string) => PluginId | null {
-  const devMode = useDevMode();
+  const dev = useDevRow();
   const { plugins, pi } = usePluginsOn();
   return useCallback((id: string) => {
     const p = rowPlugin(id, pi);
-    return p && !plugins[p] && (devMode || !DEV_ROWS.has(id)) ? p : null;
-  }, [plugins, devMode, pi]);
+    return p && !plugins[p] && (dev(id) || !DEV_ROWS.has(id)) ? p : null;
+  }, [plugins, dev, pi]);
 }
 
-/** 「<plug-in>」已关闭, and the group its switch is in. */
+/** 「<plug-in>」已关闭, and the group its switch is in. harness_bridge has no switch of its own: 「AI 对话」 above its rows turns it on. */
 export function pluginOffText(p: PluginId): string {
+  if (p === 'harness_bridge') return i18next.t('settings:controls.turnOnAbove', { plugin: labelOf(pluginKey('light_ai')) });
   const sw = pluginKey(p);
   // Every plug-in's switch is a registry row in a settings group.
   return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: GROUP_LABEL[groupOf(sw)!]! });

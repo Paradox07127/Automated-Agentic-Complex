@@ -66,7 +66,7 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 Configure the active AI Engine under **Settings › 内核 (AI Engine)**:
 
 - **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › 内核 › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › 服务**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
-- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected or chosen manually; accounts reuse each CLI's own login by default (Codex can also use API credentials).
+- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default (Codex can also use API credentials).
 
 With **Developer mode** and **External AI Engines** both enabled, **Settings › 内核 › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
 

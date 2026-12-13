@@ -241,6 +241,7 @@ describe(' 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
     const grid = screen.getByRole('grid', { name: '内核' });
     const heads = within(grid)
       .getAllByRole('columnheader')

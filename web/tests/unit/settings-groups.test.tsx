@@ -356,6 +356,7 @@ describe('settings › 角色内核', () => {
     // 工作区 has its own 选择… under the band too.
     await act(async () => fireEvent.click(within(screen.getByText('可执行文件').closest('[data-row]') as HTMLElement).getByRole('button', { name: '选择…' })));
     expect(draft()).toEqual({ exe: '/usr/local/bin/codex' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
     await act(async () => fireEvent.click(row('Claude Code')));
     expect(draft()).toEqual({ kernel: 'claude' });
     expect(exe()).toBe('自动检测');
@@ -429,6 +430,7 @@ describe('settings › 角色内核 › ACP', () => {
     expect(draft()).toEqual({ acpAgent: 'goose' });
     expect(screen.queryByRole('radiogroup', { name: 'ACP 权限' })).toBeNull();
     for (const row of ['账号来源', '服务提供方', '运行来源', '可执行文件']) expect(screen.queryByText(row)).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
     const kernelRow = screen.getByRole('radio', { name: 'ACP' }).closest('tr')!;
     expect(kernelRow.textContent).toContain('已就绪');
   });

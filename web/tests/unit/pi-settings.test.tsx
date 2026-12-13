@@ -349,13 +349,15 @@ describe("Pi's own section of 角色内核", () => {
     expect(sent('PUT', '/character/runtime')).toEqual({ pi_tool_approval: false });
   });
 
-  it("reads 未启动 before a Pi session started, and the kernel table, not the card, shows the SDK version once one did", () => {
+  it("reads 未启动 before a Pi session started, and the kernel table, not the card, shows the SDK version once one did", async () => {
     const piRow = () => within(screen.getByRole('grid', { name: '内核' })).getByRole('row', { name: /Pi/ });
     render(<Harness d={pi({ pi_session: null })}><KernelGroup /></Harness>);
     expect(row('piTools')?.textContent).toContain('未启动');
+    await click(screen.getByRole('button', { name: '更换内核' }));
     expect(piRow().textContent).not.toContain('1.4.0');
     cleanup();
     render(<Harness d={pi()}><KernelGroup /></Harness>);
+    await click(screen.getByRole('button', { name: '更换内核' }));
     expect(piRow().textContent).toContain('1.4.0');
     expect(row('kcur')?.textContent).not.toContain('1.4.0');
   });

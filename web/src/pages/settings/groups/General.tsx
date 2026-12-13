@@ -1,27 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import type { PluginId } from '../../../shell/plugins';
 import { hotkeyText } from '../../../bridge/platformText';
 import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { REPLY_LANGUAGE } from '../fields';
 import { optionsOf } from '../native';
-import { labelOf, useRowShown } from '../registry';
+import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
+import band from '../band.module.css';
 import styles from '../groups.module.css';
 
 const NOTIFY = ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind'] as const;
+
+/** The kinds only a plug-in raises: 待批准 comes from /approvals, 出错 from tasks' failures; the others also come from the focus timer,
+ *  progress and usage notices and reminders. */
+const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]>> = {
+  n_appr: ['coding_sessions', 'personal_agent', 'external_access'],
+  n_err: ['personal_agent'],
+};
 
 /** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item, and how
  *  notices reach you. */
 export function GeneralGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
-  const { model, ro, native, perms, recheckPerms } = useSettings();
+  const { model, ro, native, perms, recheckPerms, item } = useSettings();
   const c = useControls();
   const shown = useRowShown();
+  const { plugins } = usePluginsOn();
   const bridge = getBridge();
   const windows = bridge.platform === 'windows';
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
@@ -47,6 +57,10 @@ export function GeneralGroup() {
     }
   }
   const notifyLevels = optionsOf(native?.rows.n_done);
+  // A kind whose sources are all off is one count under the matrix, unless search or a link lands on it.
+  const sourceOff = (id: (typeof NOTIFY)[number]) => NOTIFY_SOURCE[id]?.every((p) => !plugins[p]) === true && item !== id;
+  const kinds = NOTIFY.filter((id) => shown(id) && !sourceOff(id));
+  const kindsOff = NOTIFY.filter((id) => shown(id) && sourceOff(id)).length;
   // The shell's reason when this system draws no window glass: the row then offers 不透明 only.
   const noGlass = native?.statuses.winBg;
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
@@ -134,7 +148,7 @@ export function GeneralGroup() {
                 <span key={o.value}>{o.label}</span>
               ))}
             </span>
-            {NOTIFY.filter((id) => shown(id)).map((id) => {
+            {kinds.map((id) => {
               const label = t(`general.notify.${id}.label`);
               const note = t(`general.notify.${id}.note`);
               const value = model.value(id);
@@ -160,6 +174,7 @@ export function GeneralGroup() {
               );
             })}
           </div>
+          {kindsOff > 0 && <div className={band.fold}>{t('settings:fold.notify', { count: kindsOff })}</div>}
         </Slab>
         <SetRow
           id="sysnotify"

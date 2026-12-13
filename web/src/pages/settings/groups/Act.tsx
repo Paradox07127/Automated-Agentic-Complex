@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge, type PermissionKind } from '../../../bridge';
 import type { VisualStateKey } from '../../../domain/states';
+import i18next from '../../../i18n';
 import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, Fold, StatusTag } from '../../../ui';
-import { PERM_TIP, type PermRow } from '../perms';
-import { labelOf } from '../registry';
+import { PERM_TIP, permNeeded, type PermRow } from '../perms';
+import { labelOf, usePluginsOn } from '../registry';
 import { ScopeList } from '../ScopeList';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -61,14 +62,18 @@ export function ActGroup() {
 
 const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
-/** 系统权限: one summary line, then a fold with a row per permission, its fix path and a re-check; open while one is missing. */
+/** 系统权限: one summary line, then a fold with a row per permission, its fix path and a re-check; open while one a feature that is on
+ *  needs is missing. One only a feature that is off needs is listed without a warning tone. */
 function PermSection({ open: linked }: { open: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, caps, perms, recheckPerms } = useSettings();
+  const { plugins } = usePluginsOn();
+  const needed = (p: PermRow) => permNeeded(p.kind, plugins, model.value('sysnotify') === true);
   const features = (p: PermRow) => p.features.join(t('shared.listSep'));
   const bridge = getBridge();
   const known = perms.filter((p) => p.state !== 'loading' && p.state !== 'unread' && p.state !== 'unsupported');
-  const missing = known.filter((p) => p.state !== 'granted');
+  const granted = known.filter((p) => p.state === 'granted').length;
+  const missing = known.filter((p) => p.state !== 'granted' && needed(p));
   const reading = perms.some((p) => p.state === 'loading');
   const unread = perms.some((p) => p.state === 'unread');
 
@@ -106,9 +111,9 @@ function PermSection({ open: linked }: { open: boolean }) {
   ) : unread ? (
     <StatusTag state="idle" label={t('act.permState.unread')} />
   ) : missing.length ? (
-    <StatusTag state="waiting" label={t('act.perm.summary', { granted: known.length - missing.length, missing: missing.length })} />
+    <StatusTag state="waiting" label={t('act.perm.summary', { granted, missing: missing.length })} />
   ) : (
-    <StatusTag state="ok" label={t('act.perm.allGranted')} />
+    <StatusTag state="ok" label={granted === known.length ? t('act.perm.allGranted') : i18next.t('settings:perms.neededGranted')} />
   );
 
   return (
@@ -126,7 +131,8 @@ function PermSection({ open: linked }: { open: boolean }) {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind);
-            const [tone, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], t(`act.permState.${p.state}`)] as const;
+            const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], t(`act.permState.${p.state}`)] as const;
+            const tone = ok || !isKnown || needed(p) ? state : 'idle';
             return (
               <SetRow
                 key={p.kind}

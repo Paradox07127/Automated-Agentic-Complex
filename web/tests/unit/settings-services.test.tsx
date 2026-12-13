@@ -30,16 +30,19 @@ afterEach(() => {
   // A voice interface switched in one test waits for a restart in the next one's page otherwise.
   localStorage.removeItem('ef.settings.pendingRestart');
   agentdOff = false;
+  item = null;
 });
 
 let native: Native;
 let goPage: Mock<Go>;
 let diag: WireDiagSlice | null;
 let agentdOff = false;
+/** The row a link landed on: 自建模型接口 shows its card then, though Pi does not run on a 兼容 API here. */
+let item: string | null = null;
 
 function Harness({ children }: { children: ReactNode }) {
   return (
-    <SettingsHost native={native} agentdOff={agentdOff} diag={diagView(diag)} goPage={goPage} recheckPerms={async () => 'denied'}>
+    <SettingsHost native={native} agentdOff={agentdOff} item={item} diag={diagView(diag)} goPage={goPage} recheckPerms={async () => 'denied'}>
       {children}
       <ApplyBar />
     </SettingsHost>
@@ -384,13 +387,17 @@ describe('settings › 服务 cards', () => {
     expect(test.textContent).toContain('重启后台服务后生效');
   });
 
-  it('a motion or mocap service whose plug-in is off says so, with nothing to start', () => {
+  it('a motion or mocap service whose plug-in is off is one line, and says so with nothing to start where a link opens it', () => {
     pluginsReset();
     const url: RuntimeService = { mode: 'url', state: null, pid: null, detail: null, reachable: null };
     const local: RuntimeService = { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null };
-    draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'local', url: 'http://127.0.0.1:7870', command: ['run'] } },
-      { ...NONE, motion: url, mocap: local });
-    expect(lamp('动作生成服务')).toBe('未启用：功能已关闭');
+    const records = { ...ALL_OFF, motion: { ...OFF, mode: 'url' as const, url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'local' as const, url: 'http://127.0.0.1:7870', command: ['run'] } };
+    draw(records, { ...NONE, motion: url, mocap: local });
+    expect(screen.queryByRole('region', { name: '动捕服务' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '启动动捕服务' })).toBeNull();
+    cleanup();
+    item = 'svc_mocap';
+    draw(records, { ...NONE, motion: url, mocap: local });
     expect(lamp('动捕服务')).toBe('未启用：功能已关闭');
     expect(within(head('动捕服务')).queryByRole('button', { name: '启动动捕服务' })).toBeNull();
   });
@@ -443,6 +450,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
 
   const bridge = () => window.agenticComplex!;
   const mount = async () => {
+    item = 'svc_llm';
     render(
       <Harness>
         <ServicesData />

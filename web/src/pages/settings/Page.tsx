@@ -12,6 +12,7 @@ import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
@@ -30,9 +31,9 @@ import { ServicesData } from './groups/ServicesData';
 import { SpeakGroup } from './groups/Speak';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
-import { usePerms } from './perms';
+import { permNeeded, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
+import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -129,6 +130,7 @@ function SettingsBody() {
   });
   const [q, setQ] = useState(urlQ);
   const shownRow = useRowShown();
+  const running = usePlugins();
   const [hl, setHl] = useState<string | null>(item);
   const [pageReset, setPageReset] = useState<PageReset | null>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -197,7 +199,9 @@ function SettingsBody() {
 
   const attention: Record<string, string> = {};
   if (data.view.voice?.state === 'unreachable') attention.tts = t('page.attention.voice');
-  for (const p of perms) if (p.state === 'denied' || p.state === 'notDetermined') attention[p.kind] = t('page.attention.perm', { perm: p.label });
+  const pluginsOn = pluginsSavedOn(running, model.vals);
+  for (const p of perms)
+    if ((p.state === 'denied' || p.state === 'notDetermined') && permNeeded(p.kind, pluginsOn, model.vals.sysnotify === true)) attention[p.kind] = t('page.attention.perm', { perm: p.label });
   if (runtime && !runtime.ready) attention.kcur = t('page.attention.engine');
   const reasons: Partial<Record<GroupId, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {

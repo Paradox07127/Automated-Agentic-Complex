@@ -1,0 +1,280 @@
+// What 服务, 内核, 通知方式 and 系统权限 fold away or keep for 开发者模式 while the feature behind them is off or not in use.
+import type { ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
+import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
+import { createQueryClient } from '../../src/data/queryClient';
+import type { WireRuntimePublic } from '../../src/domain/wire';
+import { PERMISSIONS } from '../../src/mock/fixtures';
+import { demoNative } from '../../src/mock/settings';
+import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
+import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { GeneralGroup } from '../../src/pages/settings/groups/General';
+import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { ServicesGroup } from '../../src/pages/settings/groups/Services';
+import type { Native } from '../../src/pages/settings/native';
+import { SettingsPage } from '../../src/pages/settings/Page';
+import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
+import { rowShown, searchSettings } from '../../src/pages/settings/registry';
+import type { WireModelSettings } from '../../src/pages/settings/wire';
+import { setDevMode } from '../../src/shell/devMode';
+import type { SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { SettingsHost } from './settingsHarness';
+
+configure({ asyncUtilTimeout: 3000 });
+
+let native: Native;
+let runtime: WireRuntimePublic;
+let models: WireModelSettings;
+
+beforeEach(async () => {
+  localStorage.clear();
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  native = await demoNative(null);
+  const get = async <T,>(p: string) => (await window.agenticComplex!.agentd.request<T>('GET', p)).body as T;
+  runtime = await get<WireRuntimePublic>('/character/runtime');
+  models = await get<WireModelSettings>('/model/settings');
+});
+afterEach(() => {
+  cleanup();
+  pluginsReset();
+  delete window.agenticComplex;
+});
+
+type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
+function Host({ children, ...over }: Over & { children: ReactNode }) {
+  return (
+    <SettingsHost native={native} {...over}>
+      {children}
+    </SettingsHost>
+  );
+}
+
+const click = (el: Element) => act(async () => void fireEvent.click(el));
+const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement | null;
+
+describe('服务 cards of a feature that is off or not in use', () => {
+  const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
+  const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
+  const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
+  const draw = (over: Over = {}, records = RECORDS) =>
+    render(
+      <Host {...over}>
+        <ServicesGroup records={records} runtimes={NONE} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} disabled={false} />
+      </Host>,
+    );
+  const modes = (name: string) => screen.queryByRole('radiogroup', { name: `${name} 连接方式` });
+
+  it('fold 动作生成服务 and 动捕服务 into one line each while their feature is off, saying where to turn it on', () => {
+    draw();
+    expect(modes('动作生成服务')).toBeNull();
+    expect(modes('动捕服务')).toBeNull();
+    expect(row('svc_motion')?.textContent).toBe('动作生成服务：在「能力」开启「动作生成」后可设置');
+    expect(row('svc_mocap')?.textContent).toBe('动捕服务：在「能力」开启「视频动捕」后可设置');
+  });
+
+  it('show the whole card while the feature is on, or when search or a link lands on it', () => {
+    pluginsOn('motion_generation');
+    draw({ item: 'svc_mocap' });
+    expect(modes('动作生成服务')).not.toBeNull();
+    expect(modes('动捕服务')).not.toBeNull();
+  });
+
+  it('fold 自建模型接口 into a line saying when it is used, unless Pi runs on a 兼容 API or a link lands on it', () => {
+    const LLM = '自建模型接口（兼容 API）';
+    draw({ runtime: runtimeView(runtime) });
+    expect(modes(LLM)).toBeNull();
+    expect(row('svc_llm')?.textContent).toBe(`${LLM}：内核用 Pi、模型提供方选「兼容 API」时在这里设置`);
+    cleanup();
+    draw({ runtime: runtimeView({ ...runtime, backend: 'pi' }), models: { ...models, provider: 'compatible' } });
+    expect(modes(LLM)).not.toBeNull();
+    cleanup();
+    draw({ runtime: runtimeView(runtime), item: 'svc_llm' });
+    expect(modes(LLM)).not.toBeNull();
+    cleanup();
+    // A service still set up keeps its card, so its run controls stay in reach.
+    draw({ runtime: runtimeView(runtime) }, { ...RECORDS, llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' } });
+    expect(modes(LLM)).not.toBeNull();
+  });
+
+  it('stay found by search', () => {
+    expect(searchSettings('动捕服务').map((r) => r.id)).toContain('svc_mocap');
+    expect(searchSettings('Ollama').map((r) => r.id)).toContain('svc_llm');
+  });
+});
+
+describe('内核 rows of the other kernels while 「AI 对话」 is off for them', () => {
+  it('point at the 「AI 对话」 switch above and lead to it', async () => {
+    pluginsOn('light_ai');
+    const goRow = vi.fn();
+    render(
+      <Host runtime={runtimeView(runtime)} goRow={goRow}>
+        <KernelGroup />
+      </Host>,
+    );
+    const acct = row('acct')!;
+    expect(acct.textContent).toContain('打开上面的「AI 对话」');
+    expect(acct.textContent).not.toContain('外部内核接入');
+    await click(within(acct).getByRole('button', { name: '打开上面的「AI 对话」' }));
+    expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
+  });
+
+  it('leave no search result for a switch the page does not draw', () => {
+    expect(searchSettings('内核桥接').map((r) => r.id)).not.toContain('plugins.harness_bridge');
+  });
+});
+
+describe('内核 table', () => {
+  const ready = (over: Partial<WireRuntimePublic> = {}): RuntimeView => runtimeView({ ...runtime, ...over });
+  const toggle = () => screen.getByRole('button', { name: '更换内核' });
+
+  it('folds into 更换内核 while the current kernel is ready, and opens on a click', async () => {
+    pluginsOn();
+    render(
+      <Host runtime={ready()}>
+        <KernelGroup />
+      </Host>,
+    );
+    expect(screen.queryByRole('grid', { name: '内核' })).toBeNull();
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await click(toggle());
+    expect(screen.getByRole('grid', { name: '内核' })).toBeTruthy();
+  });
+
+  it('stays open while the current kernel is not ready, and when search lands on it', () => {
+    pluginsOn();
+    render(
+      <Host runtime={ready({ ready: false, error: 'native_login_required' })}>
+        <KernelGroup />
+      </Host>,
+    );
+    expect(screen.getByRole('grid', { name: '内核' })).toBeTruthy();
+    cleanup();
+    render(
+      <Host runtime={ready()} item="kernel">
+        <KernelGroup />
+      </Host>,
+    );
+    expect(screen.getByRole('grid', { name: '内核' })).toBeTruthy();
+  });
+});
+
+describe('内核 rows only troubleshooting needs', () => {
+  const DEV = ['runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut'];
+  const pi = () => runtimeView({ ...runtime, backend: 'pi', runtime_source: 'local' });
+
+  it('show only in 开发者模式, values unchanged', async () => {
+    pluginsOn();
+    setDevMode(false);
+    const { unmount } = render(
+      <Host runtime={pi()} models={{ ...models, provider: 'anthropic' }}>
+        <KernelGroup />
+      </Host>,
+    );
+    for (const id of DEV) expect(row(id), id).toBeNull();
+    expect(screen.queryByRole('button', { name: /未计价模型估价/ })).toBeNull();
+    for (const id of DEV) expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(false);
+    unmount();
+    setDevMode(true);
+    render(
+      <Host runtime={pi()} models={{ ...models, provider: 'anthropic' }}>
+        <KernelGroup />
+      </Host>,
+    );
+    for (const id of ['runsrc', 'exe', 'provider', 'apiBase']) expect(row(id), id).not.toBeNull();
+    expect(screen.getByRole('button', { name: /未计价模型估价/ })).toBeTruthy();
+  });
+
+  it('show the one a fix button leads to outside 开发者模式 too', () => {
+    pluginsOn();
+    setDevMode(false);
+    render(
+      <Host runtime={runtimeView(runtime)} item="exe">
+        <KernelGroup />
+      </Host>,
+    );
+    expect(row('exe')).not.toBeNull();
+  });
+});
+
+describe('通知方式 kinds whose source is off', () => {
+  const kinds = () => [...document.querySelectorAll('[role="radiogroup"][data-row^="n_"]')].map((g) => g.getAttribute('aria-label'));
+
+  it('fold into one line while their feature is off; 完成, 简短消息 and 提醒 stay', () => {
+    render(
+      <Host>
+        <GeneralGroup />
+      </Host>,
+    );
+    expect(kinds()).toEqual(['完成', '简短消息', '提醒']);
+    expect(screen.getByText('另有 2 类在对应功能开启后可设置')).toBeTruthy();
+  });
+
+  it('show while their feature is on, or when search lands on one', () => {
+    pluginsOn('personal_agent');
+    render(
+      <Host>
+        <GeneralGroup />
+      </Host>,
+    );
+    expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
+    expect(screen.queryByText(/在对应功能开启后可设置/)).toBeNull();
+    cleanup();
+    pluginsReset();
+    render(
+      <Host item="n_appr">
+        <GeneralGroup />
+      </Host>,
+    );
+    expect(kinds()).toContain('待批准');
+    expect(searchSettings('审批').map((r) => r.id)).toContain('n_appr');
+  });
+});
+
+describe('系统权限 a feature that is off needs', () => {
+  it('are listed but not counted as missing', async () => {
+    // automation is denied, and only agent sessions, tasks and the other kernels use it.
+    render(
+      <Host perms={PERMISSIONS}>
+        <ActGroup />
+      </Host>,
+    );
+    expect(row('perms')!.textContent).toContain('开着的功能所需权限都已授予');
+    await click(screen.getByRole('button', { name: /^各项权限/ }));
+    const denied = row('automation')!.querySelector('[data-stub="StatusTag"]')!;
+    expect(denied.textContent).toBe('未授予');
+    const tone = denied.getAttribute('data-tone');
+    cleanup();
+    pluginsOn('coding_sessions');
+    render(
+      <Host perms={PERMISSIONS}>
+        <ActGroup />
+      </Host>,
+    );
+    expect(row('perms')!.textContent).toContain('1 项未授权');
+    expect(row('automation')!.querySelector('[data-stub="StatusTag"]')!.getAttribute('data-tone')).not.toBe(tone);
+  });
+
+  it('give the 能力 tab no 需要注意 mark', async () => {
+    await pluginsSaved();
+    const root = createRootRoute({ component: SettingsPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    // The fake shell: 自动化（终端） denied, 自动化（浏览器） and 输入监控 undetermined; only 语音 is on of their features.
+    await waitFor(() => expect(document.querySelector('[data-row="inputMonitoring"] [data-k="attn"]')).not.toBeNull());
+    expect(document.querySelector('[data-row="automation"] [data-k="attn"]')).toBeNull();
+    expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).toBeNull();
+    const marks = screen.getAllByRole('img', { name: /有需要注意的设置/ }).map((m) => m.getAttribute('aria-label')).join('\n');
+    expect(marks).toContain('输入监控');
+    expect(marks).not.toContain('自动化');
+  });
+});

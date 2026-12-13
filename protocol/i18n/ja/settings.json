@@ -140,6 +140,7 @@
     "refused": "バックグラウンドサービスがこの変更を受け付けませんでした"
   },
   "perms": {
+    "neededGranted": "ONの機能に必要な権限はすべて許可済み",
     "screenRecording": {
       "label": "画面収録",
       "purpose": "画面読み取り、画面認識、PC操作に使います",
@@ -218,7 +219,8 @@
     "offReason": "バックグラウンドサービスが動いていないため、この項目は読み取り専用です",
     "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み取っていません",
     "unread": "未読み取り",
-    "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください"
+    "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください",
+    "turnOnAbove": "上の「{{plugin}}」をオンにしてください"
   },
   "overlays": {
     "gotIt": "OK",
@@ -327,6 +329,12 @@
     "missingPerm": "{{perm}}がOFFです。システム権限へ",
     "unread": "設定をまだ読み込んでいません",
     "fold": "ONにすると設定できます：{{rows}}"
+  },
+  "fold": {
+    "service": "{{name}}：「{{group}}」で「{{plugin}}」をONにすると設定できます",
+    "llm": "{{name}}：AIエンジンが Pi でモデルプロバイダーが「互換API」のときにここで設定します",
+    "changeKernel": "AIエンジンを変更",
+    "notify_other": "ほか {{count}} 種類は対応する機能をONにすると設定できます"
   },
   "lists": {
     "field": {
@@ -577,8 +585,7 @@
       "screen_reading": "読み取り スクリーンショット クリップボード 選択テキスト",
       "coding_sessions": "Claude Code Codex セッション ログ 承認",
       "daily_brief": "レポート 今日 週報 作業記録",
-      "light_ai": "会話 チャット 軽量 AI 記憶 自発的な交流 モデルアカウント",
-      "harness_bridge": "AIエンジン ブリッジ Claude Code Codex ACP エンジン"
+      "light_ai": "会話 チャット 軽量 AI 記憶 自発的な交流 モデルアカウント"
     },
     "mute": "ミュート テキストのみ ボイス 音声",
     "voice_volume": "音量 ボリューム 大きく 小さく ボイス",

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DevMark, Receipt, SRow } from '../../ui';
+import { pluginKey } from '../../shell/plugins';
+import { Btn, DevMark, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
 import { DEV_ROWS, pluginOffText, useHelperLacks, useRowOff, useRowShown } from './registry';
@@ -29,7 +30,7 @@ export interface SetRowProps {
 /**
  * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
  * control column; a config.json row off its default gets the shared modified line. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
- * 开发者模式 for a developer row. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
+ * 开发者模式 for a developer row no link led to. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
  */
 export function SetRow(p: SetRowProps) {
   const { goRow } = useSettings();
@@ -39,7 +40,9 @@ export function SetRow(p: SetRowProps) {
   const lacks = useHelperLacks();
   if (off) {
     const why = pluginOffText(off);
-    return <Row {...p} desc={why} descTone={undefined} disabled disabledReason={why} />;
+    // harness_bridge's rows sit under 「AI 对话」, the switch that turns it on.
+    const desc = off === 'harness_bridge' ? <Btn variant="link" onClick={() => goRow(pluginKey('light_ai'))}>{why}</Btn> : why;
+    return <Row {...p} desc={desc} descTone={undefined} disabled disabledReason={why} />;
   }
   if (!shown(p.id)) return null;
   if (!lacks(p.id)) return <Row {...p} />;

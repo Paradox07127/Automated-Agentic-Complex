@@ -106,10 +106,11 @@ function AiRow({ pi }: { pi: boolean }) {
   );
 }
 
-/** The current kernel's card, the kernel table (a pick is a draft) and, for ACP, the agent table. */
+/** The current kernel's card, the kernel table (a pick is a draft) folded under 更换内核 while the current one is ready, and, for ACP,
+ *  the agent table. */
 function KernelPick({ acp }: { acp: AcpState }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, runtime } = useSettings();
+  const { model, ro, runtime, item } = useSettings();
   const k = useKernelActions();
   const selected = String(model.value('kernel'));
   const list = runtime!.runtimes;
@@ -118,6 +119,8 @@ function KernelPick({ acp }: { acp: AcpState }) {
   // The current kernel's chain is already on its card; a picked one that is not ready shows its own under the table.
   const picked = list.find((r) => r.id === selected && r.id !== cur?.id && !readyOf(r)) ?? null;
   const switchTo = (id: string) => void k.onSwitch(id, list.find((x) => x.id === id)?.name ?? id);
+  // As the card judges it: agentd's word for the saved kernel, its discovery row for one just picked.
+  const curReady = cur ? (cur.id === runtime!.selected ? runtime!.ready : readyOf(cur)) : false;
   const othersOn = model.value(OTHERS) === true;
   // A kernel agentd turned away for its plug-in: picking it also drafts the plug-in on, applied with the kernel; it runs after
   // the backend restart.
@@ -133,47 +136,51 @@ function KernelPick({ acp }: { acp: AcpState }) {
   return (
     <>
       {cur && <KernelCard cur={cur} altOf={altOf} onSwitch={switchTo} />}
-      <Slab id="kernel" indent label={labelOf('kernel')}>
-        <Table
-          label={t('shared.table.kernel')}
-          selected={selected}
-          onSelect={pick}
-          head={
-            <TableHead>
-              <TableCell head />
-              <TableCell head>{t('shared.table.kernel')}</TableCell>
-              <TableCell head>{t('shared.table.version')}</TableCell>
-              <TableCell head>{t('shared.table.source')}</TableCell>
-              <TableCell head>{t('kernel.loginHead')}</TableCell>
-              <TableCell head>{t('shared.table.status')}</TableCell>
-            </TableHead>
-          }
-        >
-          {list.map((r) => {
-            const on = selected === r.id;
-            const bi = kernelBreak(r);
-            const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : bi < 0 ? t('kernel.status.ready') : (breakLabel(bi) ?? t('kernel.status.notReady'));
-            return (
-              <TableRow key={r.id} id={r.id}>
-                <TableCell>
-                  <RadioDot size="sm" checked={on} label={r.name} disabled={ro || (!usable(r) && !gated(r))} />
-                </TableCell>
-                <TableCell>{r.name}</TableCell>
-                <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
-                <TableCell>
-                  {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : t('kernel.notDetected')}
-                </TableCell>
-                <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
-                <TableCell>
-                  <StatusTag state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
-                  {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </Table>
-        {picked && <KernelChain runtime={picked} alternative={altOf(picked)} onCopy={k.onCopy} onRunInTerminal={k.onRunInTerminal} onSwitch={switchTo} />}
-      </Slab>
+      <div className={styles.sub}>
+        <Fold label={i18next.t('settings:fold.changeKernel')} autoOpen={!curReady || item === 'kernel' || 'kernel' in model.draft}>
+          <Slab id="kernel" label={labelOf('kernel')}>
+            <Table
+              label={t('shared.table.kernel')}
+              selected={selected}
+              onSelect={pick}
+              head={
+                <TableHead>
+                  <TableCell head />
+                  <TableCell head>{t('shared.table.kernel')}</TableCell>
+                  <TableCell head>{t('shared.table.version')}</TableCell>
+                  <TableCell head>{t('shared.table.source')}</TableCell>
+                  <TableCell head>{t('kernel.loginHead')}</TableCell>
+                  <TableCell head>{t('shared.table.status')}</TableCell>
+                </TableHead>
+              }
+            >
+              {list.map((r) => {
+                const on = selected === r.id;
+                const bi = kernelBreak(r);
+                const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : bi < 0 ? t('kernel.status.ready') : (breakLabel(bi) ?? t('kernel.status.notReady'));
+                return (
+                  <TableRow key={r.id} id={r.id}>
+                    <TableCell>
+                      <RadioDot size="sm" checked={on} label={r.name} disabled={ro || (!usable(r) && !gated(r))} />
+                    </TableCell>
+                    <TableCell>{r.name}</TableCell>
+                    <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
+                    <TableCell>
+                      {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : t('kernel.notDetected')}
+                    </TableCell>
+                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
+                    <TableCell>
+                      <StatusTag state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
+                      {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </Table>
+            {picked && <KernelChain runtime={picked} alternative={altOf(picked)} onCopy={k.onCopy} onRunInTerminal={k.onRunInTerminal} onSwitch={switchTo} />}
+          </Slab>
+        </Fold>
+      </div>
       {selected === 'acp' && <AcpAgentSlab acp={acp} onSwitch={switchTo} />}
     </>
   );
@@ -278,10 +285,11 @@ function ProviderRow() {
   );
 }
 
-/** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded. */
+/** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded, in 开发者模式. */
 function CapsSection() {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
+  const shown = useRowShown();
   const { model, diag } = useSettings();
   const rate = t('kernel.perMillion');
   const used = diag.usage;
@@ -310,10 +318,12 @@ function CapsSection() {
           </>
         }
       />
-      <Fold label={t('kernel.unpriced')}>
-        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
-        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} desc={i18next.t('settings:rowDesc.unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
-      </Fold>
+      {shown('unpricedIn') && (
+        <Fold label={t('kernel.unpriced')}>
+          <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+          <SetRow id="unpricedOut" title={labelOf('unpricedOut')} desc={i18next.t('settings:rowDesc.unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+        </Fold>
+      )}
     </SetSection>
   );
 }

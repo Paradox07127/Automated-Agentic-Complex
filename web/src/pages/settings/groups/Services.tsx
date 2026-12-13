@@ -6,7 +6,7 @@ import i18next from '../../../i18n';
 import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
-import { usePlugins, type PluginId } from '../../../shell/plugins';
+import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
 import { Btn, Field, IconBtn, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
@@ -14,12 +14,13 @@ import { GameSeg } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
-import { labelOf } from '../registry';
+import { GROUP_LABEL, groupOf, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
+import band from '../band.module.css';
 import rows from '../rows.module.css';
 import styles from './Services.module.css';
 
@@ -66,21 +67,39 @@ const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_servic
 /** The service each voice interface connects to. */
 const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
 
-/** 服务: one card per service; a change is a draft of the page, applied whole with the bottom bar. */
+/** 服务: one card per service; a change is a draft of the page, applied whole with the bottom bar. A card nothing uses now is one
+ *  line saying when it is used, opened when search or a link lands on it. */
 export function ServicesGroup({ records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
   const { t } = useTranslation('settingsGroups');
+  const { model, item } = useSettings();
+  const plugins = usePlugins();
+  // The compatible API is Pi's only, and a service still set up keeps its card for its run controls.
+  const llmUsed = (model.value('kernel') === 'pi' && model.value('svc') === 'compatible') || records.llm.mode !== 'off';
+  const folded = (id: ServiceId): string | null => {
+    if (item === serviceRow(id) || serviceRow(id) in model.draft) return null;
+    const owner = OWNER.get(id);
+    if (owner && !plugins[owner]) {
+      const sw = pluginKey(owner);
+      return i18next.t('settings:fold.service', { name: SERVICE_NAME[id], plugin: labelOf(sw), group: GROUP_LABEL[groupOf(sw)!]! });
+    }
+    return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: SERVICE_NAME[id] }) : null;
+  };
   return (
     <SetSection
       title={t('services.section')}
       info={t('services.info')}
     >
-      {SERVICES.map((id) =>
-        id === 'tts' ? (
-          <VoiceCard key={id} use={t(`services.use.${id}`)} records={records} runtimes={runtimes} disabled={disabled} components={components} {...on} />
+      {SERVICES.map((id) => {
+        if (id === 'tts') return <VoiceCard key={id} use={t(`services.use.${id}`)} records={records} runtimes={runtimes} disabled={disabled} components={components} {...on} />;
+        const fold = folded(id);
+        return fold ? (
+          <div key={id} id={`set-${serviceRow(id)}`} className={band.fold} data-row={serviceRow(id)} data-nav-target={`set-${serviceRow(id)}`}>
+            {fold}
+          </div>
         ) : (
           <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id]} disabled={disabled} {...on} />
-        ),
-      )}
+        );
+      })}
     </SetSection>
   );
 }

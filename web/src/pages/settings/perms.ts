@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AgenticComplexBridge, PermissionKind, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
 import i18next from '../../i18n';
+import type { PluginId, PluginState } from '../../shell/plugins';
 
 /** A permission row; `loading` until the shell answers, `unread` when it could not. */
 export type PermRow = Omit<PermissionRow, 'state'> & { state: PermissionState | 'loading' | 'unread' };
@@ -30,6 +31,24 @@ const PERM_INFO: Array<Omit<PermRow, 'state'>> = [
   info('browserAutomation', () => [i18next.t('settings:perms.browserAutomation.feature')]),
   info('notifications', () => [i18next.t('settings:perms.notifications.feature')]),
 ];
+
+/** The plug-ins whose features use each kind; 通知 serves 使用系统通知. */
+const USED_BY: Record<PermissionKind, readonly PluginId[] | 'sysnotify'> = {
+  screenRecording: ['screen_reading', 'screen_awareness', 'computer_use'],
+  accessibility: ['screen_awareness', 'computer_use'],
+  microphone: ['voice'],
+  inputMonitoring: ['voice'],
+  // Jumping to an agent's terminal, and running a kernel's login command in Terminal.
+  automation: ['coding_sessions', 'personal_agent', 'harness_bridge'],
+  browserAutomation: ['screen_awareness'],
+  notifications: 'sysnotify',
+};
+
+/** Whether a kind not granted needs your attention: a feature that uses it is on. */
+export function permNeeded(kind: PermissionKind, plugins: PluginState, sysnotify: boolean): boolean {
+  const by = USED_BY[kind];
+  return by === 'sysnotify' ? sysnotify : by.some((p) => plugins[p]);
+}
 
 /** A permission row's ⓘ: what it lets the app do and what stops without it; the rest keep their purpose line. */
 export const PERM_TIP: Partial<Record<PermissionKind, string>> = {

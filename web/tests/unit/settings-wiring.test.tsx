@@ -327,6 +327,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
 
   it('shows the backend titles, sources and the capabilities agentd reports', async () => {
     render(<Harness d={d}><KernelGroup /></Harness>);
+    await click(screen.getByRole('button', { name: '更换内核' }));
     const grid = screen.getByRole('grid', { name: '内核' });
     expect(within(grid).getByRole('row', { name: /Codex/ }).textContent).toContain('本机已安装');
     expect(within(grid).getByRole('row', { name: /Pi/ }).textContent).toContain('随应用内置');

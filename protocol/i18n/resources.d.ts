@@ -6328,6 +6328,7 @@ export interface Resources {
       "refused": "后台没有接受这次修改"
     },
     "perms": {
+      "neededGranted": "开着的功能所需权限都已授予",
       "screenRecording": {
         "label": "屏幕录制",
         "purpose": "用于屏幕识读、屏幕感知与电脑操作",
@@ -6406,7 +6407,8 @@ export interface Resources {
       "offReason": "后台服务未运行，这一项暂时只读",
       "unreadTip": "{{label}}：还没读到后台的设置",
       "unread": "未读到",
-      "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启"
+      "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
+      "turnOnAbove": "打开上面的「{{plugin}}」"
     },
     "overlays": {
       "gotIt": "知道了",
@@ -6515,6 +6517,12 @@ export interface Resources {
       "missingPerm": "{{perm}}没开，去系统权限",
       "unread": "还没读到设置",
       "fold": "开启后可设置：{{rows}}"
+    },
+    "fold": {
+      "service": "{{name}}：在「{{group}}」开启「{{plugin}}」后可设置",
+      "llm": "{{name}}：内核用 Pi、模型提供方选「兼容 API」时在这里设置",
+      "changeKernel": "更换内核",
+      "notify_other": "另有 {{count}} 类在对应功能开启后可设置"
     },
     "lists": {
       "field": {
@@ -6765,8 +6773,7 @@ export interface Resources {
         "screen_reading": "识读 截图 剪贴板 选中文本",
         "coding_sessions": "Claude Code Codex 会话 日志 审批",
         "daily_brief": "简报 今日 周报 工作记录",
-        "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号",
-        "harness_bridge": "内核桥接 Claude Code Codex ACP 内核"
+        "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
       "voice_volume": "音量 声音大小 响度 大声 小声 语音",

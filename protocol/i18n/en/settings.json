@@ -140,6 +140,7 @@
     "refused": "The background service didn’t accept this change"
   },
   "perms": {
+    "neededGranted": "All needed permissions granted",
     "screenRecording": {
       "label": "Screen Recording",
       "purpose": "For Read My Screen, Screen Awareness and Computer Control",
@@ -220,7 +221,8 @@
     "offReason": "The background service isn’t running, so this is read-only for now",
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
-    "pluginOff": "{{plugin}} is off. Turn it on in {{group}}"
+    "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
+    "turnOnAbove": "Turn on {{plugin}} above"
   },
   "overlays": {
     "gotIt": "Got It",
@@ -335,6 +337,13 @@
     "missingPerm": "{{perm}} is off; go to System Permissions",
     "unread": "Settings not read yet",
     "fold": "Turn on to set: {{rows}}"
+  },
+  "fold": {
+    "service": "{{name}}: turn on {{plugin}} in {{group}} to set this up",
+    "llm": "{{name}}: set up here when the AI Engine is Pi and the model provider is Compatible API",
+    "changeKernel": "Change AI Engine",
+    "notify_one": "{{count}} more type can be set once its feature is on",
+    "notify_other": "{{count}} more types can be set once their features are on"
   },
   "lists": {
     "field": {
@@ -587,8 +596,7 @@
       "screen_reading": "read screenshot clipboard selected text",
       "coding_sessions": "Claude Code Codex session log approval",
       "daily_brief": "report today weekly report work record",
-      "light_ai": "chat talk light AI memory proactive model account",
-      "harness_bridge": "AI Engine bridge Claude Code Codex ACP engine"
+      "light_ai": "chat talk light AI memory proactive model account"
     },
     "mute": "mute text only voice speech",
     "voice_volume": "volume loudness loud quiet voice",

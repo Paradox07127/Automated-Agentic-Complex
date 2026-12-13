@@ -79,6 +79,7 @@ describe('settings › AI › 用谁的账号', () => {
         <KernelGroup />
       </Harness>,
     );
+    await click(screen.getByRole('button', { name: '更换内核' }));
     await click(screen.getByRole('radio', { name: 'Pi' }).closest('tr')!);
     expect(screen.getByRole('region', { name: '账号 │ Pi' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: '账号 │ Codex' })).toBeNull();
@@ -154,6 +155,7 @@ describe('settings › 内核 › 选择内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    await click(screen.getByRole('button', { name: '更换内核' }));
     await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
     expect(screen.getByRole('radio', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('region', { name: '账号 │ Codex' })).toBeTruthy();
@@ -172,6 +174,7 @@ describe('settings › 内核 › 选择内核', () => {
           <Apply />
         </Harness>,
       );
+      await click(screen.getByRole('button', { name: '更换内核' }));
       await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
       await click(screen.getByRole('button', { name: '应用' }));
       expect(puts(request).at(-1)).toMatchObject(want);
@@ -355,7 +358,7 @@ describe('settings › AI tab and old links', () => {
   });
 
   it('keeps the row ids: search and 诊断 jumps land in AI or 服务', () => {
-    for (const id of ['plugins.light_ai', 'plugins.harness_bridge', 'kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval']) expect(groupOf(id), id).toBe('kernel');
+    for (const id of ['plugins.light_ai', 'kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval']) expect(groupOf(id), id).toBe('kernel');
     for (const id of ['svc_tts', 'svc_motion', 'svc_mocap', 'svc_llm', 'motionToken', 'mocapToken']) expect(groupOf(id), id).toBe('services');
     expect(searchSettings('模型提供方').map((r) => r.id)).toContain('svc');
     // The old name still finds the rows; no row or section is called that any more.
