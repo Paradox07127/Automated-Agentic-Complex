@@ -1,4 +1,4 @@
-// 每日简报的「角色」「时间」页签：开关决定换哪一块，网站没有记录时不占位，时间页签里有这一天的时间线。
+// 每日简报的「当日动态」「时间」页签：开关决定换哪一块，网站没有记录时不占位，时间页签里有这一天的时间线。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -53,6 +53,11 @@ describe('brief her tab', () => {
     const side = screen.getByRole('region', { name: '角色动态' });
     expect(side.textContent).not.toContain('语音输出');
     expect(side.textContent).toContain('互动触碰');
+  });
+
+  it('labels the line count 发言 only; 主动触发原因 already says how many were hers', async () => {
+    draw(<HerTab {...props(await read())} />);
+    expect(screen.getByRole('region', { name: '角色动态' }).textContent).not.toContain('主动');
   });
 
   it('shows her desk and her voice when only voice is on', async () => {

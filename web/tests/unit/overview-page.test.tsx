@@ -91,6 +91,7 @@ describe(' 01 待处理', () => {
     const { container } = render(<PendingSection q={READY} items={items} now={NOW} at={NOW} sessions={snap.sessions} receipt={null} go={go} onApprove={noop} onAnswer={noop} onReply={noop} onJumpSession={noop} />);
     expect(container.querySelectorAll('[data-stub="Paper"]')).toHaveLength(1);
     expect(container.querySelectorAll('[data-stub="ApprovalCard"]')).toHaveLength(1);
+    expect(container.textContent).not.toContain('紧要');
     const rows = container.querySelectorAll('[data-pending-row]');
     expect(rows).toHaveLength(4);
     for (const r of rows) expect(r.querySelector('[data-stub="StatusTag"]')?.getAttribute('data-tone')).toBe('waiting');

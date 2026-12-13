@@ -3,6 +3,7 @@
   "listComma": ", ",
   "page": {
     "tabsLabel": "Report Tabs",
+    "tabChar": "Activity",
     "tabTime": "Time",
     "prevDay": "Previous Day",
     "nextDay": "Next Day",
@@ -263,7 +264,6 @@
     "lineUnit_other": "lines",
     "timesUnit_one": "time",
     "timesUnit_other": "times",
-    "linesBig": "Lines │ Proactive {{self}}",
     "linesToday": "Lines Today",
     "linesDay": "Lines This Day",
     "allInChat": "View All in Chat",
@@ -367,7 +367,6 @@
       "review": "Review"
     },
     "empty": "Nothing pending right now",
-    "urgent": "Urgent",
     "rowAria": "{{title}}, {{kind}}",
     "paper": "Pending: {{title}}",
     "unverified": "▲ Not verified",

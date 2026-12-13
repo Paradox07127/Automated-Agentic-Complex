@@ -10,14 +10,6 @@
   --mf-c: var(--ef-g-mission-green);
 }
 
-/* The rule after the list's group head; missionIn grows it from the left. */
-.grpLine {
-  flex: 1;
-  height: var(--ef-lw-hair);
-  background: var(--ef-line);
-  transform-origin: left;
-}
-
 /* Selected cell (missionCellSelect), under the content of an isolated cell and over its edge. */
 .sel {
   position: absolute;

@@ -3,6 +3,7 @@
   "listComma": "、",
   "page": {
     "tabsLabel": "日報タブ",
+    "tabChar": "当日の動き",
     "tabTime": "時間",
     "prevDay": "前日",
     "nextDay": "翌日",
@@ -246,7 +247,6 @@
     "tip_other": "発言 {{count}} 文",
     "lineUnit_other": "文",
     "timesUnit_other": "回",
-    "linesBig": "発言 │ 自発 {{self}}",
     "linesToday": "今日の発言",
     "linesDay": "この日の発言",
     "allInChat": "会話ですべて見る",
@@ -340,7 +340,6 @@
       "review": "レビュー"
     },
     "empty": "現在未対応の項目はありません",
-    "urgent": "緊急",
     "rowAria": "{{title}}、{{kind}}",
     "paper": "未対応：{{title}}",
     "unverified": "▲ 未検証",

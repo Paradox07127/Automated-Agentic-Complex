@@ -1,12 +1,11 @@
 // 任务面板（mission）的游戏动画：面板进场、格子入场、选中、追踪环和完成回执，数据来自 gameClips.generated.ts。
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { GlowLayer, useGameClip } from '../../ui';
 import fx from './MissionFx.module.css';
 
 const pick = (clip: GameClip, keys: readonly string[]): GameClip => ({ ...clip, tracks: clip.tracks.filter((t) => keys.includes(t.key)) });
 
-const TITLE_IN = pick(gameClips.missionIn, ['listTitle', 'listTitleText', 'listTitleLine']);
 /** One cycle of missionTrackLoop per selection, so nothing loops at rest. */
 const TRACK_ONCE: GameClip = { ...gameClips.missionTrackLoop, loop: false };
 /** missionCompleteIn on the receipt's light layers only: the receipt stays, so its band and line hold their in-state in CSS. */
@@ -20,19 +19,6 @@ export function useCellIn<T extends Element>(): RefObject<T | null> {
   const ref = useRef<T>(null);
   useGameClip(gameClips.missionCellIn, ref, { autoplay: true });
   return ref;
-}
-
-/** The list's group head: the title fades in, its text flickers and the rule after it grows. */
-export function GroupHead({ className, icon, children }: { className?: string | undefined; icon: ReactNode; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useGameClip(TITLE_IN, ref, { autoplay: true });
-  return (
-    <div ref={ref} className={className} aria-hidden="true" data-g="listTitle">
-      {icon}
-      <span data-g="listTitleText">{children}</span>
-      <span className={fx.grpLine} data-g="listTitleLine" />
-    </div>
-  );
 }
 
 /** missionCellSelect under a selected cell: the band grows in from the right with its plate and twill, the glow bar rises at the left edge, the frame flickers. */

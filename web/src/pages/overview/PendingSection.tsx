@@ -8,7 +8,7 @@ import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Empty, Fold, Paper, Receipt, Region, StatusTag, type RegionSource } from '../../ui';
 import { ExpandRow } from '../../ui/game';
-import { CompleteFx, GroupHead, useCellIn } from './MissionFx';
+import { CompleteFx, useCellIn } from './MissionFx';
 import { useNow, type Go } from './nav';
 import { focusOf, isExpired, KIND_LABEL, leftAt, requestKey } from './pending';
 import type { AnswerWord } from './useOverviewActions';
@@ -48,7 +48,7 @@ const ROW_STATE: Record<PendingItem['kind'], VisualStateKey> = { approval: 'awai
 
 const rowState = (item: PendingItem): VisualStateKey => (item.kind === 'question' && item.interaction_kind === 'approval' ? 'awaiting_approval' : ROW_STATE[item.kind]);
 
-/** 待处理：「紧要」组头下，排在第一的那项是一张白纸卡，其余是可展开行，行尾黄块写状态；点开一行，它的卡放在行下。 */
+/** 待处理：排在第一的那项是一张白纸卡，其余是可展开行，行尾黄块写状态；点开一行，它的卡放在行下。 */
 export function PendingSection(p: PendingSectionProps) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { items, at } = p;
@@ -66,9 +66,6 @@ export function PendingSection(p: PendingSectionProps) {
     body = (
       <>
         {p.receipt && <DoneReceipt key={p.receipt.id} r={p.receipt} />}
-        <GroupHead className={styles.grp} icon={<span className={styles.grpIc}>!!!</span>}>
-          {t('pending.urgent')}
-        </GroupHead>
         <Card key={requestKey(focus)} p={liveProps} item={focus} nav />
         {rest.map((item) => (
           <RowCell key={item.id} id={item.id}>

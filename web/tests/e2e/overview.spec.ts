@@ -16,7 +16,7 @@ async function inFirstScreen(el: Locator) {
 test('the four tabs switch the view and stay in the address across a reload', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  for (const [name, id] of [['角色', 'char'], ['时间', 'tm'], ['明细', 'dt']] as const) {
+  for (const [name, id] of [['当日动态', 'char'], ['时间', 'tm'], ['明细', 'dt']] as const) {
     await tab(page, name).click();
     await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveURL(new RegExp(`tab=${id}`));

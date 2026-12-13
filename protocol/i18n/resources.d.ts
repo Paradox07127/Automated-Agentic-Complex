@@ -5417,6 +5417,7 @@ export interface Resources {
     "listComma": "，",
     "page": {
       "tabsLabel": "简报页签",
+      "tabChar": "当日动态",
       "tabTime": "时间",
       "prevDay": "前一日",
       "nextDay": "后一日",
@@ -5660,7 +5661,6 @@ export interface Resources {
       "tip_other": "发言 {{count}} 句",
       "lineUnit_other": "句",
       "timesUnit_other": "次",
-      "linesBig": "发言 │ 主动 {{self}}",
       "linesToday": "今日发言",
       "linesDay": "当日发言",
       "allInChat": "在对话中查看全部",
@@ -5754,7 +5754,6 @@ export interface Resources {
         "review": "复核"
       },
       "empty": "当前没有待处理事项",
-      "urgent": "紧要",
       "rowAria": "{{title}}，{{kind}}",
       "paper": "待处理：{{title}}",
       "unverified": "▲ 未经验证",

@@ -44,3 +44,11 @@ describe('每日简报 pip', () => {
     expect(await screen.findByText('刷新失败', undefined, { timeout: 3000 })).toBeTruthy();
   });
 });
+
+describe('每日简报 tabs', () => {
+  it('names the second tab 当日动态, as the home key that opens it', async () => {
+    mount('');
+    const tabs = await screen.findAllByRole('tab', undefined, { timeout: 3000 });
+    expect(tabs[1]!.textContent).toBe('当日动态');
+  });
+});

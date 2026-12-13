@@ -1,4 +1,4 @@
-// 简报「角色」页签：她每小时的发言叠精力和心情，今天的话、你碰她、她为什么开口，动作、新记住的事和她替你动手（或她在桌面上）。
+// 简报「当日动态」页签：她每小时的发言叠精力和心情，今天的话、你碰她、她为什么开口，动作、新记住的事和她替你动手（或她在桌面上）。
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
@@ -120,7 +120,7 @@ export function HerTab({ day }: BriefTabProps) {
                 <small>{t('her.lineUnit', { count: items.line.today })}</small>
               </>
             }
-            k={t('her.linesBig', { self: her.said.self })}
+            k={t('her.chartName')}
           />
           {items.voice.enabled ? (
             <Big

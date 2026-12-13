@@ -53,29 +53,6 @@
   min-width: 0;
 }
 
-/* Urgent group header: a yellow "!!!" square, 紧要, a rule to the right. */
-.grp {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  min-height: 25px;
-  margin-bottom: var(--ef-sp-8);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) 13px / 1 var(--ef-font-sans);
-}
-
-.grpIc {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 25px;
-  height: 25px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: 800 12px / 1 var(--ef-font-ui);
-  letter-spacing: -1px;
-}
-
 .focus {
   margin-bottom: var(--ef-sp-8);
 }

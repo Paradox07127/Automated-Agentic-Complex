@@ -90,7 +90,7 @@ export function OverviewPage() {
   const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: state !== 'loading' });
   const [pins, setPins] = usePins();
   const timeOn = dayQ.data?.focus.enabled ?? true;
-  const tabLabel = { ov: t('common:nav.overview'), char: t('common:nav.operator'), tm: t('page.tabTime'), dt: t('common:nav.breakdown') };
+  const tabLabel = { ov: t('common:nav.overview'), char: t('page.tabChar'), tm: t('page.tabTime'), dt: t('common:nav.breakdown') };
   const tabs = TABS.filter((x) => x.id !== 'tm' || timeOn).map((x) => ({ ...x, label: tabLabel[x.id] }));
   const tab = tabs.find((x) => x.id === url.get('tab'))?.id ?? 'ov';
 
