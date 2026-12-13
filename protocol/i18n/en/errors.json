@@ -229,7 +229,7 @@
   },
   "task_already_accepted": {
     "reason": "This task has already been accepted and can’t continue",
-    "next": "Use Assign Again on the Tasks page to assign it again"
+    "next": "Ask again in the conversation"
   },
   "http_4xx": {
     "reason": "The background service didn’t accept this request",

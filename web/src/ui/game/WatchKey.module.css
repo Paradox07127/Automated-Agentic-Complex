@@ -67,6 +67,12 @@
   color: color-mix(in srgb, var(--ef-g-label) 85%, var(--ef-g-btn-face));
 }
 
+/* The padlock is smaller than an icon; it keeps the icon's 32px box so the name lines up with the next key's. */
+.key[data-dormant] .icon {
+  align-items: center;
+  height: 32px;
+}
+
 .key:focus-visible {
   outline: none;
 }

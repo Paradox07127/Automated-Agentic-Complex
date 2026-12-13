@@ -3064,7 +3064,7 @@ export interface Resources {
     },
     "task_already_accepted": {
       "reason": "这项任务已被接受，不能再继续",
-      "next": "在任务页用「再派一次」重新派发"
+      "next": "在对话里把要做的事再说一次"
     },
     "http_4xx": {
       "reason": "后台服务没有接受这项请求",
@@ -6663,8 +6663,6 @@ export interface Resources {
       "about": "关于",
       "startup": "启动",
       "troubleshooting": "排障",
-      "reportPause": "每日简报 › 暂停",
-      "reportDnd": "每日简报 › 免打扰",
       "common": "常用",
       "quality": "画质与性能",
       "scene": "场景",

@@ -191,7 +191,6 @@ function SettingsBody() {
   const goPage = navTo;
   const pickResult = (r: RegEntry) => {
     if (r.group === '@memory') return goPage({ page: 'memory', view: 'about' });
-    if (r.group === '@overview') return goPage({ page: 'overview' });
     if (r.group === '@mmd') return goPage({ page: 'character', pane: 'mmd' });
     goRow(r.id, r.group);
   };

@@ -209,7 +209,7 @@ export function MemoryPage() {
     </>
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}) },
+    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}), dormant: plugins.light_ai ? undefined : offReason('light_ai') },
     { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
     ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),

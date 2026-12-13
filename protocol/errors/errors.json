@@ -79,7 +79,7 @@
     {"code": "internal_error", "component": "agentd", "user_reason": "后台服务处理这项请求时出错", "user_next": "查看日志", "severity": "error", "actions": ["restart_backend", "copy_diagnostics"]},
     {"code": "agentd_exit", "component": "agentd", "user_reason": "后台服务意外退出", "user_next": "查看日志；app 会自动重启它", "severity": "error", "actions": ["reveal_logs"]},
     {"code": "local_data_newer_version", "component": "agentd", "user_reason": "本地数据来自更新版本的 app，当前版本无法读取", "user_next": "重置本地数据，或装回更新版本的 app", "severity": "error", "actions": ["open_data_settings"]},
-    {"code": "task_already_accepted", "component": "agentd", "user_reason": "这项任务已被接受，不能再继续", "user_next": "在任务页用「再派一次」重新派发", "severity": "warning", "actions": ["open_tasks"]},
+    {"code": "task_already_accepted", "component": "agentd", "user_reason": "这项任务已被接受，不能再继续", "user_next": "在对话里把要做的事再说一次", "severity": "warning", "actions": ["open_tasks"]},
     {"code": "http_4xx", "component": "agentd", "user_reason": "后台服务没有接受这项请求", "user_next": "检查填写的内容后重试；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "http_5xx", "component": "agentd", "user_reason": "后台服务处理这项请求时出错", "user_next": "稍后重试；反复出现时重启后台服务", "severity": "error", "actions": ["restart_backend", "copy_diagnostics"]},
     {"code": "speech_failed", "component": "agentd", "user_reason": "这句回复没有合成出声音", "user_next": "重新测试语音服务；仍不行时到设置里检查语音合成", "severity": "error", "actions": ["retest_voice", "open_voice_settings"]},

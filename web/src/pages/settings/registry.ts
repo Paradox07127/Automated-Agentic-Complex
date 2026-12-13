@@ -68,7 +68,7 @@ export const DELETE_WHAT: Record<string, string> = {
 };
 
 /** Pages a search result can live on besides this one. */
-type ElsewhereGroup = '@memory' | '@overview' | '@mmd';
+type ElsewhereGroup = '@memory' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
 export interface RegEntry {
@@ -216,8 +216,6 @@ const RAW: Raw[] = [
   ['dev', 'about', 'troubleshooting'],
   ['agentd', 'about', 'troubleshooting'],
   ['devparams', 'about', 'troubleshooting'],
-  ['pause', '@overview', 'reportPause'],
-  ['dnd_quiet', '@overview', 'reportDnd'],
   ['beh.stay', 'behavior', 'common', 'settingsItems:items.stay_mode'],
   ['beh.framing', 'behavior', 'common', 'settingsItems:items.framing'],
   ['beh.range', 'behavior', 'common', 'settingsItems:items.viewport'],
