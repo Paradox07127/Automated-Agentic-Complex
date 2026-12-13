@@ -18,5 +18,5 @@ export const KbdDemos: Array<{ name: string; props: KbdProps }> = [
       ],
     },
   },
-  { name: 'bar-chord', props: { variant: 'bar', items: [{ keys: ['⌘', '⇧', 'K'], label: '命令面板' }, { keys: ['↑', '↓'], label: '选择' }, { keys: ['⏎'], label: '打开' }] } },
+  { name: 'bar-chord', props: { variant: 'bar', items: [{ keys: ['⌘', '⇧', 'K'], label: '搜索' }, { keys: ['↑', '↓'], label: '选择' }, { keys: ['⏎'], label: '打开' }] } },
 ];

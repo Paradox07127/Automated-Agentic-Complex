@@ -9,6 +9,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18next from '../../src/i18n';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
@@ -69,7 +70,7 @@ const names = (group: HTMLElement) => within(group).getAllByRole('button').map((
 const LEFT = (...ids: string[]) => ids.map(title);
 const ACTIONS = ['派发任务', '搜索', '快速输入', '屏幕识读', '停止语音'];
 /** The right-hand list with every plug-in on, outside 开发者模式. */
-const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作表', 'MMD', '当日动态', '时间', '能力', '感知'];
+const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作', 'MMD', '当日动态', '时间', '能力', '感知'];
 /** Appended in 开发者模式. */
 const RIGHT_DEV = ['诊断', '对话轮次', '日志', '管线'];
 /** `list` with the keys of switched-off plug-ins moved to its end, as the home lists them. */
@@ -80,6 +81,12 @@ const OWNED = { personal_agent: ['派发任务', '定时'], screen_reading: ['�
 describe('home tiles', () => {
   it('names each right-hand key in at most four characters, all a square key holds', () => {
     expect(RIGHT_SPECS.filter((k) => [...k.title].length > 4).map((k) => k.title)).toEqual([]);
+  });
+
+  it('names the 动作 key as the character page heads the pane it opens', () => {
+    const motions = RIGHT_SPECS.find((k) => k.id === 'motions')!;
+    expect(motions.to).toEqual({ page: 'character', pane: 'motion' });
+    expect(motions.title).toBe(i18next.t('common:nav.motions'));
   });
 
 
@@ -490,40 +497,48 @@ describe('home with the plug-ins at their defaults', () => {
     setDevMode(false);
   });
 
-  it('keeps every action key, moves 派发任务 and 屏幕识读 dim to the list end where they open their switches, and leaves out the 任务 key, 待处理, the banner, the report and the 每日简报 slot', async () => {
+  it('keeps every action key, moves 派发任务 and 屏幕识读 locked to the list end where they open their switches, draws the 任务 key locked, and leaves out 待处理, the banner and the report', async () => {
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
-    expect(names(main)).toEqual(LEFT('character', 'chat', 'memory'));
+    expect(names(main)).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
+    const placed = [...main.querySelectorAll<HTMLElement>('[data-stub="WatchKey"]')].map((s) => [s.style.left, s.style.top]);
+    expect(placed).toEqual(leftTiles(4).map((k) => [`${k.box.left}px`, `${k.box.top}px`]));
     expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, Object.values(OWNED).flat()));
     for (const name of ['派发任务', '屏幕识读']) {
       const b = screen.getByRole('button', { name });
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
+      expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
       expect(b.getAttribute('aria-description'), name).toMatch(/^已关闭：请在设置中开启/);
     }
     fireEvent.click(screen.getByRole('button', { name: '派发任务' }));
     expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.personal_agent/);
     window.location.hash = '';
     expect(screen.getByRole('button', { name: title('settings') })).toBeTruthy();
-    for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/, title('overview')]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
   });
 
-  it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows the time, the date and her state, and the one bar key opens 对话', async () => {
+  it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows her state alone, and the bar keeps 每日简报 locked by 打开对话', async () => {
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
     expect(document.querySelector('[data-page="home"] [data-stub="PowerState"]')).toBeNull();
     expect(main.querySelector('[data-stub="PowerMark"]')).toBeNull();
-    for (const gone of ['提醒', '待处理 已关闭', title('overview')]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    for (const gone of ['提醒', '待处理 已关闭']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     const bar = document.querySelector('[data-page="home"] [data-g="hudBar"]') as HTMLElement;
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开对话']);
-    fireEvent.click(within(bar).getByRole('button'));
+    const [talk, brief] = within(bar).getAllByRole('button');
+    expect([talk, brief].map((b) => b!.textContent)).toEqual(['打开对话', title('overview')]);
+    expect(talk!.hasAttribute('data-dormant')).toBe(false);
+    expect(brief!.hasAttribute('data-dormant')).toBe(true);
+    expect(brief!.querySelector('[data-icon="lock"]')).toBeTruthy();
+    expect(brief!.getAttribute('aria-description')).toMatch(/^已关闭：请在设置中开启/);
+    fireEvent.click(talk!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
+    fireEvent.click(brief!);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=privacy&item=plugins\.daily_brief/);
     const disc = screen.getByRole('region', { name: '现在' });
-    await vi.waitFor(() => expect(disc.textContent).toContain('坐姿待机 │ 心情低落'));
-    const clock = screen.getByRole('group', { name: '时钟' });
-    expect(disc.textContent).toContain(within(clock).getByText(/月\d+日/).textContent);
-    expect(disc.querySelector('time')).toBeTruthy();
+    await vi.waitFor(() => expect(disc.textContent).toBe('坐姿待机 │ 心情低落'));
+    expect(disc.querySelector('time')).toBeNull();
   });
 
   it('sends none of the today reads with 日报与简报 off, and 后台 reads /health, not them', async () => {
@@ -556,9 +571,16 @@ describe('home with the plug-ins at their defaults', () => {
     for (const word of ['已连接', '读取中', '读取失败']) expect(within(clock).queryByText(word)).toBeNull();
   });
 
-  it('leaves the 任务 key out while 派发任务与定时任务 and 每日简报 are off; with 每日简报 on it carries no mark and opens 每日简报; with 派发任务与定时任务 on it opens 任务', async () => {
+  it('draws the 任务 key locked on the 派发任务与定时任务 switch while it and 每日简报 are off; with 每日简报 on it carries no mark and opens 每日简报; with 派发任务与定时任务 on it opens 任务', async () => {
     mount();
-    expect(names(await screen.findByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory'));
+    const locked = await screen.findByRole('group', { name: '主要页面' });
+    expect(names(locked)).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
+    const tasks = within(locked).getByRole('button', { name: title('tasks') });
+    expect(tasks.hasAttribute('data-dormant')).toBe(true);
+    expect(tasks.querySelector('[data-icon="lock"]')).toBeTruthy();
+    fireEvent.click(tasks);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.personal_agent/);
+    window.location.hash = '';
     cleanup();
     pluginsOn('daily_brief');
     mount();

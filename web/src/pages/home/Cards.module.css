@@ -84,6 +84,11 @@
   translate: max(-50%, -36px) -50%;
 }
 
+/* A locked slot's name, in a locked watch key's ink. */
+.slot[data-dormant] .actName {
+  color: color-mix(in srgb, var(--ef-g-label) 85%, var(--ef-g-btn-face));
+}
+
 /* Top_RightNode: stands forward of the face. Not turned to the game's -45°: Chromium's depth sort then cuts the text. */
 .counters {
   position: absolute;

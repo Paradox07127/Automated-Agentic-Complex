@@ -40,7 +40,7 @@ export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
   named(() => i18next.t('common:nav.recap'), { id: 'activity', icon: 'history', plugin: 'screen_awareness', to: { page: 'memory', view: 'activity' } }),
   named(() => i18next.t('common:nav.appearance'), { id: 'outfit', icon: 'g-image', to: { page: 'character', pane: 'look' } }),
-  named(() => i18next.t('common:nav.motionList'), { id: 'motions', icon: 'play', to: { page: 'character', pane: 'motion' } }),
+  named(() => i18next.t('common:nav.motions'), { id: 'motions', icon: 'play', to: { page: 'character', pane: 'motion' } }),
   named(() => 'MMD', { id: 'mmd', icon: 'radio', to: { page: 'character', pane: 'mmd' } }),
   named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', plugin: 'daily_brief', to: { page: 'overview', tab: 'char' } }),
   // 每日简报 has its 时间 tab only while 屏幕感知 is on (agentd's brief focus.enabled); the home page marks it off without it.

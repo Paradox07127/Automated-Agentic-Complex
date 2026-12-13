@@ -18,7 +18,7 @@
 - `useDemo()`（`src/shell/demo.ts`）读这 4 个参数，各页用它切演示状态。
 - `still=1`：页面布局（`src/shell/Layout.tsx`）给 `<html>` 加 `still` 类冻结动画；假桥的 feed 不推事件。
 - 主题默认跟随系统：`src/shell/useSystemTheme.ts` 读 `prefers-color-scheme` 和桥的外观事件，主窗口和桌面浮层都写 `<html data-theme>`。`theme=light|dark` 只给截图和调试用，优先于系统。
-- `demo=palette` 打开 ⌘K 命令面板。
+- `demo=palette` 打开 ⌘K 搜索。
 - 每页在 `route.ts` 的 `demos` 里列出可截图的状态（名字和 URL 参数），smoke 测试逐个打开并截图。
 
 ## 界面规则

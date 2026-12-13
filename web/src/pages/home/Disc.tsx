@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatClock, type PendingItem, type Question } from '../../domain';
+import type { PendingItem, Question } from '../../domain';
 import { dangerRuleText, useApprove } from '../../features/approval';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import type { Go } from '../../shell/nav';
@@ -11,7 +11,6 @@ import { DarkRow, GameSeg } from '../../ui/game';
 import { KIND_LABEL, requestKey } from '../overview/pending';
 import { Slab, unit } from '../../ui/game/Slab';
 import type { useOverviewActions } from '../overview/useOverviewActions';
-import { dateText } from './Cards';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };
@@ -265,15 +264,7 @@ export function Disc({ title, urgent, report, running, act, go, idle }: DiscProp
   );
 }
 
-/** The disc's idle face: the time, the date and what she is doing now. */
-export function Now({ now, her }: { now: number; her: string | null }) {
-  return (
-    <>
-      <time className={`${styles.nowT} num`} dateTime={new Date(now).toISOString()}>
-        {formatClock(now)}
-      </time>
-      <span className={styles.nowD}>{dateText(now)}</span>
-      {her && <span className={styles.nowS}>{her}</span>}
-    </>
-  );
+/** The disc's idle face: what she is doing now; the clock strip carries the time. */
+export function Now({ her }: { her: string | null }) {
+  return her && <span className={styles.nowS}>{her}</span>;
 }

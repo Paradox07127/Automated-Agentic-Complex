@@ -4,7 +4,7 @@
 
 **Agentic Complex** is an experimental desktop character companion and modular personal agent app for Apple Silicon macOS and Windows x64. The desktop character handles live companionship and spatial interaction, while the main window serves as the control panel. It opens to the 3D watch-face **Home** (`主页`, `⌘0` / `Ctrl+0`: page keys on the left, tool keys on the right, a center disc switching between Pending and Running, today's task progress below, a character card showing current status, outfit, and render FPS, and the clock, connection status, and reminder banner at the top right).
 
-The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`, `⌘4`), **Tasks** (`任务`), and **Settings** (`设置`, `⌘,`) (`Ctrl+0`–`Ctrl+4` and `Ctrl+,` on Windows). Press `⌘K` / `Ctrl+K` for the global command palette and `Esc` to return Home. Enabling **Developer mode** adds **Diagnostics** (`诊断`) to the top bar, **Pipeline** (`管线`) to Memory, and **Chain** (`编排`) to Character › Motion. The Home disc's Pending/Running views and today's task progress require the **Daily Brief** plug-in to be enabled.
+The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`, `⌘4`), **Tasks** (`任务`), and **Settings** (`设置`, `⌘,`) (`Ctrl+0`–`Ctrl+4` and `Ctrl+,` on Windows). Press `⌘K` / `Ctrl+K` for the global **Search** (`搜索`) and `Esc` to return Home. Enabling **Developer mode** adds **Diagnostics** (`诊断`) to the top bar, **Pipeline** (`管线`) to Memory, and **Chain** (`编排`) to Character › Motion. The Home disc's Pending/Running views and today's task progress require the **Daily Brief** plug-in to be enabled.
 
 > [!CAUTION]
 > **Experimental & Early-Stage Notice**
@@ -197,7 +197,7 @@ All global shortcuts can be customized under **Settings › 快捷键 (Shortcuts
 | `⌃⌥P` | `Ctrl+Alt+P` | Temporarily toggle click-through on character & overlays |
 | `⌃⌥R` | `Ctrl+Alt+R` | Open or close the character radial menu |
 | `⌘0`–`⌘4` / `⌘,` | `Ctrl+0`–`Ctrl+4` / `Ctrl+,` | Switch main window pages / open Settings |
-| `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Command palette / switch page tabs / return Home |
+| `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Search / switch page tabs / return Home |
 
 ---
 

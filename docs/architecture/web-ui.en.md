@@ -18,7 +18,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - `useDemo()` (`src/shell/demo.ts`) reads these four parameters; each page uses it to switch demo states.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` and the bridge's appearance events, and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
-- `demo=palette` opens the ⌘K command palette.
+- `demo=palette` opens ⌘K Search.
 - Each page lists its screenshot states (name and URL parameters) in `demos` in its `route.ts`; the smoke test opens and captures each one.
 
 ## Interface rules

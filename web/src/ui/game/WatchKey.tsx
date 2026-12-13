@@ -51,7 +51,7 @@ export interface WatchKeyProps {
   hotkey?: string | undefined;
   /** 这台机器上做不了的原因；给了键就禁用 */
   off?: string | undefined;
-  /** 能力关着：键画暗、照样能点（去开关那一行）；字是悬停提示和读屏说明 */
+  /** 能力关着：图标换成小挂锁、名字转灰，照样能点（去开关那一行）；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
   /** 右上角的红点；字是它的读屏说明（如「3 条待确认」） */
   dot?: string | undefined;
@@ -94,7 +94,8 @@ export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant
         <Slab pts={pts ?? unit(SQUARE, box.width, box.height)} w={box.width} h={box.height} depth={KEY_DEPTH} tone="light" contour={big} shift={big ? SHIFT_BIG : SHIFT_SQUARE} g="face">
           <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
-              <Icon name={icon} size={32} />
+              {/* The game's locked cell: a padlock about a fifth of the key's width. */}
+              {dormant ? <Icon name="lock" size={big ? 24 : 20} /> : <Icon name={icon} size={32} />}
             </span>
             <span className={styles.name} data-g="label">
               {title}

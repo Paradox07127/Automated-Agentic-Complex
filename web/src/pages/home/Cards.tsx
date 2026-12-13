@@ -17,19 +17,21 @@ const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.widt
 export interface BarAction {
   icon: IconName;
   title: string;
+  /** Its plug-in is off: a padlock in the icon's place, as on a locked watch key; the text says so on hover and to screen readers. */
+  dormant?: string | undefined;
   onClick: () => void;
 }
 
 /** The bottom bar (HudBgShdow): its glow and two yellow slots cut from the ring, the game's TechtreeNode (icon first)
  *  and ReportNode (icon last). With one slot the glow lies under it alone. */
-export function BottomBar({ left, right }: { left: BarAction | undefined; right: BarAction | undefined }) {
+export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
-    <button type="button" className={styles.slot} style={at(k.box)} onClick={a.onClick}>
+    <button type="button" className={styles.slot} style={at(k.box)} aria-description={a.dormant} title={a.dormant} data-dormant={a.dormant ? '' : undefined} onClick={a.onClick}>
       <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64}>
         <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }} data-end={end || undefined}>
-          {!end && <Icon name={a.icon} size={16} />}
-          {a.title}
-          {end && <Icon name={a.icon} size={16} />}
+          {!end && <Icon name={a.dormant ? 'lock' : a.icon} size={16} />}
+          <span className={styles.actName}>{a.title}</span>
+          {end && <Icon name={a.dormant ? 'lock' : a.icon} size={16} />}
         </span>
         <i className={styles.mark} data-end={end || undefined} aria-hidden="true" />
       </Slab>
@@ -37,8 +39,8 @@ export function BottomBar({ left, right }: { left: BarAction | undefined; right:
   );
   return (
     <div className={styles.barNode} data-g="hudBar">
-      <span className={styles.band} style={at(left && right ? BAR : BAR_SLOTS[left ? 0 : 1].box)} aria-hidden="true" />
-      {left && slot(BAR_SLOTS[0], left, false)}
+      <span className={styles.band} style={at(right ? BAR : BAR_SLOTS[0].box)} aria-hidden="true" />
+      {slot(BAR_SLOTS[0], left, false)}
       {right && slot(BAR_SLOTS[1], right, true)}
     </div>
   );
@@ -53,7 +55,7 @@ export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 
-export const dateText = (t: number) => {
+const dateText = (t: number) => {
   const d = new Date(t);
   return i18next.t('home:cards.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
 };

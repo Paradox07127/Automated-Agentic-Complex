@@ -1751,7 +1751,7 @@ export interface Resources {
       "diagnostics": "诊断",
       "settings": "设置",
       "firstTimeSetup": "首次设置",
-      "quickSearch": "命令面板",
+      "quickSearch": "搜索",
       "overview": "总览",
       "breakdown": "明细",
       "profile": "档案",
@@ -3948,7 +3948,7 @@ export interface Resources {
     "tours": {
       "home": {
         "1": "欢迎回来！左边的大键直接进入各个页面。",
-        "2": "右边是常用操作和各页的分区，点一下就到。灰色的功能还没开启，点它会带你去开启。",
+        "2": "右边是常用操作和各页的分区，点一下就到。带锁的功能还没开启，点一下就带你去开启。",
         "3": "右上角的「?」打开帮助，页面说明、手册和排障都在里面。"
       },
       "chat": {

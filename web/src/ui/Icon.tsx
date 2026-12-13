@@ -60,6 +60,7 @@ export type IconName =
   | 'thumbup'
   | 'thumbdown'
   | 'ghost'
+  | 'lock'
   | 'g-chat'
   | 'g-rename'
   | 'g-window'

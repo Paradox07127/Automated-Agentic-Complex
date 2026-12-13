@@ -45,7 +45,7 @@ import { useFit } from './useFit';
 import { Sway, useAttended } from './watchMotion';
 import styles from './Home.module.css';
 
-/** Page keys with their routes' icons. A key shows while its page is offered (devOnly in 开发者模式); a page whose plug-in is off opens 已关闭. */
+/** Page keys with their routes' icons. A key shows while its page is offered (devOnly in 开发者模式); a page whose plug-in is off is locked and opens its switch. */
 const LEFT: readonly string[] = ['character', 'chat', 'memory', 'tasks'];
 /** The watch's CharInfo, Activity, Gacha and Purchase keys, top to bottom. */
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
@@ -108,8 +108,6 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || runningOn || todayOn;
-  // With 每日简报 off, what a switched-off plug-in would fill is left out rather than shown 已关闭.
-  const hideOff = !todayOn;
   const { q, reads, data: snap, brief } = useOverview(demo, state, { snapshot: snapshotOn, running: runningOn, brief: todayOn });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
@@ -149,11 +147,11 @@ export function HomePage() {
     keys.flatMap((id): ListKey[] => {
       const r = listed(id);
       const closed = r && routeOff(r, plugins);
-      if (!r?.icon || (closed && hideOff)) return [];
+      if (!r?.icon) return [];
       const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-      // 任务 with 派发任务与定时任务 off: today's runs are on 每日简报, which is on whenever this key shows.
-      if (id === 'tasks') return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
+      // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
+      if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
       const plugin = (r.plugin ?? r.pluginsAny?.[0])!;
       return [{ ...base, dormant: closed, onClick: () => go(switchRoute(plugin)) }];
     });
@@ -228,7 +226,7 @@ export function HomePage() {
         )
       : null;
   const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
-  // The disc's lists all off: it shows the time and her state from /character/state, which no plug-in owns.
+  // The disc's lists all off: it shows her state from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   const talk = { icon: 'send', title: t('page.openChat'), onClick: () => go({ page: 'chat' }) } as const;
@@ -257,7 +255,7 @@ export function HomePage() {
               running={runItems}
               act={act}
               go={go}
-              idle={!snapshotOn && <Now now={now} her={herNow} />}
+              idle={!snapshotOn && <Now her={herNow} />}
             />
             </div>
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
@@ -286,7 +284,7 @@ export function HomePage() {
               </div>
             )}
             <div className={styles.layer} style={z(12)}>
-            <BottomBar left={hideOff ? undefined : talk} right={hideOff ? talk : today && { icon: 'grid', title: pageTitle(today), onClick: () => go({ page: 'overview' }) }} />
+            <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOn ? undefined : offReason('daily_brief'), onClick: () => go(todayOn ? { page: 'overview' } : switchRoute('daily_brief')) }} />
             </div>
             <Counters box={COUNTERS} now={now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />

@@ -202,7 +202,7 @@ describe('home right list keys', () => {
       ['档案', 'memory', { view: 'about' }],
       ['回顾', 'memory', { view: 'activity' }],
       ['外观', 'character', { pane: 'look' }],
-      ['动作表', 'character', { pane: 'motion' }],
+      ['动作', 'character', { pane: 'motion' }],
       ['MMD', 'character', { pane: 'mmd' }],
       ['当日动态', 'overview', { tab: 'char' }],
       ['时间', 'overview', { tab: 'tm' }],
@@ -221,7 +221,7 @@ describe('home right list keys', () => {
     }
   });
 
-  it('draws a page key dim at the list end while its plug-in is off, opening its switch', async () => {
+  it('draws a page key locked at the list end while its plug-in is off, opening its switch', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
@@ -230,15 +230,20 @@ describe('home right list keys', () => {
       const b = key(list, name);
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
+      expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
+      expect(b.textContent, name).toContain(name);
       expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('感知'));
     }
-    for (const name of ['档案', '外观', '能力']) expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
+    for (const name of ['档案', '外观', '能力']) {
+      expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
+      expect(key(list, name).querySelector('[data-icon="lock"]'), name).toBeNull();
+    }
     fireEvent.click(key(list, '回顾'));
     expect(query().get('group')).toBe('privacy');
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });
 
-  it('draws 时间 dim with 每日简报 on and 屏幕感知 off, opening the 屏幕感知 switch as 回顾 does', async () => {
+  it('draws 时间 locked with 每日简报 on and 屏幕感知 off, opening the 屏幕感知 switch as 回顾 does', async () => {
     pluginsOn('daily_brief');
     setDevMode(false);
     const list = await mount();

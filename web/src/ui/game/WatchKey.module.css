@@ -61,9 +61,10 @@
   cursor: default;
 }
 
-/* Its plug-in is off: as dim as a disabled key at rest, lit like any key under the pointer. */
-.key[data-dormant]:not(:hover, :focus-visible) {
-  --dim: 0.45;
+/* Its plug-in is off: the game's locked cell, a face as bright as any key with a padlock, and the name a step lighter
+   than the label ink (the resting face is translucent grey, so a paler ink would not read). */
+.key[data-dormant] .name {
+  color: color-mix(in srgb, var(--ef-g-label) 85%, var(--ef-g-btn-face));
 }
 
 .key:focus-visible {

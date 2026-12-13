@@ -2,7 +2,7 @@
   "tours": {
     "home": {
       "1": "Welcome back! The big keys on the left take you straight to each page.",
-      "2": "On the right are common actions and each page's sections, one click away. A grey feature is not on yet; click it and I'll take you to turn it on.",
+      "2": "On the right are common actions and each page's sections, one click away. A feature with a lock is not on yet; click it and I'll take you to turn it on.",
       "3": "The 「?」 at the top right opens Help: page notes, the manual and troubleshooting are all there."
     },
     "chat": {

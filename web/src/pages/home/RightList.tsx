@@ -14,7 +14,7 @@ export interface ListKey {
   hotkey?: string | undefined;
   /** Why this machine cannot do it: the key is disabled. */
   off?: string | undefined;
-  /** Its plug-in is off: drawn dim at the list's end, it opens the switch; the text says so on hover and to screen readers. */
+  /** Its plug-in is off: drawn locked at the list's end, it opens the switch; the text says so on hover and to screen readers. */
   dormant?: string | undefined;
   /** A red dot on the key, and on the line over or under the list while the key is out of view. */
   dot?: string | undefined;

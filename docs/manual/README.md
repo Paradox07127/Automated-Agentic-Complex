@@ -13,7 +13,7 @@
 | `{key:hk_sel}` | 读取当前选中文本 | ⌃⌥S | Ctrl+Alt+S |
 | `{key:hk_pass}` | 切换全局鼠标穿透 | ⌃⌥P | Ctrl+Alt+P |
 | `{key:hk_wheel}` | 打开快捷轮盘 | ⌃⌥R | Ctrl+Alt+R |
-| `{key:hk_cmdk}` | 命令面板 | ⌘K | Ctrl+K |
+| `{key:hk_cmdk}` | 搜索 | ⌘K | Ctrl+K |
 
 ## 认识她
 
@@ -28,7 +28,7 @@
 
 ## 基本操作
 
-- [搜索设置和命令面板](basics/settings-search.md)
+- [搜索](basics/settings-search.md)
 - [开机启动](basics/launch-at-login.md)
 - [每日用量上限](basics/usage-cap.md)
 
