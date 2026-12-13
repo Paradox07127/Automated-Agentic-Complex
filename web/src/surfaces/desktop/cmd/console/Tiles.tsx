@@ -23,8 +23,8 @@ interface KeysProps {
   quickBusy: boolean;
 }
 
-/** 对话, 快速输入, 任务, 记忆 as the home page's keys. A page whose plug-in is off keeps its key, dimmed, and opens its switch;
- *  任务 then opens today's runs on 每日简报, as on the home page. */
+/** 对话, 快速输入, 任务, 记忆 as the home page's keys. A page whose plug-in is off keeps its key, padlocked, and opens its switch;
+ *  任务 with 每日简报 on instead opens today's runs there, unlocked, as on the home page. */
 export function Keys({ go, offline, quickInput, quickBusy }: KeysProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const plugins = usePlugins();
@@ -33,8 +33,9 @@ export function Keys({ go, offline, quickInput, quickBusy }: KeysProps) {
     const closed = routeOff(r, plugins);
     const plugin = r.plugin ?? r.pluginsAny?.[0];
     const id = r.id;
-    const onClick = !closed ? () => go({ page: id }) : id === 'tasks' ? () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) : () => go(switchRoute(plugin!));
-    return <WatchKey key={id} box={box} icon={r.icon} title={t(`common:nav.${id}`)} hotkey={r.hotkey} dormant={id === 'tasks' ? undefined : closed} onClick={onClick} />;
+    const today = id === 'tasks' && plugins.daily_brief;
+    const onClick = !closed ? () => go({ page: id }) : today ? () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) : () => go(switchRoute(plugin!));
+    return <WatchKey key={id} box={box} icon={r.icon} title={t(`common:nav.${id}`)} hotkey={r.hotkey} dormant={today ? undefined : closed} onClick={onClick} />;
   };
   const [first, ...rest] = PAGES;
   return (

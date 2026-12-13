@@ -69,6 +69,23 @@ describe('动作 tabs', () => {
     expect(screen.queryByRole('button', { name: /桌面预览/ })).toBeNull();
   });
 
+  it('draws 生成 with a padlock while 动作生成 is off and still opens it; with 动作生成 on it keeps its own icon', async () => {
+    install();
+    render(<Op />);
+    const gen = () => within(screen.getAllByRole('tablist', { name: '角色页签' })[0]!).getByRole('tab', { name: /生成/ });
+    expect(gen().querySelector('[data-icon="lock"]')).toBeTruthy();
+    expect(gen().getAttribute('aria-description')).toMatch(/^已关闭/);
+    await tab('生成');
+    expect(gen().getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-generate="plugin-off"]')).toBeTruthy();
+    cleanup();
+    pluginsOn('motion_generation');
+    render(<Op />);
+    expect(gen().querySelector('[data-icon="lock"]')).toBeNull();
+    expect(gen().querySelector('[data-icon="bolt"]')).toBeTruthy();
+    expect(gen().hasAttribute('aria-description')).toBe(false);
+  });
+
   it('a link to a motion row opens 动作表 from another tab', async () => {
     install();
     // The table scrolls the linked row into view; jsdom has no scrolling.

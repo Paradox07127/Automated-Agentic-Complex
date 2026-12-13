@@ -60,6 +60,26 @@ describe('记忆页', () => {
     expect((await screen.findAllByRole('region', { name: /^待处理记忆：/ }, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
 
+  it('with the default plug-ins 项目 and 回顾 carry a padlock for their icon and still open; with every plug-in on no tab does', async () => {
+    pluginsReset();
+    mount();
+    for (const name of ['项目', '回顾']) {
+      const t = await tab(name);
+      expect(t.querySelector('[data-icon="lock"]'), name).toBeTruthy();
+      expect(t.getAttribute('aria-description'), name).toMatch(/^已关闭/);
+    }
+    expect((await tab('档案')).querySelector('[data-icon="lock"]')).toBeNull();
+    fireEvent.click(await tab('回顾'));
+    expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
+    expect((await tab('回顾')).querySelector('[data-icon="lock"]')).toBeTruthy();
+    cleanup();
+    pluginsOn();
+    mount();
+    await tab('档案');
+    expect(document.querySelector('[role="tab"] [data-icon="lock"]')).toBeNull();
+    expect(document.querySelector('[role="tab"][aria-description]')).toBeNull();
+  });
+
   it('回顾 lists the records; a record opens in the detail column and its evidence opens in place', async () => {
     mount('&view=activity');
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');

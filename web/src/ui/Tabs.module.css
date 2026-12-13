@@ -305,6 +305,18 @@
   color: var(--ef-tabpc-sel-icon);
 }
 
+/* Feature off (the game's locked cell): a small padlock centred in the icon's box, the name in secondary ink. */
+.tab[data-dormant] > .ic {
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.tab[data-dormant]:not([aria-selected='true']) > .name {
+  color: var(--ef-text-2);
+}
+
 .tab[data-icon] .name {
   position: relative;
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);

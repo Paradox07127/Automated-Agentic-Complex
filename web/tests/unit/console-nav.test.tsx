@@ -202,6 +202,28 @@ describe('控制台 page links', () => {
     }
   });
 
+  it('任务 is locked on the 派发任务与定时任务 switch while it and 每日简报 are off, opens 每日简报 unlocked with 每日简报 on, and the tasks page with 派发任务与定时任务 on', async () => {
+    for (const [plugins, locked, want] of [
+      ['', true, '/settings?group=perm&item=plugins.personal_agent&focus=set-plugins.personal_agent&still=1'],
+      ['light_ai,daily_brief', false, '/overview?still=1'],
+      ['light_ai,personal_agent', false, '/tasks?still=1'],
+    ] as const) {
+      const bridge = stackBridge();
+      const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+      mount(plugins);
+      const keys = await screen.findByRole('group', { name: '常用入口' });
+      const tasks = within(keys).getByRole('button', { name: '任务' });
+      expect(!!tasks.querySelector('[data-icon="lock"]'), plugins).toBe(locked);
+      expect(tasks.hasAttribute('aria-description'), plugins).toBe(locked);
+      // 对话, 快速输入 and 记忆 run on the default plug-ins.
+      for (const name of ['对话', '快速输入', '记忆']) expect(within(keys).getByRole('button', { name }).querySelector('[data-icon="lock"]'), name).toBeNull();
+      fireEvent.click(tasks);
+      expect(openMain).toHaveBeenCalledExactlyOnceWith(want);
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('keeps the menu open on a failed quick input handoff and retries', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action')

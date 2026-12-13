@@ -203,6 +203,11 @@
   flex: none;
 }
 
+/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink. */
+.tab[data-dormant]:not([aria-selected='true']) .name {
+  color: color-mix(in srgb, var(--gt-ink) 60%, var(--gt-cell));
+}
+
 /* The count sits at the cell's right end and turns yellow on the selected plate. */
 .n {
   flex: none;

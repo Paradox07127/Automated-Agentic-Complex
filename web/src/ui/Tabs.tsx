@@ -22,6 +22,8 @@ export interface TabsProps {
     icon?: IconName;
     /** 图标页签右上的红点和它的原因（缺权限、未就绪）；悬停图标或名字时提示原因 */
     mark?: string | undefined;
+    /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
+    dormant?: string | undefined;
     /** 图标页签右下的草稿方块 */
     draft?: boolean;
     /** 这一格开始新的一组：前面留宽间隔，画一条更长更实的分隔线 */
@@ -144,20 +146,22 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
             className={styles.tab}
             aria-selected={i === sel}
             aria-label={t.ariaLabel}
+            aria-description={t.dormant}
             tabIndex={i === index ? 0 : -1}
             data-leaving={(i !== index && t.id === leaving) || undefined}
             data-icon={cell ? '' : undefined}
             data-tab={t.id}
             data-gap={t.gap || undefined}
             data-guide={t.guide}
-            title={cell ? t.label : undefined}
+            data-dormant={t.dormant ? '' : undefined}
+            title={t.dormant ?? (cell ? t.label : undefined)}
             onClick={() => go(i, false)}
           >
             {cell && (
               <>
                 <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
                 <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-                  {t.icon && <Icon name={t.icon} size={20} />}
+                  {t.icon && (t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />)}
                 </span>
               </>
             )}

@@ -17,6 +17,8 @@ export interface GameTab {
   count?: number;
   /** 有没保存或不是默认的改动：标签后一个橙点 */
   changed?: boolean;
+  /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
+  dormant?: string | undefined;
 }
 
 /** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」，页签按内容宽铺满整条、字不压缩；未选浅灰半透明加细斜纹，选中深灰、竖分隔变黄；条下白线右端一段黄。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
@@ -196,16 +198,19 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                 className={styles.tab}
                 aria-selected={on}
                 aria-describedby={t.changed ? `${id}-chg` : undefined}
+                aria-description={t.dormant}
+                title={t.dormant}
                 tabIndex={i === index ? 0 : -1}
                 hidden={!shown(i)}
                 data-tab={t.id}
+                data-dormant={t.dormant ? '' : undefined}
                 onClick={() => t.id !== current && setCurrent(t.id)}
               >
                 {(on || t.id === leaving) && (
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}
                 <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                  <Icon name={t.icon} size={20} />
+                  {t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />}
                 </span>
                 <i className={styles.div} data-g={on ? 'slcDiv' : undefined} aria-hidden="true" />
                 <span className={styles.name} data-g={on ? 'slcName' : undefined}>
@@ -240,12 +245,14 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                   type="button"
                   role="menuitem"
                   className={styles.item}
+                  aria-description={t.dormant}
+                  title={t.dormant}
                   onClick={() => {
                     setMenu(false);
                     setCurrent(t.id);
                   }}
                 >
-                  <Icon name={t.icon} size={16} />
+                  <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
                   {t.label}
                   {t.changed && <i className={styles.dot} aria-hidden="true" />}
                 </button>

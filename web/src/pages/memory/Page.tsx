@@ -15,6 +15,7 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Menu, Tabs } from '../../ui';
 import { PipelineView } from '../pipeline/Page';
@@ -47,7 +48,7 @@ function srcQuery(v: string | null): string | null {
 }
 
 /**
- * 记忆：页签 档案（默认）/ 项目 / 回顾，开发者模式里加 管线；插件关着的页签照常在，选中后整页已关闭。
+ * 记忆：页签 档案（默认）/ 项目 / 回顾，开发者模式里加 管线；插件关着的页签照常在、图标是挂锁，选中后整页已关闭。
  * 顶栏是记录状态和暂停（管线换上它自己的读数），底栏是各页签自己的键位说明和操作。
  */
 export function MemoryPage() {
@@ -209,8 +210,8 @@ export function MemoryPage() {
   );
   const tabs = [
     { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}) },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const },
-    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
+    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
     ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),
   ];
   const projects = (

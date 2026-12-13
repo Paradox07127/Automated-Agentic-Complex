@@ -5,6 +5,8 @@ import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useSwitchFade } from './charMotion';
@@ -150,6 +152,7 @@ export function Operator(p: OperatorProps) {
   useRosterFollowsLook(look.id);
   const importState = useImportState();
   const dev = useDevMode();
+  const plugins = usePlugins();
   const chains = dev ? p.chains : undefined;
   const pane = p.pane === 'chain' && !chains ? 'motion' : (p.pane ?? 'motion');
   const [lookTab, setLookTab] = useState<LookTab>('look');
@@ -272,7 +275,7 @@ export function Operator(p: OperatorProps) {
       : [
           { id: 'motion', label: t('common:nav.motionList'), icon: 'play' },
           { id: 'expression', label: t('common:nav.expressions'), icon: 'user' },
-          { id: 'generate', label: t('common:nav.generate'), icon: 'bolt' },
+          { id: 'generate', label: t('common:nav.generate'), icon: 'bolt', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
           ...(chains ? [{ id: 'chain', label: t('operator.tab.chain'), icon: 'hub' as const }] : []),
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
