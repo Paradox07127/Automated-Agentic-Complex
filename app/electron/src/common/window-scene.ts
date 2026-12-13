@@ -10,6 +10,7 @@ export interface WindowPose {
   peek: number;
   push: number;
   climb: number;
+  rim?: { x: number; y: number };
 }
 
 export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0, climb: 0 };
@@ -39,7 +40,7 @@ export interface WindowScene {
 
 export interface WindowDecision {
   mask: number[];
-  pose: { peek: number; push: number };
+  pose: Pick<WindowPose, 'peek' | 'push' | 'rim'>;
   drag_gesture: boolean;
   covered: { window_id: number; generation: number; frame: Box } | null;
   push: { window_id: number; generation: number; direction: number; hand_y: number } | null;
@@ -125,6 +126,8 @@ const isLean = (v: unknown) => typeof v === 'number' && v >= -1 && v <= 1;
 export function readDecision(body: unknown): WindowDecision | null {
   if (!isObject(body) || !Array.isArray(body.mask) || !body.mask.every(Number.isInteger) || !isObject(body.pose)
     || !isLean(body.pose.peek) || !isSign(body.pose.push) || typeof body.drag_gesture !== 'boolean' || typeof body.why !== 'string') return null;
+  const rim = body.pose.rim;
+  if (rim !== undefined && !(isObject(rim) && Number.isFinite(rim.x) && Number.isFinite(rim.y))) return null;
   const covered = body.covered, push = body.push, recheck = body.recheck_s;
   if (covered !== null && !(isObject(covered) && Number.isInteger(covered.window_id) && Number.isInteger(covered.generation) && isBox(covered.frame))) return null;
   if (push !== null && !(isObject(push) && Number.isInteger(push.window_id) && Number.isInteger(push.generation)
@@ -136,5 +139,5 @@ export function readDecision(body: unknown): WindowDecision | null {
 /** The pose for agentd's decision over this read: the frames of its mask windows near her, in front to back order. */
 export function applyDecision(d: WindowDecision, windows: readonly SurfaceWindow[], visual: Box): WindowPose {
   const rects = fitOccluders(windows.filter(w => d.mask.includes(w.window_id) && boxIntersection(visual, w.frame) !== null).map(w => w.frame));
-  return { rects, peek: d.pose.peek, push: d.pose.push, climb: 0 };
+  return { rects, peek: d.pose.peek, push: d.pose.push, climb: 0, ...(d.pose.rim && { rim: d.pose.rim }) };
 }

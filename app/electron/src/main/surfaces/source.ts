@@ -95,6 +95,7 @@ class Connection {
   fullscreen = false;
   displayId: number | null = null;
   visual: Box | null = null;
+  stand: Box | null = null;
   playPose: WindowPose = restWindowPose;
   /** Dropped since the last scene that went out. */
   dropped = false;
@@ -280,6 +281,10 @@ export class SurfaceSource {
     if (m.type === 'hit_capsules') {
       c.capsules = readCapsules(m.capsules);
       c.capsulesGlobal = m.space === 'global';
+      const st = m.stand;
+      c.stand = c.capsulesGlobal && Array.isArray(st) && st.length === 4 &&
+        st.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && st[2] > 0 && st[3] > 0
+        ? { x: st[0], y: st[1], w: st[2], h: st[3] } : null;
       const v = m.visual;
       c.visual = c.capsulesGlobal && Array.isArray(v) && v.length === 4 &&
         v.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && v[2] > 0 && v[3] > 0
@@ -425,6 +430,8 @@ export class SurfaceSource {
     if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused?.()
       || !(play || link.capabilities.includes('opacity'))) return null;
     const visual = c.visual ?? body;
+    // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
+    if (play && c.stand && !c.dragging && !c.tracking?.attached) body = c.stand;
     const attached = c.tracking?.attached != null;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;

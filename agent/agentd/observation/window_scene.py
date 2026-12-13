@@ -69,7 +69,7 @@ def side_contact(body, window):
         for lo, hi in edge["segments"]:
             if hi >= body["y"] + 0.28 * body["h"] and lo <= body["y"] + 0.72 * body["h"] \
                     and (best is None or distance < best[0]):
-                best = (distance, {"sign": sign, "distance": distance, "hand_y": max(lo + 0.5, min(hi - 0.5, hand))})
+                best = (distance, {"sign": sign, "distance": distance, "segment": (lo, hi), "hand_y": max(lo + 0.5, min(hi - 0.5, hand))})
     return best and best[1]
 
 
@@ -81,6 +81,18 @@ def _rest(why="rest"):
 def _lean(side, body):
     """The peek's signed lean: half for a window side at her middle line, full for one SIDE_REACH past it."""
     return side["sign"] * round(0.5 + 0.5 * min(side["distance"] / (SIDE_REACH * body["w"]), 1.0), 2)
+
+
+def _rim(scene, window, side, reference):
+    """Palm target on the exposed segment, in standing body heights measured up from the feet."""
+    x = window["frame"]["x"] + (window["frame"]["w"] if side["sign"] > 0 else 0)
+    h = reference["h"]
+    y = reference["y"] + h * (0.32 if scene["y_down"] else 0.68)
+    low, high = side["segment"]
+    y = max(low, min(high, y))
+    v = (y - reference["y"]) / h
+    return {"x": round((x - reference["x"] - reference["w"] / 2) / h, 4),
+            "y": round(1 - v if scene["y_down"] else v, 4)}
 
 
 def _covered(window):
@@ -119,6 +131,7 @@ class WindowScene:
     def _clear_play(self):
         self._anchor, self._behind, self._last = None, True, None
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
+        self._support = None
         self._was = None  # her middle line's x in the last observation in play
 
     def state(self, window_id):
@@ -211,6 +224,7 @@ class WindowScene:
             reply["drag_gesture"] = scene is not None and scene["play"] and not ctx["reduce_motion"]
             return reply, None, False
         if scene["her"] == "attached":
+            self._clear_play()
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
         reply, body, windows = _rest(), scene["body"], scene["windows"]
@@ -225,6 +239,7 @@ class WindowScene:
             visual = _union_box(body, scene["visual"])
             mask = [w for w in windows if w["order"] <= anchor["order"] and _intersection(visual, w["frame"])]
         if self._full(scene, ctx, now, mask, reply, recheck):
+            self._support = None
             return self._done(reply, recheck), None, False
         reply["mask"] = [w["window_id"] for w in mask]
         self._turn_back(scene, ctx, now, anchor)
@@ -234,6 +249,7 @@ class WindowScene:
         self._partial_rule(scene, ctx, now, reply, recheck)
         if anchor is not None:
             self._peek(scene, ctx, now, anchor, reply, recheck)
+        self._rest_hand(scene, ctx, now, reply, recheck)
         climb = None  # whether she reaches its top is the body_state's window_tops[].climb, which the Director reads
         if scene["play"] and anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
                 and not ctx["stay"] and not ctx["reduce_motion"] and anchor["window_id"] not in self._no_climb:
@@ -284,7 +300,7 @@ class WindowScene:
                     if side is None:
                         continue
                     anchor = w
-                    self._brace = {"key": _key(w), "sign": side["sign"], "until": now + BRACE}
+                    self._brace = {"key": _key(w), "sign": side["sign"], "until": now + BRACE, "body": body}
                     reply["push"] = {"window_id": w["window_id"], "generation": w["generation"],
                                      "direction": -side["sign"], "hand_y": side["hand_y"]}
                     break
@@ -392,6 +408,7 @@ class WindowScene:
             contact = next(((w, s) for w in mask for s in [side_contact(body, w)] if s is not None), None)
             if elapsed < FULL_LIMIT and contact is not None and not ctx["reduce_motion"]:
                 reply["pose"]["peek"] = _lean(contact[1], body)
+                reply["pose"]["rim"] = _rim(scene, *contact, body)
                 reply["why"] = "full_cover_peek"
                 recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                 return True
@@ -465,6 +482,38 @@ class WindowScene:
         reply["covered"], reply["why"] = _covered(window), "partial_give_way"
         recheck.append(self._left(wid, now))
 
+    def _rest_hand(self, scene, ctx, now, reply, recheck):
+        """Rest a palm once per encounter with an exposed vertical rim. No window nudge or depth change."""
+        if (not scene["play"] or scene["her"] != "free" or ctx["reduce_motion"] or ctx["typing"]
+                or ctx["bust"] or scene["window_drag"] or reply["covered"] or self._contact
+                or reply["why"] not in ("front", "rest")):
+            self._support = None
+            return
+        body = scene["body"]
+        for window in scene["windows"]:
+            side = side_contact(body, window)
+            if side is None:
+                continue
+            key = (_key(window), side["sign"])
+            held = self._support
+            current = held and held["key"] == key
+            # Leave a window raised across her middle alone. She reaches from the clear side only.
+            target = _rim(scene, window, side, body)
+            if not (0 < -target["x"] * side["sign"] <= 0.28 and 0.52 <= target["y"] <= 0.78):
+                continue
+            middle = body["x"] + body["w"] / 2
+            if not current or abs(held["middle"] - middle) > body["w"] * STEP:
+                held = self._support = {"key": key, "middle": middle, "since": now}
+            elapsed = now - held["since"]
+            if elapsed < PEEK_AFTER:
+                recheck.append(PEEK_AFTER - elapsed)
+            elif elapsed < PEEK_AFTER + PEEK_HOLD[0]:
+                reply["pose"].update(push=-side["sign"], rim=target)
+                reply["why"] = "support"
+                recheck.append(PEEK_AFTER + PEEK_HOLD[0] - elapsed)
+            return
+        self._support = None
+
     def _peek(self, scene, ctx, now, anchor, reply, recheck):
         """The brace after a drop; else her lean out past the side of a window in front of her that reaches her middle
         line, after PEEK_AFTER of contact: PEEK_HOLD out, PEEK_REST back, again while the contact lasts. None from a
@@ -479,7 +528,9 @@ class WindowScene:
         if not near:
             self._brace = None
         elif brace is not None and now < brace["until"] and any(_key(w) == brace["key"] for w, _ in near):
-            reply["pose"]["push"], reply["why"] = -brace["sign"], "brace"
+            w, side = next((w, s) for w, s in near if _key(w) == brace["key"])
+            reply["pose"].update(push=-brace["sign"], rim=_rim(scene, w, side, brace["body"]))
+            reply["why"] = "brace"
             recheck.append(brace["until"] - now)
             return
         middle, c = body["x"] + body["w"] / 2, self._contact
@@ -497,12 +548,13 @@ class WindowScene:
             key = (_key(window), side["sign"])
             if c is None or c["key"] != key:
                 c = self._contact = {"key": key, "on": False, "until": now + PEEK_AFTER}
-            c.update(seen=now, side=side)
+            c.update(seen=now, side=side, rim=_rim(scene, window, side, body))
         else:
             recheck.append(PEEK_KEEP - (now - c["seen"]))
         if now >= c["until"]:
             c["on"] = not c["on"]
             c["until"] = now + self.rng.uniform(*(PEEK_HOLD if c["on"] else PEEK_REST))
         if c["on"]:
-            reply["pose"]["peek"], reply["why"] = _lean(c["side"], body), "peek"
+            reply["pose"].update(peek=_lean(c["side"], body), rim=c["rim"])
+            reply["why"] = "peek"
         recheck.append(c["until"] - now)

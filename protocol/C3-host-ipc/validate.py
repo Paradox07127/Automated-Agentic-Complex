@@ -982,6 +982,8 @@ def check_window_play(m, ctx):
     errors = check_pass_through(m, ctx)
     if any(not is_num(m.get(k)) or not -1 <= m[k] <= 1 for k in ("peek", "push", "climb")):
         errors.append("window_play needs signed pose weights between -1 and 1")
+    if "rim" in m and not (isinstance(m["rim"], dict) and all(is_num(m["rim"].get(k)) for k in ("x", "y"))):
+        errors.append("window_play.rim needs a horizontal offset and height in body heights")
     return errors
 
 

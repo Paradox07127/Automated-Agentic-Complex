@@ -441,7 +441,7 @@ class DepthTest(WindowSceneCase):
         for n in range(3):
             self.post(n * 0.1, scene([REAR], body=at(185)))
         swayed = self.post(0.3, scene([REAR], body=at(187)))
-        self.assertEqual((swayed["why"], swayed["mask"]), ("rest", []))
+        self.assertEqual((swayed["why"], swayed["mask"], swayed["push"]), ("support", [], None))
         step = self.post(0.4, scene([REAR], body=at(195)))
         self.assertEqual((step["why"], step["mask"]), ("behind", [500]), "small steps toward it add up")
 
@@ -462,6 +462,27 @@ class DepthTest(WindowSceneCase):
 
 
 class PlayTest(WindowSceneCase):
+    def test_support_without_pushing_and_release(self):
+        for sign, w in ((-1, upper(150)), (1, REAR)):
+            self.switches(window_push=False, stay_in_place=True)
+            self.post(0, scene([]))
+            self.assertEqual(self.post(0, scene([w]))["pose"]["push"], 0)
+            d = self.post(0.4, scene([w]))
+            self.assertEqual((d["why"], d["pose"]["push"], d["mask"], d["push"]), ("support", sign, [], None))
+            self.assertAlmostEqual(d["pose"]["rim"]["y"], 0.68)
+            self.assertEqual(self.post(3, scene([w]))["pose"]["push"], 0)
+            self.assertEqual(self.post(4, scene([w]))["pose"]["push"], 0)
+            self.assertNotIn("rim", self.post(5, scene([]))["pose"])
+
+    def test_support_y_down_and_interrupt(self):
+        self.post(0, scene([REAR], y_down=True))
+        d = self.post(0.4, scene([REAR], y_down=True))
+        self.assertEqual(d["pose"]["rim"], {"x": 0.1333, "y": 0.68})
+        self.assertNotIn("rim", self.post(0.5, scene([REAR], window_drag=True))["pose"])
+        self.typing(True)
+        self.post(0.6, scene([REAR]))
+        self.assertEqual(self.post(1, scene([REAR]))["pose"]["push"], 0)
+
     def test_peek_after_contact(self):
         for reduce in (False, True):
             with self.subTest(reduce_motion=reduce):

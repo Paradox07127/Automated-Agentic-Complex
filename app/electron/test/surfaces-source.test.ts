@@ -130,6 +130,20 @@ function playing(s: ReturnType<typeof setup>) {
   s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] });
 }
 
+test('the window rim stays fixed when extending a hand widens the silhouette', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 641, x: 390, y: 100, w: 380, h: 700 }]);
+  playing(s);
+  const rim = { x: 0.14, y: 0.68 };
+  s.decide(() => ({ pose: { peek: 0, push: 1, rim }, why: 'support' }));
+  s.message({ type: 'hit_capsules', space: 'global', stand: [300, 450, 100, 280],
+    capsules: [{ a: [350, 500], b: [490, 680], r: 50 }] });
+  await s.step(200);
+  await s.step(200);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.body, { x: 300, y: 450, w: 100, h: 280 });
+  assert.deepEqual(s.pose(), { rects: [], peek: 0, push: 1, climb: 0, rim });
+});
+
 test('stay mode with a window over her posts a scene and applies agentd\'s front decision (no indefinite mask)', async () => {
   const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setStay(true);
