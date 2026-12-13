@@ -20,10 +20,10 @@ describe('shared approval and question cards', () => {
     expect(onDecide).toHaveBeenCalledWith('deny');
   });
 
-  it('submits free text without picking an option and shows 不限时', () => {
+  it('submits free text without picking an option; with no deadline it writes no time left', () => {
     const onAnswer = vi.fn();
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} compact onAnswer={onAnswer} />);
-    expect(screen.getByText(/不限时/)).toBeTruthy();
+    expect(screen.queryByText(/不限时/)).toBeNull();
     fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列，但放最后' } });
     fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
     expect(Object.values(onAnswer.mock.calls[0]![0])).toEqual([['单列，但放最后']]);

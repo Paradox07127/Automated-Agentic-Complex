@@ -134,6 +134,6 @@ describe('a failed /turns read', () => {
     );
     const thread = await screen.findByRole('region', { name: '消息' });
     await within(thread).findByRole('button', { name: '重试' });
-    expect(within(thread).queryByRole('button', { name: '你能帮我做些什么？' })).toBeNull();
+    expect(within(thread).queryByRole('button', { name: '帮我想想晚饭吃什么' })).toBeNull();
   });
 });

@@ -130,9 +130,11 @@
   box-shadow: inset 3px 0 0 var(--ef-mission-accent);
 }
 
+/* The step she waits on draws no cell: the diamond on the rail and its title, with the papers right under it. */
 .q[data-s='waiting'] .qb {
   grid-template-columns: minmax(0, 1fr);
-  box-shadow: inset 3px 0 0 var(--ef-accent);
+  padding-inline: 0;
+  background: none;
 }
 
 .q[data-s='failed'] .qb {

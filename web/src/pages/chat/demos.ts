@@ -10,7 +10,7 @@ export const demos: Demo[] = [
   { name: 'full-turn', params: { demo: 'full', turn: 'tr7' } }, // 链接指向的一轮，含后端未提供的字段
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
   { name: 'loading', params: { state: 'loading' } }, // 加载
-  { name: 'empty', params: { state: 'empty' } }, // 没有对话：新建对话
+  { name: 'empty', params: { state: 'empty' } }, // 没有对话：输入框和示例句，发出第一句时建话题
   { name: 'error', params: { state: 'error' } }, // 读取失败
   { name: 'disconnected', params: { demo: 'disconnected' } }, // 后台断开：保留上次数据并标时间、查看诊断、重试
   { name: 'sendfail', params: { demo: 'sendfail' } }, // 发送失败：原因 + 重新发送，保留原文

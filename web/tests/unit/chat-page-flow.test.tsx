@@ -281,8 +281,8 @@ describe('text and files put into the input from the page', () => {
       </QueryClientProvider>,
     );
     const thread = await screen.findByRole('region', { name: '消息' });
-    fireEvent.click(await within(thread).findByRole('button', { name: '你能帮我做些什么？' }));
-    expect(box(thread).value).toBe('你能帮我做些什么？');
+    fireEvent.click(await within(thread).findByRole('button', { name: '帮我想想晚饭吃什么' }));
+    expect(box(thread).value).toBe('帮我想想晚饭吃什么');
     type(thread, '');
     fireEvent.click(tab('示例甲'));
     await within(thread).findByRole('textbox', { name: '消息' });

@@ -46,7 +46,15 @@ describe('chat page', () => {
     expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10月27日$/);
     const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
     const reply = tag.closest<HTMLElement>('[data-kind="ai"]')!;
-    expect(within(reply).getByRole('button', { name: /引用记忆 2 条/ })).toBeTruthy();
+    expect(within(reply).queryByRole('button', { name: /引用/ })).toBeNull();
+  });
+
+  it('the memories a reply used open from its right-click menu', async () => {
+    const thread = await mount('&demo=full');
+    const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
+    fireEvent.contextMenu(tag.closest<HTMLElement>('[data-kind="ai"]')!.querySelector('[data-bub]')!, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看引用的 2 条记忆' }));
+    expect(window.location.hash).toContain('/memory?view=about&sel=');
   });
 
   it('a reply’s right-click menu opens its turn in 诊断 › 对话轮次', async () => {

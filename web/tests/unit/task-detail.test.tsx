@@ -84,7 +84,7 @@ describe('task detail: a decision sits in the step she waits on', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['拒绝', '当前任务均允许', '批准']);
   });
 
-  it('a version waiting for review is one paper with 接受 v2 as the yellow button; an open question takes the yellow instead', () => {
+  it('a version waiting for review is one paper with 接受 v2 as the yellow button; with an open question no button is yellow, its options answer it', () => {
     const alone = mount(T1, { questions: [] });
     const accept = screen.getByRole('button', { name: '接受 v2' });
     const paper = accept.closest('[data-theme="light"]') as HTMLElement;
@@ -93,7 +93,8 @@ describe('task detail: a decision sits in the step she waits on', () => {
     cleanup();
     const asked = mount(T1);
     expect(screen.getByRole('button', { name: '接受 v2' }).getAttribute('data-variant')).not.toBe('primary');
-    expect(asked.container.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
+    expect(asked.container.querySelectorAll('[data-variant="primary"]')).toHaveLength(0);
+    expect(within(asked.container.querySelector('[data-stub="QuestionBox"]') as HTMLElement).getAllByRole('option')).toHaveLength(3);
   });
 
   it('a failed task leads with its reason in the red band and keeps its steps', () => {

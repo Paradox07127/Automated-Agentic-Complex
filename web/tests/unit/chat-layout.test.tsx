@@ -6,6 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { MESSAGES, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { ChatBar, type ChatBarProps } from '../../src/pages/chat/ChatBar';
 import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -17,7 +18,7 @@ beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
 // The run state is in the header, the task opens in the right column (not a Sheet), tool rows and the
-// inline task are the prototype's own rows, and an empty page offers 新建对话.
+// inline task are the prototype's own rows, and a page with no topic offers the input with example lines.
 
 afterEach(() => {
   cleanup();
@@ -76,6 +77,26 @@ describe('chat: run state', () => {
     await mountDefault();
     expect(screen.getByText(/^执行中/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+  });
+
+  const bar = (p: Partial<ChatBarProps>) => render(<ChatBar tabs={null} status elsewhere={false} run={null} canStop={false} doneSteps={0} totalSteps={0} onStop={() => {}} {...p} />).container;
+
+  it('shows no run state and no 停止 while nothing runs', () => {
+    const c = bar({});
+    expect(c.textContent).toBe('');
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+  });
+
+  it('says she works in another chat, with nothing to stop here', () => {
+    bar({ elsewhere: true });
+    expect(screen.getByText('角色在其他对话中执行')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+  });
+
+  it('keeps 停止朗读 while she speaks with nothing running', () => {
+    bar({ onStopSpeech: () => {} });
+    expect(screen.getByRole('button', { name: '停止朗读' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 });
 
@@ -137,13 +158,15 @@ describe('chat: read-only side answers', () => {
   });
 });
 
-describe('chat: empty state', () => {
-  it('says 还没有对话 once and offers 新建对话, without an input', async () => {
+describe('chat: no topic yet', () => {
+  it('offers the input and three everyday lines, no 新建对话 step; a line goes into the input', async () => {
     const thread = await mountChat('&state=empty');
-    expect(within(thread).getByText('尚无对话')).toBeTruthy();
-    expect(screen.getAllByText('尚无对话')).toHaveLength(1);
-    expect(within(thread).getByRole('button', { name: /新建对话/ })).toBeTruthy();
-    expect(within(thread).queryByRole('textbox', { name: '消息' })).toBeNull();
+    expect(within(thread).queryByText('尚无对话')).toBeNull();
+    expect(within(thread).queryByRole('button', { name: /新建对话/ })).toBeNull();
+    const lines = ['早上好呀', '今天有点累，陪我聊聊天', '帮我想想晚饭吃什么'];
+    for (const name of lines) expect(within(thread).getByRole('button', { name })).toBeTruthy();
+    fireEvent.click(within(thread).getByRole('button', { name: lines[1] }));
+    expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe(lines[1]);
   });
 });
 

@@ -4,9 +4,7 @@
     "notOnDesk": "The Operator isn’t on the desktop",
     "listFailed": "Couldn’t load chats: the background service isn’t responding",
     "older": "Load Earlier Messages",
-    "thisChat": "This chat",
-    "empty": "No Chats Yet",
-    "newChat": "New Chat"
+    "thisChat": "This chat"
   },
   "gate": {
     "off": "AI Chat is turned off in Settings › AI Engine. The Operator won’t reply to messages or record new chats."
@@ -18,8 +16,7 @@
   "bar": {
     "step": " │ Step <cur>{{cur}}</cur><total>/{{total}}</total>",
     "elsewhere": "The Operator is working in another chat",
-    "stopSpeech": "Stop Speaking",
-    "noRun": "No task is running"
+    "stopSpeech": "Stop Speaking"
   },
   "readBanner": {
     "disconnected": "The background service isn’t running: chats and tasks show the last data read",
@@ -148,9 +145,9 @@
     "incomplete": "Live output was interrupted; the full reply will show once it’s done"
   },
   "examples": {
-    "help": "What can you help me with?",
-    "recap": "Help me recap what I did today",
-    "remember": "Remember: I like short answers"
+    "morning": "Good morning!",
+    "tired": "I’m a bit tired today. Keep me company?",
+    "dinner": "Help me decide what to have for dinner"
   },
   "turn": {
     "state": {
@@ -178,13 +175,13 @@
   },
   "memTags": {
     "learned_one": "+ <num>{{count}}</num> new memory",
-    "learned_other": "+ <num>{{count}}</num> new memories",
-    "used_one": "Used <num>{{count}}</num> memory",
-    "used_other": "Used <num>{{count}}</num> memories"
+    "learned_other": "+ <num>{{count}}</num> new memories"
   },
   "menu": {
     "label": "Message actions",
     "quote": "Quote Reply",
+    "used_one": "View {{count}} Used Memory",
+    "used_other": "View {{count}} Used Memories",
     "trace": "View This Turn in Diagnostics"
   },
   "code": {

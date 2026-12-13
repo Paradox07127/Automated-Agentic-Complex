@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {  T2 } from '../../src/mock/fixtures/ids';
+import { T1, T2 } from '../../src/mock/fixtures/ids';
 import { collectErrors } from './shots.ts';
 
 test('approval: Esc on the approval paper only leaves; nothing is denied', async ({ page }) => {
@@ -23,4 +23,12 @@ test('tasks: the empty 定时 headline wraps at 800×600 and keeps both marks ro
   expect((await line.boundingBox())!.height).toBeGreaterThan(40);
   const marks = await line.evaluate((b) => ['::before', '::after'].map((p) => getComputedStyle(b, p).width));
   expect(marks).toEqual(['16px', '16px']);
+});
+
+test('tasks: the step her question waits on draws no plate of its own; the question paper sits under its title', async ({ page }) => {
+  await page.goto(`main.html#/tasks?plugins=all&sel=${encodeURIComponent(T1)}&still=1`);
+  const paper = page.locator('[data-stub="QuestionBox"]').first();
+  await expect(paper).toBeVisible();
+  const body = paper.locator('xpath=ancestor::*[@data-s="waiting"][1]/div[2]');
+  expect(await body.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow])).toEqual(['rgba(0, 0, 0, 0)', 'none']);
 });

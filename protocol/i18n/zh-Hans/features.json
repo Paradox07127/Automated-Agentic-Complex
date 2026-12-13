@@ -95,8 +95,9 @@
       "goTerminal": "去终端 ↗"
     },
     "question": {
-      "noLimit": "不限时 │",
       "answered": "✓ 已回答",
+      "answeredWith": "已回答：{{answer}}",
+      "undoWithin": "{{seconds}} 秒内可撤销",
       "options": "选项",
       "optionsFor": "选项：{{question}}",
       "writeAnswer": "写下回答",

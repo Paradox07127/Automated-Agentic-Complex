@@ -95,8 +95,9 @@
       "goTerminal": "Go to Terminal ↗"
     },
     "question": {
-      "noLimit": "No limit │",
       "answered": "✓ Answered",
+      "answeredWith": "Answered: {{answer}}",
+      "undoWithin": "Undo within {{seconds}} s",
       "options": "Options",
       "optionsFor": "Options: {{question}}",
       "writeAnswer": "Write an answer",

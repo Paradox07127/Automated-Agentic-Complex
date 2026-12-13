@@ -188,7 +188,7 @@ export function CodeReviewPaper({ verify, onReview }: { verify: { exit_code: num
 }
 
 /** Her question: QuestionBox on paper. */
-export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void; onCancel: () => void }) {
+export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown>; onCancel: () => void }) {
   return (
     <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
       <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />

@@ -23,7 +23,9 @@ export interface TextMessageProps extends MessageMenuProps {
   streaming?: boolean;
   /** Its turn is open in 轮次详情. */
   selected?: boolean;
+  /** The memories the reply used: its menu opens them. */
   mems?: TiMem[];
+  /** The memories it added: 「新增记忆 n 条」 below it. */
   learned?: TiMem[];
   /** Her head picture; without it her head shows the first character of `roleName`. */
   headUrl?: string | undefined;
@@ -61,25 +63,6 @@ export function Head({ name, url }: { name?: string | undefined; url?: string | 
   );
 }
 
-/** 「新增记忆 n 条」「引用记忆 n 条」 chips under her reply. */
-export function MemTags({ mems = [], learned = [] }: { mems?: TiMem[]; learned?: TiMem[] }) {
-  const { t } = useTranslation('chat');
-  return (
-    <>
-      {learned.length > 0 && (
-        <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
-          <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
-        </Btn>
-      )}
-      {mems.length > 0 && (
-        <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: mems[0]?.id ?? '' })}>
-          <Trans t={t} i18nKey="memTags.used" count={mems.length} components={{ num: <span className="num" /> }} />
-        </Btn>
-      )}
-    </>
-  );
-}
-
 /** Who and when, for screen readers; the page shows time only as lines between messages. */
 export function Who({ name, at, via }: { name: string; at: number; via?: string | undefined }) {
   return (
@@ -89,13 +72,12 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
   );
 }
 
-/** User line (dark bubble on the right) or her reply (bubble beside her head on the left), with her memory chips below. */
-export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, selected, mems, learned, headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
+/** User line (dark bubble on the right) or her reply (bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
+export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, selected, mems, learned = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation('chat');
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
-  const tags = !mine && ((mems?.length ?? 0) > 0 || (learned?.length ?? 0) > 0);
-  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps);
+  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
   return (
     <div className={styles.msg} data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
@@ -105,9 +87,11 @@ export function TextMessage({ mine, at, text, roleName, latest, state, source, s
           {(text || streaming) && <MessageText text={text} streaming={streaming} />}
           {ended && <p className={styles.ended}>■ {ended}</p>}
         </div>
-        {tags && (
+        {!mine && learned.length > 0 && (
           <span className={styles.foot}>
-            <MemTags mems={mems} learned={learned} />
+            <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
+              <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
+            </Btn>
           </span>
         )}
       </div>

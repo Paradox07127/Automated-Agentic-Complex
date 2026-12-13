@@ -40,7 +40,7 @@
   max-width: none;
 }
 
-/* The answer form spans the card: its decision bar fits on one line. */
+/* The answer form spans the card: its foot fits on one line. */
 .qcard > :global([data-stub='QuestionBox']) {
   max-width: none;
 }

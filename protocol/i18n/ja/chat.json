@@ -4,9 +4,7 @@
     "notOnDesk": "オペレーターがデスクトップにいません",
     "listFailed": "会話を読み込めませんでした：バックグラウンドサービスが応答しません",
     "older": "以前のメッセージを読み込む",
-    "thisChat": "現在の会話",
-    "empty": "会話はまだありません",
-    "newChat": "新しい会話"
+    "thisChat": "現在の会話"
   },
   "gate": {
     "off": "「設定 › AIエンジン」で「AIチャット」がOFFになっています。オペレーターはメッセージに返答せず、新しい会話も記録しません。"
@@ -18,8 +16,7 @@
   "bar": {
     "step": " │ ステップ <cur>{{cur}}</cur><total>/{{total}}</total>",
     "elsewhere": "オペレーターは別の会話で実行中です",
-    "stopSpeech": "読み上げ停止",
-    "noRun": "実行中のタスクはありません"
+    "stopSpeech": "読み上げ停止"
   },
   "readBanner": {
     "disconnected": "バックグラウンドサービスが停止しています：会話とタスクは最後に読み込んだデータを表示しています",
@@ -143,9 +140,9 @@
     "incomplete": "リアルタイム出力が途切れました。返答の完了後にすべて表示されます"
   },
   "examples": {
-    "help": "何を手伝ってくれるの？",
-    "recap": "今日やったことを振り返って",
-    "remember": "覚えておいて：短い返事が好き"
+    "morning": "おはよう！",
+    "tired": "今日はちょっと疲れた。話し相手になって",
+    "dinner": "晩ごはん何にするか一緒に考えて"
   },
   "turn": {
     "state": {
@@ -172,12 +169,12 @@
     "user": "ユーザー"
   },
   "memTags": {
-    "learned_other": "+ 新しい記憶 <num>{{count}}</num> 件",
-    "used_other": "記憶を <num>{{count}}</num> 件参照"
+    "learned_other": "+ 新しい記憶 <num>{{count}}</num> 件"
   },
   "menu": {
     "label": "メッセージ操作",
     "quote": "引用して返信",
+    "used_other": "参照した記憶 {{count}} 件を見る",
     "trace": "診断でこのターンを確認"
   },
   "code": {

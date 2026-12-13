@@ -63,6 +63,7 @@ describe('⌘K actions', () => {
 describe('QuestionBox next to another primary', () => {
   it('secondaryEmphasis turns 提交回答 into a secondary button', () => {
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} secondaryEmphasis />);
+    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列' } });
     expect(screen.getByRole('button', { name: '提交回答' }).getAttribute('data-variant')).toBe('secondary');
   });
 });

@@ -9,7 +9,7 @@ import styles from './Chat.module.css';
 export interface ChatBarProps {
   /** The character tabs, in the header after the title. */
   tabs: ReactNode;
-  /** Show the run state and 停止: a topic is open. */
+  /** A topic is open: the run state and 停止 may show. */
   status: boolean;
   /** agentd is busy with another conversation's run or line. */
   elsewhere: boolean;
@@ -22,39 +22,44 @@ export interface ChatBarProps {
   onStopSpeech?: () => void;
 }
 
-/** The page header: character tabs, and at the right the run state, then 停止 (and 停止朗读 while she speaks). */
+/** The page header: character tabs, and at the right the run state with 停止 while something runs here, or why she can't take a line while she works in another chat; 停止朗读 while she speaks. */
 export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, totalSteps, onStop, onStopSpeech }: ChatBarProps) {
   const { t } = useTranslation(['chat', 'common']);
   const cur = Math.min(totalSteps, doneSteps + 1);
-  const right = status ? (
+  const stoppable = status && canStop;
+  const right = stoppable ? (
     <span className={styles.run}>
-      <RunRing state={run?.state ?? (canStop ? 'running' : 'idle')} phase={run?.phase ?? undefined} />
-      {canStop ? (
-        <span>
-          {t('common:status.working')}
-          {totalSteps > 0 && (
-            <span data-fold="1">
-              <Trans t={t} i18nKey="bar.step" values={{ cur, total: totalSteps }} components={{ cur: <b className="num" />, total: <small className="num" /> }} />
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className={styles.idle}>{elsewhere ? t('bar.elsewhere') : t('common:status.idle')}</span>
-      )}
+      <RunRing state={run?.state ?? 'running'} phase={run?.phase ?? undefined} />
+      <span>
+        {t('common:status.working')}
+        {totalSteps > 0 && (
+          <span data-fold="1">
+            <Trans t={t} i18nKey="bar.step" values={{ cur, total: totalSteps }} components={{ cur: <b className="num" />, total: <small className="num" /> }} />
+          </span>
+        )}
+      </span>
+    </span>
+  ) : status && elsewhere ? (
+    <span className={styles.run}>
+      <RunRing state={run?.state ?? 'idle'} phase={run?.phase ?? undefined} />
+      <span className={styles.idle}>{t('bar.elsewhere')}</span>
     </span>
   ) : undefined;
   // The bar's action slot never cuts: the readout before it drops its steps, then folds away, in a narrow window.
-  const action = status ? (
-    <span className={styles.head}>
-      {onStopSpeech && (
-        <Btn size="sm" variant="ghost" onClick={onStopSpeech}>
-          {t('bar.stopSpeech')}
-        </Btn>
-      )}
-      <Btn size="sm" variant="ghost" disabled={!canStop} disabledReason={t('bar.noRun')} onClick={onStop}>
-        {t('common:actions.stop')}
-      </Btn>
-    </span>
-  ) : undefined;
+  const action =
+    stoppable || (status && onStopSpeech) ? (
+      <span className={styles.head}>
+        {onStopSpeech && (
+          <Btn size="sm" variant="ghost" onClick={onStopSpeech}>
+            {t('bar.stopSpeech')}
+          </Btn>
+        )}
+        {stoppable && (
+          <Btn size="sm" variant="ghost" onClick={onStop}>
+            {t('common:actions.stop')}
+          </Btn>
+        )}
+      </span>
+    ) : undefined;
   return <PageHeaderSlot tabs={tabs} right={right} action={action} />;
 }

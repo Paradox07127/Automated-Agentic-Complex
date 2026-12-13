@@ -22,12 +22,13 @@ const demo = <T,>(list: Array<{ name: string; props: T }>, name: string): T => {
 };
 
 describe('DecisionBar on questions and reviews', () => {
-  it('QuestionBox submits and cancels from a question DecisionBar', () => {
+  it('QuestionBox has no decision bar: 取消请求 in its foot, 提交回答 only once an answer is typed', () => {
     const { container } = render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} onCancel={() => {}} />);
-    const bar = container.querySelector('[data-stub="DecisionBar"][data-kind="question"]') as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(within(bar).getByRole('button', { name: '提交回答' })).toBeTruthy();
-    expect(within(bar).getByRole('button', { name: '取消请求' })).toBeTruthy();
+    expect(container.querySelector('[data-stub="DecisionBar"]')).toBeNull();
+    expect(screen.getByRole('button', { name: '取消请求' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '提交回答' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列' } });
+    expect(screen.getByRole('button', { name: '提交回答' })).toBeTruthy();
   });
 
   it('the drawer decision row is a review DecisionBar', () => {

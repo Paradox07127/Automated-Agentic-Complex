@@ -26,7 +26,21 @@ function timeLine(at: number, now: number) {
   return `${d.toLocaleDateString(intlLocale(), { month: 'short', day: '2-digit' })} ${formatClock(at)}`;
 }
 
-const EXAMPLES = ['help', 'recap', 'remember'] as const;
+const EXAMPLES = ['morning', 'tired', 'dinner'] as const;
+
+/** Example lines for a conversation with nothing in it yet; a click puts one in the composer. */
+export function Examples({ onPick }: { onPick: (text: string) => void }) {
+  const { t } = useTranslation('chat');
+  return (
+    <div className={styles.examples}>
+      {EXAMPLES.map((id) => (
+        <Btn key={id} size="sm" variant="secondary" onClick={() => onPick(t(`examples.${id}`))}>
+          {t(`examples.${id}`)}
+        </Btn>
+      ))}
+    </div>
+  );
+}
 
 /** Keys by turn, task or request id; the user's lines and side replies have none, so time and text, told apart by their order. */
 function keysOf(messages: Message[]): string[] {
@@ -75,7 +89,7 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
   /** The turn a link points at: its reply is marked. */
   selectedTurn?: string | null;
   onOpenDrawer: (taskId?: string) => void;
-  onAnswer: (questionId: string, answers: Record<string, string[]>) => void;
+  onAnswer: (questionId: string, answers: Record<string, string[]>) => void | Promise<unknown>;
   onCancelQuestion: (questionId: string) => void;
   onQueueSide: (text: string) => void;
   /** Why 派发任务 is off, else null. */
@@ -111,18 +125,7 @@ export function MessageList(p: MessageListProps) {
     last = s;
     return f;
   });
-  if (messages.length === 0 && p.onExample) {
-    const onExample = p.onExample;
-    return (
-      <div className={styles.examples}>
-        {EXAMPLES.map((id) => (
-          <Btn key={id} size="sm" variant="secondary" onClick={() => onExample(t(`examples.${id}`))}>
-            {t(`examples.${id}`)}
-          </Btn>
-        ))}
-      </div>
-    );
-  }
+  if (messages.length === 0 && p.onExample) return <Examples onPick={p.onExample} />;
   const row = (m: Message, i: number) => {
     switch (m.kind) {
       case 'me':

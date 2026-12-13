@@ -9,7 +9,7 @@ import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
-import { Btn, Empty, ErrBar, Skel } from '../../ui';
+import { Btn, ErrBar, Skel } from '../../ui';
 import { emptyLocal, type TasksLocal } from '../tasks/model';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
@@ -22,7 +22,7 @@ import { ConvList, sameDay, whenOf } from './ConvList';
 import { DlgHead } from './DlgHead';
 import { LiveTail } from './LiveTail';
 import { manageItems } from './manage';
-import { MessageList } from './MessageList';
+import { Examples, MessageList } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { initialRp, type Rp } from './RightPanel';
 import { RosterEnd } from './RosterEnd';
@@ -230,6 +230,9 @@ export function ChatPage() {
   const listFailed = convs.isError && !convs.data;
   // No character to read topics of, though both reads are done: an end state with its way out, not a skeleton.
   const noChar = character == null && !chars.isPending && !presentQ.isPending;
+  // No topic yet: the input is there with example lines, and the first line opens a topic.
+  const fresh = empty && !noChar && (state == null || state === 'empty');
+  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})} />;
   let body;
   if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending)))) body = <Skel rows={6} />;
   else if (noChar)
@@ -243,7 +246,7 @@ export function ChatPage() {
       />
     );
   else if (listFailed) body = <ErrBar message={t('page.listFailed')} onRetry={() => void convs.refetch()} />;
-  else if (empty) body = null;
+  else if (empty) body = tail;
   else
     body = (
       <>
@@ -276,7 +279,7 @@ export function ChatPage() {
           onReceipt={receipt}
           onAnswer={(id, a) => {
             const r = findRequest(id);
-            if (r) void actions.answer(r, a);
+            return r ? actions.answer(r, a) : undefined;
           }}
           onCancelQuestion={(id) => {
             const r = findRequest(id);
@@ -288,7 +291,7 @@ export function ChatPage() {
           {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})}
           {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: conv }) } : {})}
         />
-        <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})} />
+        {tail}
       </>
     );
 
@@ -364,16 +367,16 @@ export function ChatPage() {
         }}>{motion.node}
         {current && !empty && state == null && <DlgHead title={current.title} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
-        {empty ? (
+        {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
-            <Empty icon="send" title={t('page.empty')} action={<Btn variant="primary" icon="plus" tail="plus" onClick={() => void actions.newConversation()}>{t('page.newChat')}</Btn>} />
+            <Examples onPick={(text) => setDraft({ text, topic: null })} />
           </ChatEmpty>
         ) : (
           <div className={styles.msgs} ref={scroller} data-g="messages">
             <div className={styles.col}>{body}</div>
           </div>
         )}
-        {((current != null && state == null && !empty) || listFailed) && (
+        {((current != null && state == null && !empty) || fresh || listFailed) && (
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
               roleName={roleName} modelError={modelError}

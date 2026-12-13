@@ -95,8 +95,9 @@
       "goTerminal": "ターミナルへ ↗"
     },
     "question": {
-      "noLimit": "期限なし │",
       "answered": "✓ 回答済み",
+      "answeredWith": "回答済み：{{answer}}",
+      "undoWithin": "{{seconds}} 秒以内なら元に戻せます",
       "options": "選択肢",
       "optionsFor": "選択肢：{{question}}",
       "writeAnswer": "回答を書く",

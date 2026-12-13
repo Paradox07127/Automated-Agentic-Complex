@@ -1402,9 +1402,7 @@ export interface Resources {
       "notOnDesk": "角色不在桌面上",
       "listFailed": "读取对话失败：后台服务没有响应",
       "older": "加载更早的消息",
-      "thisChat": "当前对话",
-      "empty": "尚无对话",
-      "newChat": "新建对话"
+      "thisChat": "当前对话"
     },
     "gate": {
       "off": "已在「设置 › 内核」中关闭「AI 对话」，角色将停止回复消息且不记录新对话。"
@@ -1416,8 +1414,7 @@ export interface Resources {
     "bar": {
       "step": " │ 第 <cur>{{cur}}</cur><total>/{{total}}</total> 步",
       "elsewhere": "角色在其他对话中执行",
-      "stopSpeech": "停止朗读",
-      "noRun": "没有执行中的任务"
+      "stopSpeech": "停止朗读"
     },
     "readBanner": {
       "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
@@ -1541,9 +1538,9 @@ export interface Resources {
       "incomplete": "实时输出曾中断，回复完成后将显示完整内容"
     },
     "examples": {
-      "help": "你能帮我做些什么？",
-      "recap": "帮我回顾一下今天做了什么",
-      "remember": "记住：我喜欢简短的回答"
+      "morning": "早上好呀",
+      "tired": "今天有点累，陪我聊聊天",
+      "dinner": "帮我想想晚饭吃什么"
     },
     "turn": {
       "state": {
@@ -1570,12 +1567,12 @@ export interface Resources {
       "user": "用户"
     },
     "memTags": {
-      "learned_other": "+ 新增记忆 <num>{{count}}</num> 条",
-      "used_other": "引用记忆 <num>{{count}}</num> 条"
+      "learned_other": "+ 新增记忆 <num>{{count}}</num> 条"
     },
     "menu": {
       "label": "消息操作",
       "quote": "引用回复",
+      "used_other": "查看引用的 {{count}} 条记忆",
       "trace": "在诊断中查看此轮"
     },
     "code": {
@@ -3305,8 +3302,9 @@ export interface Resources {
         "goTerminal": "去终端 ↗"
       },
       "question": {
-        "noLimit": "不限时 │",
         "answered": "✓ 已回答",
+        "answeredWith": "已回答：{{answer}}",
+        "undoWithin": "{{seconds}} 秒内可撤销",
         "options": "选项",
         "optionsFor": "选项：{{question}}",
         "writeAnswer": "写下回答",

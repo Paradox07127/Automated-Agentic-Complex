@@ -24,8 +24,8 @@ export interface QuestionCardProps {
   answered: string | null;
   /** Cancelled here (after the undo window). */
   cancelled?: boolean;
-  /** Every question id with 1–2 answers (option, text). */
-  onAnswer: (answers: Record<string, string[]>) => void;
+  /** Every question id with 1–2 answers (option, text); the card waits on a returned promise. */
+  onAnswer: (answers: Record<string, string[]>) => void | Promise<unknown>;
   /** Sent once the 5 s undo window has passed. */
   onCancel: () => void;
   /** Her head picture; without it the first character of `roleName`. */

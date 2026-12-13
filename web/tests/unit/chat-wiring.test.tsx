@@ -386,11 +386,32 @@ describe('chat writes', () => {
       return n!;
     });
     fireEvent.click(within(card).getByRole('option', { name: '包含' }));
-    fireEvent.click(within(card).getByRole('button', { name: '提交回答' }));
+    expect(within(card).getByRole('button', { name: '撤销' })).toBeTruthy();
+    expect(b.of('POST', `/agent/interactions/${Q1}/answer`)).toHaveLength(0);
+    // Leaving the page sends a held answer at once, without its 5 s.
+    window.dispatchEvent(new Event('pagehide'));
     await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/answer`)).toHaveLength(1));
     const q1 = WIRE_INTERACTIONS.find((q) => q.request_id === Q1)!;
     expect(b.of('POST', `/agent/interactions/${Q1}/answer`)[0]!.body).toEqual({ expected_version: q1.revision, answers: { scope: ['包含'] } });
     expect(await within(card).findByText('已回答：包含')).toBeTruthy();
+  });
+
+  it('with no topic yet the input is there; the first line opens a topic and goes to it', async () => {
+    const made = { ...WIRE_CONVERSATIONS.find((c) => c.id === C1)!, id: 'conv-new', title: '', active: true, pinned: false, archived: false };
+    let rows: (typeof WIRE_CONVERSATIONS)[number][] = [];
+    const b = bridge([
+      { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: rows, busy: false } }) },
+      { method: 'POST', path: '/conversations', handler: () => ((rows = [made]), { status: 201, body: made }) },
+      { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: [], before: null } }) },
+      { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-new', generation: 1 } }) },
+    ]);
+    const thread = await mount();
+    fireEvent.click(await within(thread).findByRole('button', { name: '帮我想想晚饭吃什么' }));
+    expect(within(thread).queryByRole('button', { name: /新建对话/ })).toBeNull();
+    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(b.of('POST', '/conversations/conv-new/messages')).toHaveLength(1));
+    expect(b.calls.filter((c) => c.method === 'POST' && c.path === '/conversations')).toHaveLength(1);
+    expect(b.of('POST', '/conversations/conv-new/messages')[0]!.body).toEqual({ text: '帮我想想晚饭吃什么' });
   });
 
   it('renames, pins and archives with the row revision; undo sends the revision agentd returned', async () => {

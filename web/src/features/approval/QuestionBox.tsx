@@ -1,13 +1,17 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CountdownRing } from '../../charts';
 import { type Question } from '../../domain';
-import { Btn, OptionRow, TextArea, useCountdown } from '../../ui';
-import { DecisionBar } from './DecisionBar';
+import { Btn, OptionRow, Receipt, TextArea, useCountdown } from '../../ui';
+import { TimeLeft } from './ApprovalCard';
 import { WaitMeter } from './WaitMeter';
 import styles from './QuestionBox.module.css';
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；每题选项或文字任一非空才能提交；没有期限时写「不限时 · 等了 N 分钟」；主窗口里提交和取消在「等你决定」条里，桌面紧凑版是一行小按钮。 */
+/** Seconds an answer can still be undone before it is sent. */
+const UNDO_S = 5;
+
+type Answers = Record<string, string[]>;
+
+/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。主窗口里一道题的卡点选项就回答，文字用回车提交，答案先留 5 秒可撤销再发出；桌面紧凑版是一行小按钮。 */
 export interface QuestionBoxProps {
   /** 提问数据 */
   question: Question;
@@ -21,8 +25,8 @@ export interface QuestionBoxProps {
   text?: string;
   /** 第一题选择或输入 */
   onChange?: (next: { selected: string | null; text: string }) => void;
-  /** 提交：每个题目 id 对应 1–2 条回答（选项、文字） */
-  onAnswer?: (answers: Record<string, string[]>) => void;
+  /** 提交：每个题目 id 对应 1–2 条回答（选项、文字）；返回 Promise 时卡片等它结束，期间不再收回答 */
+  onAnswer?: (answers: Answers) => void | Promise<unknown>;
   /** 取消请求 */
   onCancel?: () => void;
   /** 同屏已有别的黄色主按钮（如对话页的发送）：提交回答降为 secondary */
@@ -33,8 +37,21 @@ type Draft = { selected: string | null; text: string };
 
 const answerOf = (d: Draft | undefined): string[] => [d?.selected ?? '', d?.text.trim() ?? ''].filter((x) => x.length > 0);
 
+/** ↑↓←→ step through the options, 1–9 jump to one; ⏎ or a click answers with it. */
+function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
+  const opts = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
+  const at = opts.indexOf(document.activeElement as HTMLElement);
+  const to = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? at - 1 : /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
+  const next = to == null ? undefined : opts[to];
+  if (!next) return;
+  // The tasks page moves its list on ↑↓ from the document.
+  e.preventDefault();
+  e.stopPropagation();
+  next.focus();
+}
+
 export function QuestionBox({ question, now, compact, selected = null, text = '', onChange, onAnswer, onCancel, secondaryEmphasis }: QuestionBoxProps) {
-  const { t } = useTranslation('features');
+  const { t } = useTranslation(['features', 'common']);
   const items = question.questions;
   const firstId = items[0]?.id ?? '';
   const [drafts, setDrafts] = useState<Record<string, Draft>>({ [firstId]: { selected, text } });
@@ -45,6 +62,63 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   }
   const left = useCountdown(question.seconds_left, !question.resolved);
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
+  const oneTap = !compact && items.length === 1;
+  const typed = (drafts[firstId]?.text.trim() ?? '') !== '';
+
+  // An answer is held here for UNDO_S, then sent; leaving the page or the card going away sends it at once.
+  const [held, setHeld] = useState<{ text: string; sending: boolean } | null>(null);
+  const unsent = useRef<Answers | null>(null);
+  const send = useRef(onAnswer);
+  const alive = useRef(true);
+  const root = useRef<HTMLFormElement>(null);
+  const undoBtn = useRef<HTMLButtonElement>(null);
+  const refocus = useRef<number | null>(null);
+  useEffect(() => {
+    send.current = onAnswer;
+  });
+  const go = () => {
+    const a = unsent.current;
+    if (!a) return;
+    unsent.current = null;
+    setHeld((h) => h && { ...h, sending: true });
+    void Promise.resolve(send.current?.(a)).finally(() => {
+      if (alive.current) setHeld(null);
+    });
+  };
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      go();
+    };
+  }, []);
+  useEffect(() => {
+    if (!held || held.sending) return;
+    undoBtn.current?.focus();
+    const id = setTimeout(go, UNDO_S * 1000);
+    window.addEventListener('pagehide', go);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener('pagehide', go);
+    };
+  }, [held]);
+  useEffect(() => {
+    if (held || refocus.current == null) return;
+    const i = refocus.current;
+    refocus.current = null;
+    (i >= 0 ? root.current?.querySelectorAll<HTMLElement>('[role="option"]')[i] : root.current?.querySelector('textarea'))?.focus();
+  }, [held]);
+
+  const answer = (a: Answers, option: number) => {
+    if (compact) return void onAnswer?.(a);
+    unsent.current = a;
+    refocus.current = option;
+    setHeld({ text: Object.values(a).flat().join(' │ '), sending: false });
+  };
+  const undo = () => {
+    unsent.current = null;
+    setHeld(null);
+  };
 
   const update = (qid: string, next: Draft) => {
     setDrafts((d) => ({ ...d, [qid]: next }));
@@ -52,7 +126,7 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (canSubmit) onAnswer?.(Object.fromEntries(items.map((q) => [q.id, answerOf(drafts[q.id])])));
+    if (canSubmit && !held) answer(Object.fromEntries(items.map((q) => [q.id, answerOf(drafts[q.id])])), -1);
   };
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -62,19 +136,30 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   };
 
   return (
-    <form data-stub="QuestionBox" className={styles.root} data-compact={compact || undefined} aria-label={question.title} onSubmit={submit}>
+    <form ref={root} data-stub="QuestionBox" className={styles.root} data-compact={compact || undefined} aria-label={question.title} onSubmit={submit}>
       <div className={styles.head}>
         {!compact && <h3 className={styles.title}>{question.title}</h3>}
         <span className={styles.time}>
-          {question.seconds_left == null ? <span>{t('approval.question.noLimit')}</span> : <CountdownRing secondsLeft={left} windowS={null} size="mini" onPaper={compact} />}
+          {question.seconds_left != null && <TimeLeft secondsLeft={left} />}
           <WaitMeter since={question.since} now={now} onPaper={compact} />
         </span>
       </div>
-      <p className={styles.source}>{question.source}</p>
       {question.resolved ? (
         <p className={styles.done} role="status">
           {t('approval.question.answered')}
         </p>
+      ) : held ? (
+        <div className={styles.undo}>
+          <Receipt>{t('approval.question.answeredWith', { answer: held.text })}</Receipt>
+          {!held.sending && (
+            <>
+              <Btn ref={undoBtn} variant="text" size="sm" onClick={undo}>
+                {t('common:actions.undo')}
+              </Btn>
+              <span className={styles.cap}>{t('approval.question.undoWithin', { seconds: UNDO_S })}</span>
+            </>
+          )}
+        </div>
       ) : (
         <>
           {items.map((q, i) => {
@@ -82,9 +167,15 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
             return (
               <div key={q.id} className={styles.item}>
                 {i > 0 && <h4 className={styles.title}>{q.question}</h4>}
-                <div className={styles.options} role="listbox" aria-label={items.length > 1 ? t('approval.question.optionsFor', { question: q.question }) : t('approval.question.options')}>
-                  {q.options.map((o) => (
-                    <OptionRow key={o.label} label={o.description ? `${o.label} │ ${o.description}` : o.label} size={compact ? 'desk' : 'main'} selected={o.label === d.selected} onClick={() => update(q.id, { selected: o.label === d.selected ? null : o.label, text: d.text })} />
+                <div className={styles.options} role="listbox" aria-label={items.length > 1 ? t('approval.question.optionsFor', { question: q.question }) : t('approval.question.options')} onKeyDown={onOptionKey}>
+                  {q.options.map((o, n) => (
+                    <OptionRow
+                      key={o.label}
+                      label={o.description ? `${o.label} │ ${o.description}` : o.label}
+                      size={compact ? 'desk' : 'main'}
+                      selected={o.label === d.selected}
+                      onClick={() => (oneTap ? answer({ [q.id]: answerOf({ selected: o.label, text: d.text }) }, n) : update(q.id, { selected: o.label === d.selected ? null : o.label, text: d.text }))}
+                    />
                   ))}
                 </div>
                 <TextArea
@@ -111,13 +202,20 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
               )}
             </div>
           ) : (
-            <DecisionBar
-              inset
-              secondaryEmphasis={secondaryEmphasis}
-              kind="question"
-              primary={{ label: t('approval.question.submit'), disabled: !canSubmit, disabledReason: t('approval.question.needAnswer'), onClick: () => submit() }}
-              secondary={onCancel ? [{ label: t('approval.question.cancel'), onClick: onCancel }] : []}
-            />
+            (onCancel || !oneTap || typed) && (
+              <div className={styles.acts}>
+                {onCancel && (
+                  <Btn variant="secondary" onClick={onCancel}>
+                    {t('approval.question.cancel')}
+                  </Btn>
+                )}
+                {(!oneTap || typed) && (
+                  <Btn variant={secondaryEmphasis ? 'secondary' : 'primary'} disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
+                    {t('approval.question.submit')}
+                  </Btn>
+                )}
+              </div>
+            )
           )}
         </>
       )}

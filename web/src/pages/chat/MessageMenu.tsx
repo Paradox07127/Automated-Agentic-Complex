@@ -1,7 +1,9 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { navigate } from '../../shell/nav';
 import { ContextMenu, type MenuItem } from '../../ui';
+import type { TiMem } from './turnTrace';
 
 /** What a message's right-click menu can do besides 复制; an absent callback leaves its item out. */
 export interface MessageMenuProps {
@@ -10,13 +12,14 @@ export interface MessageMenuProps {
   onOpenTrace?: (turnId: string) => void;
 }
 
-/** The right-click menu of one message: 复制, 引用回复, 在诊断里看这一轮 (with a turn). */
-export function useMessageMenu(text: string, turn: string | undefined, p: MessageMenuProps) {
+/** The right-click menu of one message: 复制, 引用回复, 查看引用的 n 条记忆 (her reply that used some), 在诊断里看这一轮 (with a turn). */
+export function useMessageMenu(text: string, turn: string | undefined, p: MessageMenuProps, used: TiMem[] = []) {
   const { t } = useTranslation(['chat', 'common']);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const items: MenuItem[] = [
     { kind: 'item', label: t('common:actions.copy'), onSelect: () => void getBridge().clipboard.writeText(text) },
     ...(p.onQuote ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),
+    ...(used.length > 0 ? [{ kind: 'item' as const, label: t('menu.used', { count: used.length }), onSelect: () => navigate({ page: 'memory', view: 'about', sel: used[0]?.id ?? '' }) }] : []),
     ...(p.onOpenTrace && turn ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('menu.trace'), onSelect: () => p.onOpenTrace?.(turn) }] : []),
   ];
   const onContextMenu = (e: MouseEvent) => {
