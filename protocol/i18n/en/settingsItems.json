@@ -115,10 +115,10 @@
       "active": "Frequent"
     },
     "render_quality": {
-      "ultra": "Very High",
-      "high": "High",
-      "medium": "Medium",
-      "low": "Low",
+      "ultra": "Very High · Supersampling",
+      "high": "High · Detailed shadows",
+      "medium": "Medium · Balanced",
+      "low": "Low · Simple shadows",
       "custom": "Custom"
     },
     "render_aa": {
@@ -127,9 +127,9 @@
       "off": "Off"
     },
     "render_shadow": {
-      "2048": "Very High (2048)",
+      "2048": "Ultra (2048)",
       "1024": "High (1024)",
-      "512": "Medium (512)"
+      "512": "Med (512)"
     },
     "render_texture_filter": {
       "1": "Original",
@@ -151,8 +151,8 @@
     },
     "render_ground_shadow": {
       "off": "Off",
-      "contact": "Contact Shadow",
-      "cast": "Real-Time Shadow"
+      "contact": "Contact",
+      "cast": "Real-time"
     },
     "render_weather": {
       "clear": "Clear",

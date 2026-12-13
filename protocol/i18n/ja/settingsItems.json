@@ -115,10 +115,10 @@
       "active": "活発"
     },
     "render_quality": {
-      "ultra": "最高",
-      "high": "高",
-      "medium": "中",
-      "low": "低",
+      "ultra": "最高 · スーパーサンプリング",
+      "high": "高 · 細かな影",
+      "medium": "中 · バランス",
+      "low": "低 · 簡易表示",
       "custom": "カスタマイズ"
     },
     "render_aa": {

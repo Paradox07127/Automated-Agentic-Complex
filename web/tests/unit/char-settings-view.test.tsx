@@ -110,7 +110,7 @@ describe('CharGroup', () => {
     }
   });
 
-  it('undoes a 画质总档 change with the three rows the tier wrote, in one save', async () => {
+  it('undoes a 画质总档 change with the four rows the tier wrote, in one save', async () => {
     view('render');
     fireEvent.click(await screen.findByRole('button', { name: '画质总档' }));
     const save = vi.spyOn(getBridge().settings, 'save');
@@ -120,7 +120,7 @@ describe('CharGroup', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
       const undo = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
       undo.onClick();
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.sharpen': 0 }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.ground': 'cast', 'rnd.sharpen': 0 }));
     } finally {
       save.mockRestore();
     }

@@ -81,7 +81,7 @@ export const rowDesc = (id: string): string | undefined =>
 
 /** The row's ⓘ. */
 export const rowTip = (id: string): string | undefined =>
-  id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
+  id === 'rnd.quality' || id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
 
 export const otherTitle = () => i18next.t('character:sections.other');
 

@@ -2,7 +2,7 @@
 // rounding, and wrong values left at the default; behaviorSwitches' defaults.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behaviorSwitches } from '../src/common/settings.ts';
+import { behaviorSwitches, planSave } from '../src/common/settings.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 
 const LOOK_BASE = ['--agentic-complex-ssaa', '1', '--agentic-complex-temporal-aa', '1', '--agentic-complex-shadow-resolution', '1024',
@@ -124,4 +124,24 @@ test('behaviorSwitches: sitting on and leaning against windows are on unless sto
   assert.deepEqual(behaviorSwitches({ framing: 'bust', stay_mode: 'roam', sit_on_windows: false }, true),
     { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true, hold_free_walks: true });
   assert.equal(behaviorSwitches({ stay_mode: 'stay', framing: 'full' }, false).stay_in_place, true);
+});
+
+test('presets reach both the desktop and preview, preserving independent frame and filter choices', () => {
+  for (const platform of ['mac', 'windows'] as const) {
+    let saved = { render_fps: '120', render_texture_filter: '8', render_sharpen: 0.35 };
+    for (const [tier, samples, temporal, shadow, ground] of [
+      ['low', '1', '0', '512', 'off'], ['medium', '1', '1', '512', 'contact'],
+      ['ultra', '2', '0', '2048', 'cast'], ['high', '1', '1', '1024', 'cast'],
+    ] as const) {
+      saved = { ...saved, ...planSave(saved, null, { render_quality: tier }, platform).write };
+      const desktop = renderArguments(saved, '/p');
+      const read = (args: string[], key: string) => args[args.indexOf('--agentic-complex-' + key) + 1];
+      for (const args of [desktop, lookArguments(saved)]) {
+        assert.deepEqual(['ssaa', 'temporal-aa', 'shadow-resolution', 'ground-shadow', 'texture-anisotropy'].map((k) => read(args, k)),
+          [samples, temporal, shadow, ground, '8']);
+      }
+      assert.equal(read(desktop, 'render-fps'), '120');
+      assert.equal(read(desktop, 'sharpen'), '0');
+    }
+  }
 });

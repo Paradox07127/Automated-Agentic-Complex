@@ -135,16 +135,14 @@ export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]):
 const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
-/** 画质总档: the 画面增强, 自阴影精度 and 锐化 each tier writes. The game keeps 锐化 at 0 on every tier; 高 is the rows' defaults.
- *  Only 极高 draws at 2× SSAA and only 低 turns 画面增强 off: on a Mac frame 1× changed 15% of her pixels, each shadow step
- *  about 3.5%. */
-const QUALITY_TIERS: Readonly<Record<QualityTier, Record<string, SettingValue>>> = {
-  ultra: { render_aa: 'ssaa', render_shadow: '2048', render_sharpen: 0 },
-  high: { render_aa: 'taa', render_shadow: '1024', render_sharpen: 0 },
-  medium: { render_aa: 'taa', render_shadow: '512', render_sharpen: 0 },
-  low: { render_aa: 'off', render_shadow: '512', render_sharpen: 0 },
-};
-const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra);
+/** The preset controls both kinds of shadow. FPS, texture filtering, weather and camera remain independent. */
+const QUALITY_TIERS = {
+  ultra: { render_aa: 'ssaa', render_shadow: '2048', render_ground_shadow: 'cast', render_sharpen: 0 },
+  high: { render_aa: 'taa', render_shadow: '1024', render_ground_shadow: 'cast', render_sharpen: 0 },
+  medium: { render_aa: 'taa', render_shadow: '512', render_ground_shadow: 'contact', render_sharpen: 0 },
+  low: { render_aa: 'off', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0 },
+} satisfies Record<QualityTier, Record<string, SettingValue>>;
+const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra) as (keyof typeof QUALITY_TIERS.ultra)[];
 const tierOf = (values: Record<string, SettingValue>): string =>
   Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
 

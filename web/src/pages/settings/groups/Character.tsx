@@ -16,7 +16,7 @@ import { rowOf } from '../registry';
 import styles from './Character.module.css';
 
 const QUALITY = 'rnd.quality';
-const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.sharpen'];
+const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.ground', 'rnd.sharpen'];
 
 /** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails.
  *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
@@ -151,7 +151,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const label = n.rows[id]?.label ?? id;
     const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
     const old = was(id);
-    // The shell writes a tier's three rows with it; undoing the tier sends them back with it, as one save.
+    // The shell writes a tier's four rows with it; undoing the tier sends them back with it, as one save.
     const back = () =>
       id === QUALITY
         ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), t('character.saveFailed', { label }))

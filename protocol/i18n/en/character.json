@@ -123,7 +123,7 @@
     "rnd": {
       "dof": "Blurs what’s out of focus in Upper Body, in close-ups, or when zoomed in until the feet leave the frame",
       "sway": "Once zoomed in until the feet leave the frame, the view drifts slowly and slightly",
-      "quality": "Sets Image Enhancement, Shadow Quality and Sharpening at once; changing one of them on its own makes it Custom",
+      "quality": "Start with Medium on M1 or integrated graphics. Set FPS separately.",
       "aa": "Smooths jagged edges on the Operator and its hair; Temporal TAA uses less GPU",
       "sharpen": "Sharpens edges before the final composite; 0 matches the game’s default",
       "texture": "Clothing and accessory patterns stay sharp when seen at an angle"
@@ -131,6 +131,7 @@
   },
   "rowTip": {
     "rnd": {
+      "quality": "Low turns off image enhancement and ground shadows. Medium uses TAA and contact shadows. Try Medium on M1 or integrated graphics. Both use 512 shadow maps. High uses TAA and real-time projected shadows at 1024. Very High uses 2× SSAA and projected shadows at 2048 and needs the most GPU power. Presets reset sharpening to 0. Adjust these options individually for Custom. FPS and texture filtering stay unchanged.",
       "aa": "Supersampling SSAA draws at twice the resolution and scales down: the smoothest edges and hair, and the most GPU use. Temporal TAA draws at the original resolution, shifts the camera slightly each frame and blends it with earlier frames: less GPU use, though edges may trail a little during fast motion. With it Off, edges look jagged. The Operator reloads after a change.",
       "texture": "Original keeps the game’s own texture sampling. A higher multiple keeps cloth and accessory patterns clear at an angle instead of blurring them. On a Mac it adds no measurable GPU time (under 0.05 ms) and no extra memory. The Operator reloads after a change."
     }

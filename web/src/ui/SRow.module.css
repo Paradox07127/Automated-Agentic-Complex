@@ -218,7 +218,8 @@
     margin-left: 14px;
   }
 
-  .d:not([data-tone]) {
+  /* Keep the hardware recommendation visible even at the minimum window width. */
+  .row:not([data-row='rnd.quality']) .d:not([data-tone]) {
     display: none;
   }
 }

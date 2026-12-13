@@ -143,7 +143,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
               {DEV_ROWS.has(id) && <DevMark />}
             </>
           }
-          desc={failed[id] ?? n.statuses[id] ?? (changed ? t('rows.default', { value: valueText(r, r.default) }) : (rowDesc(id) ?? when))}
+          desc={failed[id] ?? n.statuses[id] ?? (changed && id !== 'rnd.quality' ? t('rows.default', { value: valueText(r, r.default) }) : (rowDesc(id) ?? when))}
           descTone={failed[id] ? 'bad' : undefined}
           modified={changed}
           control={
