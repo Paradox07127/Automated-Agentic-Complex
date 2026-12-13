@@ -15,7 +15,7 @@ CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map 
 }
 
 
-def built(clips=CLIPS):
+def built(clips=CLIPS, moves=None):
     documents = {
         "animation/intent-motion-map.json": {"crossfade_seconds": 0.25, "clips": {n: r[4] for n, r in clips.items()},
                                              "activities": {"fly": {"*": ["fly_start"]}, "fidget": {"*": ["nod"]}}},
@@ -24,10 +24,19 @@ def built(clips=CLIPS):
                                                        for n, r in clips.items()}},
         "palette": {"clips": [{"name": n, "loop": r[1]} for n, r in clips.items()]},
     }
+    for move, source in (moves or {}).items():
+        documents["interaction/motion-metadata.json"]["clips"][move]["transition_from"] = source
     return graph("demo", documents, {n: {"length": r[0], "loop": r[1]} for n, r in clips.items()}, None, {})
 
 
 class RestingEdgeTest(unittest.TestCase):
+    def test_directed_arrival_preserves_the_idle_chain_switch(self):
+        clips = dict(CLIPS, settle=(0.7, False, "stand", "stand", {"next": "base_loop"}))
+        chains = built(clips, {"settle": "relax_loop"})["chains"]
+        self.assertEqual([step["clip"] for step in chains["base_loop"]], ["base_loop"])
+        self.assertEqual([step["clip"] for step in chains["settle"]], ["settle", "base_loop"])
+        self.assertNotIn("fly_loop", chains)
+
     def test_a_standing_clip_that_rests_goes_back_to_her_bases(self):
         edges = {(e["from"], e["to"]): e["kinds"] for e in built()["edges"]}
         self.assertEqual(edges[("nod", "base_loop")], ["end"])

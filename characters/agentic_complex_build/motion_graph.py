@@ -825,7 +825,10 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
     reached = set()
     for c in all_clips:
         e = entries.get(c) or {}
-        reached.update(x for x in [next_clip(c), e.get('exit')] + list(e.get('idle_variants') or []) if x and x != c)
+        # A directed handoff only runs from its specified source. Its destination
+        # remains independently selectable, including when it is a single idle loop.
+        successor = None if (metadata.get(c) or {}).get('transition_from') else next_clip(c)
+        reached.update(x for x in [successor, e.get('exit')] + list(e.get('idle_variants') or []) if x and x != c)
     roots = [c for c in direct_group if c in clips] + [c for c in all_clips if c not in reached and c not in direct_group]
     for s in roots:
         segs = chain_doc(s)
