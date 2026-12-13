@@ -1,6 +1,8 @@
 // Where the avatar stands on the desktop: it follows the renderer's reports
 // over C3, remembers them in the support dir's files, sends `move_window` and `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
+import { join } from 'node:path';
+import { localScenes } from '../renderer/scenes.ts';
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type C3Message, MAX_COORDINATE } from '../../common/c3.ts';
 import { currentScreen } from '../../common/current-screen.ts';
@@ -59,6 +61,7 @@ const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 export class AvatarPlacer {
   private readonly o: PlacerOptions;
   private readonly files: PlacementFiles;
+  private sceneFiles: PlacementFiles | null = null;
   private readonly clock: () => number;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -115,11 +118,19 @@ export class AvatarPlacer {
 
   /** The value of `--agentic-complex-placement` for a fullscreen launch: the character's place on its launch display (else
    *  that display's default anchor) at her latest scale (else the one saved there). */
-  launchPlacement(character: string): string | null {
+  launchPlacement(character: string, settings: Record<string, unknown> = {}): string | null {
+    const scene = settings.viewport !== 'window' && settings.scene_mode === 'box'
+      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '')[0] : null;
+    this.sceneFiles = scene?.position ? new PlacementFiles(join(this.o.supportDir, 'scene-placements', scene.value)) : null;
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;
     const state = readState(this.o.supportDir);
     const display = launchDisplay(state, character, screens, this.key)!, name = this.key(display.id);
+    if (this.sceneFiles && scene?.position) {
+      const previous = name === null ? undefined : this.sceneFiles.placements[character]?.[String(name)];
+      const point = previous ?? scene.position(display.visibleFrame);
+      return placementArgument({ ...this.o.space.pointToC3(point), scale: point.scale });
+    }
     const p = name === null ? undefined : readPlacements(this.o.supportDir)[character]?.[String(name)];
     const scale = savedFullscreenScale(state, character) ?? p?.scale;
     if (scale === undefined) return null;
@@ -309,7 +320,12 @@ export class AvatarPlacer {
         // The size slider shows this scale, so saving it again sends nothing.
         this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;
-        if (character !== null) this.files.recordReported(this.placement, this.viewport, character, this.key(this.placement.displayId));
+        if (character !== null) {
+          const key = this.key(this.placement.displayId);
+          if (this.sceneFiles && this.viewport === 'fullscreen') {
+            if (key !== null) this.sceneFiles.recordPlacement(character, key, { x: anchor.x, y: anchor.y, scale: p.scale });
+          } else this.files.recordReported(this.placement, this.viewport, character, key);
+        }
         if (this.viewport === 'fullscreen') this.resizeFoot?.(anchor);
         break;
       }

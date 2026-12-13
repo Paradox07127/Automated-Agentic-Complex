@@ -235,7 +235,7 @@ export interface RendererOptions {
   /** The character to launch; empty for none. */
   character(): string;
   /** The character's `--agentic-complex-placement` value at launch (AvatarPlacer.launchPlacement); absent for none. */
-  placement?(character: string): string | null;
+  placement?(character: string, settings: Record<string, unknown>): string | null;
   /** null runs the renderer without C3. */
   link: RendererLink | null;
   captureDir: string;
@@ -419,9 +419,10 @@ export class RendererSupervisor {
     this.launched = character;
     this.startupFailure = null;
     this.setLoading({ kind: 'loading', character, stage: 'starting' });
-    const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
+    const settings = this.options.settings();
+    const args = rendererArguments({ config: this.config, settings, state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
-      placement: this.options.placement?.(character) ?? null, platform: this.options.platform,
+      placement: this.options.placement?.(character, settings) ?? null, platform: this.options.platform,
       previewRendezvous: this.options.previewRendezvous?.() });
     if (this.launch(executable, [...this.options.prefix ?? [], ...args])) {
       this.setState({ kind: 'running' });

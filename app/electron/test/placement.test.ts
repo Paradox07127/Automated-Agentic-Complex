@@ -1021,3 +1021,36 @@ test('avatar.setScale and avatar.keepClearOfMain check their arguments and reach
   assert.deepEqual(calls, ['scale 0.5', 'scale 2', 'keepClear true']);
   assert.deepEqual(await call({ placement: null }, 'avatar.setScale', 1), { ok: false, error: { code: 'failed', detail: '角色还没连上（配置出错）' } });
 });
+
+test('a backdrop opens at its own floor position and keeps its reports out of desktop placement', () => {
+  const s = placer([main]);
+  try {
+    const desktop = new PlacementFiles(s.dir);
+    desktop.recordReported({ x: 1200, y: 95, scale: 1.25, displayId: 1 }, 'fullscreen', 'aster', 1);
+    const scene = { scene_mode: 'box', scene_id: 'room' };
+    const dir = join(s.dir, 'scenes', 'room');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ box: { aspect: [2, 1], height_fraction: 0.8, floor_v: 0.25,
+      placement: { u: 0.75, scale: 0.8 } } }));
+    assert.equal(s.p.launchPlacement('aster', scene), '1118.0,231.0,0.800');
+    s.link.hello();
+    s.windowFrame(main.visibleFrame, 'fullscreen');
+    s.link.message({ type: 'placement', x: 1100, y: 231, scale: 0.9, display_id: 1 });
+    assert.equal(s.p.launchPlacement('aster', scene), '1100.0,231.0,0.900');
+    assert.equal(s.p.launchPlacement('aster', { ...scene, viewport: 'window' }), '1200.0,95.0,1.250');
+    assert.equal(s.p.launchPlacement('aster', { scene_mode: 'off' }), '1200.0,95.0,1.250');
+    assert.equal(s.p.launchPlacement('aster', { ...scene, scene_id: 'missing' }), '1200.0,95.0,1.250');
+  } finally { s.done(); }
+});
+
+test('a full-width scene maps the bottom-up floor through Windows screen coordinates', () => {
+  const screen = { id: 1, frame: { x: 0, y: -600, w: 960, h: 600 }, visibleFrame: { x: 0, y: -600, w: 960, h: 600 } };
+  const s = placer([screen], { space: { ...identity, screens: () => [screen], pointToC3: ({ x, y }) => ({ x, y: -y }) } });
+  try {
+    const dir = join(s.dir, 'scenes', 'room');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ box: { aspect: [2, 1], height_fraction: 1, floor_v: 0.25,
+      placement: { u: 0.75, scale: 0.8 } } }));
+    assert.equal(s.p.launchPlacement('aster', { scene_mode: 'box', scene_id: 'room' }), '720.0,480.0,0.800');
+  } finally { s.done(); }
+});

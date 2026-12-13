@@ -441,7 +441,7 @@ const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
   character: () => activatingRendererRole ?? childCharacter(config!),
-  placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
+  placement: (character, settings) => placer?.launchPlacement(character, settings) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
     rendererState = state;
