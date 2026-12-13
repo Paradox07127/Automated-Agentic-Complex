@@ -102,6 +102,30 @@ describe('角色页 · 总览', () => {
     expect(await screen.findByText(/^未能读取卸载清理进度：/)).toBeTruthy();
   });
 
+  it('reads the roster again once when an uninstall finds the catalog changed, says so, and uninstalls nothing more', async () => {
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request) =>
+      typeof request === 'string' ? { ok: false, reason: 'catalog_changed' } : { ok: true, cleanups: [] });
+    const list = vi.spyOn(bridge.character, 'list');
+    render(<ToastHost />);
+    await mount('&pane=manage');
+    const manage = within(await screen.findByRole('region', { name: '角色管理' }));
+    await act(async () => {});
+    const reads = list.mock.calls.length;
+    await click(manage.getByRole('button', { name: '卸载 示例甲' }));
+    await click(within(screen.getByRole('dialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    expect(await screen.findByText('角色目录有变化，已重新读取。请再确认一次卸载。')).toBeTruthy();
+    await waitFor(() => expect(list.mock.calls.length).toBe(reads + 1));
+    await act(async () => {});
+    expect(list.mock.calls.length).toBe(reads + 1);
+    expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([['voice_a', false]]);
+  });
+
+  it('has no 更多 key in the page header', async () => {
+    await mount();
+    await screen.findByRole('group', { name: '角色头像' });
+    expect(document.querySelector('[data-page="character"] [data-icon="more"]')).toBeNull();
+  });
+
   it('writes each rail item into the URL', async () => {
     const router = await mount();
     const steps: Array<[string, Record<string, string>]> = [

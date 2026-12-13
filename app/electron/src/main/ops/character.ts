@@ -43,6 +43,8 @@ const NO_LIBRARY = () => i18n.t('appMain:character.noLibrary');
 const CHANGED = () => i18n.t('appMain:shared.changed');
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
+/** A removal whose damaged or healthy package is not what the page read: the page reads the roster again and asks anew. */
+const CATALOG_CHANGED = 'catalog_changed';
 const STALE_PACKAGE_CHECK = () => i18n.t('appMain:shared.staleScan');
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -807,7 +809,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const doc = readCatalogDocument(catalog);
         const selectedDamage = damaged.get(id);
         const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.package === selectedDamage.package);
-        if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: i18n.t('appMain:character.rescanBeforeRemove') };
+        if (removingDamage !== knownDamage) return { ok: false, reason: CATALOG_CHANGED };
         const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
         let current = others.length > 0 ? await currentCharacter(ctx) : null;
         if (!removingDamage && current === id) {
@@ -821,7 +823,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const args = ['remove', id, '--library', dirname(catalog)];
         if (removingDamage) {
           if (!(await scanDamage(catalog)).has(id)) {
-            return { ok: false, reason: 'invalid_package', detail: i18n.t('appMain:character.rescanBeforeRemove') };
+            return { ok: false, reason: CATALOG_CHANGED };
           }
           if (!await ctx.confirm(i18n.t('appMain:character.confirmRemoveDamaged', { id }))) {
             return { ok: false, reason: 'cancelled' };

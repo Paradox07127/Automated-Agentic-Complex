@@ -1610,6 +1610,29 @@ for (const damaged of [false, true]) {
   });
 }
 
+test('character.removePackage answers catalog_changed and removes nothing when the page\'s damage verdict is not the disk\'s', async () => {
+  const { f } = publicationFixture();
+  try {
+    publishFixture(f, ['si']);
+    let scanned = true;
+    f.tool = (_script, args) => {
+      if (args[0] === 'damage') return foundDamage(scanned);
+      assert.fail(`ran ${args[0]}`);
+    };
+    const changed = { ok: false, reason: 'catalog_changed' };
+    // Damaged on the page, never read as damaged.
+    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), changed);
+    await f.call('character.list');
+    // Healthy on the page, read as damaged.
+    assert.deepEqual(await f.call('character.removePackage', 'si', false), changed);
+    // Read as damaged, healthy on disk again.
+    scanned = false;
+    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), changed);
+  } finally {
+    await f.done();
+  }
+});
+
 test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an internal error', async () => {
   const agentd = { ndjson: async () => ({ status: 200, body: null }) } as unknown as AgentdClient;
   const page = new PageSession(() => {});

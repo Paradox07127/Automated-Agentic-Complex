@@ -87,7 +87,8 @@ export type CharacterOps = ImportStateOps & {
   /** `checkPackages` and `installPackages`. */
   importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;
   importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
-  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
+  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`
+   *  when the package is not damaged or healthy as the page last read it; nothing is removed. */
   removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
   exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;

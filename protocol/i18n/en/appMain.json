@@ -131,7 +131,6 @@
     "packProgress": "{{index}} of {{total}}: {{name}}",
     "importFailed": "Operator Pack import failed: {{error}}",
     "noStateDir": "The background service’s data folder isn’t set up",
-    "rescanBeforeRemove": "Reload the Operator folder before removing it",
     "confirmRemoveDamaged": "Remove the damaged Operator Pack {{id}}?\nOnly this Operator Pack is removed; memory, state and sessions are kept. You can also cancel and import it again.",
     "noRoster": "The Operator tool returned no valid removal list",
     "exportFailed": "Operator Pack export failed: {{error}}",

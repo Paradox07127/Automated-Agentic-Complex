@@ -8,7 +8,7 @@ import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, Empty, ErrBar, Icon, Menu, Spinner, Switch } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Icon, Spinner, Switch } from '../../ui';
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
@@ -36,6 +36,8 @@ type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+/** The shell's answer when the damaged or healthy package to uninstall is not what the page read. */
+const CATALOG_CHANGED = 'catalog_changed';
 /** A rejected bridge call in one line. */
 const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });
 
@@ -236,6 +238,11 @@ export function CharacterPage() {
             void qc.invalidateQueries({ queryKey: ['character'] });
             return fb.toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
           }
+          // Read again, not removed again: the user confirms on what the roster now says.
+          if (r.reason === CATALOG_CHANGED) {
+            void list.refetch();
+            return fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true });
+          }
           return fb.toast(t('page.removeFailed', { reason: failureLine(parseFailure(r.reason)) }), { severity: 'danger', persistent: true });
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
@@ -264,6 +271,8 @@ export function CharacterPage() {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
           if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: catalogSyncWarning() }) };
+          // The batch's end reads the roster again.
+          if (r.reason === CATALOG_CHANGED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: t('page.catalogChanged') }) };
           return { removed: false, line: t('page.batch.line', { name: c.name, reason: failureLine(parseFailure(r.reason)) }), danger: true };
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
@@ -408,30 +417,11 @@ export function CharacterPage() {
       {packages.node}
       <PageHeaderSlot
         right={
-          <>
-            {loading && (
-              <span className={styles.loading} role="status">
-                <Spinner label={t('common:status.loading')} />
-              </span>
-            )}
-            {!noCatalog && (
-              <Menu
-                label={t('page.more')}
-                icon="more"
-                align="right"
-                items={[
-                  {
-                    kind: 'item',
-                    label: t('page.reload'),
-                    onSelect: () => void list.refetch().then((r) => {
-                      if (r.isError) fb.toast(t('page.reloadFailed'), { severity: 'danger' });
-                      else fb.toast(t('page.reloaded', { count: r.data?.length ?? 0 }));
-                    }),
-                  },
-                ]}
-              />
-            )}
-          </>
+          loading && (
+            <span className={styles.loading} role="status">
+              <Spinner label={t('common:status.loading')} />
+            </span>
+          )
         }
       />
       {(stateError || disconnected) && !loading && !empty && (

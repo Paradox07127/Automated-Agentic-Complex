@@ -1,5 +1,5 @@
 // Character page: switcher row; stage │ motion switches; commit line in the bottom bar; demos and mock-only blocks.
-import { QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
@@ -50,6 +50,18 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
 }
 
 const stage = () => document.querySelector('[data-stage]') as HTMLElement;
+
+/** The window regains focus: the page reads its stale queries, the roster among them, again. */
+async function rereadOnFocus() {
+  try {
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+}
 
 afterEach(() => {
   cleanup();
@@ -292,12 +304,15 @@ describe('character · availability and refetches', () => {
     window.agenticComplex = bridge;
     await mount('&demo=ok&pane=motion');
     await waitFor(() => expect(screen.getByText(/已修改/).textContent).toContain('2'));
-    vi.spyOn(bridge.character, 'list').mockRejectedValue({ code: 'failed', detail: 'catalog' });
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '更多' })));
-    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '重新读取角色目录' })));
+    const list = vi.spyOn(bridge.character, 'list').mockRejectedValue({ code: 'failed', detail: 'catalog' });
+    await rereadOnFocus();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('读取角色列表失败'));
     expect(screen.getByRole('grid', { name: '全部动作' })).toBeTruthy();
     expect(screen.getByText(/已修改/).textContent).toContain('2');
+    // The bar's 重试 reads the roster again.
+    list.mockRestore();
+    await act(async () => void fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '重试' })));
+    await waitFor(() => expect(screen.queryByText(/读取角色列表失败/)).toBeNull());
   });
 
   it('says so when the restart is refused instead of announcing it', async () => {
@@ -574,8 +589,7 @@ describe('switches, layers and motions around the page', () => {
       await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('false'));
       // The menu bar shows it on the host.
       await act(async () => bridge.avatar.setLayers('si', { hide: [], show: ['coat'] }));
-      await click(screen.getByRole('button', { name: '更多' }));
-      await click(screen.getByRole('menuitem', { name: '重新读取角色目录' }));
+      await rereadOnFocus();
       await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('true'));
     });
   });

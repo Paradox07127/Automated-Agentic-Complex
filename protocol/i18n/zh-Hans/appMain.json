@@ -131,7 +131,6 @@
     "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
     "importFailed": "角色包导入失败：{{error}}",
     "noStateDir": "后台数据目录未配置",
-    "rescanBeforeRemove": "请重新读取角色目录后再卸载",
     "confirmRemoveDamaged": "移除损坏的角色包 {{id}}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。",
     "noRoster": "角色工具未返回有效的卸载名册",
     "exportFailed": "角色包导出失败：{{error}}",
