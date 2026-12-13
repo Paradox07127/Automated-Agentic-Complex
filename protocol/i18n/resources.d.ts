@@ -8054,7 +8054,7 @@ export interface Resources {
       "share_window_text": "允许读取窗口文本",
       "share_typed_text": "允许读取当前输入文本",
       "share_actions": "记录操作时间线",
-      "share_agent_sessions": "允许读取智能体会话",
+      "share_agent_sessions": "智能体会话",
       "share_screenshots": "屏幕识读时附带截图",
       "sense_input_counts": "记录键鼠交互频次",
       "redact_sensitive": "发送前脱敏敏感信息",

@@ -93,9 +93,7 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "overview.pause",
         "privacy.wintext",
-        "privacy.grain",
         "privacy.web",
         "privacy.typing",
         "privacy.actions",

@@ -71,7 +71,7 @@
     "share_window_text": "ウィンドウテキストの読み取りを許可",
     "share_typed_text": "入力中テキストの読み取りを許可",
     "share_actions": "操作タイムラインを記録",
-    "share_agent_sessions": "エージェントセッションの読み取りを許可",
+    "share_agent_sessions": "エージェントセッション",
     "share_screenshots": "画面読み取りにスクリーンショットを添付",
     "sense_input_counts": "キーボード・マウス操作の回数を記録",
     "redact_sensitive": "送信前に機密情報を伏せる",

@@ -71,7 +71,7 @@
     "share_window_text": "Allow Reading Window Text",
     "share_typed_text": "Allow Reading Text Being Typed",
     "share_actions": "Record Action Timeline",
-    "share_agent_sessions": "Allow Reading Agent Sessions",
+    "share_agent_sessions": "Agent Sessions",
     "share_screenshots": "Attach Screenshots to Read My Screen",
     "sense_input_counts": "Count Keyboard and Mouse Activity",
     "redact_sensitive": "Redact Sensitive Info Before Sending",

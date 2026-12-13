@@ -11,6 +11,7 @@ import { readRunningTasks } from '../../src/pages/character/api';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { pageKeys } from '../../src/pages/settings/groups/Keys';
 import { GROUP_IDS, REGISTRY } from '../../src/pages/settings/registry';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { setDevMode } from '../../src/shell/devMode';
@@ -91,8 +92,13 @@ describe('settings rows of a plug-in', () => {
           expect(REGISTRY.some((r) => r.group === s && r.plugin === p.id), s).toBe(true);
           continue;
         }
-        const entry = REGISTRY.find((r) => r.id === s.slice(s.indexOf('.') + 1));
-        if (entry) expect(entry.plugin, s).toBe(p.id);
+        const id = s.slice(s.indexOf('.') + 1);
+        // 快捷键's page keys come from the routes, not from the registry.
+        if (id.startsWith('hk_page_')) {
+          expect(pageKeys().map(([page]) => `hk_page_${page}`), s).toContain(id);
+          continue;
+        }
+        expect(REGISTRY.find((r) => r.id === id)?.plugin, s).toBe(p.id);
       }
     }
   });
