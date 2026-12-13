@@ -246,12 +246,12 @@
     "dances": "ダンス",
     "playlist": "演目リストを再生",
     "playlistDesc": "演目リストを最初から再生",
-    "emptySetlist": "演目リストが空です。先に MMD ページでダンスを追加してください",
+    "emptySetlist": "演目リストが空です。先にダンスページでダンスを追加してください",
     "goGenerate": "モーション生成",
     "goGenerateDesc": "オペレーターページで一文から新しいモーションを生成",
     "goMocap": "動画モーションキャプチャ",
-    "goMocapDesc": "MMD ページで動画からモーションを抽出",
-    "goMmd": "MMD ページを開く",
+    "goMocapDesc": "ダンスページで動画からモーションを抽出",
+    "goMmd": "ダンスページを開く",
     "goMmdDesc": "ダンスと演目リストを管理"
   },
   "comm": {

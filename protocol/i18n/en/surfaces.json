@@ -253,12 +253,12 @@
     "dances": "Dances",
     "playlist": "Play Setlist",
     "playlistDesc": "Plays the setlist from the start",
-    "emptySetlist": "The setlist is empty: add dances on the MMD page first",
+    "emptySetlist": "The setlist is empty: add dances on the Dance page first",
     "goGenerate": "Generate Motion",
     "goGenerateDesc": "Make a new motion from one sentence on the Operator page",
     "goMocap": "Video Motion Capture",
-    "goMocapDesc": "Take a motion from a video on the MMD page",
-    "goMmd": "Open MMD",
+    "goMocapDesc": "Take a motion from a video on the Dance page",
+    "goMmd": "Open Dance",
     "goMmdDesc": "Manage dances and the setlist"
   },
   "comm": {

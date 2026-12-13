@@ -8618,12 +8618,12 @@ export interface Resources {
       "dances": "舞蹈",
       "playlist": "播放演出列表",
       "playlistDesc": "从头播放演出列表",
-      "emptySetlist": "演出列表是空的，先在 MMD 页加入舞蹈",
+      "emptySetlist": "演出列表是空的，先在舞蹈页加入舞蹈",
       "goGenerate": "生成动作",
       "goGenerateDesc": "在角色页用一句话生成新动作",
       "goMocap": "视频复刻",
-      "goMocapDesc": "在 MMD 页从视频提取动作",
-      "goMmd": "打开 MMD 页",
+      "goMocapDesc": "在舞蹈页从视频提取动作",
+      "goMmd": "打开舞蹈页",
       "goMmdDesc": "管理舞蹈与演出列表"
     },
     "comm": {

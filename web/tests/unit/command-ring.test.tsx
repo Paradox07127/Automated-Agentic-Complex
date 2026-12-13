@@ -156,28 +156,28 @@ describe('the action table', () => {
   });
 
   it('播放歌单 is off while her setlist holds no dance she has', () => {
-    for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在 MMD 页加入舞蹈' });
+    for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在舞蹈页加入舞蹈' });
   });
 
   it('a dance her renderer cannot play is neither in 舞蹈 nor counted for 播放歌单, and the rest keep their place in the saved list', () => {
     const lost: AvatarAction = { ...dance('mmd_lost', '缺失舞'), missing: true, playable: false };
     const actions = [lost, ...DANCES.slice(0, 3)];
-    expect(actionItems(STATE, ['mmd_lost'], actions)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在 MMD 页加入舞蹈' });
+    expect(actionItems(STATE, ['mmd_lost'], actions)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在舞蹈页加入舞蹈' });
     const level = danceItems(STATE, ['mmd_lost', 'mmd_jile'], actions);
-    expect(level.map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', null, null, null, null, null, '打开 MMD 页']);
+    expect(level.map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', null, null, null, null, null, '打开舞蹈页']);
     expect(level[0]).toMatchObject({ id: 'dance', start: 1 });
   });
 
-  it('舞蹈\'s level: her setlist\'s dances in its order, then her other dances in list order, 7 at most, and 打开 MMD 页 at 08', () => {
+  it('舞蹈\'s level: her setlist\'s dances in its order, then her other dances in list order, 7 at most, and 打开舞蹈页 at 08', () => {
     const setlist = ['mmd_lamb', 'mmd_gone', 'mmd_jile', 'mmd_lamb'];
     const level = danceItems({ ...STATE, playing: 'mmd_love' }, setlist, DANCES);
-    expect(level.map((i) => i?.label ?? null)).toEqual(['Lamb.', '极乐净土', '恋爱循环（完整版）', 'ヒバナ', '舞五', '舞六', '舞七', '打开 MMD 页']);
+    expect(level.map((i) => i?.label ?? null)).toEqual(['Lamb.', '极乐净土', '恋爱循环（完整版）', 'ヒバナ', '舞五', '舞六', '舞七', '打开舞蹈页']);
     // A setlist dance plays the list on from its place in the saved list; any other plays alone.
     expect(level.slice(0, 7).map((i) => [i?.start, i?.play])).toEqual([[0, undefined], [2, undefined], [undefined, 'mmd_love'], [undefined, 'mmd_hibana'], [undefined, 'mmd_e'], [undefined, 'mmd_f'], [undefined, 'mmd_g']]);
     expect(level[2]).toMatchObject({ id: 'dance', icon: 'play', desc: '04:12', on: true });
     expect(level[7]).toMatchObject({ id: 'goMmd', to: { page: 'character', pane: 'mmd' } });
     const more = [...DANCES, dance('mmd_h', '舞八')];
-    expect(danceItems(STATE, [], more).map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', 'Lamb.', 'ヒバナ', '舞五', '舞六', '舞七', '打开 MMD 页']);
+    expect(danceItems(STATE, [], more).map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', 'Lamb.', 'ヒバナ', '舞五', '舞六', '舞七', '打开舞蹈页']);
     expect(danceItems(STATE, [], DANCES.slice(0, 3)).map((i) => i?.id ?? null)).toEqual(['dance', 'dance', null, null, null, null, null, 'goMmd']);
   });
 
@@ -305,7 +305,7 @@ describe('the wheel', () => {
       <CommandRing items={danceItems(STATE, ['mmd_jile'], DANCES.slice(0, 2))} center={{ en: '01', name: '舞蹈', desc: '' }} level="dances" onBack={onBack} onRun={onRun} onClose={onClose} />,
     );
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
-    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 极乐净土', '8 打开 MMD 页']);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 极乐净土', '8 打开舞蹈页']);
     fireEvent.keyDown(wheel, { key: '3' });
     expect(onRun).not.toHaveBeenCalled();
     fireEvent.keyDown(wheel, { key: 'Escape' });
@@ -426,7 +426,7 @@ describe('the wheel', () => {
     expect(wheel.textContent).toContain('动作');
     await flush(async () => fireEvent.keyDown(wheel, { key: '1' }));
     expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(
-      ['1 Lamb.', '2 极乐净土', '3 恋爱循环（完整版）', '4 ヒバナ', '5 舞五', '6 舞六', '7 舞七', '8 打开 MMD 页'],
+      ['1 Lamb.', '2 极乐净土', '3 恋爱循环（完整版）', '4 ヒバナ', '5 舞五', '6 舞六', '7 舞七', '8 打开舞蹈页'],
     );
     expect(wheel.textContent).toContain('舞蹈');
     await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
@@ -859,7 +859,7 @@ describe('wheel actions', () => {
     expect(openMain.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/^\/chat/), expect.stringMatching(/^\/character/)]);
   });
 
-  it('播放歌单 plays her setlist from its start; 打开 MMD 页, 生成动作 and 视频复刻 open their place on 角色', async () => {
+  it('播放歌单 plays her setlist from its start; 打开舞蹈页, 生成动作 and 视频复刻 open their place on 角色', async () => {
     const bridge = stackBridge();
     const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });

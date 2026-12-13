@@ -90,7 +90,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
   };
   const mouseOnly = () => desk.push(t('detail.mouseOnly'));
   const papers: ReactNode[] = [
-    // One yellow button: a question's 提交 first, then the first approval, then the review.
+    // One yellow button at most: a question's 提交 once the user typed an answer, else the first approval, then the review.
     ...asks.map((a, i) => <ApprovalPaper key={a.id} item={a} kernelName={desk.kernel.data ?? undefined} scopeLabel={scopeLabel(a)} onDecide={(v, m) => decide(a, v, m)} onMouseOnly={mouseOnly} quiet={i > 0 || questions.length > 0} />),
     ...questions.map((q) => <QuestionPaper key={q.id} question={q} now={desk.now} onAnswer={(ans) => actions.answer(q, ans)} onCancel={() => void actions.cancelQuestion(q)} />),
   ];
