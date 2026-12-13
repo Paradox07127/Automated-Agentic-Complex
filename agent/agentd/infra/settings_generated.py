@@ -31,6 +31,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'options': ['off', 'box', 'stage'],
   'default': 'off',
   'restart': 'avatar'},
+ {'key': 'scene_id', 'kind': 'text', 'default': '', 'restart': 'avatar'},
  {'key': 'scene_parallax', 'kind': 'toggle', 'default': True, 'restart': 'avatar'},
  {'key': 'hide_on_screen_capture', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'switch_title', 'kind': 'toggle', 'default': True, 'restart': 'none'},

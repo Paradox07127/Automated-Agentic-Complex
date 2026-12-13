@@ -3,10 +3,11 @@
 // first, SIGTERM only without a handshaken link, SIGKILL after 4 s).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { localScenes } from './scenes.ts';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
@@ -130,18 +131,7 @@ export function sceneArguments(s: Record<string, unknown>, viewport: string, sup
   if (viewport !== 'fullscreen') return [];
   if (s.scene_mode === 'stage') return ['--agentic-complex-scene-stage', 'charinfo'];
   if (s.scene_mode !== 'box') return [];
-  const root = resolve(supportDir, 'scenes'), id = typeof s.scene_id === 'string' ? s.scene_id : '';
-  const valid = (v: string) => /^[a-z0-9][a-z0-9-]{0,47}$/.test(v);
-  const pack = (v: string) => (existsSync(join(root, v, 'scene.json')) ? join(root, v, 'scene.json') : null);
-  let ids: string[] = [id];
-  if (id === '') {
-    try {
-      ids = readdirSync(root).sort();
-    } catch {
-      return [];
-    }
-  }
-  const file = ids.filter(valid).map(pack).find((f) => f !== null);
+  const file = localScenes(supportDir, typeof s.scene_id === 'string' ? s.scene_id : '')[0]?.file;
   if (!file) return [];
   return ['--agentic-complex-scene-pack', file, ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
 }

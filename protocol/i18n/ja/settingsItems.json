@@ -20,6 +20,7 @@
     "state_affects_behavior": "オペレーターの状態を行動に反映",
     "viewport": "行動範囲",
     "scene_mode": "シーンモード",
+    "scene_id": "ローカルシーン",
     "scene_parallax": "背景の視差",
     "hide_on_screen_capture": "画面収録・共有中は非表示",
     "switch_title": "オペレーター切り替え時のタイトル演出",
@@ -225,6 +226,7 @@
     }
   },
   "messages": {
+    "sceneMissing": "シーンが見つかりません。選び直してください",
     "noGlass": "すりガラス効果には Windows 11 22H2 以降が必要です",
     "brokenHotkey": "設定ファイルの「{{raw}}」はショートカットとして無効なため、既定値を表示しています",
     "unregisteredHotkey": "ショートカット「{{keys}}」を登録できませんでした。ほかのアプリが使用している可能性があります。別のキーを選んでください",

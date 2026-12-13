@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { demoNative } from '../../src/mock/settings';
 import { CHAR_SECTIONS, HIDDEN_ROWS, placedTab, tabOf } from '../../src/pages/character/sections';
+import { withScenes } from '../../src/pages/character/settings';
 import { SettingRows } from '../../src/pages/character/SettingRows';
 import type { CharTab } from '../../src/pages/character/sections';
 import type { Native } from '../../src/pages/settings/native';
@@ -251,6 +252,43 @@ describe('SettingRows', () => {
     const n = await demoNative(null);
     draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'behavior');
     expect(within(document.getElementById('set-beh.framing')!).getByText('当前版本角色暂不支持半身固定模式')).toBeTruthy();
+  });
+
+  it('saves a scene and its mode together and can turn it off without a showcase', async () => {
+    const source = await demoNative(null);
+    source.rows['scn.id'] = { ...source.rows['scn.id']!, kind: 'select', options: [{ value: 'a', label: '入口' }, { value: 'b', label: '临窗' }] };
+    const n = withScenes(source, false)!;
+    const setMany = vi.fn(async () => true);
+    const open = () => fireEvent.click(within(document.getElementById('set-scn.mode')!).getByRole('button', { name: '场景模式' }));
+    draw(n, 'render', { setMany });
+    open();
+    expect(screen.queryByRole('option', { name: '展示台' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: '临窗' }));
+    expect(setMany).toHaveBeenCalledWith({ 'scn.mode': 'box', 'scn.id': 'b' }, '场景模式');
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'scn.mode': 'box', 'scn.id': 'b' } }, 'render', { setMany });
+    expect(screen.getByText('临窗')).toBeTruthy();
+    open();
+    fireEvent.click(screen.getByRole('option', { name: '关闭' }));
+    expect(setMany).toHaveBeenLastCalledWith({ 'scn.mode': 'off', 'scn.id': '' }, '场景模式');
+  });
+
+  it('keeps a missing scene recoverable and explains why a window cannot draw a backdrop', async () => {
+    const source = await demoNative(null);
+    source.saved['scn.mode'] = 'box';
+    source.saved['scn.id'] = 'gone';
+    const n = withScenes(source, false)!;
+    const setMany = vi.fn(async () => true);
+    draw(n, 'render', { setMany });
+    expect(screen.getByText('找不到所选场景，请重新选择')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '恢复「场景模式」默认值' }));
+    expect(setMany).toHaveBeenCalledWith({ 'scn.mode': 'off', 'scn.id': '' }, '场景模式');
+    cleanup();
+    source.saved['beh.range'] = 'window';
+    source.rows['scn.id'] = { ...source.rows['scn.id']!, kind: 'select', options: [{ value: 'gone', label: '后院' }] };
+    draw(withScenes(source, true)!, 'render');
+    expect(screen.getByText('请先在行为设置中将活动范围改为全屏')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('draws 场景模式 as the 展示台 switch at the end of 画面, saving 展示台 or 关闭', async () => {

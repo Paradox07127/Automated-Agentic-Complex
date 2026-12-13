@@ -20,6 +20,7 @@
     "state_affects_behavior": "Operator State Affects Behavior",
     "viewport": "Activity Area",
     "scene_mode": "Scene Mode",
+    "scene_id": "Local scene",
     "scene_parallax": "Background Parallax",
     "hide_on_screen_capture": "Hide While Screen Recording or Sharing",
     "switch_title": "Title Animation on Operator Switch",
@@ -225,6 +226,7 @@
     }
   },
   "messages": {
+    "sceneMissing": "Scene unavailable. Choose another scene.",
     "noGlass": "Frosted glass needs Windows 11 22H2 or later",
     "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",
     "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",

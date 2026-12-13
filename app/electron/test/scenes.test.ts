@@ -1,0 +1,65 @@
+// Exercise local scene selection through the same operations as the settings page.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { silentSource } from '../src/common/feed.ts';
+import { PageSession } from '../src/common/page.ts';
+import type { OpsContext } from '../src/main/ops/context.ts';
+import { settingsOps } from '../src/main/ops/settings.ts';
+import { sceneArguments } from '../src/main/renderer/supervisor.ts';
+
+for (const platform of ['mac', 'windows'] as const) {
+  test(platform + ' discovers local scenes, persists one choice per restart and refuses removed scenes', async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'local scenes-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const path = join(root, 'config.json');
+    writeFileSync(path, '{"viewport":"fullscreen","unrelated":true}');
+    const add = (id: string, title: string) => {
+      const dir = join(root, 'scenes', id);
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, 'scene.json');
+      writeFileSync(file, JSON.stringify({ id, display: { name: title } }));
+      return file;
+    };
+    let restarts = 0;
+    const ctx: OpsContext = {
+      surface: 'main', routes, platform, config: { path, supportDir: root, devResources: null },
+      agentd: null, store: null, diag: null, library: null, confirm: async () => true,
+      supervisor: { restartAvatar: () => { ++restarts; } } as OpsContext['supervisor'],
+      shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
+      clipboard: { writeText: () => {} },
+      dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
+      app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
+    };
+    const call = (name: string, ...args: unknown[]) => settingsOps(ctx)['settings.' + name]!(args, new PageSession(() => {}));
+    const choices = async () => (await call('schema') as { id: string; options?: unknown[] }[]).find((row) => row.id === 'scn.id')?.options;
+    const save = async (id: string) => await call('save', { 'scn.mode': 'box', 'scn.id': id }) as { error?: string; restart: string };
+    const raw = () => JSON.parse(readFileSync(path, 'utf8'));
+    const active = () => sceneArguments(raw(), raw().viewport, root);
+    assert.deepEqual(await choices(), []);
+    const b = add('b', '临窗'), a = add('a', '入口');
+    writeFileSync(add('invalid', 'Broken'), '{');
+    add('Bad', 'Invalid path');
+    assert.deepEqual(await choices(), [{ value: 'a', label: '入口' }, { value: 'b', label: '临窗' }]);
+    for (const [id, file] of [['b', b], ['a', a]] as const) {
+      assert.equal((await save(id)).restart, 'avatar');
+      assert.equal((await call('read') as { saved: Record<string, string> }).saved['scn.id'], id);
+      assert.deepEqual(active(), ['--agentic-complex-scene-pack', file]);
+      assert.deepEqual(sceneArguments(raw(), 'window', root), []);
+    }
+    assert.equal(restarts, 2);
+    rmSync(b);
+    for (const bad of ['b', '../a', 'invalid']) assert.ok((await save(bad)).error);
+    assert.equal(restarts, 2);
+    assert.deepEqual(active(), ['--agentic-complex-scene-pack', a]);
+    rmSync(a);
+    assert.deepEqual(active(), []);
+    await call('save', { 'scn.mode': 'off', 'scn.id': '' });
+    assert.equal(restarts, 3);
+    assert.equal(raw().unrelated, true);
+    assert.equal(raw().scene_mode, 'off');
+  });
+}

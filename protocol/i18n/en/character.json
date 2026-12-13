@@ -13,6 +13,8 @@
     "noReason": "No reason given"
   },
   "scene": {
+    "background": "Change the background in full screen.",
+    "requiresFull": "Choose full screen under Behavior first.",
     "failed": "{{what}} didn’t finish: {{reason}}"
   },
   "panel": {

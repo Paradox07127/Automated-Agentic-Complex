@@ -37,7 +37,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
 ];
 
 /** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
-export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax']);
+export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax', 'scn.id']);
 
 /** Option rows drawn as one switch titled by the `on` option's label: 场景模式 with 舞台盒 hidden is the 展示台 switch. */
 export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> = { 'scn.mode': { on: 'stage', off: 'off' } };

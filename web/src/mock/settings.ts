@@ -95,7 +95,7 @@ const ROWS: Row[] = [
   ['rnd.ground', '@character', 'render_ground_shadow', 'cast', 'none', ['off', 'contact', 'cast']],
   ['rnd.dof', '@character', 'render_dof', 'off', 'none', ['off', 'closeup']],
   ['rnd.weather', '@character', 'render_weather', 'clear', 'none', ['clear', 'rain', 'snow']], ['rnd.weatherLevel', '@character', 'render_weather_intensity', 0.6, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['scn.mode', '@character', 'scene_mode', 'off', 'avatar', ['off', 'box', 'stage']], ['scn.parallax', '@character', 'scene_parallax', true, 'avatar'],
+  ['scn.mode', '@character', 'scene_mode', 'off', 'avatar', ['off', 'box', 'stage']], ['scn.id', '@character', 'scene_id', '', 'avatar'], ['scn.parallax', '@character', 'scene_parallax', true, 'avatar'],
   ['rnd.zoom', '@character', 'render_camera_zoom', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', 'render_camera_sway', false, 'none'],
   ['rnd.closeup', '@character', 'render_camera_auto_closeup', 'off', 'none', ['off', 'session']], ['rnd.track', '@mmd', 'render_camera_track', 'stage', 'none', ['off', 'stage']],
   ['rnd.bustYaw', '@character', 'bust_camera_yaw', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', 'bust_camera_pitch', 0, 'none', DEG(30)],
@@ -105,7 +105,7 @@ const ROWS: Row[] = [
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 /** Rows typed as text; another string row without options is a hot key. */
-const TEXT = new Set(['proxy']);
+const TEXT = new Set(['proxy', 'scn.id']);
 
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
 const itemLabel = (key: string) => tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);

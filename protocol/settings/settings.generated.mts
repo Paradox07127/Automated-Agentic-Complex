@@ -142,6 +142,12 @@ export const SETTINGS = [
     "restart": "avatar"
   },
   {
+    "key": "scene_id",
+    "kind": "text",
+    "default": "",
+    "restart": "avatar"
+  },
+  {
     "key": "scene_parallax",
     "kind": "toggle",
     "default": true,

@@ -12,6 +12,7 @@ import {
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
+import { localScenes } from '../renderer/scenes.ts';
 import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -193,6 +194,13 @@ export function settingsOps(ctx: OpsContext): Ops {
       // Saving over an unreadable file would drop every other key.
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
     }
+    // The folder may disappear between opening the list and saving. Check inside the serialized write.
+    if (changes.scene_id || changes.scene_mode === 'box') {
+      const id = String(changes.scene_id ?? saved.scene_id ?? '');
+      if (!localScenes(ctx.config.supportDir, id).length) {
+        return { restart: 'none', notApplied: [], error: i18n.t('settingsItems:messages.sceneMissing') };
+      }
+    }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
@@ -230,7 +238,10 @@ export function settingsOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('failed', i18n.t('appMain:settings.shortcutFailed'));
       }
     },
-    'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
+    'settings.schema': () => {
+      const options = localScenes(ctx.config.supportDir).map(({ value, label }) => ({ value, label }));
+      return schema(platform, ctx.glassSupported ?? true).map((r) => r.id === 'scn.id' ? { ...r, kind: 'select', options } : r);
+    },
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
       refused(), ctx.glassSupported ?? true, ctx.app.updateChannel),

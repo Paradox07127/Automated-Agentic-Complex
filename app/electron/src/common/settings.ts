@@ -119,7 +119,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'],
   ['rnd.ground', 'render_ground_shadow'],
   ['rnd.dof', 'render_dof'], ['rnd.weather', 'render_weather'], ['rnd.weatherLevel', 'render_weather_intensity'],
-  ['scn.mode', 'scene_mode'], ['scn.parallax', 'scene_parallax'],
+  ['scn.mode', 'scene_mode'], ['scn.id', 'scene_id'], ['scn.parallax', 'scene_parallax'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
   ['rnd.bustFov', 'bust_camera_fov'], ['rnd.quality', 'render_quality'], ['rnd.sharpen', 'render_sharpen'],

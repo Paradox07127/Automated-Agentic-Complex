@@ -82,7 +82,34 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   const hl = useContext(SettingsCtx)?.hl;
   // A developer row shows in 开发者模式, or when a link lands on it.
   const shown = useRowShown();
+  const scenePicker = (mode: SchemaRow) => {
+    const scenes = n.rows['scn.id']?.options ?? [];
+    const choices = [...(mode.options ?? []).filter((o) => o.value !== 'box'),
+      ...scenes.map((s) => ({ ...s, value: 'box/' + s.value }))];
+    const selected = n.saved['scn.mode'] === 'box' ? 'box/' + (n.saved['scn.id'] || scenes[0]?.value || '') : String(n.saved['scn.mode']);
+    const unavailable = !choices.some((o) => o.value === selected);
+    const small = n.saved['beh.range'] === 'window';
+    const changed = isChanged(n, mode.id);
+    const choose = (v: string) => {
+      const box = v.startsWith('box/');
+      return setMany({ 'scn.mode': box ? 'box' : v, 'scn.id': box ? v.slice(4) : '' }, mode.label);
+    };
+    return (
+      <SRow key={mode.id} id={mode.id} title={mode.label} data-row={mode.id} data-nav-target={'set-' + mode.id}
+        className={hl === mode.id ? rowStyles.hl : undefined} modified={changed}
+        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull') : t('scene.background')}
+        descTone={unavailable ? 'bad' : undefined}
+        marks={pending.has(mode.id) && <EffectTag target="character" pending />}
+        control={<>
+          {changed && <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: mode.label })} onClick={() => choose('off')} />}
+          <Select label={mode.label} value={unavailable ? '—' : selected} options={choices} disabled={small} onChange={choose} />
+        </>} />
+    );
+  };
   const row = (id: string) => {
+    if (id === 'scn.mode' && (n.rows['scn.id']?.options?.length || n.saved[id] === 'box' || !n.rows[id]?.options?.some((o) => o.value === 'stage'))) {
+      return scenePicker(n.rows[id]!);
+    }
     const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];

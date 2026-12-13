@@ -13,6 +13,8 @@
     "noReason": "理由は示されていません"
   },
   "scene": {
+    "background": "全画面時の背景を切り替えます",
+    "requiresFull": "行動設定で全画面に切り替えてください",
     "failed": "{{what}}が完了しませんでした：{{reason}}"
   },
   "panel": {

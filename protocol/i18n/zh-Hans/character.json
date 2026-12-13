@@ -13,6 +13,8 @@
     "noReason": "没有给出原因"
   },
   "scene": {
+    "background": "切换全屏角色的背景",
+    "requiresFull": "请先在行为设置中将活动范围改为全屏",
     "failed": "{{what}}未完成：{{reason}}"
   },
   "panel": {

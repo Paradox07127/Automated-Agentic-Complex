@@ -20,6 +20,7 @@
     "state_affects_behavior": "角色状态影响行为表现",
     "viewport": "活动范围",
     "scene_mode": "场景模式",
+    "scene_id": "本地场景",
     "scene_parallax": "背景视差",
     "hide_on_screen_capture": "屏幕录制或共享时隐藏",
     "switch_title": "切换角色时显示标题动画",
@@ -225,6 +226,7 @@
     }
   },
   "messages": {
+    "sceneMissing": "找不到所选场景，请重新选择",
     "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
     "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
     "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
