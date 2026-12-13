@@ -148,6 +148,7 @@
         "rnd.lightStrength": 1,
         "rnd.ground": "value",
         "scn.mode": "value",
+        "scn.id": "value",
         "rnd.zoom": 1,
         "rnd.closeup": "off",
         "rnd.track": "stage",
