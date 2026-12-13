@@ -66,6 +66,8 @@ export function SeeGroup() {
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
   const [briefs, setBriefs] = useState<BriefSettings | null>(null);
+  // Turned on before the settings read: the daily report's write waits for it.
+  const [dailyDue, setDailyDue] = useState(false);
   const shots = diag.screenshots;
 
   // Read again when agentd comes back; a failed read leaves the rows at「未读到」.
@@ -92,9 +94,17 @@ export function SeeGroup() {
       notSaved(id),
     );
   // The band is the daily report's switch: turned on, it turns on a daily report agentd still holds off; the switch's own notice stays.
+  const writeDaily = () => void saveBriefSettings({ daily: true }).then(setBriefs, notSaved(pluginKey('daily_brief')));
   const dailyOn = (on: boolean) => {
-    if (on && briefs?.daily === false) void saveBriefSettings({ daily: true }).then(setBriefs, notSaved(pluginKey('daily_brief')));
+    setDailyDue(on && !briefs);
+    if (on && briefs?.daily === false) writeDaily();
   };
+  useEffect(() => {
+    if (!dailyDue || !briefs) return;
+    setDailyDue(false);
+    if (briefs.daily === false) writeDaily();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dailyDue, briefs]);
   const unread = (id: string) => (
     <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
       {t('see.unread')}

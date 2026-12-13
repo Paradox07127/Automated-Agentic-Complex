@@ -265,6 +265,8 @@ const DELETES = new Set(['wintext', 'web', 'typing', 'delrecent', 'delact', 'del
 /** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   briefHour: 'daily_brief',
+  // No row: the band's switch writes it; the outbound plate counts it only while the plug-in runs.
+  agent_sessions: 'coding_sessions',
   mute: 'voice',
   voice_volume: 'voice',
   tts: 'voice',
@@ -343,7 +345,7 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
     return i18next.t('settingsItems:items.screen_context_level');
   },
   get agent_sessions() {
-    return i18next.t('settingsItems:items.share_agent_sessions');
+    return i18next.t('plugins:coding_sessions');
   },
 };
 

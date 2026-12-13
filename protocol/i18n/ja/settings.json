@@ -589,7 +589,7 @@
     "tts": "tts TTS 音声サービス GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 ローカルエンジン プロバイダー トークン テスト 接続できません 再接続",
     "uiLang": "表示 言語 表示言語 中国語 英語 日本語 English ui_language",
     "replyLang": "返答 言語 中国語 英語 日本語 English reply_language エンジン 音声認識 長押しで音声入力 音声の言語",
-    "speakWhen": "自発的 話しかけ ヒント 会話にだけ返答 自動 積極性 頻度 標準 活発 控えめ",
+    "speakWhen": "自発的 話しかけ ヒント 会話にだけ返答 積極性 標準 活発 控えめ",
     "quiet_hours": "サイレント 夜間 時間帯 時間帯を追加",
     "n_done": "通知 通知方法 カードと通知音 カードのみ",
     "n_appr": "通知 承認",

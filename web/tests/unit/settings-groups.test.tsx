@@ -110,6 +110,19 @@ describe('settings › 隐私', () => {
     expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
   });
 
+  it('names the 智能体会话 confirm after the switch on the page', async () => {
+    native = { ...native, saved: { ...native.saved, 'plugins.coding_sessions': true, agent_sessions: true } };
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('dialog', { name: /允许读取智能体会话/ })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '关闭「智能体会话」并删除已收集的内容？' })).toBeTruthy();
+  });
+
   it('撤销 after turning 智能体会话 on puts its reading back too, asking first', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(

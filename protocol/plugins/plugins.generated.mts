@@ -158,7 +158,6 @@ export const PLUGINS = [
         "overview"
       ],
       "settings": [
-        "privacy.brief_daily",
         "privacy.brief_weekly",
         "keys.hk_page_overview"
       ]
@@ -188,7 +187,6 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "privacy.agent_sessions",
         "privacy.hooks"
       ]
     }

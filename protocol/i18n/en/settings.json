@@ -600,7 +600,7 @@
     "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible lip sync built-in local engine provider token test can't connect reconnect",
     "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
     "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",
-    "speakWhen": "speak up proactive hints only reply in chat auto trigger proactive level frequency balanced frequent quiet",
+    "speakWhen": "speak up proactive hints only reply in chat proactive level balanced frequent quiet",
     "quiet_hours": "do not disturb night hours add hours",
     "n_done": "notification alert style card sound card only",
     "n_appr": "notification approval",

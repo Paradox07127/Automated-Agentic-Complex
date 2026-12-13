@@ -6784,7 +6784,7 @@ export interface Resources {
       "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
       "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
       "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
-      "speakWhen": "主动发言 主动提示 仅响应对话 自动触发 主动程度 频率 均衡 高频 静默",
+      "speakWhen": "主动发言 主动提示 仅响应对话 主动程度 均衡 高频 静默",
       "quiet_hours": "勿扰 夜间 时段 添加时段",
       "n_done": "通知 提醒方式 卡片并提示音 仅显示卡片",
       "n_appr": "通知 审批",

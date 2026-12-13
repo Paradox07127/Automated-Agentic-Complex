@@ -110,6 +110,25 @@ describe('settings › 观察 › 每日简报', () => {
     await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }]]));
   });
 
+  it('turning 每日简报 on before agentd runs it writes the daily report on once the settings read', async () => {
+    pluginsReset();
+    let up = () => {};
+    const backend = new Promise<void>((r) => (up = r));
+    const spy = install([{ ...dailyOff[0]!, handler: async (req) => (await backend, dailyOff[0]!.handler(req)) }]);
+    const base = await demoNative(null);
+    const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
+    render(
+      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
+    expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
+    // The backend comes up running the plug-in and answers the read.
+    await act(async () => up());
+    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }]]));
+  });
+
   it('says so when that write fails', async () => {
     install([...dailyOff, { method: 'POST', path: '/observation/briefs/settings', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }]);
     const base = await demoNative(null);

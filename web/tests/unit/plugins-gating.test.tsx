@@ -122,7 +122,7 @@ describe('settings rows of a plug-in', () => {
   it('leave 隐私 with the outbound plate, the folded bands and the redaction switch, and hide no group', async () => {
     await mount('&group=privacy');
     expect(await screen.findByRole('switch', { name: '发送前脱敏敏感信息' })).toBeTruthy();
-    for (const gone of ['允许读取窗口文本', '允许读取智能体会话', '屏幕识读时附带截图']) expect(screen.queryByRole('switch', { name: gone })).toBeNull();
+    for (const gone of ['允许读取窗口文本', '屏幕识读时附带截图']) expect(screen.queryByRole('switch', { name: gone })).toBeNull();
     expect(document.querySelector('[data-row="out"]')).not.toBeNull();
     // Besides the bands' own switches, 键鼠计数 is the only reading left: the coarse beat reads it with screen awareness off.
     const rows = [...document.querySelectorAll('[data-row]:not([data-row^="plugins."])')].filter((r) => r.querySelector('[role="switch"]'));

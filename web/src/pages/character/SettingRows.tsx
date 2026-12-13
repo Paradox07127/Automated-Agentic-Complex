@@ -8,7 +8,7 @@ import type { Toast } from '../../shell/feedback';
 import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
-import { DEV_ROWS, useRowShown } from '../settings/registry';
+import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
 import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
@@ -143,7 +143,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         key="pad"
         id={LIGHT_PAD.yaw}
         title={t('rows.light.title')}
-        className={hl === LIGHT_PAD.yaw || hl === LIGHT_PAD.pitch ? rowStyles.hl : undefined}
+        className={hl && rowOf(hl) === LIGHT_PAD.yaw ? rowStyles.hl : undefined}
         data-changed={changed || undefined}
         data-pad=""
         data-row={LIGHT_PAD.yaw}
@@ -177,7 +177,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         key="touch"
         id={TOUCH_PAIR.regions}
         title={title}
-        className={hl === TOUCH_PAIR.regions || hl === TOUCH_PAIR.pat ? rowStyles.hl : undefined}
+        className={hl && rowOf(hl) === TOUCH_PAIR.regions ? rowStyles.hl : undefined}
         data-changed={changed || undefined}
         data-row={TOUCH_PAIR.regions}
         data-nav-target={`set-${TOUCH_PAIR.regions}`}
