@@ -15,7 +15,7 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 ## Modular Plug-ins & Settings Layout
 
-Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and show their settings rows dimmed; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. Changing a plug-in switch takes effect after restarting the background service.
+Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and keep only their switch in Settings, with the rows beneath folded into one line until the switch is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. Changing a plug-in switch takes effect after restarting the background service.
 
 ### All 12 Plug-ins
 
@@ -38,17 +38,18 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 
 | Group | What It Controls |
 | --- | --- |
-| **通用 (General)** | Light/dark theme, glass opacity, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, and notification delivery |
+| **通用 (General)** | Light/dark theme, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, and notification delivery |
 | **行为 (Behavior)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **画面 (Render)** | Quality presets, FPS & battery/idle caps, anti-aliasing (SSAA / temporal TAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
-| **交流 (Communication)** | Voice plug-in toggle, text-only vs. spoken output, global speech volume, TTS status, proactive frequency, and quiet hours |
+| **交流 (Communication)** | Voice plug-in toggle, Read Replies Aloud, global speech volume, TTS status, proactive interaction (Only When Asked or one proactive level), and quiet hours |
 | **功能 (Features)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
 | **隐私 (Privacy)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
-| **内核 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
+| **内核 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap (developer mode), and global daily usage caps |
 | **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion generation service, mocap service, OpenAI-compatible LLM service, and downloadable components |
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
-| **数据 (Data)** | Retention periods, storage locations, local data cleanup, and reset to defaults |
-| **关于 (About)** | Version info, copy structured diagnostic summary, open log directory, re-run first-run setup, font licenses, and developer mode toggle |
+| **关于 (About)** | Version info and updates, retention periods and the data folder, local data cleanup and reset to defaults, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
+
+Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Behavior; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
 
 ---
 
@@ -84,7 +85,7 @@ Configure online access under **Settings › 功能 › 联网**:
 
 Background observation, daily/weekly briefings, proactive speech, background tasks, and computer use trigger recurring model requests:
 
-- Set daily cost and token caps for all model calls under **Settings › 内核 › 用量上限**; when using Pi, also configure the per-run cost cap under **Settings › 内核 › Pi 运行**.
+- Set daily cost and token caps for all model calls under **Settings › 内核 › 用量上限**; when using Pi, developer mode also offers the per-run cost cap under **Settings › 内核 › Pi 运行**.
 - Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
 - Route lighter jobs (proactive judge, screen understanding) to smaller models or lower reasoning effort, and turn off unused plug-ins.
 
@@ -99,8 +100,8 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 - **Screen awareness** (off by default): once enabled in **Settings › 隐私**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
 - **Filter modes**: **Settings › 隐私 › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
-- **Proactive interaction & Do Not Disturb**: choose answer-only vs. proactive mode, frequency, and minute-precision quiet-hour ranges under **Settings › 交流 › 主动交互**. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
-- **Agent sessions** (off by default): enabling **Read agent sessions** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex). Sessions dispatched by the app surface approval cards and completion notices.
+- **Proactive interaction & Do Not Disturb**: under **Settings › 交流 › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
+- **Agent sessions** (off by default): turning on **Agent Sessions** in **Settings › 隐私** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
 - **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
 - **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
 
@@ -116,7 +117,7 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 
 ---
 
-## Characters, Appearance, Motion & MMD
+## Characters, Appearance, Motion & Dance
 
 The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for rapid switching, with a right-hand rail and management views:
 
@@ -127,7 +128,7 @@ The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for 
   - **Generate** (requires **Motion Generation** plug-in): test text-to-motion synthesis live.
   - **Chain** (developer mode): inspect and edit motion orchestration chains.
 - **Voice (`声线`)**: check voice binding status, import or replace standalone voice packs, and adjust per-character loudness compensation.
-- **MMD** (shown when a renderer is available):
+- **Dance (`舞蹈`)** (shown when a renderer is available):
   - **Dance Library (`舞蹈库`)**: shared across all characters; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-character setlists, and in-place or centered fullscreen playback.
   - **Video Motion Capture (`视频复刻`)** (requires **Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote mocap service.
 
@@ -207,6 +208,6 @@ When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpec
 
 - **Developer mode**: enable under **Settings › 关于 › 排障** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), **Character › Motion › Chain** (`编排`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
 - **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
-- **Standard troubleshooting tools** (no developer mode required): open the logs directory or **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › 关于 › 排障**.
+- **Standard troubleshooting tools** (no developer mode required): **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › 关于 › 排障**. The Log Folder row that opens the logs directory shows only in developer mode.
 
 See [Components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.

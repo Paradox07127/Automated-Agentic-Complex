@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MemoryPage } from '../../src/pages/memory/Page';
-import { pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset } from './plugins';
 
 afterEach(() => {
   cleanup();
@@ -42,6 +42,28 @@ describe('记忆页未通电', () => {
     expect(window.location.hash).toMatch(/^#\/settings\?/);
     expect(hashQuery().get('group')).toBe('privacy');
     expect(hashQuery().get('item')).toBe('plugins.daily_brief');
+  });
+
+  it('keeps 项目 closed while 每日简报 is on but another switch it needs is off, and names that switch', async () => {
+    pluginsOn('daily_brief', 'screen_awareness');
+    mount();
+    fireEvent.click(await tab('项目'));
+    const status = await screen.findByRole('status', { name: '智能体会话' }, T);
+    expect(within(status).getByText('已关闭')).toBeTruthy();
+    expect(within(status).getByText(/智能体会话还没开启。在「设置 › 隐私」中/)).toBeTruthy();
+    fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
+    expect(hashQuery().get('group')).toBe('privacy');
+    expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
+  });
+
+  it('keeps 项目 closed while 记录 is paused, and 继续记录 resumes it', async () => {
+    pluginsOn('daily_brief', 'screen_awareness', 'coding_sessions', 'light_ai');
+    const put = vi.spyOn(getBridge().agentd, 'request');
+    mount('&demo=paused&view=projects');
+    const status = await screen.findByRole('status', { name: '记录' }, T);
+    expect(within(status).getByText(/本页右上角/)).toBeTruthy();
+    fireEvent.click(within(status).getByRole('button', { name: /继续记录/ }));
+    expect(put).toHaveBeenCalledWith('PUT', '/memory/paused', { paused: false });
   });
 
   it('keeps 回顾 with 屏幕感知 off; it reads 已关闭 and leads to the switch', async () => {

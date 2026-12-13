@@ -14,10 +14,11 @@ import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { usePlugins } from '../../shell/plugins';
+import { usePlugins, type PluginId } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, InfoTip, Menu, Switch, Tabs } from '../../ui';
+import { PowerState } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
@@ -32,6 +33,8 @@ import { useFacts, type WriteResult } from './useFacts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
+/** The switches worklog.py `tick` needs before it gathers work projects; 记录 on this page is the fourth. */
+const PROJECT_PLUGINS: PluginId[] = ['daily_brief', 'screen_awareness', 'coding_sessions'];
 /** What a failed write says it could not do (`toast.failed.*`). */
 type FailVerb = 'remember' | 'correct' | 'ignore' | 'delete' | 'lock' | 'unlock' | 'quiet' | 'unquiet';
 
@@ -58,7 +61,7 @@ export function MemoryPage() {
   const qc = useQueryClient();
   const now = pageNow();
 
-  const { t } = useTranslation(['memory', 'common', 'plugins']);
+  const { t, i18n } = useTranslation(['memory', 'common', 'plugins']);
   const owner = params.get('owner');
   const plugins = usePlugins();
   const mem = useMemory({ owner, enabled: plugins.light_ai && state !== 'loading' && state !== 'error' });
@@ -77,6 +80,8 @@ export function MemoryPage() {
   const model = useFacts(facts ?? [], owner);
   const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
   const recording = !pausedDemo && (mem.data?.recording ?? true);
+  const projectsOff = PROJECT_PLUGINS.filter((p) => !plugins[p]);
+  const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
 
   const [picked, setPicked] = useState<View | null>(viewParam(params));
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -216,7 +221,7 @@ export function MemoryPage() {
   );
   const tabs = [
     { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}), dormant: plugins.light_ai ? undefined : offReason('light_ai') },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
     ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),
   ];
@@ -275,10 +280,14 @@ export function MemoryPage() {
       {view === 'pipeline' ? (
         <PipelineView />
       ) : view === 'projects' ? (
-        !plugins.daily_brief ? (
-          <Off plugin="daily_brief" title={t('plugins:daily_brief')} reason={t('page.off.daily_brief')}>
+        projectsOff[0] ? (
+          <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>
             {projects}
           </Off>
+        ) : !recording ? (
+          <PowerState state="off" mode="page" title={t('page.record')} reason={t('page.off.recording')} action={{ label: t('page.resume'), onClick: () => void onRecording(true) }}>
+            {projects}
+          </PowerState>
         ) : (
           projects
         )

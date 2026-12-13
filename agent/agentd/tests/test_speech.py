@@ -840,6 +840,19 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(len(tts.bodies), 1)
         self.assertEqual(relay.cancel_speech(ids[0]), "ended")
 
+    def test_cancel_after_the_interrupted_receipt_still_cuts_the_rest_of_the_utterance(self):
+        tts, relay, _ = self.held(2, segments=10)
+        utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四，", "五六七八。"])
+        streamed = lambda: {item["data"]["speech_id"] for item in relay.lines.since(0)}
+        self.assertTrue(wait_for(lambda: ids[2] in streamed()))
+        relay.receipt(ids[0], "started", 0, 48000)
+        # A renderer stopped by the user reports the clause interrupted before it sends speech_cancelled.
+        relay.receipt(ids[0], "interrupted", 4800, 48000)
+        self.assertEqual(relay.cancel_speech(ids[0]), "cancelled")
+        lines = [l for l in self.collect(relay, 3) if l["speech_id"] == ids[2]]
+        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
+        self.assertFalse(relay.busy())
+
 
 class _PortTTS(FakeTTS):
     """A FakeTTS on a given port."""

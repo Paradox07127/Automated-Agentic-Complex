@@ -14,13 +14,15 @@
     "pipelineTab": "Pipeline",
     "viewTabs": "Memory views",
     "record": "Recording",
+    "resume": "Resume recording",
     "cappedTitle": "Adjust it in Settings › AI Engine › Usage Limit",
     "capped": "Paused by usage limit",
     "lastRun": "Last processed {{time}}",
     "neverRun": "Not processed yet",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
-      "daily_brief": "Daily Report isn’t on yet. Once on in Settings › Privacy, your work projects are organized here.",
+      "projects": "Not on yet: {{names}}. Once {{all}} are all on in Settings › Privacy, your work projects are organized here.",
+      "recording": "Recording is paused, so no new work projects are organized. Turn on Recording at the top right of this page to resume.",
       "screen_awareness": "Screen Awareness isn’t on yet. Once on in Settings › Privacy, the screen is read and organized into work segments.",
       "light_ai": "AI Chat isn’t on yet. Once on in Settings › AI Engine, personal memories are recorded and organized."
     },

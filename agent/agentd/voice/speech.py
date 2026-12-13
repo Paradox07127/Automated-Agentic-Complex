@@ -465,7 +465,8 @@ class SpeechRelay:
 
     def cancel_speech(self, speech_id, reason="client_cancel"):
         """Cancel one speech by id: "cancelled", "ended" (already over) or "unknown".
-        A clause cuts its whole utterance as immediate."""
+        A clause cuts its whole utterance as immediate while any of its clauses is queued, synthesizing or
+        playing, also when the avatar host's interrupted receipt for the clause came first."""
         stopped = []
         try:
             with self._lock:
@@ -473,9 +474,9 @@ class SpeechRelay:
                 if speech is None:
                     return "unknown"
                 if speech.v2 is not None:
-                    live = not speech.done.is_set() or self._playing(speech)
-                    if live and self._cut(self._utterances[speech.v2["utterance_id"]], reason, stopped,
-                                          immediate=True):
+                    utterance = self._utterances[speech.v2["utterance_id"]]
+                    live = not speech.done.is_set() or any(self._playing(c) for c in utterance.clauses)
+                    if live and self._cut(utterance, reason, stopped, immediate=True):
                         return "cancelled"
                     return "ended"
                 if speech.done.is_set():

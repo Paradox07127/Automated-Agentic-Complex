@@ -132,8 +132,8 @@
   "switch": {
     "read": "Window Text and Page Text",
     "shot": "Screenshots with Read My Screen",
-    "code": "Read Agent Sessions",
-    "voice": "Voice Output"
+    "code": "Agent Sessions",
+    "voice": "Read Replies Aloud"
   },
   "ov": {
     "hm": "{{h}} h {{m}} min",
