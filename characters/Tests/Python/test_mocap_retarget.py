@@ -137,6 +137,10 @@ class MocapRetargetTests(unittest.TestCase):
             return [bone for bone in pose['bones'] if bone[0] in fingers]
         self.assertNotEqual(tracked(on), tracked(off))
         self.assertEqual(tracked(off), tracked(self.rt.step_live(frame, LiveRetargetState(), include_hands=False)))
+        # Off rests the fingers in the same light curl as a hand with no usable data, not flat in the bind pose.
+        with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
+            no_data = self.rt.step_live(dict(format='mhr70', joints3d=bare['joints3d'][0].tolist()), LiveRetargetState())
+        self.assertEqual(tracked(off), tracked(no_data))
         buffer = io.BytesIO()
         np.savez(buffer, fps=30, format='mhr70', joints3d=joints)
         for enabled in (False, True):

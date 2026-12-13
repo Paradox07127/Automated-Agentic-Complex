@@ -95,6 +95,8 @@ class ServiceEnsurer:
             except OSError as e:
                 ready, why = False, type(e).__name__
             with self._lock:
+                # Its stop ran: an answer of ready describes a service that is gone.
+                ready = ready and not self._withdrawn
                 self._ready = ready
                 if ready:
                     self._ready_at, self._failed_at = self.clock(), None

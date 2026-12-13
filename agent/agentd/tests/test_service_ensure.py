@@ -68,6 +68,23 @@ class ServiceEnsurerTest(unittest.TestCase):
         ensurer.request()
         self.assertEqual([c[-1] for c, _ in run.calls], ["ensure", "stop", "ensure"])
 
+    def test_a_withdrawn_start_that_still_answers_ready_is_not_taken_as_running(self):
+        gate = threading.Event()
+
+        def run(command, **kwargs):  # the ensure was past its last check when the stop ran
+            calls.append(command[-1])
+            if command[-1] == "ensure":
+                gate.wait(5)
+            return subprocess.CompletedProcess(command, 0, "stopped\n" if command[-1] == "stop" else "ready 3\n", "")
+        calls = []
+        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
+        ensurer.request(owner="ambient")
+        ensurer.cancel("ambient")
+        gate.set()
+        self.assertFalse(ensurer.wait_ready(5))
+        ensurer.request()
+        self.assertEqual(calls.count("ensure"), 2)
+
     def test_a_start_another_caller_joined_is_not_withdrawn(self):
         run = GatedEnsure(gate=threading.Event())
         ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)

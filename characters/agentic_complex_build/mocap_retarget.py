@@ -599,13 +599,13 @@ class MocapRetarget:
 
         # Finger retargeting + V3 1-DoF PIP/DIP hinge & resting micro-curl
         # Whole-body keypoints can drive fingers even when the service sent no separate hand tracks.
-        if not include_hands:
-            return q, t, False
         tracked = False
         body_fingers = SOMA77_FINGERS if fmt == 'soma77' else MHR70_FINGERS
         for side, hand_obs in (('L', hand_left), ('R', hand_right)):
-            has_obs = hand_obs is not None and np.isfinite(hand_obs).all()
-            if not has_obs and fmt == 'mhr70':
+            has_obs = include_hands and hand_obs is not None and np.isfinite(hand_obs).all()
+            if not include_hands:
+                use_body_fingers = False
+            elif not has_obs and fmt == 'mhr70':
                 # Full-body MHR70 hands can be noisy at distance: blend toward clean curl if finger span is degenerate
                 idx_idxs = body_fingers[side]['Index']
                 span = float(np.linalg.norm(raw_j[idx_idxs[-1]] - raw_j[idx_idxs[0]]))
@@ -1015,6 +1015,7 @@ class MocapRetarget:
             bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height, include_hands=include_hands,
         )
 
+        rest_fingers = q_raw[finger_nodes].copy()
         # Causal hemisphere-aligned SLERP smoothing across consecutive frames
         driven_nodes = getattr(self, '_live_nodes', None)
         if driven_nodes is None:
@@ -1040,7 +1041,7 @@ class MocapRetarget:
             t_raw[rig.hips] = 0.50 * t_raw[rig.hips] + 0.50 * state.prev_hips_t
         if not include_hands and finger_nodes:
             # A live switch must clear finger poses left by the previous frame's smoothing.
-            q_raw[finger_nodes] = rig.q0[finger_nodes]
+            q_raw[finger_nodes] = rest_fingers
         state.prev_q = q_raw.copy()
         state.prev_hips_t = t_raw[rig.hips].copy()
         state.frame_idx += 1
