@@ -20,8 +20,10 @@
     "stillOffline": "后台服务仍未连接，保留上次读取的数据",
     "restarting": "正在重启后台服务…",
     "restartFailed": "未能重启后台服务，请尝试重启应用",
-    "runningOff": "「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。",
-    "gateOff": "已在设置中关闭「每日简报」，将不汇总当日工作摘要与生成新的工作记录。"
+    "runningOff": "这两项都没开启，开启后在这里显示进行中的任务和会话。",
+    "turnOn": "开启{{name}}",
+    "gateOff": "每日简报还没开启。开启后，每天汇总{{name}}做了什么。",
+    "gateOffNoName": "每日简报还没开启。开启后，每天汇总角色做了什么。"
   },
   "pause": {
     "observe": "观察暂停",
@@ -137,6 +139,8 @@
     "compareMore": "较近 7 日均值多 {{amount}}",
     "latest": "最近：{{title}}",
     "untitledTask": "未命名任务",
+    "endedToday": "今日结束",
+    "endedDay": "当日结束",
     "doneWhat": "已完成任务",
     "doneEmptyToday": "今日尚无已完成任务",
     "doneEmptyDay": "当日无已完成任务",

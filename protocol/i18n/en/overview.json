@@ -21,8 +21,10 @@
     "stillOffline": "The background service still isn’t running; keeping the data read last time",
     "restarting": "Restarting the background service…",
     "restartFailed": "Couldn’t restart the background service; try restarting the app",
-    "runningOff": "“Tasks & Schedules” and “Agent Sessions” are both off in Settings, so running Operator tasks, agent sessions and scheduled tasks are not shown here.",
-    "gateOff": "“Daily Report” is off in Settings: the day’s work is not summarized and no new work records are made."
+    "runningOff": "Neither is on yet. Once on, running tasks and sessions show here.",
+    "turnOn": "Turn On {{name}}",
+    "gateOff": "Daily Report isn’t on yet. Once on, it sums up what {{name}} did each day.",
+    "gateOffNoName": "Daily Report isn’t on yet. Once on, it sums up what the Operator did each day."
   },
   "pause": {
     "observe": "Observing Paused",
@@ -148,6 +150,8 @@
     "compareMore": "{{amount}} more than the 7-day average",
     "latest": "Latest: {{title}}",
     "untitledTask": "Untitled Task",
+    "endedToday": "Ended Today",
+    "endedDay": "Ended That Day",
     "doneWhat": "completed tasks",
     "doneEmptyToday": "No tasks completed today yet",
     "doneEmptyDay": "No tasks completed this day",

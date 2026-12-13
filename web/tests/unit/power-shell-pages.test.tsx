@@ -109,6 +109,8 @@ describe('每日简报 off', () => {
     mount(OverviewGate);
     const board = await screen.findByRole('status', { name: '每日简报' });
     expect(board.textContent).toContain('已关闭');
+    expect(board.textContent).toContain('每日简报还没开启。开启后，每天汇总');
+    expect(board.textContent).not.toContain('已在设置中关闭');
     expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
@@ -136,9 +138,13 @@ describe('每日简报 blocks', () => {
     mount(OverviewPage);
     const strip = await screen.findByRole('status', { name: '进行中' }, { timeout: 3000 });
     expect(strip.textContent).toContain('已关闭');
-    fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
+    expect(strip.textContent).not.toContain('已在设置中关闭');
+    fireEvent.click(within(strip).getByRole('button', { name: /^开启派发任务与定时任务/ }));
     expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
+    fireEvent.click(within(strip).getByRole('button', { name: '开启智能体会话' }));
+    expect(hashQuery().get('group')).toBe('privacy');
+    expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
   });
 
   it('says 后台 未接入 with 重启后台 when agentd is lost, in place of the old bar', async () => {

@@ -564,7 +564,7 @@ describe('tasks: own coding session rename, archive, delete (⋯)', () => {
   it('rename PUTs /sessions/{own id} with expected_version from GET /sessions and the trimmed title', async () => {
     const { calls } = install();
     mountSelected();
-    await item('重命名…');
+    await item('重命名');
     const dlg = screen.getByRole('dialog', { name: '重命名会话' });
     const input = within(dlg).getByRole('textbox', { name: '会话标题' }) as HTMLInputElement;
     expect(input.value).toBe('修 HostLink 断线重连');
@@ -585,11 +585,11 @@ describe('tasks: own coding session rename, archive, delete (⋯)', () => {
   it('delete asks first; confirming DELETEs with {expected_version}; cancelling sends nothing', async () => {
     const { calls } = install();
     mountSelected();
-    await item('删除…');
+    await item('删除');
     let dlg = screen.getByRole('dialog', { name: /删除会话「修 HostLink 断线重连」/ });
     fireEvent.click(within(dlg).getByRole('button', { name: '取消' }));
     expect(writes(calls)).toEqual([]);
-    await item('删除…');
+    await item('删除');
     dlg = screen.getByRole('dialog', { name: /删除会话/ });
     fireEvent.click(within(dlg).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'DELETE', path: `/sessions/${S_C07A}`, body: { expected_version: 1 } }]));
@@ -604,7 +604,7 @@ describe('tasks: own coding session rename, archive, delete (⋯)', () => {
     expect(await screen.findByText('已在其他位置更新')).toBeTruthy();
     await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/sessions')).toHaveLength(2));
     code = 'busy';
-    await item('删除…');
+    await item('删除');
     fireEvent.click(within(screen.getByRole('dialog', { name: /删除会话/ })).getByRole('button', { name: '删除' }));
     expect(await screen.findByText('会话正在执行当前轮次，请先停止后再归档或删除')).toBeTruthy();
   });
@@ -795,7 +795,7 @@ describe('tasks: a coding session made from the editor', () => {
     mountPage(bridge, '&create=code');
     const form = await screen.findByRole('form', { name: '派发任务' });
     fireEvent.change(within(form).getByLabelText('任务要求'), { target: { value: '补测试' } });
-    fireEvent.click(within(form).getByRole('button', { name: '选择…' }));
+    fireEvent.click(within(form).getByRole('button', { name: '选择' }));
     await waitFor(() => expect((within(form).getByLabelText('目录') as HTMLInputElement).value).toBe('agent'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '立即派发' })));
   };

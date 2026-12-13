@@ -41,25 +41,31 @@ const toggle = (name: string) => within(sec(name)).getByRole('button', { name: n
 describe('总览 folds', () => {
   it('做完了 and 今天聊了什么 start shut past 3 rows, with the count and the latest one as the summary', async () => {
     await draw({ done: [task(4), task(3), task(2), task(1)], convs: [conv(4), conv(3), conv(2), conv(1)] });
-    for (const name of ['已完成', '今日对话']) expect(toggle(name).getAttribute('aria-expanded')).toBe('false');
-    expect(toggle('已完成').textContent).toMatch(/\[4\].*最近：任务 4 09:04/);
+    for (const name of ['今日结束', '今日对话']) expect(toggle(name).getAttribute('aria-expanded')).toBe('false');
+    expect(toggle('今日结束').textContent).toMatch(/\[4\].*最近：任务 4 09:04/);
     expect(toggle('今日对话').textContent).toMatch(/最近：话题 4 09:04/);
-    expect(within(sec('已完成')).queryAllByRole('button', { name: /^任务/ })).toHaveLength(0);
-    fireEvent.click(toggle('已完成'));
-    expect(within(sec('已完成')).getAllByRole('button', { name: /^任务/ })).toHaveLength(4);
+    expect(within(sec('今日结束')).queryAllByRole('button', { name: /^任务/ })).toHaveLength(0);
+    fireEvent.click(toggle('今日结束'));
+    expect(within(sec('今日结束')).getAllByRole('button', { name: /^任务/ })).toHaveLength(4);
   });
 
   it('a failed task opens 做完了 and a failed read opens 聊了什么', async () => {
     await draw({ done: [task(4), task(3, true), task(2), task(1)], convs: null });
-    expect(toggle('已完成').getAttribute('aria-expanded')).toBe('true');
+    expect(toggle('今日结束').getAttribute('aria-expanded')).toBe('true');
     expect(toggle('今日对话').getAttribute('aria-expanded')).toBe('true');
     expect(sec('今日对话').textContent).toContain('未能读取对话记录');
   });
 
   it('three rows or fewer stay flat, with no fold arrow', async () => {
     await draw({ done: [task(2), task(1)], convs: [conv(1)] });
-    expect(within(sec('已完成')).queryByRole('button', { name: /^已完成/ })).toBeNull();
-    expect(within(sec('已完成')).getAllByRole('button', { name: /^任务/ })).toHaveLength(2);
+    expect(within(sec('今日结束')).queryByRole('button', { name: /^今日结束/ })).toBeNull();
+    expect(within(sec('今日结束')).getAllByRole('button', { name: /^任务/ })).toHaveLength(2);
+  });
+
+  it('the ended tasks are 今日结束 today and 当日结束 on a past day, a different name from the 已完成任务 readout', async () => {
+    await draw({ isToday: false, done: [task(1)] });
+    expect(sec('当日结束')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '今日结束' })).toBeNull();
   });
 
   it('reminders already rung fold under the ones still to come once the list passes 3 rows', async () => {

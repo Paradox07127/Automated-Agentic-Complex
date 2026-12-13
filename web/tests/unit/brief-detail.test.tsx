@@ -65,10 +65,21 @@ describe('brief detail tab', () => {
   it('puts the item furthest above its 7-day mean first under 比平时多', async () => {
     const day = await read();
     show(day);
-    fireEvent.click(screen.getByRole('button', { name: '排序' }));
-    fireEvent.click(screen.getByRole('option', { name: '高于均值' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: '排序' })).getByRole('radio', { name: '高于均值' }));
     const ratio = (id: BriefItemId) => (day.items[id].today - day.items[id].avg7!) / day.items[id].avg7!;
     const top = [...ITEM_ORDER].sort((a, b) => ratio(b) - ratio(a))[0]!;
     expect(within(rows()[0]!).getByText(ITEMS[top].name)).toBeTruthy();
+  });
+
+  it('sort and compare are segmented choices with every option in view', async () => {
+    show(await read());
+    const sort = screen.getByRole('radiogroup', { name: '排序' });
+    expect(within(sort).getAllByRole('radio').map((r) => r.textContent)).toEqual(['默认', '高于均值', '低于均值']);
+    expect(within(sort).getByRole('radio', { name: '默认' }).getAttribute('aria-checked')).toBe('true');
+    const cmp = screen.getByRole('radiogroup', { name: '对比' });
+    expect(within(cmp).getAllByRole('radio')).toHaveLength(2);
+    fireEvent.click(within(cmp).getByRole('radio', { name: /^(昨日|前一日)$/ }));
+    expect(within(cmp).getByRole('radio', { name: /^(昨日|前一日)$/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

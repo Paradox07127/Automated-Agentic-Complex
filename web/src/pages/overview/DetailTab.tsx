@@ -1,9 +1,10 @@
-// 明细：开着的项一行一个（星标、名牌和它数什么的 ⓘ、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个下拉。
+// 明细：开着的项一行一个（星标、名牌和它数什么的 ⓘ、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个分段选择。
 // 有去处的一行整行可点，和总览读数去同一处。
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
-import { Btn, IconBtn, InfoTip, Select } from '../../ui';
+import { Btn, IconBtn, InfoTip } from '../../ui';
+import { GameSeg } from '../../ui/game';
 import { ITEM_ORDER, ITEMS, SWITCH_LABEL, unitOf, type BriefItem, type BriefItemId, type BriefSwitch } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
@@ -161,9 +162,9 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
       <div className={styles.foot}>
         <span className={styles.sel}>
           <span aria-hidden="true">{t('detail.sort')}</span>
-          <Select
+          <GameSeg
+            size="compact"
             label={t('detail.sort')}
-            width={140}
             value={sort}
             options={[
               { value: 'def', label: t('detail.sortDefault') },
@@ -175,9 +176,9 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
         </span>
         <span className={styles.sel}>
           <span aria-hidden="true">{t('detail.compare')}</span>
-          <Select
+          <GameSeg
+            size="compact"
             label={t('detail.compare')}
-            width={140}
             value={cmp}
             options={[
               { value: 'avg', label: t('detail.avg7') },

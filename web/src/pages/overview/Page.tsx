@@ -191,10 +191,10 @@ export function OverviewPage() {
               mode="block"
               title={t('common:status.inProgress')}
               reason={t('page.runningOff')}
-              action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
+              action={{ label: t('page.turnOn', { name: t('plugins:personal_agent') }), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
               more={
                 <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' })}>
-                  {t('plugins:coding_sessions')}
+                  {t('page.turnOn', { name: t('plugins:coding_sessions') })}
                 </Btn>
               }
             >

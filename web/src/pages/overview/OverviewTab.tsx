@@ -237,7 +237,7 @@ export function OverviewTab(p: OverviewTabProps) {
               <Fold
                 id="done"
                 variant="head"
-                label={t('common:status.completed')}
+                label={t(isToday ? 'ov.endedToday' : 'ov.endedDay')}
                 count={p.done?.length}
                 rows={p.done?.length}
                 autoOpen={!!p.done?.some((x) => x.failed)}

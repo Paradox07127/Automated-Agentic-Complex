@@ -10,7 +10,7 @@ import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
-import { ApprovalPaper } from '../../src/pages/tasks/Papers';
+import { ApprovalPaper, ReviewPaper } from '../../src/pages/tasks/Papers';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { fromDelivery } from '../../src/domain';
 import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
@@ -119,7 +119,13 @@ describe('task detail: notes and messages', () => {
     expect(screen.queryByRole('button', { name: /补充说明/ })).toBeNull();
     cleanup();
     bottom({ ...t3, status: 'waiting_user' }, v);
-    expect(screen.getByRole('button', { name: /补充说明/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '补充说明' })).toBeTruthy();
+  });
+
+  it('the review paper’s 驳回 opens the note box in place, with no trailing ellipsis', () => {
+    render(<ReviewPaper review={pick(DELIVERIES, DLV_T1_V2)} busy={false} decideFail={null} onAction={noop} />);
+    fireEvent.click(screen.getByRole('button', { name: '驳回' }));
+    expect(screen.getByRole('button', { name: '收起' })).toBeTruthy();
   });
 
   it('a message the coding session refused stays in the field', async () => {

@@ -5423,8 +5423,10 @@ export interface Resources {
       "stillOffline": "后台服务仍未连接，保留上次读取的数据",
       "restarting": "正在重启后台服务…",
       "restartFailed": "未能重启后台服务，请尝试重启应用",
-      "runningOff": "「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。",
-      "gateOff": "已在设置中关闭「每日简报」，将不汇总当日工作摘要与生成新的工作记录。"
+      "runningOff": "这两项都没开启，开启后在这里显示进行中的任务和会话。",
+      "turnOn": "开启{{name}}",
+      "gateOff": "每日简报还没开启。开启后，每天汇总{{name}}做了什么。",
+      "gateOffNoName": "每日简报还没开启。开启后，每天汇总角色做了什么。"
     },
     "pause": {
       "observe": "观察暂停",
@@ -5540,6 +5542,8 @@ export interface Resources {
       "compareMore": "较近 7 日均值多 {{amount}}",
       "latest": "最近：{{title}}",
       "untitledTask": "未命名任务",
+      "endedToday": "今日结束",
+      "endedDay": "当日结束",
       "doneWhat": "已完成任务",
       "doneEmptyToday": "今日尚无已完成任务",
       "doneEmptyDay": "当日无已完成任务",
@@ -9005,7 +9009,7 @@ export interface Resources {
       "sections": "必须包含的章节",
       "agentTool": "智能体工具",
       "dir": "目录",
-      "pick": "选择…",
+      "pick": "选择",
       "mode": "权限",
       "readOnly": "只读",
       "workspaceWrite": "允许改动目录内文件",
@@ -9123,7 +9127,7 @@ export interface Resources {
         "submitting": "正在提交",
         "accept": "接受 v{{version}}",
         "collapse": "收起",
-        "reject": "驳回…"
+        "reject": "驳回"
       },
       "code": {
         "title": "验收智能体结果",
@@ -9147,7 +9151,7 @@ export interface Resources {
       "openInChat": "在对话中打开",
       "noteContinue": "补充说明并继续",
       "again": "再派一次",
-      "note": "补充说明…",
+      "note": "补充说明",
       "stopTip": "停止任务说明",
       "stopTipBody": "停止后已写入的文件将保留，但无法继续执行该任务",
       "stop": "停止任务",
@@ -9235,12 +9239,12 @@ export interface Resources {
       "readFailed": "未能读取会话信息",
       "reading": "正在读取会话信息",
       "menu": "会话操作",
-      "rename": "重命名…",
+      "rename": "重命名",
       "archive": "归档",
       "unarchive": "取消归档",
       "archived": "已归档会话",
       "unarchived": "已取消归档",
-      "delete": "删除…",
+      "delete": "删除",
       "renameTitle": "重命名会话",
       "renamed": "已重命名为：{{title}}",
       "titleLabel": "会话标题",
