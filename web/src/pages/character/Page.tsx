@@ -106,7 +106,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
 }
 
 /** One line per character the batch did not remove cleanly. */
-type Outcome = { removed: boolean; line?: string; danger?: boolean };
+type Outcome = { removed: boolean; line?: string; danger?: boolean; changed?: string };
 
 /** The `ok` demo opens with two unsaved switches, as the prototype does. */
 const OK_SEED = { stretch: false, watch: true };
@@ -228,6 +228,16 @@ export function CharacterPage() {
     if (ids.includes(cur)) setReplaced((n) => n + 1);
   });
   const importPackage = () => packages.start(false);
+  // Read again, not removed again: the user confirms on what the roster now says. No uninstall until it is read; a failed
+  // read shows the list's own failure bar. Resolves to whether the read succeeded.
+  const [rereading, setRereading] = useState(false);
+  const reread = async () => {
+    setRereading(true);
+    // Joins a read already under way rather than starting another.
+    const read = await list.refetch({ cancelRefetch: false });
+    setRereading(false);
+    return !read.isError;
+  };
   const removePackage = (c: CharacterProfile) => {
     const remove = (forget?: boolean) => void (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true })
       : getBridge().character.removePackage(c.id, forget)).then(
@@ -238,10 +248,8 @@ export function CharacterPage() {
             void qc.invalidateQueries({ queryKey: ['character'] });
             return fb.toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
           }
-          // Read again, not removed again: the user confirms on what the roster now says.
           if (r.reason === CATALOG_CHANGED) {
-            void list.refetch();
-            return fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true });
+            return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true }));
           }
           return fb.toast(t('page.removeFailed', { reason: failureLine(parseFailure(r.reason)) }), { severity: 'danger', persistent: true });
         }
@@ -264,15 +272,15 @@ export function CharacterPage() {
       onConfirm: () => remove(forget),
     });
   };
-  /** Removes one character for a batch and says how it went; the follow-up cleanup toasts are hers as for one. */
+  /** Removes one character for a batch and says how it went (a changed catalog's line once the roster is read again); the
+   *  follow-up cleanup toasts are hers as for one. */
   const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
     (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
           if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: catalogSyncWarning() }) };
-          // The batch's end reads the roster again.
-          if (r.reason === CATALOG_CHANGED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: t('page.catalogChanged') }) };
+          if (r.reason === CATALOG_CHANGED) return { removed: false, changed: c.name };
           return { removed: false, line: t('page.batch.line', { name: c.name, reason: failureLine(parseFailure(r.reason)) }), danger: true };
         }
         if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
@@ -294,7 +302,12 @@ export function CharacterPage() {
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget));
       void qc.invalidateQueries({ queryKey: ['character'] });
-      const lines = outcomes.flatMap((o) => (o.line ? [t('page.batch.sep', { line: o.line })] : []));
+      const read = outcomes.some((o) => o.changed !== undefined) && (await reread());
+      const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
+      const lines = outcomes.flatMap((o) => {
+        const line = o.changed !== undefined ? t('page.batch.line', { name: o.changed, reason: changed }) : o.line;
+        return line ? [t('page.batch.sep', { line })] : [];
+      });
       const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
       if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger', persistent: true });
       else if (lines.length > 0) fb.toast(sum, { severity: 'warning', persistent: true });
@@ -391,6 +404,7 @@ export function CharacterPage() {
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
           onRemovePackage={removePackages}
+          rereading={rereading}
           onExportPackage={exportPackage}
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}

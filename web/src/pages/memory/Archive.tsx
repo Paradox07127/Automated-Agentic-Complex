@@ -44,12 +44,14 @@ export interface ArchiveProps {
   onChat: () => void;
   /** The page has view tabs, so the key legend names Q / E. */
   tabbed?: boolean;
+  /** The character whose own memories these are (`?owner=`); its 导出 and 清空 reach only hers. */
+  scope?: string | null;
   /** 整理记录 › 导出 清空记忆… at the right of the bottom bar. */
   actions: ReactNode;
 }
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的投票卡。 */
-export function Archive({ facts, error, onRetry, now, still, fresh, initial, write, onJump, onChat, tabbed = false, actions }: ArchiveProps) {
+export function Archive({ facts, error, onRetry, now, still, fresh, initial, write, onJump, onChat, tabbed = false, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const all = facts ?? [];
@@ -241,6 +243,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   return (
     <div className={styles.body} data-wide={wide || undefined} data-guide="memory-facts">
       <LeftCol label={t('archive.categories')}>
+        {scope != null && <p className={styles.scope}>{t('archive.scope', { who: scope })}</p>}
         <Plate plate={loaded ? plateOf(all) : null} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
         <Sep en="Index" />
         {cells.map((c, i) => (

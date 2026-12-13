@@ -14,3 +14,13 @@ test('approval: Esc on the approval paper only leaves; nothing is denied', async
   await expect(page.getByRole('region', { name: '详情' }).locator('[data-focus-card]').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('tasks: the empty 定时 headline wraps at 800×600 and keeps both marks round', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto('main.html#/tasks?plugins=all&still=1&tab=sched&state=empty');
+  const line = page.locator('[data-page="tasks"] b', { hasText: '每周五下午整理周报' });
+  await expect(line).toBeVisible();
+  expect((await line.boundingBox())!.height).toBeGreaterThan(40);
+  const marks = await line.evaluate((b) => ['::before', '::after'].map((p) => getComputedStyle(b, p).width));
+  expect(marks).toEqual(['16px', '16px']);
+});

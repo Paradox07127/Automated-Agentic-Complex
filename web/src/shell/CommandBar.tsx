@@ -84,11 +84,14 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   const [refits, setRefits] = useState(0);
   const [starved, setStarved] = useState(false);
   // Starved readouts with the tabs in full: the room left over goes to the readouts rather than to centring the tabs.
+  // It holds until the next refit, as the room it gives would end the starving and so the lean itself.
   const [lean, setLean] = useState(false);
+  const leanAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const plate = bar.current?.querySelector<HTMLElement>('[data-slot="tabs"]');
     const over = !!plate && plate.scrollWidth > plate.clientWidth + 1;
-    setLean(starved && !over);
+    if (starved && !over) leanAt.current = refits;
+    setLean(!over && leanAt.current === refits);
   }, [refits, starved]);
   useEffect(() => {
     const host = bar.current;

@@ -30,6 +30,8 @@ export interface ManageProps {
   onImport?: ((folder?: boolean) => void) | undefined;
   /** Absent when the shell cannot uninstall packages; one confirm for all of them. */
   onRemove?: ((cs: CharacterProfile[]) => void) | undefined;
+  /** The roster is read again after an uninstall found it changed. */
+  rereading?: boolean;
   /** Absent when the shell cannot export packages. */
   onExport?: ((c: CharacterProfile) => void) | undefined;
   /** A character package import running now. */
@@ -75,7 +77,7 @@ export function Manage(p: ManageProps) {
     return () => document.removeEventListener('keydown', esc);
   }, [multi, p.onBack]);
 
-  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : null;
+  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
   const total = bytesOf(p.roster);
   const freed = bytesOf(chosen);
   const toggle = (id: string) =>

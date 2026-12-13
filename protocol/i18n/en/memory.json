@@ -152,6 +152,7 @@
     "home": "Home"
   },
   "archive": {
+    "scope": "Showing only {{who}}’s own memories",
     "deleteFailed": "Didn’t delete: {{reason}}",
     "uses_one": "Used <num>{{n}}</num> time in 14 days",
     "uses_other": "Used <num>{{n}}</num> times in 14 days",

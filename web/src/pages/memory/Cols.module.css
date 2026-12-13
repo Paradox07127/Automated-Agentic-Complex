@@ -11,6 +11,14 @@
   grid-template-columns: 252px minmax(0, 1fr);
 }
 
+/* With `?owner=`: whose own memories these are, over the user's nameplate. */
+.scope {
+  margin: 0;
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 1.4 var(--ef-font-ui);
+  overflow-wrap: anywhere;
+}
+
 .ccol {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

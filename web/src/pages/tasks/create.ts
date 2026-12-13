@@ -65,6 +65,7 @@ export async function submitDraft(d: EditDraft): Promise<{ select: string; label
     title,
     text: d.brief.trim(),
     scope_id: d.scopeId,
+    ...(d.goalId ? { goal_id: d.goalId } : {}),
     ...(artifact ? { expected_outputs: { artifacts: [{ path: artifact, ...(sections.length > 0 ? { checks: { required_sections: sections } } : {}) }] } } : {}),
   });
   return { select: `job:${job.job_id}`, label: title };

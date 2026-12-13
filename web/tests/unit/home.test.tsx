@@ -19,6 +19,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import { OPEN_PALETTE } from '../../src/shell/Layout';
 import { pageRoutes } from '../../src/shell/registry';
 import { NewsBanner } from '../../src/ui/game';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -516,6 +517,20 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.getByRole('button', { name: title('settings') })).toBeTruthy();
     for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
+  });
+
+  it('with both chat plug-ins off draws the bar\'s 打开对话 locked, as the 对话 key, and sends it to the AI 对话 switch', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    mount();
+    const main = await screen.findByRole('group', { name: '主要页面' });
+    expect(within(main).getByRole('button', { name: title('chat') }).hasAttribute('data-dormant')).toBe(true);
+    const bar = document.querySelector('[data-page="home"] [data-g="hudBar"]') as HTMLElement;
+    const talk = within(bar).getByRole('button', { name: '打开对话' });
+    expect(talk.hasAttribute('data-dormant')).toBe(true);
+    expect(talk.querySelector('[data-icon="lock"]')).toBeTruthy();
+    expect(talk.getAttribute('aria-description')).toBe('已关闭：请在设置中开启「AI 对话」');
+    fireEvent.click(talk);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=kernel&item=plugins\.light_ai/);
   });
 
   it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows her state alone, and the bar keeps 每日简报 locked by 打开对话', async () => {

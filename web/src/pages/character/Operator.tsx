@@ -65,6 +65,8 @@ export interface OperatorProps {
   onImportPackage?: (folder?: boolean) => void;
   /** `character.removePackage` from 角色管理, one or several after the page's one confirm. */
   onRemovePackage?: (cs: CharacterProfile[]) => void;
+  /** The roster is read again after an uninstall found it changed: no uninstall until it is read. */
+  rereading?: boolean;
   /** `character.exportPackage` from 角色管理. */
   onExportPackage?: (c: CharacterProfile) => void;
   /** 编排; its tab is there in 开发者模式 only. */
@@ -472,7 +474,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} rereading={p.rereading === true} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage

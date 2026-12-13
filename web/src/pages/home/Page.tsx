@@ -220,7 +220,10 @@ export function HomePage() {
   // The disc's lists all off: it shows her state from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
-  const talk = { icon: 'send', title: t('page.openChat'), onClick: () => go({ page: 'chat' }) } as const;
+  // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
+  const chat = routeOf('chat');
+  const chatOff = chat && routeOff(chat, plugins);
+  const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff, onClick: () => go(chatOff ? switchRoute((chat.plugin ?? chat.pluginsAny?.[0])!) : { page: 'chat' }) } as const;
 
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>

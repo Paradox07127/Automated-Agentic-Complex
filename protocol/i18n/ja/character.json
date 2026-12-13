@@ -582,6 +582,7 @@
     "importOperator": "オペレーターをインポート",
     "importFolder": "フォルダーをインポート",
     "catalogChanged": "オペレーターカタログが変わったため、再読み込みしました。もう一度削除を確認してください。",
+    "catalogChangedUnread": "オペレーターカタログが変わりましたが、再読み込みできませんでした。",
     "stateFailed": "オペレーターの状態を読み込めませんでした：{{reason}}",
     "rereading": "再読み込み中…",
     "agentd": "バックグラウンドサービス",

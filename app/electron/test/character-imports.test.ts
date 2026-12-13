@@ -1633,6 +1633,73 @@ test('character.removePackage answers catalog_changed and removes nothing when t
   }
 });
 
+type Listed = { id: string; damaged?: boolean }[];
+
+test('after catalog_changed the next roster read scans again: a package repaired at the same revision lists healthy and uninstalls', async () => {
+  const { f } = publicationFixture();
+  try {
+    publishFixture(f, ['si']);
+    let scanned = true;
+    f.tool = (_script, args) => {
+      if (args[0] === 'damage') return foundDamage(scanned);
+      if (args[0] === 'remove') return removed([]);
+      assert.fail(`ran ${args[0]}`);
+    };
+    assert.equal((await f.call('character.list') as Listed)[0]!.damaged, true);
+    scanned = false;
+    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: false, reason: 'catalog_changed' });
+    assert.equal((await f.call('character.list') as Listed)[0]!.damaged, undefined);
+    assert.deepEqual(await f.call('character.removePackage', 'si', false), { ok: true });
+    assert.deepEqual(f.tools.filter((t) => t[1] === 'remove'), [['character_tool.py', 'remove', 'si', '--library', LIBRARY(f)]]);
+  } finally {
+    await f.done();
+  }
+});
+
+test('a package that breaks after a healthy roster read answers catalog_changed before any switch or removal, then lists damaged and uninstalls as such', async () => {
+  const { f } = publicationFixture();
+  try {
+    const [entry] = publishFixture(f, ['si', 'aster']);
+    f.switcher.current = 'si';
+    let scanned = false;
+    f.tool = (_script, args) => {
+      if (args[0] === 'damage') return foundDamage(scanned);
+      if (args[0] === 'remove') return removed(['aster']);
+      assert.fail(`ran ${args[0]}`);
+    };
+    assert.equal((await f.call('character.list') as Listed).find((c) => c.id === 'si')!.damaged, undefined);
+    writeFileSync(join(LIBRARY(f), entry!.package), 'not a package');
+    scanned = true;
+    assert.deepEqual(await f.call('character.removePackage', 'si', false), { ok: false, reason: 'catalog_changed' });
+    assert.deepEqual(f.tools.filter((t) => t[1] === 'remove'), []);
+    assert.equal(f.calls.some((c) => c.startsWith('switch')), false);
+    assert.equal((await f.call('character.list') as Listed).find((c) => c.id === 'si')!.damaged, true);
+    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: true });
+    assert.ok(f.tools.some((t) => t[1] === 'remove' && t.includes('--damaged')));
+  } finally {
+    await f.done();
+  }
+});
+
+test('a package the roster read cannot open is uninstalled as damaged even when the cached scan did not list it', async () => {
+  const { f } = publicationFixture();
+  try {
+    const [entry] = publishFixture(f, ['si', 'aster']);
+    writeFileSync(join(LIBRARY(f), entry!.package), 'not a package');
+    let scanned = false;
+    f.tool = (_script, args) => {
+      if (args[0] === 'damage') return foundDamage(scanned);
+      if (args[0] === 'remove') return removed(['aster']);
+      assert.fail(`ran ${args[0]}`);
+    };
+    assert.equal((await f.call('character.list') as Listed).find((c) => c.id === 'si')!.damaged, true);
+    scanned = true;
+    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: true });
+  } finally {
+    await f.done();
+  }
+});
+
 test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an internal error', async () => {
   const agentd = { ndjson: async () => ({ status: 200, body: null }) } as unknown as AgentdClient;
   const page = new PageSession(() => {});

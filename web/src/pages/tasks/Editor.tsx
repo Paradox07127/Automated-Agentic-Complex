@@ -26,6 +26,8 @@ export interface EditorProps {
   onPickFolder: () => void;
   problem: string | null;
   now: number;
+  /** What a new role task can count toward; undefined while still reading. */
+  goals?: Choice[] | undefined;
 }
 
 function Row({ label, note, top, children }: { label: string; note?: string; top?: boolean; children: ReactNode }) {
@@ -68,7 +70,7 @@ function Pick({ label, value, options, onChange, missing, onRetry }: { label: st
   );
 }
 
-export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry, canPick, onPickFolder, problem, now }: EditorProps) {
+export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry, canPick, onPickFolder, problem, now, goals }: EditorProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const codeOn = usePlugins().coding_sessions;
@@ -178,6 +180,11 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
           {role && (
             <Row label={t('editor.scope')} note={repeat ? t('editor.scopeNote.repeat') : t('editor.scopeNote.now')}>
               <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} onRetry={onRetry} />
+            </Row>
+          )}
+          {role && !repeat && !d.scheduleId && (
+            <Row label={t('editor.goal')}>
+              <Pick label={t('editor.goal')} value={d.goalId} options={goals} missing={t('editor.noGoal')} onChange={(v) => set({ goalId: v })} onRetry={onRetry} />
             </Row>
           )}
           {repeat && (

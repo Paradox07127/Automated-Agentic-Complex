@@ -17,6 +17,10 @@
       "sched": "In the chat, tell {{who}} something like “Do the weekly report every Friday afternoon”, and a suggested scheduled task shows up here.",
       "done": "No past tasks yet"
     },
+    "emptyChatOff": {
+      "run": "Turn on “{{name}}” in Settings first, then tell {{who}} what you need in the chat.",
+      "sched": "Turn on “{{name}}” in Settings first, then tell {{who}} in the chat something like “Do the weekly report every Friday afternoon”."
+    },
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions is off in Settings › Awareness, so Claude Code and Codex sessions aren’t shown here.",
     "readFailed": {
@@ -233,6 +237,8 @@
     }
   },
   "editor": {
+    "goal": "Goal",
+    "noGoal": "None",
     "title": {
       "edit": "Edit Scheduled Task",
       "new": "New Scheduled Task"

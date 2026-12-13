@@ -508,6 +508,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     ctx.library!.rosterChanged();
   }
 
+  /** The page's roster is not the disk's: its next read scans again, as a package can be repaired or break at one revision. */
+  function catalogChanged() {
+    scanned = null;
+    return { ok: false, reason: CATALOG_CHANGED } as const;
+  }
+
   async function tool(args: string[]): Promise<Record<string, unknown>> {
     const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', args);
     if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
@@ -700,10 +706,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
-        damaged = doc.entries.length === 0 ? new Map() : await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
+        // A copy: the read failures below join it, not the revision's scan.
+        damaged = doc.entries.length === 0 ? new Map() : new Map(await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
           ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
           return new Map<string, Damage>();
-        });
+        }));
         const damagedEntry = (entry: CatalogEntry) => {
           let listed = characterEntry({ id: entry.id }, entry.id, false);
           try {
@@ -718,6 +725,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             read = readCatalogEntry(doc.root, entry);
           } catch {
             // Whether or not the scan marked it, as the scan would list it.
+            damaged.set(entry.id, { package: entry.package });
             return damagedEntry(entry);
           }
           const { package: pkg, json: parsed } = read;
@@ -809,7 +817,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const doc = readCatalogDocument(catalog);
         const selectedDamage = damaged.get(id);
         const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.package === selectedDamage.package);
-        if (removingDamage !== knownDamage) return { ok: false, reason: CATALOG_CHANGED };
+        if (removingDamage !== knownDamage) return catalogChanged();
+        const entry = doc.entries.find((e) => e.id === id);
+        if (!removingDamage && entry) {
+          // A healthy package that broke since the page read it.
+          try {
+            readCatalogEntry(doc.root, entry);
+          } catch {
+            return catalogChanged();
+          }
+        }
         const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
         let current = others.length > 0 ? await currentCharacter(ctx) : null;
         if (!removingDamage && current === id) {
@@ -822,9 +839,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         const args = ['remove', id, '--library', dirname(catalog)];
         if (removingDamage) {
-          if (!(await scanDamage(catalog)).has(id)) {
-            return { ok: false, reason: CATALOG_CHANGED };
-          }
+          if (!(await scanDamage(catalog)).has(id)) return catalogChanged();
           if (!await ctx.confirm(i18n.t('appMain:character.confirmRemoveDamaged', { id }))) {
             return { ok: false, reason: 'cancelled' };
           }

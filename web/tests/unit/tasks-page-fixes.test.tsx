@@ -11,6 +11,7 @@ import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { setDevMode } from '../../src/shell/devMode';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -153,13 +154,33 @@ describe('tasks page: new tasks are told in the chat', () => {
     install(() => undefined);
     mountTasks('&state=empty');
     expect(await screen.findByText(/^在对话里告诉.+要做什么/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '打开对话' }));
+    const talk = screen.getByRole('button', { name: '打开对话' });
+    expect(talk.hasAttribute('data-dormant')).toBe(false);
+    fireEvent.click(talk);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
     cleanup();
     mountTasks('&tab=sched&state=empty');
     expect(await screen.findByText(/每周五下午整理周报/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+  });
+
+  it('with chat off an empty 进行中 and 定时 say to turn it on first, and a locked 打开对话 goes to its switch', async () => {
+    setDevMode(false);
+    install(() => undefined);
+    setPlugins({ [pluginKey('personal_agent')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    mountTasks('&state=empty');
+    expect(await screen.findByText(/^先在设置里开启「AI 对话」，再在对话里告诉.+要做什么$/)).toBeTruthy();
+    const talk = screen.getByRole('button', { name: '打开对话' });
+    expect(talk.hasAttribute('data-dormant')).toBe(true);
+    expect(talk.getAttribute('data-icon')).toBe('lock');
+    expect(talk.getAttribute('title')).toBe('已关闭：请在设置中开启「AI 对话」');
+    fireEvent.click(talk);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=kernel&item=plugins\.light_ai/);
+    cleanup();
+    mountTasks('&tab=sched&state=empty');
+    expect(await screen.findByText(/^先在设置里开启「AI 对话」，再在对话里跟.+说「每周五下午整理周报」这样的话$/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '打开对话' }).hasAttribute('data-dormant')).toBe(true);
   });
 
   it('outside 开发者模式 编辑 on a schedule still opens the editor', async () => {

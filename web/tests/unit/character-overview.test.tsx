@@ -102,22 +102,76 @@ describe('角色页 · 总览', () => {
     expect(await screen.findByText(/^未能读取卸载清理进度：/)).toBeTruthy();
   });
 
-  it('reads the roster again once when an uninstall finds the catalog changed, says so, and uninstalls nothing more', async () => {
+  /** removePackage answers catalog_changed for every uninstall; the roster's next read waits for `settle`. */
+  async function changedOnUninstall() {
     const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request) =>
       typeof request === 'string' ? { ok: false, reason: 'catalog_changed' } : { ok: true, cleanups: [] });
+    const roster = await bridge.character.list();
     const list = vi.spyOn(bridge.character, 'list');
     render(<ToastHost />);
     await mount('&pane=manage');
     const manage = within(await screen.findByRole('region', { name: '角色管理' }));
     await act(async () => {});
     const reads = list.mock.calls.length;
+    let settle!: { ok: (r: typeof roster) => void; fail: (e: unknown) => void };
+    list.mockImplementation(() => new Promise((ok, fail) => { settle = { ok, fail }; }));
+    // Every uninstall but the cleanup recovery's.
+    const removals = () => remove.mock.calls.filter(([request]) => typeof request === 'string' || (request as { recover?: boolean }).recover !== true);
+    return { roster, list, reads, manage, settle: () => settle, removals };
+  }
+  /** The toast queue is the window's and outlives a test: count what this one adds. */
+  const toasts = (text: string | RegExp) => screen.queryAllByText(text).length;
+  const CHANGED = '角色目录有变化，已重新读取。请再确认一次卸载。';
+  const locked = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
+
+  it('reads the roster again when an uninstall finds the catalog changed, locks uninstall until it is read, then says so and asks anew', async () => {
+    const { roster, list, reads, manage, settle, removals } = await changedOnUninstall();
+    const before = toasts(CHANGED);
     await click(manage.getByRole('button', { name: '卸载 示例甲' }));
     await click(within(screen.getByRole('dialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
-    expect(await screen.findByText('角色目录有变化，已重新读取。请再确认一次卸载。')).toBeTruthy();
     await waitFor(() => expect(list.mock.calls.length).toBe(reads + 1));
-    await act(async () => {});
+    expect(toasts(CHANGED)).toBe(before);
+    expect(locked(manage.getByRole('button', { name: '卸载 示例丙' }))).toBe(true);
+    await act(async () => settle().ok(roster.map((c) => (c.id === 'voice_a' ? { ...c, name: '示例丁' } : c))));
+    await waitFor(() => expect(toasts(CHANGED)).toBe(before + 1));
+    const fresh = manage.getByRole('button', { name: '卸载 示例丁' });
+    expect(locked(fresh)).toBe(false);
+    await click(fresh);
+    expect(screen.getByRole('dialog', { name: '卸载 示例丁？' })).toBeTruthy();
     expect(list.mock.calls.length).toBe(reads + 1);
-    expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([['voice_a', false]]);
+    expect(removals()).toEqual([['voice_a', false]]);
+  });
+
+  it('shows the roster read failure, not the reread notice, when the read after catalog_changed fails', async () => {
+    const { manage, settle, removals } = await changedOnUninstall();
+    const before = toasts(CHANGED);
+    await click(manage.getByRole('button', { name: '卸载 示例甲' }));
+    await click(within(screen.getByRole('dialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    await act(async () => settle().fail({ code: 'failed', detail: 'catalog gone' }));
+    expect(await screen.findByText('读取角色列表失败：角色目录不可用，以下为上次缓存的数据')).toBeTruthy();
+    expect(toasts(CHANGED)).toBeLessThanOrEqual(before);
+    expect(locked(manage.getByRole('button', { name: '卸载 示例丙' }))).toBe(false);
+    expect(removals()).toEqual([['voice_a', false]]);
+  });
+
+  it('sums a batch up only once the roster is read again after catalog_changed, and says when that read failed', async () => {
+    for (const read of ['ok', 'fail'] as const) {
+      const { roster, list, reads, manage, settle, removals } = await changedOnUninstall();
+      const before = toasts(/^已卸载 0\/2 个角色/);
+      await click(manage.getByRole('button', { name: '多选' }));
+      for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
+      await click(manage.getByRole('button', { name: '卸载所选' }));
+      await click(within(screen.getByRole('dialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
+      await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+      expect(toasts(/^已卸载 0\/2 个角色/)).toBe(before);
+      expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
+      await act(async () => (read === 'ok' ? settle().ok(roster) : settle().fail({ code: 'failed', detail: 'catalog gone' })));
+      const reason = read === 'ok' ? CHANGED : '角色目录有变化，未能重新读取。';
+      expect(await screen.findByText(`已卸载 0/2 个角色；示例甲：${reason}；示例丙：${reason}`)).toBeTruthy();
+      expect(removals()).toEqual([['voice_a', false], ['cedar', false]]);
+      cleanup();
+      vi.restoreAllMocks();
+    }
   });
 
   it('has no 更多 key in the page header', async () => {

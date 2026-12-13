@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CmdPalette } from '../../src/shell/CmdPalette';
@@ -151,6 +151,7 @@ describe('CommandBar', () => {
     const gear = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
     expect(gear.getAttribute('aria-label')).toBe('设置');
     expect(gear.getAttribute('title')).toBe('设置 ⌘,');
+    expect(gear.getAttribute('aria-keyshortcuts')).toBe('Meta+,');
     expect(gear.getAttribute('data-icon')).toBe('settings');
     fireEvent.click(gear);
     expect(window.location.hash).toMatch(/^#\/settings\?/);
@@ -184,6 +185,64 @@ describe('CommandBar', () => {
     shift = 40;
     fireEvent.scroll(screen.getByTestId('row'));
     expect(last.hasAttribute('data-clip')).toBe(false);
+  });
+
+  it('keeps leaning once the room it gives a starved readout ends the starving, until the bar is measured again', async () => {
+    // The readout needs 100 px: the centred layout leaves it 50 (folded away), leaning leaves it 120.
+    const observers: { cb: ResizeObserverCallback; on: Set<Element> }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        o: { cb: ResizeObserverCallback; on: Set<Element> };
+        constructor(cb: ResizeObserverCallback) {
+          this.o = { cb, on: new Set() };
+          observers.push(this.o);
+        }
+        observe(el: Element) {
+          this.o.on.add(el);
+        }
+        disconnect() {}
+      },
+    );
+    let centred = 50;
+    const leaning = (el: HTMLElement) => !!el.closest('nav')?.hasAttribute('data-lean');
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.slot === 'status' ? (leaning(this) ? 120 : centred) : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.slot === 'status' ? 100 : 0;
+    });
+    // jsdom has no innerText; the cut slot's tooltip reads it.
+    Object.defineProperty(HTMLElement.prototype, 'innerText', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.textContent ?? '';
+      },
+    });
+    onTestFinished(() => {
+      delete (HTMLElement.prototype as { innerText?: string }).innerText;
+    });
+    const { nav } = await mountCommandBar('settings', () => (
+      <>
+        <PageHeaderSlot right={<span>已连接 · 3 段对话</span>} />
+        <TabsPage />
+      </>
+    ));
+    const status = nav.querySelector('[data-slot="status"]')!;
+    // A layout pass: only the readout's own size changed, the bar's did not.
+    const relayout = () => act(() => observers.filter((o) => o.on.has(status)).forEach((o) => o.cb([], {} as ResizeObserver)));
+    const seen: boolean[] = [];
+    for (let i = 0; i < 6; i++) {
+      relayout();
+      seen.push(nav.hasAttribute('data-lean'));
+    }
+    expect(seen).toEqual([true, true, true, true, true, true]);
+    // A wider window: the centred layout now fits the readout, so it centres again.
+    centred = 110;
+    act(() => observers.filter((o) => o.on.has(nav)).forEach((o) => o.cb([], {} as ResizeObserver)));
+    relayout();
+    relayout();
+    expect(nav.hasAttribute('data-lean')).toBe(false);
   });
 
   it("steps through the page's own tabs on Q and E and wraps around, ignores inputs, and goes home on Esc and 回主页", async () => {
@@ -267,7 +326,9 @@ describe('CmdPalette', () => {
       expect(list.textContent).not.toMatch(/[⌘⌃⌥⇧]/);
       cleanup();
       const { nav } = await mountCommandBar('overview');
-      expect(within(nav).getByRole('button', { name: '设置' }).getAttribute('title')).toBe('设置 Ctrl+,');
+      const gear = within(nav).getByRole('button', { name: '设置' });
+      expect(gear.getAttribute('title')).toBe('设置 Ctrl+,');
+      expect(gear.getAttribute('aria-keyshortcuts')).toBe('Control+,');
       fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
       expect(screen.getByRole('menu').textContent).not.toMatch(/[⌘⌃⌥⇧]/);
     } finally {

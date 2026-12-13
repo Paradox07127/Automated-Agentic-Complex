@@ -45,9 +45,15 @@
   content: '';
   width: 16px;
   height: 16px;
+  flex: none;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--ef-text-3);
   background: linear-gradient(45deg, transparent 45%, var(--ef-text-3) 45% 55%, transparent 55%);
+}
+
+/* A locked key keeps its name, in the secondary ink, as WatchKey's. */
+.empty [data-dormant] {
+  --btn-fg: var(--ef-text-2);
 }
 
 .empty .shade {

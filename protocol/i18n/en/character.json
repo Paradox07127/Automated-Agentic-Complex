@@ -601,6 +601,7 @@
     "importOperator": "Import Operator",
     "importFolder": "Import Folder",
     "catalogChanged": "The Operator catalog changed and has been reloaded. Confirm the removal again.",
+    "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
     "stateFailed": "Couldn’t read the Operator state: {{reason}}",
     "rereading": "Reloading…",
     "agentd": "Background Service",

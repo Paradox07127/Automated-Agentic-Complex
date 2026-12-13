@@ -150,6 +150,7 @@
     "home": "ホームへ"
   },
   "archive": {
+    "scope": "{{who}}専用の記憶だけを表示しています",
     "deleteFailed": "削除しませんでした：{{reason}}",
     "uses_other": "14日間で <num>{{n}}</num> 回使用",
     "readFailed": "記憶を読み込めませんでした：{{reason}}",

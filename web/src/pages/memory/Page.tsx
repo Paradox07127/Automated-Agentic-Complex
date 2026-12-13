@@ -237,6 +237,7 @@ export function MemoryPage() {
       onJump={jump}
       onChat={() => go({ page: 'chat' })}
       tabbed={tabs.length > 1}
+      scope={who}
       actions={actions}
     />
   );

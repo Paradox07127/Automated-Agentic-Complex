@@ -1206,6 +1206,7 @@ export interface Resources {
       "importOperator": "导入角色",
       "importFolder": "导入文件夹",
       "catalogChanged": "角色目录有变化，已重新读取。请再确认一次卸载。",
+      "catalogChangedUnread": "角色目录有变化，未能重新读取。",
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
       "agentd": "后台服务",
@@ -4220,6 +4221,7 @@ export interface Resources {
       "home": "返回主页"
     },
     "archive": {
+      "scope": "只显示{{who}}的专属记忆",
       "deleteFailed": "没有删除：{{reason}}",
       "uses_other": "近 14 天用到 <num>{{n}}</num> 次",
       "readFailed": "未能读取记忆：{{reason}}",
@@ -8794,6 +8796,10 @@ export interface Resources {
         "sched": "在对话里跟{{who}}说「每周五下午整理周报」这样的话，定时任务的提议会出现在这里",
         "done": "尚无历史任务记录"
       },
+      "emptyChatOff": {
+        "run": "先在设置里开启「{{name}}」，再在对话里告诉{{who}}要做什么",
+        "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
+      },
       "openChat": "打开对话",
       "codeOff": "已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。",
       "readFailed": {
@@ -9005,6 +9011,8 @@ export interface Resources {
       }
     },
     "editor": {
+      "goal": "关联目标",
+      "noGoal": "不关联",
       "title": {
         "edit": "编辑定时任务",
         "new": "新建定时任务"

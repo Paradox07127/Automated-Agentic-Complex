@@ -23,6 +23,8 @@ export interface EditDraft {
   cwd: PickedHandle | null;
   mode: CodeMode;
   scopeId: string | null;
+  /** A new role task's goal (`goal_id`). */
+  goalId: string | null;
   conversationId: string | null;
   trig: ScheduleTrigger['kind'];
   at: string;
@@ -42,6 +44,7 @@ const BASE: Omit<EditDraft, 'when' | 'type'> = {
   cwd: null,
   mode: 'read_only',
   scopeId: null,
+  goalId: null,
   conversationId: null,
   trig: 'daily',
   at: '18:30',

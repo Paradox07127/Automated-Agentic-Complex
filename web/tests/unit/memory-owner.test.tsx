@@ -90,6 +90,15 @@ describe('memory owner › page', () => {
     mount('?still=1&view=about');
     await screen.findByText('小林');
     expect(reads(spy)).toEqual(['/memory']);
+    expect(within(screen.getByRole('navigation', { name: '分类' })).queryByText(/专属记忆/)).toBeNull();
+  });
+
+  it('names whose memory it is above the nameplate while the address carries an owner', async () => {
+    mount('?still=1&view=about&owner=si');
+    const left = await screen.findByRole('navigation', { name: '分类' });
+    const scope = await within(left).findByText('只显示示例乙的专属记忆');
+    // First in the column, before the user's nameplate.
+    expect(left.firstElementChild?.contains(scope)).toBe(true);
   });
 
   it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {

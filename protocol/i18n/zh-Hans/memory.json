@@ -150,6 +150,7 @@
     "home": "返回主页"
   },
   "archive": {
+    "scope": "只显示{{who}}的专属记忆",
     "deleteFailed": "没有删除：{{reason}}",
     "uses_other": "近 14 天用到 <num>{{n}}</num> 次",
     "readFailed": "未能读取记忆：{{reason}}",

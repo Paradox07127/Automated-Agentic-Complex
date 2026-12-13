@@ -9,13 +9,14 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A2, A3, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
+import { A2, A3, DLV_T1_V2, G1, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
 import type { WireSession } from '../../src/domain/wire';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import type { TasksBase, TasksListPage } from '../../src/data/tasksBase';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
@@ -762,6 +763,26 @@ describe('tasks: an accepted proposal that was paused', () => {
     expect(screen.queryByRole('listbox', { name: '角色建议' })).toBeNull();
     expect(screen.getByRole('switch', { name: `启用「${SCHED.title}」` })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+  });
+});
+
+describe('tasks: a role task made from the editor', () => {
+  it('in 开发者模式 links a new task to the goal picked under 关联目标 and sends its goal_id', async () => {
+    setDevMode(true);
+    pluginsOn('personal_agent');
+    const { bridge, calls } = install();
+    mountPage(bridge, '&create=role');
+    const form = await screen.findByRole('form', { name: '派发任务' });
+    fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '迁移桌面层' } });
+    fireEvent.change(within(form).getByLabelText('任务要求'), { target: { value: '把浮窗栈迁过去' } });
+    const goal = await waitFor(() => {
+      const select = within(form).getByLabelText('关联目标') as HTMLSelectElement;
+      expect([...select.options].map((o) => o.value)).toContain(G1);
+      return select;
+    });
+    fireEvent.change(goal, { target: { value: G1 } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '立即派发' })));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/agent/jobs')?.body).toMatchObject({ title: '迁移桌面层', goal_id: G1 }));
   });
 });
 

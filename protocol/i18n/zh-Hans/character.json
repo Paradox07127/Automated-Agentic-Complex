@@ -582,6 +582,7 @@
     "importOperator": "导入角色",
     "importFolder": "导入文件夹",
     "catalogChanged": "角色目录有变化，已重新读取。请再确认一次卸载。",
+    "catalogChangedUnread": "角色目录有变化，未能重新读取。",
     "stateFailed": "读取角色状态失败：{{reason}}",
     "rereading": "正在重新读取…",
     "agentd": "后台服务",

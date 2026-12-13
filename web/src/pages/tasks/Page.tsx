@@ -10,10 +10,12 @@ import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
+import { routeOff, switchRoute } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
+import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
 import { BottomBar, NewButton } from './Bottom';
@@ -208,8 +210,11 @@ export function TasksPage() {
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
   const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
-  const emptyText = t(`page.empty.${tab}`, { who });
   const plugins = usePlugins();
+  // New tasks are told in the chat; with every chat plug-in off its key is locked and opens the first one's switch.
+  const chatOff = routeOff(chatRoute, plugins);
+  const chatPlugin = chatRoute.pluginsAny![0]!;
+  const emptyText = chatOff && tab !== 'done' ? t(`page.emptyChatOff.${tab}`, { who, name: t(`plugins:${chatPlugin}`) }) : t(`page.empty.${tab}`, { who });
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
@@ -275,7 +280,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} />
+    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} />
   ) : schedule ? (
@@ -337,7 +342,7 @@ export function TasksPage() {
           <b>{emptyText}</b>
           <span className={blank.shade} aria-hidden="true" />
           {!off && tab !== 'done' && (
-            <Btn variant="ghost" icon="send" onClick={() => go({ page: 'chat' })}>
+            <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => go(chatOff ? switchRoute(chatPlugin) : { page: 'chat' })}>
               {t('page.openChat')}
             </Btn>
           )}
