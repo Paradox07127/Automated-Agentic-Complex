@@ -31,7 +31,7 @@
     "offline": "{{what}}：后台服务未运行",
     "withReason": "{{what}}：{{reason}}",
     "noResponse": "后台服务没有响应",
-    "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
+    "lookOff": "请在「设置 › 隐私」中开启「屏幕识读附带截图」"
   },
   "composer": {
     "noAttach": "{{reason}}，不能带文件",

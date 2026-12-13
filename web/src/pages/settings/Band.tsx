@@ -45,11 +45,13 @@ export interface BandProps {
   open?: boolean;
   /** 重启后台服务 beside the restart mark; the first-run guide, which may not restart it, offers its own 重新连接. */
   restartable?: boolean;
+  /** The capability's one reading, saved on with it: no row of its own. */
+  also?: string;
   children?: ReactNode;
 }
 
 /** A capability's parent switch band (TitleNode): name, ⓘ, the one-line description, ✕ per permission it needs and lacks, and the switch; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, open, restartable = true, children }: BandProps) {
+export function Band({ plugin, fold, open, restartable = true, also, children }: BandProps) {
   const { perms, hl, goRow, native, model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const c = useControls();
@@ -96,7 +98,7 @@ export function Band({ plugin, fold, open, restartable = true, children }: BandP
               ✕ {p.label}
             </button>
           ))}
-          {c.toggle(id, labelOf(id), !native, t('bandRow.unread'))}
+          {c.toggle(id, labelOf(id), !native, t('bandRow.unread'), also ? (on) => model.set(id, on, on ? { [also]: true } : undefined) : undefined)}
         </div>
       </div>
       {on

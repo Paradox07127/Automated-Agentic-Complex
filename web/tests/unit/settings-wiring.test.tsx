@@ -15,7 +15,7 @@ import { failure } from '../../src/pages/settings/api';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
-import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { DataSections } from '../../src/pages/settings/groups/Data';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
@@ -126,9 +126,9 @@ describe('native rows (settings.schema / read / save)', () => {
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(<Harness d={d}><SeeGroup /></Harness>);
-    await click(screen.getByRole('switch', { name: '允许读取窗口文本' }));
+    await click(screen.getByRole('radio', { name: '仅应用状态' }));
     expect(save).not.toHaveBeenCalled();
-    await click(within(screen.getByRole('dialog', { name: '关闭「允许读取窗口文本」并删除已收集的内容？' })).getByRole('button', { name: '关闭并删除' }));
+    await click(within(screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).getByRole('button', { name: '关闭并删除' }));
     expect(consent).toHaveBeenCalledWith('wintext');
     expect(save).toHaveBeenCalledWith({ wintext: false });
   });
@@ -137,7 +137,7 @@ describe('native rows (settings.schema / read / save)', () => {
     vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: ['wintext'], error: undefined });
     render(<Harness d={d}><SeeGroup /></Harness>);
     await click(screen.getByRole('switch', { name: '屏幕感知' }));
-    expect(screen.getByTestId('toast').textContent).toBe('已保存，允许读取窗口文本要重启 Agentic Complex 后生效');
+    expect(screen.getByTestId('toast').textContent).toBe('已保存，读取窗口文本要重启 Agentic Complex 后生效');
     expect(screen.queryByTestId('toast-action')).toBeNull();
   });
 
@@ -145,26 +145,26 @@ describe('native rows (settings.schema / read / save)', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const off = { ...d, native: { ...d.native, saved: { ...d.native.saved, wintext: false } } };
     const ui = render(<Harness d={off}><SeeGroup /></Harness>);
-    await click(screen.getByRole('switch', { name: '允许读取窗口文本' }));
+    await click(screen.getByRole('radio', { name: '焦点内容' }));
     expect(save).toHaveBeenCalledTimes(1);
     await click(screen.getByTestId('toast-action'));
-    expect(screen.getByRole('dialog', { name: '关闭「允许读取窗口文本」并删除已收集的内容？' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(1);
     ui.unmount();
 
     // Turned off elsewhere (config.json read again) before 撤销.
     const again = render(<Harness d={off}><SeeGroup /></Harness>);
-    await click(screen.getByRole('switch', { name: '允许读取窗口文本' }));
+    await click(screen.getByRole('radio', { name: '焦点内容' }));
     again.rerender(<Harness d={{ ...off, native: { ...off.native, saved: { ...off.native.saved } } }}><SeeGroup /></Harness>);
     await click(screen.getByTestId('toast-action'));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTestId('toast').textContent).toBe('「允许读取窗口文本」已经又改过，没有撤销');
+    expect(screen.getByTestId('toast').textContent).toBe('「读取窗口文本」已经又改过，没有撤销');
     expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('the delete confirm says how many records go, from settings.previewDestructive', async () => {
     const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive').mockResolvedValue({ total: 214, counts: { task_understanding: 214 } });
-    for (const [id, label] of [['wintext', '允许读取窗口文本'], ['web', '允许读取网页正文'], ['typing', '允许读取当前输入文本']] as const) {
+    for (const [id, label] of [['web', '允许读取网页正文'], ['typing', '允许读取当前输入文本']] as const) {
       const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, [id]: true } } };
       const ui = render(<Harness d={on}><SeeGroup /></Harness>);
       await click(screen.getByRole('switch', { name: label }));
@@ -178,8 +178,8 @@ describe('native rows (settings.schema / read / save)', () => {
     vi.spyOn(window.agenticComplex!.settings, 'previewDestructive').mockRejectedValue({ code: 'failed', detail: 'agentd 503' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(<Harness d={d}><SeeGroup /></Harness>);
-    await click(screen.getByRole('switch', { name: '允许读取窗口文本' }));
-    const dialog = screen.getByRole('dialog', { name: '关闭「允许读取窗口文本」并删除已收集的内容？' });
+    await click(screen.getByRole('radio', { name: '仅应用状态' }));
+    const dialog = screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' });
     expect(dialog.textContent).toContain('条数未知');
     expect(dialog.textContent).not.toContain('agentd 503');
     await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
@@ -198,8 +198,8 @@ describe('native rows (settings.schema / read / save)', () => {
   it('恢复默认 saves the schema defaults: every read switch ends up off', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
-    render(<Harness d={d}><DataGroup /></Harness>);
-    await click(screen.getByRole('button', { name: '恢复默认…' }));
+    render(<Harness d={d}><DataSections /></Harness>);
+    await click(screen.getByRole('button', { name: '恢复默认' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
     expect(consent.mock.calls.map((c) => c[0]).sort()).toEqual(['web', 'wintext']);
     expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
@@ -207,10 +207,10 @@ describe('native rows (settings.schema / read / save)', () => {
   });
 
   it('恢复默认 says up front which reading switches go off', async () => {
-    render(<Harness d={d}><DataGroup /></Harness>);
-    await click(screen.getByRole('button', { name: '恢复默认…' }));
+    render(<Harness d={d}><DataSections /></Harness>);
+    await click(screen.getByRole('button', { name: '恢复默认' }));
     const card = screen.getByRole('dialog').textContent;
-    expect(card).toContain('将关闭：允许读取窗口文本、允许读取网页正文、屏幕识读时附带截图');
+    expect(card).toContain('将关闭：读取窗口文本、允许读取网页正文、屏幕识读时附带截图');
   });
 
   it('marks a restart by each row\'s schema even when the shell answers restart=backend', async () => {
@@ -224,8 +224,8 @@ describe('native rows (settings.schema / read / save)', () => {
 describe('native app actions', () => {
   it('deletes all local data after the in-app confirm card lists what goes', async () => {
     const wipe = vi.spyOn(window.agenticComplex!.settings, 'wipeLocalData');
-    render(<Harness d={d}><DataGroup /></Harness>);
-    await click(screen.getByRole('button', { name: '删除全部…' }));
+    render(<Harness d={d}><DataSections /></Harness>);
+    await click(screen.getByRole('button', { name: '删除全部' }));
     expect(wipe).not.toHaveBeenCalled();
     await click(within(screen.getByRole('dialog', { name: '确认删除所有本地数据？' })).getByRole('button', { name: '删除全部' }));
     expect(wipe).toHaveBeenCalledTimes(1);
@@ -238,7 +238,7 @@ describe('native app actions', () => {
     caps.revealInFinder = false;
     try {
       const action = vi.spyOn(window.agenticComplex!.app, 'action');
-      render(<Harness d={d}><GeneralGroup /><DataGroup /><AboutGroup /></Harness>);
+      render(<Harness d={d}><GeneralGroup /><DataSections /><AboutGroup /></Harness>);
       await click(screen.getByRole('button', { name: '测试审批卡' }));
       await click(screen.getByRole('button', { name: '测试消息' }));
       await click(within(document.getElementById('set-datadir')!).getByRole('button', { name: /打开/ }));
@@ -318,7 +318,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     render(<Harness d={d}><KernelGroup /><ApplyBar /></Harness>);
     const row = document.querySelector('[data-row="workspace"]') as HTMLElement;
     expect(within(row).getByText('~/AgenticComplex')).toBeTruthy();
-    await click(within(row).getByRole('button', { name: '选择…' }));
+    await click(within(row).getByRole('button', { name: '选择' }));
     expect(pick).toHaveBeenCalledWith({ purpose: 'session_cwd' });
     expect(row.querySelector('code')?.textContent).toBe('Work');
     await click(screen.getByRole('button', { name: '应用' }));
@@ -352,7 +352,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
   });
 
   it('switches history retention through a PUT', async () => {
-    render(<Harness d={d}><DataGroup /></Harness>);
+    render(<Harness d={d}><DataSections /></Harness>);
     await click(within(screen.getByRole('radiogroup', { name: '历史记录保留时长' })).getByRole('radio', { name: '30 天' }));
     expect(sent('PUT', '/character/runtime')).toMatchObject({ history_retention: '30d' });
   });
@@ -459,13 +459,13 @@ describe('隐私 and 数据 through agentd', () => {
   });
 
   it('deletes recent records and the activity log, and says how many', async () => {
-    render(<Harness d={d}><DataGroup /></Harness>);
+    render(<Harness d={d}><DataSections /></Harness>);
     await click(screen.getByRole('button', { name: '1 小时' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已删除最近 1 小时 的屏幕观察记录（共 28 条）');
     expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('Trace 事件');
-    await click(screen.getByRole('button', { name: '清空…' }));
+    await click(screen.getByRole('button', { name: '清空' }));
     const ask = screen.getByRole('dialog');
     expect(ask.textContent).toContain('将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。');
     await click(within(ask).getByRole('button', { name: '清空' }));
@@ -754,11 +754,11 @@ describe('a row whose plug-in is off', () => {
     render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.screen_reading': false } } }}><KeysGroup /></Harness>);
     const row = document.querySelector('[data-row="hk_look"]') as HTMLElement;
     expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.textContent).toContain('「屏幕识读」已关闭，在「感知」开启');
+    expect(row.textContent).toContain('「屏幕识读」已关闭，在「隐私」开启');
   });
 });
 
-describe('能力 › 功能 bands without rows of their own', () => {
+describe('功能 bands without rows of their own', () => {
   it('draws no folded line for 动作生成 and 动作捕捉 while they are off', () => {
     setPlugins({ 'plugins.motion_generation': false, 'plugins.motion_capture': false });
     render(<Harness d={d}><ActGroup /></Harness>);
@@ -822,7 +822,7 @@ describe('model lists that fail to read', () => {
 
 describe('agentd rows before their settings are read', () => {
   it('disables 回复语言 and 历史记录保留时长 and says they are not read yet', () => {
-    render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /><DataGroup /></SettingsHost>);
+    render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /><DataSections /></SettingsHost>);
     expect(screen.queryByRole('button', { name: '回复语言' })).toBeNull();
     expect(document.querySelector('[data-row="replyLang"] [title="回复语言：还没读到后台的设置"]')).not.toBeNull();
     expect(screen.queryByRole('radiogroup', { name: '历史记录保留时长' })).toBeNull();
@@ -844,7 +844,7 @@ describe('资料范围 with picked handles', () => {
     // With a shell bridge the page reads the real clock; keep the fixture scope unexpired.
     d.scopes = d.scopes.map((x) => ({ ...x, expires_at: Date.now() / 1000 + 3600 }));
     render(<Harness d={d}><ActGroup /></Harness>);
-    await click(screen.getByRole('button', { name: '添加文件夹…' }));
+    await click(screen.getByRole('button', { name: '添加文件夹' }));
     expect(sent('POST', '/agent/scopes')).toEqual({ roots: [root], output_root: out });
     await click(screen.getByRole('button', { name: '撤销授权' }));
     // agentd's revoke stops every run and clears what the continuous observation and the memory journal hold, not only this scope's.

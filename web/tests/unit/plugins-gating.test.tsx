@@ -70,7 +70,10 @@ describe('pages a user is offered', () => {
   it('turn 屏幕识读 and 重新检测内核 off in ⌘K while their plug-ins are off', () => {
     const items = (plugins = DEFAULT_PLUGINS) => paletteItems('', visibleRoutes(false), undefined, {}, {}, plugins);
     const kind = (plugins: typeof DEFAULT_PLUGINS, key: string) => items(plugins).find((i) => i.key === key)?.run.kind;
-    for (const key of ['look', 'recheck']) expect(kind(DEFAULT_PLUGINS, key)).toBe('off');
+    expect(kind(DEFAULT_PLUGINS, 'look')).toBe('off');
+    // 重新检测内核 asks /character/runtime, which either AI plug-in answers.
+    expect(kind(DEFAULT_PLUGINS, 'recheck')).toBe('recheck');
+    expect(kind({ ...DEFAULT_PLUGINS, light_ai: false }, 'recheck')).toBe('off');
     const all = Object.fromEntries(PLUGINS.map((p) => [p.id, true])) as typeof DEFAULT_PLUGINS;
     expect(kind(all, 'look')).toBe('desktop');
     expect(kind(all, 'recheck')).toBe('recheck');
@@ -110,14 +113,13 @@ describe('settings rows of a plug-in', () => {
       await window.agenticComplex.settings.save({ 'plugins.daily_brief': true });
       await mount('');
       fireEvent.change(await screen.findByRole('textbox', { name: '搜索设置' }), { target: { value: '简报' } });
-      expect(hits('启用每日简报')).toHaveLength(1);
       expect(hits('启用每周简报')).toHaveLength(1);
     } finally {
       delete window.agenticComplex;
     }
   });
 
-  it('leave 感知 with the outbound plate, the folded bands and the redaction switch, and hide no group', async () => {
+  it('leave 隐私 with the outbound plate, the folded bands and the redaction switch, and hide no group', async () => {
     await mount('&group=privacy');
     expect(await screen.findByRole('switch', { name: '发送前脱敏敏感信息' })).toBeTruthy();
     for (const gone of ['允许读取窗口文本', '允许读取智能体会话', '屏幕识读时附带截图']) expect(screen.queryByRole('switch', { name: gone })).toBeNull();
@@ -127,7 +129,7 @@ describe('settings rows of a plug-in', () => {
     expect(rows.map((r) => r.getAttribute('data-row'))).toEqual(['keys', 'mask']);
     expect(screen.getByText(/^开启后可设置：窗口文本/)).toBeTruthy();
     const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
   });
 
   it('keep developer rows out of 开发者模式 off', async () => {

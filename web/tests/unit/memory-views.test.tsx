@@ -72,7 +72,7 @@ describe('记忆页', () => {
     fireEvent.click(await tab('回顾'));
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
     expect((await tab('回顾')).querySelector('[data-icon="lock"]')).toBeTruthy();
-    expect((await screen.findByRole('status', { name: '屏幕感知' })).textContent).toContain('屏幕感知还没开启。在「设置 › 感知」中开启后，');
+    expect((await screen.findByRole('status', { name: '屏幕感知' })).textContent).toContain('屏幕感知还没开启。在「设置 › 隐私」中开启后，');
     cleanup();
     pluginsOn();
     mount();

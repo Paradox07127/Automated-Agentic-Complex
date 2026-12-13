@@ -79,7 +79,11 @@
       "yaw": "水平",
       "pitch": "俯仰"
     },
-    "adjustView": "调整镜头"
+    "adjustView": "调整镜头",
+    "touch": {
+      "title": "触碰互动",
+      "desc": "点角色身上不同的部位、在头顶来回抚摸时，角色会有反应"
+    }
   },
   "sections": {
     "behavior": {

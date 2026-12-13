@@ -2,7 +2,7 @@
   "listSep": "、",
   "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
-    "harnessBridge": "外部AIエンジン接続（Codex / Claude Code / ACP）",
+    "harnessBridgeOff": "OFF：「設定 › AIエンジン」で Codex、Claude Code または ACP を選んでください",
     "offReason": "OFF：設定で「{{name}}」をONにしてください"
   },
   "desktop": {

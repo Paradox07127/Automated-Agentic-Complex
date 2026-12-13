@@ -89,10 +89,10 @@ describe('设置 › 通用 › 外观', () => {
     await act(async () => fireEvent.keyDown(within(row('uiZoom')).getByRole('slider', { name: '界面缩放' }), { key: 'End' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: 125 }));
     cleanup();
-    await mount('&group=data');
-    await screen.findByRole('button', { name: /恢复默认…/ });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /恢复默认…/ })));
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '恢复默认' })));
+    await mount('&group=about');
+    const reset = await screen.findByRole('button', { name: '恢复默认' });
+    await act(async () => fireEvent.click(reset));
+    await act(async () => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '恢复默认' })));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ uiZoom: 100 })));
   });
 });

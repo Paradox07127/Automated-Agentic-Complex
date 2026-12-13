@@ -110,7 +110,7 @@ describe('home right list', () => {
 
   it('brings a key that takes focus out of view into the window, with a little of the next row', async () => {
     const list = await mount();
-    const far = key(list, '感知');
+    const far = key(list, '隐私');
     expect(slot(far).hasAttribute('data-out')).toBe(true);
     act(() => far.focus());
     expect(slot(far).hasAttribute('data-out')).toBe(false);
@@ -206,8 +206,8 @@ describe('home right list keys', () => {
       ['舞蹈', 'character', { pane: 'mmd' }],
       ['当日动态', 'overview', { tab: 'char' }],
       ['时间', 'overview', { tab: 'tm' }],
-      ['能力', 'settings', { group: 'perm' }],
-      ['感知', 'settings', { group: 'privacy' }],
+      ['功能', 'settings', { group: 'perm' }],
+      ['隐私', 'settings', { group: 'privacy' }],
       ['诊断', 'diag', { tab: 'overview' }],
       ['对话轮次', 'diag', { tab: 'turns' }],
       ['日志', 'diag', { tab: 'logs' }],
@@ -232,9 +232,9 @@ describe('home right list keys', () => {
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
       expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
       expect(b.textContent, name).toContain(name);
-      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('感知'));
+      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('隐私'));
     }
-    for (const name of ['档案', '外观', '能力']) {
+    for (const name of ['档案', '外观', '功能']) {
       expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
       expect(key(list, name).querySelector('[data-icon="lock"]'), name).toBeNull();
     }

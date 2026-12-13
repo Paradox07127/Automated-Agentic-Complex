@@ -221,8 +221,8 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   // 撤销 goes through `set`, which asks before a destructive switch goes off.
   const setLatest = useRef<(id: string, v: SettingValue) => void>(() => {});
   const write = useCallback(
-    async (id: string, v: SettingValue, old: SettingValue | undefined) => {
-      const r = await commit({ [id]: v }, labelOf(id));
+    async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals) => {
+      const r = await commit({ ...extra, [id]: v }, labelOf(id));
       if (!r.saved) return;
       flash(id);
       // The warning that it did not take stays on screen.
@@ -236,9 +236,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     [commit, flash],
   );
 
-  /** Writes one setting: drafts stay local, a destructive switch going off asks first. */
+  /** Writes one setting: drafts stay local, a destructive switch going off asks first. `extra`: values saved with it, undone without it. */
   const set = useCallback(
-    (id: string, v: SettingValue) => {
+    (id: string, v: SettingValue, extra?: Vals) => {
       if (DRAFT_SECTION[id]) {
         setDraft((d) => {
           const next = { ...d };
@@ -275,7 +275,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         });
         return;
       }
-      void write(id, v, old);
+      void write(id, v, old, extra);
     },
     [bridge, vals, write],
   );

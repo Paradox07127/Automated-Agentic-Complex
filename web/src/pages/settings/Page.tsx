@@ -22,7 +22,6 @@ import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
 import { ActGroup } from './groups/Act';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
-import { DataGroup } from './groups/Data';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
 import { KeysGroup } from './groups/Keys';
@@ -53,7 +52,6 @@ const GROUPS: Record<GroupId, ComponentType> = {
   kernel: KernelGroup,
   services: ServicesData,
   keys: KeysGroup,
-  data: DataGroup,
   about: AboutGroup,
 };
 
@@ -79,8 +77,10 @@ function useSearchParams() {
   return useMemo(() => {
     const p = new URLSearchParams(search);
     const g = p.get('group');
-    const item = p.get('item');
-    const group = isGroup(g) ? g : DEFAULT_GROUP;
+    // 数据's rows are 关于's 保留 and 删除 sections now; a link to that group lands on the first of them.
+    const data = g === 'data';
+    const item = p.get('item') ?? (data ? 'archive' : null);
+    const group = data ? 'about' : isGroup(g) ? g : DEFAULT_GROUP;
     return { group, item, q: p.get('q') ?? '' };
   }, [search]);
 }
@@ -93,7 +93,7 @@ function carry(prev: Record<string, unknown>, next: Record<string, string>): Rec
   return out;
 }
 
-/** 设置: eleven group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
+/** 设置: ten group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
 export function SettingsPage() {
   const { demo } = useDemo();
   return <SettingsBody key={demo ?? 'none'} />;

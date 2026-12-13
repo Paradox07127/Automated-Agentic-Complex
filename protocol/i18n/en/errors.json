@@ -249,11 +249,11 @@
   },
   "blacklist_pattern_invalid": {
     "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, she sees no window that has a title",
-    "next": "Fix this rule in Settings › Awareness; the error details name the rule"
+    "next": "Fix this rule in Settings › Privacy; the error details name the rule"
   },
   "blacklist_unreadable": {
     "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",
-    "next": "Save the exclude list again in Settings › Awareness"
+    "next": "Save the exclude list again in Settings › Privacy"
   },
   "timeout": {
     "reason": "This request waited too long without a reply and timed out",
@@ -349,7 +349,7 @@
   },
   "tool_unavailable": {
     "reason": "A tool the Operator wants to use isn’t available right now",
-    "next": "In Settings › Abilities, make sure the related switch is on, then try again"
+    "next": "In Settings › Features, make sure the related switch is on, then try again"
   },
   "unknown_tool": {
     "reason": "The Operator tried to use a tool that doesn’t exist",

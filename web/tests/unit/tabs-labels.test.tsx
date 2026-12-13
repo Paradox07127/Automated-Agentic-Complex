@@ -37,7 +37,7 @@ describe('icon tabs show their names', () => {
     render(<Nav />);
     const selected = () => screen.getAllByRole('tab').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.getAttribute('data-tab'));
     expect(selected()).toEqual(['privacy']);
-    fireEvent.click(screen.getByRole('tab', { name: /能力/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /功能/ }));
     expect(selected()).toEqual(['perm']);
     cleanup();
 
@@ -52,12 +52,12 @@ describe('icon tabs show their names', () => {
 
   it('explains the ◆ mark when the cell is hovered, and keeps the bare name as the tab title', () => {
     render(<Nav marks={{ perm: '辅助功能、屏幕录制未允许' }} />);
-    const perm = screen.getByRole('tab', { name: /能力/ });
-    expect(perm.getAttribute('title')).toBe('能力');
-    expect(within(perm).getByText('能力').closest('[title]')?.getAttribute('title')).toBe('能力：辅助功能、屏幕录制未允许');
-    expect(perm.querySelector('svg')?.closest('[title]')?.getAttribute('title')).toBe('能力：辅助功能、屏幕录制未允许');
-    const data = screen.getByRole('tab', { name: /^数据/ });
-    expect(within(data).getByText('数据').closest('[title]')).toBe(data);
+    const perm = screen.getByRole('tab', { name: /功能/ });
+    expect(perm.getAttribute('title')).toBe('功能');
+    expect(within(perm).getByText('功能').closest('[title]')?.getAttribute('title')).toBe('功能：辅助功能、屏幕录制未允许');
+    expect(perm.querySelector('svg')?.closest('[title]')?.getAttribute('title')).toBe('功能：辅助功能、屏幕录制未允许');
+    const about = screen.getByRole('tab', { name: /^关于/ });
+    expect(within(about).getByText('关于').closest('[title]')).toBe(about);
   });
 });
 

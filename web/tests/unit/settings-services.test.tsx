@@ -539,7 +539,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(start).toHaveBeenCalledWith('motion');
     start.mockResolvedValueOnce({ ok: false, error: 'plugin_off', line: null });
     await click(within(head('动作生成服务')).getByRole('button', { name: '启动动作生成服务' }));
-    expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「能力」中开启');
+    expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「功能」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
   });

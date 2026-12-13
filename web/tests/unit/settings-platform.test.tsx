@@ -101,7 +101,7 @@ describe('settings on the Windows shell', () => {
     const unlinked = (id: string) => row(id)?.closest('[data-stub="PowerState"]')?.getAttribute('data-state') ?? null;
     await mount('&group=privacy');
     await waitFor(() => expect(row('web')).not.toBeNull());
-    expect([unlinked('wintext'), unlinked('grain'), unlinked('typing')]).toEqual(['unlinked', 'unlinked', null]);
+    expect([unlinked('wintext'), unlinked('typing')]).toEqual(['unlinked', null]);
     cleanup();
     await mount('&group=keys');
     await waitFor(() => expect(row('hk_quick')).not.toBeNull());

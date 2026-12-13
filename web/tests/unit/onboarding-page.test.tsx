@@ -394,7 +394,7 @@ describe('onboarding page', () => {
     await toStep(3);
     fireEvent.click(await screen.findByRole('radio', { name: '只显示文字' }));
     await toStep(4);
-    const row = (await screen.findByText('语音输出')).parentElement as HTMLElement;
+    const row = (await screen.findByText('念出回复')).parentElement as HTMLElement;
     await waitFor(() => expect(row.textContent).toContain('仅文字回复'));
   });
 

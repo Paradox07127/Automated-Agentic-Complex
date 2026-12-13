@@ -74,8 +74,8 @@ describe('服务 cards of a feature that is off or not in use', () => {
     draw();
     expect(modes('动作生成服务')).toBeNull();
     expect(modes('动捕服务')).toBeNull();
-    expect(row('svc_motion')?.textContent).toBe('动作生成服务：在「能力」开启「动作生成」后可设置');
-    expect(row('svc_mocap')?.textContent).toBe('动捕服务：在「能力」开启「视频动捕」后可设置');
+    expect(row('svc_motion')?.textContent).toBe('动作生成服务：在「功能」开启「动作生成」后可设置');
+    expect(row('svc_mocap')?.textContent).toBe('动捕服务：在「功能」开启「视频动捕」后可设置');
   });
 
   it('show the whole card while the feature is on, or when search or a link lands on it', () => {
@@ -260,7 +260,7 @@ describe('系统权限 a feature that is off needs', () => {
     expect(row('automation')!.querySelector('[data-stub="StatusTag"]')!.getAttribute('data-tone')).not.toBe(tone);
   });
 
-  it('give the 能力 tab no 需要注意 mark', async () => {
+  it('give the 功能 tab no 需要注意 mark', async () => {
     await pluginsSaved();
     const root = createRootRoute({ component: SettingsPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });

@@ -60,16 +60,14 @@ afterEach(() => {
 });
 
 describe('会不会主动找你', () => {
-  // Staying silent altogether is 出声 off plus 只在我问时, so there is no third choice for it.
-  it('offers the two choices before the 多主动 row', async () => {
+  // Staying silent altogether is 念出回复 off plus 仅响应对话, so there is no choice for it.
+  it('offers 仅响应对话 and the two levels in one row', async () => {
     const seg = await start(false, true, true);
-    expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['仅响应对话', '自动触发']);
-    const row = seg.closest('[data-row="speakWhen"]');
-    const level = document.querySelector('[data-row="proactive"]');
-    expect(row && level && row.compareDocumentPosition(level) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['仅响应对话', '均衡', '高频']);
+    expect(document.querySelector('[data-row="proactive"]')).toBeNull();
   });
 
-  it('只在我问时 writes 主动发言 off and 主动提示 off, and leaves 出声 alone', async () => {
+  it('仅响应对话 writes 主动发言 off and 主动提示 off, and leaves 念出回复 and the level alone', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, true, true);
     await click(within(seg).getByRole('radio', { name: '仅响应对话' }));
@@ -79,36 +77,37 @@ describe('会不会主动找你', () => {
     expect(checked(seg)).toEqual(['仅响应对话']);
   });
 
-  it('主动 writes 主动发言 on and 主动提示 on, and leaves 出声 alone', async () => {
+  it('a level writes 主动发言 on, the level and 主动提示 on in one go', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, false, false);
-    await click(within(seg).getByRole('radio', { name: '自动触发' }));
-    expect(save).toHaveBeenCalledWith({ speakUp: true });
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenCalledWith({ speakUp: true, proactive: 'active' });
     expect(save).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: true });
-    expect(checked(seg)).toEqual(['自动触发']);
+    expect(checked(seg)).toEqual(['高频']);
   });
 
-  it('主动发言 on and 主动提示 on read as 主动, whatever 出声 says', async () => {
-    expect(checked(await start(false, true, true))).toEqual(['自动触发']);
-    cleanup();
-    expect(checked(await start(true, true, true))).toEqual(['自动触发']);
+  it('another level while one is chosen writes only the level', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const seg = await start(false, true, true);
+    expect(checked(seg)).toEqual(['均衡']);
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenCalledWith({ proactive: 'active' });
+    expect(request).not.toHaveBeenCalledWith('PUT', '/proactive/settings', expect.anything());
   });
 
-  it('a mix that is neither choice lights the one agentd\'s companion mode matches', async () => {
+  it('a mix reads as agentd\'s companion mode says', async () => {
     expect(checked(await start(false, true, false))).toEqual(['仅响应对话']);
     cleanup();
-    expect(checked(await start(false, false, true))).toEqual(['自动触发']);
+    expect(checked(await start(false, false, true))).toEqual(['均衡']);
   });
 
   it('a failed 主动提示 write is reported by name; the config.json writes stay', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, false, false, true);
-    await click(within(seg).getByRole('radio', { name: '自动触发' }));
+    await click(within(seg).getByRole('radio', { name: '均衡' }));
     expect(save).toHaveBeenCalledWith({ speakUp: true });
-    expect(save).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('toast').textContent).toContain('主动提示');
-    // 主动发言 stays written while 主动提示 is still off: a mix that reads as 只在我问时, as agentd's companion mode is.
     expect(checked(seg)).toEqual(['仅响应对话']);
   });
 
@@ -124,25 +123,15 @@ describe('会不会主动找你', () => {
   });
 });
 
-const dependent = () => ['proactive', 'quiet_hours'].filter((id) => document.querySelector(`[data-row="${id}"]`));
-/** Why 多主动 is held: its row's disabled reason while the row and its real Select are greyed. */
-const locked = () => {
-  const row = document.querySelector('[data-row="proactive"]');
-  const select = row?.querySelector<HTMLButtonElement>('[data-stub="Select"] button[aria-haspopup]');
-  return row?.getAttribute('aria-disabled') === 'true' && select?.disabled ? row.getAttribute('title') : null;
-};
-
-describe('主动 and the rows under it', () => {
-  it('shows 多主动 and 免打扰时段 while 主动 is chosen; under 只在我问时 多主动 is its Select greyed, saying why', async () => {
+const dependent = () => ['quiet_hours'].filter((id) => document.querySelector(`[data-row="${id}"]`));
+describe('a level and the rows under it', () => {
+  it('shows 免打扰时段 only while a level is chosen', async () => {
     const seg = await start(false, true, true);
-    expect(dependent()).toEqual(['proactive', 'quiet_hours']);
-    expect(locked()).toBeNull();
+    expect(dependent()).toEqual(['quiet_hours']);
     await click(within(seg).getByRole('radio', { name: '仅响应对话' }));
-    expect(dependent()).toEqual(['proactive']);
-    expect(locked()).toBe('仅在用户主动发起对话时响应');
-    await click(within(seg).getByRole('radio', { name: '自动触发' }));
-    expect(dependent()).toEqual(['proactive', 'quiet_hours']);
-    expect(locked()).toBeNull();
+    expect(dependent()).toEqual([]);
+    await click(within(seg).getByRole('radio', { name: '均衡' }));
+    expect(dependent()).toEqual(['quiet_hours']);
   });
 
   it('reads 主动提示 and 免打扰时段 once agentd comes back, and not while it is off', async () => {
@@ -155,22 +144,6 @@ describe('主动 and the rows under it', () => {
     await act(async () => {});
     expect(reads()).toBe(off + 1);
     expect(off).toBe(0);
-  });
-
-  it('locks them while a mix reads as 只在我问时', async () => {
-    await start(false, true, false);
-    expect(dependent()).toEqual(['proactive']);
-    expect(locked()).toBe('仅在用户主动发起对话时响应');
-  });
-
-  it('多主动 offers only levels that keep her speaking and writes `proactive`', async () => {
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    await start(false, true, true);
-    await click(screen.getByRole('button', { name: '主动交互频率' }));
-    const options = screen.getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['均衡', '高频▲有风险']);
-    await click(options[1]!);
-    expect(save).toHaveBeenCalledWith({ proactive: 'active' });
   });
 
   it('免打扰时段 is a switch; its ranges show only while it is on', async () => {
@@ -209,23 +182,20 @@ describe('主动 and the rows under it', () => {
     expect(screen.getByRole('group', { name: '时段 1 结束' }).textContent).toContain('08:00');
   });
 
-  it('a level that keeps her from speaking does not read as 主动; choosing 主动 sets it back to 均衡', async () => {
+  it('a level that keeps her from speaking reads as 仅响应对话; picking a level writes it', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(false, true, true, false, 'quiet');
     expect(checked(seg)).toEqual(['仅响应对话']);
-    expect(locked()).toBe('仅在用户主动发起对话时响应');
-    await click(within(seg).getByRole('radio', { name: '自动触发' }));
+    await click(within(seg).getByRole('radio', { name: '均衡' }));
     expect(save).toHaveBeenCalledWith({ proactive: 'balanced' });
-    expect(request).not.toHaveBeenCalledWith('PUT', '/proactive/settings', expect.anything());
-    expect(checked(seg)).toEqual(['自动触发']);
-    expect(dependent()).toEqual(['proactive', 'quiet_hours']);
+    expect(checked(seg)).toEqual(['均衡']);
+    expect(dependent()).toEqual(['quiet_hours']);
   });
 });
 
 describe('说话 wording', () => {
   it('never says 安静, the do-not-disturb hours are 免打扰', async () => {
     await start(false, true, true);
-    await click(screen.getByRole('button', { name: '主动交互频率' }));
     const attrs = [...document.querySelectorAll('[title], [aria-label]')].flatMap((el) => [el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '']);
     expect([document.body.textContent, ...attrs].filter((s) => s?.includes('安静'))).toEqual([]);
     expect(document.querySelector('[data-row="quiet_hours"]')?.textContent).toContain('免打扰时段');

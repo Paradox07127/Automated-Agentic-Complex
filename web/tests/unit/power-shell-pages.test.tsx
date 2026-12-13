@@ -85,7 +85,7 @@ describe('menus, ⌘K and the hotkeys', () => {
     expect(page.hint).toBe('已关闭');
     expect(page.run).toEqual({ kind: 'nav', target: { page: 'overview' } });
     expect(items.find((i) => i.key === 'look')?.run).toEqual({ kind: 'off', reason: '已关闭：请在设置中开启「屏幕识读」' });
-    expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'off', reason: '已关闭：请在设置中开启「外部内核接入（Codex / Claude Code / ACP）」' });
+    expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'recheck' });
     const all = { ...DEFAULT_PLUGINS, daily_brief: true, screen_reading: true, harness_bridge: true };
     const on = paletteItems('', visibleRoutes(false), undefined, {}, {}, all);
     expect(on.find((i) => i.key === 'page-overview')?.hint).toBe('');
@@ -164,7 +164,7 @@ describe('任务 off', () => {
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('派发任务与定时任务还没开启。在「设置 › 能力」中开启后，');
+    expect(board.textContent).toContain('派发任务与定时任务还没开启。在「设置 › 功能」中开启后，');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
@@ -177,7 +177,7 @@ describe('任务 off', () => {
     mount(TasksPage);
     const strip = await screen.findByRole('status', { name: '智能体会话' }, { timeout: 3000 });
     expect(strip.textContent).toContain('已关闭');
-    expect(strip.textContent).toContain('智能体会话还没开启。在「设置 › 感知」中开启后，这里显示');
+    expect(strip.textContent).toContain('智能体会话还没开启。在「设置 › 隐私」中开启后，这里显示');
     fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
     expect(hashQuery().get('group')).toBe('privacy');
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');

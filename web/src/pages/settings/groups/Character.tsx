@@ -176,7 +176,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         n={n}
         tab={tab}
         set={set}
-        setMany={(changes) => save(changes, t('character.lightFailed'))}
+        setMany={(changes, label) => save(changes, t('character.saveFailed', { label }))}
         pending={new Set(Object.keys(pending))}
         failed={failed}
         offline={offline}

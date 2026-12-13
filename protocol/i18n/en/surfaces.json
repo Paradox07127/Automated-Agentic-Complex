@@ -112,14 +112,14 @@
     "noAutoGrant": "Opening this panel grants nothing",
     "stopNow": "Cancel the current Computer Control now",
     "label": "Computer Control status",
-    "offReason": "Computer Control is off in Settings › Abilities, so the Operator can't view or operate windows"
+    "offReason": "Computer Control is off in Settings › Features, so the Operator can't view or operate windows"
   },
   "dock": {
     "talkHold": "Recording… release to send",
     "talkTap": "Recording… click again to send",
-    "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Abilities › System Permissions.",
+    "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Features › System Permissions.",
     "voiceOff": "Disabled: this device doesn't support Hold to Talk",
-    "lookOff": "Off: turn on Read My Screen in Settings › Awareness",
+    "lookOff": "Off: turn on Read My Screen in Settings › Privacy",
     "hide": "Hide",
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator's buttons"
@@ -382,7 +382,7 @@
       },
       "importFolder": "Import from Folder",
       "label": "Voice: {{title}}",
-      "openedPerms": "Opened in the main window: Settings › Abilities › System Permissions",
+      "openedPerms": "Opened in the main window: Settings › Features › System Permissions",
       "goPerms": "Go to System Permissions",
       "download": "Download",
       "later": "Not Now",

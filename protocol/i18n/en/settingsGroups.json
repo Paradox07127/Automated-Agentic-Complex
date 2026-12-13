@@ -6,7 +6,7 @@
     "pendingTest": "Click Apply at the bottom to save the changes above, then test",
     "agentdOff": "The background service isn’t running",
     "noFilePicker": "This platform has no native file picker",
-    "choose": "Choose…",
+    "choose": "Choose",
     "recheck": "Check Again",
     "goConfigure": "Set Up",
     "changed": "Changed “{{label}}”",
@@ -170,7 +170,6 @@
     "saveFailed": "Couldn’t save “{{label}}”",
     "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "resetFailed": "Couldn’t reset this page to defaults",
-    "lightFailed": "Couldn’t save “Key Light Direction”",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator process isn’t running; changes take effect after it restarts",
     "restartProcess": "Restart Operator Process"
@@ -289,8 +288,8 @@
       "other_other": "{{count}} more options go back to their defaults",
       "note": "Unchanged: model accounts, API Keys, Operator page settings, the login item, and existing chats and memories (apart from the linked data cleared above).",
       "done": "Default settings restored",
-      "desc": "Resets Communication, ability switches, Awareness, Shortcuts and appearance; model accounts, Operator settings and existing memories aren’t affected",
-      "button": "Reset to Default…",
+      "desc": "Resets Communication, feature switches, Privacy, Shortcuts and appearance; model accounts, Operator settings and existing memories aren’t affected",
+      "button": "Reset to Default",
       "cantReadCurrent": "Couldn’t read the current settings"
     },
     "retention": "Data Retention",
@@ -306,9 +305,9 @@
     "actDesc": "Deletes all screen observations, the action timeline, activity summaries, memories made from them, and Trace events",
     "cleared": "Cleared activity records: {{activity}}; Trace events: {{trace}}",
     "clearFailed": "Couldn’t clear: {{error}}",
-    "clearButton": "Clear…",
+    "clearButton": "Clear",
     "allDesc": "Deletes memories, chats, tasks, activity records, Trace and logs; settings and API Keys are kept",
-    "deleteAllButton": "Delete All…"
+    "deleteAllButton": "Delete All"
   },
   "general": {
     "notify": {
@@ -642,25 +641,19 @@
     "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
     "unread": "Not read",
     "agentdOffRo": "The background service isn’t running, so this is read-only for now",
-    "awarenessFold": "Window text, screen reading detail, web page text, typed text, action timeline",
+    "awarenessFold": "Window text, web page text, typed text, action timeline",
     "wintextDesc": "Reads the text visible in the front window",
     "grain": {
-      "desc": "Finer detail gives better context but sends more text to the model",
       "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly (needs “{{shot}}” on too)."
     },
-    "turnOn": "Turn On",
-    "needFirst": "Turn on “{{label}}” first",
     "webDesc": "Reads the text of the web page in front and summarizes it",
     "webInfo": "Turning this off also deletes the collected web page summaries and memories made from them",
     "typingDesc": "When off, counts only send times and characters",
     "actionsDesc": "Records your work activity in 10-minute slices",
     "shotUsed": "Sent today: {{used}} / {{limit}}; past the daily limit only text is sent",
     "shotDesc": "Past the daily limit only text is sent",
-    "sessionsFold": "Tool input and output from local session logs, Claude Code, Codex",
-    "sessionsDesc": "Reads local session logs to follow task progress (see Daily Report › In Progress)",
-    "sessionsInfo": "Turning this off clears the saved session content",
-    "briefFold": "Daily report, weekly report, report time",
-    "briefDaily": "Written after {{time}} each day for the day before; read it on the Daily Report page",
+    "sessionsFold": "Claude Code desktop approval",
+    "briefFold": "Weekly report, report time",
     "briefWeekly": "Written after {{time}} each week for the week before",
     "briefHour": {
       "desc": "Both reports wait until this time",
@@ -687,7 +680,7 @@
     "motionOff": "Switched to the Operator’s own motions only",
     "motionSaveFailed": "Couldn’t update the motion generation setting: {{error}}",
     "motionPassed": "Passed │ Generated in {{ms}} ms",
-    "needPlugin": "Turn on Abilities › Motion Generation first",
+    "needPlugin": "Turn on Features › Motion Generation first",
     "needService": "Set up and apply the motion generation service above first",
     "backendOn": "On: motions the Operator’s library lacks are generated live by the motion generation service during chat",
     "backendOff": "Off: chat uses only the Operator’s own motions; the motion generation service is only for manual previews",
@@ -806,7 +799,7 @@
     "reason": {
       "not_supervised": "the app doesn’t start or stop this connection type",
       "unknown_service": "the app doesn’t recognize this service",
-      "plugin_off": "the feature it needs is off; turn it on in Abilities"
+      "plugin_off": "the feature it needs is off; turn it on in Features"
     },
     "noReply": "the app didn’t respond"
   },
@@ -815,18 +808,13 @@
     "muteMismatch": "The current mute state differs from this setting; toggle the switch above to sync it",
     "redownloadFailed": "Couldn’t download the base model again: {{error}}",
     "voiceSection": "Voice",
-    "muteDesc": "In text-only mode replies are still written, just not spoken",
+    "muteDesc": "When off, replies are still written, just not spoken",
     "muteInfo": "Speaks the Operator’s replies and proactive remarks aloud.",
     "muted": "Muted now",
-    "on": "On",
-    "textOnly": "Text Only",
     "volumeDesc": "How loud the Operator speaks, the same for all Operators",
     "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness in Voice Style on the Operator page. Takes effect from the next sentence.",
     "goServices": "Go to Services",
-    "proactiveSection": "Proactive Interaction",
-    "askedOnly": "Responds only when you start a chat",
-    "proactiveDesc": "How often proactive remarks and desktop actions happen",
-    "proactiveInfo": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often."
+    "proactiveSection": "Proactive Interaction"
   },
   "quiet": {
     "saveFailed": "Couldn’t save the Do Not Disturb hours: {{error}}",
@@ -862,14 +850,13 @@
   },
   "speakWhen": {
     "asked": "Only When Asked",
-    "active": "Automatic",
     "speakUp": "Proactive Remarks",
     "companionOnFailed": "Couldn’t turn on proactive hints: {{error}}",
     "companionOffFailed": "Couldn’t turn off proactive hints: {{error}}",
     "withSaveFailed": "Couldn’t save “{{names}}”; {{message}}",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
-    "info": "Automatic: offers hints when it sees something it can help with or a related thought; needs Settings › Awareness › Screen Awareness on. To stay fully silent, set “{{mute}}” above to Text Only.",
+    "info": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often. Both need Settings › Privacy › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {

@@ -48,7 +48,7 @@
       "noChallenge": "Have the session request a window first, then choose permissions.",
       "waiting_one": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} action in this window (within {{minutes}} min).",
       "waiting_other": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} actions in this window (within {{minutes}} min).",
-      "disabled": "Turn on Computer Control in Settings › Abilities; each window still needs its own permission."
+      "disabled": "Turn on Computer Control in Settings › Features; each window still needs its own permission."
     },
     "defaultAction": "It views or operates the chosen window only after you turn it on."
   },
@@ -80,7 +80,7 @@
     "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}"
   },
   "handover": {
-    "textOff": "Reading window text is off; turn it on in Settings › Awareness",
+    "textOff": "Reading window text is off; turn it on in Settings › Privacy",
     "noWindow": "No readable window here"
   },
   "mmdSync": {

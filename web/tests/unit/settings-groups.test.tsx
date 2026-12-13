@@ -24,7 +24,7 @@ import { SettingsPage } from '../../src/pages/settings/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
-import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { DataSections } from '../../src/pages/settings/groups/Data';
 import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
@@ -74,18 +74,13 @@ describe('settings › 隐私', () => {
         <SeeGroup />
       </Harness>,
     );
-    const toggle = screen.getByRole('switch', { name: '允许读取智能体会话' });
+    // The band is the reading's switch: on saves the reading on with it; it has no row of its own.
+    expect(document.querySelector('[data-row="agent_sessions"]')).toBeNull();
+    const toggle = screen.getByRole('switch', { name: '智能体会话' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     await act(async () => fireEvent.click(toggle));
-    expect(save).toHaveBeenCalledWith({ agent_sessions: true });
-    save.mockClear();
-    await act(async () => fireEvent.click(toggle));
-    expect(screen.getByRole('dialog', { name: '关闭「允许读取智能体会话」并删除已收集的内容？' })).toBeTruthy();
-    expect(save).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '关闭并删除' })));
-    expect(consent).toHaveBeenCalledWith('agent_sessions');
-    expect(save).toHaveBeenCalledWith({ agent_sessions: false });
-    expect((await window.agenticComplex!.settings.read()).saved.agent_sessions).toBe(false);
+    expect(save).toHaveBeenCalledWith({ agent_sessions: true, 'plugins.coding_sessions': true });
+    expect(consent).not.toHaveBeenCalled();
   });
 
   it('writes a non-deleting switch at once', async () => {
@@ -353,8 +348,8 @@ describe('settings › 角色内核', () => {
     const draft = () => JSON.parse(screen.getByTestId('draft').textContent ?? '{}') as Record<string, unknown>;
     const row = (name: string) => screen.getByRole('radio', { name }).closest('tr')!;
     expect(exe()).toBe('/opt/homebrew/bin/codex');
-    // 工作区 has its own 选择… under the band too.
-    await act(async () => fireEvent.click(within(screen.getByText('可执行文件').closest('[data-row]') as HTMLElement).getByRole('button', { name: '选择…' })));
+    // 工作区 has its own 选择 under the band too.
+    await act(async () => fireEvent.click(within(screen.getByText('可执行文件').closest('[data-row]') as HTMLElement).getByRole('button', { name: '选择' })));
     expect(draft()).toEqual({ exe: '/usr/local/bin/codex' });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
     await act(async () => fireEvent.click(row('Claude Code')));
@@ -609,7 +604,7 @@ describe('rows for 简报时间 and 代理', () => {
   const click = (el: Element) => act(async () => void fireEvent.click(el));
   const tip = (id: string) => row(id).querySelector('[role="tooltip"]')?.textContent ?? '';
 
-  describe('感知 › 每日简报 › 简报时间', () => {
+  describe('隐私 › 每日简报 › 简报时间', () => {
     it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
       const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
       await mount('&group=privacy');
@@ -622,7 +617,7 @@ describe('rows for 简报时间 and 代理', () => {
       await click(within(list).getByRole('option', { name: '08' }));
       await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
       await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }));
-      await waitFor(() => expect(row('brief_daily').textContent).toContain('每天 08:45 后'));
+      await waitFor(() => expect(row('brief_weekly').textContent).toContain('每周 08:45 后'));
     });
 
     it('has an ⓘ that says more than its line and is found by search', async () => {
@@ -669,9 +664,9 @@ describe('rows for 简报时间 and 代理', () => {
       await act(async () => void fireEvent.blur(field));
       await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'http://127.0.0.1:7890' }));
       cleanup();
-      await mount('&group=data');
-      await click(await screen.findByRole('button', { name: /恢复默认…/ }));
+      await mount('&group=about');
       await click(await screen.findByRole('button', { name: '恢复默认' }));
+      await click(within(await screen.findByRole('dialog')).getByRole('button', { name: '恢复默认' }));
       await waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(1));
       for (const [changes] of save.mock.calls.slice(1)) expect(Object.keys(changes)).not.toContain('proxy');
     });
@@ -704,17 +699,17 @@ describe('groups follow live state and the agentd-off lock', () => {
   }
 
   describe('data, 画面, about and motion token rows', () => {
-    it('DataGroup keeps wipeLocalData on while agentdOff is true: the shell then runs agentd\'s offline reset', async () => {
+    it('DataSections keeps wipeLocalData on while agentdOff is true: the shell then runs agentd\'s offline reset', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const wipe = vi.spyOn(bridge.settings, 'wipeLocalData');
       window.agenticComplex = bridge;
       const native = await demoNative(null);
-      render(<SettingsHost native={native} agentdOff><DataGroup /></SettingsHost>);
-      const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部…' });
+      render(<SettingsHost native={native} agentdOff><DataSections /></SettingsHost>);
+      const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部' });
       expect(delAll.getAttribute('aria-disabled')).not.toBe('true');
       await act(async () => fireEvent.click(delAll));
       expect(wipe).not.toHaveBeenCalled();
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: '删除全部' })));
+      await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除全部' })));
       expect(wipe).toHaveBeenCalledTimes(1);
     });
 

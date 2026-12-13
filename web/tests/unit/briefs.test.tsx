@@ -70,14 +70,13 @@ describe('settings › 观察 › 每日简报', () => {
         <SeeGroup />
       </SettingsHost>,
     );
-    // The 每日简报 band's own switch carries the same name; the brief's switch is the one in its row.
-    const dailyRow = () => within(document.getElementById('set-brief_daily')!);
-    const daily = await dailyRow().findByRole('switch', { name: '启用每日简报' });
-    expect(daily.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('switch', { name: '启用每周简报' }).getAttribute('aria-checked')).toBe('true');
-    await act(async () => fireEvent.click(daily));
-    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: false }]]));
-    await waitFor(() => expect(dailyRow().getByRole('switch', { name: '启用每日简报' }).getAttribute('aria-checked')).toBe('false'));
+    // The 每日简报 band is the daily report's switch: no row of its own.
+    const weekly = await screen.findByRole('switch', { name: '启用每周简报' });
+    expect(document.getElementById('set-brief_daily')).toBeNull();
+    expect(weekly.getAttribute('aria-checked')).toBe('true');
+    await act(async () => fireEvent.click(weekly));
+    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { weekly: false }]]));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '启用每周简报' }).getAttribute('aria-checked')).toBe('false'));
   });
 
   it('turns the switches read-only while agentd is down', async () => {

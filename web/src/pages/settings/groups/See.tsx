@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { usePlugins } from '../../../shell/plugins';
+import { GameSeg } from '../../../ui/game';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
 import { Switch, TimeField, timeText } from '../../../ui';
-import { Dis } from '../kit';
+import { optionsOf } from '../native';
 import { OutboundPlate } from '../Outbound';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
@@ -29,27 +29,55 @@ function Redactions({ items }: { items: Array<{ label: string; count: number }> 
   );
 }
 
-/** 观察: what leaves the machine, then each sensing capability as a band over the readings it takes, then redaction and exclusions. */
+/** 读取窗口文本: 仅应用状态 is the text switch off (a narrower level reads no text either), each finer level the switch on at that level. */
+function WinTextRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { model, ro, native, schema } = useSettings();
+  const levels = optionsOf(native?.rows.grain ?? schema?.grain);
+  const on = model.value('wintext') === true;
+  const value = on ? String(model.value('grain') ?? '') : STATUS;
+  const pick = (v: string) => {
+    if (v === value) return;
+    // Off goes through the switch's own delete confirm.
+    if (v === STATUS) return model.set('wintext', false);
+    if (on) return model.set('grain', v);
+    model.set('wintext', true, { grain: v });
+  };
+  return (
+    <SetRow
+      id="wintext"
+      title={labelOf('wintext')}
+      desc={t('see.wintextDesc')}
+      info={t('see.grain.info', { shot: labelOf('shot') })}
+      indent
+      control={<GameSeg variant="setting" label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
+    />
+  );
+}
+
+const STATUS = 'status';
+
+/** 隐私: what leaves the machine, then each sensing capability as a band over the readings it takes, then redaction and exclusions. */
 export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
-  const { model, agentdOff, diag, goRow } = useSettings();
+  const { model, agentdOff, diag } = useSettings();
   const c = useControls();
   const shown = useRowShown();
-  const briefsOn = shown('brief_daily');
+  const briefsOn = shown('brief_weekly');
   const [briefs, setBriefs] = useState<BriefSettings | null>(null);
   const shots = diag.screenshots;
-  // 键鼠计数 belongs to no plug-in: the coarse beat reads it with 屏幕感知 off too, so it stays out of the folded band then.
-  const awareness = usePlugins().screen_awareness;
-  const keysRow = <SetRow id="keys" title={labelOf('keys')} desc={t('see.keysDesc')} indent={awareness} control={c.toggle('keys')} />;
 
-  // Read again when agentd comes back; a failed read leaves the rows at「未读到」.
+  // Read again when agentd comes back; a failed read leaves the rows at「未读到」. The band is the daily report's switch, so a daily
+  // report still off from before is turned on.
   useEffect(() => {
     if (!briefsOn) return;
     let live = true;
-    readBriefSettings().then(
-      (b) => live && setBriefs(b),
-      () => {},
-    );
+    readBriefSettings()
+      .then((b) => (b.daily ? b : saveBriefSettings({ daily: true })))
+      .then(
+        (b) => live && setBriefs(b),
+        () => {},
+      );
     return () => {
       live = false;
     };
@@ -68,12 +96,11 @@ export function SeeGroup() {
       {t('see.unread')}
     </span>
   );
-  const brief = (key: 'daily' | 'weekly', id: string) =>
-    briefs ? (
-      <Switch checked={briefs[key]} label={labelOf(id)} disabled={agentdOff} disabledReason={t('see.agentdOffRo')} onChange={(v) => saveBrief({ [key]: v }, id)} />
-    ) : (
-      unread(id)
-    );
+  const weekly = briefs ? (
+    <Switch checked={briefs.weekly} label={labelOf('brief_weekly')} disabled={agentdOff} disabledReason={t('see.agentdOffRo')} onChange={(v) => saveBrief({ weekly: v }, 'brief_weekly')} />
+  ) : (
+    unread('brief_weekly')
+  );
   const at = timeText(briefs?.minute ?? 9 * 60);
 
   return (
@@ -81,21 +108,11 @@ export function SeeGroup() {
       <OutboundPlate />
 
       <Band plugin="screen_awareness" fold={t('see.awarenessFold')}>
-        <SetRow id="wintext" title={labelOf('wintext')} desc={t('see.wintextDesc')} indent control={c.toggle('wintext')} />
-        <SetRow
-          id="grain"
-          title={labelOf('grain')}
-          desc={t('see.grain.desc')}
-          info={t('see.grain.info', { shot: labelOf('shot') })}
-          indent
-          control={model.value('wintext') === false ? <Dis link={{ label: t('see.turnOn'), onClick: () => goRow('wintext') }}>{t('see.needFirst', { label: labelOf('wintext') })}</Dis> : c.seg('grain')}
-        />
+        <WinTextRow />
         <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} info={t('see.webInfo')} indent control={c.toggle('web')} />
         <SetRow id="typing" title={labelOf('typing')} desc={t('see.typingDesc')} indent control={c.toggle('typing')} />
         <SetRow id="actions" title={labelOf('actions')} desc={t('see.actionsDesc')} indent control={c.toggle('actions')} />
-        {keysRow}
       </Band>
-      {!awareness && keysRow}
 
       <Band plugin="screen_reading" fold={labelOf('shot')}>
         <SetRow
@@ -107,14 +124,12 @@ export function SeeGroup() {
         />
       </Band>
 
-      <Band plugin="coding_sessions" fold={t('see.sessionsFold')}>
-        <SetRow id="agent_sessions" title={labelOf('agent_sessions')} desc={t('see.sessionsDesc')} info={t('see.sessionsInfo')} indent control={c.toggle('agent_sessions')} />
+      <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
         <HookRows />
       </Band>
 
       <Band plugin="daily_brief" fold={t('see.briefFold')}>
-        <SetRow id="brief_daily" title={labelOf('brief_daily')} desc={t('see.briefDaily', { time: at })} indent control={brief('daily', 'brief_daily')} />
-        <SetRow id="brief_weekly" title={labelOf('brief_weekly')} desc={t('see.briefWeekly', { time: at })} indent control={brief('weekly', 'brief_weekly')} />
+        <SetRow id="brief_weekly" title={labelOf('brief_weekly')} desc={t('see.briefWeekly', { time: at })} indent control={weekly} />
         <SetRow
           id="briefHour"
           title={labelOf('briefHour')}
@@ -132,6 +147,8 @@ export function SeeGroup() {
       </Band>
 
       <SetSection title={t('see.maskSection')} info={t('see.maskInfo')}>
+        {/* The coarse beat reads it with 屏幕感知 off too: no band holds it. */}
+        <SetRow id="keys" title={labelOf('keys')} desc={t('see.keysDesc')} control={c.toggle('keys')} />
         <SetRow
           id="mask"
           title={labelOf('mask')}

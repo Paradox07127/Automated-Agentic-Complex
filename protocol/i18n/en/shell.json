@@ -2,7 +2,7 @@
   "listSep": ", ",
   "agentdOffline": "Background service not running",
   "switches": {
-    "harnessBridge": "External AI Engines (Codex / Claude Code / ACP)",
+    "harnessBridgeOff": "Off: pick Codex, Claude Code or ACP in Settings › AI Engine",
     "offReason": "Off: turn on “{{name}}” in Settings"
   },
   "desktop": {

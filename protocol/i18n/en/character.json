@@ -83,7 +83,11 @@
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
-    "adjustView": "Adjust View"
+    "adjustView": "Adjust View",
+    "touch": {
+      "title": "Touch Interaction",
+      "desc": "The Operator reacts to clicks on different parts and to a rub on the head"
+    }
   },
   "sections": {
     "behavior": {

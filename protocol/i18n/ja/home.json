@@ -62,8 +62,8 @@
     "sched": "定期",
     "her": "当日の動き",
     "time": "時間",
-    "perm": "能力",
-    "privacy": "感知",
+    "perm": "機能",
+    "privacy": "プライバシー",
     "pipeline": "パイプライン",
     "more_other": "ほかに {{count}} 件"
   }

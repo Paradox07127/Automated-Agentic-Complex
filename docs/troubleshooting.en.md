@@ -92,9 +92,9 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ### System permissions
 
-- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › 能力 › 系统权限** shows each one; grant it in the system settings as the row says.
+- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › 功能 › 系统权限** shows each one; grant it in the system settings as the row says.
 - `helper_exit`, `helper_protocol_mismatch`: read `helper.log`; the latter means the helper and the app are different versions, so reinstall the app.
-- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Settings › 感知 › 排除名单与允许名单**.
+- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Settings › 隐私 › 排除名单与允许名单**.
 
 ### Pages and the shell
 
@@ -172,8 +172,8 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `restart_backend`, `copy_diagnostics` |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | `retest_voice`, `open_voice_settings` |
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | `open_voice_settings` |
-| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「感知」页改正这条规则，出错的是哪一条写在错误详情里 | `open_exclude_list` |
-| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「感知」页重新保存排除名单 | `open_exclude_list` |
+| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「隐私」页改正这条规则，出错的是哪一条写在错误详情里 | `open_exclude_list` |
+| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「隐私」页重新保存排除名单 | `open_exclude_list` |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
 | `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | `open_kernel`, `retest_model` |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
@@ -197,7 +197,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「内核」页重新检测后再试 | `open_kernel` |
 | `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「内核」页重新检测；仍不行时重新安装 | `open_kernel` |
 | `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「内核」页重新检测后再试 | `open_kernel`, `reveal_logs` |
-| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「能力」页确认相关开关已打开后重试 | — |
+| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「功能」页确认相关开关已打开后重试 | — |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |

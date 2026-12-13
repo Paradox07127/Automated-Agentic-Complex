@@ -10,9 +10,11 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
+import { DataSections } from './Data';
 import styles from '../groups.module.css';
 
-/** 关于: the version plate, update checks and troubleshooting (diagnostics, logs, first-run setup, licences, developer mode). */
+/** 关于: the version plate, update checks, the local data (retention and deletion), and troubleshooting (diagnostics, logs, first-run setup,
+ *  licences, developer mode). */
 export function AboutGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, goPage } = useSettings();
@@ -67,6 +69,8 @@ export function AboutGroup() {
         }
       />
       {model.value('update') === true && <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.seg('updateChannel')} />}
+
+      <DataSections />
 
       <SetSection title={t('about.troubleshooting')}>
         <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />

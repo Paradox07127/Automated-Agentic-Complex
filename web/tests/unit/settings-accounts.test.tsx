@@ -11,7 +11,7 @@ import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, SettingsCtx } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
-import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { DataSections } from '../../src/pages/settings/groups/Data';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
@@ -218,8 +218,8 @@ describe('restart notice', () => {
 describe('恢复默认 wording', () => {
   it('names the switches the reset turns on', async () => {
     const off = { ...d, native: { ...d.native, saved: { ...d.native.saved, keys: false } } };
-    render(<Harness d={off}><DataGroup /></Harness>);
-    await click(screen.getByRole('button', { name: '恢复默认…' }));
+    render(<Harness d={off}><DataSections /></Harness>);
+    await click(screen.getByRole('button', { name: '恢复默认' }));
     const text = screen.getByRole('dialog').textContent ?? '';
     expect(text).toContain('将开启：记录键鼠交互频次');
     expect(text).not.toContain('读取类的开关都会关掉');

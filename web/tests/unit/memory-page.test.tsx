@@ -368,7 +368,7 @@ describe('memory › demos', () => {
     const review = await screen.findByRole('region', { name: '回顾' });
     expect(await within(review).findByText('尚未整理出工作片段')).toBeTruthy();
     expect(review.textContent).not.toContain('可切换到原始观察');
-    expect(within(review).getByRole('button', { name: '打开感知设置' })).toBeTruthy();
+    expect(within(review).getByRole('button', { name: '打开隐私设置' })).toBeTruthy();
   });
 
   it('error: one banner with 重试, no rows', async () => {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CHAR_SECTIONS, LIGHT_PAD, SHOWN_WHEN, type CharTab } from '../../src/pages/character/sections';
+import { CHAR_SECTIONS, LIGHT_PAD, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
 import { SETTING_GROUPS } from '../../src/domain/pageTabs';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { REGISTRY } from '../../src/pages/settings/registry';
@@ -31,7 +31,7 @@ function mount(component: RouteComponent, search: string) {
 function expected(tab: CharTab, saved: Record<string, unknown>, rows: Record<string, unknown>) {
   return CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => [
     s.title(),
-    s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && (SHOWN_WHEN[id]?.(saved) ?? true)),
+    s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)),
   ]);
 }
 
@@ -101,6 +101,6 @@ describe('settings 行为 and 画面', () => {
 
   it('files every character row in the search under its group and section', () => {
     for (const s of CHAR_SECTIONS)
-      for (const id of s.rows) expect(REGISTRY.find((r) => r.id === id), id).toMatchObject({ group: s.tab, section: s.title() });
+      for (const id of s.rows.filter((x) => x !== TOUCH_PAIR.pat)) expect(REGISTRY.find((r) => r.id === id), id).toMatchObject({ group: s.tab, section: s.title() });
   });
 });

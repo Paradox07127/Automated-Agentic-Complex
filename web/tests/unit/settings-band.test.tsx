@@ -38,10 +38,10 @@ async function mount(search: string, ...off: string[]) {
 
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement | null;
 
-describe('能力 band saved on, backend not yet running it', () => {
+describe('功能 band saved on, backend not yet running it', () => {
   it('opens its rows, marks the band as waiting for a restart and restarts the backend from there', async () => {
     await mount('&group=privacy', 'coding_sessions');
-    await waitFor(() => expect(row('agent_sessions')).not.toBeNull());
+    await waitFor(() => expect(row('hooks')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     expect(band.textContent).toContain('重启后台服务后生效');
     const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart');
@@ -51,7 +51,7 @@ describe('能力 band saved on, backend not yet running it', () => {
 
   it('keeps a band running and saved on without the mark', async () => {
     await mount('&group=privacy');
-    await waitFor(() => expect(row('agent_sessions')).not.toBeNull());
+    await waitFor(() => expect(row('hooks')).not.toBeNull());
     expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后台服务后生效');
     expect(within(row('plugins.coding_sessions')!).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
@@ -67,7 +67,7 @@ describe('能力 band saved on, backend not yet running it', () => {
 });
 
 describe('names shared between pages and the settings search', () => {
-  it('names the 感知 redaction section as search does', async () => {
+  it('names the 隐私 redaction section as search does', async () => {
     await mount('&group=privacy');
     const section = REGISTRY.find((r) => r.id === 'mask')!.section;
     expect(REGISTRY.find((r) => r.id === 'exclude')!.section).toBe(section);
@@ -78,9 +78,9 @@ describe('names shared between pages and the settings search', () => {
     expect(offText('role')).toContain(labelOf('plugins.personal_agent'));
   });
 
-  it('says read sessions show under 每日简报 › 进行中, where external sessions are listed', async () => {
+  it('never sends read sessions to 任务 › 智能体会话', async () => {
     await mount('&group=privacy');
-    await waitFor(() => expect(row('agent_sessions')?.textContent).toContain('每日简报 › 进行中'));
-    expect(row('agent_sessions')!.textContent).not.toContain('任务 › 智能体会话');
+    await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
+    expect(row('plugins.coding_sessions')!.textContent).not.toContain('任务 › 智能体会话');
   });
 });

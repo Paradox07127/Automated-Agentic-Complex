@@ -72,12 +72,12 @@ describe('SettingRows', () => {
     expect([ball.getAttribute('aria-valuemin'), ball.getAttribute('aria-valuemax')]).toEqual(['-180', '180']);
     expect(ball.getAttribute('aria-valuetext')).toBe('水平 0°，俯仰 0°');
     fireEvent.keyDown(ball, { key: 'ArrowUp' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }, '主光方向');
     fireEvent.keyDown(ball, { key: 'ArrowRight' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 1, 'rnd.lightPitch': 1 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 1, 'rnd.lightPitch': 1 }, '主光方向');
     expect(ball.getAttribute('aria-valuetext')).toBe('水平 1°，俯仰 1°');
     fireEvent.doubleClick(ball);
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 0 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 0 }, '主光方向');
     expect(setMany).toHaveBeenCalledTimes(3);
   });
 
@@ -89,12 +89,12 @@ describe('SettingRows', () => {
     const yaw = screen.getByRole('spinbutton', { name: '水平（-180–180）' });
     fireEvent.change(yaw, { target: { value: '37.5' } });
     fireEvent.keyDown(yaw, { key: 'Enter' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 10 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 10 }, '主光方向');
     fireEvent.click(screen.getByRole('button', { name: '俯仰：10°，点击输入' }));
     const pitch = screen.getByRole('spinbutton', { name: '俯仰（-60–60）' });
     fireEvent.change(pitch, { target: { value: '75' } });
     fireEvent.blur(pitch);
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 60 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 60 }, '主光方向');
     fireEvent.click(screen.getByRole('button', { name: '俯仰：60°，点击输入' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { target: { value: '5' } });
     fireEvent.keyDown(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { key: 'Escape' });
@@ -119,7 +119,7 @@ describe('SettingRows', () => {
     fireEvent.keyDown(ball, { key: 'ArrowDown' });
     expect(setMany).not.toHaveBeenCalled();
     fireEvent.keyDown(ball, { key: 'ArrowLeft' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 179, 'rnd.lightPitch': -60 });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 179, 'rnd.lightPitch': -60 }, '主光方向');
   });
 
   it('marks a changed row: ↺ puts that row back, the second line names the default; an unchanged row keeps its description', async () => {
@@ -193,6 +193,7 @@ describe('SettingRows', () => {
   it('draws slider rows in their format and sends at most one change per 1/30 s', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
+    setDevMode(true);
     vi.useFakeTimers();
     try {
       render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
@@ -218,6 +219,7 @@ describe('SettingRows', () => {
     const common = screen.getByRole('region', { name: '常用' });
     expect(within(within(common).getByRole('radiogroup', { name: '展示方式' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['全身', '半身']);
     cleanup();
+    setDevMode(true);
     draw(n, 'render');
     expect(shown('展示方式')).toBe(false);
     expect(ids()).toContain('rnd.yaw');

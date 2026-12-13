@@ -48,7 +48,7 @@ export interface Resources {
         "systemPermission": "系统权限尚未授予；授权后再点对应按钮。所有选项均可跳过。",
         "noChallenge": "请先让会话请求指定窗口，再选择权限。",
         "waiting_other": "请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 {{count}} 次（{{minutes}} 分钟内）。",
-        "disabled": "设置 › 能力 中启用电脑操作；每个窗口仍需单独授权。"
+        "disabled": "设置 › 功能 中启用电脑操作；每个窗口仍需单独授权。"
       },
       "defaultAction": "只有你启用后，才会查看或操作指定窗口。"
     },
@@ -80,7 +80,7 @@ export interface Resources {
       "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
     },
     "handover": {
-      "textOff": "未开启窗口文本读取，可在「设置 › 感知」中启用",
+      "textOff": "未开启窗口文本读取，可在「设置 › 隐私」中启用",
       "noWindow": "当前位置没有可读取的窗口"
     },
     "mmdSync": {
@@ -602,7 +602,7 @@ export interface Resources {
       "titleUnreadable": "读不到窗口标题，无法核对标题排除规则",
       "titleExcluded": "此窗口标题被排除",
       "invalidRequest": "请求缺少会话或方法",
-      "disabledSetup": "电脑操作未启用：请在「设置 › 能力」中启用后重启后台服务",
+      "disabledSetup": "电脑操作未启用：请在「设置 › 功能」中启用后重启后台服务",
       "unknownMethod": "未知的桌面工具",
       "userTookOver": "用户已接管；请在授权卡点击继续并重新观察",
       "targetRequired": "请指定应用bundle_id或pid",
@@ -703,7 +703,11 @@ export interface Resources {
         "yaw": "水平",
         "pitch": "俯仰"
       },
-      "adjustView": "调整镜头"
+      "adjustView": "调整镜头",
+      "touch": {
+        "title": "触碰互动",
+        "desc": "点角色身上不同的部位、在头顶来回抚摸时，角色会有反应"
+      }
     },
     "sections": {
       "behavior": {
@@ -1430,7 +1434,7 @@ export interface Resources {
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务没有响应",
-      "lookOff": "请在「设置 › 感知」中开启「屏幕识读附带截图」"
+      "lookOff": "请在「设置 › 隐私」中开启「屏幕识读附带截图」"
     },
     "composer": {
       "noAttach": "{{reason}}，不能带文件",
@@ -3084,11 +3088,11 @@ export interface Resources {
     },
     "blacklist_pattern_invalid": {
       "reason": "排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口",
-      "next": "在设置的「感知」页改正这条规则，出错的是哪一条写在错误详情里"
+      "next": "在设置的「隐私」页改正这条规则，出错的是哪一条写在错误详情里"
     },
     "blacklist_unreadable": {
       "reason": "排除名单读不出来，修好之前角色看不到任何窗口",
-      "next": "在设置的「感知」页重新保存排除名单"
+      "next": "在设置的「隐私」页重新保存排除名单"
     },
     "timeout": {
       "reason": "这次请求等了太久仍无响应，已经超时",
@@ -3184,7 +3188,7 @@ export interface Resources {
     },
     "tool_unavailable": {
       "reason": "角色想用的工具现在用不了",
-      "next": "在设置的「能力」页确认相关开关已打开后重试"
+      "next": "在设置的「功能」页确认相关开关已打开后重试"
     },
     "unknown_tool": {
       "reason": "角色想用一个不存在的工具",
@@ -3477,7 +3481,7 @@ export interface Resources {
       "decideNext": {
         "seeLatest": "看最新版",
         "viewLatest": "查看最新版",
-        "permSettings": "前往设置 › 能力"
+        "permSettings": "前往设置 › 功能"
       },
       "needs": {
         "accept": "接受这一版"
@@ -3960,7 +3964,7 @@ export interface Resources {
       },
       "settings": {
         "1": "设置按想做的事分成几组，用上面的页签切换。",
-        "2": "「能力」里每项功能一条开关，写着它能做什么；ⓘ 里是需要的权限和花费。",
+        "2": "「功能」里每项功能一条开关，写着它能做什么；ⓘ 里是需要的权限和花费。",
         "3": "记不清在哪一组，就在这里搜，任何设置都能找到。"
       },
       "memory": {
@@ -4063,8 +4067,8 @@ export interface Resources {
       "sched": "定时",
       "her": "当日动态",
       "time": "时间",
-      "perm": "能力",
-      "privacy": "感知",
+      "perm": "功能",
+      "privacy": "隐私",
       "pipeline": "管线",
       "more_other": "另有 {{count}} 项"
     }
@@ -4091,8 +4095,8 @@ export interface Resources {
       "neverRun": "尚未整理",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
-        "daily_brief": "每日简报还没开启。在「设置 › 感知」中开启后，这里整理出你的工作项目。",
-        "screen_awareness": "屏幕感知还没开启。在「设置 › 感知」中开启后，读取屏幕内容并整理成工作片段。",
+        "daily_brief": "每日简报还没开启。在「设置 › 隐私」中开启后，这里整理出你的工作项目。",
+        "screen_awareness": "屏幕感知还没开启。在「设置 › 隐私」中开启后，读取屏幕内容并整理成工作片段。",
         "light_ai": "AI 对话还没开启。在「设置 › 内核」中开启后，记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
@@ -4356,7 +4360,7 @@ export interface Resources {
       "noMatch": "未找到匹配的屏幕活动",
       "noEvents": "尚未整理出工作片段",
       "noRaw": "当前无可读的屏幕观察记录",
-      "openSettings": "打开感知设置",
+      "openSettings": "打开隐私设置",
       "expiryTip": "原始观察过期后仅保留整理后的工作片段",
       "more": "加载更早记录",
       "kindCol": "记录类型",
@@ -6209,10 +6213,10 @@ export interface Resources {
         "label": "交流"
       },
       "perm": {
-        "label": "能力"
+        "label": "功能"
       },
       "privacy": {
-        "label": "感知"
+        "label": "隐私"
       },
       "kernel": {
         "label": "内核"
@@ -6222,9 +6226,6 @@ export interface Resources {
       },
       "keys": {
         "label": "快捷键"
-      },
-      "data": {
-        "label": "数据"
       },
       "about": {
         "label": "关于"
@@ -6303,7 +6304,7 @@ export interface Resources {
       "reason": {
         "invalid_runtime_settings": "设置不合规",
         "provider_not_supported_by_harness": "这个内核不支持该服务提供方",
-        "handle_required": "可执行文件要用「选择…」重新选一次",
+        "handle_required": "可执行文件要用「选择」重新选一次",
         "invalid_base_url": "API 地址要以 https:// 开头（本机可用 http）",
         "invalid_output_budget": "回复长度要在 128–32768 之间",
         "invalid_pattern": "标题规则不是有效的正则",
@@ -6626,7 +6627,7 @@ export interface Resources {
       "revoked": "已撤销授权",
       "revokeFailed": "未能撤销授权",
       "noPicker": "当前平台不支持原生文件夹选择器",
-      "add": "添加文件夹…",
+      "add": "添加文件夹",
       "desc": "授权有效期 24 小时；撤销后立即生效",
       "folder": "目录",
       "outputTo": "产物输出至 {{path}}",
@@ -6643,7 +6644,7 @@ export interface Resources {
       "notifications": "通知送达",
       "questions": "提问",
       "web": "联网",
-      "abilities": "能力",
+      "abilities": "功能",
       "permissions": "系统权限",
       "outbound": "外发",
       "screenAwareness": "屏幕感知",
@@ -6683,7 +6684,7 @@ export interface Resources {
       "memoryProfile": "记忆 › 档案"
     },
     "rows": {
-      "mute": "语音输出",
+      "mute": "念出回复",
       "replyLang": "回复语言",
       "quiet_hours": "免打扰时段",
       "testcard": "发送测试卡片",
@@ -6703,7 +6704,6 @@ export interface Resources {
       "plugins": {
         "daily_brief": "每日简报功能"
       },
-      "brief_daily": "启用每日简报",
       "brief_weekly": "启用每周简报",
       "briefHour": "简报生成时间",
       "exclude": "排除名单与允许名单",
@@ -6760,7 +6760,8 @@ export interface Resources {
       "devparams": "启动参数",
       "pause": "暂停观察 1 小时",
       "dnd_quiet": "免打扰（30 分钟 / 1 小时 / 至次日 / 会议中）",
-      "about-you": "称呼、生日等基本信息"
+      "about-you": "称呼、生日等基本信息",
+      "wintext": "读取窗口文本"
     },
     "keywords": {
       "plugins": {
@@ -6772,8 +6773,8 @@ export interface Resources {
         "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
         "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
         "screen_reading": "识读 截图 剪贴板 选中文本",
-        "coding_sessions": "Claude Code Codex 会话 日志 审批",
-        "daily_brief": "简报 今日 周报 工作记录",
+        "coding_sessions": "Claude Code Codex 会话 日志 审批 Claude Code Codex 会话 日志 工具 输入 输出 结果",
+        "daily_brief": "简报 今日 周报 工作记录 简报 日报",
         "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
@@ -6781,8 +6782,7 @@ export interface Resources {
       "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
       "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
       "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
-      "speakWhen": "主动发言 主动提示 仅响应对话 自动触发",
-      "proactive": "主动程度 频率 均衡 高频 静默",
+      "speakWhen": "主动发言 主动提示 仅响应对话 自动触发 主动程度 频率 均衡 高频 静默",
       "quiet_hours": "勿扰 夜间 时段 添加时段",
       "n_done": "通知 提醒方式 卡片并提示音 仅显示卡片",
       "n_appr": "通知 审批",
@@ -6803,16 +6803,13 @@ export interface Resources {
       "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
       "notifications": "TCC 系统通知",
       "out": "外发 外发总览 云端 截图 流向",
-      "wintext": "屏幕 文字",
-      "grain": "粒度 仅应用状态 焦点内容 窗口摘要",
+      "wintext": "屏幕 文字 粒度 仅应用状态 焦点内容 窗口摘要",
       "web": "浏览器 网页",
       "typing": "键盘 打字 输入",
       "actions": "时间线 操作 点击 窗口",
       "keys": "键盘 鼠标 键鼠计数",
       "shot": "截图 识读 额度",
-      "agent_sessions": "Claude Code Codex 会话 日志 工具 输入 输出 结果",
       "hooks": "hook 审批 权限 安装 卸载",
-      "brief_daily": "简报 日报",
       "brief_weekly": "简报 周报",
       "briefHour": "简报 日报 周报 时间",
       "mask": "脱敏 遮蔽 密钥 邮箱",
@@ -6903,8 +6900,7 @@ export interface Resources {
         "inertia": "拖动 滑行 惯性",
         "watch": "朝向 侧身 转身 面向 注视",
         "mouse": "视线 注视 光标 鼠标 跟随",
-        "touch": "触摸 触碰 部位 区域 点击 反应",
-        "pat": "摸头 抚摸 触摸",
+        "touch": "触摸 触碰 部位 区域 点击 反应 摸头 抚摸 触摸",
         "pinch": "捏脸 捏持 脸颊 触摸",
         "greet": "迎接 问候 锁屏 睡眠 唤醒",
         "mood": "精力 心情 状态 联动 行为",
@@ -7038,7 +7034,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让角色读取本机 Claude Code 与 Codex 的会话记录，跟进你交给它们的任务进度。",
-        "tip": "开启「读取智能体会话」时读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。会话详情在本机保留 48 小时；关闭「读取智能体会话」时将清除已存内容。修改后需重启后台服务生效。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
         "desc": "每天根据前一天的屏幕感知记录，自动写好日报和周报。",
@@ -7115,7 +7111,7 @@ export interface Resources {
       "pendingTest": "请先点击底部「应用」保存上方更改后再测试",
       "agentdOff": "后台服务未运行",
       "noFilePicker": "当前平台不支持原生文件选择器",
-      "choose": "选择…",
+      "choose": "选择",
       "recheck": "重新检测",
       "goConfigure": "前往配置",
       "changed": "已更改「{{label}}」",
@@ -7243,7 +7239,7 @@ export interface Resources {
         "allGranted": "全部已授予",
         "platformOnly": "仅显示当前平台适用项",
         "missingDesc": "未授予以下权限将导致对应功能不可用：{{features}}",
-        "desc": "各项能力所需的系统权限",
+        "desc": "各项功能所需的系统权限",
         "list": "各项权限",
         "notConfirmed": "尚未确认",
         "usedFor": "用于 {{features}}",
@@ -7278,7 +7274,6 @@ export interface Resources {
       "saveFailed": "未能保存「{{label}}」",
       "changedAgain": "「{{label}}」已经又改过，没有撤销",
       "resetFailed": "未能恢复本页默认设置",
-      "lightFailed": "未能保存「主光方向」",
       "desktopOperator": "桌面角色",
       "offline": "角色进程未运行，修改将在重启角色进程后生效",
       "restartProcess": "重启角色进程"
@@ -7395,8 +7390,8 @@ export interface Resources {
         "other_other": "另有 {{count}} 项选项将恢复默认值",
         "note": "保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。",
         "done": "已恢复默认设置",
-        "desc": "交流、能力开关、感知、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
-        "button": "恢复默认…",
+        "desc": "交流、功能开关、隐私、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
+        "button": "恢复默认",
         "cantReadCurrent": "未能读取当前设置"
       },
       "retention": "数据保留",
@@ -7411,9 +7406,9 @@ export interface Resources {
       "actDesc": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件",
       "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
       "clearFailed": "未能清空：{{error}}",
-      "clearButton": "清空…",
+      "clearButton": "清空",
       "allDesc": "删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留",
-      "deleteAllButton": "删除全部…"
+      "deleteAllButton": "删除全部"
     },
     "general": {
       "notify": {
@@ -7747,25 +7742,19 @@ export interface Resources {
       "unreadTitle": "{{label}}：还没读到后台的设置",
       "unread": "未读到",
       "agentdOffRo": "后台服务未运行，这一项暂时只读",
-      "awarenessFold": "窗口文本、屏幕读取粒度、网页正文、输入文本、操作时间线",
+      "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
-        "desc": "粒度越细，上下文理解越准确，发送至模型的文本越多",
         "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 识读（须同时开启「{{shot}}」）。"
       },
-      "turnOn": "开启",
-      "needFirst": "需先开启「{{label}}」",
       "webDesc": "读取前台浏览器网页的正文并生成摘要",
       "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
       "typingDesc": "关闭时仅统计发送时间与字数",
       "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
       "shotUsed": "今日已发送 {{used}} / {{limit}} 张，超出每日上限后仅发送文字",
       "shotDesc": "超出每日上限后仅发送文字",
-      "sessionsFold": "读取本机会话日志的工具输入输出、Claude Code、Codex",
-      "sessionsDesc": "读取本机会话日志以跟踪任务进度，见 每日简报 › 进行中",
-      "sessionsInfo": "关闭时将清除已保存的会话内容",
-      "briefFold": "每日简报、每周简报、简报时间",
-      "briefDaily": "每天 {{time}} 后写前一天的，在「每日简报」页读",
+      "sessionsFold": "Claude Code 桌面审批",
+      "briefFold": "每周简报、简报时间",
       "briefWeekly": "每周 {{time}} 后写上一周的",
       "briefHour": {
         "desc": "两种简报都等到这个钟点再写",
@@ -7792,7 +7781,7 @@ export interface Resources {
       "motionOff": "已切换为仅使用角色动作",
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
       "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
-      "needPlugin": "需先在「能力 › 动作生成」开启功能",
+      "needPlugin": "需先在「功能 › 动作生成」开启功能",
       "needService": "需先在上方配置并应用动作生成服务",
       "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
       "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
@@ -7910,7 +7899,7 @@ export interface Resources {
       "reason": {
         "not_supervised": "该连接方式不由应用负责启停",
         "unknown_service": "应用未识别该服务",
-        "plugin_off": "所需功能已关闭，请在「能力」中开启"
+        "plugin_off": "所需功能已关闭，请在「功能」中开启"
       },
       "noReply": "客户端无响应"
     },
@@ -7919,18 +7908,13 @@ export interface Resources {
       "muteMismatch": "当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步",
       "redownloadFailed": "重新下载底模失败：{{error}}",
       "voiceSection": "语音",
-      "muteDesc": "仅文字模式下仍正常生成回复，不播放语音",
+      "muteDesc": "关闭时仍正常生成回复，只是不播放语音",
       "muteInfo": "使用语音播放角色回复与主动发言。",
       "muted": "当前已静音",
-      "on": "开启",
-      "textOnly": "仅文字",
       "volumeDesc": "角色说话的音量，所有角色通用",
       "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。",
       "goServices": "前往服务",
-      "proactiveSection": "主动交互",
-      "askedOnly": "仅在用户主动发起对话时响应",
-      "proactiveDesc": "主动发言与桌面行为的触发频率",
-      "proactiveInfo": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。"
+      "proactiveSection": "主动交互"
     },
     "quiet": {
       "saveFailed": "未能保存免打扰时段：{{error}}",
@@ -7966,14 +7950,13 @@ export interface Resources {
     },
     "speakWhen": {
       "asked": "仅响应对话",
-      "active": "自动触发",
       "speakUp": "主动发言",
       "companionOnFailed": "未能开启主动提示：{{error}}",
       "companionOffFailed": "未能关闭主动提示：{{error}}",
       "withSaveFailed": "未能保存「{{names}}」；{{message}}",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-      "info": "自动触发：检测到可辅助的场景或关联思考时将主动提示，需开启「设置 › 感知 › 屏幕感知」。如需完全静音，请将上方「{{mute}}」设为「仅文字」。",
+      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「设置 › 隐私 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
@@ -8247,7 +8230,7 @@ export interface Resources {
     "listSep": "、",
     "agentdOffline": "后台服务未运行",
     "switches": {
-      "harnessBridge": "外部内核接入（Codex / Claude Code / ACP）",
+      "harnessBridgeOff": "已关闭：请在「设置 › 内核」选用 Codex、Claude Code 或 ACP",
       "offReason": "已关闭：请在设置中开启「{{name}}」"
     },
     "desktop": {
@@ -8487,14 +8470,14 @@ export interface Resources {
       "noAutoGrant": "不会因打开此面板自动授权",
       "stopNow": "立即取消当前电脑操作",
       "label": "电脑操作状态",
-      "offReason": "「设置 › 能力」中未启用「电脑操作」，角色无法查看或操作窗口"
+      "offReason": "「设置 › 功能」中未启用「电脑操作」，角色无法查看或操作窗口"
     },
     "dock": {
       "talkHold": "录音中…松开发送",
       "talkTap": "录音中…再次点击发送",
-      "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 能力 › 系统权限」开启",
+      "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 功能 › 系统权限」开启",
       "voiceOff": "未启用：当前设备不支持按住语音输入",
-      "lookOff": "已关闭：请在「设置 › 感知」中开启「屏幕识读」",
+      "lookOff": "已关闭：请在「设置 › 隐私」中开启「屏幕识读」",
       "hide": "隐藏",
       "quietUntil": "免打扰到 {{time}}",
       "label": "角色的按钮"
@@ -8751,7 +8734,7 @@ export interface Resources {
         },
         "importFolder": "从文件夹导入",
         "label": "语音：{{title}}",
-        "openedPerms": "已在主窗口打开：设置 › 能力 › 系统权限",
+        "openedPerms": "已在主窗口打开：设置 › 功能 › 系统权限",
         "goPerms": "前往系统权限",
         "download": "下载",
         "later": "以后再说",
@@ -8807,7 +8790,7 @@ export interface Resources {
         "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
       },
       "openChat": "打开对话",
-      "codeOff": "智能体会话还没开启。在「设置 › 感知」中开启后，这里显示 Claude Code 与 Codex 会话。",
+      "codeOff": "智能体会话还没开启。在「设置 › 隐私」中开启后，这里显示 Claude Code 与 Codex 会话。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
@@ -8839,7 +8822,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "派发任务与定时任务还没开启。在「设置 › 能力」中开启后，角色会接收新任务并运行定时任务。"
+      "reason": "派发任务与定时任务还没开启。在「设置 › 功能」中开启后，角色会接收新任务并运行定时任务。"
     },
     "actions": {
       "nativeOff": {

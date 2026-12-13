@@ -23,16 +23,16 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
   - **Light AI (Chat & Memory)** (`Settings › 内核`): character conversations, memory, and proactive interaction.
   - **Voice** (`Settings › 交流`): spoken replies and push-to-talk voice input.
 - **Opt-in (off by default)**:
-  - **Screen Awareness** (`Settings › 感知`): local foreground window and activity summaries for proactive companionship and briefings.
-  - **Screen Reading** (`Settings › 感知`): reads the screen, selected text, or clipboard only when triggered by hotkey.
-  - **Agent Sessions** (`Settings › 感知`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
-  - **Daily Brief** (`Settings › 感知`): generates scheduled daily and weekly briefings from screen awareness records.
+  - **Screen Awareness** (`Settings › 隐私`): local foreground window and activity summaries for proactive companionship and briefings.
+  - **Screen Reading** (`Settings › 隐私`): reads the screen, selected text, or clipboard only when triggered by hotkey.
+  - **Agent Sessions** (`Settings › 隐私`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
+  - **Daily Brief** (`Settings › 隐私`): generates scheduled daily and weekly briefings from screen awareness records.
   - **External AI Engines** (`Settings › 内核`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
-  - **Tasks & Schedules** (`Settings › 能力`): background tasks and recurring schedules scoped to user-authorized folders.
-  - **Computer Use** (`Settings › 能力`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
-  - **External Access** (`Settings › 能力`): allows other local agents to talk to the character via MCP or CLI.
-  - **Motion Generation** (`Settings › 能力`): calls an external motion generation service to synthesize character animations from text prompts.
-  - **Motion Capture** (`Settings › 能力`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
+  - **Tasks & Schedules** (`Settings › 功能`): background tasks and recurring schedules scoped to user-authorized folders.
+  - **Computer Use** (`Settings › 功能`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
+  - **External Access** (`Settings › 功能`): allows other local agents to talk to the character via MCP or CLI.
+  - **Motion Generation** (`Settings › 功能`): calls an external motion generation service to synthesize character animations from text prompts.
+  - **Motion Capture** (`Settings › 功能`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
 
 ### Settings Groups Overview
 
@@ -42,8 +42,8 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | **行为 (Behavior)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **画面 (Render)** | Quality presets, FPS & battery/idle caps, anti-aliasing (SSAA / temporal TAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
 | **交流 (Communication)** | Voice plug-in toggle, text-only vs. spoken output, global speech volume, TTS status, proactive frequency, and quiet hours |
-| **能力 (Capabilities)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
-| **感知 (Awareness)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
+| **功能 (Features)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
+| **隐私 (Privacy)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
 | **内核 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
 | **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion generation service, mocap service, OpenAI-compatible LLM service, and downloadable components |
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
@@ -74,7 +74,7 @@ Persona and performance come from the character package; history, tasks, memory,
 
 ### Web Access
 
-Configure online access under **Settings › 能力 › 联网**:
+Configure online access under **Settings › 功能 › 联网**:
 
 - **Off**: no web search or page fetching.
 - **Search only (default)**: enables web search. Uses the active AI Engine's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
@@ -96,8 +96,8 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 
 ## Companionship & Awareness
 
-- **Screen awareness** (off by default): once enabled in **Settings › 感知**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
-- **Filter modes**: **Settings › 感知 › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
+- **Screen awareness** (off by default): once enabled in **Settings › 隐私**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
+- **Filter modes**: **Settings › 隐私 › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
 - **Proactive interaction & Do Not Disturb**: choose answer-only vs. proactive mode, frequency, and minute-precision quiet-hour ranges under **Settings › 交流 › 主动交互**. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
 - **Agent sessions** (off by default): enabling **Read agent sessions** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex). Sessions dispatched by the app surface approval cards and completion notices.
@@ -159,7 +159,7 @@ Replies are spoken by the provider chosen under **Settings › 服务 › 语音
 ### Privacy & Local Storage
 
 - Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
-- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › 数据**.
+- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › 关于**.
 - API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 
 ### Computer Use & External Access
@@ -169,7 +169,7 @@ Replies are spoken by the provider chosen under **Settings › 服务 › 语音
 
 ### System Permissions
 
-All permissions are requested on demand and inspectable under **Settings › 能力 › 系统权限** (showing only items applicable to your platform):
+All permissions are requested on demand and inspectable under **Settings › 功能 › 系统权限** (showing only items applicable to your platform):
 
 | Permission | Purpose | Platform |
 | --- | --- | --- |

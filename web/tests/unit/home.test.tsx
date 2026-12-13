@@ -71,7 +71,7 @@ const names = (group: HTMLElement) => within(group).getAllByRole('button').map((
 const LEFT = (...ids: string[]) => ids.map(title);
 const ACTIONS = ['搜索', '快速输入', '屏幕识读', '停止语音'];
 /** The right-hand list with every plug-in on, outside 开发者模式. */
-const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作', '舞蹈', '当日动态', '时间', '能力', '感知'];
+const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作', '舞蹈', '当日动态', '时间', '功能', '隐私'];
 /** Appended in 开发者模式. */
 const RIGHT_DEV = ['诊断', '对话轮次', '日志', '管线'];
 /** `list` with the keys of switched-off plug-ins moved to its end, as the home lists them. */

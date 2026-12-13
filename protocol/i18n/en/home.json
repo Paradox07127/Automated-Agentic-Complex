@@ -65,8 +65,8 @@
     "sched": "Scheduled",
     "her": "Activity",
     "time": "Time",
-    "perm": "Abilities",
-    "privacy": "Awareness",
+    "perm": "Features",
+    "privacy": "Privacy",
     "pipeline": "Pipeline",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more"

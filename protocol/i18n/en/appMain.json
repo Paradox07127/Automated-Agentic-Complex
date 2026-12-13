@@ -340,7 +340,7 @@
     "titleUnreadable": "Cannot read the window title to check the title exclusions",
     "titleExcluded": "This window title is excluded",
     "invalidRequest": "The request has no session or method",
-    "disabledSetup": "Computer control is off. Turn it on in Settings › Abilities, then restart the background service",
+    "disabledSetup": "Computer control is off. Turn it on in Settings › Features, then restart the background service",
     "unknownMethod": "Unknown desktop tool",
     "userTookOver": "You took over. Press Continue on the access card and look again",
     "targetRequired": "Name the app by bundle_id or pid",

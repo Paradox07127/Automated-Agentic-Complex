@@ -79,7 +79,11 @@
       "yaw": "水平",
       "pitch": "上下"
     },
-    "adjustView": "視点移動"
+    "adjustView": "視点移動",
+    "touch": {
+      "title": "タッチへの反応",
+      "desc": "体のいろいろな部分をクリックしたり頭をなでたりすると、オペレーターが反応します"
+    }
   },
   "sections": {
     "behavior": {

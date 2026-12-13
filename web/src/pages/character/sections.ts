@@ -45,6 +45,9 @@ export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> 
 /** 主光方向: one direction ball for these two rows. */
 export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as const;
 
+/** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */
+export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;
+
 /** Option rows drawn as a dropdown whatever their option count: 画面增强's three labels do not fit segments at 900 px. */
 export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa']);
 

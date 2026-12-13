@@ -20,10 +20,10 @@
       "label": "交流"
     },
     "perm": {
-      "label": "能力"
+      "label": "功能"
     },
     "privacy": {
-      "label": "感知"
+      "label": "隐私"
     },
     "kernel": {
       "label": "内核"
@@ -33,9 +33,6 @@
     },
     "keys": {
       "label": "快捷键"
-    },
-    "data": {
-      "label": "数据"
     },
     "about": {
       "label": "关于"
@@ -114,7 +111,7 @@
     "reason": {
       "invalid_runtime_settings": "设置不合规",
       "provider_not_supported_by_harness": "这个内核不支持该服务提供方",
-      "handle_required": "可执行文件要用「选择…」重新选一次",
+      "handle_required": "可执行文件要用「选择」重新选一次",
       "invalid_base_url": "API 地址要以 https:// 开头（本机可用 http）",
       "invalid_output_budget": "回复长度要在 128–32768 之间",
       "invalid_pattern": "标题规则不是有效的正则",
@@ -437,7 +434,7 @@
     "revoked": "已撤销授权",
     "revokeFailed": "未能撤销授权",
     "noPicker": "当前平台不支持原生文件夹选择器",
-    "add": "添加文件夹…",
+    "add": "添加文件夹",
     "desc": "授权有效期 24 小时；撤销后立即生效",
     "folder": "目录",
     "outputTo": "产物输出至 {{path}}",
@@ -454,7 +451,7 @@
     "notifications": "通知送达",
     "questions": "提问",
     "web": "联网",
-    "abilities": "能力",
+    "abilities": "功能",
     "permissions": "系统权限",
     "outbound": "外发",
     "screenAwareness": "屏幕感知",
@@ -494,7 +491,7 @@
     "memoryProfile": "记忆 › 档案"
   },
   "rows": {
-    "mute": "语音输出",
+    "mute": "念出回复",
     "replyLang": "回复语言",
     "quiet_hours": "免打扰时段",
     "testcard": "发送测试卡片",
@@ -514,7 +511,6 @@
     "plugins": {
       "daily_brief": "每日简报功能"
     },
-    "brief_daily": "启用每日简报",
     "brief_weekly": "启用每周简报",
     "briefHour": "简报生成时间",
     "exclude": "排除名单与允许名单",
@@ -571,7 +567,8 @@
     "devparams": "启动参数",
     "pause": "暂停观察 1 小时",
     "dnd_quiet": "免打扰（30 分钟 / 1 小时 / 至次日 / 会议中）",
-    "about-you": "称呼、生日等基本信息"
+    "about-you": "称呼、生日等基本信息",
+    "wintext": "读取窗口文本"
   },
   "keywords": {
     "plugins": {
@@ -583,8 +580,8 @@
       "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
       "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
       "screen_reading": "识读 截图 剪贴板 选中文本",
-      "coding_sessions": "Claude Code Codex 会话 日志 审批",
-      "daily_brief": "简报 今日 周报 工作记录",
+      "coding_sessions": "Claude Code Codex 会话 日志 审批 Claude Code Codex 会话 日志 工具 输入 输出 结果",
+      "daily_brief": "简报 今日 周报 工作记录 简报 日报",
       "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"
     },
     "mute": "静音 只显示文字 仅文字 语音 语音播报",
@@ -592,8 +589,7 @@
     "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
     "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
     "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
-    "speakWhen": "主动发言 主动提示 仅响应对话 自动触发",
-    "proactive": "主动程度 频率 均衡 高频 静默",
+    "speakWhen": "主动发言 主动提示 仅响应对话 自动触发 主动程度 频率 均衡 高频 静默",
     "quiet_hours": "勿扰 夜间 时段 添加时段",
     "n_done": "通知 提醒方式 卡片并提示音 仅显示卡片",
     "n_appr": "通知 审批",
@@ -614,16 +610,13 @@
     "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
     "notifications": "TCC 系统通知",
     "out": "外发 外发总览 云端 截图 流向",
-    "wintext": "屏幕 文字",
-    "grain": "粒度 仅应用状态 焦点内容 窗口摘要",
+    "wintext": "屏幕 文字 粒度 仅应用状态 焦点内容 窗口摘要",
     "web": "浏览器 网页",
     "typing": "键盘 打字 输入",
     "actions": "时间线 操作 点击 窗口",
     "keys": "键盘 鼠标 键鼠计数",
     "shot": "截图 识读 额度",
-    "agent_sessions": "Claude Code Codex 会话 日志 工具 输入 输出 结果",
     "hooks": "hook 审批 权限 安装 卸载",
-    "brief_daily": "简报 日报",
     "brief_weekly": "简报 周报",
     "briefHour": "简报 日报 周报 时间",
     "mask": "脱敏 遮蔽 密钥 邮箱",
@@ -714,8 +707,7 @@
       "inertia": "拖动 滑行 惯性",
       "watch": "朝向 侧身 转身 面向 注视",
       "mouse": "视线 注视 光标 鼠标 跟随",
-      "touch": "触摸 触碰 部位 区域 点击 反应",
-      "pat": "摸头 抚摸 触摸",
+      "touch": "触摸 触碰 部位 区域 点击 反应 摸头 抚摸 触摸",
       "pinch": "捏脸 捏持 脸颊 触摸",
       "greet": "迎接 问候 锁屏 睡眠 唤醒",
       "mood": "精力 心情 状态 联动 行为",
@@ -849,7 +841,7 @@
     },
     "coding_sessions": {
       "desc": "让角色读取本机 Claude Code 与 Codex 的会话记录，跟进你交给它们的任务进度。",
-      "tip": "开启「读取智能体会话」时读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。会话详情在本机保留 48 小时；关闭「读取智能体会话」时将清除已存内容。修改后需重启后台服务生效。"
+      "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
     },
     "daily_brief": {
       "desc": "每天根据前一天的屏幕感知记录，自动写好日报和周报。",

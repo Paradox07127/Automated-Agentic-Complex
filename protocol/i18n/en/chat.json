@@ -31,7 +31,7 @@
     "offline": "{{what}}: the background service isn’t running",
     "withReason": "{{what}}: {{reason}}",
     "noResponse": "The background service isn’t responding",
-    "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Awareness"
+    "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Privacy"
   },
   "composer": {
     "noAttach": "{{reason}} to attach files",

@@ -20,10 +20,10 @@
       "label": "Communication"
     },
     "perm": {
-      "label": "Abilities"
+      "label": "Features"
     },
     "privacy": {
-      "label": "Awareness"
+      "label": "Privacy"
     },
     "kernel": {
       "label": "AI Engine"
@@ -33,9 +33,6 @@
     },
     "keys": {
       "label": "Shortcuts"
-    },
-    "data": {
-      "label": "Data"
     },
     "about": {
       "label": "About"
@@ -114,7 +111,7 @@
     "reason": {
       "invalid_runtime_settings": "The settings are not valid",
       "provider_not_supported_by_harness": "This AI Engine doesn’t support that provider",
-      "handle_required": "Pick the executable again with “Choose…”",
+      "handle_required": "Pick the executable again with “Choose”",
       "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
       "invalid_output_budget": "Reply length must be between 128 and 32768",
       "invalid_pattern": "The title rule isn’t a valid regular expression",
@@ -448,7 +445,7 @@
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
     "noPicker": "This platform has no native folder picker",
-    "add": "Add Folder…",
+    "add": "Add Folder",
     "desc": "Access lasts 24 hours; revoking takes effect right away",
     "folder": "Folder",
     "outputTo": "Output goes to {{path}}",
@@ -465,7 +462,7 @@
     "notifications": "Notifications",
     "questions": "Questions",
     "web": "Internet",
-    "abilities": "Abilities",
+    "abilities": "Features",
     "permissions": "System Permissions",
     "outbound": "Outbound",
     "screenAwareness": "Screen Awareness",
@@ -505,7 +502,7 @@
     "memoryProfile": "Memory › Profile"
   },
   "rows": {
-    "mute": "Voice Output",
+    "mute": "Read Replies Aloud",
     "replyLang": "Reply Language",
     "quiet_hours": "Do Not Disturb Hours",
     "testcard": "Send Test Card",
@@ -525,7 +522,6 @@
     "plugins": {
       "daily_brief": "Daily Report Feature"
     },
-    "brief_daily": "Enable Daily Report",
     "brief_weekly": "Enable Weekly Report",
     "briefHour": "Report Time",
     "exclude": "Exclude List & Allow List",
@@ -582,7 +578,8 @@
     "devparams": "Launch Parameters",
     "pause": "Pause Observation for 1 Hour",
     "dnd_quiet": "Do Not Disturb (30 Min / 1 Hour / Until Tomorrow / In Meetings)",
-    "about-you": "Name, Birthday and Other Basics"
+    "about-you": "Name, Birthday and Other Basics",
+    "wintext": "Read Window Text"
   },
   "keywords": {
     "plugins": {
@@ -594,8 +591,8 @@
       "motion_capture": "video motion capture mocap hands face eyes",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
-      "coding_sessions": "Claude Code Codex session log approval",
-      "daily_brief": "report today weekly report work record",
+      "coding_sessions": "Claude Code Codex session log approval Claude Code Codex session log tool input output result",
+      "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"
     },
     "mute": "mute text only voice speech",
@@ -603,8 +600,7 @@
     "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible lip sync built-in local engine provider token test can't connect reconnect",
     "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
     "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",
-    "speakWhen": "speak up proactive hints only reply in chat auto trigger",
-    "proactive": "proactive level frequency balanced frequent quiet",
+    "speakWhen": "speak up proactive hints only reply in chat auto trigger proactive level frequency balanced frequent quiet",
     "quiet_hours": "do not disturb night hours add hours",
     "n_done": "notification alert style card sound card only",
     "n_appr": "notification approval",
@@ -625,16 +621,13 @@
     "browserAutomation": "TCC automation browser Safari Chrome URL",
     "notifications": "TCC system notifications",
     "out": "outbound overview cloud screenshot data flow",
-    "wintext": "screen text",
-    "grain": "detail app status only focused content window summary",
+    "wintext": "screen text detail app status only focused content window summary",
     "web": "browser web page",
     "typing": "keyboard typing input",
     "actions": "timeline actions click window",
     "keys": "keyboard mouse input counts",
     "shot": "screenshot read quota",
-    "agent_sessions": "Claude Code Codex session log tool input output result",
     "hooks": "hook approval permission install uninstall",
-    "brief_daily": "report daily report",
     "brief_weekly": "report weekly report",
     "briefHour": "report daily weekly time",
     "mask": "redact mask key email",
@@ -725,8 +718,7 @@
       "inertia": "drag slide inertia",
       "watch": "facing turn sideways turn around face gaze",
       "mouse": "gaze look cursor mouse follow",
-      "touch": "touch body part region click reaction",
-      "pat": "head pat stroke touch",
+      "touch": "touch body part region click reaction head pat stroke touch",
       "pinch": "cheek pinch hold cheek touch",
       "greet": "welcome greet lock screen sleep wake",
       "mood": "energy mood state linked behavior",
@@ -860,7 +852,7 @@
     },
     "coding_sessions": {
       "desc": "Lets the Operator read the Claude Code and Codex sessions on this computer to follow the tasks you gave them.",
-      "tip": "With “Allow Reading Agent Sessions” on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning off “Allow Reading Agent Sessions” clears what was kept. Takes effect after the background service restarts."
+      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
       "desc": "Writes a daily and weekly report each day from the previous day’s Screen Awareness records.",

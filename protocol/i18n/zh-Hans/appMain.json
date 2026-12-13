@@ -339,7 +339,7 @@
     "titleUnreadable": "读不到窗口标题，无法核对标题排除规则",
     "titleExcluded": "此窗口标题被排除",
     "invalidRequest": "请求缺少会话或方法",
-    "disabledSetup": "电脑操作未启用：请在「设置 › 能力」中启用后重启后台服务",
+    "disabledSetup": "电脑操作未启用：请在「设置 › 功能」中启用后重启后台服务",
     "unknownMethod": "未知的桌面工具",
     "userTookOver": "用户已接管；请在授权卡点击继续并重新观察",
     "targetRequired": "请指定应用bundle_id或pid",

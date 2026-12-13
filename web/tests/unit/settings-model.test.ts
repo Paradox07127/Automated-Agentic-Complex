@@ -29,7 +29,8 @@ describe('settings: deleting switches', () => {
 describe('settings: registry and search', () => {
   it('covers all eight groups and every deleting switch; restart marks come from the schema, not the registry', () => {
     for (const g of GROUP_IDS) expect(REGISTRY.some((r) => r.group === g), g).toBe(true);
-    for (const id of destructive) expect(REGISTRY.find((r) => r.id === id)?.deletesData, id).toBe(true);
+    // 智能体会话's reading has no row: its band saves it on.
+    for (const id of destructive.filter((x) => x !== 'agent_sessions')) expect(REGISTRY.find((r) => r.id === id)?.deletesData, id).toBe(true);
     expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).toEqual(
       expect.arrayContaining(['proxy', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
     );
@@ -37,7 +38,7 @@ describe('settings: registry and search', () => {
   });
 
   it('has the history-archive row, defaulting to keep everything', () => {
-    expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('data');
+    expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('about');
     expect(WIRE_RUNTIME.history_retention).toBe('keep');
     expect(ARCHIVE.find((o) => o.value === 'keep')?.label).toBe('长期保留');
   });

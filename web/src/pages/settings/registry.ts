@@ -10,7 +10,7 @@ import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
-// 能力, 感知 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
+// 功能, 隐私 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
 export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
 
 export const DEFAULT_GROUP: GroupId = 'general';
@@ -25,7 +25,6 @@ export const GROUP_ICON: Record<GroupId, IconName> = {
   kernel: 'kernel',
   services: 'radio',
   keys: 'keys',
-  data: 'data',
   about: 'info',
 };
 
@@ -97,7 +96,6 @@ const RAW: Raw[] = [
   ['uiLang', 'general', 'language', 'settingsItems:items.ui_language'],
   ['replyLang', 'general', 'language'],
   ['speakWhen', 'speak', 'proactive', 'settingsItems:items.proactive_speech'],
-  ['proactive', 'speak', 'proactive', 'settingsItems:items.interaction_preset'],
   ['quiet_hours', 'speak', 'proactive'],
   ['n_done', 'general', 'notifications', 'settingsItems:items.notify_done'],
   ['n_appr', 'general', 'notifications', 'settingsItems:items.notify_approval'],
@@ -124,21 +122,18 @@ const RAW: Raw[] = [
   ['notifications', 'perm', 'permissions'],
   ['out', 'privacy', 'outbound'],
   ['plugins.screen_awareness', 'privacy', 'screenAwareness', 'plugins:screen_awareness'],
-  ['wintext', 'privacy', 'screenAwareness', 'settingsItems:items.share_window_text'],
-  ['grain', 'privacy', 'screenAwareness', 'settingsItems:items.screen_context_level'],
+  ['wintext', 'privacy', 'screenAwareness'],
   ['web', 'privacy', 'screenAwareness', 'settingsItems:items.share_page_text'],
   ['typing', 'privacy', 'screenAwareness', 'settingsItems:items.share_typed_text'],
   ['actions', 'privacy', 'screenAwareness', 'settingsItems:items.share_actions'],
-  ['keys', 'privacy', 'screenAwareness', 'settingsItems:items.sense_input_counts'],
   ['plugins.screen_reading', 'privacy', 'screenReading', 'plugins:screen_reading'],
   ['shot', 'privacy', 'screenReading', 'settingsItems:items.share_screenshots'],
   ['plugins.coding_sessions', 'privacy', 'agentSessions', 'plugins:coding_sessions'],
-  ['agent_sessions', 'privacy', 'agentSessions', 'settingsItems:items.share_agent_sessions'],
   ['hooks', 'privacy', 'agentSessions'],
   ['plugins.daily_brief', 'privacy', 'dailyReport'],
-  ['brief_daily', 'privacy', 'dailyReport'],
   ['brief_weekly', 'privacy', 'dailyReport'],
   ['briefHour', 'privacy', 'dailyReport'],
+  ['keys', 'privacy', 'masking', 'settingsItems:items.sense_input_counts'],
   ['mask', 'privacy', 'masking', 'settingsItems:items.redact_sensitive'],
   ['exclude', 'privacy', 'masking'],
   ['appTheme', 'general', 'appearance', 'settingsItems:items.app_theme'],
@@ -197,12 +192,12 @@ const RAW: Raw[] = [
   ['hk_wheel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_radial_menu'],
   ['hk_sel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_selection'],
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
-  ['archive', 'data', 'retention'],
-  ['datadir', 'data', 'retention'],
-  ['delrecent', 'data', 'delete'],
-  ['delact', 'data', 'delete'],
-  ['reset', 'data', 'delete'],
-  ['delall', 'data', 'delete'],
+  ['archive', 'about', 'retention'],
+  ['datadir', 'about', 'retention'],
+  ['delrecent', 'about', 'delete'],
+  ['delact', 'about', 'delete'],
+  ['reset', 'about', 'delete'],
+  ['delall', 'about', 'delete'],
   ['ver', 'about', 'about'],
   ['update', 'about', 'about', 'settingsItems:items.auto_update_check'],
   ['updateChannel', 'about', 'about', 'settingsItems:items.update_channel'],
@@ -228,8 +223,7 @@ const RAW: Raw[] = [
   ['beh.inertia', 'behavior', 'windowInteraction', 'settingsItems:items.drag_inertia'],
   ['beh.watch', 'behavior', 'expression', 'settingsItems:items.render_facing_mode'],
   ['beh.mouse', 'behavior', 'touch', 'settingsItems:items.look_at_cursor'],
-  ['beh.touch', 'behavior', 'touch', 'settingsItems:items.touch_regions'],
-  ['beh.pat', 'behavior', 'touch', 'settingsItems:items.head_pat'],
+  ['beh.touch', 'behavior', 'touch', 'character:rows.touch.title'],
   ['beh.pinch', 'behavior', 'touch', 'settingsItems:items.cheek_pinch'],
   ['beh.greet', 'behavior', 'touch', 'settingsItems:items.greet_on_resume'],
   ['beh.mood', 'behavior', 'expression', 'settingsItems:items.state_affects_behavior'],
@@ -266,7 +260,7 @@ const RAW: Raw[] = [
   ['about-you', '@memory', 'memoryProfile'],
 ];
 
-const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecent', 'delact', 'delall']);
+const DELETES = new Set(['wintext', 'web', 'typing', 'delrecent', 'delact', 'delall']);
 
 /** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
@@ -288,7 +282,9 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Rows only a developer needs. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut',
+  'glassAlpha', 'maxCost', 'logdir', 'beh.inertia', 'beh.watch', 'beh.face', 'beh.mood', 'beh.bubbleOpacity',
+  'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];
@@ -328,7 +324,8 @@ function onShell(r: RegEntry): RegEntry {
   return text && window.agenticComplex?.platform === 'windows' ? { ...r, ...text } : r;
 }
 
-/** Drafts another row's control sets (acpAgent's, svc's, a gated kernel's pick): a name in the draft lists, no search result of their own. */
+/** Values another row's control sets (acpAgent's, svc's, a gated kernel's pick, 主动交互's level, 读取窗口文本's detail, a band's own reading): a name in
+ *  the draft, restart and reset lists, no search result of their own. */
 const DRAFT_LABEL: Readonly<Record<string, string>> = {
   get acpLauncher() {
     return i18next.t('settings:draftLabel.acpLauncher');
@@ -338,6 +335,15 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
   },
   get 'plugins.harness_bridge'() {
     return i18next.t('plugins:harness_bridge');
+  },
+  get proactive() {
+    return i18next.t('settingsItems:items.interaction_preset');
+  },
+  get grain() {
+    return i18next.t('settingsItems:items.screen_context_level');
+  },
+  get agent_sessions() {
+    return i18next.t('settingsItems:items.share_agent_sessions');
   },
 };
 
@@ -362,7 +368,7 @@ type HelperBit = 'helperPushToTalk' | 'helperWindowText' | 'helperTypedText' | '
 
 /** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
 const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', wintext: 'helperWindowText', grain: 'helperWindowText',
+  hk_ptt: 'helperPushToTalk', wintext: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
 

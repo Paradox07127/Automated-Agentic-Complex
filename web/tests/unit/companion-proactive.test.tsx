@@ -44,11 +44,11 @@ describe('主动交互 and developer proactive readout', () => {
     );
     const seg = await screen.findByRole('radiogroup', { name: '主动交互' });
     await act(async () => {});
-    const active = within(seg).getByRole('radio', { name: '自动触发' });
+    const active = within(seg).getByRole('radio', { name: '均衡' });
     expect(active.getAttribute('aria-checked')).toBe('false');
     // What 自动触发 does sits in the row's ⓘ; the line under 仅响应对话 says results and reminders still arrive.
     const row = within(document.getElementById('set-speakWhen')!);
-    expect(row.getByRole('tooltip', { hidden: true }).textContent).toMatch(/^自动触发：检测到可辅助的场景或关联思考时将主动提示/);
+    expect(row.getByRole('tooltip', { hidden: true }).textContent).toMatch(/^均衡：/);
     row.getByText('仅在您发起对话时回复；任务结果与已设提醒仍正常送达');
 
     await act(async () => {

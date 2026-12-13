@@ -6,7 +6,7 @@
     "pendingTest": "请先点击底部「应用」保存上方更改后再测试",
     "agentdOff": "后台服务未运行",
     "noFilePicker": "当前平台不支持原生文件选择器",
-    "choose": "选择…",
+    "choose": "选择",
     "recheck": "重新检测",
     "goConfigure": "前往配置",
     "changed": "已更改「{{label}}」",
@@ -134,7 +134,7 @@
       "allGranted": "全部已授予",
       "platformOnly": "仅显示当前平台适用项",
       "missingDesc": "未授予以下权限将导致对应功能不可用：{{features}}",
-      "desc": "各项能力所需的系统权限",
+      "desc": "各项功能所需的系统权限",
       "list": "各项权限",
       "notConfirmed": "尚未确认",
       "usedFor": "用于 {{features}}",
@@ -169,7 +169,6 @@
     "saveFailed": "未能保存「{{label}}」",
     "changedAgain": "「{{label}}」已经又改过，没有撤销",
     "resetFailed": "未能恢复本页默认设置",
-    "lightFailed": "未能保存「主光方向」",
     "desktopOperator": "桌面角色",
     "offline": "角色进程未运行，修改将在重启角色进程后生效",
     "restartProcess": "重启角色进程"
@@ -286,8 +285,8 @@
       "other_other": "另有 {{count}} 项选项将恢复默认值",
       "note": "保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。",
       "done": "已恢复默认设置",
-      "desc": "交流、能力开关、感知、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
-      "button": "恢复默认…",
+      "desc": "交流、功能开关、隐私、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
+      "button": "恢复默认",
       "cantReadCurrent": "未能读取当前设置"
     },
     "retention": "数据保留",
@@ -302,9 +301,9 @@
     "actDesc": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件",
     "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
     "clearFailed": "未能清空：{{error}}",
-    "clearButton": "清空…",
+    "clearButton": "清空",
     "allDesc": "删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留",
-    "deleteAllButton": "删除全部…"
+    "deleteAllButton": "删除全部"
   },
   "general": {
     "notify": {
@@ -638,25 +637,19 @@
     "unreadTitle": "{{label}}：还没读到后台的设置",
     "unread": "未读到",
     "agentdOffRo": "后台服务未运行，这一项暂时只读",
-    "awarenessFold": "窗口文本、屏幕读取粒度、网页正文、输入文本、操作时间线",
+    "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线",
     "wintextDesc": "读取前台窗口中可见的文本内容",
     "grain": {
-      "desc": "粒度越细，上下文理解越准确，发送至模型的文本越多",
       "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 识读（须同时开启「{{shot}}」）。"
     },
-    "turnOn": "开启",
-    "needFirst": "需先开启「{{label}}」",
     "webDesc": "读取前台浏览器网页的正文并生成摘要",
     "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
     "typingDesc": "关闭时仅统计发送时间与字数",
     "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
     "shotUsed": "今日已发送 {{used}} / {{limit}} 张，超出每日上限后仅发送文字",
     "shotDesc": "超出每日上限后仅发送文字",
-    "sessionsFold": "读取本机会话日志的工具输入输出、Claude Code、Codex",
-    "sessionsDesc": "读取本机会话日志以跟踪任务进度，见 每日简报 › 进行中",
-    "sessionsInfo": "关闭时将清除已保存的会话内容",
-    "briefFold": "每日简报、每周简报、简报时间",
-    "briefDaily": "每天 {{time}} 后写前一天的，在「每日简报」页读",
+    "sessionsFold": "Claude Code 桌面审批",
+    "briefFold": "每周简报、简报时间",
     "briefWeekly": "每周 {{time}} 后写上一周的",
     "briefHour": {
       "desc": "两种简报都等到这个钟点再写",
@@ -683,7 +676,7 @@
     "motionOff": "已切换为仅使用角色动作",
     "motionSaveFailed": "未能更新动作生成设置：{{error}}",
     "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
-    "needPlugin": "需先在「能力 › 动作生成」开启功能",
+    "needPlugin": "需先在「功能 › 动作生成」开启功能",
     "needService": "需先在上方配置并应用动作生成服务",
     "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
     "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
@@ -801,7 +794,7 @@
     "reason": {
       "not_supervised": "该连接方式不由应用负责启停",
       "unknown_service": "应用未识别该服务",
-      "plugin_off": "所需功能已关闭，请在「能力」中开启"
+      "plugin_off": "所需功能已关闭，请在「功能」中开启"
     },
     "noReply": "客户端无响应"
   },
@@ -810,18 +803,13 @@
     "muteMismatch": "当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步",
     "redownloadFailed": "重新下载底模失败：{{error}}",
     "voiceSection": "语音",
-    "muteDesc": "仅文字模式下仍正常生成回复，不播放语音",
+    "muteDesc": "关闭时仍正常生成回复，只是不播放语音",
     "muteInfo": "使用语音播放角色回复与主动发言。",
     "muted": "当前已静音",
-    "on": "开启",
-    "textOnly": "仅文字",
     "volumeDesc": "角色说话的音量，所有角色通用",
     "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。",
     "goServices": "前往服务",
-    "proactiveSection": "主动交互",
-    "askedOnly": "仅在用户主动发起对话时响应",
-    "proactiveDesc": "主动发言与桌面行为的触发频率",
-    "proactiveInfo": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。"
+    "proactiveSection": "主动交互"
   },
   "quiet": {
     "saveFailed": "未能保存免打扰时段：{{error}}",
@@ -857,14 +845,13 @@
   },
   "speakWhen": {
     "asked": "仅响应对话",
-    "active": "自动触发",
     "speakUp": "主动发言",
     "companionOnFailed": "未能开启主动提示：{{error}}",
     "companionOffFailed": "未能关闭主动提示：{{error}}",
     "withSaveFailed": "未能保存「{{names}}」；{{message}}",
     "descActive": "检测到可辅助的场景或关联思考时主动提示",
     "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-    "info": "自动触发：检测到可辅助的场景或关联思考时将主动提示，需开启「设置 › 感知 › 屏幕感知」。如需完全静音，请将上方「{{mute}}」设为「仅文字」。",
+    "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「设置 › 隐私 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
     "readOnly": "后台服务当前不可写"
   },
   "webAccess": {

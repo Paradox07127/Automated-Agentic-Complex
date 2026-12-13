@@ -92,9 +92,9 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 ### 系统权限
 
-- `permission_denied`：系统没有授予需要的权限，`message` 写着是哪一项。到 **设置 › 能力 › 系统权限** 看各项状态，并按提示去系统设置授权。
+- `permission_denied`：系统没有授予需要的权限，`message` 写着是哪一项。到 **设置 › 功能 › 系统权限** 看各项状态，并按提示去系统设置授权。
 - `helper_exit`、`helper_protocol_mismatch`：看 `helper.log`；后者说明系统助手与 app 版本不一致，重新安装 app。
-- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 感知 › 排除名单与允许名单** 重新保存。
+- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 隐私 › 排除名单与允许名单** 重新保存。
 
 ### 页面与外壳
 
@@ -172,8 +172,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | 重启后台服务、复制诊断信息 |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | 重新测试语音服务、打开语音合成设置 |
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | 打开语音合成设置 |
-| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「感知」页改正这条规则，出错的是哪一条写在错误详情里 | 打开排除名单 |
-| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「感知」页重新保存排除名单 | 打开排除名单 |
+| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「隐私」页改正这条规则，出错的是哪一条写在错误详情里 | 打开排除名单 |
+| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「隐私」页重新保存排除名单 | 打开排除名单 |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |
 | `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | 打开内核设置、重新测试模型连接 |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
@@ -197,7 +197,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「内核」页重新检测后再试 | 打开内核设置 |
 | `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「内核」页重新检测；仍不行时重新安装 | 打开内核设置 |
 | `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「内核」页重新检测后再试 | 打开内核设置、打开日志目录 |
-| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「能力」页确认相关开关已打开后重试 | — |
+| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「功能」页确认相关开关已打开后重试 | — |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |

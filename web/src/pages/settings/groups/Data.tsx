@@ -48,8 +48,8 @@ const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
 
-/** 数据: how long history stays and where, then every way to delete (each confirmed on the white card). */
-export function DataGroup() {
+/** 关于's data sections: how long history stays and where, then every way to delete (each confirmed on the white card). */
+export function DataSections() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, agentdOff, native } = useSettings();
   // The deletions go through agentd; 恢复默认 is config.json and works without it, and 删除全部 runs agentd's offline reset.

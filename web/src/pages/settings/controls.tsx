@@ -39,9 +39,10 @@ export function useControls() {
     </span>
   );
   return {
-    toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string) =>
+    /** `set` in place of writing the row alone. */
+    toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string, set?: (on: boolean) => void) =>
       unread(id) ? unreadMark(label) : (
-        <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
+        <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={set ?? ((on) => model.set(id, on))} />
       ),
     seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) =>
       unread(id) ? unreadMark(label) : (

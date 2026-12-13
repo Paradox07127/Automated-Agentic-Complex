@@ -24,6 +24,8 @@ describe('settings search titles', () => {
     const labels = schemaLabels();
     // 画面 draws 场景模式 as its 展示台 option's switch (sections.ts SWITCH_ROWS).
     labels.set('scn.mode', '展示台');
+    // 触碰互动 is one switch over 分区域触碰响应 and 头部抚摸互动.
+    labels.set('beh.touch', '触碰互动');
     const rows = REGISTRY.filter((r) => (r.group === 'behavior' || r.group === 'render') && labels.has(r.id));
     expect(rows.length).toBeGreaterThan(30);
     expect(rows.map((r) => [r.id, r.label])).toEqual(rows.map((r) => [r.id, labels.get(r.id)]));

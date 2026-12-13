@@ -7,19 +7,17 @@ import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
-import { Btn, StatusTag, useCountdown } from '../../../ui';
-import { GameSeg } from '../../../ui/game';
-import { optionsOf } from '../native';
+import { Btn, StatusTag, Switch, useCountdown } from '../../../ui';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { QuietHoursRow, useProactiveSettings } from './SpeakCompanion';
-import { SILENT_LEVEL, SpeakWhenRow } from './SpeakWhen';
+import { SpeakWhenRow } from './SpeakWhen';
 
 /** 交流: the voice plug-in, whether replies are read out and by which provider, and when she speaks up. */
 export function SpeakGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro: groupRo, agentdOff, diag, native, goRow, reload } = useSettings();
+  const { model, ro: groupRo, agentdOff, diag, goRow, reload } = useSettings();
   // The proactive rows write to agentd.
   const ro = groupRo || agentdOff;
   const c = useControls();
@@ -46,7 +44,6 @@ export function SpeakGroup() {
   const local = source?.provider === 'local-gsv';
   // While agentd runs no provider, the one picked in 服务.
   const providerName = (source && voiceSource(source.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
-  const levels = optionsOf(native?.rows.proactive).filter((o) => o.value !== SILENT_LEVEL);
   // agentd updates mute live when saved; diag.muted reflects runtime temporary mute vs saved setting.
   const muteNote = diag.muted == null || diag.muted === (model.value('mute') === true) ? null : t('speak.muteMismatch');
   const mute = model.value('mute');
@@ -74,16 +71,7 @@ export function SpeakGroup() {
             control={
               <>
                 {diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
-                <GameSeg variant="setting"
-                  label={labelOf('mute')}
-                  value={typeof mute === 'boolean' ? String(mute) : ''}
-                  options={[
-                    { value: 'false', label: t('speak.on') },
-                    { value: 'true', label: t('speak.textOnly') },
-                  ]}
-                  disabled={groupRo}
-                  onChange={(v) => model.set('mute', v === 'true')}
-                />
+                <Switch checked={mute === false} label={labelOf('mute')} disabled={groupRo || typeof mute !== 'boolean'} onChange={(on) => model.set('mute', !on)} />
               </>
             }
           />
@@ -128,17 +116,7 @@ export function SpeakGroup() {
       </SetSection>
 
       <SetSection title={t('speak.proactiveSection')}>
-        <SpeakWhenRow
-          ps={ps}
-          disabled={ro}
-          asked={<SetRow id="proactive" title={labelOf('proactive')} indent disabled disabledReason={t('speak.askedOnly')} control={c.select('proactive', undefined, ['active'], true)} />}
-        >
-          <SetRow
-            id="proactive"
-            title={labelOf('proactive')}
-            desc={t('speak.proactiveDesc')}
-            info={t('speak.proactiveInfo')}
-            indent control={c.select('proactive', levels, ['active'])} />
+        <SpeakWhenRow ps={ps} disabled={ro}>
           <QuietHoursRow ps={ps} disabled={ro} />
         </SpeakWhenRow>
       </SetSection>

@@ -108,9 +108,9 @@ describe(' states and navigation', () => {
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     expect(screen.queryByRole('radiogroup', { name: '设置范围' })).toBeNull();
     expect(within(nav).getByRole('tab', { name: /通用/ }).getAttribute('aria-selected')).toBe('true');
-    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '行为', '画面', '交流', '能力', '感知', '内核', '服务', '快捷键', '数据', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
     for (const name of ['外观', '语言', '桌面显示', '启动']) expect(await screen.findByRole('region', { name })).toBeTruthy();
-    await act(async () => fireEvent.click(within(nav).getByRole('tab', { name: /感知/ })));
+    await act(async () => fireEvent.click(within(nav).getByRole('tab', { name: /隐私/ })));
     expect(await screen.findByRole('region', { name: '外发总览' })).toBeTruthy();
   });
 
@@ -136,7 +136,7 @@ describe(' states and navigation', () => {
     const fake = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...fake, settings: { ...fake.settings, wipeLocalData: () => new Promise<void>((r) => (finish = r)) } };
     await mount('&group=data');
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删除全部…' })));
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删除全部' })));
     const paper = () => screen.queryByRole('dialog');
     await act(async () => fireEvent.click(within(paper()!).getByRole('button', { name: '删除全部' })));
     expect(within(paper()!).getByRole('button', { name: '正在处理…' })).toBeTruthy();

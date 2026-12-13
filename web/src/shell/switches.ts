@@ -3,12 +3,9 @@ import type { NavTarget } from './nav';
 import { pluginKey, type PluginId, type PluginState } from './plugins';
 import type { PageRoute } from './types';
 
-/** The name of a plug-in's switch in 设置, for the 已关闭 reasons. */
-const switchName =(id: PluginId): string =>
-  id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridge') : i18next.t(`plugins:${id}`);
-
-/** Why an entry is 已关闭 while its plug-in is off. */
-export const offReason = (id: PluginId) => i18next.t('shell:switches.offReason', { name: switchName(id) });
+/** Why an entry is 已关闭 while its plug-in is off. harness_bridge has no switch of its own: picking another kernel than Pi turns it on. */
+export const offReason = (id: PluginId) =>
+  id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridgeOff') : i18next.t('shell:switches.offReason', { name: i18next.t(`plugins:${id}`) });
 
 /** The 设置 group holding each plug-in's switch. */
 const SWITCH_GROUP: Record<PluginId, 'speak' | 'perm' | 'privacy' | 'kernel'> = {
@@ -26,8 +23,8 @@ const SWITCH_GROUP: Record<PluginId, 'speak' | 'perm' | 'privacy' | 'kernel'> = 
   motion_capture: 'perm',
 };
 
-/** The row of a plug-in's switch in 设置. */
-export const switchRoute = (id: PluginId): NavTarget => ({ page: 'settings', group: SWITCH_GROUP[id], item: pluginKey(id) });
+/** The row of a plug-in's switch in 设置; for harness_bridge the kernel table, where picking another kernel than Pi turns it on. */
+export const switchRoute = (id: PluginId): NavTarget => ({ page: 'settings', group: SWITCH_GROUP[id], item: id === 'harness_bridge' ? 'kernel' : pluginKey(id) });
 
 /** The reason a page's menu entry carries while its plug-in is off. */
 export function routeOff(r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins: PluginState): string | undefined {

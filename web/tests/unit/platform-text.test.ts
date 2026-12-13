@@ -34,7 +34,7 @@ describe('platform wording', () => {
 describe('settings rows by the helper\'s ops', () => {
   const plugins = Object.fromEntries(PLUGINS.map((p) => [p.id, true])) as PluginState;
   const all = { helperPushToTalk: true, helperWindowText: true, helperTypedText: true, helperActionTimeline: true, helperSelectedText: true };
-  const ROWS = ['hk_ptt', 'wintext', 'grain', 'typing', 'actions', 'hk_sel'];
+  const ROWS = ['hk_ptt', 'wintext', 'typing', 'actions', 'hk_sel'];
 
   it('shows every row and finds none lacking when the helper has every op', () => {
     for (const id of [...ROWS, 'web', 'hk_quick']) expect(rowShown(id, plugins, false), id).toBe(true);
@@ -43,7 +43,7 @@ describe('settings rows by the helper\'s ops', () => {
 
   it('finds 窗口文字 and 屏幕理解粒度 lacking when the helper has no ax.window_text, and only them', () => {
     const caps = { ...all, helperWindowText: false };
-    expect(ROWS.filter((id) => helperLacks(id, caps))).toEqual(['wintext', 'grain']);
+    expect(ROWS.filter((id) => helperLacks(id, caps))).toEqual(['wintext']);
   });
 
   it('keeps each row whose ops are missing, and finds it lacking', () => {

@@ -122,7 +122,7 @@ export function paletteItems(
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...(plugins.screen_reading ? desktop('look', t('shell:palette.look.hint'), off) : closed('screen_reading')) },
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
-    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(plugins.harness_bridge ? { hint: settingPath('kernel'), run: { kind: 'recheck' as const } } : closed('harness_bridge')) },
+    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(plugins.light_ai || plugins.harness_bridge ? { hint: settingPath('kernel'), run: { kind: 'recheck' as const } } : closed('light_ai')) },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
       key: `stop-${task.id}`,
       group: actionGroup,

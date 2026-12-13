@@ -3,11 +3,11 @@ id: local-data
 group: privacy
 title: 保留与删除本地数据
 order: 2
-target: {"page":"settings","group":"data","item":"delall"}
+target: {"page":"settings","group":"about","item":"delall"}
 related: filters, copy-diagnostics
 ---
 
-她的记忆、对话和活动记录都存在你自己的电脑上。「设置 › 数据」里可以选运行记录保留多久，也可以打开数据文件夹看看。
+她的记忆、对话和活动记录都存在你自己的电脑上。「设置 › 关于」里可以选运行记录保留多久，也可以打开数据文件夹看看。
 
 同一页能按需删除：清除最近观察记录、清空活动记录，或者删除所有本地数据（设置项和模型密钥会保留）。
 

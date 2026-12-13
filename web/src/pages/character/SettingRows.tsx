@@ -5,13 +5,14 @@ import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, EffectTag, IconBtn, OrbitPad, Select, SRow, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
+import { DEV_ROWS, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
 import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
-  type CharTab } from './sections';
+  TOUCH_PAIR, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -21,8 +22,8 @@ export interface SettingRowsProps {
   tab: CharTab;
   /** Resolves false when the save failed. */
   set: (id: string, v: SettingValue, quiet?: boolean) => Promise<boolean>;
-  /** Several rows in one save (主光方向's two values). */
-  setMany: (changes: Record<string, SettingValue>) => Promise<boolean>;
+  /** Several rows in one save (主光方向's two values), named `label` in a failure. */
+  setMany: (changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: Set<string>;
   /** Per row: why its last mid-drag save failed. */
   failed: Readonly<Record<string, string>>;
@@ -79,6 +80,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
+  // A developer row shows in 开发者模式, or when a link lands on it.
+  const shown = useRowShown();
   const row = (id: string) => {
     const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
@@ -104,11 +107,14 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={
-            waits && (
-              <span className={styles.marks}>
-                <EffectTag target="character" pending />
-              </span>
-            )
+            <>
+              {waits && (
+                <span className={styles.marks}>
+                  <EffectTag target="character" pending />
+                </span>
+              )}
+              {DEV_ROWS.has(id) && <DevMark />}
+            </>
           }
           desc={failed[id] ?? n.statuses[id] ?? (changed ? t('rows.default', { value: valueText(r, r.default) }) : (rowDesc(id) ?? when))}
           descTone={failed[id] ? 'bad' : undefined}
@@ -147,14 +153,42 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         control={
           <>
             {changed && (
-              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
+              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default }, t('rows.light.title'))} />
             )}
             <OrbitPad
               label={t('rows.light.title')}
               x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], t('rows.light.yaw'))}
               y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], t('rows.light.pitch'))}
-              onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) })}
+              onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) }, t('rows.light.title'))}
             />
+          </>
+        }
+      />
+    );
+  };
+
+  const touch = () => {
+    const ids = [TOUCH_PAIR.regions, TOUCH_PAIR.pat];
+    const title = t('rows.touch.title');
+    const changed = ids.some((id) => isChanged(n, id));
+    const write = (on: boolean) => setMany(Object.fromEntries(ids.map((id) => [id, on])), title);
+    return (
+      <SRow
+        key="touch"
+        id={TOUCH_PAIR.regions}
+        title={title}
+        className={hl === TOUCH_PAIR.regions || hl === TOUCH_PAIR.pat ? rowStyles.hl : undefined}
+        data-changed={changed || undefined}
+        data-row={TOUCH_PAIR.regions}
+        data-nav-target={`set-${TOUCH_PAIR.regions}`}
+        desc={t('rows.touch.desc')}
+        modified={changed}
+        control={
+          <>
+            {changed && (
+              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: title })} onClick={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />
+            )}
+            <Switch checked={ids.some((id) => n.saved[id] === true)} label={title} onChange={(on) => void write(on)} />
           </>
         }
       />
@@ -164,23 +198,35 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   const adjustCamera = () =>
     getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellFailure(e) }), { severity: 'danger' }));
 
-  const section = (key: string, title: string, ids: string[], first?: ReactNode) => {
-    if (ids.length === 0 && !first) return null;
+  const section = (key: string, title: string, all: string[], first?: ReactNode) => {
+    const ids = all.filter(shown);
+    // 调整镜头 is the camera's one control outside 开发者模式: its ↺ puts back the values the hidden sliders hold.
+    const camera = key === 'render/camera';
+    const held = camera ? all.filter((id) => !shown(id) && isChanged(n, id)) : [];
+    if (ids.length === 0 && !first && !camera) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
+    const pair = ids.includes(TOUCH_PAIR.regions) && ids.includes(TOUCH_PAIR.pat);
     return (
       <SetSection
         key={key}
         title={title}
         right={
-          key === 'render/camera' && (
-            <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-              {t('rows.adjustView')}
-            </Btn>
+          camera && (
+            <>
+              {held.length > 0 && (
+                <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: title })} onClick={() => setMany(Object.fromEntries(held.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />
+              )}
+              <Btn size="sm" disabled={offline} onClick={adjustCamera}>
+                {t('rows.adjustView')}
+              </Btn>
+            </>
           )
         }
       >
         {first}
-        {ids.map((id) => (both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : row(id)))}
+        {ids.map((id) =>
+          both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null : row(id),
+        )}
       </SetSection>
     );
   };
