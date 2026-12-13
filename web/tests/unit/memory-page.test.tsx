@@ -12,6 +12,7 @@ import { v31Id } from '../../src/mock/fixtures/ids';
 import { added14, catOf, plateOf } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
+import { Plate } from '../../src/pages/memory/Index';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { NOW } from '../../src/mock/fixtures';
 import { ToastHost } from '../../src/shell/toast';
@@ -193,6 +194,7 @@ describe('memory › 档案', () => {
     await openAll();
     expect(rows().sort()).toEqual(['g1', 'x3'].map(v31Id).sort());
     expect(screen.getByRole('textbox', { name: '搜索记忆' }).getAttribute('maxlength')).toBe('500');
+    expect(screen.getByRole('button', { name: /^新增/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '清除搜索' }));
     fireEvent.click(screen.getByRole('button', { name: '排序' }));
     fireEvent.click(screen.getByRole('option', { name: '最久未用' }));
@@ -320,6 +322,9 @@ describe('memory › demos', () => {
     expect(await screen.findByText('尚未记录您的相关信息')).toBeTruthy();
     expect(screen.getByRole('button', { name: /前往对话/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '档案' }).textContent).toContain('尚未记录您的称呼');
+    expect(screen.getByRole('button', { name: '档案' }).textContent).not.toContain('在对话中提及一次即可自动记录');
+    expect(screen.queryByRole('textbox', { name: '搜索记忆' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '排序' })).toBeNull();
     expect(document.body.textContent).not.toContain('暂无');
     fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
     expect(await screen.findByRole('dialog', { name: '新增一条记忆' })).toBeTruthy();
@@ -399,6 +404,11 @@ describe('memory › model', () => {
     const added = added14(facts, NOW);
     expect(added).toHaveLength(14);
     expect(added[13]).toBe(4);
+  });
+
+  it('the plate keeps how to record a name while there are memories but no name', () => {
+    render(<Plate plate={{ name: null }} hint selected={false} onClick={() => {}} />);
+    expect(screen.getByRole('button').textContent).toContain('在对话中提及一次即可自动记录');
   });
 });
 

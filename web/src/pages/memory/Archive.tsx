@@ -75,6 +75,8 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 ? 'pending' : 'all';
   const cat: Pick = picked === 'pending' && asks.length === 0 ? 'all' : (picked ?? auto);
   const loaded = facts != null && error == null;
+  // No memories yet: nothing to search or sort, and the empty list says how one gets recorded.
+  const blank = loaded && all.length === 0;
   const count = (c: Pick) => (!loaded ? null : c === 'all' ? active.length : c === 'pending' ? asks.length : active.filter((f) => catOf(f) === c).length);
   const shown = active.filter((f) => (cat === 'all' || catOf(f) === cat) && matches(f, q)).sort(SORTERS[sort]);
   const grouped = cat === 'all' && sort === 'new' && !q.trim();
@@ -239,7 +241,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   return (
     <div className={styles.body} data-wide={wide || undefined} data-guide="memory-facts">
       <LeftCol label={t('archive.categories')}>
-        <Plate plate={loaded ? plateOf(all) : null} selected={cat === 'about'} onClick={() => pick('about')} />
+        <Plate plate={loaded ? plateOf(all) : null} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
         <Sep en="Index" />
         {cells.map((c, i) => (
           <IndexCell key={c.id} i={i} icon={<Glyph name={c.icon} />} label={c.label} count={count(c.id) ?? '—'} pressed={cat === c.id} pending={c.id === 'pending'} onClick={() => pick(c.id)} />
@@ -250,11 +252,13 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
       ) : (
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>
-            <span className={styles.search}>
-              <SearchField value={q} label={t('archive.search')} placeholder={t('archive.searchPlaceholder')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
-            </span>
+            {!blank && (
+              <span className={styles.search}>
+                <SearchField value={q} label={t('archive.search')} placeholder={t('archive.searchPlaceholder')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+              </span>
+            )}
             <span className={styles.sp} />
-            <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />
+            {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />}
             <Btn onClick={() => setAdding(true)}>
               {t('archive.add')}
             </Btn>

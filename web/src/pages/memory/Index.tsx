@@ -13,8 +13,8 @@ export function LeftCol({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** The nameplate (operator name band): what she calls the user; it is the 档案 category's cell. */
-export function Plate({ plate, selected, onClick }: { plate: PlateData | null; selected: boolean; onClick: () => void }) {
+/** The nameplate (operator name band): what she calls the user; it is the 档案 category's cell. `hint` says how a name gets recorded. */
+export function Plate({ plate, hint, selected, onClick }: { plate: PlateData | null; hint: boolean; selected: boolean; onClick: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
   const none = plate != null && plate.name == null;
   return (
@@ -26,7 +26,7 @@ export function Plate({ plate, selected, onClick }: { plate: PlateData | null; s
         <b title={plate?.name ?? undefined}>{plate == null ? '—' : (plate.name ?? t('plate.noName'))}</b>
         {plate?.name != null && <small>{t('plate.nameNote')}</small>}
       </span>
-      {none && <span className={styles.pkv}>{t('plate.noNameHint')}</span>}
+      {none && hint && <span className={styles.pkv}>{t('plate.noNameHint')}</span>}
     </button>
   );
 }
