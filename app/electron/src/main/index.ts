@@ -875,21 +875,26 @@ function c3Rect(r: Rect | null): HelperRect | null {
   const c = (cursorSpace ??= c3Space(screen)).rectToC3(r);
   return { x: c.x, y: c.y, width: c.w, height: c.h };
 }
-/** agentd's pause, meeting and quiet, for `desktop.onState`. */
+/** agentd's pause, meeting and quiet, for `desktop.onState`; each change goes to the menu bar icon and the pages watching it. */
 const observation = agentdClient === null ? null : (() => {
   const client = agentdClient;
   return new ObservationControl({
     request: client.text.bind(client),
     now: Date.now,
     paused: () => attention?.pauseIntake(),
+    changed: () => {
+      menus.refreshIcon();
+      desktop?.pushState();
+    },
+    after: (ms, fn) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
   });
 })();
-/** agentd's observation state read again; the menu bar icon and her wheel then show it. */
+/** agentd's observation state read again. */
 function refreshObservation(): void {
-  void observation?.load().then(() => {
-    menus.refreshIcon();
-    desktop?.pushState();
-  });
+  void observation?.load();
 }
 const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream',
   (line) => appendLog(config!.supportDir, 'companion', `DIAG ${line}`));
@@ -1167,7 +1172,7 @@ function opsContext(surface: Surface): OpsContext {
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
     turnMarks: surface === 'main' ? turnMarks : null,
-    observationChanged: refreshObservation,
+    observationChanged: (route, body) => { void observation?.wrote(route, body); },
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
       catalog: config.characterCatalog, launched,
@@ -1291,6 +1296,13 @@ function guideGreeting(link: HostLink, client: AgentdClient, dir: string): (dest
   }, destination).catch((e: unknown) => note(`ONBOARDING greeting failed: ${e instanceof Error ? e.message : String(e)}`));
 }
 
+/** `desktop.onState` for a page outside the desktop panels: the guide's last step and the main window, which reads agentd's
+ *  observation state again when it changes. */
+const watchDesktopState: Handler<PageSession> = (args, page) => {
+  if (!desktop) throw new BridgeFailure('unavailable', i18n.t('appMain:desktop.notReady'));
+  return watch('desktop.onState', desktop.stateSource)(args, page);
+};
+
 /** The guide's ops, made at its first open with a config and kept for every later open, as overlayOps keeps an overlay's. */
 let guideRegistry: ReadonlyMap<string, Handler<PageSession>> | null = null;
 /** The first-run guide's window (onboarding/window.ts). */
@@ -1308,10 +1320,7 @@ const guide = onboardingWindow({
   served: () => serve !== null,
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
   // 在桌面上 on the last step reads the desktop panels' state.
-  ops: () => (config ? (guideRegistry ??= new Map([...surfaceOps('onboarding'), ['desktop.onState', (args, page) => {
-    if (!desktop) throw new BridgeFailure('unavailable', i18n.t('appMain:desktop.notReady'));
-    return watch('desktop.onState', desktop.stateSource)(args, page);
-  }]])) : null),
+  ops: () => (config ? (guideRegistry ??= new Map([...surfaceOps('onboarding'), ['desktop.onState', watchDesktopState]])) : null),
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   unregister: (id) => pages.delete(id),
   openMain: openMainAt,
@@ -1329,7 +1338,8 @@ function desktopState(): Record<string, unknown> {
   return {
     hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
-    quietUntil: observation?.quietUntil() ?? null, meeting: observation?.state.meeting ?? false, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
+    quietUntil: observation?.quietUntil() ?? null, meeting: observation?.meeting() ?? false, pausedUntil: observation?.pausedUntil() ?? null,
+    hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
     screens: desktopScreens(placer?.currentScreen() ?? null, screen.getAllDisplays()), hotkeys: desktopHotkeys(s, shellPlatform()),
@@ -1522,11 +1532,8 @@ function startDesktop(): void {
       ...(pushToTalk && { talk: (phase: 'start' | 'stop') => pushToTalk.talk(phase) }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
-      pauseObservation: async () => {
-        await observation?.pause(60);
-        menus.refreshIcon();
-        desktop?.pushState();
-      },
+      pauseObservation: async () => { await observation?.pause(60); },
+      resumeObservation: async () => { await observation?.pause(0); },
       resetPosition: () => placer?.resetPosition(),
       resize: () => { resizeOverlay?.begin(); },
       photo: () => { photoOverlay?.begin(); },
@@ -1714,7 +1721,11 @@ void app.whenReady().then(async () => {
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
   powerMonitor.on('suspend', () => attention?.setSystemSleep(true));
-  powerMonitor.on('resume', () => attention?.setSystemSleep(false));
+  powerMonitor.on('resume', () => {
+    attention?.setSystemSleep(false);
+    // An end of quiet or the pause may have passed while the timers slept.
+    refreshObservation();
+  });
   setAppMenu();
   runtimeChanged();
   for (const service of services?.values() ?? []) service.start();
@@ -1850,7 +1861,7 @@ void app.whenReady().then(async () => {
   }
   syncHotkeys();
   mainCtx = opsContext('main');
-  ops = registry(mainCtx);
+  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {

@@ -839,21 +839,32 @@ test('a page\'s write agentd took to quiet, meeting or the pause tells the shell
   const dir = mkdtempSync(join(tmpdir(), 'obs-'));
   try {
     let status = 200;
+    const replies: Record<string, unknown> = {
+      '/observation/quiet': { quiet_until: null }, '/observation/meeting': { meeting: false }, '/observation/paused': { paused_until: null }, '/state': {},
+    };
     const agentd = {
-      request: async () => ({ status, body: Buffer.from('{"quiet_until":null}') }),
+      request: async (_method: string, path: string) => ({ status, body: Buffer.from(JSON.stringify(replies[path])) }),
     } as unknown as OpsContext['agentd'];
-    let changed = 0;
+    const told: [string, unknown][] = [];
     for (const surface of ['main', 'stack'] as const) {
-      const ops = registry({ ...context(dir), surface, agentd, observationChanged: () => { changed += 1; } }), page = new PageSession(() => {});
-      const request = (method: string, path: string, body?: unknown) => handle(surface, page0, { op: 'agentd.request', args: [method, path, body] }, ops, page);
+      const ops = registry({ ...context(dir), surface, agentd, observationChanged: (route, body) => { told.push([route, body]); } }), page = new PageSession(() => {});
+      const request = async (method: string, path: string, body?: unknown) =>
+        ((await handle(surface, page0, { op: 'agentd.request', args: [method, path, body] }, ops, page)) as { ok: boolean; value?: { status: number } });
+      /** The reply's own status, and what the shell was told by this one request. */
+      const each = async (method: string, path: string, body?: unknown) => {
+        const before = told.length;
+        const r = await request(method, path, body);
+        return [r.ok ? r.value?.status ?? 0 : -1, told.slice(before)];
+      };
       status = 200;
-      assert.ok((await request('PUT', '/observation/quiet', { until: null })).ok);
-      assert.ok((await request('PUT', '/observation/meeting', { on: false })).ok);
-      assert.ok((await request('GET', '/state')).ok);
+      assert.deepEqual(await each('PUT', '/observation/quiet', { until: null }), [200, [['/observation/quiet', { quiet_until: null }]]], surface);
+      assert.deepEqual(await each('PUT', '/observation/meeting', { on: false }), [200, [['/observation/meeting', { meeting: false }]]], surface);
+      assert.deepEqual(await each('PUT', '/observation/paused', { minutes: 0 }),
+        surface === 'main' ? [200, [['/observation/paused', { paused_until: null }]]] : [0, []], `${surface}: agentd keeps the pause from the desktop panels`);
+      assert.deepEqual((await each('GET', '/state'))[1], [], surface);
       status = 400;
-      assert.ok((await request('PUT', '/observation/quiet', { until: 1 })).ok);
+      assert.deepEqual(await each('PUT', '/observation/quiet', { until: 1 }), [400, []], surface);
     }
-    assert.equal(changed, 4);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

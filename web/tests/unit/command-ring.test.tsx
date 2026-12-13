@@ -9,6 +9,7 @@ import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import type { WireRuntimePublic } from '../../src/domain';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
+import { failureText } from '../../src/domain/errorText';
 import { NOW } from '../../src/mock/fixtures/clock';
 import { actionItems, danceItems, giftOff, pendingCount, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
@@ -71,6 +72,32 @@ const runs = (i: CmdItem | null | undefined): RunItem => {
 
 const item = (id: CmdItem['id'], s: DesktopState | null = STATE): RunItem =>
   runs([...wheelItems(s), ...viewItems(s), ...actionItems(s, [], [])].find((i) => i?.id === id));
+
+/** The paths of the PUTs to agentd's observation routes a request spy saw. */
+const observationWrites = (request: { mock: { calls: unknown[][] } }) =>
+  request.mock.calls.filter((c) => c[0] === 'PUT' && String(c[1]).startsWith('/observation')).map((c) => c[1]);
+
+/** The cmd page with her wheel opened by a right click on `state`: `command` sends the shell's commands, `push` a new desktop state. */
+async function wheelOn(state: DesktopState) {
+  const bridge = stackBridge();
+  let send: (s: DesktopState) => void = () => {};
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+    send = cb;
+    cb(state);
+    return () => {};
+  });
+  const listeners = new Set<(c: DesktopCommand) => void>();
+  vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  });
+  const command = (c: DesktopCommand) => flush(async () => listeners.forEach((cb) => cb(c)));
+  const push = (s: DesktopState) => flush(async () => send(s));
+  mount('#/cmd?still=1');
+  await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+  await screen.findByRole('menu', { name: '角色的轮盘' });
+  return { bridge, command, push };
+}
 
 const dance = (id: string, label: string, durationS = 252): AvatarAction => ({ id, label, enabled: true, section: 'mmd', durationS, playable: true });
 const DANCES: AvatarAction[] = [
@@ -444,16 +471,55 @@ describe('wheel actions', () => {
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/quiet', { until: new Date(2026, 9, 30, 7).getTime() / 1000 });
     expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会，直至手动结束' });
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/meeting', { on: true });
-    const met = { ...STATE, meeting: true };
-    request.mockClear();
-    expect(await runCmdAction(runs(wheelItems(met, NOW)[2]), ctx(bridge, met, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已结束' });
-    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([['PUT', '/observation/meeting', { on: false }]]);
-    // Quiet holds 开会 on while it lasts and gives back the switch as it was: both end.
-    const quiet = { ...STATE, quietUntil: NOW + 60_000, meeting: true };
-    request.mockClear();
-    expect(await runCmdAction(runs(wheelItems(quiet, NOW)[2]), ctx(bridge, quiet, NOW))).toMatchObject({ text: '免打扰已结束' });
-    expect(request.mock.calls.map((c) => [c[1], c[2]])).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }]]);
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('结束免打扰 ends quiet, then 开会, whatever the snapshot it was picked on said', async () => {
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    // Quiet gives back 开会 as it was before it: a snapshot of 开会 alone, or of quiet just ended, may hold either.
+    for (const s of [{ ...STATE, meeting: true }, { ...STATE, quietUntil: NOW + 60_000, meeting: true }, { ...STATE, quietUntil: NOW - 1000, meeting: true }]) {
+      request.mockClear();
+      expect(await runCmdAction(runs(wheelItems(s, NOW)[2]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已结束' });
+      expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([['PUT', '/observation/quiet', { until: null }], ['PUT', '/observation/meeting', { on: false }]]);
+    }
+  });
+
+  it('结束免打扰 that agentd answers with 开会 still on says so', async () => {
+    const bridge = stackBridge();
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+      path === '/observation/meeting' ? Promise.resolve({ status: 200, body: { meeting: true } as never }) : request(method, path, body));
+    const s = { ...STATE, meeting: true };
+    expect(await runCmdAction(runs(wheelItems(s, NOW)[2]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请再试一次' });
+  });
+
+  it('暂停观察 holds 03 as 结束免打扰, which resumes observation through native too; with the pause alone it says so', async () => {
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const action = vi.spyOn(bridge.desktop, 'action');
+    const paused = { ...STATE, plugins: ['screen_awareness'], pausedUntil: NOW + 60_000 } satisfies DesktopState;
+    expect(wheelItems(paused, NOW)[2]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', desc: '恢复观察', on: true });
+    expect(wheelItems({ ...paused, pausedUntil: NOW - 1000 }, NOW)[2]).toMatchObject({ id: 'quiet', deeper: true });
+    expect(wheelItems({ ...paused, plugins: [] }, NOW)[2]).toMatchObject({ id: 'quiet', deeper: true });
+    expect(await runCmdAction(runs(wheelItems(paused, NOW)[2]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '已恢复观察' });
+    expect(request.mock.calls.map((c) => c[1])).toEqual(['/observation/quiet', '/observation/meeting']);
+    expect(action.mock.calls).toEqual([['resumeObservation']]);
+    const quiet = { ...paused, quietUntil: NOW + 60_000, meeting: true };
+    expect(await runCmdAction(runs(wheelItems(quiet, NOW)[2]), ctx(bridge, quiet, NOW))).toMatchObject({ text: '免打扰已结束' });
+    // 屏幕感知 off: agentd refuses the pause route, so it is not asked.
+    action.mockClear();
+    await runCmdAction(runs(wheelItems({ ...STATE, meeting: true }, NOW)[2]), ctx(bridge, { ...STATE, meeting: true }, NOW));
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it('a refused 开会 reads as agentd\'s status, not as a request never sent', async () => {
+    const bridge = stackBridge();
+    vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 503, body: { error: 'http_503' } as never, error: { code: 'http_503' } });
+    const [, , , , meeting] = quietItems(STATE, NOW);
+    const out = await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW));
+    expect(out).toEqual({ kind: 'receipt', tone: 'danger', text: `开会 操作失败：${failureText({ status: 503, code: 'http_503' }).text}` });
+    expect(failureText({ status: 503, code: 'http_503' }).text).not.toBe(failureText({ status: 0, code: 'http_503' }).text);
   });
 
   it('暂停观察 1 小时 goes to native, as agentd keeps the pause from the desktop panels, with when it ends', async () => {
@@ -523,6 +589,100 @@ describe('wheel actions', () => {
     await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '取消' })));
     expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '4 自定义时长' })).toBeTruthy();
+  });
+
+  it('自定义时长\'s 取消 after the held right button\'s release opened 免打扰 writes nothing and keeps the level', async () => {
+    const { bridge, command } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const close = vi.spyOn(bridge.window, 'close');
+    await command({ kind: 'ringPointer', phase: 'move', x: 100, y: 0 });
+    await command({ kind: 'ringPointer', phase: 'up', x: 100, y: 0, ms: 400 });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '取消' })));
+    expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '4 自定义时长' })).toBeTruthy();
+    expect(observationWrites(request)).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('a rest on 免打扰 under way when 开会 starts elsewhere runs nothing once the wait ends, nor does the release there', async () => {
+    const { bridge, command, push } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await command({ kind: 'ringPointer', phase: 'move', x: 100, y: 0 });
+    await flush(() => vi.advanceTimersByTimeAsync(100));
+    await push({ ...STATE, meeting: true });
+    expect(screen.getByRole('menuitem', { name: '3 结束免打扰' })).toBeTruthy();
+    await flush(() => vi.advanceTimersByTimeAsync(300));
+    await command({ kind: 'ringPointer', phase: 'up', x: 100, y: 0, ms: 900 });
+    expect(observationWrites(request)).toEqual([]);
+  });
+
+  it('免打扰\'s level, or its 自定义时长 card, goes back to the first level once quiet, 开会 or the pause holds', async () => {
+    for (const on of [{ meeting: true }, { quietUntil: Date.now() + 60 * 60_000 }, { plugins: ['screen_awareness'], pausedUntil: Date.now() + 60 * 60_000 }] satisfies Partial<DesktopState>[]) {
+      for (const card of [false, true]) {
+        const { push } = await wheelOn(STATE);
+        await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '3' }));
+        if (card) await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+        await push({ ...STATE, ...on });
+        expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '3 结束免打扰' }), JSON.stringify({ on, card })).toBeTruthy();
+        cleanup();
+      }
+    }
+  });
+
+  it('自定义时长\'s card takes the keys at once, Esc goes back to 免打扰\'s level, and 开始免打扰 needs whole minutes 1–1440', async () => {
+    const { bridge } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '3' }));
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+    const box = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
+    expect(document.activeElement).toBe(box);
+    const start = () => screen.getByRole('button', { name: '开始免打扰' });
+    for (const text of ['', '0', '1441', '1.5', 'abc']) {
+      fireEvent.change(box, { target: { value: text } });
+      expect(isDisabled(start()), JSON.stringify(text)).toBe(true);
+      expect(start().getAttribute('title')).toBe('请输入 1–1440 的整数分钟');
+      fireEvent.click(start());
+    }
+    expect(observationWrites(request)).toEqual([]);
+    fireEvent.keyDown(box, { key: 'Escape' });
+    await flush(async () => {});
+    expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '4 自定义时长' })).toBeTruthy();
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+    const again = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
+    fireEvent.change(again, { target: { value: '1,200' } });
+    const at = Date.now();
+    await flush(async () => fireEvent.keyDown(again, { key: 'Enter' }));
+    const sent = request.mock.calls.find((c) => c[1] === '/observation/quiet')?.[2] as { until: number };
+    expect(sent.until).toBeGreaterThanOrEqual(Math.floor((at + 1200 * 60_000) / 1000));
+    expect(sent.until).toBeLessThanOrEqual(Math.ceil((Date.now() + 1200 * 60_000) / 1000));
+  });
+
+  it('a 免打扰 pick takes no other pick, on the wheel or the card, until agentd has answered it', async () => {
+    const { bridge } = await wheelOn(STATE);
+    const answers: (() => void)[] = [];
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+      path.startsWith('/observation') ? new Promise((resolve) => answers.push(() => void request(method, path, body).then(resolve))) : request(method, path, body));
+    const close = vi.spyOn(bridge.window, 'close');
+    const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => fireEvent.keyDown(wheel, { key: '3' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '1' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '5' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
+    expect(screen.queryByRole('button', { name: '开始免打扰' })).toBeNull();
+    expect(observationWrites(spy)).toEqual(['/observation/quiet']);
+    await flush(async () => answers.forEach((a) => a()));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    cleanup();
+    const card = await wheelOn(STATE);
+    const out: (() => void)[] = [];
+    const sent = vi.spyOn(card.bridge.agentd, 'request').mockImplementation(() => new Promise((resolve) => out.push(() => resolve({ status: 200, body: { quiet_until: null } as never }))));
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '3' }));
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '开始免打扰' })));
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '开始免打扰' })));
+    expect(observationWrites(sent)).toEqual(['/observation/quiet']);
   });
 
   it('放回原位 puts her and the panels back', async () => {

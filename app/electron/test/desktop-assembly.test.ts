@@ -93,7 +93,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     avatarHidden: () => false, frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: o.hovered === true, hovered: o.hovered === true, hints: true }),
     state: o.state ?? (() => ({ n: ++state })),
-    actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resetPosition() {},
+    actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {},
       quit() {}, ...(o.talk && { talk: o.talk }) },
     ...(o.present === false ? {} : { present: (token: string, side: string, phase: string) => {
       presented.push(token);

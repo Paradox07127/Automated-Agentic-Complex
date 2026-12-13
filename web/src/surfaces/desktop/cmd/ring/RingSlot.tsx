@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction } from '../../../../bridge';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
-import { actionItems, danceItems, giftOff, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, danceItems, giftOff, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing, WHEEL_BOX } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
@@ -26,12 +26,17 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
   const [custom, setCustom] = useState(false);
+  // A pick out takes no other until it has answered; the ref holds it between a press and the render that greys the card.
+  const out = useRef(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (command?.kind !== 'open' || command.mode !== 'ring') return;
     setAt(command.at);
     setPress(undefined);
     setLevel(null);
     setCustom(false);
+    out.current = false;
+    setBusy(false);
     setRound((r) => r + 1);
   }, [command]);
   // Its own subscription: each forwarded move counts, not only the last command.
@@ -67,16 +72,40 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
     };
   }, [bridge, round, who]);
 
-  const go = (item: RunItem) =>
+  const go = (item: RunItem) => {
+    if (out.current) return;
+    out.current = true;
+    setBusy(true);
     void runCmdAction(item, { bridge, state, now: Date.now }).then((o) => {
+      out.current = false;
       if (o.kind === 'receipt') bridge.desktop.notice(o.text);
-      if (mounted.current) close();
+      if (mounted.current) {
+        setBusy(false);
+        close();
+      }
     });
+  };
   const run = (item: CmdItem) => {
+    if (out.current) return;
     if (item.id === 'quiet' || item.id === 'view' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });
   };
+  // The wheel the card replaced took the forwarded press; the wheel mounted again in its place must not take its release once more.
+  const toWheel = () => {
+    setPress(undefined);
+    setCustom(false);
+  };
+  // Quiet, 开会 or the pause turned on elsewhere: 免打扰's level and its card start nothing more, and 03 ends it on the first level.
+  const held = quietHeld(state, Date.now());
+  const on = held.quiet || held.meeting || held.paused;
+  useEffect(() => {
+    if (!on) return;
+    setLevel((l) => (l === 'quiet' ? null : l));
+    if (!custom) return;
+    setPress(undefined);
+    setCustom(false);
+  }, [on, custom]);
 
   const names = actions ?? [];
   const items =
@@ -107,7 +136,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (
-        <QuietCustom onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={() => setCustom(false)} />
+        <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
       ) : (
         <CommandRing
           key={round}

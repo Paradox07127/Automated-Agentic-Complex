@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { CmdPalette } from './CmdPalette';
@@ -70,6 +71,18 @@ export function Layout() {
       offRuntime();
     };
   }, []);
+
+  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
+  // whose `/state` holds them, is read again.
+  const qc = useQueryClient();
+  useEffect(() => {
+    let last: string | null = null;
+    return getBridge().desktop.onState((s) => {
+      const now = JSON.stringify([s.quietUntil, s.meeting === true, s.pausedUntil ?? null]);
+      if (last !== null && now !== last) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' });
+      last = now;
+    });
+  }, [qc]);
 
   // Key hints (html[data-keys]) show only while ⌘ or Ctrl is held.
   useEffect(() => {

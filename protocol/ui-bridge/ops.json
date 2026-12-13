@@ -291,6 +291,7 @@
       "computerUse.stop",
       "computerUse.onState",
       "window.onRoute",
+      "desktop.onState",
       "feed.unsubscribe",
       "diag.unsubscribe",
       "events.unsubscribe"

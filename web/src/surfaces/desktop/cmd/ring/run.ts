@@ -1,11 +1,11 @@
 // Carries out one wheel item through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
-import { setMeeting, setQuiet } from '../../../../bridge/agentd';
+import { AgentdCallError, setMeeting, setQuiet } from '../../../../bridge/agentd';
 import { formatClock, nextMorning, type Severity } from '../../../../domain';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
-import type { CmdActionId, CmdLevel } from '../actions';
+import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
@@ -56,20 +56,27 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
       case 'quietFor': {
         const until = item.minutes == null ? nextMorning(now()) : now() + item.minutes * MINUTE;
-        await setQuiet(until);
-        return receipt(t('surfaces:ring.receipt.quietOn', { time: formatClock(until) }));
+        const kept = await setQuiet(until);
+        return receipt(t('surfaces:ring.receipt.quietOn', { time: formatClock(kept ?? until) }));
       }
       case 'meeting':
         await setMeeting(true);
         return receipt(t('surfaces:ring.receipt.meetingOn'));
-      case 'pauseObserve':
+      case 'pauseObserve': {
+        // agentd counts the hour from when it takes the request, not from when the shell has read its state again.
+        const from = now();
         await bridge.desktop.action('pauseObservation');
-        return receipt(t('surfaces:ring.receipt.observePaused', { time: formatClock(now() + 60 * MINUTE) }));
-      case 'quietEnd':
-        // Quiet gives 开会 back as it was before; 结束免打扰 ends that too.
-        if (state?.quietUntil != null && state.quietUntil > now()) await setQuiet(null);
-        if (state?.meeting) await setMeeting(false);
-        return receipt(t('surfaces:ring.receipt.quietEnd'));
+        return receipt(t('surfaces:ring.receipt.observePaused', { time: formatClock(from + 60 * MINUTE) }));
+      }
+      case 'quietEnd': {
+        // Both, in this order, whatever the snapshot said: ending quiet gives 开会 back as it was before it.
+        const held = quietHeld(state, now());
+        const quiet = await setQuiet(null);
+        const meeting = await setMeeting(false);
+        if (state?.plugins.includes('screen_awareness')) await bridge.desktop.action('resumeObservation');
+        if (quiet !== null || meeting) return receipt(t('surfaces:ring.receipt.quietEndUnconfirmed'), 'danger');
+        return receipt(t(held.paused && !held.quiet && !held.meeting ? 'surfaces:ring.receipt.observeResumed' : 'surfaces:ring.receipt.quietEnd'));
+      }
       case 'home':
         await bridge.desktop.action('resetPosition');
         await bridge.desktop.action('resetBoxes');
@@ -104,6 +111,8 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
     }
   } catch (e) {
-    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason: failureText({ status: 0, ...bridgeFailure(e) }).text }), 'danger');
+    // 免打扰 and 开会 are agentd's own replies; the rest went through native.
+    const reason = failureText(e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) }).text;
+    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason }), 'danger');
   }
 }

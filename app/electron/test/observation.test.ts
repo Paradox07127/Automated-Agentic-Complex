@@ -82,19 +82,99 @@ test('setQuiet puts the end in epoch seconds or null, keeps agentd\'s quiet_unti
   assert.equal(e.state.quietUntil, null, 'the reply ends it even when /state cannot be read');
 });
 
-test('pause puts the minutes, then reads /state again; an error status fails it and reads nothing', async () => {
+test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state again; an error status fails it and reads nothing', async () => {
   const a = agentd({
     'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } },
     'GET /state': { status: 200, body: { observation: { paused_until: PAUSED, meeting: false, off: false, quiet_until: null } } },
   });
   const o = new ObservationControl({ request: a.request, now: () => 0 });
-  await o.pause(60);
+  assert.equal(await o.pause(60), Date.parse(PAUSED));
   assert.deepEqual(a.calls, [['PUT', '/observation/paused', { minutes: 60 }], ['GET', '/state', undefined]]);
   assert.equal(o.state.pausedUntil, Date.parse(PAUSED));
-  const off = agentd({ 'PUT /observation/paused': { status: 403, body: { error: 'plugin_off' } } });
+  const unread = agentd({ 'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } }, 'GET /state': { status: 503, body: {} } });
+  const kept = new ObservationControl({ request: unread.request, now: () => 0 });
+  await kept.pause(60);
+  assert.equal(kept.state.pausedUntil, Date.parse(PAUSED), 'the reply holds even when /state cannot be read');
+  const off = agentd({ 'PUT /observation/paused': { status: 409, body: { error: 'plugin_off', plugin: 'screen_awareness' } } });
   await assert.rejects(new ObservationControl({ request: off.request, now: () => 0 }).pause(60),
-    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === 'HTTP 403');
+    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === 'HTTP 409');
   assert.equal(off.calls.length, 1);
+});
+
+/** A fake agentd whose replies the test hands out, in any order. */
+function held() {
+  const out: { method: string; path: string; answer: (status: number, body: unknown) => void }[] = [];
+  return {
+    out,
+    request: (method: string, path: string) =>
+      new Promise<{ status: number; body: string }>((resolve) => {
+        out.push({ method, path, answer: (status, body) => resolve({ status, body: JSON.stringify(body) }) });
+      }),
+  };
+}
+const settle = () => new Promise((r) => setImmediate(r));
+
+test('a /state read that lands after a newer read or a write leaves their state', async () => {
+  const a = held();
+  const o = new ObservationControl({ request: a.request, now: () => 0 });
+  const older = o.load(), newer = o.load();
+  a.out[1]!.answer(200, { observation: { meeting: true } });
+  await newer;
+  a.out[0]!.answer(200, { observation: { meeting: false } });
+  await older;
+  assert.equal(o.state.meeting, true);
+  const stale = o.load();
+  const wrote = o.wrote('/observation/meeting', { meeting: false });
+  a.out[2]!.answer(200, { observation: { meeting: true } });
+  await stale;
+  assert.equal(o.state.meeting, false, 'the write agentd took after the read went out');
+  a.out[3]!.answer(200, { observation: { meeting: false } });
+  await wrote;
+});
+
+test('a page\'s write agentd took is kept from its reply at once, tells changed, and holds when the /state read after it fails', async () => {
+  for (const [route, body, field, value] of [
+    ['/observation/quiet', { quiet_until: QUIET }, 'quietUntil', Date.parse(QUIET)],
+    ['/observation/meeting', { meeting: true }, 'meeting', true],
+    ['/observation/paused', { paused_until: PAUSED }, 'pausedUntil', Date.parse(PAUSED)],
+  ] as const) {
+    let changed = 0;
+    const o = new ObservationControl({ request: agentd({ 'GET /state': { status: 503, body: {} } }).request, now: () => 0, changed: () => { changed += 1; } });
+    const read = o.wrote(route, body);
+    assert.equal(o.state[field], value, route);
+    assert.equal(changed, 1, route);
+    await read;
+    assert.equal(o.state[field], value, route);
+  }
+});
+
+test('an end that passes: the read state counts quiet\'s meeting and the pause only until their end, and agentd is read again then', async () => {
+  const end = Date.parse(QUIET);
+  let now = end - 60_000;
+  const timers: { ms: number; fn: () => void; on: boolean }[] = [];
+  let changed = 0;
+  const a = agentd({ 'GET /state': { status: 200, body: { observation: { paused_until: QUIET, meeting: true, off: false, quiet_until: QUIET } } } });
+  const o = new ObservationControl({
+    request: a.request, now: () => now, changed: () => { changed += 1; },
+    after: (ms, fn) => {
+      const t = { ms, fn, on: true };
+      timers.push(t);
+      return () => { t.on = false; };
+    },
+  });
+  await o.load();
+  assert.deepEqual([o.quietUntil(), o.meeting(), o.pausedUntil()], [end, true, end]);
+  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [60_000]);
+  now = end;
+  assert.deepEqual([o.quietUntil(), o.meeting(), o.pausedUntil()], [null, false, null], 'quiet\'s meeting is not a meeting of its own');
+  const before = a.calls.length, told = changed;
+  timers.find((t) => t.on)!.fn();
+  assert.equal(changed, told + 1, 'the passed end goes out before agentd answers');
+  assert.deepEqual(a.calls.slice(before), [['GET', '/state', undefined]]);
+  await settle();
+  const own = new ObservationControl({ request: agentd({ 'GET /state': { status: 200, body: { observation: { meeting: true } } } }).request, now: () => now });
+  await own.load();
+  assert.equal(own.meeting(), true, 'a meeting with no quiet holds');
 });
 
 test('a /state read that says observation is paused or in a meeting tells paused at once', async () => {

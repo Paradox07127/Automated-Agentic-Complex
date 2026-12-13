@@ -112,7 +112,7 @@ export function agentdOps(ctx: OpsContext): Ops {
         ctx.turnMarks?.acceptedBody(status, asObject(json),
           submittedAt);
       }
-      if (checked.method === 'PUT' && OBSERVATION_WRITES.has(route) && status >= 200 && status < 300) ctx.observationChanged?.();
+      if (checked.method === 'PUT' && OBSERVATION_WRITES.has(route) && status >= 200 && status < 300) ctx.observationChanged?.(route, json);
       const reply: Record<string, unknown> = { status, body: unmaskedDeep(json) };
       if (status < 200 || status >= 300) reply.error = agentdError(status, json);
       return reply;

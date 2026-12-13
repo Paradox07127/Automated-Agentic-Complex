@@ -40,16 +40,25 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
   return null;
 }
 
+/** What 免打扰's slot ends: quiet, 开会, and observation's pause while 屏幕感知 is on (agentd refuses the pause route with it off). */
+export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean; meeting: boolean; paused: boolean } {
+  return {
+    quiet: s?.quietUntil != null && s.quietUntil > now,
+    meeting: s?.meeting === true,
+    paused: s?.pausedUntil != null && s.pausedUntil > now && s.plugins.includes('screen_awareness'),
+  };
+}
+
 /** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 免打扰 opens quietItems and is
- *  结束免打扰 while quiet or 开会 holds, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
+ *  结束免打扰 while quiet, 开会 or the pause holds, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): (CmdItem | null)[] {
-  const quiet = (s?.quietUntil != null && s.quietUntil > now) || s?.meeting === true;
+  const held = quietHeld(s, now);
   const t = i18next.t;
   return [
     { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
     { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
-    quiet
-      ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
+    held.quiet || held.meeting || held.paused
+      ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t(held.quiet || held.meeting ? 'surfaces:ring.quietEndDesc' : 'surfaces:ring.observeResumeDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     { id: 'quickInput', label: t('surfaces:shared.quickInput'), icon: 'bolt', desc: t('surfaces:ring.quickInputDesc') },
     { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },

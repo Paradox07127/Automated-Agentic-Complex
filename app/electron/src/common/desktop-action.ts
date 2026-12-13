@@ -6,8 +6,8 @@ import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
-const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
-  'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread'] as const;
+const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'resumeObservation', 'gift', 'freeRoam', 'resetPosition',
+  'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread'] as const;
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
 /** The optional ports below answer not_implemented while the shell gives none. */
@@ -17,6 +17,8 @@ export interface DesktopActionPorts {
   setHidden(hidden: boolean): void;
   /** `PUT /observation/paused` for an hour, a route agentd keeps from the desktop panels. */
   pauseObservation(): Promise<void>;
+  /** The same route with 0 minutes: observation goes on now. */
+  resumeObservation(): Promise<void>;
   resetPosition(): void;
   quit(): void;
   /** Opens 快速输入 in the bubble, with the drop card's scope when it names one. */
@@ -48,8 +50,6 @@ export interface DesktopActionPorts {
   stopPlay?(): void;
   /** Holds her in the pose row `id`, null for 自动; throws why she did not take it. */
   pose?(id: string | null): Promise<void>;
-  /** Epoch milliseconds; tests drive it. */
-  now?(): number;
 }
 
 const MAX_ID_BYTES = 256;
@@ -135,6 +135,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
         break;
       }
       case 'pauseObservation': await ports.pauseObservation(); break;
+      case 'resumeObservation': await ports.resumeObservation(); break;
       case 'resetPosition': ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;
