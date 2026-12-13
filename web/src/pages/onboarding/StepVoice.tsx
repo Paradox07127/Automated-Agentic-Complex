@@ -139,7 +139,10 @@ function YourVoice() {
       model.notify({ message: t('perm.openFailed', { settings: settingsName, perm: p.label }), severity: 'danger', persistent: true });
     }
   };
+  // macOS can still read 未决定 after its prompt (输入监控); a grant asked for here offers its system settings page from then on.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const ask = async (p: PermRow) => {
+    setAsked((a) => new Set(a).add(p.kind));
     let s;
     try {
       s = await bridge.permissions.request(p.kind);
@@ -171,6 +174,7 @@ function YourVoice() {
           const tone = PERM_TONE[p.state];
           const text = t(`perm.state.${p.state}`);
           const known = p.state !== 'loading' && p.state !== 'unread';
+          const askable = p.state === 'notDetermined' && !asked.has(p.kind);
           return (
             <SetRow
               key={p.kind}
@@ -181,9 +185,9 @@ function YourVoice() {
               control={
                 <>
                   <StatusLamp size="sm" state={tone} label={text} />
-                  {p.state === 'notDetermined' && <Btn onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
+                  {askable && <Btn onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
                   {p.state === 'unread' && <Btn onClick={() => void recheckPerms(p.kind)}>{t('common:actions.retry')}</Btn>}
-                  {known && p.state !== 'granted' && (
+                  {known && p.state !== 'granted' && !askable && (
                     <Btn go disabled={!caps.systemSettings} disabledReason={t('perm.noJump')} onClick={() => void openSettings(p)}>
                       {t('perm.openSettings')}
                     </Btn>

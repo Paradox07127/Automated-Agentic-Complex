@@ -211,8 +211,12 @@ describe('onboarding page', () => {
     await toStep(3);
     const row = await screen.findByRole('group', { name: '输入监控' });
     expect(within(row).getByText('还没问过')).toBeTruthy();
+    // One key a row: 授权 while the system has not asked, its settings page once asked here, even if the system still reads 未决定.
+    expect(within(row).queryByRole('button', { name: /前往系统设置/ })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '授权' }));
     await waitFor(() => expect(asked).toContain('request'));
+    await waitFor(() => expect(within(row).getByRole('button', { name: /前往系统设置/ })).toBeTruthy());
+    expect(within(row).queryByRole('button', { name: '授权' })).toBeNull();
     expect(within(guide()).queryByRole('button', { name: '重新检测' })).toBeNull();
     const before = asked.filter((k) => k === 'status').length;
     act(() => void window.dispatchEvent(new Event('focus')));

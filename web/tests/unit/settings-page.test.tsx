@@ -189,7 +189,9 @@ describe(' states and navigation', () => {
 describe(' 快捷键', () => {
   it('lists the main-window page keys exactly as the sidebar routes', () => {
     const keyed = pageRoutes.filter((r) => /^⌘(\d|,)$/.test(r.hotkey ?? ''));
-    expect(pageKeys().map(([id, title, key]) => [id, title, key])).toEqual(keyed.map((r) => [r.id, r.title, r.hotkey]));
+    // The table runs in key order; the menus run in route order.
+    const byId = <T extends readonly [string, ...unknown[]]>(rows: T[]) => [...rows].sort((a, b) => a[0].localeCompare(b[0]));
+    expect(byId(pageKeys().map(([id, title, key]) => [id, title, key] as const))).toEqual(byId(keyed.map((r) => [r.id, r.title, r.hotkey] as const)));
   });
 
   it('uses the current action names', async () => {

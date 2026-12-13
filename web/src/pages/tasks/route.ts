@@ -7,7 +7,7 @@ export const route: PageRoute = {
   title: '任务',
   icon: 'clock',
   en: 'Tasks',
-  order: 95,
+  order: 40,
   group: 'secondary',
   plugin: 'personal_agent',
   component: lazyRouteComponent(() => import('./Gate'), 'TasksGate'),

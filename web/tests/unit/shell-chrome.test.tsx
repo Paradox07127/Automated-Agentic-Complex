@@ -92,6 +92,8 @@ describe('CommandBar', () => {
       .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false && !r.devOnly)
       .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: '舞蹈', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
     expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
+    // The pages in the order of 主页's left keys (角色、对话、记忆、任务), after 每日简报.
+    expect(user.map((r) => r.title)).toEqual(['每日简报', '角色', '舞蹈', '对话', '记忆', '任务']);
     // Each page's own icon before its name.
     expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));
     // 设置 has its gear at the bar's end, so the page list leaves it out.
@@ -293,6 +295,8 @@ describe('CmdPalette', () => {
     expect(pages.map((i) => i.label)).not.toContain('首次设置');
     for (const p of pages) expect(pageRoutes.map((r) => r.en)).not.toContain(p.hint);
     expect(pages.map((i) => i.label).indexOf('舞蹈')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
+    const at = (label: string) => pages.map((i) => i.label).indexOf(label);
+    expect([at('每日简报'), at('角色'), at('对话'), at('记忆'), at('任务'), at('设置')].every((n, i, a) => n >= 0 && (i === 0 || n > a[i - 1]!))).toBe(true);
     const mmd = paletteItems('mmd', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
     expect(mmd.map((i) => [i.label, i.run])).toEqual([['舞蹈', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
   });

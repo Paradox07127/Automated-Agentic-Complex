@@ -7,7 +7,7 @@ export const route: PageRoute = {
   title: '角色',
   icon: 'user',
   en: 'Character',
-  order: 60,
+  order: 15,
   group: 'secondary',
   hotkey: '⌘4',
   component: lazyRouteComponent(() => import('./Page'), 'CharacterPage'),
