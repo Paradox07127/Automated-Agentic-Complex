@@ -50,7 +50,7 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
       (e: unknown) => toast(t('persona.saveFailed', { reason: failure(e).text })),
     );
 
-  if (q.isError) return <Panel tabs={[{ id: 'persona', label: t('persona.tab'), icon: 'user' }]} value="persona" onTab={() => {}} pane="persona"><ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} /></Panel>;
+  if (q.isError) return <Panel title={t('persona.title')} pane="persona"><ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} /></Panel>;
   const p = q.data;
   /** `value` for `k`: an override equal to her package's text is dropped. */
   const set = (k: Key, value: Persona[Key]) => {
@@ -68,7 +68,6 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
         id={`persona.${k}`}
         title={title}
         className={rowStyles.row}
-        data-theme={theme}
         data-row={`persona.${k}`}
         modified={changed}
         tall
@@ -88,11 +87,11 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
   };
 
   return (
-    <Panel tabs={[{ id: 'persona', label: t('persona.tab'), icon: 'user' }]} value="persona" onTab={() => {}} pane="persona">
+    <Panel title={t('persona.title')} pane="persona">
       {!p ? (
         <Skel rows={6} />
       ) : (
-        <div className={styles.rows} key={JSON.stringify(p.overrides)}>
+        <div className={`${rowStyles.plate} ${styles.rows}`} data-theme={theme} key={JSON.stringify(p.overrides)}>
           {TEXT_KEYS.map((k) => row(k, <TextRow label={t(`persona.fields.${k}`)} value={p.overrides[k] ?? p.defaults[k]} single={k === 'user_title'} onSave={(v) => set(k, v)} />))}
           {row('tone_rules', <TextRow label={t('persona.fields.tone_rules')} value={(p.overrides.tone_rules ?? p.defaults.tone_rules).join('\n')} onSave={(v) => set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean))} />)}
           {row('catchphrases', <Catchphrases items={p.overrides.catchphrases ?? p.defaults.catchphrases} onSave={(v) => set('catchphrases', v)} />)}

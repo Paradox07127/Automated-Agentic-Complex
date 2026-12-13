@@ -264,7 +264,7 @@ describe('character · availability and refetches', () => {
     await waitFor(() => expect(screen.queryByText('角色未运行')).toBeNull());
   });
 
-  it('in 角色管理 the offline row stands once, in the list column above its keys', async () => {
+  it('in 角色管理 the offline row stands once, in the list column under its heading and keys', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
     const push = pushes(bridge);
@@ -274,7 +274,7 @@ describe('character · availability and refetches', () => {
     await waitFor(() => expect(screen.getAllByText('角色进程未运行')).toHaveLength(1));
     const row = within(manage).getByText('角色进程未运行').closest('[role="status"]')!;
     expect(row.textContent).toContain('将在 8 秒后重试');
-    expect(row.compareDocumentPosition(within(manage).getByRole('button', { name: '导入角色包…' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.compareDocumentPosition(within(manage).getByRole('button', { name: '导入角色包…' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('reads her motions once the renderer shows her, not while it is still connecting', async () => {
@@ -370,6 +370,18 @@ describe('head strip, rename, operator and switch confirm edge cases', () => {
       expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
       await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
       expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
+    });
+
+    it('puts 导入角色包… and 多选 at the right end of the 全部角色 heading, not on a row of their own', async () => {
+      render(<Manage roster={ROSTER} current="si" pending={null} offline={false} backoff={null} onRestart={noop} onBack={noop} importing={false} onPick={noop} onImport={noop} onRemove={noop} />);
+      const head = screen.getByRole('heading', { name: '全部角色' }).parentElement!;
+      expect(within(head).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['导入角色包…', '多选']));
+      // 多选 swaps the keys for its own bar; leaving it gives focus back to 多选 in the heading.
+      await act(async () => void fireEvent.click(within(head).getByRole('button', { name: '多选' })));
+      expect(within(head).queryByRole('button', { name: '导入角色包…' })).toBeNull();
+      expect(screen.getByRole('toolbar', { name: '多选' })).toBeTruthy();
+      await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
+      expect(document.activeElement).toBe(within(head).getByRole('button', { name: '多选' }));
     });
 
     it('says 角色未运行 on a head it cannot switch to while she is not running', () => {
@@ -595,12 +607,13 @@ describe('switches, layers and motions around the page', () => {
   });
 
   describe('the page around 动作', () => {
-    it('asks before MMD drops unsaved motion switches, and goes there once confirmed', async () => {
+    it('asks before 舞蹈 drops unsaved motion switches, and goes there once confirmed', async () => {
       const router = await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
       await turn(within(row('nod')!).getByRole('switch'), false);
-      await click(rail('MMD'));
+      await click(rail('舞蹈'));
       const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
+      expect(ask.textContent).toContain('去舞蹈页');
       expect(router.state.location.search).toMatchObject({ pane: 'motion' });
       await click(within(ask).getByRole('button', { name: '放弃并前往' }));
       await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'mmd' }));

@@ -54,9 +54,6 @@ export interface CommandBarProps {
   actionRef: Ref<HTMLDivElement>;
 }
 
-/** MMD is a pane of 角色, listed after it. */
-const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
-
 /** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, 帮助, then the 设置 gear (设置 is not in the page list). */
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
@@ -70,7 +67,9 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...(routeOff(r, plugins) ? { off: routeOff(r, plugins) } : {}),
     onSelect: () => navigate({ page: r.id as PageId }),
   });
-  const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), MMD_ITEM] : [toItem(r)]));
+  // 舞蹈 is a pane of 角色, listed after it.
+  const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
+  const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), dance] : [toItem(r)]));
   const dev = pages.filter((r) => r.devOnly);
   const menuItems: MenuItem[] = [...user, ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []), ...dev.map(toItem)];
   const home = () => navigate({ page: 'home' });

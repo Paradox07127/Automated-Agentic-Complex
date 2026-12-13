@@ -12,10 +12,11 @@
   color: var(--ef-g-label);
 }
 
-/* Heading: a yellow bar, the title, a rule to the total at the right end. */
+/* Heading: a yellow bar, the title, a rule to the total, then the import and 多选 keys at the right end. */
 .hd {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-8);
   min-height: 32px;
@@ -41,29 +42,16 @@
   white-space: nowrap;
 }
 
-.hd i {
+.hd > i {
   flex: 1;
   min-width: var(--ef-sp-24);
   height: 1px;
   background: var(--ef-rowplate-ic);
 }
 
-.hd span {
+.total {
   font-size: var(--ef-fs-caption);
   white-space: nowrap;
-}
-
-.tools {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-8);
-}
-
-/* 多选 at the right end of the toolbar. */
-.tools > :last-child:not(:first-child) {
-  margin-left: auto;
 }
 
 /* The multi-select bar: what is chosen and what goes, then its keys. */

@@ -90,7 +90,7 @@ describe('CommandBar', () => {
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
     const user = pageRoutes
       .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false && !r.devOnly)
-      .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: 'MMD', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
+      .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: '舞蹈', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
     expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
     // Each page's own icon before its name.
     expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));
@@ -99,7 +99,7 @@ describe('CommandBar', () => {
     fireEvent.click(items.find((i) => i.textContent?.startsWith('对话'))!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
     fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
-    fireEvent.click(within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent === 'MMD')!);
+    fireEvent.click(within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent === '舞蹈')!);
     expect(window.location.hash).toMatch(/^#\/character\?(.*&)?pane=mmd/);
     cleanup();
 
@@ -292,9 +292,9 @@ describe('CmdPalette', () => {
     expect(pages.find((i) => i.label === '设置')?.shortcut).toBe('⌘,');
     expect(pages.map((i) => i.label)).not.toContain('首次设置');
     for (const p of pages) expect(pageRoutes.map((r) => r.en)).not.toContain(p.hint);
-    expect(pages.map((i) => i.label).indexOf('MMD')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
+    expect(pages.map((i) => i.label).indexOf('舞蹈')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
     const mmd = paletteItems('mmd', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
-    expect(mmd.map((i) => [i.label, i.run])).toEqual([['MMD', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
+    expect(mmd.map((i) => [i.label, i.run])).toEqual([['舞蹈', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
   });
 
   it('heads each group with its count and shows shortcuts as key caps', () => {

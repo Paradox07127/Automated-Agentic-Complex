@@ -46,7 +46,7 @@
 - [切换角色](character/switch-character.md)
 - [导入角色包](character/import-pack.md)
 - [外观与动作表](character/look-and-motion.md)
-- [MMD 舞蹈](character/mmd.md)
+- [舞蹈](character/mmd.md)
 - [动作生成](character/motion-generation.md)
 - [视频动捕](character/motion-capture.md)
 

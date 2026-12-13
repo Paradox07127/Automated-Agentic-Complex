@@ -141,7 +141,7 @@ export function NameBlock(p: NameBlockProps) {
       {p.onPersona && (
         <div className={styles.persona}>
           <Btn size="sm" icon="tune" onClick={p.onPersona}>
-            {t('persona.tab')}
+            {t('persona.title')}
           </Btn>
         </div>
       )}

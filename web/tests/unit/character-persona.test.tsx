@@ -89,6 +89,17 @@ describe('角色 › 设定', () => {
     expect(await screen.findByRole('button', { name: '设定' })).toBeTruthy();
   });
 
+  it('heads the pane with a 设定 title, not a bar of one tab, and puts the six rows on one plate split by rules', async () => {
+    await open();
+    const panel = document.querySelector<HTMLElement>('[data-switch="panel"]')!;
+    expect(within(panel).queryByRole('tablist')).toBeNull();
+    expect(within(panel).getByRole('heading', { name: '设定' })).toBeTruthy();
+    const rows = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules', 'catchphrases'].map(row);
+    const plate = rows[0]!.parentElement!;
+    expect(rows.every((r) => r.parentElement === plate && !r.hasAttribute('data-theme'))).toBe(true);
+    expect(plate.getAttribute('data-theme')).toBe('dark');
+  });
+
   it('shows her package text in the six rows while nothing is overridden', async () => {
     await open();
     expect(screen.getByRole('textbox', { name: '称呼你' })).toHaveProperty('value', '管理员');

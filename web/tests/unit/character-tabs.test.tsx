@@ -46,13 +46,13 @@ describe('角色页 · MMD', () => {
     expect(navRoute({ page: 'character', pane: 'mmd', view: 'mocap' })).toMatch(/^\/character\?pane=mmd&view=mocap/);
   });
 
-  it('?pane=mmd draws the rail with MMD selected and the tabs 舞蹈库 · 视频复刻 over the shared library', async () => {
+  it('?pane=mmd draws the rail with 舞蹈 selected and the tabs 舞蹈库 · 视频复刻 over the shared library', async () => {
     const router = await mount('&pane=mmd');
     expect(tabs()).toEqual(['library', 'mocap']);
     expect(tab('舞蹈库').getAttribute('aria-selected')).toBe('true');
     expect(within(panel()).getByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
-    expect(within(rail).getByRole('button', { name: /MMD/ }).getAttribute('aria-current')).toBe('page');
+    expect(within(rail).getByRole('button', { name: /舞蹈/ }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('group', { name: '桌面演出' })).toBeTruthy();
     await click(within(rail).getByRole('button', { name: /动作/ }));
     expect(pane(router)).toBe('motion');

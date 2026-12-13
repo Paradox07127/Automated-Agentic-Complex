@@ -88,7 +88,7 @@ const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) }
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
 const toCfg = async () => {
   await screen.findByRole('list', { name: '语音记录' });
-  await act(async () => void fireEvent.click(tab('声线')));
+  await act(async () => void fireEvent.click(tab('参数')));
   await screen.findByRole('radiogroup', { name: '档位' });
 };
 
@@ -104,25 +104,32 @@ afterEach(() => {
 });
 
 describe('声线 on the rail', () => {
-  it('sits last of the sections, after 动作, before the MMD cell, and is the current item on the voice pane', async () => {
+  it('sits last of the sections, after 动作, before the 舞蹈 cell, and is the current item on the voice pane', async () => {
     await open();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
     const cells = within(rail).getAllByRole('button');
-    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|声线|设定|MMD/)?.[0])).toEqual(['总览', '外观', '动作', '声线', 'MMD']);
+    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|声线|设定|舞蹈|MMD/)?.[0])).toEqual(['总览', '外观', '动作', '声线', '舞蹈']);
     expect(cells[3]?.getAttribute('aria-current')).toBe('page');
     expect(document.querySelector('[data-view="operator"]')?.getAttribute('data-panel')).toBe('wide');
   });
 });
 
 describe('声线 tabs', () => {
-  it('opens on 语音记录 with the fixed lines, and 声线 has the settings rows', async () => {
+  it('opens on 语音记录 with the fixed lines, and 参数 has the settings rows', async () => {
     await open();
     await screen.findByRole('list', { name: '语音记录' });
     expect(tab('语音记录').getAttribute('aria-selected')).toBe('true');
+    // The rail's 声线 is not repeated by a tab.
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['语音记录', '参数']);
     expect(line('早安').textContent).toContain('早上好。今天的日程我已经帮你理过一遍了。');
     expect(line('需要批准')).toBeTruthy();
     await toCfg();
-    expect(tab('声线').getAttribute('aria-selected')).toBe('true');
+    expect(tab('参数').getAttribute('aria-selected')).toBe('true');
+    // The rows above 高级参数 share one plate on the window's theme, split by rules, not a plate each.
+    const rows = ['接口', '声线包', '档位', '尾音处理', '参考音频', '响度补偿'].map((name) => screen.getByRole('group', { name }));
+    const plate = rows[0]!.parentElement!;
+    expect(rows.every((r) => r.parentElement === plate && !r.hasAttribute('data-theme'))).toBe(true);
+    expect(plate.getAttribute('data-theme')).toBe('dark');
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
     const seg = screen.getByRole('radiogroup', { name: '档位' });
     expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速 turbo', '细腻 dev']);
@@ -344,7 +351,7 @@ describe('声线包', () => {
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
     await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
-    await act(async () => void fireEvent.click(tab('声线')));
+    await act(async () => void fireEvent.click(tab('参数')));
     await act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入声线包 20261130.1'));
     await act(async () => void fireEvent.click(tab('语音记录')));
@@ -584,7 +591,7 @@ describe('声线 tab on each voice interface', () => {
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
     await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
-    await act(async () => void fireEvent.click(tab('声线')));
+    await act(async () => void fireEvent.click(tab('参数')));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
     await act(async () => void fireEvent.click(within(screen.getByRole('listbox', { name: '音色' })).getByRole('option', { name: 'af_heart' })));
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));

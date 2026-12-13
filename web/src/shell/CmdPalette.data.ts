@@ -92,8 +92,8 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
 /** An action whose plug-in is off: listed, disabled with its 已关闭 reason. */
 const closed = (id: PluginId) => ({ hint: offReason(id), run: { kind: 'off' as const, reason: offReason(id) } });
 
-/** MMD is a pane of 角色, listed after it. */
-const mmdPage = (group: string): PaletteItem => ({ key: 'page-mmd', group, label: 'MMD', icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } });
+/** 舞蹈 is a pane of 角色, listed after it. */
+const mmdPage = (group: string): PaletteItem => ({ key: 'page-mmd', group, label: i18next.t('common:nav.dance'), icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } });
 
 /** Items in display order: pages, then search hits (only with a query), then actions; `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭. */
 export function paletteItems(

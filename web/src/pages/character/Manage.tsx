@@ -93,7 +93,28 @@ export function Manage(p: ManageProps) {
         <IconBtn icon="chevl" size="sm" label={t('manage.back')} shortcut="Esc" onClick={p.onBack} />
         <h2>{t('manage.all')}</h2>
         <i aria-hidden="true" />
-        {total !== null && <span>{t('manage.total', { size: sizeText(total) })}</span>}
+        {total !== null && <span className={styles.total}>{t('manage.total', { size: sizeText(total) })}</span>}
+        {!multi && (
+          <>
+            {p.onImport && (
+              <>
+                <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
+                  {t('manage.import')}
+                </Btn>
+                {!getBridge().capabilities.filesOrFolderPicker && (
+                  <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
+                    {t('manage.importFolder')}
+                  </Btn>
+                )}
+              </>
+            )}
+            {p.onRemove && (
+              <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
+                {t('manage.multi')}
+              </Btn>
+            )}
+          </>
+        )}
       </div>
       {/* The list covers the stage's left column, so the offline row stands here. */}
       {p.offline && p.current !== '' && (
@@ -101,7 +122,7 @@ export function Manage(p: ManageProps) {
           <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />
         </div>
       )}
-      {multi ? (
+      {multi && (
         <div className={styles.bar} role="toolbar" aria-label={t('manage.multi')} data-theme="dark">
           <span className={styles.sum} role="status">
             <b>{t('manage.picked')}</b>
@@ -123,26 +144,6 @@ export function Manage(p: ManageProps) {
               onClick={() => p.onRemove?.(chosen)}
             >
               {t('manage.removePicked')}
-            </Btn>
-          )}
-        </div>
-      ) : (
-        <div className={styles.tools}>
-          {p.onImport && (
-            <>
-              <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
-                {t('manage.import')}
-              </Btn>
-              {!getBridge().capabilities.filesOrFolderPicker && (
-                <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
-                  {t('manage.importFolder')}
-                </Btn>
-              )}
-            </>
-          )}
-          {p.onRemove && (
-            <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
-              {t('manage.multi')}
             </Btn>
           )}
         </div>

@@ -203,9 +203,10 @@
   flex: none;
 }
 
-/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink. */
+/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink, a shade under the ink and
+   still 4.5:1 on the frosted cell. */
 .tab[data-dormant]:not([aria-selected='true']) .name {
-  color: color-mix(in srgb, var(--gt-ink) 60%, var(--gt-cell));
+  color: color-mix(in srgb, var(--gt-ink) 90%, var(--gt-light));
 }
 
 /* The count sits at the cell's right end and turns yellow on the selected plate. */

@@ -274,7 +274,7 @@
     "start": "Import Motion…",
     "hint": "Pick a motion file, and a background track if you like",
     "drop": "You can also drop motion files onto the Operator on your desktop",
-    "vmd": "Imported VMD dances are on the MMD page",
+    "vmd": "Imported VMD dances are on the Dance page",
     "progress": "Import progress",
     "untitled": "Motion",
     "stage": "Importing Motion │ {{stage}}",
@@ -486,8 +486,8 @@
     "requesting": "Requesting the live preview",
     "leave": {
       "title": "Discard Unsaved Motion Switches?",
-      "note_one": "{{count}} motion switch hasn’t been saved; going to the MMD page discards this change.",
-      "note_other": "{{count}} motion switches haven’t been saved; going to the MMD page discards these changes.",
+      "note_one": "{{count}} motion switch hasn’t been saved; going to the Dance page discards this change.",
+      "note_other": "{{count}} motion switches haven’t been saved; going to the Dance page discards these changes.",
       "confirm": "Discard and Go"
     },
     "tab": {
@@ -610,6 +610,7 @@
     "reconnecting": "Reconnecting to the background service…"
   },
   "voice": {
+    "paramsTab": "Parameters",
     "variant": {
       "v5turbo": "Fast turbo",
       "v5dev": "Detailed dev"
@@ -702,7 +703,7 @@
     "race": "Race"
   },
   "persona": {
-    "tab": "Persona",
+    "title": "Persona",
     "fields": {
       "user_title": "Calls you",
       "identity": "Identity",

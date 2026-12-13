@@ -893,7 +893,7 @@ export interface Resources {
       "start": "导入动作…",
       "hint": "选动作文件，可再配一首背景音乐",
       "drop": "也可以把动作文件拖到桌面上的角色身上",
-      "vmd": "VMD 舞蹈导入后在 MMD 页里",
+      "vmd": "VMD 舞蹈导入后在舞蹈页里",
       "progress": "导入进度",
       "untitled": "动作",
       "stage": "导入动作 │ {{stage}}",
@@ -1098,7 +1098,7 @@ export interface Resources {
       "requesting": "正在请求实时预览",
       "leave": {
         "title": "放弃未保存的动作开关？",
-        "note_other": "{{count}} 项动作开关还没保存，去 MMD 页会丢掉这些改动。",
+        "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
         "confirm": "放弃并前往"
       },
       "tab": {
@@ -1215,6 +1215,7 @@ export interface Resources {
       "reconnecting": "正在重新连接后台服务…"
     },
     "voice": {
+      "paramsTab": "参数",
       "variant": {
         "v5turbo": "快速 turbo",
         "v5dev": "细腻 dev"
@@ -1307,7 +1308,7 @@ export interface Resources {
       "race": "种族"
     },
     "persona": {
-      "tab": "设定",
+      "title": "设定",
       "fields": {
         "user_title": "称呼你",
         "identity": "身份",
@@ -1756,6 +1757,7 @@ export interface Resources {
       "motions": "动作",
       "voiceStyle": "声线",
       "motionList": "动作表",
+      "dance": "舞蹈",
       "expressions": "表情",
       "generate": "生成",
       "audioLog": "语音记录",
@@ -3952,7 +3954,7 @@ export interface Resources {
         "3": "现在还没有能用的模型。点「前往配置」，到「设置 › 内核」登录账号后就能聊天。"
       },
       "character": {
-        "1": "我的外观、动作和声线都在这一页，用右边这一栏切换；最下面一格是 MMD 舞蹈。",
+        "1": "我的外观、动作和声线都在这一页，用右边这一栏切换；最下面一格是舞蹈。",
         "2": "点这里看全部角色，点头像就能换人；导入、导出和卸载在弹出框的「管理」里。",
         "3": "想看我做什么动作，就到「动作」里挑一个试试。"
       },
@@ -6668,7 +6670,7 @@ export interface Resources {
       "light": "主光与轮廓",
       "shadow": "阴影与景深",
       "weather": "天气",
-      "mmd": "MMD",
+      "mmd": "舞蹈",
       "memoryProfile": "记忆 › 档案"
     },
     "rows": {

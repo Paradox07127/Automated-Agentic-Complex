@@ -179,7 +179,7 @@ function usePcmPlayer() {
 }
 
 /** 声线 in the detail panel: its two tabs over her voice, read from agentd, on the interface config.json's voiceProvider picks.
- *  `tab=cfg` in the page URL opens on 声线. */
+ *  `tab=cfg` in the page URL opens on 参数. */
 export function VoicePane({ character, toast }: VoicePaneProps) {
   const { t } = useTranslation(['character', 'common', 'plugins']);
   const plugins = usePlugins();
@@ -241,7 +241,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
     <Panel
       tabs={[
         { id: 'log', label: t('common:nav.audioLog'), icon: 'play' },
-        { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'tune' },
+        { id: 'cfg', label: t('voice.paramsTab'), icon: 'tune' },
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {plugins.voice ? body : (
@@ -484,10 +484,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const voiceId = binding.data?.voiceId;
   const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
-  // Each row on the window's theme, straight on the training room as 动作's rows are; no theme set reads as the dark default.
+  // Each group's plate on the window's theme, on the training room as 动作's rows are; no theme set reads as the dark default.
   const rowTheme = theme ?? 'dark';
   const row = (id: string, title: string, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} className={rowStyles.row} data-theme={rowTheme} control={control}>
+    <SRow id={id} title={title} className={rowStyles.row} control={control}>
       {children}
     </SRow>
   );
@@ -505,7 +505,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       title={t('voice.loudness')}
       tip={t('voice.loudnessTip')}
       className={rowStyles.row}
-      data-theme={rowTheme}
       control={
         <Slider
           label={t('voice.loudness')}
@@ -530,11 +529,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       {t('common:actions.resetToDefault')}
     </Btn>
   );
-  // 响度补偿 sits above 高级参数, not in it.
-  const params = (defaults: Partial<Record<Param, number | null>>) => (
-    <>
-      {loudness}
-      <Fold variant="head" label={t('voice.advanced')} right={resetTuning}>
+  // 响度补偿 sits above 高级参数, not in it: it ends the plate of the rows above.
+  const advanced = (defaults: Partial<Record<Param, number | null>>) => (
+    <Fold variant="head" label={t('voice.advanced')} right={resetTuning}>
+      <div className={rowStyles.plate} data-theme={rowTheme}>
         {PARAMS.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
@@ -544,9 +542,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               key={x.key}
               id={`voice_${x.key}`}
               title={label}
-              indent
               className={rowStyles.row}
-              data-theme={rowTheme}
               control={
                 fallback == null ? (
                   // Remounted when it turns set or unset, so its 自定义 does not outlive 撤销 or 恢复默认.
@@ -568,8 +564,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             />
           );
         })}
-      </Fold>
-    </>
+      </div>
+    </Fold>
   );
 
   // Whether she can be read out on the interface in use, by what is saved; a service that does not answer blocks the pane below.
@@ -600,107 +596,110 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const cfg = (
     <div className={styles.cfg} data-voice-cfg="" data-provider={provider}>
       <div className={styles.rows}>
-        <SRow
-          id="voice_interface"
-          title={t('voice.interface')}
-          className={rowStyles.row}
-          data-theme={rowTheme}
-          control={
-            <span className={styles.ref}>
-              <span className={styles.pack}>{name}</span>
-              <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
-              <Btn go onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_tts' })}>
-                {t('voice.toServices')}
-              </Btn>
-            </span>
-          }
-        />
-        {provider === 'gsv_cpp' && (
-          <>
-            {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
-            {referenceRow}
-            {params(prof?.defaults ?? {})}
-          </>
-        )}
-        {provider === 'gsv_api' && (
-          <>
-            {textRow('voice_gpt_weights', t('voice.gptWeights'), api.gpt_weights, (v) => setApiDraft({ ...api, gpt_weights: v }), t('voice.weightsPlaceholder'))}
-            {textRow('voice_sovits_weights', t('voice.sovitsWeights'), api.sovits_weights, (v) => setApiDraft({ ...api, sovits_weights: v }), t('voice.weightsPlaceholder'))}
-            {textRow('voice_ref_audio_path', t('voice.reference'), api.ref_audio_path, (v) => setApiDraft({ ...api, ref_audio_path: v }), t('voice.wavPlaceholder'))}
-            {textRow('voice_prompt_text', t('voice.referenceText'), api.prompt_text, (v) => setApiDraft({ ...api, prompt_text: v }))}
-            {row(
-              'voice_prompt_lang',
-              t('voice.referenceLang'),
-              <GameSeg variant="setting" label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApiDraft({ ...api, prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
-            )}
-            {params(API_DEFAULTS)}
-          </>
-        )}
-        {provider === 'openai_speech' && (
-          <>
-            {row(
-              'voice_openai_model',
-              t('voice.openaiModel'),
-              <span className={styles.input}>
-                <Field label={t('voice.openaiModel')} value={openai.model} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
-              </span>,
-            )}
-            {/* A service that lists no voices still takes one by name. */}
-            {voices.length === 0 ? (
-              textRow('voice_openai_voice', t('voice.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
-            ) : (
-              row(
-                'voice_openai_voice',
-                t('voice.openaiVoice'),
-                <span className={styles.input}>
-                  <Select
-                    label={t('voice.openaiVoice')}
-                    value={openai.voice}
-                    options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
-                    onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
-                  />
-                </span>,
-              )
-            )}
-            {loudness}
-          </>
-        )}
-        {provider === 'gsv_remote' && (
-          <>
-            {row(
-              'voice_pack',
-              t('voice.pack.title'),
+        <div className={rowStyles.plate} data-theme={rowTheme}>
+          <SRow
+            id="voice_interface"
+            title={t('voice.interface')}
+            className={rowStyles.row}
+            control={
               <span className={styles.ref}>
-                <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
-                <Btn loading={pack.busy} onClick={pack.run}>
-                  {t('common:actions.import')}
+                <span className={styles.pack}>{name}</span>
+                <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
+                <Btn go onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_tts' })}>
+                  {t('voice.toServices')}
                 </Btn>
-              </span>,
-              packBar(pack, theme === 'light' ? 'light' : 'dark'),
-            )}
-            {row(
-              'voice_profile',
-              t('voice.profile'),
-              <GameSeg
-                variant="setting"
-                label={t('voice.profile')}
-                value={prof?.id ?? ''}
-                onChange={(v) => set({ profile: v, sample_steps: null, cfg_rate: null })}
-                options={profiles.map((x) => ({
-                  value: x.id,
-                  label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),
-                }))}
-              />,
-            )}
-            {row(
-              'voice_postprocess',
-              t('voice.postprocess'),
-              <Switch label={t('voice.postprocess')} checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />,
-            )}
-            {referenceRow}
-            {params(prof?.defaults ?? {})}
-          </>
-        )}
+              </span>
+            }
+          />
+          {provider === 'gsv_cpp' && (
+            <>
+              {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
+              {referenceRow}
+              {loudness}
+            </>
+          )}
+          {provider === 'gsv_api' && (
+            <>
+              {textRow('voice_gpt_weights', t('voice.gptWeights'), api.gpt_weights, (v) => setApiDraft({ ...api, gpt_weights: v }), t('voice.weightsPlaceholder'))}
+              {textRow('voice_sovits_weights', t('voice.sovitsWeights'), api.sovits_weights, (v) => setApiDraft({ ...api, sovits_weights: v }), t('voice.weightsPlaceholder'))}
+              {textRow('voice_ref_audio_path', t('voice.reference'), api.ref_audio_path, (v) => setApiDraft({ ...api, ref_audio_path: v }), t('voice.wavPlaceholder'))}
+              {textRow('voice_prompt_text', t('voice.referenceText'), api.prompt_text, (v) => setApiDraft({ ...api, prompt_text: v }))}
+              {row(
+                'voice_prompt_lang',
+                t('voice.referenceLang'),
+                <GameSeg variant="setting" label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApiDraft({ ...api, prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
+              )}
+              {loudness}
+            </>
+          )}
+          {provider === 'openai_speech' && (
+            <>
+              {row(
+                'voice_openai_model',
+                t('voice.openaiModel'),
+                <span className={styles.input}>
+                  <Field label={t('voice.openaiModel')} value={openai.model} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
+                </span>,
+              )}
+              {/* A service that lists no voices still takes one by name. */}
+              {voices.length === 0 ? (
+                textRow('voice_openai_voice', t('voice.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
+              ) : (
+                row(
+                  'voice_openai_voice',
+                  t('voice.openaiVoice'),
+                  <span className={styles.input}>
+                    <Select
+                      label={t('voice.openaiVoice')}
+                      value={openai.voice}
+                      options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
+                      onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
+                    />
+                  </span>,
+                )
+              )}
+              {loudness}
+            </>
+          )}
+          {provider === 'gsv_remote' && (
+            <>
+              {row(
+                'voice_pack',
+                t('voice.pack.title'),
+                <span className={styles.ref}>
+                  <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
+                  <Btn loading={pack.busy} onClick={pack.run}>
+                    {t('common:actions.import')}
+                  </Btn>
+                </span>,
+                packBar(pack, theme === 'light' ? 'light' : 'dark'),
+              )}
+              {row(
+                'voice_profile',
+                t('voice.profile'),
+                <GameSeg
+                  variant="setting"
+                  label={t('voice.profile')}
+                  value={prof?.id ?? ''}
+                  onChange={(v) => set({ profile: v, sample_steps: null, cfg_rate: null })}
+                  options={profiles.map((x) => ({
+                    value: x.id,
+                    label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),
+                  }))}
+                />,
+              )}
+              {row(
+                'voice_postprocess',
+                t('voice.postprocess'),
+                <Switch label={t('voice.postprocess')} checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />,
+              )}
+              {referenceRow}
+              {loudness}
+            </>
+          )}
+        </div>
+        {(provider === 'gsv_cpp' || provider === 'gsv_remote') && advanced(prof?.defaults ?? {})}
+        {provider === 'gsv_api' && advanced(API_DEFAULTS)}
       </div>
       {/* The OpenAI 兼容接口 has no 高级参数 head: its 恢复默认 stays under its rows. */}
       {provider === 'openai_speech' && (

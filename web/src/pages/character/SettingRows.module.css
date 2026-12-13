@@ -1,4 +1,4 @@
-/* `.row` is the character pane's SRow on 外观, 声线 and 模组设置; `.marks` the 行为 and 画面 rows' marks on the settings page. */
+/* `.row` is the character pane's SRow on 外观, 声线, 设定 and 模组设置, `.plate` a group of them; `.marks` the 行为 and 画面 rows' marks on the settings page. */
 
 /* The settings page's 330 control column; a narrower panel narrows it and keeps the title at least 140 px. */
 .row {
@@ -17,6 +17,37 @@
 
 .row[data-state='fail'] {
   box-shadow: inset 3px 0 0 var(--ef-danger-text), inset 0 0 0 1px var(--ef-slab-rim);
+}
+
+/* 声线 and 设定: a group's rows on one plate on the window's theme, split by hairlines; the stripes and contour once, at its top. */
+.plate {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  border-radius: var(--ef-r-3);
+  background: linear-gradient(var(--ef-plate-top) 0 0), color-mix(in srgb, var(--ef-canvas) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+}
+
+.plate > .row {
+  margin-bottom: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.plate > .row:hover {
+  background: linear-gradient(var(--ef-overlay-hover) 0 0);
+}
+
+.plate > .row + .row {
+  border-top: 1px solid var(--ef-slab-rim);
+}
+
+.plate > .row:not(:first-child)::before,
+.plate > .row:not(:first-child)::after {
+  content: none;
 }
 
 /* Compact pane (925 × 515): the control column only as wide as its control, a narrower switch and padding, so titles keep about seven characters. */

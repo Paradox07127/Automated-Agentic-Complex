@@ -269,7 +269,7 @@
     "start": "导入动作…",
     "hint": "选动作文件，可再配一首背景音乐",
     "drop": "也可以把动作文件拖到桌面上的角色身上",
-    "vmd": "VMD 舞蹈导入后在 MMD 页里",
+    "vmd": "VMD 舞蹈导入后在舞蹈页里",
     "progress": "导入进度",
     "untitled": "动作",
     "stage": "导入动作 │ {{stage}}",
@@ -474,7 +474,7 @@
     "requesting": "正在请求实时预览",
     "leave": {
       "title": "放弃未保存的动作开关？",
-      "note_other": "{{count}} 项动作开关还没保存，去 MMD 页会丢掉这些改动。",
+      "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
       "confirm": "放弃并前往"
     },
     "tab": {
@@ -591,6 +591,7 @@
     "reconnecting": "正在重新连接后台服务…"
   },
   "voice": {
+    "paramsTab": "参数",
     "variant": {
       "v5turbo": "快速 turbo",
       "v5dev": "细腻 dev"
@@ -683,7 +684,7 @@
     "race": "种族"
   },
   "persona": {
-    "tab": "设定",
+    "title": "设定",
     "fields": {
       "user_title": "称呼你",
       "identity": "身份",

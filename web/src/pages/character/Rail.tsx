@@ -20,13 +20,13 @@ export interface RailProps {
   /** Motion switches wait to be saved: 动作 carries the orange diamond. */
   unsaved?: boolean;
   onGo: (item: RailItem) => void;
-  /** The MMD cell, which leaves this page; absent, it goes at once. */
+  /** The 舞蹈 cell, which leaves this page; absent, it goes at once. */
   onMmd?: () => void;
   /** The lit cell pressed again: opens or closes the panel where it is a drawer. */
   onCurrent?: () => void;
 }
 
-/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去 MMD 页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
+/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去舞蹈页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   return (
@@ -46,7 +46,7 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
       ))}
       <i className={styles.ruler} aria-hidden="true" />
       <RailCell
-        label="MMD"
+        label={t('common:nav.dance')}
         icon="radio"
         current={value === 'mmd'}
         onClick={() => (value !== 'mmd' ? (onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' })) : onCurrent?.())}

@@ -154,7 +154,7 @@
   color: var(--ef-text-1);
 }
 
-/* The rows straight on the training room, each on its own plate. */
+/* The plate of the rows and the 高级参数 fold under it, straight on the training room. */
 .rows {
   display: flex;
   flex: 1;
