@@ -57,11 +57,11 @@ export interface CommandBarProps {
 /** MMD is a pane of 角色, listed after it. */
 const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
 
-/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then 帮助. */
+/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, 帮助, then the 设置 gear (设置 is not in the page list). */
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
-  const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false);
+  const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false);
   const toItem = (r: PageRoute): MenuItem => ({
     kind: 'item',
     label: pageTitle(r),
@@ -239,6 +239,11 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         <span className={styles.gear}>
           <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
         </span>
+        {activeId !== 'settings' && (
+          <span className={styles.gear}>
+            <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
+          </span>
+        )}
       </div>
     </nav>
   );

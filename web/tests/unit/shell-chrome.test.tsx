@@ -89,14 +89,13 @@ describe('CommandBar', () => {
     fireEvent.click(trigger);
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
     const user = pageRoutes
-      .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false && !r.devOnly)
+      .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false && !r.devOnly)
       .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: 'MMD', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
     expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
     // Each page's own icon before its name.
     expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));
-    expect(items.find((i) => i.textContent?.startsWith('设置'))?.querySelector('svg')?.getAttribute('data-icon')).toBe('settings');
-    expect(items.map((i) => i.textContent)).not.toContain('首次设置');
-    expect(items.find((i) => i.textContent?.startsWith('设置'))?.querySelector('kbd')?.textContent).toBe('⌘,');
+    // 设置 has its gear at the bar's end, so the page list leaves it out.
+    expect(items.some((i) => i.textContent?.includes('设置'))).toBe(false);
     fireEvent.click(items.find((i) => i.textContent?.startsWith('对话'))!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
     fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
@@ -147,12 +146,17 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
-  it('ends with 帮助 and no 设置 gear, as the page menu lists 设置', async () => {
+  it('ends with the 设置 gear on every other page: ⌘, in its tip, opens 设置; 设置 itself has none', async () => {
     const { nav } = await mountCommandBar('overview');
-    const last = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
-    expect(last.getAttribute('aria-label')).toBe('帮助');
-    expect(last.getAttribute('data-icon')).toBe('help');
-    expect(nav.querySelector('button[aria-label="设置"], button[data-icon="settings"]')).toBeNull();
+    const gear = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
+    expect(gear.getAttribute('aria-label')).toBe('设置');
+    expect(gear.getAttribute('title')).toBe('设置 ⌘,');
+    expect(gear.getAttribute('data-icon')).toBe('settings');
+    fireEvent.click(gear);
+    expect(window.location.hash).toMatch(/^#\/settings\?/);
+    cleanup();
+    const on = await mountCommandBar('settings');
+    expect(on.nav.querySelector('button[aria-label="设置"]')).toBeNull();
   });
 
   it('drops data-clip from a cut tab once a row that scrolls itself inside the tabs slot brings it into view', async () => {
@@ -263,9 +267,8 @@ describe('CmdPalette', () => {
       expect(list.textContent).not.toMatch(/[⌘⌃⌥⇧]/);
       cleanup();
       const { nav } = await mountCommandBar('overview');
+      expect(within(nav).getByRole('button', { name: '设置' }).getAttribute('title')).toBe('设置 Ctrl+,');
       fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
-      const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
-      expect(items.find((i) => i.textContent?.startsWith('设置'))?.querySelector('kbd')?.textContent).toBe('Ctrl+,');
       expect(screen.getByRole('menu').textContent).not.toMatch(/[⌘⌃⌥⇧]/);
     } finally {
       delete window.agenticComplex;
