@@ -174,7 +174,7 @@ export function ChatPage() {
     addReply: feed.add,
     settleReply: feed.settle,
     reload: {
-      list: () => void qc.invalidateQueries({ queryKey: ['chat-convs'] }),
+      list: () => qc.invalidateQueries({ queryKey: ['chat-convs'] }),
       turns: () => void turns.query.refetch(),
       tasks: () => refetchTasks(),
       present: () => void presentQ.refetch(),

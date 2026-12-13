@@ -179,6 +179,14 @@ describe(' 01 待处理', () => {
     expect(screen.queryByRole('button', { name: '取消请求' })).toBeNull();
   });
 
+  it('a question card has no 提问 tag and no source tag, as in chat', () => {
+    const item = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
+    render(<PendingSection q={READY} items={[item]} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={noop} onAnswer={noop} onReply={noop} onJumpSession={noop} />);
+    expect(screen.getByText(item.title)).toBeTruthy();
+    expect(screen.queryByText('提问')).toBeNull();
+    expect(screen.queryByText(item.source)).toBeNull();
+  });
+
   it('a character approval shows its call and danger rule, and a dangerous 批准 is not taken by Enter and wants a second click', () => {
     const q = fromInteraction(WIRE_INTERACTION_APPROVAL_DANGER, NOW) as Question;
     const onAnswer = vi.fn(async () => {});

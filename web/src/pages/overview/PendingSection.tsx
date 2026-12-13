@@ -171,7 +171,6 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
   if (item.kind === 'question') {
     return (
       <>
-        {head}
         <h4 className={styles.cardT}>{item.title}</h4>
         <QuestionBox question={{ ...item, seconds_left: leftAt(item, now, at) }} now={now} compact onAnswer={(a) => p.onReply(item, a)} />
       </>

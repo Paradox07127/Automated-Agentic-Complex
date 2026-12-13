@@ -276,3 +276,41 @@ describe('a tap on an option answers', () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a cancel in its 5 s undo window', () => {
+  const card = (onCancel: () => void) => <QuestionCard at={q1.since} question={q1} roleName="示例甲" now={NOW} answered={null} onAnswer={() => {}} onCancel={onCancel} />;
+
+  it('is sent at once when the card goes before the 5 s are up, and only once', () => {
+    vi.useFakeTimers();
+    const onCancel = vi.fn();
+    const { unmount } = render(card(onCancel));
+    fireEvent.click(screen.getByRole('button', { name: '取消请求' }));
+    flush(() => void vi.advanceTimersByTime(2000));
+    expect(onCancel).not.toHaveBeenCalled();
+    unmount();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not sent when undone before the card goes', () => {
+    vi.useFakeTimers();
+    const onCancel = vi.fn();
+    const { unmount } = render(card(onCancel));
+    fireEvent.click(screen.getByRole('button', { name: '取消请求' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    unmount();
+    vi.advanceTimersByTime(5000);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('is sent once after the 5 s, not again when the card goes', () => {
+    vi.useFakeTimers();
+    const onCancel = vi.fn();
+    const { unmount } = render(card(onCancel));
+    fireEvent.click(screen.getByRole('button', { name: '取消请求' }));
+    flush(() => void vi.advanceTimersByTime(5000));
+    unmount();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});

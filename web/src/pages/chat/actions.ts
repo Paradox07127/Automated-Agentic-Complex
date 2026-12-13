@@ -94,7 +94,7 @@ export interface ChatDeps {
   /** Puts the 202's fields on the entry added under a local id; `null` takes it back out. */
   settleReply: (id: string, r: Partial<LiveReply> | null) => void;
   /** `runtime(true)`: 重新检测, the rescanning read. */
-  reload: { list: () => void; turns: () => void; tasks: () => void; present: () => void; runtime: (refresh?: boolean) => Promise<ChatRuntime | undefined> };
+  reload: { list: () => void | Promise<unknown>; turns: () => void; tasks: () => void; present: () => void; runtime: (refresh?: boolean) => Promise<ChatRuntime | undefined> };
   push: PushToast;
   /** Demo `sendfail`: sends fail. */
   failSend: boolean;
@@ -184,12 +184,13 @@ export function createChatActions(d: ChatDeps) {
       const from = d.shown();
       return attempt(i18next.t('chat:actions.newFailed'), async () => {
         const row = await post<WireConversation>('/conversations', character ? conversationCreate(character) : {});
-        // The user opened another topic or tab meanwhile: the new row waits in its list.
-        if (forTab != null || d.shown() === from) {
+        // Selected before the list has it, the page would lose the open topic and look for the row elsewhere.
+        await d.reload.list();
+        // The user opened another topic or tab meanwhile: the new row waits in its list. agentd makes the new row active, so an unpicked page already shows it.
+        if (forTab != null || d.shown() === from || d.shown() === row.id) {
           d.select(row.id);
           d.editTitle(row.id);
         }
-        d.reload.list();
       });
     },
 

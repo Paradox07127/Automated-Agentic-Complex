@@ -40,13 +40,25 @@ export function QuestionCard({ at, question, request = question, roleName, now, 
   const [v, setV] = useState<{ selected: string | null; text: string }>({ selected: null, text: '' });
   const [undoing, setUndoing] = useState(false);
   const cancel = useRef(onCancel);
+  // A cancel still in its undo window; the card going away sends it at once.
+  const unsent = useRef(false);
+  const hold = (on: boolean) => {
+    unsent.current = on;
+    setUndoing(on);
+  };
   useEffect(() => {
     cancel.current = onCancel;
   });
+  useEffect(
+    () => () => {
+      if (unsent.current) cancel.current();
+    },
+    [],
+  );
   useEffect(() => {
     if (!undoing) return;
     const id = setTimeout(() => {
-      setUndoing(false);
+      hold(false);
       cancel.current();
     }, UNDO_S * 1000);
     return () => clearTimeout(id);
@@ -80,15 +92,15 @@ export function QuestionCard({ at, question, request = question, roleName, now, 
           ) : undoing ? (
             <div className={qc.undo}>
               <Receipt tone="neutral">{t('question.cancelReceipt')}</Receipt>
-              <Btn variant="text" size="sm" onClick={() => setUndoing(false)}>
+              <Btn variant="text" size="sm" onClick={() => hold(false)}>
                 {t('common:actions.undo')}
               </Btn>
               <span className={styles.cap}>{t('question.undoWithin', { seconds: UNDO_S })}</span>
             </div>
           ) : question && approval ? (
-            <ApprovalChoice question={question} selected={v.selected} onSelect={(selected) => setV({ selected, text: '' })} onAnswer={onAnswer} onCancel={() => setUndoing(true)} />
+            <ApprovalChoice question={question} selected={v.selected} onSelect={(selected) => setV({ selected, text: '' })} onAnswer={onAnswer} onCancel={() => hold(true)} />
           ) : question ? (
-            <QuestionBox question={question} now={now} secondaryEmphasis selected={v.selected} text={v.text} onChange={setV} onAnswer={onAnswer} onCancel={() => setUndoing(true)} />
+            <QuestionBox question={question} now={now} secondaryEmphasis selected={v.selected} text={v.text} onChange={setV} onAnswer={onAnswer} onCancel={() => hold(true)} />
           ) : null}
         </div>
       </div>
