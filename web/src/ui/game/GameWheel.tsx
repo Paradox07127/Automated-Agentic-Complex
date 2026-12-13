@@ -29,7 +29,7 @@ export interface GameWheelCenter {
   desc: string;
 }
 
-/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的阴影上一块暗盘、外环带缺口、扇区细框、刻度菱点；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），名字变强调色，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了就再转入一次），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
+/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的阴影上一块暗盘、外环带缺口、扇区细框、刻度菱点；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），名字变强调色，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了就再转入一次），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
 export interface GameWheelProps {
   items: readonly (GameWheelItem | null)[];
   /** 中心空闲时：AGENTIC COMPLEX / 她的名字 / 待命 */
@@ -109,14 +109,17 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
   const c = origin ? wheelCentre(origin, box) : null;
   const moved = !!(origin && c && (c.x !== origin.x || c.y !== origin.y));
   // Live values the window listeners read.
-  // `left`: the forwarded press has been outside the centre; `released`: its release was taken;
-  // `rest`: the slot the forwarded press last moved onto, and `resting` its timer; `opener`: the slot whose rest opened
-  // this level, which neither picks nor rests again until the pointer leaves it.
+  // `left`: the forwarded press has been outside the centre; `released`: its release was taken, or the press was spent;
+  // `rest`: the slot the forwarded press last moved onto, `restId` the id of the item there then, and `resting` its timer;
+  // `opener`: the slot whose rest opened this level, which neither picks nor rests again until the pointer leaves it;
+  // `opening`: that rest has just asked for a level, so the level that follows is the press's own; `level`: the one drawn.
   const live = useRef({
-    sel, settled: !moved, left: false, released: false, rest: null as Sel, opener: null as Sel,
-    resting: undefined as ReturnType<typeof setTimeout> | undefined, origin, items, onRun, onBack, onClose,
+    sel, settled: !moved, left: false, released: false, rest: null as Sel, restId: null as string | null, opener: null as Sel,
+    opening: false, level, resting: undefined as ReturnType<typeof setTimeout> | undefined, origin, items, onRun, onBack, onClose,
   });
   live.current = { ...live.current, sel, items, onRun, onBack, onClose, origin };
+  /** The forwarded press still on the slot it moved onto, whose item is no longer the one it found there. */
+  const turned = (s: Sel) => typeof s === 'number' && s === live.current.rest && live.current.items[s]?.id !== live.current.restId;
   const back = () => {
     clearTimeout(live.current.resting);
     (live.current.onBack ?? live.current.onClose)();
@@ -147,12 +150,21 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
 
   useEffect(() => () => clearTimeout(live.current.resting), []);
 
-  // A new level starts with nothing selected and no rest running.
+  // A new level starts with nothing selected and no rest running. One the held press's rest did not ask for (put back from
+  // outside) spends the press: the pointer was aimed at the level before, so its release runs nothing.
   useEffect(() => {
-    clearTimeout(live.current.resting);
-    live.current.rest = null;
+    const l = live.current;
+    clearTimeout(l.resting);
+    l.rest = null;
     setSel(null);
+    if (l.level !== level && !l.opening) l.released = true;
+    l.level = level;
+    l.opening = false;
   }, [level]);
+  // A rest whose ask changed no level leaves nothing for a later one to claim.
+  useEffect(() => {
+    live.current.opening = false;
+  });
 
   useEffect(() => {
     const l = live.current;
@@ -172,19 +184,23 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
       if (s === l.rest) return;
       l.rest = s;
       clearTimeout(l.resting);
+      const it = typeof s === 'number' ? l.items[s] : undefined;
+      l.restId = it?.id ?? null;
       if (s === l.opener) return;
       l.opener = null;
-      const it = typeof s === 'number' ? l.items[s] : undefined;
       if (it?.deeper && !it.off)
         l.resting = setTimeout(() => {
+          // The slot turned into another item while the pointer rested (03 turned 结束免打扰): it runs nothing.
+          if (turned(s)) return;
           live.current.opener = s;
+          live.current.opening = true;
           runRef.current(s as number);
         }, REST_MS);
       return;
     }
     clearTimeout(l.resting);
     l.released = true;
-    if (s !== null && s === l.opener) return;
+    if ((s !== null && s === l.opener) || turned(s)) return;
     const then = wheelRelease(s, press.ms, l.left);
     if (then === 'run') runRef.current(s as number);
     else if (then === 'close') l.onClose();

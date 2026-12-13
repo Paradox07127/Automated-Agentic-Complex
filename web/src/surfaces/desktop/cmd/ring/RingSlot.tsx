@@ -9,6 +9,9 @@ import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import styles from './RingSlot.module.css';
 
+/** The pick out, which outlives the open, and the mount, that sent it: no wheel takes another until it has answered. */
+let out: Promise<void> | null = null;
+
 /** Her wheel, centred where she was right-clicked. 免打扰, 展示, 动作, 舞蹈 and 姿态 open their level in place, 自定义时长 its card in
  *  the wheel's place; any other chosen item closes the panel, and its receipt goes to her bubble. */
 export function RingSlot({ state, command, close }: CommandSlotProps) {
@@ -26,19 +29,28 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
   const [custom, setCustom] = useState(false);
-  // A pick out takes no other until it has answered; the ref holds it between a press and the render that greys the card.
-  const out = useRef(false);
-  const [busy, setBusy] = useState(false);
+  // `opening` counts the opens: a pick's answer closes only the open that sent it.
+  const opening = useRef(0);
+  const [busy, setBusy] = useState(out !== null);
   useEffect(() => {
     if (command?.kind !== 'open' || command.mode !== 'ring') return;
     setAt(command.at);
     setPress(undefined);
     setLevel(null);
     setCustom(false);
-    out.current = false;
-    setBusy(false);
+    opening.current += 1;
     setRound((r) => r + 1);
   }, [command]);
+  // The card stays grey until the pick out, this open's or an earlier one's, has answered.
+  useEffect(() => {
+    if (!busy) return;
+    if (!out) return setBusy(false);
+    let live = true;
+    void out.then(() => live && setBusy(false));
+    return () => {
+      live = false;
+    };
+  }, [busy]);
   // Its own subscription: each forwarded move counts, not only the last command.
   useEffect(
     () =>
@@ -73,20 +85,17 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   }, [bridge, round, who]);
 
   const go = (item: RunItem) => {
-    if (out.current) return;
-    out.current = true;
+    if (out) return;
+    const mine = opening.current;
     setBusy(true);
-    void runCmdAction(item, { bridge, state, now: Date.now }).then((o) => {
-      out.current = false;
+    out = runCmdAction(item, { bridge, state, now: Date.now }).then((o) => {
+      out = null;
       if (o.kind === 'receipt') bridge.desktop.notice(o.text);
-      if (mounted.current) {
-        setBusy(false);
-        close();
-      }
+      if (mounted.current && opening.current === mine) close();
     });
   };
   const run = (item: CmdItem) => {
-    if (out.current) return;
+    if (out) return;
     if (item.id === 'quiet' || item.id === 'view' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });

@@ -63,3 +63,30 @@ it('reads the overview\'s /state again when quiet, 开会 or the pause change, a
   expect(await after(STATE)).toBe(5);
   expect(other).toHaveBeenCalledTimes(1);
 });
+
+it('reads the overview\'s /state again after a change that lands while its first read is still out', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let send: (s: DesktopState) => void = () => {};
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+    send = cb;
+    return () => {};
+  });
+  const client = createQueryClient();
+  let first!: (v: object) => void;
+  const role = vi.fn((): Promise<object> => (role.mock.calls.length === 1 ? new Promise((ok) => { first = ok; }) : Promise.resolve({ read: 'after' })));
+  new QueryObserver(client, { queryKey: ['overview', null, 'role'], queryFn: role, staleTime: Number.POSITIVE_INFINITY }).subscribe(() => {});
+  stubMatchMedia();
+  const router = createRouter({ routeTree: createRootRoute({ component: Layout }), history: createMemoryHistory({ initialEntries: ['/'] }) });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('navigation', { name: '主导航' });
+  await act(async () => send(STATE));
+  await act(async () => send({ ...STATE, meeting: true }));
+  await act(async () => first({ read: 'before' }));
+  expect(role).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(['overview', null, 'role'])).toEqual({ read: 'after' });
+});

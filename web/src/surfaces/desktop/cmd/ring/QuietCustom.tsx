@@ -8,10 +8,11 @@ import styles from './RingSlot.module.css';
 const MIN = 1;
 const MAX = 1440;
 
-/** The typed minutes when they are whole minutes agentd takes, with full-width digits and thousands commas read as typed; else null. */
+/** The typed minutes when they are whole minutes agentd takes, in plain or full-width digits, bare or grouped in thousands
+ *  by commas; else null. */
 function customMinutes(text: string): number | null {
-  const plain = text.normalize('NFKC').replace(/[,\s]/g, '');
-  const n = /^\d+$/.test(plain) ? Number(plain) : NaN;
+  const typed = text.normalize('NFKC').trim();
+  const n = /^(\d+|\d{1,3}(,\d{3})+)$/.test(typed) ? Number(typed.replace(/,/g, '')) : NaN;
   return n >= MIN && n <= MAX ? n : null;
 }
 
@@ -31,6 +32,8 @@ export function QuietCustom({ busy, onStart, onBack }: { busy: boolean; onStart:
     if (minutes !== null && !busy) onStart(minutes);
   };
   const key = (e: KeyboardEvent) => {
+    // A held key (the Enter that opened the card, still down) and an input method's commit are not picks.
+    if (e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') onBack();
     else if (e.key === 'Enter' && e.target === box.current) start();
     else return;

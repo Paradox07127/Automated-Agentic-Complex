@@ -1,5 +1,5 @@
 // 角色页总览：默认（无参数、`?pane=overview`）是总览；左侧头像条点头像直接请求换人；最右竖栏写 URL 参数；舞台元素仍带 data-preview-stage。
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,13 +11,16 @@ import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
 
 let bridge: AgenticComplexBridge;
+/** The page's query client, as the last mount made it. */
+let client: QueryClient;
 
 async function mount(search = '') {
   const root = createRootRoute({ component: CharacterPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   setNavRouter(router);
+  client = createQueryClient();
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -172,6 +175,28 @@ describe('角色页 · 总览', () => {
       cleanup();
       vi.restoreAllMocks();
     }
+  });
+
+  it('a batch\'s reread after catalog_changed waits for the roster read that replaced it on the way', async () => {
+    const { roster, list, reads, manage, settle } = await changedOnUninstall();
+    const before = toasts(/^已卸载 0\/2 个角色/);
+    await click(manage.getByRole('button', { name: '多选' }));
+    for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
+    await click(manage.getByRole('button', { name: '卸载所选' }));
+    await click(within(screen.getByRole('dialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+    const out = list.mock.calls.length;
+    // Another change to the roster (a switch, a look) reads it again while the reread is out.
+    await act(async () => void client.invalidateQueries({ queryKey: ['character', 'list'] }));
+    expect(list.mock.calls.length).toBe(out + 1);
+    await act(async () => {});
+    expect(toasts(/^已卸载 0\/2 个角色/)).toBe(before);
+    expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
+    const sum = `已卸载 0/2 个角色；示例甲：${CHANGED}；示例丙：${CHANGED}`;
+    const told = toasts(sum);
+    await act(async () => settle().ok(roster.map((c) => (c.id === 'voice_a' ? { ...c, name: '示例丁' } : c))));
+    await waitFor(() => expect(toasts(sum)).toBe(told + 1));
+    expect(manage.getAllByText('示例丁').length).toBeGreaterThan(0);
   });
 
   it('has no 更多 key in the page header', async () => {

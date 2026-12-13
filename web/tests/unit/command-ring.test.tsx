@@ -513,6 +513,13 @@ describe('wheel actions', () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  it('结束免打扰 whose resume agentd answered with the pause still held says it did not end', async () => {
+    const bridge = stackBridge();
+    vi.spyOn(bridge.desktop, 'action').mockRejectedValue({ code: 'unconfirmed', detail: 'paused_until' });
+    const paused = { ...STATE, plugins: ['screen_awareness'], pausedUntil: NOW + 60_000 } satisfies DesktopState;
+    expect(await runCmdAction(runs(wheelItems(paused, NOW)[2]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请再试一次' });
+  });
+
   it('a refused 开会 reads as agentd\'s status, not as a request never sent', async () => {
     const bridge = stackBridge();
     vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 503, body: { error: 'http_503' } as never, error: { code: 'http_503' } });
@@ -617,6 +624,48 @@ describe('wheel actions', () => {
     expect(observationWrites(request)).toEqual([]);
   });
 
+  it('a release on 免打扰 before its rest ends, once 开会 started elsewhere turned the slot, runs nothing', async () => {
+    const { bridge, command, push } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await command({ kind: 'ringPointer', phase: 'move', x: 100, y: 0 });
+    await flush(() => vi.advanceTimersByTimeAsync(100));
+    await push({ ...STATE, meeting: true });
+    await command({ kind: 'ringPointer', phase: 'up', x: 100, y: 0, ms: 900 });
+    await flush(() => vi.advanceTimersByTimeAsync(400));
+    expect(observationWrites(request)).toEqual([]);
+    expect(screen.getByRole('menu', { name: '角色的轮盘' })).toBeTruthy();
+  });
+
+  it('a held press on 免打扰\'s level is spent when 开会 started elsewhere takes the level back: its release runs nothing on the first level', async () => {
+    const { bridge, command, push } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const openMain = vi.spyOn(bridge.window, 'openMain');
+    const close = vi.spyOn(bridge.window, 'close');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await command({ kind: 'ringPointer', phase: 'move', x: 100, y: 0 });
+    await flush(() => vi.advanceTimersByTimeAsync(350));
+    expect(screen.getByRole('menuitem', { name: '1 30 分钟' })).toBeTruthy();
+    await command({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
+    await push({ ...STATE, meeting: true });
+    expect(screen.getByRole('menuitem', { name: '3 结束免打扰' })).toBeTruthy();
+    await command({ kind: 'ringPointer', phase: 'move', x: 0, y: -101 });
+    await command({ kind: 'ringPointer', phase: 'up', x: 0, y: -101, ms: 900 });
+    await flush(() => vi.advanceTimersByTimeAsync(400));
+    expect(openMain).not.toHaveBeenCalled();
+    expect(observationWrites(request)).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu', { name: '角色的轮盘' })).toBeTruthy();
+  });
+
+  it('a key picks while the right button is still held', async () => {
+    const { bridge, command } = await wheelOn(STATE);
+    const action = vi.spyOn(bridge.desktop, 'action');
+    await command({ kind: 'ringPointer', phase: 'move', x: 0, y: -80 });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '2' }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith('resize'));
+  });
+
   it('免打扰\'s level, or its 自定义时长 card, goes back to the first level once quiet, 开会 or the pause holds', async () => {
     for (const on of [{ meeting: true }, { quietUntil: Date.now() + 60 * 60_000 }, { plugins: ['screen_awareness'], pausedUntil: Date.now() + 60 * 60_000 }] satisfies Partial<DesktopState>[]) {
       for (const card of [false, true]) {
@@ -638,7 +687,7 @@ describe('wheel actions', () => {
     const box = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
     expect(document.activeElement).toBe(box);
     const start = () => screen.getByRole('button', { name: '开始免打扰' });
-    for (const text of ['', '0', '1441', '1.5', 'abc']) {
+    for (const text of ['', '0', '1441', '1.5', 'abc', '1,5', '1 5', '12,00', '1,2000', ',120', '120,', '1,,200']) {
       fireEvent.change(box, { target: { value: text } });
       expect(isDisabled(start()), JSON.stringify(text)).toBe(true);
       expect(start().getAttribute('title')).toBe('请输入 1–1440 的整数分钟');
@@ -656,6 +705,25 @@ describe('wheel actions', () => {
     const sent = request.mock.calls.find((c) => c[1] === '/observation/quiet')?.[2] as { until: number };
     expect(sent.until).toBeGreaterThanOrEqual(Math.floor((at + 1200 * 60_000) / 1000));
     expect(sent.until).toBeLessThanOrEqual(Math.ceil((Date.now() + 1200 * 60_000) / 1000));
+  });
+
+  it('自定义时长 takes full-width digits and spaces around the number; a held key or a composing Enter does nothing', async () => {
+    const { bridge } = await wheelOn(STATE);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '3' }));
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '4' }));
+    const box = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
+    for (const text of [' 45 ', '１２０', '１，２００', '1,440']) {
+      fireEvent.change(box, { target: { value: text } });
+      expect(isDisabled(screen.getByRole('button', { name: '开始免打扰' })), JSON.stringify(text)).toBe(false);
+    }
+    fireEvent.change(box, { target: { value: '90' } });
+    for (const init of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) await flush(async () => fireEvent.keyDown(box, { key: 'Enter', ...init }));
+    await flush(async () => fireEvent.keyDown(box, { key: 'Escape', repeat: true }));
+    expect(observationWrites(request)).toEqual([]);
+    expect(screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' })).toBe(box);
+    await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
+    expect(observationWrites(request)).toEqual(['/observation/quiet']);
   });
 
   it('a 免打扰 pick takes no other pick, on the wheel or the card, until agentd has answered it', async () => {
@@ -683,6 +751,40 @@ describe('wheel actions', () => {
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '开始免打扰' })));
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '开始免打扰' })));
     expect(observationWrites(sent)).toEqual(['/observation/quiet']);
+    await flush(async () => out.forEach((a) => a()));
+  });
+
+  it('a 免打扰 pick still out when the wheel opens again takes no pick there, and its answer does not close the new wheel', async () => {
+    for (const reopen of ['open', 'close then open'] as const) {
+      const { bridge, command } = await wheelOn(STATE);
+      const answers: (() => void)[] = [];
+      const request = bridge.agentd.request.bind(bridge.agentd);
+      const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+        path.startsWith('/observation') ? new Promise((resolve) => answers.push(() => void request(method, path, body).then(resolve))) : request(method, path, body));
+      const close = vi.spyOn(bridge.window, 'close');
+      const notice = vi.spyOn(bridge.desktop, 'notice');
+      const key = (k: string) => flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: k }));
+      await key('3');
+      await key('1');
+      if (reopen !== 'open') await command({ kind: 'close' });
+      await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+      await screen.findByRole('menu', { name: '角色的轮盘' });
+      await key('3');
+      await key('2');
+      expect(observationWrites(spy), reopen).toEqual(['/observation/quiet']);
+      await flush(async () => answers.splice(0).forEach((a) => a()));
+      await waitFor(() => expect(notice).toHaveBeenCalledTimes(1));
+      expect(close, reopen).not.toHaveBeenCalled();
+      expect(screen.getByRole('menu', { name: '角色的轮盘' })).toBeTruthy();
+      // Answered: the wheel open now takes picks again.
+      await key('3');
+      await key('2');
+      expect(observationWrites(spy), reopen).toEqual(['/observation/quiet', '/observation/quiet']);
+      await flush(async () => answers.splice(0).forEach((a) => a()));
+      await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+      cleanup();
+      vi.restoreAllMocks();
+    }
   });
 
   it('放回原位 puts her and the panels back', async () => {

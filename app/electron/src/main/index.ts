@@ -1533,7 +1533,7 @@ function startDesktop(): void {
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       pauseObservation: async () => { await observation?.pause(60); },
-      resumeObservation: async () => { await observation?.pause(0); },
+      resumeObservation: async () => { await observation?.resume(); },
       resetPosition: () => placer?.resetPosition(),
       resize: () => { resizeOverlay?.begin(); },
       photo: () => { photoOverlay?.begin(); },

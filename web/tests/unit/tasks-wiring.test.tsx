@@ -9,7 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A2, A3, DLV_T1_V2, G1, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
+import { A2, A3, DLV_T1_V2, G1, G2, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -780,6 +780,8 @@ describe('tasks: a role task made from the editor', () => {
       expect([...select.options].map((o) => o.value)).toContain(G1);
       return select;
     });
+    // agentd takes only an active goal (goal_not_active): the paused one is not offered.
+    expect([...goal.options].map((o) => o.value)).not.toContain(G2);
     fireEvent.change(goal, { target: { value: G1 } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '立即派发' })));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/agent/jobs')?.body).toMatchObject({ title: '迁移桌面层', goal_id: G1 }));

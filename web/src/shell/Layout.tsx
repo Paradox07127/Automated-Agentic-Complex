@@ -73,13 +73,15 @@ export function Layout() {
   }, []);
 
   // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
-  // whose `/state` holds them, is read again.
+  // whose `/state` holds them, is read again. A read still out may hold the old `/state`, and a first one would be joined
+  // rather than started again, so it is dropped first.
   const qc = useQueryClient();
   useEffect(() => {
     let last: string | null = null;
+    const role = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
     return getBridge().desktop.onState((s) => {
       const now = JSON.stringify([s.quietUntil, s.meeting === true, s.pausedUntil ?? null]);
-      if (last !== null && now !== last) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' });
+      if (last !== null && now !== last) void qc.cancelQueries(role).then(() => qc.invalidateQueries(role));
       last = now;
     });
   }, [qc]);

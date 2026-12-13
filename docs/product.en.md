@@ -15,7 +15,7 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 ## Modular Plug-ins & Settings Layout
 
-Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and show their settings rows dimmed. Changing a plug-in switch takes effect after restarting the background service.
+Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and show their settings rows dimmed; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. Changing a plug-in switch takes effect after restarting the background service.
 
 ### All 12 Plug-ins
 

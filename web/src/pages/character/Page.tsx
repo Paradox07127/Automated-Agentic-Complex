@@ -24,7 +24,7 @@ import type { SceneReport } from './operatorScene';
 import { SWITCH_STAGES } from './switchStages';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
-import { useRoster } from '../../data/roster';
+import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
@@ -233,10 +233,14 @@ export function CharacterPage() {
   const [rereading, setRereading] = useState(false);
   const reread = async () => {
     setRereading(true);
-    // Joins a read already under way rather than starting another.
-    const read = await list.refetch({ cancelRefetch: false });
+    const since = Date.now();
+    // A read already under way may have started before the refusal: it is dropped and the roster read afresh. Another
+    // change to the roster may replace that read on the way; the one that replaced it is waited for.
+    await qc.cancelQueries({ queryKey: ROSTER_KEY, exact: true });
+    let read = await list.refetch();
+    while (read.isFetching) read = await list.refetch({ cancelRefetch: false });
     setRereading(false);
-    return !read.isError;
+    return read.isSuccess && read.dataUpdatedAt >= since;
   };
   const removePackage = (c: CharacterProfile) => {
     const remove = (forget?: boolean) => void (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true })

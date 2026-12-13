@@ -100,10 +100,18 @@ export class ObservationControl {
   async pause(minutes: number): Promise<number | null> {
     const reply = await this.ports.request('PUT', '/observation/paused', { minutes });
     if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('failed', `HTTP ${reply.status}`);
-    const pausedUntil = parseWall(record(parse(reply.body))?.paused_until);
+    const o = record(parse(reply.body));
+    if (o === null) throw new BridgeFailure('failed', i18n.t('appMain:observation.notObject'));
+    const pausedUntil = parseWall(o.paused_until);
     this.keep({ pausedUntil });
     await this.load();
     return pausedUntil;
+  }
+
+  /** Resumes observation; fails `unconfirmed` when agentd's reply still holds a pause ahead. */
+  async resume(): Promise<void> {
+    const until = await this.pause(0);
+    if (until !== null && until > this.ports.now()) throw new BridgeFailure('unconfirmed', 'paused_until');
   }
 
   /** Takes `next` over any read still out, tells `changed` when it changed something, and waits for the next end. */
@@ -115,7 +123,7 @@ export class ObservationControl {
     if (JSON.stringify(this.state) !== before) this.ports.changed?.();
   }
 
-  /** At the nearest end of quiet or the pause, what has ended goes out and agentd is read again. */
+  /** At the nearest end of quiet or the pause, what has ended goes out, the next end is waited for, and agentd is read again. */
   private waitForEnd(): void {
     this.cancelEnd?.();
     this.cancelEnd = undefined;
@@ -125,6 +133,7 @@ export class ObservationControl {
     this.cancelEnd = this.ports.after(Math.min(...ends) - now, () => {
       this.cancelEnd = undefined;
       this.ports.changed?.();
+      this.waitForEnd();
       void this.load();
     });
   }

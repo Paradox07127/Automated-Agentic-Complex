@@ -101,6 +101,44 @@ test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state ag
   assert.equal(off.calls.length, 1);
 });
 
+test('pause fails on a reply that is not an object; resume fails unconfirmed while the reply still holds a pause ahead', async () => {
+  const bad = agentd({ 'PUT /observation/paused': { status: 200, body: '[1]' } });
+  await assert.rejects(new ObservationControl({ request: bad.request, now: () => 0 }).pause(0),
+    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === '后台的回包不是对象');
+  assert.equal(bad.calls.length, 1, 'no /state read after a failure');
+  const still = agentd({ 'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } }, 'GET /state': { status: 503, body: {} } });
+  await assert.rejects(new ObservationControl({ request: still.request, now: () => Date.parse(PAUSED) - 60_000 }).resume(),
+    (e: unknown) => e instanceof BridgeFailure && e.code === 'unconfirmed');
+  assert.deepEqual(still.calls[0], ['PUT', '/observation/paused', { minutes: 0 }]);
+  for (const body of [{ paused_until: null }, { paused_until: PAUSED }]) {
+    const done = agentd({ 'PUT /observation/paused': { status: 200, body }, 'GET /state': { status: 503, body: {} } });
+    await new ObservationControl({ request: done.request, now: () => Date.parse(PAUSED) }).resume();
+  }
+});
+
+test('an end that passes while another is still ahead waits for that one too, though the /state read then fails', async () => {
+  const quiet = Date.parse(QUIET), paused = Date.parse(PAUSED);
+  let now = paused - 60_000;
+  const timers: { ms: number; fn: () => void; on: boolean }[] = [];
+  const o = new ObservationControl({
+    request: agentd({ 'GET /state': { status: 503, body: {} } }).request, now: () => now,
+    after: (ms, fn) => {
+      const t = { ms, fn, on: true };
+      timers.push(t);
+      return () => { t.on = false; };
+    },
+  });
+  await o.wrote('/observation/quiet', { quiet_until: QUIET });
+  await o.wrote('/observation/paused', { paused_until: PAUSED });
+  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [60_000]);
+  now = paused;
+  const fired = timers.find((t) => t.on)!;
+  fired.on = false;
+  fired.fn();
+  await o.load();
+  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [quiet - paused]);
+});
+
 /** A fake agentd whose replies the test hands out, in any order. */
 function held() {
   const out: { method: string; path: string; answer: (status: number, body: unknown) => void }[] = [];

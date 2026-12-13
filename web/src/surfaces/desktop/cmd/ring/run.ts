@@ -73,8 +73,15 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         const held = quietHeld(state, now());
         const quiet = await setQuiet(null);
         const meeting = await setMeeting(false);
-        if (state?.plugins.includes('screen_awareness')) await bridge.desktop.action('resumeObservation');
-        if (quiet !== null || meeting) return receipt(t('surfaces:ring.receipt.quietEndUnconfirmed'), 'danger');
+        // Native fails a resume `unconfirmed` when agentd's reply still holds a pause: not ended, as quiet or 开会 left on.
+        const resumed = !state?.plugins.includes('screen_awareness') || (await bridge.desktop.action('resumeObservation').then(
+          () => true,
+          (e: unknown) => {
+            if (bridgeFailure(e).code === 'unconfirmed') return false;
+            throw e;
+          },
+        ));
+        if (quiet !== null || meeting || !resumed) return receipt(t('surfaces:ring.receipt.quietEndUnconfirmed'), 'danger');
         return receipt(t(held.paused && !held.quiet && !held.meeting ? 'surfaces:ring.receipt.observeResumed' : 'surfaces:ring.receipt.quietEnd'));
       }
       case 'home':

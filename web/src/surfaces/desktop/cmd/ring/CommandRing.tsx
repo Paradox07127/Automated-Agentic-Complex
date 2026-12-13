@@ -60,9 +60,7 @@ export function CommandRing({ items, center, level, at, press, onRun, onBack, on
         level={level}
         onRun={(_, i) => {
           const item = items[i];
-          // While the right button is held only a rest picks, and only a slot that opens a level: one that stopped opening a
-          // level under a rest already running (03 turned 结束免打扰) does nothing.
-          if (item && (item.deeper || press?.phase !== 'move')) onRun(item);
+          if (item) onRun(item);
         }}
         onBack={onBack}
         onClose={onClose}
