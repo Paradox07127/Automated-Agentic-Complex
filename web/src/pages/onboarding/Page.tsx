@@ -119,7 +119,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const onTab = (id: string) => {
     const n = Number(id) as OnboardingStep;
     if (!live || n === step) return;
-    if (n === step + 1 && canNext) advance();
+    if (n === step + 1) advance(!canNext);
     else goto(n);
   };
 

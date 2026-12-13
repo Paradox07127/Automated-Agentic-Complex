@@ -110,7 +110,7 @@ const PERM_TONE: Record<PermRow['state'], VisualStateKey> = { granted: 'ok', den
 
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
 function YourVoice() {
-  const { t } = useTranslation('onboarding');
+  const { t } = useTranslation(['onboarding', 'common']);
   const { model, caps, perms, recheckPerms, ro } = useSettings();
   const bridge = getBridge();
   const [recording, setRecording] = useState(false);
@@ -182,6 +182,7 @@ function YourVoice() {
                 <>
                   <StatusLamp size="sm" state={tone} label={text} />
                   {p.state === 'notDetermined' && <Btn onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
+                  {p.state === 'unread' && <Btn onClick={() => void recheckPerms(p.kind)}>{t('common:actions.retry')}</Btn>}
                   {known && p.state !== 'granted' && (
                     <Btn go disabled={!caps.systemSettings} disabledReason={t('perm.noJump')} onClick={() => void openSettings(p)}>
                       {t('perm.openSettings')}
