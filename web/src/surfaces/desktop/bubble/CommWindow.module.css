@@ -1,5 +1,6 @@
 /* The game's remote comm window on BubbleRoot's band tokens: radius 16 and a 1 px rim, no shadow, no tail; 420 wide and at
-   most --card-max tall. The head card on the left; the name row, the log and the input row on the right; ✕ at the name row's right end. */
+   most --card-max tall. The head card on the left; the name row, the log and the input row on the right; ✕ on the top right
+   corner. */
 .comm {
   position: relative;
   display: flex;
@@ -30,6 +31,15 @@
 .comm:has([data-nomem]) {
   border-style: dashed;
   border-color: var(--bubble-t2);
+}
+
+/* ✕'s centre near the corner's arc at 45°, so half of it reaches out past the corner (the panel's 16 px padding holds it). */
+.x {
+  position: absolute;
+  z-index: 1;
+  top: calc(-1 * var(--ef-sp-8));
+  right: calc(-1 * var(--ef-sp-8));
+  display: grid;
 }
 
 @keyframes comm-in {
@@ -89,6 +99,8 @@
   flex: none;
   align-items: center;
   gap: var(--ef-sp-4);
+  /* Clear of ✕ on the corner. */
+  padding-right: var(--ef-sp-8);
 }
 
 /* The name and the room after it move the panel; the buttons stay out of it. */

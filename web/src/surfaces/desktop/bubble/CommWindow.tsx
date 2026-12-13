@@ -88,6 +88,9 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
     >
+      <div className={styles.x} data-region="">
+        <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
+      </div>
       <div className={styles.port} aria-hidden="true">
         {head && <img className={styles.art} src={head} alt="" />}
       </div>
@@ -97,7 +100,6 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
             <p className={bubble.name}>{name}</p>
           </div>
           <IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
-          <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
         </div>
         <div
           ref={msgs}

@@ -21,7 +21,7 @@ test('通讯窗: the input follows the panel theme, and nothing in it runs out s
     const close = comm.getByRole('button', { name: '关闭', exact: true });
     const out = await comm.evaluate((c) => {
       const right = c.getBoundingClientRect().right;
-      const x = c.querySelector('[aria-label="关闭"]')!.parentElement!;
+      const x = c.querySelector('[data-stub="CloseKey"]')!.parentElement!;
       return [...c.querySelectorAll('*')].filter((el) => !x.contains(el) && el.getBoundingClientRect().right > right + 0.5).length;
     });
     expect(out, theme).toBe(0);
@@ -84,21 +84,22 @@ test('an approval with a long summary and a long command keeps its decision row 
 });
 
 
-test('✕ of her bubble and of a notice strip rides the card’s top right corner, half out, and stays inside the panel', async ({ page }) => {
-  for (const [demo, card] of [['thought', '[data-bubble]'], ['done', '[data-strip]']] as const) {
-    await open(page, { demo });
+test('✕ of her bubble, of a notice strip and of the 通讯窗 rides the card’s top right corner, half out, and stays inside the panel', async ({ page }) => {
+  const cards = [[{ demo: 'thought' }, '[data-bubble]'], [{ demo: 'done' }, '[data-strip]'], [{ mode: 'input' }, '[data-comm]']] as const;
+  for (const [params, card] of cards) {
+    await open(page, params);
     const box = page.locator(card).first();
     await box.hover();
     const close = box.getByRole('button', { name: '关闭', exact: true });
     await expect(close).toBeVisible();
     const c = (await box.boundingBox())!;
     const x = (await close.boundingBox())!;
-    expect(x.y, demo).toBeLessThan(c.y);
-    expect(x.y + x.height, demo).toBeGreaterThan(c.y);
-    expect(x.x, demo).toBeLessThan(c.x + c.width);
-    expect(x.x + x.width, demo).toBeGreaterThan(c.x + c.width);
+    expect(x.y, card).toBeLessThan(c.y);
+    expect(x.y + x.height, card).toBeGreaterThan(c.y);
+    expect(x.x, card).toBeLessThan(c.x + c.width);
+    expect(x.x + x.width, card).toBeGreaterThan(c.x + c.width);
     const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
-    expect(x.y, demo).toBeGreaterThanOrEqual(panel.y);
-    expect(x.x + x.width, demo).toBeLessThanOrEqual(panel.x + panel.width);
+    expect(x.y, card).toBeGreaterThanOrEqual(panel.y);
+    expect(x.x + x.width, card).toBeLessThanOrEqual(panel.x + panel.width);
   }
 });
