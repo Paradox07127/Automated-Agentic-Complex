@@ -259,21 +259,21 @@ class PoseFamilyTest(unittest.TestCase):
         # The single gesture no longer ends on an idle pose. Use the demo
         # pack's two one-shots as its directed entrance and return.
         families = self.pack / "animation/pose-families.json"
-        doc = json.loads(families.read_text())
+        doc = json.loads(families.read_text(encoding="utf-8"))
         doc["clips"]["nod"]["end"] = "other"
-        families.write_text(json.dumps(doc))
+        families.write_text(json.dumps(doc), encoding="utf-8")
         order = self.pack / "animation/intent-motion-map.json"
-        doc = json.loads(order.read_text())
+        doc = json.loads(order.read_text(encoding="utf-8"))
         doc["clips"]["tap"] = {"next": "nod"}
         doc["clips"]["wave"] = {"next": "base_loop"}
-        order.write_text(json.dumps(doc))
+        order.write_text(json.dumps(doc), encoding="utf-8")
         meta = self.pack / "interaction/motion-metadata.json"
-        doc = json.loads(meta.read_text())
+        doc = json.loads(meta.read_text(encoding="utf-8"))
         doc["clips"]["tap"]["transition_from"] = "base_loop"
-        meta.write_text(json.dumps(doc))
+        meta.write_text(json.dumps(doc), encoding="utf-8")
         self.assertEqual(MotionChooser(self.pack).pack.pool_rejection(["nod"], "stand"), "no_return")
         doc["clips"]["wave"]["transition_from"] = "nod"
-        meta.write_text(json.dumps(doc))
+        meta.write_text(json.dumps(doc), encoding="utf-8")
         self.assertIsNone(MotionChooser(self.pack).pack.pool_rejection(["nod"], "stand"))
 
     def test_a_session_intent_repeated_while_she_speaks_leaves_her_speaking_base_when_the_speech_ends(self):

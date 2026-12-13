@@ -118,12 +118,12 @@ class ProposeTest(unittest.TestCase):
     def test_a_handoff_is_not_suggested_as_a_random_gesture(self):
         metadata = self.pack / "interaction/motion-metadata.json"
         order = self.pack / "animation/intent-motion-map.json"
-        doc = json.loads(metadata.read_text())
+        doc = json.loads(metadata.read_text(encoding="utf-8"))
         doc["clips"]["blink"]["transition_from"] = "base_loop"
-        metadata.write_text(json.dumps(doc))
-        doc = json.loads(order.read_text())
+        metadata.write_text(json.dumps(doc), encoding="utf-8")
+        doc = json.loads(order.read_text(encoding="utf-8"))
         doc["clips"]["blink"]["next"] = "nod"
-        order.write_text(json.dumps(doc))
+        order.write_text(json.dumps(doc), encoding="utf-8")
         out = propose(MotionChooser(self.pack).pack, self.graph)
         self.assertIn({"clip": "blink", "reason": "wired"}, out["excluded"])
         self.assertFalse(any(r["clip"] == "blink" for pool in out["pools"].values() for r in pool["proposal"]))

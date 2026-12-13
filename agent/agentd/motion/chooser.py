@@ -544,7 +544,11 @@ class Pack:
                 return "excluded_family"
             on_base = posture != "stand" or not bridged or f is None or f.family(rest) in f.bases
             if not on_base:
-                on_base = (self.normal, c) in self.moves and (rest, self.normal) in self.moves
+                # An owned loop (for example a seat) has an exit but an event
+                # alone cannot release it. Only self-completing trips can run here.
+                on_base = ((self.normal, c) in self.moves and (rest, self.normal) in self.moves
+                           and self.requested_loop(c) is None
+                           and all(not self.loop(k) or self.goes_on_at(k) is not None for k in self.chain(c)))
             if self.posture(rest) != posture or not on_base:
                 return "no_return"
         return None
