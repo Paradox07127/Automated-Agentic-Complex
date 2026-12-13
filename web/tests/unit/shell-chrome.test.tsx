@@ -23,15 +23,14 @@ afterEach(() => {
 
 /** The shell's slots around the command bar, as Layout wires them; `page` fills them through PageHeaderSlot. */
 function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
-  const [sub, setSub] = useState<string | null>(null);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const title = pageRoutes.find((r) => r.id === activeId)?.title ?? '';
   return (
-    <HeaderSlotContext.Provider value={{ setSub, tabs, right, action, bottom }}>
-      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
+    <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
+      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
       <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
       {page}
     </HeaderSlotContext.Provider>
@@ -115,11 +114,10 @@ describe('CommandBar', () => {
     expect(screen.getByRole('menu').querySelectorAll('[role="separator"]')).toHaveLength(1);
   });
 
-  it('names the page menu 页面名 / 选中页签名 and has the tabs, status and action slots that pages fill', async () => {
+  it('names the page menu by the page alone and has the tabs, status and action slots that pages fill', async () => {
     const { nav, container } = await mountCommandBar('settings', () => (
       <>
         <PageHeaderSlot
-          sub="隐私"
           right={<span>已连接</span>}
           action={<button type="button">派发任务</button>}
           bottom={<span>3 段对话，6 个智能体会话</span>}
@@ -132,10 +130,11 @@ describe('CommandBar', () => {
     expect(within(nav.querySelector('[data-slot="tabs"]') as HTMLElement).getByRole('tablist', { name: '测试页签' })).toBeTruthy();
     const bottomBar = container.querySelector('[data-shell="bottom-bar"]') as HTMLElement;
     expect(within(bottomBar).getByText('3 段对话，6 个智能体会话')).toBeTruthy();
-    // The selected icon tab's name beats the page's sub.
-    expect(await within(nav).findByRole('button', { name: '设置 / 甲' })).toBeTruthy();
+    // The selected tab shows its own name; the page menu does not repeat it.
+    const menu = () => within(nav).getAllByRole('button').filter((b) => b.getAttribute('aria-haspopup') === 'menu');
+    await waitFor(() => expect(menu().map((b) => b.textContent)).toEqual(['设置']));
     fireEvent.click(screen.getByRole('tab', { name: '乙' }));
-    expect(await within(nav).findByRole('button', { name: '设置 / 乙' })).toBeTruthy();
+    await waitFor(() => expect(menu().map((b) => b.textContent)).toEqual(['设置']));
     expect([...nav.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['esc', 'Q', 'E']);
   });
 
@@ -148,19 +147,12 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
-  it('ends with the 设置 gear on every other page: ⌘, in its tip, opens 设置; 设置 itself has none', async () => {
+  it('ends with 帮助 and no 设置 gear, as the page menu lists 设置', async () => {
     const { nav } = await mountCommandBar('overview');
-    const gear = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
-    expect(gear.getAttribute('aria-label')).toBe('设置');
-    expect(gear.getAttribute('title')).toBe('设置 ⌘,');
-    expect(gear.getAttribute('aria-keyshortcuts')).toBe('Meta+,');
-    expect(gear.getAttribute('data-icon')).toBe('settings');
-    fireEvent.click(gear);
-    expect(window.location.hash).toMatch(/^#\/settings\?/);
-    cleanup();
-
-    const on = await mountCommandBar('settings');
-    expect(on.nav.querySelector('button[aria-label="设置"]')).toBeNull();
+    const last = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
+    expect(last.getAttribute('aria-label')).toBe('帮助');
+    expect(last.getAttribute('data-icon')).toBe('help');
+    expect(nav.querySelector('button[aria-label="设置"], button[data-icon="settings"]')).toBeNull();
   });
 
   it('drops data-clip from a cut tab once a row that scrolls itself inside the tabs slot brings it into view', async () => {
@@ -188,11 +180,6 @@ describe('CommandBar', () => {
     shift = 40;
     fireEvent.scroll(screen.getByTestId('row'));
     expect(last.hasAttribute('data-clip')).toBe(false);
-  });
-
-  it('shows the sub when no tab is selected', async () => {
-    const { nav } = await mountCommandBar('settings', () => <PageHeaderSlot sub="隐私" />);
-    expect(await within(nav).findByRole('button', { name: '设置 / 隐私' })).toBeTruthy();
   });
 
   it("steps through the page's own tabs on Q and E and wraps around, ignores inputs, and goes home on Esc and 回主页", async () => {

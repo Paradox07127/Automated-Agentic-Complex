@@ -264,7 +264,6 @@ export function MemoryPage() {
   return (
     <div className={styles.page} data-page="memory">
       <PageHeaderSlot
-        sub={roster.data?.find((c) => c.id === owner)?.name}
         tabs={tabs.length > 1 && <Tabs label={t('page.viewTabs')} keys={false} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
         right={view !== 'pipeline' && plugins.light_ai && rec}
         action={

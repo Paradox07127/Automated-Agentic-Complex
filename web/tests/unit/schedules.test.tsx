@@ -41,7 +41,7 @@ afterEach(() => {
 function mountTasks(search = '', bottom: HTMLElement | null = null) {
   const root = createRootRoute({
     component: () => (
-      <HeaderSlotContext.Provider value={bottom ? { setSub: () => {}, right: null, action: null, bottom } : null}>
+      <HeaderSlotContext.Provider value={bottom ? { right: null, action: null, bottom } : null}>
         <TasksPage />
         <ToastHost />
       </HeaderSlotContext.Provider>

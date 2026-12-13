@@ -18,7 +18,7 @@ for (const [w, h] of [[1280, 800], [900, 600]] as const) {
     const row = bar.getByRole('group', { name: '角色头像' });
     await expect(row).toBeVisible();
     const heads = (await row.boundingBox())!;
-    const crumb = (await bar.getByRole('button', { name: /角色 \/ 总览/ }).boundingBox())!;
+    const crumb = (await bar.getByRole('button', { name: '角色', exact: true }).boundingBox())!;
     const more = (await bar.getByRole('button', { name: '更多' }).boundingBox())!;
     const top = (await bar.boundingBox())!;
     expect(heads.x).toBeGreaterThanOrEqual(crumb.x + crumb.width);

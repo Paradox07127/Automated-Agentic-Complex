@@ -267,7 +267,7 @@ describe('inspection on the character page', () => {
     const qc = createQueryClient();
     const node = (q: OperatorProps) => (
       <QueryClientProvider client={qc}>
-        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
           <Operator {...q} />
         </HeaderSlotContext.Provider>
       </QueryClientProvider>

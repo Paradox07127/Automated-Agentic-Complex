@@ -63,7 +63,7 @@ describe('the view cube', () => {
     document.body.append(bottom);
     const ui = render(
       <QueryClientProvider client={createQueryClient()}>
-        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
           <Operator {...p} />
         </HeaderSlotContext.Provider>
       </QueryClientProvider>,

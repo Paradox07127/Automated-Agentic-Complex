@@ -407,7 +407,6 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
-        sub={paneTitle(pane)}
         right={
           <>
             {loading && (
@@ -472,18 +471,6 @@ export function CharacterPage() {
       <div className={styles.body}>{body}</div>
     </div>
   );
-}
-
-/** The header's sub title of a `pane`. */
-function paneTitle(pane: string | null): string {
-  if (pane === 'manage') return i18next.t('character:keys.manage');
-  if (pane === 'look') return i18next.t('common:nav.appearance');
-  if (pane === 'motion' || pane === 'chain') return i18next.t('common:nav.motions');
-  if (pane === 'voice') return i18next.t('common:nav.voiceStyle');
-  if (pane === 'persona') return i18next.t('character:persona.tab');
-  if (pane === 'import') return i18next.t('common:actions.import');
-  if (pane === 'mmd') return 'MMD';
-  return i18next.t('common:nav.overview');
 }
 
 /** Puts URL demos (switching, switchfail, switch-confirm) into the switch flow once the roster is known. */

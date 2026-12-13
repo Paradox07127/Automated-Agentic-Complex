@@ -62,37 +62,34 @@ describe('memory owner › fake bridge', () => {
 });
 
 describe('memory owner › page', () => {
-  function mount(at: string, setSub = vi.fn()) {
+  function mount(at: string) {
     window.location.hash = `#/memory${at}`;
     const root = createRootRoute({ component: () => <MemoryPage /> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) });
     render(
-      <HeaderSlotContext.Provider value={{ setSub, right: null, action: null }}>
+      <HeaderSlotContext.Provider value={{ right: null, action: null }}>
         <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={router} />
         </QueryClientProvider>
       </HeaderSlotContext.Provider>,
     );
-    return setSub;
   }
   const reads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([m, p]) => m === 'GET' && /^\/memory(\?|$)/.test(String(p))).map(([, p]) => p);
 
-  it('reads only her memory and names her in the header when the address carries an owner', async () => {
+  it('reads only her memory when the address carries an owner', async () => {
     const bridge = getBridge();
     const spy = vi.spyOn(bridge.agentd, 'request');
-    const setSub = mount('?still=1&view=about&owner=si');
+    mount('?still=1&view=about&owner=si');
     await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBeGreaterThan(0));
     expect([...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact')).sort()).toEqual([v31Id('o1'), v31Id('o2')]);
     expect(reads(spy)).toEqual(['/memory?owner=character%3Asi']);
-    await waitFor(() => expect(setSub).toHaveBeenLastCalledWith('示例乙'));
   });
 
   it('reads the whole memory without an owner', async () => {
     const spy = vi.spyOn(getBridge().agentd, 'request');
-    const setSub = mount('?still=1&view=about');
+    mount('?still=1&view=about');
     await screen.findByText('小林');
     expect(reads(spy)).toEqual(['/memory']);
-    expect(setSub).not.toHaveBeenCalledWith(expect.stringContaining('示例'));
   });
 
   it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {

@@ -47,7 +47,6 @@ export interface CommandBarProps {
   activeId: string | undefined;
   /** The open page's name; the button that lists every page carries it. */
   title: string;
-  sub?: string | null;
   /** Where the open page portals its own tabs (`PageHeaderSlot`'s `tabs`). */
   tabsRef: Ref<HTMLDivElement>;
   /** Where the open page portals its status readouts and its one primary action. */
@@ -58,8 +57,8 @@ export interface CommandBarProps {
 /** MMD is a pane of 角色, listed after it. */
 const MMD_ITEM: MenuItem = { kind: 'item', label: 'MMD', icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
 
-/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then the 设置 gear. */
-export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, actionRef }: CommandBarProps) {
+/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, then 帮助. */
+export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false);
@@ -79,31 +78,23 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
   const bar = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsBasicIn, bar, { autoplay: true });
 
-  // The selected tab is an icon; its name is written after the page's name.
-  const [tabName, setTabName] = useState<string | null>(null);
   // Tabs hidden past either end of the plate: that end shows an arrow that scrolls a plate's width.
   const [hidden, setHidden] = useState({ prev: false, next: false });
-  // Tabs that do not fit, or readouts folded away whole (or cut, with --bar-cut-folds-menu), fold the page menu to the page's
-  // name; a resize or new tabs unfold it again.
-  const [squeeze, setSqueeze] = useState(0);
+  // Readouts folded away whole (or cut, with --bar-cut-folds-menu) are starved; a resize or new tabs measure again.
   const [refits, setRefits] = useState(0);
   const [starved, setStarved] = useState(false);
-  // Folded with the tabs in full, the room left over goes to the readouts rather than to centring the tabs.
+  // Starved readouts with the tabs in full: the room left over goes to the readouts rather than to centring the tabs.
   const [lean, setLean] = useState(false);
   useLayoutEffect(() => {
     const plate = bar.current?.querySelector<HTMLElement>('[data-slot="tabs"]');
     const over = !!plate && plate.scrollWidth > plate.clientWidth + 1;
-    if (squeeze < 1 && (over || starved)) setSqueeze(squeeze + 1);
-    else setLean(squeeze >= 1 && !over);
-  }, [squeeze, refits, starved]);
+    setLean(starved && !over);
+  }, [refits, starved]);
   useEffect(() => {
     const host = bar.current;
     if (!host) return;
     const plate = host.querySelector<HTMLElement>('[data-slot="tabs"]');
-    const refit = () => {
-      setSqueeze(0);
-      setRefits((n) => n + 1);
-    };
+    const refit = () => setRefits((n) => n + 1);
     const ends = () => {
       if (!plate) return;
       const prev = plate.scrollLeft > 1;
@@ -120,7 +111,6 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
     };
     const read = () => {
       const on = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], [data-tab][data-on]');
-      setTabName(on?.title || null);
       refit();
       reveal(on);
       ends();
@@ -225,7 +215,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
           <Kbd>esc</Kbd>
         </button>
         <div className={styles.tools}>
-          <Menu look="bar" label={squeeze >= 1 ? title : [title, tabName ?? sub].filter(Boolean).join(' / ')} items={menuItems} />
+          <Menu look="bar" label={title} items={menuItems} />
         </div>
       </div>
       <div ref={bar} className={styles.tabs} data-g="tabs">
@@ -249,11 +239,6 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
         <span className={styles.gear}>
           <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
         </span>
-        {activeId !== 'settings' && (
-          <span className={styles.gear}>
-            <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
-          </span>
-        )}
       </div>
     </nav>
   );

@@ -47,7 +47,7 @@ function Shell({ Page }: { Page: ComponentType }) {
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
-  const slot: HeaderSlotValue = { setSub: () => {}, tabs, right, action, bottom };
+  const slot: HeaderSlotValue = { tabs, right, action, bottom };
   return (
     <HeaderSlotContext.Provider value={slot}>
       <div ref={setTabs} data-testid="slot-tabs" />
@@ -288,7 +288,7 @@ describe('gated pages make no agentd or feed calls', () => {
 
       function Shell() {
         const [action, setAction] = useState<HTMLDivElement | null>(null);
-        const slot: HeaderSlotValue = { setSub: () => {}, tabs: null, right: null, action, bottom: null };
+        const slot: HeaderSlotValue = { tabs: null, right: null, action, bottom: null };
         return (
           <HeaderSlotContext.Provider value={slot}>
             <div ref={setAction} data-testid="slot-action" />
@@ -317,7 +317,7 @@ describe('gated pages make no agentd or feed calls', () => {
       function Shell() {
         const [right, setRight] = useState<HTMLDivElement | null>(null);
         const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
-        const slot: HeaderSlotValue = { setSub: () => {}, tabs: null, right, action: null, bottom };
+        const slot: HeaderSlotValue = { tabs: null, right, action: null, bottom };
         return (
           <HeaderSlotContext.Provider value={slot}>
             <div ref={setRight} data-testid="slot-right" />

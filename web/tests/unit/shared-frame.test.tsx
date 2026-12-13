@@ -245,7 +245,7 @@ describe('BottomBarSlot', () => {
     function Shell() {
       const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
       return (
-        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
           <BottomBarSlot lead={<span>⌘ 键位</span>} status="未应用 2 项" actions={<button type="button">应用</button>} />
           <div ref={setBottom} data-shell="bottom-bar" />
         </HeaderSlotContext.Provider>

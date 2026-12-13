@@ -1,9 +1,8 @@
-import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BottomBar, type BottomBarZones } from './BottomBar';
 
 export interface HeaderSlotValue {
-  setSub: (sub: string | null) => void;
   /** The page header's tabs container, right after the title. */
   tabs?: HTMLElement | null;
   /** The page header's status container. */
@@ -17,8 +16,6 @@ export interface HeaderSlotValue {
 export const HeaderSlotContext = createContext<HeaderSlotValue | null>(null);
 
 export interface PageHeaderSlotProps {
-  /** Second breadcrumb: `设置 / 隐私`; absent leaves it as another slot set it. */
-  sub?: string;
   /** Page tabs right after the title. */
   tabs?: ReactNode;
   /** Status readouts at the header's right end. */
@@ -36,14 +33,8 @@ function Portal({ node, into, inShell }: { node: ReactNode; into: HTMLElement | 
 }
 
 /** Lets a page fill the shell's PageHeader and bottom action bar; outside the shell (unit tests) slots render in place. */
-export function PageHeaderSlot({ sub, tabs, right, action, bottom }: PageHeaderSlotProps) {
+export function PageHeaderSlot({ tabs, right, action, bottom }: PageHeaderSlotProps) {
   const slot = useContext(HeaderSlotContext);
-  const setSub = slot?.setSub;
-  useLayoutEffect(() => {
-    if (!setSub || sub === undefined) return;
-    setSub(sub);
-    return () => setSub(null);
-  }, [setSub, sub]);
   return (
     <>
       <Portal node={tabs} into={slot?.tabs ?? null} inShell={!!slot} />

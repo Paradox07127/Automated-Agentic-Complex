@@ -38,7 +38,7 @@ function install(answer: (path: string, mock: () => Promise<AgentdResponse<unkno
 function mountTasks(search: string, bottom: HTMLElement | null = null) {
   const root = createRootRoute({
     component: () => (
-      <HeaderSlotContext.Provider value={bottom ? { setSub: () => {}, right: null, action: null, bottom } : null}>
+      <HeaderSlotContext.Provider value={bottom ? { right: null, action: null, bottom } : null}>
         <TasksPage />
         <ToastHost />
       </HeaderSlotContext.Provider>

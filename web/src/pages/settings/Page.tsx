@@ -285,7 +285,6 @@ function SettingsBody() {
       <div ref={page} className={styles.page} data-group={group} data-demo={demo ?? undefined}>
         <div className={styles.wall} data-theme="dark" aria-hidden="true" />
         <PageHeaderSlot
-          sub={results ? t('common:actions.search') : undefined}
           tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
           right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
         />

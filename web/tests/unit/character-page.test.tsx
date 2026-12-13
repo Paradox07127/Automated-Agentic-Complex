@@ -172,7 +172,7 @@ describe('角色 page layout', () => {
   it('draws the draft state, 桌面预览 and 保存 in its own action bar and leaves the shell’s bottom bar empty', async () => {
     const bottom = document.createElement('div');
     document.body.append(bottom);
-    const slot = { setSub: () => {}, right: null, action: null, bottom };
+    const slot = { right: null, action: null, bottom };
     const ui = render(
       <HeaderSlotContext.Provider value={slot}>
         <Operator
@@ -736,7 +736,7 @@ describe('switching characters on the page', () => {
       const bottom = document.createElement('div');
       document.body.append(bottom);
       const node = (q: OperatorProps) => (
-        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
           <Operator {...q} />
         </HeaderSlotContext.Provider>
       );

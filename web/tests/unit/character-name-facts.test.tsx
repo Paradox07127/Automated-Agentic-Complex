@@ -99,7 +99,7 @@ describe('the overview', () => {
     document.body.append(bottom);
     render(
       <QueryClientProvider client={client}>
-        <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
+        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
           <Operator {...p} />
         </HeaderSlotContext.Provider>
       </QueryClientProvider>,

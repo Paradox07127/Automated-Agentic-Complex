@@ -223,7 +223,7 @@
   overflow: hidden;
 }
 
-/* The 设置 gear, last in the bar on every page. */
+/* 帮助, last in the bar on every page. */
 .gear {
   display: inline-flex;
   flex: none;

@@ -29,13 +29,12 @@ export function Layout() {
   const guide = route?.id === 'onboarding';
   const { theme, still, demo } = useDemo();
   const [palette, setPalette] = useState(false);
-  const [sub, setSub] = useState<string | null>(null);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
-  const slot = useMemo(() => ({ setSub, tabs, right, action, bottom }), [tabs, right, action, bottom]);
+  const slot = useMemo(() => ({ tabs, right, action, bottom }), [tabs, right, action, bottom]);
   const routes = useVisibleRoutes();
   const shown = useRef(routes);
   shown.current = routes;
@@ -139,7 +138,7 @@ export function Layout() {
     <HeaderSlotContext.Provider value={slot}>
       <div className={styles.window} data-bare={route?.id === 'home' || undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
-        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} sub={sub} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
+        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
         {route?.id !== 'home' && <div className={styles.tri} data-shell="tri" aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>
