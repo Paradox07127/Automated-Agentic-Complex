@@ -219,16 +219,18 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
 
   // 撤销 goes through `set`, which asks before a destructive switch goes off.
-  const setLatest = useRef<(id: string, v: SettingValue) => void>(() => {});
+  const setLatest = useRef<(id: string, v: SettingValue, extra?: Vals) => void>(() => {});
   const write = useCallback(
     async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals) => {
+      // What 撤销 puts back for the values saved with it.
+      const extraOld = extra && Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
       const r = await commit({ ...extra, [id]: v }, labelOf(id));
       if (!r.saved) return;
       flash(id);
       // The warning that it did not take stays on screen.
       if (r.notApplied) return;
       const undo = () => {
-        if (now.current[id] === v) setLatest.current(id, old ?? null);
+        if (now.current[id] === v) setLatest.current(id, old ?? null, extraOld);
         else setToast({ message: i18next.t('settings:model.undoStale', { label: labelOf(id) }) });
       };
       setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
@@ -251,17 +253,20 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       const old = vals[id];
       // Picking the option already chosen still fires onChange.
       if (v === old) return;
-      if (s.current.native?.rows[id]?.destructive && old === true && v === false) {
+      const all: Vals = { ...extra, [id]: v };
+      // A destructive switch going off, itself or saved with this one, asks first under its own name.
+      const gone = Object.keys(all).find((k) => s.current.native?.rows[k]?.destructive && vals[k] === true && all[k] === false);
+      if (gone) {
         const onConfirm = async () => {
-          if (await bridge.settings.confirmDestructive(id)) await write(id, v, old);
+          if (await bridge.settings.confirmDestructive(gone)) await write(id, v, old, extra);
         };
-        const asking = deleteConfirm(id, onConfirm);
+        const asking = deleteConfirm(gone, onConfirm);
         setConfirm(asking);
         // The count fills in when it arrives; a failed preview never blocks the switch.
-        void bridge.settings.previewDestructive(id).then(
+        void bridge.settings.previewDestructive(gone).then(
           (p) => p.total,
           () => null,
-        ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(id, onConfirm, count) : c)));
+        ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(gone, onConfirm, count) : c)));
         return;
       }
       // 语音 turned on where agentd says her voice would be slow (it lists the GPUs at the first such ask): it says so first.

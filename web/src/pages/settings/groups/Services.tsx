@@ -14,7 +14,7 @@ import { GameSeg } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
-import { GROUP_LABEL, groupOf, labelOf } from '../registry';
+import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
@@ -64,6 +64,10 @@ const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
+/** Rows inside a card other than its own `svc_<id>_…` fields. */
+const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
+const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
+
 /** The service each voice interface connects to. */
 const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
 
@@ -72,11 +76,12 @@ const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', o
 export function ServicesGroup({ records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
   const { t } = useTranslation('settingsGroups');
   const { model, item } = useSettings();
-  const plugins = usePlugins();
+  // A feature saved on opens its card before the restart, as its band does.
+  const { plugins } = usePluginsOn();
   // The compatible API is Pi's only, and a service still set up keeps its card for its run controls.
   const llmUsed = (model.value('kernel') === 'pi' && model.value('svc') === 'compatible') || records.llm.mode !== 'off';
   const folded = (id: ServiceId): string | null => {
-    if (item === serviceRow(id) || serviceRow(id) in model.draft) return null;
+    if ((item && inCard(item, id)) || serviceRow(id) in model.draft) return null;
     const owner = OWNER.get(id);
     if (owner && !plugins[owner]) {
       const sw = pluginKey(owner);

@@ -45,13 +45,15 @@ export interface BandProps {
   open?: boolean;
   /** 重启后台服务 beside the restart mark; the first-run guide, which may not restart it, offers its own 重新连接. */
   restartable?: boolean;
-  /** The capability's one reading, saved on with it: no row of its own. */
+  /** The capability's one reading, saved on and off with it: no row of its own. */
   also?: string;
+  /** Runs as the user flips the switch, for a value agentd keeps rather than config.json. */
+  onFlip?: (on: boolean) => void;
   children?: ReactNode;
 }
 
 /** A capability's parent switch band (TitleNode): name, ⓘ, the one-line description, ✕ per permission it needs and lacks, and the switch; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, open, restartable = true, also, children }: BandProps) {
+export function Band({ plugin, fold, open, restartable = true, also, onFlip, children }: BandProps) {
   const { perms, hl, goRow, native, model, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const c = useControls();
@@ -63,6 +65,10 @@ export function Band({ plugin, fold, open, restartable = true, also, children }:
   const on = open ?? (saved || running);
   // Only a missing permission shows; the ⓘ names the ones it needs.
   const need = perms.filter((p) => b.perms?.includes(p.kind) && p.state !== 'granted' && p.state !== 'loading' && p.state !== 'unread');
+  const flip = (next: boolean) => {
+    model.set(id, next, also ? { [also]: next } : undefined);
+    onFlip?.(next);
+  };
   return (
     <>
       <div
@@ -98,7 +104,7 @@ export function Band({ plugin, fold, open, restartable = true, also, children }:
               ✕ {p.label}
             </button>
           ))}
-          {c.toggle(id, labelOf(id), !native, t('bandRow.unread'), also ? (on) => model.set(id, on, on ? { [also]: true } : undefined) : undefined)}
+          {c.toggle(id, labelOf(id), !native, t('bandRow.unread'), flip)}
         </div>
       </div>
       {on

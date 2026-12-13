@@ -55,6 +55,9 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
           <button type="button" onClick={() => void model.confirm?.onConfirm()}>
             {model.confirm.confirmLabel}
           </button>
+          <button type="button" onClick={() => model.ask(null)}>
+            {model.confirm.cancelLabel ?? '取消'}
+          </button>
         </div>
       )}
       {model.toast && <output data-testid="toast">{model.toast.message}</output>}

@@ -81,6 +81,42 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
   });
 });
 
+describe(' a setting with no row of its own', () => {
+  const lit = (id: string) => document.querySelector(`[data-row="${id}"]`)?.className ?? '';
+
+  it('a link to it lands on the row that writes it', async () => {
+    const seen: Element[] = [];
+    const prev = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    try {
+      for (const [item, group, row] of [['agent_sessions', 'privacy', 'plugins.coding_sessions'], ['grain', 'privacy', 'wintext'],
+        ['beh.pat', 'behavior', 'beh.touch']] as const) {
+        await mount(`&group=${group}&item=${item}`);
+        await waitFor(() => expect(lit(row)).toMatch(/hl/));
+        await waitFor(() => expect(seen).toContain(document.getElementById(`set-${row}`)));
+        cleanup();
+      }
+    } finally {
+      Element.prototype.scrollIntoView = prev;
+    }
+  });
+
+  it('a waiting restart\'s name in the bottom bar opens that row in its group', async () => {
+    localStorage.setItem('ef.settings.pendingRestart', JSON.stringify({ 'plugins.harness_bridge': { at: Date.now() + 3_600_000, old: false } }));
+    try {
+      await mount('&group=general');
+      await act(async () => fireEvent.click(await screen.findByRole('button', { name: '外部内核接入' })));
+      const nav = await screen.findByRole('tablist', { name: '设置分组' });
+      await waitFor(() => expect(within(nav).getByRole('tab', { name: /内核/ }).getAttribute('aria-selected')).toBe('true'));
+      await waitFor(() => expect(lit('plugins.light_ai')).toMatch(/hl/));
+    } finally {
+      localStorage.clear();
+    }
+  });
+});
+
 describe(' states and navigation', () => {
   it('error: a config.json group says the read failed and stays read-only; agentd groups are unaffected', async () => {
     await mount('&state=error&group=privacy');

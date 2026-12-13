@@ -98,6 +98,26 @@ describe(' 观察: 外发总览', () => {
     expect(out()).toContain('截图');
   });
 
+  it('lists 智能体会话 only while its plug-in runs, and its chip opens that switch', async () => {
+    const goRow = vi.fn();
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'coding_sessions'));
+    render(
+      <SettingsHost native={native} runtime={runtimeView(wire)} init={{ draft: { agent_sessions: true } }}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    expect(out()).not.toContain('智能体会话');
+    cleanup();
+    pluginsOn();
+    render(
+      <SettingsHost native={native} runtime={runtimeView(wire)} init={{ draft: { agent_sessions: true } }} goRow={goRow}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await act(async () => fireEvent.click(within(plate()).getByRole('button', { name: '智能体会话' })));
+    expect(goRow).toHaveBeenCalledWith('plugins.coding_sessions');
+  });
+
   // privacy.py saved_consent: at focused only the focused element's text leaves, at window the whole window's.
   it('names the screen context level on 窗口文字', () => {
     render(

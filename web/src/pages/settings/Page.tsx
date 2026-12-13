@@ -32,7 +32,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permNeeded, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
+import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -79,7 +79,8 @@ function useSearchParams() {
     const g = p.get('group');
     // 数据's rows are 关于's 保留 and 删除 sections now; a link to that group lands on the first of them.
     const data = g === 'data';
-    const item = p.get('item') ?? (data ? 'archive' : null);
+    const linked = p.get('item');
+    const item = linked ? rowOf(linked) : data ? 'archive' : null;
     const group = data ? 'about' : isGroup(g) ? g : DEFAULT_GROUP;
     return { group, item, q: p.get('q') ?? '' };
   }, [search]);
@@ -175,7 +176,8 @@ function SettingsBody() {
     [navigate],
   );
   const goRow = useCallback(
-    (row: string, g?: GroupId) => {
+    (key: string, g?: GroupId) => {
+      const row = rowOf(key);
       const target = g ?? groupOf(row) ?? group;
       setQ('');
       setHl(row);

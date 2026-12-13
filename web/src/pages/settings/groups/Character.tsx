@@ -7,11 +7,12 @@ import { toast, type PushToast } from '../../../shell/toast';
 import { ErrBar, Skel, Slider, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { Toast } from '../../../shell/feedback';
-import { LIGHT_PAD, type CharTab } from '../../character/sections';
+import type { CharTab } from '../../character/sections';
 import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
 import { readFail, saveSettings, useCharSettings } from '../../character/settings';
 import { useLook } from '../../character/useLook';
 import { SettingsCtx } from '../ctx';
+import { rowOf } from '../registry';
 import styles from './Character.module.css';
 
 const QUALITY = 'rnd.quality';
@@ -83,9 +84,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
 
   const loaded = n != null;
   useEffect(() => {
-    // 主光水平 and 主光俯仰 share the light pad's row.
-    const id = item === LIGHT_PAD.pitch ? LIGHT_PAD.yaw : item;
-    if (loaded && id) document.getElementById(`set-${id}`)?.scrollIntoView?.({ block: 'center' });
+    if (loaded && item) document.getElementById(`set-${rowOf(item)}`)?.scrollIntoView?.({ block: 'center' });
   }, [loaded, item]);
 
   useEffect(

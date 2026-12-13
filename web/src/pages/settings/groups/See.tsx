@@ -10,6 +10,7 @@ import { Switch, TimeField, timeText } from '../../../ui';
 import { optionsOf } from '../native';
 import { OutboundPlate } from '../Outbound';
 import { labelOf, useRowShown } from '../registry';
+import { pluginKey } from '../../../shell/plugins';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { HookRows } from './Hooks';
@@ -67,30 +68,33 @@ export function SeeGroup() {
   const [briefs, setBriefs] = useState<BriefSettings | null>(null);
   const shots = diag.screenshots;
 
-  // Read again when agentd comes back; a failed read leaves the rows at「未读到」. The band is the daily report's switch, so a daily
-  // report still off from before is turned on.
+  // Read again when agentd comes back; a failed read leaves the rows at「未读到」.
   useEffect(() => {
     if (!briefsOn) return;
     let live = true;
-    readBriefSettings()
-      .then((b) => (b.daily ? b : saveBriefSettings({ daily: true })))
-      .then(
-        (b) => live && setBriefs(b),
-        () => {},
-      );
+    readBriefSettings().then(
+      (b) => live && setBriefs(b),
+      () => {},
+    );
     return () => {
       live = false;
     };
   }, [agentdOff, briefsOn]);
 
+  const notSaved = (id: string) => (e: unknown) =>
+    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true });
   const saveBrief = (body: Partial<BriefSettings>, id: string) =>
     void saveBriefSettings(body).then(
       (r) => {
         setBriefs(r);
         model.notify({ message: t('shared.changed', { label: labelOf(id) }) });
       },
-      (e) => model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true }),
+      notSaved(id),
     );
+  // The band is the daily report's switch: turned on, it turns on a daily report agentd still holds off; the switch's own notice stays.
+  const dailyOn = (on: boolean) => {
+    if (on && briefs?.daily === false) void saveBriefSettings({ daily: true }).then(setBriefs, notSaved(pluginKey('daily_brief')));
+  };
   const unread = (id: string) => (
     <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
       {t('see.unread')}
@@ -128,7 +132,7 @@ export function SeeGroup() {
         <HookRows />
       </Band>
 
-      <Band plugin="daily_brief" fold={t('see.briefFold')}>
+      <Band plugin="daily_brief" fold={t('see.briefFold')} onFlip={dailyOn}>
         <SetRow id="brief_weekly" title={labelOf('brief_weekly')} desc={t('see.briefWeekly', { time: at })} indent control={weekly} />
         <SetRow
           id="briefHour"

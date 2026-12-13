@@ -352,8 +352,23 @@ export function labelOf(id: string): string {
   return r ? onShell(r).label : (DRAFT_LABEL[id] ?? id);
 }
 
+/** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */
+const WRITTEN_BY: Readonly<Record<string, string>> = {
+  agent_sessions: 'plugins.coding_sessions',
+  brief_daily: 'plugins.daily_brief',
+  grain: 'wintext',
+  proactive: 'speakWhen',
+  speakUp: 'speakWhen',
+  'plugins.harness_bridge': 'plugins.light_ai',
+  'beh.pat': 'beh.touch',
+  'rnd.lightPitch': 'rnd.lightYaw',
+};
+
+/** The row on screen that holds this setting. */
+export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
+
 export function groupOf(id: string): GroupId | null {
-  const g = REGISTRY.find((r) => r.id === id)?.group;
+  const g = REGISTRY.find((r) => r.id === rowOf(id))?.group;
   return g && isGroup(g) ? g : null;
 }
 

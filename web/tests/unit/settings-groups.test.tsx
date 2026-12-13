@@ -83,6 +83,47 @@ describe('settings › 隐私', () => {
     expect(consent).not.toHaveBeenCalled();
   });
 
+  it('asks before 智能体会话 goes off, counting what its reading deletes, then writes both off; cancel writes nothing', async () => {
+    native = { ...native, saved: { ...native.saved, 'plugins.coding_sessions': true, agent_sessions: true } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive');
+    const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    const toggle = () => screen.getByRole('switch', { name: '智能体会话' });
+    await act(async () => fireEvent.click(toggle()));
+    let dialog = await screen.findByRole('dialog');
+    expect(preview).toHaveBeenCalledWith('agent_sessions');
+    await waitFor(() => expect(dialog.textContent).toContain('将删除 188 条已收集的智能体会话内容'));
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '取消' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    await act(async () => fireEvent.click(toggle()));
+    dialog = await screen.findByRole('dialog');
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '关闭并删除' })));
+    expect(consent).toHaveBeenCalledWith('agent_sessions');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
+  });
+
+  it('撤销 after turning 智能体会话 on puts its reading back too, asking first', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
+    await act(async () => fireEvent.click(screen.getByTestId('toast-action')));
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '关闭并删除' })));
+    expect(save).toHaveBeenLastCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
+  });
+
   it('writes a non-deleting switch at once', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
@@ -142,7 +183,7 @@ describe('settings › 通用 › 通知方式', () => {
       </Harness>,
     );
     const row = screen.getByRole('radiogroup', { name: '提醒' });
-    const companion = screen.getByRole('radiogroup', { name: '主动交互' }).closest('[data-row="speakWhen"]');
+    const companion = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]');
     expect(companion?.textContent).toContain('任务结果与已设提醒仍正常送达');
     expect(within(row).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['提醒：卡片并提示音', '提醒：仅显示卡片', '提醒：不提示']);
     await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '提醒：仅显示卡片' })));

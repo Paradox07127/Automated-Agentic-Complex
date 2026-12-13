@@ -70,6 +70,21 @@ describe('服务 cards of a feature that is off or not in use', () => {
     );
   const modes = (name: string) => screen.queryByRole('radiogroup', { name: `${name} 连接方式` });
 
+  it('open a card whose feature is saved on and waits for the restart', () => {
+    native = { ...native, saved: { ...native.saved, 'plugins.motion_generation': true } };
+    draw();
+    expect(modes('动作生成服务')).not.toBeNull();
+    expect(modes('动捕服务')).toBeNull();
+  });
+
+  it('open a card when a link lands on a row inside it', () => {
+    for (const [item, name] of [['motionToken', '动作生成服务'], ['motionBackend', '动作生成服务'], ['mocapToken', '动捕服务'], ['svc_motion_url', '动作生成服务']] as const) {
+      draw({ item });
+      expect(modes(name), item).not.toBeNull();
+      cleanup();
+    }
+  });
+
   it('fold 动作生成服务 and 动捕服务 into one line each while their feature is off, saying where to turn it on', () => {
     draw();
     expect(modes('动作生成服务')).toBeNull();
@@ -233,6 +248,17 @@ describe('通知方式 kinds whose source is off', () => {
     );
     expect(kinds()).toContain('待批准');
     expect(searchSettings('审批').map((r) => r.id)).toContain('n_appr');
+  });
+
+  // agentd runs its sessions with 智能体会话 alone, and a failed one is a P1 announcement, an 出错 notice.
+  it('show 待批准 and 出错 with 智能体会话 on alone', () => {
+    pluginsOn('coding_sessions');
+    render(
+      <Host>
+        <GeneralGroup />
+      </Host>,
+    );
+    expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
   });
 });
 

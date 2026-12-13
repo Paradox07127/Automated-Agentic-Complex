@@ -17,11 +17,11 @@ import styles from '../groups.module.css';
 
 const NOTIFY = ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind'] as const;
 
-/** The kinds only a plug-in raises: 待批准 comes from /approvals, 出错 from tasks' failures; the others also come from the focus timer,
- *  progress and usage notices and reminders. */
+/** The kinds only a plug-in raises: 待批准 comes from /approvals, 出错 from failed sessions and tasks; the others also come from the
+ *  focus timer, progress and usage notices and reminders. */
 const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]>> = {
   n_appr: ['coding_sessions', 'personal_agent', 'external_access'],
-  n_err: ['personal_agent'],
+  n_err: ['coding_sessions', 'personal_agent'],
 };
 
 /** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item, and how

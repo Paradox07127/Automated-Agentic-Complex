@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pageRoutes } from '../../src/shell/registry';
 import { parseDemo } from '../../src/shell/demo';
-import { searchSettings } from '../../src/pages/settings/registry';
+import { groupOf, searchSettings } from '../../src/pages/settings/registry';
 
 describe('route registry', () => {
   it('keeps id, path and directory aligned and orders are unique', () => {
@@ -20,6 +20,13 @@ describe('character settings search', () => {
     );
     expect(searchSettings('原地待机').find((r) => r.id === 'beh.stay')).toMatchObject({ group: 'behavior', section: '常用' });
     expect(searchSettings('舞蹈').find((r) => r.id === 'rnd.track')?.group).toBe('@mmd');
+  });
+});
+
+describe('settings keys another row writes', () => {
+  it('each lands in the group of the row that writes it', () => {
+    expect(Object.fromEntries(['agent_sessions', 'grain', 'proactive', 'speakUp', 'brief_daily', 'beh.pat', 'plugins.harness_bridge'].map((id) => [id, groupOf(id)])))
+      .toEqual({ agent_sessions: 'privacy', grain: 'privacy', proactive: 'speak', speakUp: 'speak', brief_daily: 'privacy', 'beh.pat': 'behavior', 'plugins.harness_bridge': 'kernel' });
   });
 });
 

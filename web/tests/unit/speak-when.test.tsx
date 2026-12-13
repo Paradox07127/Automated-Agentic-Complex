@@ -37,10 +37,9 @@ async function start(mute: boolean, speakUp: boolean, on: boolean, failCompanion
       <SpeakGroup />
     </Harness>,
   );
-  const seg = screen.getByRole('radiogroup', { name: '主动交互' });
   // The companion read lands.
   await act(async () => {});
-  return seg;
+  return screen.getByRole('radiogroup', { name: '主动交互' });
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -111,15 +110,71 @@ describe('会不会主动找你', () => {
     expect(checked(seg)).toEqual(['仅响应对话']);
   });
 
-  it('is read-only while agentd is down', async () => {
-    companion = false;
-    render(
-      <Harness agentdOff>
-        <SpeakGroup />
-      </Harness>,
-    );
+  it('is read-only while agentd is down, and 未读到 when it was down before the first read', async () => {
+    const ui = render(<Harness><SpeakGroup /></Harness>);
+    await act(async () => {});
+    ui.rerender(<Harness agentdOff><SpeakGroup /></Harness>);
     const seg = screen.getByRole('radiogroup', { name: '主动交互' });
     expect(within(seg).getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
+    cleanup();
+    render(<Harness agentdOff><SpeakGroup /></Harness>);
+    expect(screen.queryByRole('radiogroup', { name: '主动交互' })).toBeNull();
+    expect(document.querySelector('[data-row="speakWhen"]')?.textContent).toContain('未读到');
+  });
+
+  /** agentd's GET /proactive/settings: never answered, or refused. */
+  function unread(answer: 'pending' | 'failed') {
+    native = { ...native, saved: { ...native.saved, speakUp: true, proactive: 'balanced' } };
+    const real = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+    request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path !== '/proactive/settings') return real(method, path, body);
+      if (answer === 'pending') return new Promise(() => {});
+      return { status: 503, body: { error: 'unavailable' } } as never;
+    });
+  }
+
+  it('reads 未读到 and takes no pick until agentd answers, and when it cannot', async () => {
+    for (const answer of ['pending', 'failed'] as const) {
+      unread(answer);
+      const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+      render(
+        <Harness>
+          <SpeakGroup />
+        </Harness>,
+      );
+      await act(async () => {});
+      expect(screen.queryByRole('radiogroup', { name: '主动交互' }), answer).toBeNull();
+      expect(document.querySelector('[data-row="speakWhen"]')?.textContent, answer).toContain('未读到');
+      expect(document.querySelector('[data-row="quiet_hours"]'), answer).toBeNull();
+      expect(save).not.toHaveBeenCalled();
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('a link to 免打扰时段 lands on this row once the read failed', async () => {
+    unread('failed');
+    const goRow = vi.fn();
+    render(
+      <SettingsHost native={native} hl="quiet_hours" goRow={goRow}>
+        <SpeakGroup />
+      </SettingsHost>,
+    );
+    await act(async () => {});
+    expect(goRow).toHaveBeenCalledWith('speakWhen');
+  });
+
+  it('takes no second pick while the first is still saving', async () => {
+    const seg = await start(true, false, false);
+    let finish = () => {};
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockImplementation(
+      () => new Promise((done) => (finish = () => done({ restart: 'none', notApplied: [] }))),
+    );
+    await click(within(seg).getByRole('radio', { name: '均衡' }));
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(request.mock.calls.filter(([m, p]) => m === 'PUT' && p === '/proactive/settings')).toEqual([['PUT', '/proactive/settings', { companion_mode: true }]]);
   });
 });
 

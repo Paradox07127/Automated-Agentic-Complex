@@ -4,7 +4,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { Btn, Pill } from '../../ui';
-import { REGISTRY } from './registry';
+import { REGISTRY, rowShown } from './registry';
 import { Slab } from './Slab';
 import styles from './groups.module.css';
 
@@ -49,19 +49,15 @@ function useOutboundRows(): OutRow[] {
   const cloud = kernelCloud(model.value('kernel'), model.value('acct'));
   const grain = model.value('grain');
   const windowText = typeof grain === 'string' ? grain !== 'status' : null;
-  // A row's data is collected only while the plug-in owning the row is on.
-  const active = (id: string) => {
-    const p = REGISTRY.find((r) => r.id === id)?.plugin;
-    return !p || plugins[p];
-  };
-  const toCloud = (id: string, permitted: boolean | null = true) => allowed(active(id), on(id), permitted, cloud);
+  // A setting's data is collected only while the plug-in owning it runs.
+  const toCloud = (id: string, permitted: boolean | null = true) => allowed(rowShown(id, plugins, true), on(id), permitted, cloud);
   return [
     { key: 'shot', label: i18next.t('settings:outbound.shot'), row: 'shot', on: toCloud('shot', shot ? shot === 'granted' : null) },
     // At `status` saved_consent turns window text off whatever its own switch says.
     { key: 'wintext', label: i18next.t('settings:outbound.wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: toCloud('wintext', windowText) },
     { key: 'web', label: i18next.t('settings:outbound.web'), row: 'web', on: toCloud('web') },
     { key: 'typing', label: i18next.t('settings:outbound.typing'), row: 'typing', on: toCloud('typing') },
-    { key: 'agent_sessions', label: i18next.t('plugins:coding_sessions'), row: 'agent_sessions', on: toCloud('agent_sessions') },
+    { key: 'agent_sessions', label: i18next.t('plugins:coding_sessions'), row: 'plugins.coding_sessions', on: toCloud('agent_sessions') },
   ];
 }
 

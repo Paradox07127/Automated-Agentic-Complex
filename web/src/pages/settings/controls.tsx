@@ -39,6 +39,8 @@ export function useControls() {
     </span>
   );
   return {
+    /** 「未读到」 in place of a control whose agentd value is not read. */
+    unread: unreadMark,
     /** `set` in place of writing the row alone. */
     toggle: (id: string, label = labelOf(id), dis?: boolean, reason?: string, set?: (on: boolean) => void) =>
       unread(id) ? unreadMark(label) : (

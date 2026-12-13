@@ -79,6 +79,51 @@ describe('settings › 观察 › 每日简报', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: '启用每周简报' }).getAttribute('aria-checked')).toBe('false'));
   });
 
+  /** agentd holding the daily report off, as an earlier version could save it. */
+  const dailyOff: MockRoute[] = [{ method: 'GET', path: '/observation/briefs/settings', handler: () => ({ status: 200, body: { enabled: true, daily: false, weekly: true, minute: 540, timezone: null } }) }];
+
+  it('writes nothing when it reads the daily report off', async () => {
+    const spy = install(dailyOff);
+    const native = await demoNative(null);
+    render(
+      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await screen.findByRole('switch', { name: '启用每周简报' });
+    expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
+  });
+
+  it('turning 每日简报 on writes the daily report on with it', async () => {
+    const spy = install(dailyOff);
+    const base = await demoNative(null);
+    const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    render(
+      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await screen.findByRole('switch', { name: '启用每周简报' });
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
+    expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true });
+    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }]]));
+  });
+
+  it('says so when that write fails', async () => {
+    install([...dailyOff, { method: 'POST', path: '/observation/briefs/settings', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }]);
+    const base = await demoNative(null);
+    const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
+    render(
+      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await screen.findByRole('switch', { name: '启用每周简报' });
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toMatch(/^没有保存「每日简报功能」/));
+  });
+
   it('turns the switches read-only while agentd is down', async () => {
     install();
     const native = await demoNative(null);
