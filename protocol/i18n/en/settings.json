@@ -687,7 +687,7 @@
     "hk_pass": "click through pass-through shortcut",
     "hk_wheel": "command ring wheel shortcut",
     "hk_sel": "selection clipboard copy shortcut",
-    "hk_cmdk": "⌘K shortcut command palette",
+    "hk_cmdk": "⌘K shortcut search",
     "archive": "archive retention keep clean up 7 days 30 days trace usage",
     "datadir": "folder open",
     "delrecent": "delete recent screenshot observation",

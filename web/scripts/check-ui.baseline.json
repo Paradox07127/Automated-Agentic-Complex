@@ -403,7 +403,7 @@
   },
   "src/pages/onboarding/Steps.module.css": {
     "fontPx": 11,
-    "space": 25
+    "space": 24
   },
   "src/pages/onboarding/Steps.tsx": {
     "btn": 2,
@@ -441,7 +441,7 @@
     "space": 2
   },
   "src/pages/overview/PagePart1.css": {
-    "fontPx": 8,
+    "fontPx": 6,
     "space": 6
   },
   "src/pages/overview/RunningSection.module.css": {

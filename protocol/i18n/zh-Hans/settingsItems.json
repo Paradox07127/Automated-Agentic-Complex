@@ -241,7 +241,7 @@
     "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
     "boolRule": "可选值：true / false",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-    "palette": "命令面板",
+    "palette": "搜索",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
   }
 }

@@ -77,8 +77,8 @@ test('a save that narrows window text or screenshot consent revokes them in agen
 });
 
 test('a save that puts a global hot key on the page\'s palette shortcut is refused', () => {
-  assert.deepEqual(planSave({}, null, { hotkey_quick_input: 'command+k' }), { write: {}, effects: [], restart: 'none', error: '⌘K 已被「命令面板」占用' });
-  assert.deepEqual(planSave({}, null, { hotkey_look: 'control+k' }, 'windows'), { write: {}, effects: [], restart: 'none', error: 'Ctrl+K 已被「命令面板」占用' });
+  assert.deepEqual(planSave({}, null, { hotkey_quick_input: 'command+k' }), { write: {}, effects: [], restart: 'none', error: '⌘K 已被「搜索」占用' });
+  assert.deepEqual(planSave({}, null, { hotkey_look: 'control+k' }, 'windows'), { write: {}, effects: [], restart: 'none', error: 'Ctrl+K 已被「搜索」占用' });
   assert.equal(planSave({}, null, { hotkey_look: 'control+k' }).error, undefined);
 });
 

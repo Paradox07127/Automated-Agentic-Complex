@@ -5196,10 +5196,6 @@ export interface Resources {
     "page": {
       "finished": "首次设置已完成",
       "loading": "正在加载首次设置…",
-      "importLater": "稍后导入",
-      "importFirst": "请先导入角色包，或点击「稍后导入」",
-      "setUpLater": "稍后配置",
-      "blockerOr": "{{why}}，或点击「稍后配置」",
       "region": "首次设置 │ {{step}}",
       "steps": "首次设置的步骤",
       "backend": "后台服务",
@@ -5360,23 +5356,19 @@ export interface Resources {
       "opened": "已打开{{settings}} › {{perm}} │ 授权后返回本页面将自动重新检测",
       "openFailed": "无法打开{{settings}}，请手动检查「{{perm}}」权限。",
       "grantedNow": "{{perm}}：已授予，{{features}}现已可用",
-      "withState": "{{perm}}：{{state}}",
-      "notAsked": "尚未请求系统授权",
-      "unreadable": "未能读取权限状态",
       "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
       "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
       "usedFor": "用于{{features}}",
       "ask": "授权",
       "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
-      "openSettings": "前往系统设置",
-      "recheck": "重新检测"
+      "openSettings": "前往系统设置"
     },
     "done": {
       "noCharTitle": "配置完成",
       "noCharLead": "导入角色包后，角色将在桌面显示。",
       "title": "{{name}} 已就绪",
       "talks": "现可与 {{name}} 进行对话，其余功能可在「设置」中按需开启。",
-      "desktopOnly": "{{name}} 已启用桌面陪伴；连接模型账号后可开启对话功能。",
+      "desktopOnly": "{{name}} 已启用桌面陪伴。",
       "textOnly": "仅文字回复",
       "running": "{{name}} 已在桌面运行",
       "noOperator": "未选择角色",
@@ -5393,7 +5385,6 @@ export interface Resources {
       "missingPerms": "缺少{{list}}权限",
       "ready": "已就绪",
       "grant": "前往授权",
-      "noneOnDesk": "当前桌面未加载角色",
       "results": "设置结果",
       "calls": "与{{name}}交互方式",
       "callsAny": "与角色交互方式",
@@ -8268,7 +8259,7 @@ export interface Resources {
       "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
       "boolRule": "可选值：true / false",
       "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-      "palette": "命令面板",
+      "palette": "搜索",
       "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
     }
   };

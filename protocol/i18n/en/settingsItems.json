@@ -241,7 +241,7 @@
     "proxyRule": "Must start with http://, https://, socks5:// or socks5h:// and hold only a host and port, without credentials; or leave it empty",
     "boolRule": "Allowed values: true / false",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
-    "palette": "Quick Search",
+    "palette": "Search",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
   }
 }

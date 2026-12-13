@@ -248,7 +248,7 @@ test('settings.save writes the changed keys and refuses launch keys and bad valu
     assert.match((bad.value as { error: string }).error, /可选值：system（跟随系统）/);
     assert.deepEqual(await call('settings.save', { hk_quick: '⌃⌥H' }),
       { ok: true, value: { restart: 'none', notApplied: [], error: '⌃⌥H 已被「显示或隐藏角色」占用' } });
-    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌘K'), { ok: true, value: { ok: false, conflictWith: '命令面板' } });
+    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌘K'), { ok: true, value: { ok: false, conflictWith: '搜索' } });
     assert.deepEqual(await call('settings.validateHotkey', 'mute', '⌃A'), { ok: false, error: { code: 'unknown_setting', detail: 'mute' } });
     assert.deepEqual(await call('settings.validateProxy', 'socks5://127.0.0.1:1080'), { ok: true, value: { ok: true } });
     assert.deepEqual(await call('settings.validateProxy', 'http://u:p@h:1'), { ok: true, value: { ok: false, reason: 'credentials' } });
@@ -265,7 +265,7 @@ test('settings.validateHotkey on Windows finds a clash with the Windows defaults
     const ops = registry({ ...context(dir), platform: 'windows' }), page = new PageSession(() => {});
     const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
     assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌃⌥H'), { ok: true, value: { ok: false, conflictWith: '显示或隐藏角色' } });
-    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌃K'), { ok: true, value: { ok: false, conflictWith: '命令面板' } });
+    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌃K'), { ok: true, value: { ok: false, conflictWith: '搜索' } });
     assert.equal(planSave({}, null, { hotkey_quick_input: 'control+option+h' }, 'windows').error, 'Ctrl+Alt+H 已被「显示或隐藏角色」占用');
   } finally {
     rmSync(dir, { recursive: true, force: true });

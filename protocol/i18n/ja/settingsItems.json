@@ -241,7 +241,7 @@
     "proxyRule": "http://、https://、socks5://、socks5h:// のいずれかで始まり、ホストとポートのみを含めてください（認証情報は不可）。空欄でもかまいません",
     "boolRule": "選択できる値：true / false",
     "cannotSet": "「{{label}}」を {{value}} にはできません：{{allowed}}",
-    "palette": "クイック検索",
+    "palette": "検索",
     "hotkeyTaken": "{{keys}} は「{{other}}」で使用中です"
   }
 }
