@@ -312,7 +312,7 @@ describe('gated pages make no agentd or feed calls', () => {
   });
 
   describe('MemoryPage with AI 对话 off', () => {
-    it('draws none of the facts it cached while on, and no 记录中', async () => {
+    it('draws none of the facts it cached while on, and no header status', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       window.agenticComplex = bridge;
       const client = createQueryClient();
@@ -342,7 +342,7 @@ describe('gated pages make no agentd or feed calls', () => {
       expect(await screen.findByRole('status', { name: 'AI 对话' })).toBeTruthy();
       const text = document.body.textContent ?? '';
       expect(cached.facts.filter((f) => text.includes(f.text))).toEqual([]);
-      expect(screen.getByTestId('slot-right').textContent).not.toContain('记录中');
+      expect(screen.getByTestId('slot-right').textContent).toBe('');
     });
   });
 });

@@ -24,7 +24,7 @@
   background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-text-1) 1.5%, transparent) 0 1px, transparent 1px 3px);
 }
 
-/* Command bar status: a running square 记录中, or two bars 已暂停记忆; then 上次整理 hh:mm. */
+/* Command bar action: 记录, its switch, and the ⓘ that says when the memories were last sorted. */
 .rec {
   display: inline-flex;
   gap: 8px;
@@ -34,38 +34,19 @@
   color: var(--ef-text-1);
 }
 
-.rec i {
-  width: 8px;
-  height: 8px;
-  background: var(--ef-state-running);
+/* 因用量上限暂停 in the status slot, with two pause bars; it replaces the ⓘ. */
+.capped {
+  display: inline-flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  font: 500 12px var(--ef-font-num);
+  color: var(--ef-text-2);
 }
 
-.rec[data-off] i,
 .capped i {
   width: 9px;
   height: 10px;
   border-right: 3px solid var(--ef-text-2);
   border-left: 3px solid var(--ef-text-2);
-  background: none;
-  box-shadow: none;
   box-sizing: border-box;
-}
-
-.rec small,
-.capped {
-  font: 500 12px var(--ef-font-num);
-  color: var(--ef-text-2);
-}
-
-/* 因用量上限暂停 in the place of 上次整理, with the paused state's two bars; it does not fold with 上次整理. */
-.capped {
-  display: inline-flex;
-  gap: var(--ef-sp-6);
-  align-items: center;
-}
-
-@media (max-width: 1199px) {
-  .rec small {
-    display: none;
-  }
 }

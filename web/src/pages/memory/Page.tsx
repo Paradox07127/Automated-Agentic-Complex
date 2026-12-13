@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
@@ -17,7 +17,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Menu, Tabs } from '../../ui';
+import { Btn, InfoTip, Menu, Switch, Tabs } from '../../ui';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
@@ -49,7 +49,7 @@ function srcQuery(v: string | null): string | null {
 
 /**
  * 记忆：页签 档案（默认）/ 项目 / 回顾，开发者模式里加 管线；插件关着的页签照常在、图标是挂锁，选中后整页已关闭。
- * 顶栏是记录状态和暂停（管线换上它自己的读数），底栏是各页签自己的键位说明和操作。
+ * 顶栏是「记录」开关，上次整理在它的 ⓘ 里（管线换上它自己的读数），底栏是各页签自己的键位说明和操作。
  */
 export function MemoryPage() {
   const { state, demo, still } = useDemo();
@@ -154,7 +154,11 @@ export function MemoryPage() {
   };
   const jump = (k: 'chat' | 'obs') => go(k === 'chat' ? { page: 'chat' } : { page: 'overview', focus: 'timeline' });
 
+  // One PUT at a time: a press before agentd answers is dropped.
+  const toggling = useRef(false);
   const onRecording = async (on: boolean) => {
+    if (toggling.current) return;
+    toggling.current = true;
     try {
       const r = await put<{ paused: boolean }>('/memory/paused', { paused: !on });
       setPausedDemo(false);
@@ -162,6 +166,8 @@ export function MemoryPage() {
       toast(r.paused ? t('toast.paused') : t('toast.resumed'));
     } catch (e) {
       toast(t('toast.failed.toggle', { reason: errorText(e) }));
+    } finally {
+      toggling.current = false;
     }
   };
   const onExport = async () => {
@@ -241,25 +247,12 @@ export function MemoryPage() {
       actions={actions}
     />
   );
+  const capped = lastRun !== undefined && runs.capped && !empty;
   const rec = (
-    <span className={styles.rec} role="status" data-off={!recording || undefined}>
-      <i aria-hidden="true" />
-      {recording ? t('page.recording') : t('page.recordingPaused')}
-      {lastRun !== undefined &&
-        (runs.capped && !empty ? (
-          <span className={styles.capped} title={t('page.cappedTitle')}>
-            <i aria-hidden="true" />
-            {t('page.capped')}
-          </span>
-        ) : (
-          <small data-fold="1">
-            {lastRun != null ? (
-              <Trans t={t} i18nKey="page.lastRun" values={{ time: formatClock(lastRun) }} components={{ num: <span className="num" /> }} />
-            ) : (
-              t('page.neverRun')
-            )}
-          </small>
-        ))}
+    <span className={styles.rec}>
+      {t('page.record')}
+      <Switch size="compact" checked={recording} label={t('page.record')} disabled={offline} disabledReason={t('page.unlinked')} onChange={(on) => void onRecording(on)} />
+      {lastRun !== undefined && !capped && <InfoTip>{lastRun != null ? t('page.lastRun', { time: formatClock(lastRun) }) : t('page.neverRun')}</InfoTip>}
     </span>
   );
 
@@ -267,20 +260,17 @@ export function MemoryPage() {
     <div className={styles.page} data-page="memory">
       <PageHeaderSlot
         tabs={tabs.length > 1 && <Tabs label={t('page.viewTabs')} keys={false} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
-        right={view !== 'pipeline' && plugins.light_ai && rec}
-        action={
-          view !== 'pipeline' && !offline && plugins.light_ai && (
-            recording ? (
-              <Btn size="sm" variant="secondary" onClick={() => void onRecording(false)}>
-                {t('page.pause')}
-              </Btn>
-            ) : (
-              <Btn size="sm" variant="secondary" onClick={() => void onRecording(true)}>
-                {t('page.resume')}
-              </Btn>
-            )
+        right={
+          view !== 'pipeline' &&
+          plugins.light_ai &&
+          capped && (
+            <span className={styles.capped} role="status" aria-label={t('page.capped')} title={t('page.cappedTitle')}>
+              <i aria-hidden="true" />
+              {t('page.capped')}
+            </span>
           )
         }
+        action={view !== 'pipeline' && plugins.light_ai && rec}
       />
       {view === 'pipeline' ? (
         <PipelineView />

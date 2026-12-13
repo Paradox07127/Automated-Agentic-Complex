@@ -80,6 +80,8 @@ const sent = (method: string, prefix: string) => calls.filter(([m, p]) => m === 
 const cell = (label: string) => screen.getByRole('button', { name: label === '全部' ? /^全部(?!确认)/ : new RegExp(`^${label}`) });
 const cards = () => screen.queryAllByRole('region', { name: /^待处理记忆：/ });
 const card = (text: string) => screen.findByRole('region', { name: `待处理记忆：${text}` });
+/** The ⓘ beside 记录 that says when the memories were last sorted. */
+const lastRunTip = () => screen.queryAllByRole('tooltip', { hidden: true }).find((el) => /^上次整理|^尚未整理/.test(el.textContent ?? ''));
 /** 待确认 opens by default while it has asks; waits for its cards. */
 const openAsks = async () => await waitFor(() => expect(cards()).toHaveLength(3), { timeout: 3000 });
 /** Leaves 待确认 for 全部 once the list has loaded. */
@@ -175,7 +177,6 @@ describe('memory › 档案', () => {
     for (const g of ['档案', '偏好', '约定', '经历', '其他线索']) expect(screen.getByRole('group', { name: g })).toBeTruthy();
     const detail = screen.getByRole('complementary', { name: '这条记忆' });
     expect(within(detail).getByRole('region', { name: '来源出处' })).toBeTruthy();
-    expect(within(detail).getByRole('img', { name: /近 14 天用到 \d+ 次/ })).toBeTruthy();
     expect(document.querySelector('[data-fact] [role="button"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(within(document.querySelector(`[data-fact="${v31Id('a2')}"]`)!).getByText('30 天没用到')).toBeTruthy();
   });
@@ -200,6 +201,22 @@ describe('memory › 档案', () => {
     fireEvent.click(screen.getByRole('option', { name: '最久未用' }));
     expect(screen.queryByRole('group', { name: '偏好' })).toBeNull();
     expect(rows()).toHaveLength(18);
+  });
+
+  it('the detail says in one line how often it was used; the uses and the versions open from one row, closed at first', async () => {
+    mount(`?still=1&sel=${v31Id('p1')}`);
+    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    expect(detail.textContent).toContain('近 14 天用到 5+ 次');
+    expect(within(detail).queryByRole('heading', { name: '调用记录' })).toBeNull();
+    expect(within(detail).queryByRole('img', { name: /近 14 天用到/ })).toBeNull();
+    expect(within(detail).queryByRole('button', { name: '恢复' })).toBeNull();
+    const more = await within(detail).findByRole('button', { name: '使用明细与版本历史' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(within(detail).getByRole('img', { name: /近 14 天用到 \d+ 次/ })).toBeTruthy();
+    expect(within(detail).getByRole('region', { name: '版本历史' })).toBeTruthy();
+    fireEvent.click(within(detail).getByRole('button', { name: '恢复' }));
+    await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('p1')}`, { expected_version: expect.any(Number), text: '回答尽量简短' }]]));
   });
 
   it('a chat-sourced fact quotes the line it was read from', async () => {
@@ -273,13 +290,29 @@ describe('memory › 档案', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '这条记忆' })).toBeNull());
   });
 
-  it('暂停记录 sends PUT /memory/paused and the header says 已暂停记录', async () => {
+  it('记录 is one switch: off sends PUT /memory/paused once, on again resumes; 上次整理 sits behind its ⓘ', async () => {
     mount();
     await openAsks();
-    fireEvent.click(screen.getByRole('button', { name: '暂停记录' }));
-    await waitFor(() => expect(sent('PUT', '/memory/paused')).toEqual([['PUT', '/memory/paused', { paused: true }]]));
-    expect(await screen.findByRole('button', { name: /恢复记录/ })).toBeTruthy();
-    expect(screen.getAllByRole('status').some((el) => el.textContent?.startsWith('已暂停记录'))).toBe(true);
+    const sw = screen.getByRole('switch', { name: '记录' });
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('button', { name: /暂停记录|恢复记录/ })).toBeNull();
+    await waitFor(() => expect(lastRunTip()?.textContent).toMatch(/^上次整理 \d{2}:\d{2}$/));
+    // A second press before agentd answers sends nothing more.
+    fireEvent.click(sw);
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('false'));
+    expect(sent('PUT', '/memory/paused')).toEqual([['PUT', '/memory/paused', { paused: true }]]);
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
+    expect(sent('PUT', '/memory/paused').at(-1)).toEqual(['PUT', '/memory/paused', { paused: false }]);
+  });
+
+  it('disconnected: 记录 stays in place, off-limits, and says why', async () => {
+    mount('?still=1&demo=disconnected');
+    const sw = await screen.findByRole('switch', { name: '记录' }, { timeout: 3000 });
+    expect(sw.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(sw);
+    expect(sent('PUT', '/memory/paused')).toEqual([]);
   });
 
   it('a /feed memory event re-reads the facts', async () => {
@@ -346,31 +379,22 @@ describe('memory › demos', () => {
     expect(rows()).toEqual([]);
   });
 
-  it('paused: 恢复记录 in the command bar and the header says 已暂停记录', async () => {
+  it('paused: the 记录 switch is off', async () => {
     mount('?still=1&demo=paused');
     await openAsks();
-    expect(screen.getByRole('button', { name: /恢复记录/ })).toBeTruthy();
-    expect(screen.getAllByRole('status').some((el) => el.textContent?.startsWith('已暂停记录'))).toBe(true);
+    expect(screen.getByRole('switch', { name: '记录' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('usage_cap: 因用量上限暂停 stands in for 上次整理 and points to 设置 › 内核 › 用量上限', async () => {
     mount('?still=1&demo=usage_cap');
-    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('因用量上限暂停'))).toBe(true));
-    const status = screen.getAllByRole('status').find((el) => el.textContent?.includes('因用量上限暂停'));
-    expect(status?.textContent).not.toContain('上次整理');
-    expect(status?.querySelector('[title*="设置 › 内核 › 用量上限"]')).toBeTruthy();
-  });
-
-  it('usage_cap: the notice stays out of the part that folds below 1200 px', async () => {
-    mount('?still=1&demo=usage_cap');
-    const notice = await screen.findByTitle(/设置 › 内核 › 用量上限/, undefined, { timeout: 3000 });
-    expect(notice.closest('small[data-fold]')).toBeNull();
-    expect(notice.closest('[role="status"]')).not.toBeNull();
+    const status = await screen.findByRole('status', { name: '因用量上限暂停' }, { timeout: 3000 });
+    expect(status.getAttribute('title')).toContain('设置 › 内核 › 用量上限');
+    expect(lastRunTip()).toBeUndefined();
   });
 
   it('a /feed memory paused event re-reads the last consolidation', async () => {
     mount();
-    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('上次整理'))).toBe(true));
+    await waitFor(() => expect(lastRunTip()).toBeTruthy());
     const reads = () => sent('GET', '/memory/runs?').length;
     const before = reads();
     act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'paused' }) }));
@@ -390,9 +414,9 @@ describe('memory › demos', () => {
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
-  it('no usage_cap: the status says 上次整理 and not 因用量上限暂停', async () => {
+  it('no usage_cap: the ⓘ says 上次整理 and nothing says 因用量上限暂停', async () => {
     mount();
-    await waitFor(() => expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('上次整理'))).toBe(true));
+    await waitFor(() => expect(lastRunTip()).toBeTruthy());
     expect(document.body.textContent).not.toContain('因用量上限暂停');
   });
 });

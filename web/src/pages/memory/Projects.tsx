@@ -7,26 +7,24 @@ import { formatClock } from '../../domain/time';
 import { secToMs } from '../../domain/units';
 import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, ErrBar, InfoTip, SearchField, Skel, TextArea } from '../../ui';
-import { IndexCell } from '../../ui/game';
+import { Btn, Empty, ErrBar, InfoTip, SearchField, SecHead, Skel, TextArea } from '../../ui';
 import { Frame, Line, Lines, Note, Spacer } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
-import { LeftCol } from './Index';
 import { ymd } from './model';
-import { Block, DetailCol, DetailHead, Kv, List, Lnk, Panel, Row, Sep, Glyph, useNarrow, type GlyphName } from './parts';
+import { Block, DetailCol, DetailHead, Kv, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
 
 export type WorkTask = MemoryTasksResponse['tasks'][number];
 type WorkSession = MemoryTaskResponse['sessions'][number];
 
 type Status = 'active' | 'parked' | 'done' | 'uncertain';
-/** worklog.py task statuses, in the order the cells are listed. */
-const STATUS: ReadonlyArray<{ id: Status; icon: GlyphName }> = [
-  { id: 'active', icon: 'arrow' },
-  { id: 'parked', icon: 'pause' },
-  { id: 'done', icon: 'check' },
-  { id: 'uncertain', icon: 'dots' },
+/** worklog.py task statuses, in the order the groups are listed, with each group's micro label. */
+const STATUS: ReadonlyArray<{ id: Status; en: string }> = [
+  { id: 'active', en: 'Active' },
+  { id: 'parked', en: 'Parked' },
+  { id: 'done', en: 'Done' },
+  { id: 'uncertain', en: 'Uncertain' },
 ];
 
 /** Search over the title, goal and progress, as the fact list searches its text. */
@@ -45,20 +43,17 @@ export interface ProjectsProps {
   onSession: (id: string, at: number) => void;
 }
 
-/** 项目：左栏四种状态，中栏「00.101 名称 / 项目 日期 会话数」行，右栏目标、进展、下一步和会话；目标记错了可以改。 */
+/** 项目：搜索和按状态分组的「00.101 名称 / 项目 日期 会话数」行（空组不列），右栏目标、进展、下一步和会话；目标记错了可以改。 */
 export function Projects({ tasks, error, onRetry, initialQ, onSession }: ProjectsProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
-  const [status, setStatus] = useState<Status | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const all = [...(tasks ?? [])].sort((a, b) => STATUS.findIndex((s) => s.id === a.status) - STATUS.findIndex((s) => s.id === b.status) || b.last_at - a.last_at);
-  const cur = status ?? STATUS.find((s) => all.some((x) => x.status === s.id))?.id ?? 'active';
-  const shown = all.filter((x) => x.status === cur && projectMatches(x, q));
+  const shown = all.filter((x) => projectMatches(x, q));
   const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
   const statusName = (s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
-  const label = statusName(cur);
 
   let list;
   if (error != null) list = <List>{<ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
@@ -69,47 +64,49 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
       </List>
     );
   else if (tasks.length === 0) list = <List>{<Empty size="compact" title={t('projects.none')} />}</List>;
-  else if (shown.length === 0) list = <List>{<Empty inline title={q.trim() ? t('projects.noMatch') : t(`projects.emptyStatus.${cur}`)} {...(q.trim() ? { action: <Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk> } : {})} />}</List>;
+  else if (shown.length === 0) list = <List>{<Empty inline title={t('projects.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} />}</List>;
   else
     list = (
-      <List label={label}>
-        {shown.map((task) => (
-          <div key={task.id} data-project={task.id}>
-            <Row
-              selected={open?.id === task.id}
-              lead={<Glyph name="folder" size={18} />}
-              title={
-                <>
-                  <span className={detail.code} aria-hidden="true">
-                    {`00.1${String(all.indexOf(task) + 1).padStart(2, '0')}`}
-                  </span>
-                  {task.title}
-                </>
-              }
-              sub={
-                <>
-                  <span>{task.project ?? '—'}</span>
-                  <span className="num">{ymd(secToMs(task.last_at))}</span>
-                  <span>
-                    <Trans t={t} i18nKey="projects.sessions" values={{ n: task.sessions }} components={{ num: <span className="num" /> }} />
-                  </span>
-                </>
-              }
-              onClick={() => (setSel(task.id), setDrawer(narrow))}
-            />
-          </div>
-        ))}
+      <List label={t('common:nav.projects')}>
+        {STATUS.map((s) => {
+          const rows = shown.filter((x) => x.status === s.id);
+          return rows.length === 0 ? null : (
+            <div key={s.id} role="group" aria-label={statusName(s.id)} className={styles.grp}>
+              <SecHead title={statusName(s.id)} count={rows.length} micro={s.en} />
+              {rows.map((task) => (
+                <div key={task.id} data-project={task.id}>
+                  <Row
+                    selected={open?.id === task.id}
+                    lead={<Glyph name="folder" size={18} />}
+                    title={
+                      <>
+                        <span className={detail.code} aria-hidden="true">
+                          {`00.1${String(all.indexOf(task) + 1).padStart(2, '0')}`}
+                        </span>
+                        {task.title}
+                      </>
+                    }
+                    sub={
+                      <>
+                        <span>{task.project ?? '—'}</span>
+                        <span className="num">{ymd(secToMs(task.last_at))}</span>
+                        <span>
+                          <Trans t={t} i18nKey="projects.sessions" values={{ n: task.sessions }} components={{ num: <span className="num" /> }} />
+                        </span>
+                      </>
+                    }
+                    onClick={() => (setSel(task.id), setDrawer(narrow))}
+                  />
+                </div>
+              ))}
+            </div>
+          );
+        })}
       </List>
     );
 
   return (
-    <div className={styles.body} data-wide={!open || undefined}>
-      <LeftCol label={t('projects.statusCol')}>
-        <Sep en="Work / Memory" />
-        {STATUS.map((s, i) => (
-          <IndexCell key={s.id} i={i} icon={<Glyph name={s.icon} />} label={statusName(s.id)} count={tasks ? tasks.filter((x) => x.status === s.id).length : '—'} pressed={cur === s.id} onClick={() => (setStatus(s.id), setSel(null), setDrawer(false))} />
-        ))}
-      </LeftCol>
+    <div className={styles.body} data-wide={!open || undefined} data-flat="">
       <section className={styles.ccol} aria-label={t('common:nav.projects')}>
         <div className={styles.crow}>
           <span className={styles.search}>

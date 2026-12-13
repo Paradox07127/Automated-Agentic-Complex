@@ -1,4 +1,4 @@
-/* 三栏：左分类 252 │ 中条目 │ 右详情 clamp(340, 28vw, 430)；1200 以下左栏 214、详情收成抽屉。项目和回顾用同一骨架。 */
+/* 三栏：左分类 252 │ 中条目 │ 右详情 clamp(340, 28vw, 430)；1200 以下左栏 214、详情收成抽屉。回顾用同一骨架，项目不要左栏。 */
 .body {
   position: relative;
   display: grid;
@@ -9,6 +9,19 @@
 
 .body[data-wide] {
   grid-template-columns: 252px minmax(0, 1fr);
+}
+
+/* 项目 has no left column: the list starts at the page margin. */
+.body[data-flat] {
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 430px);
+}
+
+.body[data-flat][data-wide] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.body[data-flat] .ccol {
+  padding-left: var(--ef-page-pad);
 }
 
 /* With `?owner=`: whose own memories these are, over the user's nameplate. */
@@ -88,6 +101,10 @@
   .body,
   .body[data-wide] {
     grid-template-columns: 214px minmax(0, 1fr);
+  }
+
+  .body[data-flat] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ccol {

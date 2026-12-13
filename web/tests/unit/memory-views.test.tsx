@@ -123,7 +123,7 @@ describe('记忆页', () => {
     await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', '/memory/tasks/task-hostlink', { expected_revision: expect.any(Number), goal: '断线 3 秒内恢复会话' }]]));
   });
 
-  it('搁置 lists its own projects', async () => {
+  it('项目 lists every project grouped by status, skips the empty groups and has no status cells', async () => {
     const bridge = getBridge();
     const read = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: 'GET', path: string, body?: unknown) => {
@@ -133,9 +133,14 @@ describe('记忆页', () => {
       return { ...r, body: { ...(r.body as object), tasks: [...tasks, { ...tasks[0]!, id: 'task-parked', title: '整理周报模板', status: 'parked' }] } };
     }) as typeof bridge.agentd.request);
     mount('&view=projects');
-    await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
-    fireEvent.click(screen.getByRole('button', { name: /^搁置/ }));
-    await waitFor(() => expect(projects()).toEqual(['task-parked']));
+    await waitFor(() => expect(projects()).toEqual(['task-hostlink', 'task-parked']), { timeout: 3000 });
+    expect(within(screen.getByRole('group', { name: '进行中' })).getByText('修复 HostLink 断线重连')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: '搁置' })).getByText('整理周报模板')).toBeTruthy();
+    for (const empty of ['完成', '不确定']) expect(screen.queryByRole('group', { name: empty })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '状态' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^搁置/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /整理周报模板/ }));
+    expect(within(await screen.findByRole('complementary', { name: '这个项目' })).getByText('整理周报模板')).toBeTruthy();
   });
 
   it('a search on 项目 filters the projects', async () => {
@@ -189,6 +194,19 @@ describe('记忆页', () => {
     fireEvent.click(within(detail).getByRole('button', { name: /^保存/ }));
     await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH').at(-1)?.[2]).toEqual({ expected_revision: task.revision + 1, goal: '断线后 10 秒内恢复' }));
     await waitFor(() => expect(within(detail).queryByRole('textbox', { name: '目标' })).toBeNull());
+  });
+
+  it('a memory detail shows its id only in 开发者模式', async () => {
+    const id = v31Id('p1');
+    setDevMode(false);
+    mount(`&view=about&sel=${id}`);
+    let detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    expect(detail.textContent).not.toContain(id.slice(0, 6));
+    cleanup();
+    setDevMode(true);
+    mount(`&view=about&sel=${id}`);
+    detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    expect(detail.textContent).toContain(id.slice(0, 6));
   });
 
   it('has no 管线 tab with 开发者模式 off, and ?view=pipeline opens 档案', async () => {

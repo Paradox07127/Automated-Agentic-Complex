@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock, type Fact } from '../../domain';
 import { DAY } from '../../domain/units';
-import { Btn, Menu, Pill, TextArea } from '../../ui';
+import { Btn, Fold, Menu, Pill, TextArea } from '../../ui';
+import { useDevMode } from '../../shell/devMode';
 import { useEvidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Kv, Lnk, PANEL, Quote, SrcMark } from './parts';
@@ -112,7 +113,10 @@ export interface DetailProps {
   onClose?: () => void;
 }
 
-/** 这条记忆：标题条、正文（修改时是文本框）、来源和记下时间、出处、她用到它、版本历史；底部修改、锁定和不再提及、危险红删除。 */
+/**
+ * 这条记忆：标题条（编号只在开发者模式）、正文（修改时是文本框）、来源、记下时间和近 14 天用到几次、出处，
+ * 用到明细和版本历史收在一个默认收起的折叠行里；底部修改、锁定和不再提及、危险红删除。
+ */
 export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark, onJump, onClose }: DetailProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [draft, setDraft] = useState(f.text);
@@ -133,6 +137,9 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
   const cat = CATS.find((c) => c.id === catOf(f));
   const spark = useSpark(f, now);
   const versions = useVersions(f).data;
+  const history = versions != null && versions.length > 1;
+  const recent = recentText(f, now);
+  const dev = useDevMode();
   const save = () => {
     const sent = draft;
     const text = sent.trim();
@@ -184,7 +191,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
     </>
   );
   return (
-    <Frame id={f.id} head={<DetailHead title={cat ? catName(cat.id) : ''} micro={`${cat?.en ?? ''} / ${f.id.slice(0, 6)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={f.id} head={<DetailHead title={cat ? catName(cat.id) : ''} micro={dev ? `${cat?.en ?? ''} / ${f.id.slice(0, 6)}` : (cat?.en ?? '')} {...(onClose ? { onClose } : {})} />} foot={foot}>
         {editing && base.version !== f.version && (
           <Note>
             {t('detail.updatedElsewhere', { text: factText(f) })} <Lnk onClick={reload}>{t('detail.loadLatest')}</Lnk>
@@ -232,44 +239,52 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
               {ymd(f.recorded_at)} {formatClock(f.recorded_at)}
             </span>
           </Kv>
+          <Kv k={t('detail.usage')}>
+            {recent != null || (f.uses.length > 0 && !isDormant(f)) ? (
+              <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(recent ?? '0', 10)} values={{ n: recent ?? 0 }} components={{ num: <span className="num" /> }} />
+            ) : isDormant(f) ? (
+              t('detail.dormantNote')
+            ) : (
+              t('detail.neverUsed')
+            )}
+          </Kv>
         </div>
         <Block title={t('detail.evidence')}>
           <Source fact={f} now={now} onJump={onJump} />
         </Block>
-        <Block
-          title={t('detail.uses')}
-          note={<Trans t={t} i18nKey="detail.usesNote" values={{ n: recentText(f, now) ?? 0 }} components={{ num: <span className="num" /> }} />}
-        >
-          <UseAxis spark={spark} now={now} />
-          {f.uses.length > 0 ? (
-            <Lines>
-              {f.uses.slice(0, 3).map((u) => (
-                <Line key={`${u.line_id}-${u.at}`} at={stamp(u.at, now)}>
-                  {t(`detail.use.${u.how}`)}
-                </Line>
-              ))}
-            </Lines>
-          ) : (
-            <Note>{isDormant(f) ? t('detail.dormantNote') : t('detail.neverUsed')}</Note>
-          )}
-        </Block>
-        {versions && versions.length > 1 && (
-          <Block
-            title={t('detail.versions')}
-            note={<Trans t={t} i18nKey="detail.versionCount" count={versions.length} components={{ num: <span className="num" /> }} />}
-          >
-            <Lines>
-              {versions.toReversed().map((v) => (
-                <Line
-                  key={v.version}
-                  at={v.by ? `${stamp(v.at * 1000, now)} │ ${byText(v.by)}` : stamp(v.at * 1000, now)}
-                  end={v.version === f.version ? <Note>{t('detail.current')}</Note> : v.text !== f.text && <Lnk onClick={() => void onSave(v.text, f)}>{t('detail.restore')}</Lnk>}
-                >
-                  {v.text}
-                </Line>
-              ))}
-            </Lines>
-          </Block>
+        {(f.uses.length > 0 || history) && (
+          <Fold label={t('detail.history')}>
+            {f.uses.length > 0 && (
+              <Block title={t('detail.uses')}>
+                <UseAxis spark={spark} now={now} />
+                <Lines>
+                  {f.uses.slice(0, 3).map((u) => (
+                    <Line key={`${u.line_id}-${u.at}`} at={stamp(u.at, now)}>
+                      {t(`detail.use.${u.how}`)}
+                    </Line>
+                  ))}
+                </Lines>
+              </Block>
+            )}
+            {history && (
+              <Block
+                title={t('detail.versions')}
+                note={<Trans t={t} i18nKey="detail.versionCount" count={versions.length} components={{ num: <span className="num" /> }} />}
+              >
+                <Lines>
+                  {versions.toReversed().map((v) => (
+                    <Line
+                      key={v.version}
+                      at={v.by ? `${stamp(v.at * 1000, now)} │ ${byText(v.by)}` : stamp(v.at * 1000, now)}
+                      end={v.version === f.version ? <Note>{t('detail.current')}</Note> : v.text !== f.text && <Lnk onClick={() => void onSave(v.text, f)}>{t('detail.restore')}</Lnk>}
+                    >
+                      {v.text}
+                    </Line>
+                  ))}
+                </Lines>
+              </Block>
+            )}
+          </Fold>
         )}
     </Frame>
   );
