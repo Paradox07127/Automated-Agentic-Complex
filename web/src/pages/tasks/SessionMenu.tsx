@@ -7,7 +7,7 @@ import i18next from '../../i18n';
 import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Field, Menu } from '../../ui';
 import { failMessage } from './actions';
-import form from './CreateForm.module.css';
+import styles from './SessionMenu.module.css';
 
 /** own.py TITLE_MAX. */
 const TITLE_MAX = 80;
@@ -94,7 +94,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
             </>
           }
         >
-          <label className={form.field}>
+          <label className={styles.field}>
             {t('session.titleLabel')}
             <Field label={t('session.titleLabel')} value={title} maxLength={TITLE_MAX + 20} onChange={setTitle} />
           </label>

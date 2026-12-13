@@ -13,10 +13,11 @@
     "dispatchFailed": "Couldn’t assign: {{reason}}",
     "newSchedule": "New Scheduled Task",
     "empty": {
-      "run": "No tasks running",
-      "sched": "No scheduled tasks yet",
+      "run": "Tell {{who}} what you need in the chat. Anything that takes a while is listed here.",
+      "sched": "In the chat, tell {{who}} something like “Do the weekly report every Friday afternoon”, and a suggested scheduled task shows up here.",
       "done": "No past tasks yet"
     },
+    "openChat": "Open Chat",
     "codeOff": "Agent Sessions is off in Settings › Awareness, so Claude Code and Codex sessions aren’t shown here.",
     "readFailed": {
       "sched": "Couldn’t load scheduled tasks",
@@ -230,20 +231,6 @@
       "read_only": "Claude Code asks you to approve each change; Codex runs in a read-only sandbox",
       "workspace_write": "Claude Code accepts changes on its own; Codex can change files in this folder"
     }
-  },
-  "createForm": {
-    "kind": "Task type",
-    "brief": "Details",
-    "goal": "Linked Goal",
-    "noGoal": "None",
-    "artifactTip": "A path relative to the output folder, ending in md, txt, csv or json.",
-    "noArtifactNote": "Without an expected output, the result waits for your review",
-    "dirPlaceholder": "No folder chosen yet",
-    "noPicker": "Choosing a folder isn’t supported here"
-  },
-  "createDialog": {
-    "title": "New Task",
-    "submit": "Assign"
   },
   "editor": {
     "title": {

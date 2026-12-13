@@ -1,12 +1,12 @@
-// The bottom bar: 派发任务 / 新建定时任务 over the list, a line saying what the right-hand button does (none for a schedule:
-// its delete dialog says what goes with it), then the actions for the selection (or 取消 / 派出去 · 保存 while editing).
+// The bottom bar: 派发任务 / 新建定时任务 over the list in 开发者模式, a line saying what the right-hand button does (none for a
+// schedule: its delete dialog says what goes with it), then the actions for the selection (or 取消 / 派出去 · 保存 while editing).
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
-import { Btn, IconBtn, InfoTip } from '../../ui';
+import { Btn, DevMark, IconBtn, InfoTip } from '../../ui';
 import type { EditDraft } from './draft';
 import type { TasksTab } from './params';
 import type { TaskDesk } from './useTaskDesk';
@@ -15,10 +15,12 @@ import styles from './Bar.module.css';
 /** jobs.py resume takes a note only in these states. */
 const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected'];
 
+/** The editor for a new task or schedule, a developer tool: new tasks are told to her in the chat. */
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Btn variant="ghost" kbd={keyText('⌘N')} onClick={onClick}>
       {label}
+      <DevMark />
     </Btn>
   );
 }
@@ -79,7 +81,7 @@ export function BottomBar(p: BottomBarProps) {
     ) : null;
     const stopped = task.status === 'cancelled' || desk.view.stopped[task.id] != null;
     if (ended) {
-      tip = t('bottom.tip.ended');
+      if (p.dev) tip = t('bottom.tip.ended');
       const more = task.source === 'role' && !stopped && ['failed', 'rejected', 'interrupted'].includes(task.status) || (stopped && canContinue(task));
       right = (
         <>
@@ -90,9 +92,11 @@ export function BottomBar(p: BottomBarProps) {
               {t('bottom.noteContinue')}
             </Btn>
           )}
-          <Btn variant="ghost" tail="refresh" onClick={p.onAgain}>
-            {t('bottom.again')}
-          </Btn>
+          {p.dev && (
+            <Btn variant="ghost" tail="refresh" onClick={p.onAgain}>
+              {t('bottom.again')}
+            </Btn>
+          )}
         </>
       );
     } else {
@@ -138,7 +142,7 @@ export function BottomBar(p: BottomBarProps) {
   }
   return (
     <div className={styles.bot} data-tasks-bar="">
-      <span className={styles.left}>{!p.draft && !p.empty && <NewButton label={p.newLabel} onClick={p.onNew} />}</span>
+      <span className={styles.left}>{p.dev && !p.draft && !p.empty && <NewButton label={p.newLabel} onClick={p.onNew} />}</span>
       <span className={styles.tip}>{tip}</span>
       <span className={styles.right}>{right}</span>
     </div>

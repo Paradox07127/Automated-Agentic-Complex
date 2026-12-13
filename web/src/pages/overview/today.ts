@@ -32,7 +32,6 @@ export interface DayLine {
 export interface TodayParams {
   sel: string | null;
   open: string | null;
-  create: 'role' | 'code' | 'sched' | null;
   ep: string | null;
   day: string | null;
   sum: string | null;
@@ -40,9 +39,7 @@ export interface TodayParams {
 
 export function parseTodayParams(search: string): TodayParams {
   const q = new URLSearchParams(search);
-  const c = q.get('create');
-  const create = c === 'role' || c === 'code' || c === 'sched' ? c : null;
-  return { sel: q.get('sel'), open: q.get('open'), create, ep: q.get('ep'), day: q.get('day'), sum: q.get('sum') };
+  return { sel: q.get('sel'), open: q.get('open'), ep: q.get('ep'), day: q.get('day'), sum: q.get('sum') };
 }
 
 /**

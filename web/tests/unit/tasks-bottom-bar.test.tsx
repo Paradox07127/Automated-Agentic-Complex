@@ -1,4 +1,4 @@
-// The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用; no 跳转终端 back to this page.
+// The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用; no 跳转终端 back to this page; new tasks only in 开发者模式.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Schedule } from '../../src/domain/schedules';
@@ -37,5 +37,17 @@ describe('tasks bottom bar', () => {
     render(<BottomBar {...base} task={pick(v.tasks, T2)} desk={{ ...desk, view: v } as TaskDesk} />);
     expect(screen.getByRole('button', { name: '停止任务' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '跳转终端' })).toBeNull();
+  });
+
+  it('outside 开发者模式 offers no 派发任务 and no 再派一次; in it both are there, the new entry marked DEV', () => {
+    const ended = view.tasks.find((t) => ['done', 'failed', 'stopped'].includes(view.effective[t.id] ?? ''))!;
+    const ui = render(<BottomBar {...base} task={ended} />);
+    expect(screen.queryByRole('button', { name: /派发任务/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /再派一次/ })).toBeNull();
+    ui.unmount();
+    render(<BottomBar {...base} task={ended} dev />);
+    const add = screen.getByRole('button', { name: /派发任务/ });
+    expect(add.querySelector('[data-stub="DevMark"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /再派一次/ })).toBeTruthy();
   });
 });

@@ -57,9 +57,9 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | Goal | How It Works |
 | --- | --- |
 | Chat casually | Use quick input (`⌃⌥Space` / `Ctrl+Alt+Space`), push-to-talk, or open/resume conversations on **Chat** (`对话`, `⌘2` / `Ctrl+2`). |
-| Delegate a task | Enable **Tasks & Schedules** and authorize at least one folder, then state your goal, constraints, and expected output. Track run status, questions, approvals, and text deliverables on **Tasks** or **Briefing**; inspect step details under **Diagnostics** (developer mode). |
-| Dispatch an agent session | Launch Claude Code or Codex with a chosen working directory and permission mode from **Tasks**, **Briefing**, or **Home** quick actions. |
-| Reminders & schedules | Ask the character to set a reminder; due reminders pop up as desktop bubbles (appearing marks a one-shot reminder seen/done). Snooze, edit, or cancel via chat or **Briefing**. Configure recurring or session-triggered schedules on **Tasks**. |
+| Delegate a task | Enable **Tasks & Schedules** and authorize at least one folder, then tell the character in chat your goal, constraints, and expected output; she decides whether to run it in the background. On **Tasks** or **Briefing**, check progress, answer questions, approve, stop, and read text deliverables; inspect step details under **Diagnostics** (developer mode). |
+| Dispatch an agent session | Tell the character in chat what Claude Code or Codex should do and she dispatches it; follow role tasks and agent sessions together on **Tasks**. The form that picks the tool, working directory, and permission mode directly is on **Tasks** in developer mode only. |
+| Reminders & schedules | Ask the character to set a reminder; due reminders pop up as desktop bubbles (appearing marks a one-shot reminder seen/done). Snooze, edit, or cancel via chat or **Briefing**. For recurring or session-triggered work, tell the character in chat (e.g. "tidy up the weekly report every Friday afternoon") and she proposes a schedule; enable it, or change its time and instructions, on **Tasks**. |
 
 ### AI Engines, Accounts & Per-Purpose Routing
 

@@ -106,18 +106,18 @@ describe('tasks page 定时 tab', () => {
   const list = () => screen.findByRole('region', { name: '任务列表' });
   const detail = () => screen.getByRole('region', { name: '详情' });
 
-  it('新建定时任务 sits once in the bottom bar; an empty list keeps only the one in its empty state', async () => {
+  it('in 开发者模式 新建定时任务 sits once in the bottom bar; an empty list keeps only the one in its empty state', async () => {
     install();
     const bottom = bar();
     mountTasks('', bottom);
     await within(await list()).findByText('日报');
-    expect(screen.getAllByRole('button', { name: '新建定时任务' })).toEqual([within(bottom).getByRole('button', { name: '新建定时任务' })]);
+    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toEqual([within(bottom).getByRole('button', { name: /新建定时任务/ })]);
     cleanup();
     bottom.replaceChildren();
     mountTasks('&state=empty', bottom);
-    await screen.findByText('尚无定时任务');
-    expect(screen.getAllByRole('button', { name: '新建定时任务' })).toHaveLength(1);
-    expect(within(bottom).queryByRole('button', { name: '新建定时任务' })).toBeNull();
+    await screen.findByText(/每周五下午整理周报/);
+    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toHaveLength(1);
+    expect(within(bottom).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
     bottom.remove();
   });
 
@@ -220,7 +220,7 @@ describe('tasks page 定时 tab', () => {
     const bottom = bar();
     mountTasks('', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(bottom).getByRole('button', { name: '新建定时任务' }));
+    fireEvent.click(within(bottom).getByRole('button', { name: /新建定时任务/ }));
     const form = await screen.findByRole('form', { name: /新建/ });
     fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '晨间待办检查' } });
     fireEvent.change(within(form).getByLabelText('执行指令'), { target: { value: '梳理今日优先事项' } });

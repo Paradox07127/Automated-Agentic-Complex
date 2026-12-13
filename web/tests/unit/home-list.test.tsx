@@ -115,8 +115,8 @@ describe('home right list', () => {
     act(() => far.focus());
     expect(slot(far).hasAttribute('data-out')).toBe(false);
     expect(top(far) + 64).toBeLessThan(LIST.bottom - LIST.fade + 270);
-    act(() => key(list, '派发任务').focus());
-    expect(top(key(list, '派发任务'))).toBe(listKey(0, 0).box.top);
+    act(() => key(list, '搜索').focus());
+    expect(top(key(list, '搜索'))).toBe(listKey(0, 0).box.top);
   });
 
   it('moves focus a row with the arrow keys and across with left and right', async () => {

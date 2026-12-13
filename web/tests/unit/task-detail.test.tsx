@@ -1,9 +1,7 @@
 // 任务页右侧详情：审批纸在她停住的那一步里、放开范围的说法按任务种类、Esc 不拒绝、复核、失败原因、版本链和「回到上一版」。
-import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import type { TasksBase } from '../../src/data/tasksBase';
 import type { Approval, Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
@@ -11,8 +9,6 @@ import { A2, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/
 import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
-import { CreateDialog } from '../../src/pages/tasks/CreateDialog';
-import { draftFor } from '../../src/pages/tasks/CreateForm';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
@@ -238,42 +234,6 @@ describe('the viewed receipt watches the delivery itself', () => {
     const node = nodes[0] as HTMLElement;
     expect(getComputedStyle(node).display).not.toBe('contents');
     expect(within(node).getByRole('group', { name: '产物' })).toBeTruthy();
-  });
-});
-
-describe('create dialog', () => {
-  it('opens as a Dialog with a full title and ⌘↵ submits', async () => {
-    const client = createQueryClient();
-    const onCreated = vi.fn();
-    const draft = { ...draftFor('code'), brief: '验证报表差异', cwd: { handle: 'h-1', displayName: 'agent' } };
-    render(
-      <QueryClientProvider client={client}>
-        <CreateDialog draft={draft} setDraft={() => {}} goals={[]} push={() => {}} onCreated={onCreated} />
-      </QueryClientProvider>,
-    );
-    const dialog = screen.getByRole('dialog');
-    expect(dialog.closest('[data-stub="Dialog"]')).not.toBeNull();
-    expect(document.querySelector('[data-stub="Modal"]')).toBeNull();
-    expect(within(dialog).getByRole('heading').textContent).toBe('新建任务');
-    expect(dialog.textContent).not.toContain('NEW');
-    fireEvent.keyDown(within(dialog).getByDisplayValue(draft.brief), { key: 'Enter', metaKey: true });
-    await waitFor(() => expect(onCreated).toHaveBeenCalled());
-  });
-
-  it('⌘↵ that commits an IME candidate does not submit', async () => {
-    const client = createQueryClient();
-    const onCreated = vi.fn();
-    const draft = { ...draftFor('code'), brief: '验证报表差异', cwd: { handle: 'h-1', displayName: 'agent' } };
-    render(
-      <QueryClientProvider client={client}>
-        <CreateDialog draft={draft} setDraft={() => {}} goals={[]} push={() => {}} onCreated={onCreated} />
-      </QueryClientProvider>,
-    );
-    const field = within(screen.getByRole('dialog')).getByDisplayValue(draft.brief);
-    const ime = fireEvent.keyDown(field, { key: 'Enter', metaKey: true, isComposing: true });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(ime).toBe(true);
-    expect(onCreated).not.toHaveBeenCalled();
   });
 });
 

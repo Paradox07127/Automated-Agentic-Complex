@@ -55,15 +55,12 @@ function mount(search = '') {
 }
 
 describe('今天', () => {
-  it('sel and create open on the tasks page, in place of this page in history', async () => {
+  it('sel opens on the tasks page, in place of this page in history', async () => {
     const router = mount(`&sel=${T1}`);
     await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'), { timeout: 3000 });
     expect(new URLSearchParams(router.state.location.searchStr).get('sel')).toBe(T1);
     expect(router.history.length).toBe(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-    const again = mount('&create=role');
-    await waitFor(() => expect(again.state.location.pathname).toBe('/tasks'), { timeout: 3000 });
-    expect(new URLSearchParams(again.state.location.searchStr).get('create')).toBe('role');
   });
 
   it('a jump to another page does not open its sel here while this page is still shown', async () => {

@@ -781,13 +781,19 @@ describe('groups follow live state and the agentd-off lock', () => {
       render(<SettingsHost native={native}>{children}</SettingsHost>);
     }
 
-    it('lists ⌘N 派发任务 only while personal_agent is on', async () => {
+    it('lists ⌘N 派发任务 only in 开发者模式 while personal_agent is on', async () => {
+      setDevMode(true);
       await host(<KeysGroup />);
       expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
       cleanup();
       pluginsOn('personal_agent');
       await host(<KeysGroup />);
       expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
+      cleanup();
+      setDevMode(false);
+      await host(<KeysGroup />);
+      expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
+      expect(document.querySelector('[data-row="hk_cmdk"]')).not.toBeNull();
     });
 
     it("About shows the restarted agentd's PID", async () => {

@@ -12,6 +12,7 @@ import { getBridge } from '../bridge';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { HelpPanel } from '../features/help';
 import { GuideLayer } from '../guide/GuideLayer';
+import { isDevMode } from './devMode';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -106,9 +107,9 @@ export function Layout() {
         setPalette((p) => !p);
         return;
       }
-      // ⌘N 派发任务 from any page; the tasks page handles it first, and an open dialog or sheet keeps it.
+      // ⌘N 派发任务 from any page, in 开发者模式 only; the tasks page handles it first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
-        if (e.defaultPrevented || !getPlugins().personal_agent) return;
+        if (e.defaultPrevented || !getPlugins().personal_agent || !isDevMode()) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);

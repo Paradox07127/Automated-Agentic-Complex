@@ -4,7 +4,7 @@ import type { PluginId } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
 /** What a key does in place, rather than open a page. */
-export type ActId = 'dispatch' | 'search' | 'quickInput' | 'look' | 'stopSpeech';
+export type ActId = 'search' | 'quickInput' | 'look' | 'stopSpeech';
 
 /** A key of the right-hand list. An action whose plug-in is off is off with its 已关闭 reason; a page key whose plug-in
  *  is off keeps its place with the 已关闭 mark and still opens the page. */
@@ -31,7 +31,6 @@ const named = (title: () => string, spec: Omit<RightSpec, 'title'>): RightSpec =
 
 /** Top to bottom, two a row: the actions, the sub-views used most, settings, then the developer views. */
 export const RIGHT: readonly RightSpec[] = [
-  named(() => i18next.t('common:actions.assignTask'), { id: 'dispatch', icon: 'plus', hotkey: '⌘N', plugin: 'personal_agent', act: 'dispatch' }),
   named(() => i18next.t('common:actions.search'), { id: 'search', icon: 'search', hotkey: '⌘K', act: 'search' }),
   named(() => i18next.t('home:right.quickInput'), { id: 'quickInput', icon: 'bolt', act: 'quickInput' }),
   named(() => i18next.t('plugins:screen_reading'), { id: 'look', icon: 'look', plugin: 'screen_reading', act: 'look' }),

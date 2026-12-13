@@ -3,7 +3,7 @@ import { collectErrors } from './shots.ts';
 
 // Shell shortcuts and one title in the chat task sheet.
 
-// The shell layout owns ⌘N, so one page stands for all.
+// The shell layout owns ⌘N, in 开发者模式 only (on by default in e2e builds), so one page stands for all.
 test('⌘N on settings opens the 派发任务 editor on the tasks page', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/settings?plugins=all&still=1');

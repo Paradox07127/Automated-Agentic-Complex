@@ -20,8 +20,8 @@ import { pluginsOn, pluginsReset } from './plugins';
 import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
-import { CreateForm, draftFor, type CreateDraft } from '../../src/pages/tasks/CreateForm';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
+import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
 import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
@@ -268,7 +268,7 @@ describe('tasks: continue, session message, approvals, questions, goals', () => 
 describe('tasks: create', () => {
   it('role with 不读资料 → POST /agent/jobs {title, text, scope_id: null, expected_outputs}', async () => {
     const { calls } = install();
-    const draft: CreateDraft = { ...draftFor('role'), title: '汇总纪要', brief: '合成一份', artifact: '会议/汇总.md', sections: '待办、负责人' };
+    const draft: EditDraft = { ...newDraft('role'), title: '汇总纪要', brief: '合成一份', artifact: '会议/汇总.md', sections: '待办、负责人' };
     const r = await submitDraft(draft);
     expect(writes(calls)).toEqual([
       { method: 'POST', path: '/agent/jobs', body: { title: '汇总纪要', text: '合成一份', scope_id: null, expected_outputs: { artifacts: [{ path: '会议/汇总.md', checks: { required_sections: ['待办', '负责人'] } }] } } },
@@ -279,8 +279,8 @@ describe('tasks: create', () => {
   it('code → POST /sessions {target, cwd: picked handle, prompt, mode}; a role task with a scope sends scope_id', async () => {
     const { calls } = install();
     const cwd = { handle: 'h-1', displayName: 'agent' };
-    await submitDraft({ ...draftFor('code'), brief: '补测试', agent: 'codex', cwd, mode: 'workspace_write' });
-    await submitDraft({ ...draftFor('role'), title: '汇总纪要', brief: '合成一份', scopeId: 'scope-1' });
+    await submitDraft({ ...newDraft('code'), brief: '补测试', agent: 'codex', cwd, mode: 'workspace_write' });
+    await submitDraft({ ...newDraft('role'), title: '汇总纪要', brief: '合成一份', scopeId: 'scope-1' });
     expect(writes(calls)).toEqual([
       { method: 'POST', path: '/sessions', body: { target: 'codex', cwd, prompt: '补测试', mode: 'workspace_write' } },
       { method: 'POST', path: '/agent/jobs', body: { title: '汇总纪要', text: '合成一份', scope_id: 'scope-1' } },
@@ -288,14 +288,14 @@ describe('tasks: create', () => {
   });
 
   it('a code task needs a picked folder; an artifact must be a relative md/txt/csv/json path', () => {
-    expect(draftProblem({ ...draftFor('code'), cwd: null }, true)).toBe('请先选择工作目录');
-    expect(draftProblem({ ...draftFor('code'), cwd: null }, false)).toBe('当前客户端环境不支持原生目录选择');
-    expect(draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact: '/abs/a.md' }, true)).toContain('相对路径');
-    expect(draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact: 'a.docx' }, true)).toContain('相对路径');
+    expect(draftProblem({ ...newDraft('code'), cwd: null }, true)).toBe('请先选择工作目录');
+    expect(draftProblem({ ...newDraft('code'), cwd: null }, false)).toBe('当前客户端环境不支持原生目录选择');
+    expect(draftProblem({ ...newDraft('role'), title: '测试', brief: '测试要求', artifact: '/abs/a.md' }, true)).toContain('相对路径');
+    expect(draftProblem({ ...newDraft('role'), title: '测试', brief: '测试要求', artifact: 'a.docx' }, true)).toContain('相对路径');
   });
 
   it("refuses the artifact paths workspace.py _relative refuses: a backslash, an empty or '.' part", () => {
-    const problem = (artifact: string) => draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact }, true);
+    const problem = (artifact: string) => draftProblem({ ...newDraft('role'), title: '测试', brief: '测试要求', artifact }, true);
     for (const p of ['notes\\report.md', 'notes//report.md', './report.md', 'notes/./report.md', 'a/../b.md']) expect(problem(p), p).toContain('相对路径');
     for (const p of ['report.md', 'notes/report.md', 'notes/.report.md', '..a.md']) expect(problem(p), p).toBeNull();
   });
@@ -801,14 +801,6 @@ describe('tasks: a coding session made from the editor', () => {
     const form = await screen.findByRole('form', { name: '派发任务' });
     expect(within(form).getByRole('radio', { name: /角色任务/ })).toBeTruthy();
     const code = within(form).getByRole('radio', { name: '智能体会话' }) as HTMLButtonElement;
-    expect(code.disabled).toBe(true);
-    expect(code.title).toBe('已关闭：请在设置中开启「智能体会话」');
-  });
-
-  it('with 智能体会话 off the 新建 form keeps 智能体会话 greyed, saying to turn it on in settings', () => {
-    pluginsOn('personal_agent');
-    render(<CreateForm draft={draftFor('role')} onChange={() => {}} goals={[]} canPick={false} onPickFolder={() => {}} />);
-    const code = screen.getByRole('radio', { name: '智能体会话' }) as HTMLButtonElement;
     expect(code.disabled).toBe(true);
     expect(code.title).toBe('已关闭：请在设置中开启「智能体会话」');
   });

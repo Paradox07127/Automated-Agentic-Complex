@@ -8,7 +8,7 @@ import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
-import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
+import { formatClock, localMidnight, sortPending } from '../../domain';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
 import { openHelp } from '../../features/help';
 import { useDemo } from '../../shell/demo';
@@ -30,8 +30,6 @@ import { useOverviewActions } from '../overview/useOverviewActions';
 import { readState } from '../character/api';
 import { useLook } from '../character/useLook';
 import { isCandidate } from '../memory/model';
-import { CreateDialog } from '../tasks/CreateDialog';
-import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc, Now, type RunItem } from './Disc';
@@ -113,15 +111,9 @@ export function HomePage() {
   const now = useNow(snap.now, still);
   const toast = useToast();
   const act = useOverviewActions(snap, now, toast, () => void q.refetch());
-  const [draft, setDraft] = useState<CreateDraft | null>(null);
   const [quitting, setQuitting] = useState(false);
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
   const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading' });
-  const goals = useQuery({
-    queryKey: ['home', 'goals'],
-    queryFn: async () => (await get<{ goals: WireGoal[] }>('/agent/goals')).goals.map((g) => fromGoal(g, [])),
-    enabled: draft != null,
-  });
   const pending = useMemo(
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
@@ -156,7 +148,6 @@ export function HomePage() {
       return [{ ...base, dormant: closed, onClick: () => go(switchRoute(plugin)) }];
     });
   const acts: Record<ActId, () => void> = {
-    dispatch: () => setDraft(draftFor('role')),
     search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
     look: () => void look(),
     quickInput: () => void openQuickInput(),
@@ -316,16 +307,6 @@ export function HomePage() {
       >
         {t('page.quit.body')}
       </Dialog>
-      <CreateDialog
-        draft={draft}
-        setDraft={setDraft}
-        goals={goals.data ?? []}
-        push={toast}
-        onCreated={(select) => {
-          void q.refetch();
-          go({ page: 'tasks', ...(select ? { sel: select } : {}) });
-        }}
-      />
     </div>
   );
 }

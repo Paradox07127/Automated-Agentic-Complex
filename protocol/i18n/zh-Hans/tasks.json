@@ -13,10 +13,11 @@
     "dispatchFailed": "派发失败：{{reason}}",
     "newSchedule": "新建定时任务",
     "empty": {
-      "run": "当前无运行中的任务",
-      "sched": "尚无定时任务",
+      "run": "在对话里告诉{{who}}要做什么，要花时间办的事会列在这里",
+      "sched": "在对话里跟{{who}}说「每周五下午整理周报」这样的话，定时任务的提议会出现在这里",
       "done": "尚无历史任务记录"
     },
+    "openChat": "打开对话",
     "codeOff": "已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。",
     "readFailed": {
       "sched": "未能读取定时任务",
@@ -225,20 +226,6 @@
       "read_only": "Claude Code 每次修改均须手动批准；Codex 运行于只读沙箱",
       "workspace_write": "Claude Code 自动接受修改；Codex 允许修改当前目录内文件"
     }
-  },
-  "createForm": {
-    "kind": "新建类型",
-    "brief": "要求",
-    "goal": "关联目标",
-    "noGoal": "不关联",
-    "artifactTip": "相对于产物文件夹的路径，后缀 md、txt、csv 或 json。",
-    "noArtifactNote": "不填预期产物时，结果保留为待复核",
-    "dirPlaceholder": "还没有选目录",
-    "noPicker": "当前运行环境不支持原生目录选择"
-  },
-  "createDialog": {
-    "title": "新建任务",
-    "submit": "派发"
   },
   "editor": {
     "title": {

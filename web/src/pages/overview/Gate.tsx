@@ -14,14 +14,13 @@ export function OverviewGate() {
   // A jump elsewhere keeps this route on screen under the new URL until the next page loads; only its own path's query counts.
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
-  // A task or a new task asked of this route opens on the tasks page, 每日简报 on or off; a pending id only lands here (`focus=item-…`).
+  // A task asked of this route opens on the tasks page, 每日简报 on or off; a pending id only lands here (`focus=item-…`).
   const params = parseTodayParams(search);
   const forward = (new URLSearchParams(search).get('focus') ?? '').startsWith('item-') ? null : (params.open ?? params.sel);
-  const { create } = params;
   const { history } = useRouter();
   useEffect(() => {
-    if (forward || create) history.replace(navRoute({ page: 'tasks', sel: forward ?? undefined, create: create ?? undefined }));
-  }, [forward, create, history]);
+    if (forward) history.replace(navRoute({ page: 'tasks', sel: forward }));
+  }, [forward, history]);
 
   if (on) return <OverviewPage />;
   return (

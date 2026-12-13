@@ -1,4 +1,4 @@
-// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」。
+// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」；新任务在对话里交代，新建入口只在开发者模式。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -10,6 +10,7 @@ import type { WireSchedule } from '../../src/domain/schedules';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { TasksPage } from '../../src/pages/tasks/Page';
+import { setDevMode } from '../../src/shell/devMode';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -61,7 +62,7 @@ describe('tasks page: the editor choices read apart', () => {
     const bottom = document.body.appendChild(document.createElement('div'));
     mountTasks('&tab=sched', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(bottom).getByRole('button', { name: '新建定时任务' }));
+    fireEvent.click(within(bottom).getByRole('button', { name: /新建定时任务/ }));
     const form = await screen.findByRole('form', { name: /新建/ });
     const conv = within(form).getByLabelText('关联对话') as HTMLSelectElement;
     await waitFor(() => expect([...conv.options].map((o) => o.value)).toContain(C1));
@@ -120,6 +121,68 @@ describe('tasks page: each number and action once', () => {
     expect(within(bottom).queryByRole('button', { name: '删除定时任务' })).toBeNull();
     fireEvent.click(enable);
     await waitFor(() => expect(within(bottom).getByRole('button', { name: '删除定时任务' })).toBeTruthy());
+    bottom.remove();
+  });
+});
+
+describe('tasks page: new tasks are told in the chat', () => {
+  const bar = () => document.body.appendChild(document.createElement('div'));
+  const rows = () => waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
+
+  it('outside 开发者模式 has no 派发任务 or 新建定时任务, and neither create=role nor ⌘N opens the editor', async () => {
+    setDevMode(false);
+    install(() => undefined);
+    const bottom = bar();
+    mountTasks('&create=role', bottom);
+    await rows();
+    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
+    expect(within(bottom).queryByRole('button', { name: /派发任务/ })).toBeNull();
+    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
+    cleanup();
+    bottom.remove();
+    const sched = bar();
+    mountTasks('&tab=sched', sched);
+    await within(await list()).findByText('日报');
+    expect(within(sched).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+    sched.remove();
+  });
+
+  it('outside 开发者模式 an empty 进行中 and 定时 say to tell her in the chat, and 打开对话 goes there', async () => {
+    setDevMode(false);
+    install(() => undefined);
+    mountTasks('&state=empty');
+    expect(await screen.findByText(/^在对话里告诉.+要做什么/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '打开对话' }));
+    expect(window.location.hash).toMatch(/^#\/chat\?/);
+    cleanup();
+    mountTasks('&tab=sched&state=empty');
+    expect(await screen.findByText(/每周五下午整理周报/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+  });
+
+  it('outside 开发者模式 编辑 on a schedule still opens the editor', async () => {
+    setDevMode(false);
+    install(() => undefined);
+    const bottom = bar();
+    mountTasks('&tab=sched&sel=schedule-1', bottom);
+    await within(await list()).findByText('日报');
+    fireEvent.click(within(bottom).getByRole('button', { name: '编辑' }));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    expect(within(form).getByRole('radiogroup', { name: '触发' })).toBeTruthy();
+    bottom.remove();
+  });
+
+  it('in 开发者模式 keeps 派发任务 marked DEV, and ⌘N opens the editor', async () => {
+    setDevMode(true);
+    install(() => undefined);
+    const bottom = bar();
+    mountTasks('', bottom);
+    await rows();
+    expect(within(bottom).getByRole('button', { name: /派发任务/ }).querySelector('[data-stub="DevMark"]')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     bottom.remove();
   });
 });

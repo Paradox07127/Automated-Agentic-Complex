@@ -1,4 +1,5 @@
-// 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放新建和对选中项的操作；地址里是 tab=、sel=、create=。
+// 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
+// 新任务在对话里交代；新建任务和定时任务的编辑器（底栏的新建、⌘N、create=）只在开发者模式。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
@@ -16,8 +17,8 @@ import { TasksLoadError } from '../../data/tasksBase';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
 import { BottomBar, NewButton } from './Bottom';
-import { dispatchFailText, pickFolder } from './create';
-import { draftFromSchedule, newDraft, problemOf, schedulePayload, sendNow, type EditDraft } from './draft';
+import { dispatchFailText, pickFolder, submitDraft } from './create';
+import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { Logo, TypeIcon, Warn } from './Glyphs';
 import { Group, ListHead } from './List';
@@ -130,7 +131,7 @@ export function TasksPage() {
     setBusy(true);
     try {
       if (draft.when === 'now') {
-        const r = await sendNow(draft);
+        const r = await submitDraft(draft);
         push(t('page.dispatched', { label: r.label }));
         close();
         void desk.reload();
@@ -151,21 +152,22 @@ export function TasksPage() {
     }
   };
 
-  // `create=` opens the editor once, then leaves the address.
+  // `create=` opens the editor once in 开发者模式, then leaves the address.
   useEffect(() => {
     if (!params.create) return;
-    open(newDraft(params.create));
+    if (dev) open(newDraft(params.create));
     put({ create: undefined });
   }, [params.create]);
 
-  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew });
-  latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew };
+  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew, dev });
+  latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew, dev };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
       if (e.defaultPrevented || overlayOpen()) return;
       const typing = isTyping(e.target);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
+        if (!l.dev) return;
         e.preventDefault();
         l.openNew(l.tab === 'sched' ? 'sched' : 'role');
       } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
@@ -206,7 +208,7 @@ export function TasksPage() {
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
   const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
-  const emptyText = t(`page.empty.${tab}`);
+  const emptyText = t(`page.empty.${tab}`, { who });
   const plugins = usePlugins();
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
@@ -334,7 +336,12 @@ export function TasksPage() {
           </span>
           <b>{emptyText}</b>
           <span className={blank.shade} aria-hidden="true" />
-          {!off && <NewButton label={newLabel} onClick={() => openNew(newKind)} />}
+          {!off && tab !== 'done' && (
+            <Btn variant="ghost" icon="send" onClick={() => go({ page: 'chat' })}>
+              {t('page.openChat')}
+            </Btn>
+          )}
+          {!off && dev && <NewButton label={newLabel} onClick={() => openNew(newKind)} />}
           {codeOff}
         </div>
       ) : (

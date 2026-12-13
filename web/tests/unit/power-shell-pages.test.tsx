@@ -187,10 +187,10 @@ describe('对话 off', () => {
 });
 
 describe('主页 with the plug-ins at their defaults', () => {
-  it('keeps 派发任务 and 屏幕识读 on their keys, dim and pressable, saying 已关闭', async () => {
+  it('keeps 定时 and 屏幕识读 on their keys, dim and pressable, saying 已关闭', async () => {
     mount(HomePage);
     const tools = await screen.findByRole('group', { name: '工具' });
-    for (const name of ['派发任务', '屏幕识读']) {
+    for (const name of ['定时', '屏幕识读']) {
       const key = within(tools).getByRole('button', { name });
       expect(key.hasAttribute('disabled')).toBe(false);
       expect(key.hasAttribute('data-dormant')).toBe(true);

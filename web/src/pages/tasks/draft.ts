@@ -1,11 +1,13 @@
-// The editor's draft: dispatch a role task or coding session now, or create / edit a schedule; checks and sends it.
+// The editor's draft: dispatch a role task or coding session now, or create / edit a schedule; checks it and builds the schedule body.
 import type { PickedHandle } from '../../bridge/protocol';
 import type { Schedule, ScheduleTrigger } from '../../domain/schedules';
 import i18next from '../../i18n';
-import { draftProblem, submitDraft } from './create';
-import { draftFor, type CodeMode, type CreateDraft } from './CreateForm';
+import { draftProblem } from './create';
 import type { CreateKind } from './params';
 import { nextRun, type SchedulePayload } from './schedules';
+
+/** own.py MODES. */
+type CodeMode = 'read_only' | 'workspace_write';
 
 export interface EditDraft {
   /** The schedule being edited; null for a new one or a dispatch. */
@@ -86,14 +88,9 @@ export function triggerOf(d: EditDraft): ScheduleTrigger | null {
   return weekdays.length > 0 ? { kind: 'daily', at, weekdays } : null;
 }
 
-/** The dispatch half as the create form's draft. */
-function createDraft(d: EditDraft): CreateDraft {
-  return { ...draftFor(d.type), title: d.title, brief: d.brief, artifact: d.artifact, sections: d.sections, agent: d.agent, cwd: d.cwd, mode: d.mode, scopeId: d.scopeId };
-}
-
 /** Why the draft cannot be sent yet; null when it can. */
 export function problemOf(d: EditDraft, canPick: boolean): string | null {
-  if (d.when === 'now') return draftProblem(createDraft(d), canPick);
+  if (d.when === 'now') return draftProblem(d, canPick);
   if (!d.title.trim()) return i18next.t('tasks:draft.noTitle');
   if (!d.brief.trim()) return i18next.t('tasks:draft.noBrief');
   return triggerOf(d) ? null : i18next.t('tasks:draft.badTime');
@@ -104,8 +101,6 @@ export const draftNext = (d: EditDraft, now: number) => {
   const t = triggerOf(d);
   return t ? nextRun(t, now) : null;
 };
-
-export const sendNow = (d: EditDraft) => submitDraft(createDraft(d));
 
 export function schedulePayload(d: EditDraft): SchedulePayload | null {
   const trigger = triggerOf(d);

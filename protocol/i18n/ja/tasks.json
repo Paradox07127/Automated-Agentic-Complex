@@ -13,10 +13,11 @@
     "dispatchFailed": "依頼できませんでした：{{reason}}",
     "newSchedule": "定期タスクを作成",
     "empty": {
-      "run": "実行中のタスクはありません",
-      "sched": "定期タスクはまだありません",
+      "run": "やってほしいことは会話で{{who}}に伝えてください。時間のかかる作業はここに表示されます。",
+      "sched": "会話で{{who}}に「毎週金曜の午後に週報をまとめて」のように伝えると、定期タスクの提案がここに表示されます。",
       "done": "過去のタスクはまだありません"
     },
+    "openChat": "会話を開く",
     "codeOff": "「設定 › 感知」で「エージェントセッション」がOFFのため、Claude Code と Codex のセッションはここに表示されません。",
     "readFailed": {
       "sched": "定期タスクを読み込めませんでした",
@@ -225,20 +226,6 @@
       "read_only": "Claude Code は変更のたびに手動の承認が必要、Codex は読み取り専用サンドボックスで動きます",
       "workspace_write": "Claude Code は変更を自動で受け入れ、Codex はこのフォルダ内のファイルを変更できます"
     }
-  },
-  "createForm": {
-    "kind": "作成する種類",
-    "brief": "内容",
-    "goal": "関連する目標",
-    "noGoal": "関連づけない",
-    "artifactTip": "成果物フォルダからの相対パス。拡張子は md、txt、csv、json のいずれか。",
-    "noArtifactNote": "想定する成果物を入れない場合、結果はレビュー待ちになります",
-    "dirPlaceholder": "フォルダはまだ選ばれていません",
-    "noPicker": "この環境ではフォルダを選択できません"
-  },
-  "createDialog": {
-    "title": "新しいタスク",
-    "submit": "依頼"
   },
   "editor": {
     "title": {

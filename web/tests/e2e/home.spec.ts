@@ -113,7 +113,7 @@ async function open(page: Page, dev: boolean) {
   await page.addInitScript((d) => localStorage.setItem('ef.devMode', d), dev ? '1' : '0');
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all&still=1');
-  await expect(page.getByRole('button', { name: '派发任务' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '搜索' })).toBeVisible();
 }
 
 /** Names of the list's keys in view and taking the pointer at the middle of their raised face. */
