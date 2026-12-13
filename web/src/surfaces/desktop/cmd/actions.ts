@@ -1,16 +1,18 @@
-// Her wheel's action table: 8 slots a level. 展示 and 动作 open their level in place, 动作's 舞蹈 and 姿态 theirs; the rest run at once.
+// Her wheel's action table: 8 slots a level. 免打扰, 展示 and 动作 open their level in place, 动作's 舞蹈 and 姿态 theirs; the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
-import { formatElapsed } from '../../../domain';
+import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
+import { offReason } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'quickInput' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop' | 'goCharacter'
-  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera';
+  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera'
+  | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'view' | 'actions' | 'dances' | 'poses'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -22,6 +24,8 @@ export interface CmdItem extends GameWheelItem {
   play?: string;
   /** A pose: its row's action id, null for 自动. */
   pose?: string | null;
+  /** 免打扰's length in minutes; null is 到明早 7 点. */
+  minutes?: number | null;
 }
 
 /** How many dances 舞蹈's level holds; 打开 MMD 页 takes its last slot. */
@@ -36,17 +40,17 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
   return null;
 }
 
-/** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 展示 opens viewItems, and 动作
- *  is 停止 while she plays, named from her `actions`. */
+/** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 免打扰 opens quietItems and is
+ *  结束免打扰 while quiet or 开会 holds, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): (CmdItem | null)[] {
-  const quiet = s?.quietUntil != null && s.quietUntil > now;
+  const quiet = (s?.quietUntil != null && s.quietUntil > now) || s?.meeting === true;
   const t = i18next.t;
   return [
     { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
     { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
     quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
-      : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', desc: t('surfaces:ring.quietDesc') },
+      : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     { id: 'quickInput', label: t('surfaces:shared.quickInput'), icon: 'bolt', desc: t('surfaces:ring.quickInputDesc') },
     { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
@@ -54,6 +58,28 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
     { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
+  ];
+}
+
+/** 免打扰's level: three lengths, each saying when it ends, 自定义时长 (its card), 开会 until it is ended, and 暂停观察 1 小时,
+ *  greyed with why while 屏幕感知 is off. */
+export function quietItems(s: DesktopState | null, now = Date.now()): CmdItem[] {
+  const t = i18next.t;
+  const until = (at: number) => t('surfaces:ring.until', { time: formatClock(at) });
+  const HOUR = 60 * 60_000;
+  return [
+    { id: 'quietFor', label: t('surfaces:ring.halfHour'), icon: 'moon', minutes: 30, desc: until(now + HOUR / 2) },
+    { id: 'quietFor', label: t('surfaces:ring.hour'), icon: 'moon', minutes: 60, desc: until(now + HOUR) },
+    { id: 'quietFor', label: t('surfaces:ring.morning'), icon: 'moonz', minutes: null, desc: until(nextMorning(now)) },
+    { id: 'quietCustom', label: t('surfaces:ring.custom'), icon: 'tune' },
+    { id: 'meeting', label: t('surfaces:ring.meeting'), icon: 'bell', desc: t('surfaces:ring.meetingDesc') },
+    {
+      id: 'pauseObserve',
+      label: t('surfaces:ring.pauseObserve'),
+      icon: 'eye',
+      desc: until(now + HOUR),
+      ...(!s?.plugins.includes('screen_awareness') && { off: offReason('screen_awareness') }),
+    },
   ];
 }
 

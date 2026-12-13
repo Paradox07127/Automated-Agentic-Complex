@@ -94,6 +94,8 @@ export interface DesktopOptions {
   recent?: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
   /** Her hover buttons or 快速输入 opened or closed (`holdsWalks`). */
   dockChanged?(): void;
+  /** Her wheel opens: what it shows of agentd's state is read again. */
+  ringOpened?(): void;
   /** System screen is locked or asleep. */
   systemPaused?(): boolean;
   log(line: string): void;
@@ -422,7 +424,10 @@ export class DesktopAssembly {
     this.ringPress = null;
     if (first) this.command.send(first);
     // The wheel gets her screen first, which `desktop.onState` does not follow as she walks.
-    if (mode === 'ring') this.pushState();
+    if (mode === 'ring') {
+      this.pushState();
+      this.o.ringOpened?.();
+    }
     this.follow.open(mode, prefill, mode === 'ring' ? { centre, screens: this.o.screens(), at } : undefined);
     this.hoverTick();
     this.kick();

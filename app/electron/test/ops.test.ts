@@ -835,6 +835,30 @@ test('a main-window message agentd took gets its T1 marks from the reply, timed 
   }
 });
 
+test('a page\'s write agentd took to quiet, meeting or the pause tells the shell its observation state changed; reads and refusals do not', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'obs-'));
+  try {
+    let status = 200;
+    const agentd = {
+      request: async () => ({ status, body: Buffer.from('{"quiet_until":null}') }),
+    } as unknown as OpsContext['agentd'];
+    let changed = 0;
+    for (const surface of ['main', 'stack'] as const) {
+      const ops = registry({ ...context(dir), surface, agentd, observationChanged: () => { changed += 1; } }), page = new PageSession(() => {});
+      const request = (method: string, path: string, body?: unknown) => handle(surface, page0, { op: 'agentd.request', args: [method, path, body] }, ops, page);
+      status = 200;
+      assert.ok((await request('PUT', '/observation/quiet', { until: null })).ok);
+      assert.ok((await request('PUT', '/observation/meeting', { on: false })).ok);
+      assert.ok((await request('GET', '/state')).ok);
+      status = 400;
+      assert.ok((await request('PUT', '/observation/quiet', { until: 1 })).ok);
+    }
+    assert.equal(changed, 4);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a file filter names its extensions, which the Windows open panel shows only in the name', () => {
   assert.deepEqual(fileFilter('导入角色', ['acchar', 'json']),
     { name: '导入角色 (*.acchar;*.json)', extensions: ['acchar', 'json'] });

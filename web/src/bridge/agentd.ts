@@ -3,6 +3,8 @@ import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { WireComponents } from './components';
+import { meeting, paused, quiet } from '../domain/bodies';
+import { isoToMsOrNull } from '../domain/units';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
@@ -98,6 +100,17 @@ export const post = <T>(path: string, body?: unknown, headers?: AgentdHeaders) =
 export const put = <T>(path: string, body?: unknown) => call<T>('PUT', path, body);
 export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
+
+/** 免打扰 until `untilMs`, null ends it; resolves with the end agentd keeps (main and stack). */
+export const setQuiet = (untilMs: number | null) =>
+  put<{ quiet_until: string | null }>('/observation/quiet', quiet(untilMs)).then((r) => isoToMsOrNull(r.quiet_until));
+
+/** 开会 on or off; resolves with the switch as agentd keeps it (main and stack). */
+export const setMeeting = (on: boolean) => put<{ meeting: boolean }>('/observation/meeting', meeting(on)).then((r) => r.meeting);
+
+/** Pauses observation for `minutes`, 0 resumes it; resolves with the end agentd keeps (main surface only). */
+export const setObservationPaused = (minutes: number) =>
+  put<{ paused_until: string | null }>('/observation/paused', paused(minutes)).then((r) => isoToMsOrNull(r.paused_until));
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');

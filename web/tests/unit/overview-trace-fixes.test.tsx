@@ -35,17 +35,6 @@ function mount(page: RouteComponent, search: string) {
   );
 }
 
-describe('每日简报 免打扰', () => {
-  it('暂停观察 1 小时 is disabled with its reason while 屏幕感知 is off', async () => {
-    pluginsOn('daily_brief');
-    mount(OverviewPage, '');
-    fireEvent.click(await screen.findByRole('button', { name: '免打扰' }));
-    const item = screen.getByRole('menuitem', { name: /^暂停观察 1 小时/ });
-    expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(item.textContent).toContain('屏幕感知');
-  });
-});
-
 describe('每日简报 提醒', () => {
   it('a failed /agent/snapshot read shows as a failure, not as no reminders', async () => {
     pluginsOn('daily_brief');

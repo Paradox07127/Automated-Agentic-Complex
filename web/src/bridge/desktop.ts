@@ -62,8 +62,8 @@ export type DesktopActionName =
   | 'hide'
   | 'show'
   | 'clickThroughAll'
-  | 'quiet'
-  | 'quietEnd'
+  /** Her wheel's 暂停观察 1 小时: agentd keeps the pause from the desktop panels. */
+  | 'pauseObservation'
   | 'gift'
   | 'freeRoam'
   | 'resetPosition'
@@ -97,6 +97,8 @@ export interface DesktopState {
   /** config.json `framing`; 自由活动 is for full only. */
   framing?: 'full' | 'bust';
   quietUntil: number | null;
+  /** agentd's 开会 switch, on too while quiet lasts. */
+  meeting?: boolean;
   /** Epoch ms her hide expires; null while she shows or the hide does not expire. */
   hiddenUntil?: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */

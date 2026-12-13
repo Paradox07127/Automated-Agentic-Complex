@@ -8,7 +8,9 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import type { WireRuntimePublic } from '../../src/domain';
-import { actionItems, danceItems, giftOff, pendingCount, poseItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
+import { NOW } from '../../src/mock/fixtures/clock';
+import { actionItems, danceItems, giftOff, pendingCount, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -61,9 +63,9 @@ const STATE: DesktopState = {
   plugins: ['light_ai', 'screen_reading'],
 };
 
-/** A slot that runs, as RingSlot hands it on; 展示, 动作, 舞蹈 and 姿态 open a level instead. */
+/** A slot that runs, as RingSlot hands it on; 免打扰, 展示, 动作, 舞蹈 and 姿态 open a level, 自定义时长 its card. */
 const runs = (i: CmdItem | null | undefined): RunItem => {
-  if (!i || i.id === 'view' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
+  if (!i || i.id === 'quiet' || i.id === 'view' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses' || i.id === 'quietCustom') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
   return { ...i, id: i.id };
 };
 
@@ -168,7 +170,17 @@ describe('the action table', () => {
     expect(wheelItems(STATE, now)[1]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动或输入比例，调整大小和地面高度' });
     const on = wheelItems({ ...STATE, freeRoam: true, quietUntil: now + 60_000 }, now);
     expect(on[2]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
-    expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]?.id).toBe('quiet');
+    expect(wheelItems({ ...STATE, meeting: true }, now)[2]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
+    expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]).toMatchObject({ id: 'quiet', label: '免打扰', deeper: true });
+  });
+
+  it('免打扰\'s level: 30 分钟, 1 小时, 到明早 7 点, 自定义时长, 开会 and 暂停观察 1 小时, greyed with why while 屏幕感知 is off', () => {
+    const level = quietItems({ ...STATE, plugins: ['screen_awareness'] }, NOW);
+    expect(level.map((i) => i.label)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '自定义时长', '开会', '暂停观察']);
+    expect(level.map((i) => i.minutes)).toEqual([30, 60, null, undefined, undefined, undefined]);
+    expect(level.map((i) => i.desc ?? '')).toEqual(['15:02 恢复', '15:32 恢复', '07:00 恢复', '', '直至手动结束', '15:32 恢复']);
+    expect(level[5]?.off).toBeUndefined();
+    expect(quietItems(STATE, NOW)[5]).toMatchObject({ id: 'pauseObserve', off: expect.stringContaining('屏幕感知') });
   });
 
   it('01 打开对话 has the chat icon, 04 is 快速输入, 06 展示 its own icon; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
@@ -419,17 +431,98 @@ describe('the wheel', () => {
 describe('wheel actions', () => {
   const ctx = (bridge: AgenticComplexBridge, state: DesktopState | null = STATE, now = 1_800_000_000_000) => ({ bridge, state, now: () => now });
 
-  it('免打扰 starts and ends through native, asking agentd nothing', async () => {
+  it('免打扰\'s lengths and 开会 go to agentd\'s PUT /observation routes, open to the desktop panels; 结束免打扰 ends quiet and 开会 alike', async () => {
+    for (const path of ['/observation/quiet', '/observation/meeting']) expect(AGENTD_ROUTES.find((r) => r.method === 'PUT' && r.path === path)?.surfaces).toContain('stack');
     const bridge = stackBridge();
     const request = vi.spyOn(bridge.agentd, 'request');
     const action = vi.spyOn(bridge.desktop, 'action');
-    const now = 1_800_000_000_000;
-    expect(await runCmdAction(item('quiet'), ctx(bridge, STATE, now))).toMatchObject({ kind: 'receipt', tone: 'success', text: expect.stringContaining('免打扰已开启') });
-    const quiet = { ...STATE, quietUntil: now + 60_000 };
-    const end = wheelItems(quiet, now)[2];
-    expect(await runCmdAction(runs(end), ctx(bridge, quiet, now))).toMatchObject({ kind: 'receipt', text: '免打扰已结束' });
-    expect(action.mock.calls.map((c) => c[0])).toEqual(['quiet', 'quietEnd']);
+    const [half, hour, morning, , meeting] = quietItems(STATE, NOW);
+    expect(await runCmdAction(runs(hour), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 15:32 恢复' });
+    expect(request).toHaveBeenLastCalledWith('PUT', '/observation/quiet', { until: Math.floor((NOW + 60 * 60_000) / 1000) });
+    expect(await runCmdAction(runs(half), ctx(bridge, STATE, NOW))).toMatchObject({ text: '免打扰已开启 │ 15:02 恢复' });
+    expect(await runCmdAction(runs(morning), ctx(bridge, STATE, NOW))).toMatchObject({ text: '免打扰已开启 │ 07:00 恢复' });
+    expect(request).toHaveBeenLastCalledWith('PUT', '/observation/quiet', { until: new Date(2026, 9, 30, 7).getTime() / 1000 });
+    expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会，直至手动结束' });
+    expect(request).toHaveBeenLastCalledWith('PUT', '/observation/meeting', { on: true });
+    const met = { ...STATE, meeting: true };
+    request.mockClear();
+    expect(await runCmdAction(runs(wheelItems(met, NOW)[2]), ctx(bridge, met, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已结束' });
+    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([['PUT', '/observation/meeting', { on: false }]]);
+    // Quiet holds 开会 on while it lasts and gives back the switch as it was: both end.
+    const quiet = { ...STATE, quietUntil: NOW + 60_000, meeting: true };
+    request.mockClear();
+    expect(await runCmdAction(runs(wheelItems(quiet, NOW)[2]), ctx(bridge, quiet, NOW))).toMatchObject({ text: '免打扰已结束' });
+    expect(request.mock.calls.map((c) => [c[1], c[2]])).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }]]);
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it('暂停观察 1 小时 goes to native, as agentd keeps the pause from the desktop panels, with when it ends', async () => {
+    expect(AGENTD_ROUTES.find((r) => r.method === 'PUT' && r.path === '/observation/paused')?.surfaces).not.toContain('stack');
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const action = vi.spyOn(bridge.desktop, 'action');
+    const s = { ...STATE, plugins: ['screen_awareness'] } satisfies DesktopState;
+    expect(await runCmdAction(runs(quietItems(s, NOW)[5]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '已暂停观察 │ 15:32 恢复' });
+    expect(action.mock.calls).toEqual([['pauseObservation']]);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('3 opens 免打扰 in place, Esc goes back up, and 1 小时 starts an hour of it', async () => {
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const notice = vi.spyOn(bridge.desktop, 'notice');
+    const close = vi.spyOn(bridge.window, 'close');
+    mount('#/cmd?still=1');
+    await screen.findByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => {});
+    const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => fireEvent.keyDown(wheel, { key: '3' }));
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 30 分钟', '2 1 小时', '3 到明早 7 点', '4 自定义时长', '5 开会', '6 暂停观察']);
+    expect(wheel.textContent).toContain('免打扰');
+    await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
+    expect(within(wheel).getByRole('menuitem', { name: '3 免打扰' })).toBeTruthy();
+    await flush(async () => fireEvent.keyDown(wheel, { key: '3' }));
+    const before = Date.now();
+    await flush(async () => fireEvent.keyDown(wheel, { key: '2' }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    const hour = request.mock.calls.find((c) => c[1] === '/observation/quiet')?.[2] as { until: number };
+    expect(hour.until).toBeGreaterThanOrEqual(Math.floor((before + 60 * 60_000) / 1000));
+    expect(hour.until).toBeLessThanOrEqual(Math.ceil((Date.now() + 60 * 60_000) / 1000));
+    expect(notice.mock.calls).toEqual([[expect.stringContaining('免打扰已开启')]]);
+  });
+
+  it('自定义时长 opens a card in the wheel\'s place that starts 免打扰 for the typed minutes', async () => {
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const close = vi.spyOn(bridge.window, 'close');
+    mount('#/cmd?still=1');
+    await screen.findByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => {});
+    const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => fireEvent.keyDown(wheel, { key: '3' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
+    expect(screen.queryByRole('menu', { name: '角色的轮盘' })).toBeNull();
+    const box = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
+    fireEvent.change(box, { target: { value: '45' } });
+    fireEvent.blur(box);
+    const start = Date.now();
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '开始免打扰' })));
+    const typed = request.mock.calls.find((c) => c[1] === '/observation/quiet')?.[2] as { until: number };
+    expect(typed.until).toBeGreaterThanOrEqual(Math.floor((start + 45 * 60_000) / 1000));
+    expect(typed.until).toBeLessThanOrEqual(Math.ceil((Date.now() + 45 * 60_000) / 1000));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  });
+
+  it('自定义时长\'s 取消 goes back to 免打扰\'s level', async () => {
+    stackBridge();
+    mount('#/cmd?still=1');
+    await screen.findByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => {});
+    const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+    await flush(async () => fireEvent.keyDown(wheel, { key: '3' }));
+    await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '取消' })));
+    expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '4 自定义时长' })).toBeTruthy();
   });
 
   it('放回原位 puts her and the panels back', async () => {
@@ -595,6 +688,7 @@ describe('wheel actions', () => {
     await screen.findByRole('menu', { name: '角色的轮盘' });
     await flush(async () => {});
     await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '3' }));
+    await flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key: '1' }));
     await waitFor(() => expect(notice.mock.calls).toEqual([[expect.stringContaining('免打扰已开启')]]));
     expect(close).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('status')).toBeNull();

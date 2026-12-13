@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { isConflict, post, put } from '../../bridge/agentd';
-import { isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
+import { isConflict, post, setMeeting, setObservationPaused, setQuiet } from '../../bridge/agentd';
+import type { Approval, PendingItem, Question, Session } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
@@ -15,21 +15,13 @@ export type PauseKind = 'observe' | 'quiet' | 'meeting';
 /** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
 export type AnswerWord = (typeof PROTOCOL.answers)[keyof typeof PROTOCOL.answers];
 
-type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'pause' | 'resume';
+type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'resume';
 
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
 const answerText = (label: AnswerWord) =>
   i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
 const NO_PAUSE: Pause = { paused_until: null, quiet_until: null, meeting: false };
-
-/** Next 07:00 local after `now`: 「安静到明早」. */
-export function nextMorning(now: number): number {
-  const d = new Date(now);
-  d.setHours(7, 0, 0, 0);
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
 
 /** Local state and agentd calls behind every overview button; each one lands somewhere visible. */
 export function useOverviewActions(snap: OverviewSnapshot | undefined, now: number, toast: PushToast, refetch: () => void) {
@@ -140,41 +132,16 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     [toast, fail],
   );
 
-  /** `minutes` is the length; 「到明早」 passes null and ends at the next 07:00. */
-  const onPause = useCallback(
-    (kind: PauseKind, minutes: number | null) => {
-      let req: Promise<void>;
-      if (kind === 'observe') {
-        req = put<{ paused_until: string | null }>('/observation/paused', paused(minutes ?? 60)).then((r) => {
-          setPause((p) => ({ ...p, paused_until: isoToMsOrNull(r.paused_until) }));
-          toast(i18next.t('overview:act.observePaused'));
-        });
-      } else if (kind === 'quiet') {
-        req = put<{ quiet_until: string | null }>('/observation/quiet', quiet(minutes == null ? nextMorning(now) : now + minutes * 60_000)).then((r) => {
-          setPause((p) => ({ ...p, quiet_until: isoToMsOrNull(r.quiet_until) }));
-          toast(i18next.t('overview:act.quietOn'));
-        });
-      } else {
-        req = put<{ meeting: boolean }>('/observation/meeting', meeting(true)).then((r) => {
-          setPause((p) => ({ ...p, meeting: r.meeting }));
-          toast(i18next.t('overview:act.meetingOn'));
-        });
-      }
-      req.catch(fail('pause'));
-    },
-    [now, toast, fail],
-  );
-
   const onResume = useCallback(
     (kind: PauseKind) => {
       let req: Promise<unknown>;
-      if (kind === 'observe') req = put('/observation/paused', paused(0)).then(() => setPause((p) => ({ ...p, paused_until: null })));
-      else if (kind === 'quiet') req = put('/observation/quiet', quiet(null)).then(() => setPause((p) => ({ ...p, quiet_until: null })));
-      else req = put('/observation/meeting', meeting(false)).then(() => setPause((p) => ({ ...p, meeting: false })));
+      if (kind === 'observe') req = setObservationPaused(0).then(() => setPause((p) => ({ ...p, paused_until: null })));
+      else if (kind === 'quiet') req = setQuiet(null).then(() => setPause((p) => ({ ...p, quiet_until: null })));
+      else req = setMeeting(false).then(() => setPause((p) => ({ ...p, meeting: false })));
       req.then(() => toast(i18next.t(kind === 'observe' ? 'overview:act.observeResumed' : 'overview:act.quietOff'))).catch(fail('resume'));
     },
     [toast, fail],
   );
 
-  return { decided, setDecided, last, setLast, pause, onApprove, onAnswer, onReply, onJumpSession, onPause, onResume };
+  return { decided, setDecided, last, setLast, pause, onApprove, onAnswer, onReply, onJumpSession, onResume };
 }

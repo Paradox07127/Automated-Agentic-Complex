@@ -1,7 +1,7 @@
 // 今天：sel 跳到任务页、当前任务（回退：按目标或项目分组）、开发者模式关闭时不露内部读数、待处理落点。
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
@@ -104,12 +104,11 @@ describe('今天', () => {
     expect(need.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('免打扰 offers 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会', async () => {
+  it('has no 免打扰 menu: it is on her wheel on the desktop', async () => {
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: '免打扰' }));
-    const menu = await screen.findByRole('menu', { name: '免打扰' });
-    const items = [...menu.querySelectorAll('[role^="menuitem"]')].map((b) => b.textContent);
-    expect(items.slice(0, 5)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '自定义时长…', '开会']);
+    await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
+    expect(screen.queryByRole('button', { name: '免打扰' })).toBeNull();
+    expect(screen.queryByRole('menu', { name: '免打扰' })).toBeNull();
   });
 
   it('focus=item-<id> lands on the pending item', async () => {

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// 每日简报 on 总览: the four tabs, the readout band, the loading demo, the first screen at 1280×800, 免打扰 and expiring approvals.
+// 每日简报 on 总览: the four tabs, the readout band, the loading demo, the first screen at 1280×800, no 免打扰 menu and expiring approvals.
 
 const band = (page: Page) => page.getByRole('list', { name: '读数' }).locator('[data-item]');
 const tab = (page: Page, name: string) => page.getByRole('tablist', { name: '简报页签' }).getByRole('tab', { name });
@@ -47,11 +47,11 @@ test('overview-default (每日简报): the first paper card and the running rows
   expect(errors).toEqual([]);
 });
 
-test('overview: 免打扰 offers 暂停观察 1 小时', async ({ page }) => {
+test('overview: the header has no 免打扰 menu, which is on her wheel', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '免打扰' }).click();
-  await expect(page.getByRole('menuitem', { name: /暂停观察 1 小时/ })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('region', { name: '今日摘要' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '免打扰' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

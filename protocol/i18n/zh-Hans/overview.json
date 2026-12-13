@@ -23,20 +23,6 @@
     "runningOff": "「派发任务与定时任务」与「智能体会话」均已在设置中关闭，此处不展示执行中的角色任务、智能体会话与定时任务。",
     "gateOff": "已在设置中关闭「每日简报」，将不汇总当日工作摘要与生成新的工作记录。"
   },
-  "dnd": {
-    "label": "免打扰",
-    "min30": "30 分钟",
-    "hour1": "1 小时",
-    "morning": "到明早 7 点",
-    "custom": "自定义时长…",
-    "meeting": "开会",
-    "pauseObserve": "暂停观察 1 小时",
-    "now": "立即",
-    "dialogTitle": "免打扰时长",
-    "needMinutes": "先填分钟数",
-    "start": "开始免打扰",
-    "minutes": "分钟"
-  },
   "pause": {
     "observe": "观察暂停",
     "quiet": "免打扰",
@@ -360,13 +346,9 @@
       "answer": "提交回答",
       "seen": "标记会话已读",
       "jump": "切换终端",
-      "pause": "暂停",
       "resume": "恢复"
     },
     "jumped": "已切换至终端：{{agent}} │ {{title}}",
-    "observePaused": "已暂停观察 1 小时",
-    "quietOn": "已进入免打扰",
-    "meetingOn": "已进入免打扰 │ 开会",
     "observeResumed": "已恢复观察",
     "quietOff": "已退出免打扰"
   },

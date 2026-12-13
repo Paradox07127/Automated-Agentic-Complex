@@ -14,6 +14,7 @@ export interface DesktopDemo {
 
 export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'cmd-ring', path: '/cmd', params: { mode: 'ring' } },
+  { name: 'cmd-ring-quiet-on', path: '/cmd', params: { mode: 'ring', demo: 'quiet' } },
   { name: 'console-panel', path: '/console', params: {} },
   { name: 'console-panel-offline', path: '/console', params: { demo: 'console-offline' } },
   { name: 'bubble-thought', path: '/bubble', params: { demo: 'thought' } },

@@ -102,6 +102,8 @@ export interface OpsContext {
   /** The T1 marks of the main window's conversation messages; null or
    *  absent for none. */
   turnMarks?: Pick<TurnMarks, 'acceptedBody'> | null;
+  /** agentd took a page's write to quiet, meeting or the pause: the shell reads its observation state again; absent for none. */
+  observationChanged?(): void;
   /** Her hover buttons are open (DesktopAssembly.dockShown); absent is false. */
   dockOpen?(): boolean;
   /** The system asks for less motion; absent is false. */

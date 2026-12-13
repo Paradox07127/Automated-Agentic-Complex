@@ -1,5 +1,5 @@
-// The shell's observation state (src/common/desktop-action.ts, src/main/ops/observation.ts): agentd's `GET /state` `observation`, quiet set through `PUT /observation/quiet`, and
-// `desktop.onState`'s `quietUntil`. agentd is a fake.
+// The shell's observation state (src/common/desktop-action.ts, src/main/ops/observation.ts): agentd's `GET /state` `observation`, quiet set through `PUT /observation/quiet`,
+// the pause through `PUT /observation/paused`, and `desktop.onState`'s `quietUntil` and `meeting`. agentd is a fake.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -80,6 +80,21 @@ test('setQuiet puts the end in epoch seconds or null, keeps agentd\'s quiet_unti
   await e.setQuiet(null);
   assert.deepEqual(end.calls[0], ['PUT', '/observation/quiet', { until: null }]);
   assert.equal(e.state.quietUntil, null, 'the reply ends it even when /state cannot be read');
+});
+
+test('pause puts the minutes, then reads /state again; an error status fails it and reads nothing', async () => {
+  const a = agentd({
+    'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } },
+    'GET /state': { status: 200, body: { observation: { paused_until: PAUSED, meeting: false, off: false, quiet_until: null } } },
+  });
+  const o = new ObservationControl({ request: a.request, now: () => 0 });
+  await o.pause(60);
+  assert.deepEqual(a.calls, [['PUT', '/observation/paused', { minutes: 60 }], ['GET', '/state', undefined]]);
+  assert.equal(o.state.pausedUntil, Date.parse(PAUSED));
+  const off = agentd({ 'PUT /observation/paused': { status: 403, body: { error: 'plugin_off' } } });
+  await assert.rejects(new ObservationControl({ request: off.request, now: () => 0 }).pause(60),
+    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === 'HTTP 403');
+  assert.equal(off.calls.length, 1);
 });
 
 test('a /state read that says observation is paused or in a meeting tells paused at once', async () => {

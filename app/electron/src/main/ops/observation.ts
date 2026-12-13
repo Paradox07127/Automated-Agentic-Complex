@@ -1,6 +1,7 @@
 // The observation state: agentd's
-// `GET /state` `observation`, read when agentd is ready and after each quiet change, for `desktop.onState`'s `quietUntil`.
-// The settings page sets pause, meeting and the blacklist itself through `agentd.request`.
+// `GET /state` `observation`, read when agentd is ready, as her wheel opens and after each change, for `desktop.onState`'s
+// `quietUntil` and `meeting`. The pages set quiet and meeting, and the settings page the pause and the blacklist, through
+// `agentd.request`; her wheel's pause comes here, as agentd keeps that route from the desktop panels.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -57,6 +58,13 @@ export class ObservationControl {
     const o = parse(reply.body);
     if (typeof o !== 'object' || o === null || Array.isArray(o)) throw new BridgeFailure('failed', i18n.t('appMain:observation.notObject'));
     this.state.quietUntil = parseWall((o as Record<string, unknown>).quiet_until);
+    await this.load();
+  }
+
+  /** Pauses observation for `minutes`, then reads `/state` again. */
+  async pause(minutes: number): Promise<void> {
+    const reply = await this.ports.request('PUT', '/observation/paused', { minutes });
+    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('failed', `HTTP ${reply.status}`);
     await this.load();
   }
 }

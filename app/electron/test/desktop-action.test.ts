@@ -10,14 +10,14 @@ import {
   type DesktopActionPorts,
 } from '../src/common/desktop-action.ts';
 
-function setup(quietFails = false, ritual: string | null = null) {
+function setup(pauseFails = false, ritual: string | null = null) {
   const calls: unknown[][] = [];
   const ports: DesktopActionPorts = {
     look: () => calls.push(['look']),
     setHidden: (h) => calls.push(['setHidden', h]),
-    setQuiet: async (until) => {
-      calls.push(['setQuiet', until]);
-      if (quietFails) throw new BridgeFailure('failed', 'HTTP 503');
+    pauseObservation: async () => {
+      calls.push(['pauseObservation']);
+      if (pauseFails) throw new BridgeFailure('failed', 'HTTP 503');
     },
     resetPosition: () => calls.push(['resetPosition']),
     quit: () => calls.push(['quit']),
@@ -56,14 +56,14 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
 
 test('wired actions reach their function and answer null', async () => {
   const { calls, run } = setup();
-  for (const [name, arg] of [['look'], ['hide'], ['show'], ['quiet'], ['quietEnd'],
+  for (const [name, arg] of [['look'], ['hide'], ['show'], ['pauseObservation'],
     ['resetPosition'], ['quit'], ['quickInput'], ['quickInput', '{"scopeId":"s1","files":2}'],
     ['resetBoxes'], ['clickThroughAll'], ['gift'], ['freeRoam'], ['openStack'],
     ['claimRitual'], ['resize'], ['photo'], ['talk', 'start'], ['talk', 'stop'], ['stopPlay'], ['pose', 'pose_sit'], ['pose'], ['framing'],
     ['adjustCamera'], ['openUnread']] as [string, string?][]) {
     assert.equal(await run(arg === undefined ? [name] : [name, arg], null), null, name);
   }
-  assert.deepEqual(calls, [['look'], ['setHidden', true], ['setHidden', false], ['setQuiet', 1_800_000_000 + 1800], ['setQuiet', null],
+  assert.deepEqual(calls, [['look'], ['setHidden', true], ['setHidden', false], ['pauseObservation'],
     ['resetPosition'], ['quit'], ['quickInput', null],
     ['quickInput', { scopeId: 's1', files: 2 }], ['resetBoxes'],
     ['clickThroughAll'], ['gift'], ['freeRoam'], ['openStack'], ['claimRitual'], ['resize'], ['photo'], ['talk', 'start'],
@@ -112,9 +112,10 @@ test('a name outside the list, or an id that is not a 1–256 byte string, is in
   assert.equal(await run(['hide', null], null), null);
 });
 
-test('a failed quiet request fails the action', async () => {
+test('a failed pause request fails the action; 免打扰 is the page\'s own agentd request, no action', async () => {
   const { run } = setup(true);
-  assert.deepEqual(await failure(run(['quiet'], null)), { code: 'failed', detail: 'HTTP 503' });
+  assert.deepEqual(await failure(run(['pauseObservation'], null)), { code: 'failed', detail: 'HTTP 503' });
+  for (const name of ['quiet', 'quietEnd']) assert.deepEqual(await failure(run([name], null)), { code: 'invalid_args', detail: 'a DesktopActionName and an optional id' });
 });
 
 test('a free roam that was not saved fails the action, after the save ends', async () => {

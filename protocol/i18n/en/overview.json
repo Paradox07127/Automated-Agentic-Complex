@@ -24,20 +24,6 @@
     "runningOff": "“Tasks & Schedules” and “Agent Sessions” are both off in Settings, so running Operator tasks, agent sessions and scheduled tasks are not shown here.",
     "gateOff": "“Daily Report” is off in Settings: the day’s work is not summarized and no new work records are made."
   },
-  "dnd": {
-    "label": "Do Not Disturb",
-    "min30": "30 min",
-    "hour1": "1 hour",
-    "morning": "Until 7 AM",
-    "custom": "Custom…",
-    "meeting": "In a Meeting",
-    "pauseObserve": "Pause Observing for 1 Hour",
-    "now": "Now",
-    "dialogTitle": "Do Not Disturb Duration",
-    "needMinutes": "Enter the minutes first",
-    "start": "Start Do Not Disturb",
-    "minutes": "min"
-  },
   "pause": {
     "observe": "Observing Paused",
     "quiet": "Do Not Disturb",
@@ -387,13 +373,9 @@
       "answer": "send the answer",
       "seen": "mark the session as read",
       "jump": "switch to the terminal",
-      "pause": "pause",
       "resume": "resume"
     },
     "jumped": "Switched to the terminal: {{agent}} │ {{title}}",
-    "observePaused": "Observing paused for 1 hour",
-    "quietOn": "Do Not Disturb is on",
-    "meetingOn": "Do Not Disturb is on │ Meeting",
     "observeResumed": "Observing resumed",
     "quietOff": "Do Not Disturb is off"
   },

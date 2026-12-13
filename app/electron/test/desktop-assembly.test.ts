@@ -54,7 +54,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
-  recent?: DesktopOptions['recent']; dockChanged?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
+  recent?: DesktopOptions['recent']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
   shortcuts.length = 0;
@@ -79,6 +79,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     ...(o.mouseDowns && { mouseDowns: o.mouseDowns }),
     ...(o.recent && { recent: o.recent }),
     ...(o.dockChanged && { dockChanged: o.dockChanged }),
+    ...(o.ringOpened && { ringOpened: o.ringOpened }),
     register: (contents, page, ops) => {
       pages.set(routes.get(contents.id)!, { page, ops });
     },
@@ -92,7 +93,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     avatarHidden: () => false, frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: o.hovered === true, hovered: o.hovered === true, hints: true }),
     state: o.state ?? (() => ({ n: ++state })),
-    actions: { look() {}, setHidden() {}, setQuiet: async () => {}, resetPosition() {},
+    actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resetPosition() {},
       quit() {}, ...(o.talk && { talk: o.talk }) },
     ...(o.present === false ? {} : { present: (token: string, side: string, phase: string) => {
       presented.push(token);
@@ -631,6 +632,17 @@ function openCmd(h: ReturnType<typeof pressing>, mode: 'ring' | 'input') {
   h.call('/cmd', 'window.setContentSize', [{ width: 300, height: 300 }]);
   h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 300 }]]);
 }
+
+test('each wheel open reads agentd\'s state again for it; 快速输入 does not', () => {
+  let read = 0;
+  const h = setup(['--no-attention'], { ringOpened: () => { read += 1; } });
+  h.desktop.start();
+  h.desktop.open('ring');
+  h.desktop.open('input');
+  h.desktop.open('ring');
+  assert.equal(read, 2);
+  h.done();
+});
 
 test('a mouse down outside the wheel closes it, one in its panel does not; input stays', () => {
   const h = pressing();

@@ -11,6 +11,14 @@ export function formatClock(at: number, opts: { seconds?: boolean } = {}): strin
   return opts.seconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
 }
 
+/** Next 07:00 local after `now`: 免打扰's 到明早. */
+export function nextMorning(now: number): number {
+  const d = new Date(now);
+  d.setHours(7, 0, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
 /** Local calendar day `2026-10-29`, as agentd's `?date=` takes it. */
 export function dayKey(at: number): string {
   const d = new Date(at);

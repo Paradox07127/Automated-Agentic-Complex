@@ -8,7 +8,7 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
+import { fromInteraction, nextMorning, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, S_5E10, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
@@ -16,7 +16,7 @@ import { errText } from '../../src/features/error';
 import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
 import { readDay, readRole, readRunning, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
-import { nextMorning, useOverviewActions } from '../../src/pages/overview/useOverviewActions';
+import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { loadOverview } from './overviewReads';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -195,20 +195,10 @@ describe('overview writes', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已继续执行'));
   });
 
-  it('pauses and resumes through the three PUT /observation routes and shows what agentd answered', async () => {
+  it('resumes through the three PUT /observation routes and shows what agentd answered', async () => {
     const s = await snap();
-    const { spy, hook } = actions(s);
-    act(() => hook.result.current.onPause('observe', 60));
-    await waitFor(() => expect(hook.result.current.pause.paused_until).toBe(NOW + 60 * MINUTE));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 60 });
-    act(() => hook.result.current.onPause('quiet', 30));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: Math.floor((NOW + 30 * MINUTE) / 1000) });
-    await waitFor(() => expect(hook.result.current.pause.quiet_until).toBe(NOW + 30 * MINUTE));
-    act(() => hook.result.current.onPause('quiet', null));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: new Date(2026, 9, 30, 7).getTime() / 1000 });
-    act(() => hook.result.current.onPause('meeting', null));
+    const { spy, hook } = actions({ ...s, pause: { paused_until: NOW + 60 * MINUTE, quiet_until: NOW + 30 * MINUTE, meeting: true } });
     await waitFor(() => expect(hook.result.current.pause.meeting).toBe(true));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: true });
     act(() => hook.result.current.onResume('observe'));
     act(() => hook.result.current.onResume('quiet'));
     act(() => hook.result.current.onResume('meeting'));
@@ -216,6 +206,7 @@ describe('overview writes', () => {
     expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null });
     expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: false });
     await waitFor(() => expect(hook.result.current.pause).toEqual({ paused_until: null, quiet_until: null, meeting: false }));
+    expect('onPause' in hook.result.current).toBe(false);
   });
 
   it('「到明早」 ends at the next 07:00', () => {

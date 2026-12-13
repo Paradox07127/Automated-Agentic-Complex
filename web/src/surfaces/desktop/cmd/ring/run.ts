@@ -1,6 +1,7 @@
 // Carries out one wheel item through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
-import { formatClock, type Severity } from '../../../../domain';
+import { setMeeting, setQuiet } from '../../../../bridge/agentd';
+import { formatClock, nextMorning, type Severity } from '../../../../domain';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -8,9 +9,9 @@ import type { CmdActionId, CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (展示, 动作, 舞蹈 and 姿态 open a level instead). */
+/** A wheel item that runs (免打扰, 展示, 动作, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
 export interface RunItem {
-  id: Exclude<CmdActionId, CmdLevel>;
+  id: Exclude<CmdActionId, CmdLevel | 'quietCustom'>;
   label: string;
   to?: NavTarget;
   /** A dance's, or 播放歌单's, index in her saved setlist. */
@@ -19,6 +20,8 @@ export interface RunItem {
   play?: string;
   /** A pose's row id, null for 自动. */
   pose?: string | null;
+  /** 免打扰's length in minutes; null is 到明早 7 点. */
+  minutes?: number | null;
 }
 
 export interface RunContext {
@@ -51,11 +54,21 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'resize':
         await bridge.desktop.action('resize');
         return CLOSE;
-      case 'quiet':
-        await bridge.desktop.action('quiet');
-        return receipt(t('surfaces:ring.receipt.quietOn', { time: formatClock(now() + 30 * MINUTE) }));
+      case 'quietFor': {
+        const until = item.minutes == null ? nextMorning(now()) : now() + item.minutes * MINUTE;
+        await setQuiet(until);
+        return receipt(t('surfaces:ring.receipt.quietOn', { time: formatClock(until) }));
+      }
+      case 'meeting':
+        await setMeeting(true);
+        return receipt(t('surfaces:ring.receipt.meetingOn'));
+      case 'pauseObserve':
+        await bridge.desktop.action('pauseObservation');
+        return receipt(t('surfaces:ring.receipt.observePaused', { time: formatClock(now() + 60 * MINUTE) }));
       case 'quietEnd':
-        await bridge.desktop.action('quietEnd');
+        // Quiet gives 开会 back as it was before; 结束免打扰 ends that too.
+        if (state?.quietUntil != null && state.quietUntil > now()) await setQuiet(null);
+        if (state?.meeting) await setMeeting(false);
         return receipt(t('surfaces:ring.receipt.quietEnd'));
       case 'home':
         await bridge.desktop.action('resetPosition');

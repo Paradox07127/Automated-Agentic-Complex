@@ -7,7 +7,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { demoNative } from '../../src/mock/settings';
 import { SettingRows } from '../../src/pages/character/SettingRows';
-import { QuietDialog } from '../../src/pages/overview/QuietDialog';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { NumberField, parseTime, PresetField, TimeField } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -111,21 +110,6 @@ describe('PresetField', () => {
     fireEvent.change(box, { target: { value: '95' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith(95);
-  });
-
-  it('starts 免打扰 only once 自定义 has minutes, not with the preset picked before', () => {
-    const onStart = vi.fn();
-    render(<QuietDialog open onClose={vi.fn()} onStart={onStart} />);
-    fireEvent.click(screen.getByRole('radio', { name: '30 分钟' }));
-    fireEvent.click(screen.getByRole('radio', { name: '自定义' }));
-    const go = screen.getByRole('button', { name: '开始免打扰' });
-    fireEvent.click(go);
-    expect(onStart).not.toHaveBeenCalled();
-    const box = screen.getByRole('spinbutton', { name: '免打扰时长（分钟）' });
-    fireEvent.change(box, { target: { value: '45' } });
-    fireEvent.blur(box);
-    fireEvent.click(go);
-    expect(onStart).toHaveBeenLastCalledWith(45);
   });
 
   it('shows 自定义 chosen for a value that is no preset', () => {

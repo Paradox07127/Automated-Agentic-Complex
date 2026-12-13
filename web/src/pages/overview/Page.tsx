@@ -9,13 +9,12 @@ import { useRuntimePublic } from '../../data/runtime';
 import { dayKey, effectiveState, formatClock, sortPending } from '../../domain';
 import type { WireSchedule } from '../../domain/schedules';
 import { intlLocale } from '../../i18n';
-import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuItem } from '../../ui';
+import { IconBtn, Btn, PageIssues, Region, Tabs, type IconName } from '../../ui';
 import { PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
 import { readBriefDay } from './briefDay';
 import { runRows } from './briefModel';
@@ -29,7 +28,6 @@ import { useGo, useNow } from './nav';
 import { ErrorSheet, OverviewTab } from './OverviewTab';
 import { PauseReadout } from './PauseReadout';
 import { PendingSection } from './PendingSection';
-import { QuietDialog } from './QuietDialog';
 import { RunningSection } from './RunningSection';
 import { parseTodayParams } from './today';
 import { TimeTab } from './TimeTab';
@@ -122,16 +120,6 @@ export function OverviewPage() {
   });
   const schedulesCount = state === 'empty' ? 0 : (schedQ.data?.schedules ?? []).filter((s) => s.enabled).length;
 
-  const [quietCustom, setQuietCustom] = useState(false);
-  const dnd: MenuItem[] = [
-    { kind: 'item', label: t('dnd.min30'), onSelect: () => a.onPause('quiet', 30) },
-    { kind: 'item', label: t('dnd.hour1'), onSelect: () => a.onPause('quiet', 60) },
-    { kind: 'item', label: t('dnd.morning'), onSelect: () => a.onPause('quiet', null) },
-    { kind: 'item', label: t('dnd.custom'), onSelect: () => setQuietCustom(true) },
-    { kind: 'item', label: t('dnd.meeting'), checked: a.pause.meeting, onSelect: () => a.onPause('meeting', null) },
-    { kind: 'sep' },
-    { kind: 'item', label: t('dnd.pauseObserve'), hint: t('dnd.now'), disabled: !plugins.screen_awareness, reason: offReason('screen_awareness'), onSelect: () => a.onPause('observe', 60) },
-  ];
   const paused = a.pause.paused_until != null || a.pause.quiet_until != null || a.pause.meeting;
   const [, mm = 0, dd = 0] = date.split('-').map(Number);
   const day0 = new Date(`${date}T00:00:00`).getTime();
@@ -274,8 +262,6 @@ export function OverviewPage() {
             </span>
             {/* The top bar says 已连接. */}
             {(loading || (stale && !offline)) && <span className={styles.conn}><StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} /></span>}
-            <Menu label={t('dnd.label')} align="right" items={dnd} />
-            <QuietDialog open={quietCustom} onClose={() => setQuietCustom(false)} onStart={(m) => a.onPause('quiet', m)} />
           </>
         }
       />

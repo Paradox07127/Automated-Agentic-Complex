@@ -6,7 +6,7 @@ import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
-const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
+const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
   'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread'] as const;
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
@@ -15,8 +15,8 @@ export interface DesktopActionPorts {
   /** ContextCapturer.look: asks agentd to look at the front window without waiting; nothing without a capturer. */
   look(): void;
   setHidden(hidden: boolean): void;
-  /** `PUT /observation/quiet`: `until` in epoch seconds, null to end it. */
-  setQuiet(until: number | null): Promise<void>;
+  /** `PUT /observation/paused` for an hour, a route agentd keeps from the desktop panels. */
+  pauseObservation(): Promise<void>;
   resetPosition(): void;
   quit(): void;
   /** Opens 快速输入 in the bubble, with the drop card's scope when it names one. */
@@ -52,8 +52,6 @@ export interface DesktopActionPorts {
   now?(): number;
 }
 
-/** Half an hour of quiet. */
-const QUIET_SECONDS = 30 * 60;
 const MAX_ID_BYTES = 256;
 
 /** The drop card's 问 names its scope as `{"scopeId", "files"}`. */
@@ -136,8 +134,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
         if (failure !== null) throw new BridgeFailure('failed', failure);
         break;
       }
-      case 'quiet': await ports.setQuiet(Math.floor((ports.now?.() ?? Date.now()) / 1000) + QUIET_SECONDS); break;
-      case 'quietEnd': await ports.setQuiet(null); break;
+      case 'pauseObservation': await ports.pauseObservation(); break;
       case 'resetPosition': ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;

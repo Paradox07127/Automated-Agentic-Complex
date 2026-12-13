@@ -884,6 +884,13 @@ const observation = agentdClient === null ? null : (() => {
     paused: () => attention?.pauseIntake(),
   });
 })();
+/** agentd's observation state read again; the menu bar icon and her wheel then show it. */
+function refreshObservation(): void {
+  void observation?.load().then(() => {
+    menus.refreshIcon();
+    desktop?.pushState();
+  });
+}
 const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream',
   (line) => appendLog(config!.supportDir, 'companion', `DIAG ${line}`));
 const diagSource = diagStream && new SharedSource((emit) => diagStream.start((e) => emit({ event: e.event, id: e.id ?? null, data: e.data })),
@@ -1160,6 +1167,7 @@ function opsContext(surface: Surface): OpsContext {
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
     turnMarks: surface === 'main' ? turnMarks : null,
+    observationChanged: refreshObservation,
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
       catalog: config.characterCatalog, launched,
@@ -1321,7 +1329,7 @@ function desktopState(): Record<string, unknown> {
   return {
     hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
-    quietUntil: observation?.quietUntil() ?? null, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
+    quietUntil: observation?.quietUntil() ?? null, meeting: observation?.state.meeting ?? false, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
     screens: desktopScreens(placer?.currentScreen() ?? null, screen.getAllDisplays()), hotkeys: desktopHotkeys(s, shellPlatform()),
@@ -1514,8 +1522,8 @@ function startDesktop(): void {
       ...(pushToTalk && { talk: (phase: 'start' | 'stop') => pushToTalk.talk(phase) }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
-      setQuiet: async (until) => {
-        await observation?.setQuiet(until);
+      pauseObservation: async () => {
+        await observation?.pause(60);
         menus.refreshIcon();
         desktop?.pushState();
       },
@@ -1534,6 +1542,7 @@ function startDesktop(): void {
     guard: webGuard,
     recent: { rows: () => recent.rows(), open: (id) => openAnnouncement(recent, openMainAt, id), markAllRead: () => recent.markAllRead() },
     dockChanged: () => reports?.dockChanged(),
+    ringOpened: refreshObservation,
     systemPaused: () => attention?.systemPaused ?? false,
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });

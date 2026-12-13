@@ -7,7 +7,7 @@ export type * from './stack';
 export { effectiveState, countWaiting, stateVisual, isReviewableDelivery, stoppable } from './status';
 export type { EffectiveContext } from './status';
 export { pendingKind, sortPending } from './pending';
-export { dayKey, formatClock, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight } from './time';
+export { dayKey, formatClock, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight, nextMorning } from './time';
 export { fpsReadout, formatTokens } from './num';
 export { ellipsize } from './text';
 export type * from './ids';
