@@ -41,7 +41,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [note, setNote] = useState<string | null>(null);
-  const [working, setWorking] = useState<'input' | null>(null);
+  const [showing, setShowing] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
   const [demo] = useState(consoleDemo);
@@ -77,16 +77,16 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     bridge.window.openMain(navRoute(target));
     close();
   };
-  const quickInput = async () => {
+  // The menu stays open: her card drops 显示 once the shell says she shows.
+  const show = async () => {
     setNote(null);
-    setWorking('input');
+    setShowing(true);
     try {
-      await bridge.desktop.action('quickInput');
-      close();
+      await bridge.desktop.action('show');
     } catch {
-      setNote(t('console.quickInputFailed'));
+      setNote(t('console.showFailed'));
     } finally {
-      setWorking(null);
+      setShowing(false);
     }
   };
   const openAnnouncement = (id: string) => {
@@ -98,10 +98,18 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
 
   const dev = useDevMode();
   const cells = statusCells(runtime, state?.pips.helper, offline, dev);
-  // Its name, Operator and doing lines need the full height in the short form too.
+  const hidden = state?.hidden === true;
+  // Its name, Operator and doing lines need the full height in the short form too. Hidden, 显示 takes the arrow's place.
   const card = (
-    <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
-      doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
+    <div className={styles.char} data-hidden={hidden || undefined}>
+      <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
+        doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
+      {hidden && (
+        <span className={styles.show}>
+          <WhiteCapsule size="sm" icon="eye" label={t('console.show')} disabled={showing} onClick={() => void show()} />
+        </span>
+      )}
+    </div>
   );
   return (
     <section className={styles.card} style={maxHeight === undefined ? shapes : { ...shapes, maxHeight }} data-slot="console" data-region="" data-tight={tight || undefined}
@@ -153,7 +161,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
                 items={unread.map((r) => ({ kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}
-            <Keys go={go} offline={offline} quickInput={() => void quickInput()} quickBusy={working === 'input'} />
+            <Keys go={go} />
           </>
         )}
         {note && <ErrBar message={note} />}

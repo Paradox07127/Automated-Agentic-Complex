@@ -41,10 +41,10 @@ const group = () => screen.getByRole('group', { name: '角色的按钮' });
 const row = (name: RegExp) => within(group()).getByRole('button', { name });
 
 describe('her hover buttons', () => {
-  it('show 对话, 说话, 给角色看 and 隐藏 without their keys while native has them open, and nothing while closed', async () => {
+  it('show 快速输入, 说话, 给角色看 and 隐藏 without their keys while native has them open, and nothing while closed', async () => {
     const d = mount();
     await flush(async () => {});
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['对话', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
     expect(group().textContent).not.toContain('⌃Space');
     expect(group().querySelector('kbd')).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).not.toBeNull();
@@ -96,11 +96,11 @@ describe('her hover buttons', () => {
     note: c.textContent?.includes('免打扰到') ?? false,
   }));
 
-  it('split, flank her: 对话 and 语音输入 on her left with their caps toward her, the others and the quiet note on her right', async () => {
+  it('split, flank her: 快速输入 and 语音输入 on her left with their caps toward her, the others and the quiet note on her right', async () => {
     mount({ ...STATE, quietUntil: Date.now() + 60 * 60_000, dock: { open: true, side: 'split', compact: false } });
     await flush(async () => {});
     expect(columns()).toEqual([
-      { col: 'left', side: 'left', rows: ['对话', '语音输入'], note: false },
+      { col: 'left', side: 'left', rows: ['快速输入', '语音输入'], note: false },
       { col: 'right', side: 'right', rows: ['屏幕识读', '隐藏'], note: true },
     ]);
     // Only the columns take clicks: the panel's middle, over her, is no region.
@@ -111,7 +111,7 @@ describe('her hover buttons', () => {
   it('beside her on one side, all four rows in one column', async () => {
     mount({ ...STATE, dock: { open: true, side: 'left', compact: false } });
     await flush(async () => {});
-    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['对话', '语音输入', '屏幕识读', '隐藏'], note: false }]);
+    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['快速输入', '语音输入', '屏幕识读', '隐藏'], note: false }]);
   });
 
   it('split and recording, only 语音输入 stays, in its own column', async () => {
@@ -123,10 +123,10 @@ describe('her hover buttons', () => {
     expect(row(/^录音中/).hasAttribute('data-live')).toBe(true);
   });
 
-  it('对话, 给角色看 and 隐藏 go through desktop.action', async () => {
+  it('快速输入, 给角色看 and 隐藏 go through desktop.action', async () => {
     const d = mount();
     await flush(async () => {});
-    for (const name of [/^对话$/, /^屏幕识读$/, /^隐藏$/]) await flush(async () => fireEvent.click(row(name)));
+    for (const name of [/^快速输入$/, /^屏幕识读$/, /^隐藏$/]) await flush(async () => fireEvent.click(row(name)));
     expect(d.action.mock.calls).toEqual([['quickInput', undefined], ['look', undefined], ['hide', undefined]]);
   });
 
@@ -200,7 +200,7 @@ describe('her hover buttons', () => {
     now.mockReturnValue(1000 + TAP_MS + 300);
     await flush(async () => fireEvent.pointerCancel(row(/^录音中/), { pointerId: 1 }));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['对话', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
   });
 
   it('说话 cancelled before a tap would count stops recording, and the next Enter on it starts afresh', async () => {
@@ -225,21 +225,21 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.pointerUp(row(/^录音中/), { button: 0, pointerId: 1, clientX: 20, clientY: 90 }));
     await flush(async () => fireEvent.click(row(/^(录音中|语音输入)/)));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['对话', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
     await flush(async () => fireEvent.click(row(/^语音输入$/)));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop'], ['talk', 'start']]);
   });
 
-  it('a press on 对话 records nothing; its click picks it', async () => {
+  it('a press on 快速输入 records nothing; its click picks it', async () => {
     const d = mount();
     await flush(async () => {});
-    await flush(async () => fireEvent.pointerDown(row(/^对话$/), { button: 0, pointerId: 1 }));
-    await flush(async () => fireEvent.pointerUp(row(/^对话$/), { button: 0, pointerId: 1 }));
-    await flush(async () => fireEvent.click(row(/^对话$/)));
+    await flush(async () => fireEvent.pointerDown(row(/^快速输入$/), { button: 0, pointerId: 1 }));
+    await flush(async () => fireEvent.pointerUp(row(/^快速输入$/), { button: 0, pointerId: 1 }));
+    await flush(async () => fireEvent.click(row(/^快速输入$/)));
     expect(d.action.mock.calls).toEqual([['quickInput', undefined]]);
   });
 
-  it('without agentd 对话, 说话 and 给角色看 are greyed with the reason, and a greyed 说话 records nothing', async () => {
+  it('without agentd 快速输入, 说话 and 给角色看 are greyed with the reason, and a greyed 说话 records nothing', async () => {
     const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
     window.agenticComplex = bridge;
     vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => (queueMicrotask(() => cb(STATE)), () => {}));
@@ -247,7 +247,7 @@ describe('her hover buttons', () => {
     const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
     render(<DockRoot />);
     await flush(async () => {});
-    for (const name of [/^对话$/, /^语音输入$/, /^屏幕识读$/]) expect(row(name).getAttribute('aria-disabled')).toBe('true');
+    for (const name of [/^快速输入$/, /^语音输入$/, /^屏幕识读$/]) expect(row(name).getAttribute('aria-disabled')).toBe('true');
     expect(row(/^语音输入$/).getAttribute('title')).toBe('后台服务未运行');
     await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1 }));
     expect(action).not.toHaveBeenCalled();

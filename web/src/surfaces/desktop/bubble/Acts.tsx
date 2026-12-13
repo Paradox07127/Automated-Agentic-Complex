@@ -16,7 +16,7 @@ export interface ActsProps {
   onReply: () => void;
   /** 有用 and 少说点, for a thought or a line she said on her own: the vote already sent for it; null hides them. */
   vote: { sent: Vote | null; send: (value: Vote) => void } | null;
-  /** 停止, while her foreground turn thinks or streams; null hides it. */
+  /** 停止, while her foreground turn thinks or streams or her voice plays; null hides it. */
   onStop?: (() => void) | null;
 }
 

@@ -20,7 +20,7 @@ export const TAP_MS = 200;
 /** 说话's recording: `hold` ends at the release, `tap` at the next click. */
 export type Talk = 'hold' | 'tap' | null;
 
-/** The rows in order; 对话, 说话 and 给她看 need agentd, 给她看 also 屏幕识读, and say 已关闭 / 未接入 when they cannot. While she
+/** The rows in order; 快速输入, 说话 and 给她看 need agentd, 给她看 also 屏幕识读, and say 已关闭 / 未接入 when they cannot. While she
  *  records only 说话 is left. */
 export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk): OptionStackItem[] {
   const p = readPresence(presence);
@@ -42,7 +42,7 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
   if (talk) return [voice];
   const lookOff = s?.plugins.includes('screen_reading') ? undefined : i18next.t('surfaces:dock.lookOff');
   return [
-    { id: 'chat', label: i18next.t('common:nav.chat'), icon: 'g-chat', off: away },
+    { id: 'quickInput', label: i18next.t('surfaces:shared.quickInput'), icon: 'bolt', off: away },
     voice,
     { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
     { id: 'hide', label: i18next.t('surfaces:dock.hide'), icon: 'privacy' },
@@ -50,13 +50,13 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
 }
 
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
-const LEFT_ROWS = new Set(['chat', 'talk']);
+const LEFT_ROWS = new Set(['quickInput', 'talk']);
 
 /**
- * `stack.html#/dock`, her hover buttons beside her chest: 对话, 说话, 给她看, 隐藏.
+ * `stack.html#/dock`, her hover buttons beside her chest: 快速输入, 说话, 给她看, 隐藏.
  * Native opens and closes them (`desktop.onState` `dock`) and places the panel; a pick closes them, but 说话, which holds
  * them while it records: held down it records until the release, a short press records until the next click.
- * Split, the panel spans her: the page reports one column's size, draws 对话 and 说话 at its left end and the others at its
+ * Split, the panel spans her: the page reports one column's size, draws 快速输入 and 说话 at its left end and the others at its
  * right end, and leaves the middle, over her, without a region.
  */
 export function DockRoot() {
@@ -110,7 +110,7 @@ export function DockRoot() {
       else start('tap');
       return;
     }
-    if (id === 'chat') act('quickInput');
+    if (id === 'quickInput') act('quickInput');
     else if (id === 'look') act('look');
     else if (id === 'hide') act('hide');
   };

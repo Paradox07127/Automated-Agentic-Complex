@@ -304,6 +304,7 @@
       "feed.subscribe",
       "supervisor.state",
       "supervisor.restart",
+      "avatar.stopSpeech",
       "avatar.actions",
       "avatar.playAction",
       "avatar.playPlaylist",

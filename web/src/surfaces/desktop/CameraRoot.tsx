@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider } from '../../ui';
-import { GameSeg } from '../../ui/game';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
@@ -114,9 +113,11 @@ export function CameraRoot() {
             spinEnd={() => void camera.endDrag()}
           />
           <div className={styles.presets} role="group" aria-label={t('camera.presets')}>
-            {framings.length > 0 && (
-              <GameSeg size="compact" label={t('camera.presets')} options={framings} value="" onChange={(v) => void camera.act(v as CameraAction)} />
-            )}
+            {framings.map((f) => (
+              <Btn key={f.value} variant="text" size="sm" disabled={f.disabled} onClick={() => void camera.act(f.value)}>
+                {f.label}
+              </Btn>
+            ))}
             <Btn variant="text" size="sm" disabled={!editing} onClick={() => void camera.act('reset')}>
               {t('camera.reset')}
             </Btn>

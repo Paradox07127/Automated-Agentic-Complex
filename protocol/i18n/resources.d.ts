@@ -8519,7 +8519,8 @@ export interface Resources {
     "console": {
       "label": "Agentic Complex 菜单",
       "closeMenu": "关闭菜单",
-      "quickInputFailed": "未能打开快速输入，请重试。",
+      "show": "显示",
+      "showFailed": "未能让角色回到桌面，请重试。",
       "openMessageFailed": "未能打开这条消息，请重试。",
       "markReadFailed": "未能标为已读，请重试。",
       "configError": "配置出错",
@@ -8536,7 +8537,6 @@ export interface Resources {
       "quitWarn": "后台服务与桌面角色将一并停止",
       "quit": "退出",
       "keys": "常用入口",
-      "opening": "正在打开",
       "waiting": {
         "reviews": "待复核",
         "total_other": "{{count}} 项待处理"

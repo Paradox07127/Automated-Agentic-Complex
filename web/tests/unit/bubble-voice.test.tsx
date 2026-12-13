@@ -1,4 +1,4 @@
-import { act as flush, cleanup, render, screen } from '@testing-library/react';
+import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, DesktopState, RuntimeSnapshot, StreamEvent } from '../../src/bridge';
@@ -152,6 +152,44 @@ describe('her voiced line', () => {
     await b.playback({ u1: 'ended' });
     expect(wave()).toBeNull();
     expect(timer()).not.toBeNull();
+  });
+
+  it('keeps 停止 until her voice ended, and while she speaks 停止 stops her voice', async () => {
+    const b = await mountBubble();
+    const bridge = window.agenticComplex!;
+    const stopSpeech = vi.spyOn(bridge.avatar, 'stopSpeech');
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const stop = () => screen.queryByRole('button', { name: '停止' });
+    await b.line('l1', TEXT, { speak: true, utterance_id: 'u1' });
+    await b.playback({ u1: 'playing' });
+    await b.line('l1', '', { speak: true, utterance_id: 'u1', final: true });
+    expect(stop()).not.toBeNull();
+    await flush(async () => fireEvent.click(stop()!));
+    expect(stopSpeech).toHaveBeenCalledTimes(1);
+    await expect(stopSpeech.mock.results[0]!.value).resolves.toBeUndefined();
+    expect(request).not.toHaveBeenCalledWith('POST', '/turn/cancel', expect.anything());
+    await b.playback({ u1: 'stopped' });
+    expect(stop()).toBeNull();
+  });
+
+  it('streaming while she speaks, 停止 ends the turn and her voice', async () => {
+    const b = await mountBubble();
+    const bridge = window.agenticComplex!;
+    const stopSpeech = vi.spyOn(bridge.avatar, 'stopSpeech');
+    const request = vi.spyOn(bridge.agentd, 'request');
+    await b.line('l1', '你好，', { speak: true, utterance_id: 'u1' });
+    await b.playback({ u1: 'playing' });
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(request).toHaveBeenCalledWith('POST', '/turn/cancel', { reason: 'client_cancel', line_id: 'l1' });
+    expect(stopSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the voice off 停止 goes once her words are out, as without a voice', async () => {
+    const b = await mountBubble('off');
+    await b.line('l1', TEXT, { speak: true, utterance_id: 'u1' });
+    expect(screen.queryByRole('button', { name: '停止' })).not.toBeNull();
+    await b.line('l1', '', { speak: true, utterance_id: 'u1', final: true });
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 
   it('goes by its words alone while the voice is unreachable', async () => {

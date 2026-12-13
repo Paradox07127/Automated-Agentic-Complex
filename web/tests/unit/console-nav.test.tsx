@@ -215,8 +215,8 @@ describe('控制台 page links', () => {
       const tasks = within(keys).getByRole('button', { name: '任务' });
       expect(!!tasks.querySelector('[data-icon="lock"]'), plugins).toBe(locked);
       expect(tasks.hasAttribute('aria-description'), plugins).toBe(locked);
-      // 对话, 快速输入 and 记忆 run on the default plug-ins.
-      for (const name of ['对话', '快速输入', '记忆']) expect(within(keys).getByRole('button', { name }).querySelector('[data-icon="lock"]'), name).toBeNull();
+      // 对话 and 记忆 run on the default plug-ins.
+      for (const name of ['对话', '记忆']) expect(within(keys).getByRole('button', { name }).querySelector('[data-icon="lock"]'), name).toBeNull();
       fireEvent.click(tasks);
       expect(openMain).toHaveBeenCalledExactlyOnceWith(want);
       cleanup();
@@ -224,21 +224,11 @@ describe('控制台 page links', () => {
     }
   });
 
-  it('keeps the menu open on a failed quick input handoff and retries', async () => {
-    const bridge = stackBridge();
-    const action = vi.spyOn(bridge.desktop, 'action')
-      .mockRejectedValueOnce(new Error('unavailable'))
-      .mockResolvedValueOnce(undefined);
-    const close = vi.spyOn(bridge.window, 'close');
+  it('are 对话, 任务 and 记忆: 快速输入 opens from her hover buttons, her wheel and its hot key', async () => {
+    stackBridge();
     mount();
-    const quick = await screen.findByRole('button', { name: /快速输入/ });
-    fireEvent.click(quick);
-    expect(await screen.findByText('未能打开快速输入，请重试。')).toBeTruthy();
-    expect(close).not.toHaveBeenCalled();
-    await flush(async () => fireEvent.click(quick));
-    expect(action.mock.calls).toEqual([['quickInput'], ['quickInput']]);
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeNull();
+    const keys = await screen.findByRole('group', { name: '常用入口' });
+    expect(within(keys).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['对话', '任务', '记忆']);
   });
 
   it('asks once before 退出, and Escape takes the question back without closing the menu', async () => {
@@ -260,6 +250,44 @@ describe('控制台 page links', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出 Agentic Complex' }));
     fireEvent.click(within(screen.getByRole('alertdialog', { name: '退出确认' })).getByRole('button', { name: '退出' }));
     expect(action).toHaveBeenCalledExactlyOnceWith('quit');
+  });
+});
+
+describe('控制台 her card while she is hidden', () => {
+  function hiddenMount(hidden: boolean) {
+    const bridge = stackBridge();
+    const onState = bridge.desktop.onState.bind(bridge.desktop);
+    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => onState((s) => cb({ ...s, hidden })));
+    mount();
+    return bridge;
+  }
+
+  it('offers 显示 only while she is hidden', async () => {
+    hiddenMount(false);
+    await screen.findByRole('dialog', { name: 'Agentic Complex 菜单' });
+    expect(screen.queryByRole('button', { name: '显示' })).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+    hiddenMount(true);
+    expect(await screen.findByRole('button', { name: '显示' })).toBeTruthy();
+  });
+
+  it('显示 shows her through desktop.action, once while it is asked, and says so when it failed', async () => {
+    const bridge = hiddenMount(true);
+    let answer: (() => void) | null = null;
+    const action = vi.spyOn(bridge.desktop, 'action')
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
+    const show = await screen.findByRole('button', { name: '显示' }) as HTMLButtonElement;
+    await flush(async () => fireEvent.click(show));
+    expect(await screen.findByText('未能让角色回到桌面，请重试。')).toBeTruthy();
+    await flush(async () => fireEvent.click(show));
+    expect(show.disabled).toBe(true);
+    fireEvent.click(show);
+    expect(action.mock.calls).toEqual([['show'], ['show']]);
+    await flush(async () => answer?.());
+    expect(screen.queryByText('未能让角色回到桌面，请重试。')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
   });
 });
 

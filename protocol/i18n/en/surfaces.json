@@ -154,7 +154,8 @@
   "console": {
     "label": "Agentic Complex Menu",
     "closeMenu": "Close Menu",
-    "quickInputFailed": "Couldn't open Quick Input. Please try again.",
+    "show": "Show",
+    "showFailed": "Couldn't bring the Operator back to the desktop. Please try again.",
     "openMessageFailed": "Couldn't open this message. Please try again.",
     "markReadFailed": "Couldn't mark as read. Please try again.",
     "configError": "Settings error",
@@ -172,7 +173,6 @@
     "quitWarn": "The background service and the desktop Operator will stop too",
     "quit": "Quit",
     "keys": "Quick Access",
-    "opening": "Opening",
     "waiting": {
       "reviews": "Awaiting Review",
       "total_one": "{{count}} item pending",

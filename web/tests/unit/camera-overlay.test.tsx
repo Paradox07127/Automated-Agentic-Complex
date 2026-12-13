@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CameraOverlayState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { CameraRoot } from '../../src/surfaces/desktop/CameraRoot';
+import { isDisabled } from './dom';
 
 // `stack.html#/camera`: the dashed area over her and one small card beside her: the view cube and the 全身 / 近景 / 复位 presets
 // (半身: 复位), 水平角 / 俯仰 / 远近 (半身: 视场角) as slider and box, 取消 / 完成; and what each asks native for.
@@ -42,9 +43,15 @@ const type = (el: HTMLInputElement, text: string) => {
   act(() => el.focus());
   fireEvent.change(el, { target: { value: text } });
 };
-/** 全身 and 近景 are the framing segments (GameSeg's radios); 复位 is a button beside them. */
-const presets = () => [...screen.getByRole('group', { name: '预设' }).querySelectorAll('[role="radio"], button:not([role])')].map((b) => b.textContent);
-const key = (name: string) => screen.queryByRole('radio', { name }) ?? screen.getByRole('button', { name });
+/** 全身, 近景 and 复位 are actions: the same small button each, none of them a choice that stays picked. */
+const presets = () => {
+  const group = screen.getByRole('group', { name: '预设' });
+  expect(group.querySelector('[role="radio"], [aria-checked], [aria-pressed]')).toBeNull();
+  const keys = [...group.querySelectorAll('button')];
+  expect(new Set(keys.map((b) => b.className)).size).toBe(1);
+  return keys.map((b) => b.textContent);
+};
+const key = (name: string) => screen.getByRole('button', { name });
 
 describe('the camera overlay page', () => {
   it('shows nothing before the state, then the area over her and the card: cube, presets, three rows, 取消 / 完成', () => {
@@ -58,7 +65,7 @@ describe('the camera overlay page', () => {
     expect([box('水平角').value, box('俯仰').value, box('远近').value]).toEqual(['12.0', '-4.0', '160']);
     expect(screen.queryByRole('button', { name: '拍照' })).toBeNull();
     for (const name of ['取消', '完成']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    const closeup = () => { const k = key('近景') as HTMLButtonElement; return k.disabled || k.getAttribute('aria-disabled') === 'true'; };
+    const closeup = () => isDisabled(key('近景'));
     expect(closeup()).toBe(true);
     show({ ...STATE, closeup: true });
     expect(closeup()).toBe(false);

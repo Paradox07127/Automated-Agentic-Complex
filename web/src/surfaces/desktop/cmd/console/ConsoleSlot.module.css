@@ -131,6 +131,25 @@
   min-width: 0;
 }
 
+.char {
+  position: relative;
+  display: flex;
+}
+
+/* Hidden, 显示 sits where the card's arrow was; the arrow keeps the room so her name and doing line end before it. */
+.show {
+  position: absolute;
+  top: 50%;
+  right: var(--ef-sp-8);
+  z-index: 1;
+  transform: translateY(-50%);
+}
+
+.char[data-hidden] [data-stub='CharCard'] span:has(> b[title]) + span {
+  visibility: hidden;
+  width: 64px;
+}
+
 .hero [data-stub='YellowKey'] {
   --yk-w: 84px;
   --yk-h: 66px;
@@ -145,7 +164,7 @@
   white-space: nowrap;
 }
 
-/* The four keys; the edges leave room for the keys' plates. */
+/* The three keys; the edges leave room for the keys' plates. */
 .keys {
   display: flex;
   justify-content: space-between;

@@ -88,15 +88,14 @@ test('menu bar: unread announcements open their task, and 全部已读 marks the
   await expect(menu).toHaveCount(0);
 });
 
-test('menu bar: quick input hands off only on success, and its X closes on the first click', async ({ page }) => {
-  const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState() });
+test('menu bar: 显示 on her card shows her while she is hidden, and its X closes on the first click', async ({ page }) => {
+  const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState({ hidden: true }) });
   await open(page, {}, '/console');
   const menu = page.getByRole('dialog', { name: 'Agentic Complex 菜单' });
-  await menu.getByRole('button', { name: '快速输入' }).click();
-  await expect.poll(() => calls('desktop.action')).toEqual([['quickInput']]);
-  await expect.poll(() => calls('window.close')).toEqual([[]]);
-  await expect(menu).toHaveCount(0);
-  await open(page, {}, '/console');
+  await expect(menu.getByRole('group', { name: '常用入口' }).getByRole('button')).toHaveCount(3);
+  await menu.getByRole('button', { name: '显示' }).click();
+  await expect.poll(() => calls('desktop.action')).toEqual([['show']]);
+  await expect(menu).toBeVisible();
   await menu.getByRole('button', { name: '关闭菜单' }).click();
   await expect.poll(() => calls('window.close')).toEqual([[]]);
   await expect(menu).toHaveCount(0);

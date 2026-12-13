@@ -153,11 +153,16 @@ export function BubbleRoot() {
   const bridge = getBridge();
   const openChat = (id: string) => bridge.window.openMain(`/chat?turn=${encodeURIComponent(id)}`);
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
-  // 停止 ends the foreground turn in agentd; ✕ only hides the line.
-  const stopOf = (b: Bar) =>
-    b.kind === 'main' && (b.phase === 'thinking' || b.phase === 'streaming')
-      ? () => void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id })
-      : null;
+  // 停止 ends the foreground turn in agentd and her voice while it plays; ✕ only hides the line.
+  const stopOf = (b: Bar) => {
+    const turn = b.kind === 'main' && (b.phase === 'thinking' || b.phase === 'streaming');
+    const speaking = b.utterance != null && state?.playback?.[b.utterance] === 'playing';
+    if (!turn && !speaking) return null;
+    return () => {
+      if (turn) void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id });
+      if (speaking) void bridge.avatar.stopSpeech().catch(() => {});
+    };
+  };
   const feedback = (id: string, value: Vote | 'dismissed') => bridge.agentd.request('POST', '/feedback', { line_id: id, value });
   const voteOn = (id: string): ActsProps['vote'] => ({
     sent: voted?.id === id ? voted.value : null,
