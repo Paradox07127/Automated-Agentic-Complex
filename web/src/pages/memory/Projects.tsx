@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { get, isConflict, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../domain/time';
 import { secToMs } from '../../domain/units';
+import { useDevMode } from '../../shell/devMode';
 import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, ErrBar, InfoTip, SearchField, SecHead, Skel, TextArea } from '../../ui';
@@ -26,6 +28,8 @@ const STATUS: ReadonlyArray<{ id: Status; en: string }> = [
   { id: 'done', en: 'Done' },
   { id: 'uncertain', en: 'Uncertain' },
 ];
+
+const statusLabel = (t: TFunction<['memory', 'common']>, s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
 
 /** Search over the title, goal and progress, as the fact list searches its text. */
 function projectMatches(t: WorkTask, q: string): boolean {
@@ -53,7 +57,7 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
   const all = [...(tasks ?? [])].sort((a, b) => STATUS.findIndex((s) => s.id === a.status) - STATUS.findIndex((s) => s.id === b.status) || b.last_at - a.last_at);
   const shown = all.filter((x) => projectMatches(x, q));
   const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
-  const statusName = (s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
+  const statusName = (s: Status) => statusLabel(t, s);
 
   let list;
   if (error != null) list = <List>{<ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
@@ -127,6 +131,7 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
 /** GET /memory/tasks/{id}: the goal, progress and next step, and the sessions that worked on it; 改目标 is PATCH with the revision. */
 function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string, at: number) => void; onClose?: () => void }) {
   const { t: tr } = useTranslation(['memory', 'common']);
+  const dev = useDevMode();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
   const t = q.data?.task ?? task;
@@ -180,7 +185,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
       </>
     );
   return (
-    <Frame id={t.id} head={<DetailHead title={t.title} micro={`Task / ${t.status}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={t.id} head={<DetailHead title={t.title} micro={dev ? `Task / ${t.status}` : statusLabel(tr, t.status as Status)} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <div className={detail.kv}>
         <Kv k={tr('projects.goal')}>
           {goal != null && rev !== t.revision && (

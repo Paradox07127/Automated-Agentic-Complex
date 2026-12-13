@@ -25,10 +25,10 @@ interface DecisionAction {
   controls?: string;
 }
 
-/** 「等你决定」条：一个对象一条，审批、提问、复核共用；主按钮在最右；危险审批的批准只能用鼠标点。审批的顺序是「详情 │ 拒绝 │ 批准」。 */
+/** 「等你决定」条：一个对象一条，审批、复核共用；主按钮在最右；危险审批的批准只能用鼠标点。审批的顺序是「详情 │ 拒绝 │ 批准」。 */
 export interface DecisionBarProps {
   /** 等什么：决定状态标记的颜色、形状和文字 */
-  kind: 'approval' | 'question' | 'review';
+  kind: 'approval' | 'review';
   /** 要决定的对象，一行 */
   title?: string;
   /** 一行元信息：剩余时间、未验证、产物 0/2 已看 */
@@ -51,7 +51,7 @@ export interface DecisionBarProps {
   secondaryEmphasis?: boolean;
 }
 
-const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awaiting_approval', question: 'awaiting_input', review: 'needs_review' };
+const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awaiting_approval', review: 'needs_review' };
 
 const isActivation = (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' || e.key === ' ';
 const onApprove = (e: KeyboardEvent<HTMLElement>) => !!(e.target as HTMLElement).closest('[data-approve]');

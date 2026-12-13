@@ -25,7 +25,7 @@ async function mount() {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await screen.findByRole('region', { name: 'MMD 舞蹈库' });
+  await screen.findByRole('region', { name: '舞蹈库' });
   // 导入 MMD stays disabled until her roster is read.
   await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
 }
@@ -252,14 +252,14 @@ describe('更换音频', () => {
     const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: { id: 'mmd_dance_1', title: 'サンプル', durationS: 223.3, hasBgm: true,
       format: 'vmd', warnings: [] } });
     await mount();
-    const detail = await screen.findByRole('group', { name: 'MMD 操作' });
+    const detail = await screen.findByRole('group', { name: '舞蹈操作' });
     await click(within(detail).getByRole('button', { name: '更换音频' }));
     let dialog = screen.getByRole('dialog', { name: '更换音频' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
     await click(within(dialog).getByRole('button', { name: '选择音频' }));
     expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: -0.5 });
     await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已为「サンプル」更换音频'));
-    await click(within(screen.getByRole('group', { name: 'MMD 操作' })).getByRole('button', { name: '更换音频' }));
+    await click(within(screen.getByRole('group', { name: '舞蹈操作' })).getByRole('button', { name: '更换音频' }));
     dialog = screen.getByRole('dialog', { name: '更换音频' });
     await click(within(dialog).getByRole('radio', { name: '无音频' }));
     expect((within(dialog).getByRole('textbox', { name: '音乐偏移' }) as HTMLInputElement).disabled).toBe(true);

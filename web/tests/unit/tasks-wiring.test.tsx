@@ -831,7 +831,7 @@ describe('tasks: a coding session made from the editor', () => {
   it('a plugin_off refusal says the switch is off', async () => {
     const { bridge } = install((m, p) => (m === 'POST' && p === '/sessions' ? { status: 409, body: { error: 'plugin_off', plugin: 'coding_sessions' }, error: { code: 'plugin_off' } } : null));
     await send(bridge);
-    expect(await screen.findByText('派发失败：已在设置中关闭「智能体会话」')).toBeTruthy();
+    expect(await screen.findByText('派发失败：「智能体会话」还没开启。在设置中开启后即可创建。')).toBeTruthy();
   });
 });
 

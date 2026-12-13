@@ -44,14 +44,14 @@ afterEach(() => {
 });
 
 describe('motion tabs without MMD dances', () => {
-  it('the 动作 table and its tab leave out mmd_ rows and the MMD 列表', async () => {
+  it('the 动作 table and its tab leave out mmd_ rows and the 演出列表', async () => {
     const real = bridge.avatar.actions.bind(bridge.avatar);
     vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [...(await real()), { ...MMD_ACTION }]);
     await mount('&pane=motion');
     await screen.findAllByText('点头附和');
     expect(document.querySelector('[data-motion="nod"]')).not.toBeNull();
     expect(document.querySelector('[data-motion="mmd_a"]')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'MMD 列表' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '演出列表' })).toBeNull();
   });
 
   it('the 导入 pane lists imported motions but not VMD ones', async () => {

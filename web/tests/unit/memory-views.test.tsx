@@ -72,6 +72,7 @@ describe('记忆页', () => {
     fireEvent.click(await tab('回顾'));
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
     expect((await tab('回顾')).querySelector('[data-icon="lock"]')).toBeTruthy();
+    expect((await screen.findByRole('status', { name: '屏幕感知' })).textContent).toContain('屏幕感知还没开启。在「设置 › 感知」中开启后，');
     cleanup();
     pluginsOn();
     mount();
@@ -207,6 +208,19 @@ describe('记忆页', () => {
     mount(`&view=about&sel=${id}`);
     detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
     expect(detail.textContent).toContain(id.slice(0, 6));
+  });
+
+  it('a project detail names its status as the groups do; the raw status only in 开发者模式', async () => {
+    setDevMode(false);
+    mount('&view=projects');
+    let detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    await within(detail).findByText('进行中');
+    expect(detail.textContent).not.toMatch(/Task \/ active/);
+    cleanup();
+    setDevMode(true);
+    mount('&view=projects');
+    detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    await within(detail).findByText('Task / active');
   });
 
   it('has no 管线 tab with 开发者模式 off, and ?view=pipeline opens 档案', async () => {

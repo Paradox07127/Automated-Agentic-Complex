@@ -22,7 +22,7 @@
       "sched": "Turn on “{{name}}” in Settings first, then tell {{who}} in the chat something like “Do the weekly report every Friday afternoon”."
     },
     "openChat": "Open Chat",
-    "codeOff": "Agent Sessions is off in Settings › Awareness, so Claude Code and Codex sessions aren’t shown here.",
+    "codeOff": "Agent Sessions isn’t on yet. Once on in Settings › Awareness, Claude Code and Codex sessions show here.",
     "readFailed": {
       "sched": "Couldn’t load scheduled tasks",
       "list": "Couldn’t load the task list"
@@ -55,7 +55,7 @@
     }
   },
   "gate": {
-    "reason": "Tasks & Schedules is off in Settings › Abilities. The Operator won’t take new tasks or run scheduled ones."
+    "reason": "Tasks & Schedules isn’t on yet. Once on in Settings › Abilities, the Operator takes new tasks and runs scheduled ones."
   },
   "actions": {
     "nativeOff": {
@@ -205,7 +205,7 @@
     "noTitle": "Enter a task title",
     "badArtifact": "The expected output must be a relative path ending in .md, .txt, .csv or .json",
     "noArtifact": "Enter the expected output path first",
-    "off": "{{feature}} is off in Settings"
+    "off": "“{{feature}}” isn’t on yet. Turn it on in Settings to create one."
   },
   "draft": {
     "noTitle": "Enter a title",

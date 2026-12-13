@@ -283,7 +283,7 @@
       "version": "バージョン",
       "stoppedNote": "書き出した成果物は残ります。この版はもう受け入れも差し戻しもできません。",
       "collapse": "閉じる",
-      "reject": "差し戻し…",
+      "reject": "差し戻し",
       "versionAccepted": "✓ この版は受け入れ済み",
       "versionRejected": "✓ この版は差し戻し済み",
       "jobRunning": "バックグラウンドのタスクを実行中です。終わったら要望を追加できます。",

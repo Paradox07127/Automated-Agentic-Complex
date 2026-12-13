@@ -283,7 +283,7 @@
       "version": "版本",
       "stoppedNote": "已写出的产物保留。这一版不能再接受或驳回。",
       "collapse": "收起",
-      "reject": "驳回…",
+      "reject": "驳回",
       "versionAccepted": "✓ 当前版本已接受",
       "versionRejected": "✓ 当前版本已驳回",
       "jobRunning": "后台任务执行中，结束后可以补充要求。",

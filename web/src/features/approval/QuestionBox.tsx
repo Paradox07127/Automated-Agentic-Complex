@@ -11,7 +11,7 @@ const UNDO_S = 5;
 
 type Answers = Record<string, string[]>;
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。主窗口里一道题的卡点选项就回答，文字用回车提交，答案先留 5 秒可撤销再发出；桌面紧凑版是一行小按钮。 */
+/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，答案先留 5 秒可撤销再发出；紧凑版是一行小按钮，多道题时选完点「提交回答」直接发出。 */
 export interface QuestionBoxProps {
   /** 提问数据 */
   question: Question;
@@ -62,7 +62,7 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   }
   const left = useCountdown(question.seconds_left, !question.resolved);
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
-  const oneTap = !compact && items.length === 1;
+  const oneTap = items.length === 1;
   const typed = (drafts[firstId]?.text.trim() ?? '') !== '';
 
   // An answer is held here for UNDO_S, then sent; leaving the page or the card going away sends it at once.
@@ -110,7 +110,7 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   }, [held]);
 
   const answer = (a: Answers, option: number) => {
-    if (compact) return void onAnswer?.(a);
+    if (compact && !oneTap) return void onAnswer?.(a);
     unsent.current = a;
     refocus.current = option;
     setHeld({ text: Object.values(a).flat().join(' │ '), sending: false });
@@ -191,16 +191,20 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
           })}
           {compact ? (
             // On the paper desk card the outer card already says what it waits for; keep one row of small buttons.
-            <div className={styles.foot}>
-              <Btn variant="primary" size="sm" disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
-                {t('approval.question.submit')}
-              </Btn>
-              {onCancel && (
-                <Btn variant="text" size="sm" onClick={onCancel}>
-                  {t('approval.question.cancel')}
-                </Btn>
-              )}
-            </div>
+            (onCancel || !oneTap || typed) && (
+              <div className={styles.foot}>
+                {(!oneTap || typed) && (
+                  <Btn variant="primary" size="sm" disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
+                    {t('approval.question.submit')}
+                  </Btn>
+                )}
+                {onCancel && (
+                  <Btn variant="text" size="sm" onClick={onCancel}>
+                    {t('approval.question.cancel')}
+                  </Btn>
+                )}
+              </div>
+            )
           ) : (
             (onCancel || !oneTap || typed) && (
               <div className={styles.acts}>

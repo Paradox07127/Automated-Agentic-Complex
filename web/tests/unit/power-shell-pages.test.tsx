@@ -164,6 +164,7 @@ describe('任务 off', () => {
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
+    expect(board.textContent).toContain('派发任务与定时任务还没开启。在「设置 › 能力」中开启后，');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
@@ -176,6 +177,7 @@ describe('任务 off', () => {
     mount(TasksPage);
     const strip = await screen.findByRole('status', { name: '智能体会话' }, { timeout: 3000 });
     expect(strip.textContent).toContain('已关闭');
+    expect(strip.textContent).toContain('智能体会话还没开启。在「设置 › 感知」中开启后，这里显示');
     fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
     expect(hashQuery().get('group')).toBe('privacy');
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
@@ -187,7 +189,8 @@ describe('对话 off', () => {
     pluginsOn();
     setPlugins({ 'plugins.light_ai': false });
     mount(ChatGate);
-    await screen.findByRole('status', { name: 'AI 对话' });
+    const board = await screen.findByRole('status', { name: 'AI 对话' });
+    expect(board.textContent).toContain('AI 对话还没开启。在「设置 › 内核」中开启后，');
     expect(slotsEmpty()).toBe(true);
   });
 });

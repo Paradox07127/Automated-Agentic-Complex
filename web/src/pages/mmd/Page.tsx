@@ -7,7 +7,7 @@ import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, Menu, SearchField } from '../../ui';
+import { Btn, ErrBar, InfoTip, Menu, SearchField } from '../../ui';
 import { GameSeg, LoadBar, TrainingRoom, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
@@ -237,7 +237,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   );
 
   const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
-  const importKey =
+  const importBtn =
     bridge.capabilities.filesOrFolderPicker || playOff != null ? (
       <Btn variant="primary" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
         {importLabel}
@@ -252,6 +252,12 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
         ]}
       />
     );
+  const importKey = (
+    <>
+      {importBtn}
+      <InfoTip>{t('page.importTip')}</InfoTip>
+    </>
+  );
   const failedSwitch = shell?.sw.phase === 'failed' ? shell.sw : null;
 
   return (

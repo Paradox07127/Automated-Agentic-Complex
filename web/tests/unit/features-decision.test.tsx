@@ -35,7 +35,7 @@ describe('DecisionBar', () => {
 
   it('runs onEscape from inside the bar', () => {
     const esc = vi.fn();
-    render(<DecisionBar kind="question" primary={{ label: '提交' }} onEscape={esc} />);
+    render(<DecisionBar kind="review" primary={{ label: '提交' }} onEscape={esc} />);
     fireEvent.keyDown(screen.getByRole('button', { name: '提交' }), { key: 'Escape' });
     expect(esc).toHaveBeenCalledTimes(1);
   });

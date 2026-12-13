@@ -1406,7 +1406,7 @@ export interface Resources {
       "thisChat": "当前对话"
     },
     "gate": {
-      "off": "已在「设置 › 内核」中关闭「AI 对话」，角色将停止回复消息且不记录新对话。"
+      "off": "AI 对话还没开启。在「设置 › 内核」中开启后，角色会回复消息并记录对话。"
     },
     "charTabs": {
       "label": "角色",
@@ -3492,7 +3492,7 @@ export interface Resources {
         "version": "版本",
         "stoppedNote": "已写出的产物保留。这一版不能再接受或驳回。",
         "collapse": "收起",
-        "reject": "驳回…",
+        "reject": "驳回",
         "versionAccepted": "✓ 当前版本已接受",
         "versionRejected": "✓ 当前版本已驳回",
         "jobRunning": "后台任务执行中，结束后可以补充要求。",
@@ -4091,9 +4091,9 @@ export interface Resources {
       "neverRun": "尚未整理",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
-        "daily_brief": "已在「设置 › 感知」中关闭「每日简报」，暂不整理工作项目。",
-        "screen_awareness": "已在「设置 › 感知」中关闭「屏幕感知」，不读取屏幕内容且不整理工作片段。",
-        "light_ai": "已在「设置 › 内核」中关闭「AI 对话」，暂不记录或整理个人记忆。"
+        "daily_brief": "每日简报还没开启。在「设置 › 感知」中开启后，这里整理出你的工作项目。",
+        "screen_awareness": "屏幕感知还没开启。在「设置 › 感知」中开启后，读取屏幕内容并整理成工作片段。",
+        "light_ai": "AI 对话还没开启。在「设置 › 内核」中开启后，记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
       "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
@@ -4491,7 +4491,7 @@ export interface Resources {
       "pickFiles": "选择文件",
       "pickFolder": "选择文件夹",
       "switchFailed": "切换至 {{name}} 未完成：{{reason}}",
-      "libraryAria": "MMD 舞蹈库",
+      "libraryAria": "舞蹈库",
       "searchLabel": "搜索舞蹈",
       "searchPlaceholder": "搜索舞曲",
       "deckAria": "桌面演出",
@@ -4502,18 +4502,19 @@ export interface Resources {
       "danceTrack": "舞蹈播放",
       "removeNote": "将从所有角色中删除该舞蹈，完成后角色将重新加载",
       "onDesk": "正在桌面端播放",
-      "retryPreview": "重试预览"
+      "retryPreview": "重试预览",
+      "importTip": "导入 MMD 舞蹈作品：VMD 动作文件（身体、镜头、口型），或装着它们的工程文件夹、ZIP；可一并带上 WAV、MP3 等音乐。PMX 模型不在这里导入。"
     },
     "library": {
       "awaitingSync": "待同步",
       "all": "全部",
       "playable": "可播放",
-      "readFailed": "读取 MMD 舞蹈库失败：{{reason}}",
-      "emptyTitle": "MMD 舞蹈库尚无内容",
+      "readFailed": "读取舞蹈库失败：{{reason}}",
+      "emptyTitle": "舞蹈库尚无内容",
       "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
       "shared": "所有角色共用",
       "filter": "筛选",
-      "dances": "MMD 舞蹈",
+      "dances": "舞蹈",
       "camera": "镜头",
       "music": "音乐",
       "noMusic": "缺少音乐",
@@ -4549,7 +4550,7 @@ export interface Resources {
       "syncAria": "角色同步",
       "unmapped": "未映射表情",
       "unmappedList": "<num>{{n}}</num> 种：{{list}}",
-      "opsAria": "MMD 操作",
+      "opsAria": "舞蹈操作",
       "changeAudio": "更换音频",
       "rename": "重命名",
       "readFailed": "读取舞蹈详情失败：{{reason}}"
@@ -4558,7 +4559,7 @@ export interface Resources {
       "noLoop": "不循环",
       "one": "单曲",
       "all": "全部",
-      "aria": "MMD 列表",
+      "aria": "演出列表",
       "title": "演出列表",
       "playAll": "连播",
       "addFirst": "请先将舞蹈加入列表",
@@ -4574,8 +4575,8 @@ export interface Resources {
       "later": "后移",
       "last": "已位于末位",
       "takeOut": "移出",
-      "readFailed": "读取 MMD 列表未完成：{{reason}}",
-      "saveFailed": "修改 MMD 列表未完成：{{reason}}",
+      "readFailed": "读取演出列表未完成：{{reason}}",
+      "saveFailed": "修改演出列表未完成：{{reason}}",
       "stopFailed": "停止连播未完成：{{reason}}",
       "playFailed": "连播未完成：{{reason}}",
       "emptyList": "无法开始连播：列表中无舞蹈",
@@ -4609,7 +4610,7 @@ export interface Resources {
       "audioRemoved": "已移除「{{title}}」的音频"
     },
     "status": {
-      "syncAria": "MMD 同步",
+      "syncAria": "舞蹈库同步",
       "importAria": "MMD 导入",
       "syncing": "正在同步舞蹈库至 {{who}}",
       "importingTitle": "正在导入「{{title}}」",
@@ -8806,7 +8807,7 @@ export interface Resources {
         "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
       },
       "openChat": "打开对话",
-      "codeOff": "已在「设置 › 感知」中关闭「智能体会话」，此处不显示 Claude Code 与 Codex 会话。",
+      "codeOff": "智能体会话还没开启。在「设置 › 感知」中开启后，这里显示 Claude Code 与 Codex 会话。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
@@ -8838,7 +8839,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "已在「设置 › 能力」中关闭「派发任务与定时任务」，角色将不接收新任务且不运行定时任务。"
+      "reason": "派发任务与定时任务还没开启。在「设置 › 能力」中开启后，角色会接收新任务并运行定时任务。"
     },
     "actions": {
       "nativeOff": {
@@ -8984,7 +8985,7 @@ export interface Resources {
       "noTitle": "请填写任务标题",
       "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
       "noArtifact": "请先填写预期产物路径",
-      "off": "已在设置中关闭「{{feature}}」"
+      "off": "「{{feature}}」还没开启。在设置中开启后即可创建。"
     },
     "draft": {
       "noTitle": "请填写标题",

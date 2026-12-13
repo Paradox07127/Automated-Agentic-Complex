@@ -36,14 +36,14 @@ async function mount(search = '') {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await (search ? screen.findByRole('navigation', { name: '角色分区' }) : screen.findByRole('region', { name: 'MMD 舞蹈库' }));
+  await (search ? screen.findByRole('navigation', { name: '角色分区' }) : screen.findByRole('region', { name: '舞蹈库' }));
   await act(async () => {});
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const press = (el: Element, key: string, opts: Partial<KeyboardEventInit> = {}) => act(async () => void fireEvent.keyDown(el, { key, ...opts }));
 const row = (id: string) => document.querySelector(`[data-playlist-row="${id}"]`) as HTMLElement;
-const list = () => screen.findByRole('region', { name: 'MMD 列表' });
+const list = () => screen.findByRole('region', { name: '演出列表' });
 const add = (id: string) => click(within(document.querySelector(`[data-mmd="${id}"]`) as HTMLElement).getByRole('button', { name: '加入演出列表' }));
 // The library entries of her two dances, baked for her.
 const LIBRARY = MMD.map((a) => ({ id: a.id, title: a.label, durationS: a.durationS ?? 0, hasBgm: false, hasCamera: false, hasFace: false, project: null, role: null, createdAt: '', characters: [{ id: 'si', state: 'baked' as const, reason: null }] }));
@@ -62,7 +62,7 @@ describe('MMD list', () => {
   it('is not drawn when the character has no MMD action', async () => {
     install([]);
     await mount();
-    expect(screen.queryByRole('region', { name: 'MMD 列表' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '演出列表' })).toBeNull();
     expect(document.querySelector('[data-playlist-row]')).toBeNull();
   });
 
@@ -117,7 +117,7 @@ describe('MMD list', () => {
     await add('mmd_a');
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a'], loop: 'off', speed: 1 });
     await waitFor(() => expect(row('mmd_a')).toBeNull());
-    expect(vi.mocked(pushToast)).toHaveBeenLastCalledWith('修改 MMD 列表未完成：角色状态已变更，刷新后重试', { severity: 'danger' });
+    expect(vi.mocked(pushToast)).toHaveBeenLastCalledWith('修改演出列表未完成：角色状态已变更，刷新后重试', { severity: 'danger' });
   });
 
   it('plays and stops the list from one key and marks the card playing now', async () => {

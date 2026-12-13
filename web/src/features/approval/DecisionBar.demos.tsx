@@ -12,9 +12,8 @@ export const DecisionBarDemos: Array<{ name: string; props: DecisionBarProps }> 
       title: '复核 v2',
       meta: '未验证 │ 产物 0/2 已看',
       primary: { label: '接受 v2' },
-      secondary: [{ label: '驳回…' }],
+      secondary: [{ label: '驳回' }],
       more: [{ kind: 'item', label: '复制路径' }],
     },
   },
-  { name: 'question', props: { kind: 'question', title: '周报要不要包含外部会话？', meta: '不限时 │ 等了 4 分', primary: { label: '回答' } } },
 ];

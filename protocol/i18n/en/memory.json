@@ -20,9 +20,9 @@
     "neverRun": "Not processed yet",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
-      "daily_brief": "Daily Report is off in Settings › Awareness, so work projects aren’t being organized.",
-      "screen_awareness": "Screen Awareness is off in Settings › Awareness, so the screen isn’t read and work segments aren’t organized.",
-      "light_ai": "AI Chat is off in Settings › AI Engine, so personal memories aren’t recorded or organized."
+      "daily_brief": "Daily Report isn’t on yet. Once on in Settings › Awareness, your work projects are organized here.",
+      "screen_awareness": "Screen Awareness isn’t on yet. Once on in Settings › Awareness, the screen is read and organized into work segments.",
+      "light_ai": "AI Chat isn’t on yet. Once on in Settings › AI Engine, personal memories are recorded and organized."
     },
     "unlinkedTitle": "Background Service",
     "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover."

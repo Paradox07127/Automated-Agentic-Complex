@@ -36,19 +36,21 @@ describe('DecisionBar on questions and reviews', () => {
     const bar = container.querySelector('[data-stub="DecisionBar"][data-kind="review"]') as HTMLElement;
     expect(bar).not.toBeNull();
     expect(within(bar).getByRole('button', { name: '接受这一版' })).toBeTruthy();
-    expect(within(bar).getByRole('button', { name: '驳回…' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: '驳回' })).toBeTruthy();
   });
 
-  it('the compact desk QuestionBox keeps its one row of small buttons, no status tag', () => {
+  it('the compact desk QuestionBox keeps its one row of small buttons, no status tag; 提交回答 only once an answer is typed', () => {
     const { container } = render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} compact onCancel={() => {}} />);
     expect(container.querySelector('[data-stub="DecisionBar"]')).toBeNull();
     expect(container.querySelector('[data-stub="StatusTag"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: '提交回答' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列' } });
     for (const name of ['提交回答', '取消请求']) expect(screen.getByRole('button', { name }).getAttribute('data-size')).toBe('sm');
   });
 
-  it('pressing 驳回… from the keyboard keeps focus on that button', () => {
+  it('pressing 驳回 from the keyboard keeps focus on that button', () => {
     render(<TaskDrawer {...demo(TaskDrawerDemos, 'review')} />);
-    const btn = screen.getByRole('button', { name: '驳回…' });
+    const btn = screen.getByRole('button', { name: '驳回' });
     btn.focus();
     fireEvent.keyDown(btn, { key: 'Enter' });
     fireEvent.click(btn);

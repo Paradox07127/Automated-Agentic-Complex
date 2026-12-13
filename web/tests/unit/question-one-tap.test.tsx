@@ -136,6 +136,51 @@ describe('a tap on an option answers', () => {
     expect(Object.values(onAnswer.mock.calls[0]![0])).toEqual([['单列一节']]);
   });
 
+  it('the compact daily-brief card answers on a tap too, held 5 s with 撤销', () => {
+    vi.useFakeTimers();
+    const onAnswer = vi.fn();
+    render(<QuestionBox question={q1} now={NOW} compact onAnswer={onAnswer} />);
+    expect(screen.queryByRole('button', { name: '提交回答' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: '包含' }));
+    expect(screen.getByText('已回答：包含')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '撤销' }));
+    flush(() => void vi.advanceTimersByTime(4900));
+    expect(onAnswer).not.toHaveBeenCalled();
+    flush(() => void vi.advanceTimersByTime(200));
+    expect(onAnswer).toHaveBeenCalledWith({ [q1.questions[0]!.id]: ['包含'] });
+  });
+
+  it('the compact card: 撤销 sends nothing; leaving the page or the card going away sends at once', () => {
+    vi.useFakeTimers();
+    const onAnswer = vi.fn();
+    render(<QuestionBox question={q1} now={NOW} compact onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole('option', { name: '不包含' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    flush(() => void vi.advanceTimersByTime(10_000));
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('option', { name: '包含' }));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    cleanup();
+    const { unmount } = render(<QuestionBox question={q1} now={NOW} compact onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole('option', { name: '包含' }));
+    unmount();
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+  });
+
+  it('a compact card with two questions still picks first and sends with 提交回答', () => {
+    const onAnswer = vi.fn();
+    const two = { ...q1, questions: [q1.questions[0]!, { ...q1.questions[0]!, id: 'q-two', question: '放在哪一节？' }] };
+    render(<QuestionBox question={two} now={NOW} compact onAnswer={onAnswer} />);
+    const [first, second] = screen.getAllByRole('listbox');
+    fireEvent.click(within(first!).getByRole('option', { name: '包含' }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(within(second!).getByRole('option', { name: '不包含' }));
+    fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
+    expect(onAnswer).toHaveBeenCalledWith({ [q1.questions[0]!.id]: ['包含'], 'q-two': ['不包含'] });
+  });
+
   it('the task paper answers the same way', () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();

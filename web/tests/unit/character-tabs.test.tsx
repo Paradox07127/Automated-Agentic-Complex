@@ -1,4 +1,4 @@
-// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排）；MMD 舞蹈库·视频复刻，视频动捕在视频复刻里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
+// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排）；舞蹈库·视频复刻，视频动捕在视频复刻里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -50,7 +50,7 @@ describe('角色页 · MMD', () => {
     const router = await mount('&pane=mmd');
     expect(tabs()).toEqual(['library', 'mocap']);
     expect(tab('舞蹈库').getAttribute('aria-selected')).toBe('true');
-    expect(within(panel()).getByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
+    expect(within(panel()).getByRole('region', { name: '舞蹈库' })).toBeTruthy();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
     expect(within(rail).getByRole('button', { name: /舞蹈/ }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('group', { name: '桌面演出' })).toBeTruthy();

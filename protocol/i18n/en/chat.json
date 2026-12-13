@@ -7,7 +7,7 @@
     "thisChat": "This chat"
   },
   "gate": {
-    "off": "AI Chat is turned off in Settings › AI Engine. The Operator won’t reply to messages or record new chats."
+    "off": "AI Chat isn’t on yet. Once on in Settings › AI Engine, the Operator replies to messages and records chats."
   },
   "charTabs": {
     "label": "Operators",

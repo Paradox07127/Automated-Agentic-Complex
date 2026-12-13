@@ -66,7 +66,7 @@ describe('reject and drawer', () => {
   it('the drawer opens the requirement box before rejecting', () => {
     render(<TaskDrawer task={pick(TASKS, T1)} effective="waiting" now={NOW} delivery={v2} activeRun={activeRunOf(T1)} />);
     expect(screen.queryByText('驳回并继续')).toBeNull();
-    fireEvent.click(screen.getByText('驳回…'));
+    fireEvent.click(screen.getByText('驳回'));
     expect(screen.getByText('驳回并继续')).toBeTruthy();
   });
 

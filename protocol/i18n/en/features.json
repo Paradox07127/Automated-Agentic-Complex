@@ -284,7 +284,7 @@
       "version": "Version",
       "stoppedNote": "Outputs written so far are kept. This version can no longer be accepted or rejected.",
       "collapse": "Hide",
-      "reject": "Reject…",
+      "reject": "Reject",
       "versionAccepted": "✓ This version was accepted",
       "versionRejected": "✓ This version was rejected",
       "jobRunning": "A background task is running; you can add requests when it ends.",

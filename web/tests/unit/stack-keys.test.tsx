@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalCard, QuestionBox } from '../../src/features/approval';
 import { APPROVALS, NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
@@ -21,11 +21,14 @@ describe('shared approval and question cards', () => {
   });
 
   it('submits free text without picking an option; with no deadline it writes no time left', () => {
+    vi.useFakeTimers();
     const onAnswer = vi.fn();
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} compact onAnswer={onAnswer} />);
     expect(screen.queryByText(/不限时/)).toBeNull();
     fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列，但放最后' } });
     fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
+    act(() => void vi.advanceTimersByTime(5000));
+    vi.useRealTimers();
     expect(Object.values(onAnswer.mock.calls[0]![0])).toEqual([['单列，但放最后']]);
   });
 });
