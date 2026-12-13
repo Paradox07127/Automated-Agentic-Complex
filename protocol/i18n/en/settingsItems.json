@@ -115,10 +115,10 @@
       "active": "Frequent"
     },
     "render_quality": {
-      "ultra": "Very High · Supersampling",
-      "high": "High · Detailed shadows",
-      "medium": "Medium · Balanced",
-      "low": "Low · Simple shadows",
+      "ultra": "Very High (Supersampling)",
+      "high": "High (Detailed shadows)",
+      "medium": "Medium (Balanced)",
+      "low": "Low (Simple shadows)",
       "custom": "Custom"
     },
     "render_aa": {

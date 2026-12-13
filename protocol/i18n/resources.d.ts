@@ -8101,10 +8101,10 @@ export interface Resources {
         "active": "高频"
       },
       "render_quality": {
-        "ultra": "极高 · 超采样",
-        "high": "高 · 精细阴影",
-        "medium": "中 · 均衡",
-        "low": "低 · 简化阴影",
+        "ultra": "极高（超采样）",
+        "high": "高（精细阴影）",
+        "medium": "中（均衡）",
+        "low": "低（简化阴影）",
         "custom": "自定义"
       },
       "render_aa": {
