@@ -95,6 +95,17 @@ const EMPTY: Draft = { text: '', files: [], look: false, noMem: false };
 
 /** Unsent drafts by topic id, for the life of the page. */
 const drafts = new Map<string, Draft>();
+/** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
+const moved = new Map<string, string>();
+const at = (k: string | null) => (k == null ? null : (moved.get(k) ?? k));
+
+/** The draft kept under `from` is `to`'s from now on, with what is typed under `from` or settled by a send from it later. */
+export function moveDraft(from: string, to: string) {
+  const d = drafts.get(from);
+  if (d && !drafts.has(to)) drafts.set(to, d);
+  drafts.delete(from);
+  moved.set(from, to);
+}
 
 const NO_MODEL = new Set(['no_llm', 'missing_api_key', 'native_login_required', 'local_runtime_missing', 'credentials_rejected',
   'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable', 'pi_connection_missing']);
@@ -119,36 +130,43 @@ export function Composer(p: ComposerProps) {
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
   const noMemFiles = t('composer.noMemFiles');
   const key = p.topicId ?? null;
+  const kept = (k: string | null) => {
+    const a = at(k);
+    return (a != null && drafts.get(a)) || EMPTY;
+  };
   const [shown, setShown] = useState(key);
-  const [d, setD] = useState<Draft>(() => (key != null && drafts.get(key)) || EMPTY);
+  const [d, setD] = useState<Draft>(() => kept(key));
   if (shown !== key) {
     setShown(key);
-    setD((key != null && drafts.get(key)) || EMPTY);
+    setD(kept(key));
   }
   const [note, setNote] = useState<string | null>(null);
   const canAttach = usePlugins().personal_agent;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
   // The topic and draft on screen now, for work that finishes later.
   const now = useRef({ key, d });
-  now.current = { key, d: shown === key ? d : (key != null && drafts.get(key)) || EMPTY };
+  now.current = { key, d: shown === key ? d : kept(key) };
   /** Topics whose send is in flight. */
   const inflight = useRef(new Set<string | null>());
   const [turnSeq, setTurnSeq] = useState(0);
   const prewarmed = useRef(new Set<string>());
   const warmKey = `${key ?? ''}:${turnSeq}`;
   /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
+  const onScreen = (k: string | null) => at(k) === at(now.current.key);
   const update = (k: string | null, change: (cur: Draft) => Draft) => {
-    const next = change(k === now.current.key ? now.current.d : (k != null && drafts.get(k)) || EMPTY);
-    if (k != null) drafts.set(k, next);
-    if (k === now.current.key) {
+    const next = change(onScreen(k) ? now.current.d : kept(k));
+    const a = at(k);
+    if (a != null) drafts.set(a, next);
+    if (onScreen(k)) {
       now.current.d = next;
       setD(next);
     }
   };
-  const tell = (k: string | null, text: string | null) => k === now.current.key && setNote(text);
+  const tell = (k: string | null, text: string | null) => onScreen(k) && setNote(text);
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   useEffect(() => {
-    if (key != null) drafts.set(key, d);
+    const a = at(key);
+    if (a != null) drafts.set(a, d);
   }, [key, d]);
   useEffect(() => {
     if (p.history || d.text.trim() === '' || prewarmed.current.has(warmKey)) return;
@@ -205,7 +223,7 @@ export function Composer(p: ComposerProps) {
       update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: cur.files.filter((f) => !from.files.some((s) => s.handle === f.handle)) }));
       if (result === 'sent') {
         setTurnSeq((n) => n + 1);
-        if (k === now.current.key) {
+        if (onScreen(k)) {
           setNote(null);
           p.onClearQuote?.();
         }

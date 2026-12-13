@@ -5,9 +5,10 @@ import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, formatClock, fromConversation, type WireConversation } from '../../domain';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
-import type { SendOptions, SendResult } from './Composer';
+import { moveDraft, type SendOptions, type SendResult } from './Composer';
 import { reasonOf } from './reasons';
 import { clock, demoQuery } from './useChatData';
+import { newTopic } from './useSendState';
 
 /** Reply of `POST /conversations/{id}/messages` (turns.py say()); run_id and runtime only with the role agent on.
  * A deterministic command other than `look` answers `{command, ...}` with no line_id: no reply streams. */
@@ -74,7 +75,11 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
   const away = who != null && d.present != null && who !== d.present;
   if (away && !(await d.askSwap(text))) return 'kept';
   let convId = to.conv;
-  let marked = convId ?? '';
+  // Where the line is kept until it has a topic: her no-topic-yet key.
+  const from = convId ?? newTopic(who);
+  let marked = from;
+  /** The user still looks at where the line goes. */
+  const here = () => [from, convId].includes(d.shown());
   d.setSending(marked, true);
   try {
     let scope_id = options.scope_id;
@@ -83,13 +88,13 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       try {
         scope_id = (await post<WireScope>('/agent/scopes', { files: options.files })).scope_id;
       } catch (e) {
-        if (d.shown() === convId) d.setNotice(i18next.t('chat:send.attachFailed', { reason: reasonOf(e) }));
+        if (here()) d.setNotice(i18next.t('chat:send.attachFailed', { reason: reasonOf(e) }));
         return 'spent';
       }
     }
     const sent: SendOptions = { look: !!options.look, no_memory: !!options.no_memory, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
     const local = `local-${++localIds}`;
-    d.addReply({ line_id: local, conversation_id: convId, run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
+    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
     let swapped = false;
     try {
       for (let swap = away; ; swap = true) {
@@ -101,15 +106,16 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             d.reload.present();
             d.reload.list();
           }
-          // With no conversation yet, the first line opens one (POST /conversations makes it her active one).
+          // No topic yet: the line opens one, which the page then shows as her active one. A swap already selected one for her
+          // (character_switch.py _swap_held → history.py Conversations._active), named in the desktop character's list; a POST would make a second.
           if (!convId) {
-            const made = fromConversation(await post<WireConversation>('/conversations', who ? conversationCreate(who) : {}), clock());
-            convId = made.id;
-            d.settleReply(local, { conversation_id: made.id });
+            const given = swapped ? (await get<{ conversations: WireConversation[] }>('/conversations')).conversations.find((c) => c.active && c.character_id === who) : undefined;
+            convId = (given ?? (await post<WireConversation>('/conversations', who ? conversationCreate(who) : {}))).id;
+            moveDraft(from, convId);
+            d.settleReply(local, { conversation_id: convId });
             d.setSending(marked, false);
-            marked = made.id;
+            marked = convId;
             d.setSending(marked, true);
-            if (d.shown() === null) d.select(made.id);
             d.reload.list();
           }
           // A flag goes out only when on: an explicit look:false would also stop agentd's own 看一下 keyword.
@@ -126,7 +132,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
           else d.settleReply(local, { conversation_id: convId, side: false, note: commandNote(r) });
-          if (d.shown() === convId) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : r.runtime_reason === 'temporary_read_only' ? i18next.t('chat:send.readOnly') : null);
+          if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : r.runtime_reason === 'temporary_read_only' ? i18next.t('chat:send.readOnly') : null);
           return 'sent';
         } catch (e) {
           if (!(e instanceof AgentdCallError && e.code === 'character_not_present') || swapped || !who) throw e;

@@ -302,7 +302,8 @@ describe('text and files put into the input from the page', () => {
     window.agenticComplex = { ...window.agenticComplex!, files: { ...window.agenticComplex!.files, adoptDropped: adopted } };
     const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
     expect(within(thread).queryByRole('textbox', { name: '消息' })).toBeNull();
-    fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } });
+    // Not taken, so not held back from the window either.
+    expect(fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } })).toBe(true);
     await act(async () => {});
     fireEvent.click(within(topics()).getByText('周报整理'));
     await within(thread).findByText('按项目分组，不要按日期。');

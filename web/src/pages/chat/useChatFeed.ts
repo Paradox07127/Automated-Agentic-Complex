@@ -11,6 +11,8 @@ export interface LiveReply {
   key?: string;
   /** The conversation it was sent to (null until a first line has opened one); another conversation does not show it. */
   conversation_id: string | null;
+  /** Sent with no topic yet: the `newTopic` key it was sent from, where it shows until the list names the topic it opened. */
+  opened?: string;
   run_id: string | null;
   generation: number;
   /** What the user sent, with which options, and when. */

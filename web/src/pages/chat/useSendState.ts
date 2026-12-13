@@ -6,24 +6,29 @@ import type { Quote } from './Composer';
 import type { QuoteFrom } from './MessageList';
 import type { LiveReply } from './useChatFeed';
 
-/** Lines that failed to send, by topic ('' for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
+/** Lines that failed to send, by topic (`newTopic` for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
 const failures = new Map<string, Failed[]>();
 const DEMO_FAILED = 'demo-sendfail';
 
+/** The key that stands for `character`'s topic while she has none: her input, sending line and failures are kept under it until her first line opens one. */
+export const newTopic = (character: string | null) => `new:${character ?? ''}`;
+
 /** What the page keeps for its input: the failed lines, the receipt notice, the quote, and the text and files put into the input of one topic (the input reports them used). */
 export function useSendState(q: URLSearchParams, demo: string | null, conv: string | null, character: string | null, wire: WireTurn[], replies: LiveReply[]) {
+  const slot = conv ?? newTopic(character);
   const [, setFailures] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  /** Topics with a line on its way ('' for a line that opens one). */
+  /** Topics with a line on its way. */
   const [sendingIn, setSendingIn] = useState<string[]>([]);
   const setSending = (topic: string, on: boolean) => setSendingIn((l) => (on ? [...l, topic] : l.filter((x) => x !== topic)));
-  const sending = sendingIn.includes(conv ?? '');
+  const sending = sendingIn.includes(slot);
   const [draft, setDraft] = useState<{ text: string; topic: string | null } | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dropped, setDropped] = useState<{ files: File[]; topic: string | null } | null>(null);
-  /** Puts `f` in its topic's list, in place of the entry with its id. */
+  /** Puts `f` in its topic's list, in place of the entry with its id, wherever that entry was. */
   const setFailed = (f: Failed) => {
-    const k = f.conv ?? '';
+    const k = f.conv ?? newTopic(f.character);
+    for (const [at, list] of failures) if (at !== k) failures.set(at, list.filter((x) => x.id !== f.id));
     const list = failures.get(k) ?? [];
     failures.set(k, list.some((x) => x.id === f.id) ? list.map((x) => (x.id === f.id ? f : x)) : [...list, f]);
     setFailures((n) => n + 1);
@@ -44,18 +49,18 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
     setFailed({ id: DEMO_FAILED, ...DEMO_FAILED_LINE, conv, character });
   }, [q, demo, conv]);
   // The newest failure of the topic on screen; the next one shows once it is resent or dropped.
-  const failed = failures.get(conv ?? '')?.at(-1) ?? null;
-  // The notice, the quote and what was put into the input belong to the conversation they were made in; null → id is the first line opening one.
-  const shownConv = useRef(conv);
+  const failed = failures.get(slot)?.at(-1) ?? null;
+  // The notice, the quote and what was put into the input belong to the conversation they were made in; from her `newTopic` to a topic of the same character is her first line opening one.
+  const shownSlot = useRef(slot);
   useEffect(() => {
-    if (shownConv.current != null && shownConv.current !== conv) {
+    if (shownSlot.current !== slot && shownSlot.current !== newTopic(character)) {
       setNotice(null);
       setQuote(null);
       setDraft(null);
       setDropped(null);
     }
-    shownConv.current = conv;
-  }, [conv]);
+    shownSlot.current = slot;
+  }, [slot]);
   /** 引用回复 on a line in the stream: it goes by its turn, so a line with none cannot be quoted. */
   const quoteLine = (text: string, from: QuoteFrom) => {
     const turn_id = from.kind === 'ai' ? from.turn_id : wire.find((t) => (t.source === 'text' || t.source === 'voice') && t.user_text === text && secToMs(t.started_at) === from.at)?.turn_id;

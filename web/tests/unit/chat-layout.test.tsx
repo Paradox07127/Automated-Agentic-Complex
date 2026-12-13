@@ -165,6 +165,8 @@ describe('chat: no topic yet', () => {
     expect(within(thread).queryByRole('button', { name: /新建对话/ })).toBeNull();
     const lines = ['早上好呀', '今天有点累，陪我聊聊天', '帮我想想晚饭吃什么'];
     for (const name of lines) expect(within(thread).getByRole('button', { name })).toBeTruthy();
+    // The input is hers: a line picked before her tab is known would stay with the tab shown then.
+    await waitFor(() => expect(within(screen.getByRole('tablist', { name: '角色' })).getByRole('tab', { name: /^示例乙/ }).getAttribute('aria-selected')).toBe('true'));
     fireEvent.click(within(thread).getByRole('button', { name: lines[1] }));
     expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe(lines[1]);
   });

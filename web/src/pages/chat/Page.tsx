@@ -35,7 +35,7 @@ import { useChatReceipts, useChatTaskView } from './useChatTaskView';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { useFold, useSwapAsk } from './useFrame';
-import { useSendState } from './useSendState';
+import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
 
@@ -70,12 +70,14 @@ export function ChatPage() {
   const seeking = picked != null && found == null && (holder.fetchStatus === 'fetching' || (holder.data != null && holder.data !== character));
   const current = found ?? (seeking ? null : (list.find((c) => c.active) ?? list[0] ?? null));
   const conv = current?.id ?? null;
+  // What the input, its sending line and its failures are kept under: the topic, or hers to come.
+  const slot = conv ?? newTopic(character);
   const history = current?.archived ?? false;
   useEffect(() => {
     if (holder.data && holder.data !== character) setPickedChar(holder.data);
   }, [holder.data]);
-  const convRef = useRef(conv);
-  convRef.current = conv;
+  const convRef = useRef(slot);
+  convRef.current = slot;
   const turns = useTurns(live ? conv : null);
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
   const { query: runtime, recheck: recheckRuntime } = useRuntime(demo === 'kernel', live);
@@ -130,7 +132,7 @@ export function ChatPage() {
   const owner = tasksQ.data?.runConversation ?? {};
   const requests: Question[] = (tasksQ.data?.base.questions ?? []).filter((r) => (r.conversation_id ?? owner[r.run_id ?? '']) === conv);
   const messages = chatStream(turns.messages, convTasks, requests, feed.allowedTools);
-  const replies = feed.replies.filter((r) => r.conversation_id === conv && !turns.turnIds.has(r.line_id));
+  const replies = feed.replies.filter((r) => (r.conversation_id === slot || r.opened === slot) && !turns.turnIds.has(r.line_id));
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
@@ -232,9 +234,12 @@ export function ChatPage() {
   const noChar = character == null && !chars.isPending && !presentQ.isPending;
   // No topic yet: the input is there with example lines, and the first line opens a topic.
   const fresh = empty && !noChar && (state == null || state === 'empty');
+  const writable = (current != null && state == null && !empty) || fresh || listFailed;
+  // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
+  const takesFiles = writable && !history;
   const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})} />;
   let body;
-  if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending)))) body = <Skel rows={6} />;
+  if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
   else if (noChar)
     body = (
       <RosterEnd
@@ -289,7 +294,7 @@ export function ChatPage() {
           selectedTurn={aim}
           {...(history ? {} : { onQuote: quoteLine })}
           {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})}
-          {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: conv }) } : {})}
+          {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: slot }) } : {})}
         />
         {tail}
       </>
@@ -358,25 +363,24 @@ export function ChatPage() {
           />
         )}
       </aside>
-      <section className={styles.thread} aria-label={t('page.messages')} data-g="dialog" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      <section className={styles.thread} aria-label={t('page.messages')} data-g="dialog" onDragOver={(e) => takesFiles && e.dataTransfer.types.includes('Files') && e.preventDefault()}
         onDrop={(e) => {
-          if (e.dataTransfer.files.length === 0) return;
+          if (!takesFiles || e.dataTransfer.files.length === 0) return;
           e.preventDefault();
-          // Only a thread that shows a writable input takes files.
-          if (current != null && state == null && !empty && !history) setDropped({ files: [...e.dataTransfer.files], topic: current.id });
+          setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && state == null && <DlgHead title={current.title} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
-            <Examples onPick={(text) => setDraft({ text, topic: null })} />
+            <Examples onPick={(text) => setDraft({ text, topic: slot })} />
           </ChatEmpty>
         ) : (
           <div className={styles.msgs} ref={scroller} data-g="messages">
             <div className={styles.col}>{body}</div>
           </div>
         )}
-        {((current != null && state == null && !empty) || fresh || listFailed) && (
+        {writable && (
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
               roleName={roleName} modelError={modelError}
@@ -387,7 +391,7 @@ export function ChatPage() {
               kernel={kernel}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff.data ?? null}
-              topicId={current?.id}
+              topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}
               onSend={(t, o) => actions.send(t, o)}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}
