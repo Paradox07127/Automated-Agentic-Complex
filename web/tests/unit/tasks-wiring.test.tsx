@@ -9,7 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A2, A3, DLV_T1_V2, G1, G2, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
+import { A1, A2, A3, DLV_T1_V2, G1, G2, Q1, S_C07A, S_5E10, T1, T2, T2_LEDGER, T3, T5, T6, T8, T8_LEDGER } from '../../src/mock/fixtures/ids';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -24,7 +24,7 @@ import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
-import { ApprovalPaper } from '../../src/pages/tasks/Papers';
+import { AskPaper } from '../../src/pages/tasks/Papers';
 import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { kernelName, loadSessionLines, loadTaskExtras, useTasksFeed, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
@@ -484,12 +484,11 @@ describe('tasks: failure reasons and native entries', () => {
     await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/lines'))).toHaveLength(2));
   });
 
-  it('a JSON approval preview names the call as server │ tool; the JSON follows as it came', () => {
+  it('a JSON approval preview follows as it came on the approval card', () => {
     const preview_text = JSON.stringify({ server: 'files', tool: 'write_file', arguments: { path: '/a.md' } }, null, 2);
     const q = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, preview_text };
-    const { container } = render(<ApprovalPaper item={q} kernelName="默认内核" scopeLabel="这个任务里都允许" onDecide={noop} onMouseOnly={noop} />);
-    expect(container.querySelector('code')?.textContent).toBe('files │ write_file');
-    expect(container.querySelector('pre')?.textContent).toBe(preview_text);
+    const { container } = render(<AskPaper item={q} onDecide={() => Promise.resolve()} />);
+    expect(container.querySelector('[data-stub="ApprovalCard"] pre')?.textContent).toBe(preview_text);
   });
 });
 
@@ -860,6 +859,41 @@ describe('tasks: a receipt reply against a newer delivery', () => {
   });
 });
 
+describe("tasks: an external coding session's approval", () => {
+  beforeEach(() => {
+    pluginsOn('personal_agent', 'coding_sessions');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+
+  it("is a row of its own under 待处理, picked by its id or by its session's ext: task", async () => {
+    for (const sel of [A1, T5]) {
+      const { bridge } = install();
+      mountPage(bridge, `&sel=${encodeURIComponent(sel)}`);
+      const wait = await screen.findByRole('listbox', { name: '待处理' });
+      await waitFor(() => expect(wait.querySelector(`[data-row="${A1}"]`)?.getAttribute('aria-selected')).toBe('true'));
+      await waitFor(() => expect(document.querySelector('[data-stub="ApprovalCard"]')).not.toBeNull());
+      expect(document.querySelector('[data-stub="ApprovalCard"]')?.textContent).toContain('命中危险规则：强制递归删除');
+      expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('its card brings the terminal forward from 会话 ↗ and decides it: a dangerous 批准 asks twice', async () => {
+    const { bridge, calls } = install();
+    const jump = vi.spyOn(bridge.open, 'jumpToSession');
+    mountPage(bridge, `&sel=${A1}`);
+    await waitFor(() => expect(document.querySelector('[data-stub="ApprovalCard"]')).not.toBeNull());
+    const card = document.querySelector('[data-stub="ApprovalCard"]') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: /^详情/ }));
+    fireEvent.click(within(card).getByRole('button', { name: '会话 ↗' }));
+    expect(jump).toHaveBeenCalledWith(S_5E10);
+    fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
+    expect(writes(calls).some((c) => c.path.startsWith('/approvals/'))).toBe(false);
+    await act(async () => fireEvent.click(within(card).getByRole('button', { name: /^确认批准/ })));
+    await waitFor(() => expect(writes(calls).filter((c) => c.path === `/approvals/${A1}/decision`)).toHaveLength(1));
+  });
+});
+
 describe('tasks: a decided approval moves the selection', () => {
   it('with two tasks waiting for approval, approving the first selects the second', async () => {
     pluginsOn('personal_agent', 'coding_sessions');
@@ -868,7 +902,7 @@ describe('tasks: a decided approval moves the selection', () => {
     const s2 = WIRE_SESSIONS.find((w) => w.task_id === T2_LEDGER)!;
     const sessions = [...WIRE_SESSIONS, { ...s2, session_id: own8, target: 'claude', cwd: '~/Endfield/agent', title: pick(TASKS, T8).title, task_id: T8_LEDGER }];
     const approvals = WIRE_APPROVALS.map((a) => (a.request_id === A3 ? { ...a, source: 'claude', session_id: own8, display_session: own8 } : a));
-    // Without T1 its review leaves 待处理, so the two approvals are the only rows there.
+    // Without T1 its review leaves 待处理; its question and the external session's approval follow as rows of their own.
     const rows = WIRE_TASK_ROWS.filter((r) => r.canonical_task_id !== T1);
     const { bridge } = install((m, p) =>
       m === 'GET' && p === '/sessions'
@@ -881,7 +915,7 @@ describe('tasks: a decided approval moves the selection', () => {
     );
     mountPage(bridge, `&tab=run&sel=${T8}`);
     const wait = await screen.findByRole('listbox', { name: '待处理' });
-    await waitFor(() => expect([...wait.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual([T8, T2]));
+    await waitFor(() => expect([...wait.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual([T8, T2, A1, Q1]));
     expect(wait.querySelector(`[data-row="${T8}"]`)?.getAttribute('aria-selected')).toBe('true');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '批准' })));
     await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-selected')).toBe('true'));

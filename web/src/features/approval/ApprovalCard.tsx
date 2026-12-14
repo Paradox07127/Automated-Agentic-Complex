@@ -18,7 +18,7 @@ export function ruleLine(rule: string): string {
   return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
 }
 
-/** 审批卡（主窗口）：直角面板，按钮在卡内的 DecisionBar，依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
+/** 审批卡（主窗口，放在白纸上）：直角面板，按钮在卡内的 DecisionBar（sm 胶囊），依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
 export interface ApprovalCardProps {
   /** 审批数据；没有时从 view 读（桌面栈的角色审批） */
   approval?: Approval;
@@ -288,6 +288,7 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
         {live && (
           <DecisionBar
             inset
+            size="sm"
             kind="approval"
             dangerous={danger}
             meta={<TimeLeft secondsLeft={left} />}

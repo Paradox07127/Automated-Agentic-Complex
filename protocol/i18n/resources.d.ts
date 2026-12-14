@@ -8937,7 +8937,8 @@ export interface Resources {
       "answered": "已回答：{{answer}}",
       "resumed": "任务已继续执行",
       "questionCanceled": "已取消本次提问",
-      "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致"
+      "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致",
+      "jumped": "已切换至终端：{{agent}} │ {{title}}"
     },
     "schedules": {
       "error": {
@@ -9136,23 +9137,6 @@ export interface Resources {
       "conv": "「{{title}}」"
     },
     "papers": {
-      "mode": {
-        "read_only": "只读",
-        "workspace_write": "可改工作区"
-      },
-      "session": "会话",
-      "kernel": "{{name}} 内核",
-      "ask": {
-        "danger": "审批：{{title}}，仅支持鼠标点击批准",
-        "enter": "审批：{{title}}，回车键批准"
-      },
-      "requestsTool": "{{who}} 请求调用 <code>{{tool}}</code>，详情如下：",
-      "requestsAnyTool": "{{who}} 请求调用工具，详情如下：",
-      "runMode": "运行模式",
-      "noLimit": "不限时",
-      "expired": "已过期",
-      "expiresIn": "{{count}} 秒后失效",
-      "dangerHint": "危险操作仅支持鼠标点击批准",
       "review": {
         "title": "复核 v{{version}}",
         "titleWith": "复核 v{{version}}：{{name}}",
@@ -9193,12 +9177,6 @@ export interface Resources {
       "runNow": "立即运行"
     },
     "detail": {
-      "scope": {
-        "session": "当前会话均允许",
-        "conv": "当前对话均允许",
-        "task": "当前任务均允许"
-      },
-      "mouseOnly": "危险操作仅支持鼠标点击「批准」；回车键不会触发批准",
       "stepPaused": "当前步骤已暂停",
       "agent": "智能体",
       "whereCode": "{{agent}} │ 智能体会话",
@@ -9231,7 +9209,8 @@ export interface Resources {
         "endedTitle": "补充说明并继续执行",
         "body": "角色收到以下补充说明后将据此调整执行。",
         "endedBody": "角色将结合以下补充说明，从中断位置继续执行该任务。"
-      }
+      },
+      "sessionHere": "该会话即为当前任务"
     },
     "artifacts": {
       "check": {

@@ -16,6 +16,13 @@
   --tape-hi: var(--ef-danger-vivid);
 }
 
+/* The approval card takes the paper as its face: no panel of its own inside it. */
+.paper > div > article[data-stub='ApprovalCard'] {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .paper:focus-visible {
   outline: 2px solid var(--ef-focus);
   outline-offset: 3px;
@@ -27,14 +34,15 @@
   line-height: 24px;
 }
 
-.paper p {
+/* The approval card keeps its own text colours. */
+.paper p:where(:not(article p)) {
   margin: 0;
   font-size: 13px;
   line-height: 20px;
   color: var(--ef-paper-text-2);
 }
 
-.paper code {
+.paper code:where(:not(article code)) {
   font: 500 13px var(--ef-font-mono);
   color: var(--ef-paper-text);
 }

@@ -116,7 +116,8 @@
     "answered": "回答しました：{{answer}}",
     "resumed": "タスクの実行を再開しました",
     "questionCanceled": "この質問をキャンセルしました",
-    "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです"
+    "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです",
+    "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}"
   },
   "schedules": {
     "error": {
@@ -315,23 +316,6 @@
     "conv": "「{{title}}」"
   },
   "papers": {
-    "mode": {
-      "read_only": "読み取りのみ",
-      "workspace_write": "ワークスペースを変更可"
-    },
-    "session": "セッション",
-    "kernel": "{{name}} エンジン",
-    "ask": {
-      "danger": "承認：{{title}}。マウスでのみ承認できます",
-      "enter": "承認：{{title}}。Return キーで承認"
-    },
-    "requestsTool": "{{who}} が <code>{{tool}}</code> の使用を求めています。詳細：",
-    "requestsAnyTool": "{{who}} がツールの使用を求めています。詳細：",
-    "runMode": "実行モード",
-    "noLimit": "時間制限なし",
-    "expired": "期限切れ",
-    "expiresIn": "{{count}} 秒後に失効",
-    "dangerHint": "危険な操作はマウスでのみ承認できます",
     "review": {
       "title": "レビュー v{{version}}",
       "titleWith": "レビュー v{{version}}：{{name}}",
@@ -372,12 +356,6 @@
     "runNow": "今すぐ実行"
   },
   "detail": {
-    "scope": {
-      "session": "このセッションでは常に許可",
-      "conv": "この会話では常に許可",
-      "task": "このタスクでは常に許可"
-    },
-    "mouseOnly": "危険な操作はマウスで「承認」をクリックした場合のみ承認されます。Return キーでは承認されません",
     "stepPaused": "現在のステップは一時停止中",
     "agent": "エージェント",
     "whereCode": "{{agent}} │ エージェントセッション",
@@ -410,7 +388,8 @@
       "endedTitle": "説明を追加して実行を続ける",
       "body": "オペレーターは以下の説明を受けて実行内容を調整します。",
       "endedBody": "オペレーターは以下の説明をふまえ、中断した所からタスクを続けます。"
-    }
+    },
+    "sessionHere": "このタスクがそのセッションです"
   },
   "artifacts": {
     "check": {

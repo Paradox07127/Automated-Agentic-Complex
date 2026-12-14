@@ -11,6 +11,7 @@ import {
   type Artifact,
   type Delivery,
   type Question,
+  type Session,
   type Task,
 } from '../../domain';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
@@ -360,6 +361,15 @@ export function createTasksActions(d: ActionDeps) {
     d.reload();
   };
 
+  /** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
+  const jumpTo = (s: Session) =>
+    getBridge()
+      .open.jumpToSession(s.id)
+      .then(() => {
+        void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail);
+        d.push(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
+      }, fail);
+
   /** POST /agent/artifacts/revert writes the kept previous version back as a new version. */
   const revert = (delivery: Delivery, a: Artifact) =>
     post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(() => {
@@ -367,5 +377,5 @@ export function createTasksActions(d: ActionDeps) {
       d.reload();
     }, fail);
 
-  return { onTask, review, approve, answer, cancelQuestion, stopNow, revert };
+  return { onTask, review, approve, answer, cancelQuestion, stopNow, revert, jumpTo };
 }

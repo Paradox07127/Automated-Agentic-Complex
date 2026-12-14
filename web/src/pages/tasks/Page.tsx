@@ -15,6 +15,7 @@ import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
+import type { Approval, Question } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
@@ -23,6 +24,7 @@ import { dispatchFailText, pickFolder, submitDraft } from './create';
 import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon, Warn } from './Glyphs';
+import { ItemDetail } from './ItemDetail';
 import { Group, ListHead } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
 import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup } from './rows';
@@ -88,9 +90,13 @@ export function TasksPage() {
     return doneGroups(ended.filter((t) => matches(t, q.trim())).slice(0, limit), view, who, now);
   }, [tab, scheds, view, desk.cards, ended, q, limit, who, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
+  // A `sel` naming an open item or an external session picks the row that holds it.
+  const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
-  const sel = params.sel ? (ids.includes(params.sel) || (tab === 'done' && ended.some((t) => t.id === params.sel)) ? params.sel : null) : (ids[0] ?? null);
+  const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && ended.some((t) => t.id === params.sel)) ? params.sel : null)) : (ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
+  const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
+  const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
   const waiting = view ? runGroups(view, desk.cards, who, now).some((g) => g.key === 'wait') : false;
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
@@ -288,7 +294,9 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+  ) : item && desk.actions ? (
+    <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (
     <ScheduleDetail
       key={schedule.schedule_id}

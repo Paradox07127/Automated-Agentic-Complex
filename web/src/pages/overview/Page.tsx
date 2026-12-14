@@ -146,7 +146,7 @@ export function OverviewPage() {
         isToday={isToday}
         line={todayReads.dayLine}
         pending={
-          <PendingSection q={q} items={pending} now={now} at={snap.now} still={still} sessions={snap.sessions} go={go} onJumpSession={a.onJumpSession} />
+          <PendingSection q={q} items={pending} now={now} at={snap.now} still={still} go={go} />
         }
         running={
           runningOn ? (

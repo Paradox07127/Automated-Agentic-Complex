@@ -120,7 +120,8 @@
     "answered": "Answered: {{answer}}",
     "resumed": "The task is continuing",
     "questionCanceled": "Question canceled",
-    "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}"
+    "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}",
+    "jumped": "Switched to the terminal: {{agent}} │ {{title}}"
   },
   "schedules": {
     "error": {
@@ -320,23 +321,6 @@
     "conv": "“{{title}}”"
   },
   "papers": {
-    "mode": {
-      "read_only": "Read Only",
-      "workspace_write": "Can Edit Workspace"
-    },
-    "session": "Session",
-    "kernel": "{{name}} engine",
-    "ask": {
-      "danger": "Approval: {{title}}; approve with the mouse only",
-      "enter": "Approval: {{title}}; press Return to approve"
-    },
-    "requestsTool": "{{who}} wants to use <code>{{tool}}</code>. Details:",
-    "requestsAnyTool": "{{who}} wants to use a tool. Details:",
-    "runMode": "Run mode",
-    "noLimit": "No time limit",
-    "expired": "Expired",
-    "expiresIn": "Expires in {{count}} sec",
-    "dangerHint": "Risky actions can only be approved with the mouse",
     "review": {
       "title": "Review v{{version}}",
       "titleWith": "Review v{{version}}: {{name}}",
@@ -377,12 +361,6 @@
     "runNow": "Run Now"
   },
   "detail": {
-    "scope": {
-      "session": "Allow for This Session",
-      "conv": "Allow for This Chat",
-      "task": "Allow for This Task"
-    },
-    "mouseOnly": "Risky actions can only be approved by clicking “Approve”; Return won’t approve them",
     "stepPaused": "This step is paused",
     "agent": "Agent",
     "whereCode": "{{agent}} │ Agent Session",
@@ -415,7 +393,8 @@
       "endedTitle": "Add Notes and Continue",
       "body": "The Operator adjusts the task to the notes below.",
       "endedBody": "The Operator continues the task from where it stopped, following the notes below."
-    }
+    },
+    "sessionHere": "This task is that session"
   },
   "artifacts": {
     "check": {

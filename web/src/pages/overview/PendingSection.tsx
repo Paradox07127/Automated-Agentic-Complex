@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { PendingItem, Session, VisualStateKey } from '../../domain';
+import type { PendingItem, VisualStateKey } from '../../domain';
 import { Empty, Region, StatusTag, type RegionSource } from '../../ui';
 import { WhiteCapsule } from '../../ui/game';
 import { DangerTag, DRow, Sec } from './Brief';
@@ -16,24 +16,15 @@ export interface PendingSectionProps {
   /** Snapshot time the seconds_left values were read at. */
   at: number;
   still?: boolean;
-  sessions: Session[];
   go: Go;
-  onJumpSession: (session: Session) => void;
 }
 
 const ROW_STATE: Record<PendingItem['kind'], VisualStateKey> = { approval: 'awaiting_approval', question: 'awaiting_input', review: 'needs_review' };
 
 const rowState = (item: PendingItem): VisualStateKey => (item.kind === 'question' && item.interaction_kind === 'approval' ? 'awaiting_approval' : ROW_STATE[item.kind]);
 
-/** An external session's request jumps to its terminal; anything else opens its task on the tasks page. */
-function openItem(p: PendingSectionProps, item: PendingItem) {
-  const session = item.kind === 'approval' ? p.sessions.find((s) => s.id === item.session_id) : undefined;
-  if (session && session.kind === 'ext') p.onJumpSession(session);
-  else {
-    const sel = item.task_id ?? session?.task_id;
-    p.go(sel ? { page: 'tasks', sel } : { page: 'tasks' });
-  }
-}
+/** The tasks page selects the row that holds an approval or a question (an external session's has one of its own); a review opens its task. */
+const selOf = (item: PendingItem) => (item.kind === 'review' ? item.task_id : item.id);
 
 /** 待处理：每项一行，行尾写它等什么（危险的标红）；这里不做决定，节尾去任务页处理。 */
 export function PendingSection(p: PendingSectionProps) {
@@ -66,13 +57,13 @@ export function PendingSection(p: PendingSectionProps) {
                         sub={item.source}
                         label={t('pending.rowAria', { title: item.title, kind: KIND_LABEL[item.kind] })}
                         end={danger ? <DangerTag>{`${t('pending.danger')} │ ${t(rowState(item) === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')}`}</DangerTag> : tag}
-                        onClick={() => openItem(p, item)}
+                        onClick={() => p.go({ page: 'tasks', sel: selOf(item) })}
                       />
                     );
                   })}
                 </div>
                 <div className={styles.toTasks}>
-                  <WhiteCapsule size="sm" icon="chev" label={t('pending.toTasks')} onClick={() => p.go({ page: 'tasks' })} />
+                  <WhiteCapsule size="sm" icon="chev" label={t('pending.toTasks')} onClick={() => p.go({ page: 'tasks', sel: selOf(open[0]!) })} />
                 </div>
               </>
             )

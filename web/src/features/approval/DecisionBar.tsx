@@ -49,6 +49,8 @@ export interface DecisionBarProps {
   inset?: boolean;
   /** 同屏已有别的主操作：主按钮降为 secondary */
   secondaryEmphasis?: boolean;
+  /** 放在白纸卡上：按钮用 sm 胶囊 */
+  size?: 'sm';
 }
 
 const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awaiting_approval', review: 'needs_review' };
@@ -56,7 +58,7 @@ const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awa
 const isActivation = (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' || e.key === ' ';
 const onApprove = (e: KeyboardEvent<HTMLElement>) => !!(e.target as HTMLElement).closest('[data-approve]');
 
-export function DecisionBar({ kind, title, meta, dangerous, primary, secondary = [], more, onEscape, hint, inset, secondaryEmphasis }: DecisionBarProps) {
+export function DecisionBar({ kind, title, meta, dangerous, primary, secondary = [], more, onEscape, hint, inset, secondaryEmphasis, size }: DecisionBarProps) {
   const { t } = useTranslation('features');
   const [blocked, setBlocked] = useState(false);
 
@@ -91,13 +93,14 @@ export function DecisionBar({ kind, title, meta, dangerous, primary, secondary =
         {more && more.length > 0 && <Menu label={t('shared.moreActions')} icon="more" items={more} align="right" />}
         {secondary.slice(0, 2).map((a, i) => (
           // Index key: a toggling label must not remount the button and drop focus.
-          <Btn key={i} variant="secondary" kbd={a.kbd} disabled={a.disabled} disabledReason={a.disabledReason} loading={a.loading} aria-expanded={a.expanded} aria-controls={a.expanded ? a.controls : undefined} onClick={a.onClick}>
+          <Btn key={i} variant="secondary" size={size} kbd={a.kbd} disabled={a.disabled} disabledReason={a.disabledReason} loading={a.loading} aria-expanded={a.expanded} aria-controls={a.expanded ? a.controls : undefined} onClick={a.onClick}>
             {a.label}
           </Btn>
         ))}
         <span data-approve="" className={styles.approve}>
           <Btn
             variant={dangerous ? 'danger' : secondaryEmphasis ? 'secondary' : 'primary'}
+            size={size}
             kbd={dangerous ? undefined : primary.kbd}
             mouseOnly={dangerous}
             disabled={primary.disabled}

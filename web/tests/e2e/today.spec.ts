@@ -20,6 +20,23 @@ test('今天 lists 待处理 as rows, the dangerous one in red, and 去任务页
   expect(errors).toEqual([]);
 });
 
+test("an external session's 待处理 row opens it selected on the tasks page, where its card approves it", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/overview?plugins=all&still=1');
+  await page.locator(`main section[aria-label="待处理"] [data-pending-row="${A1}"]`).click();
+  await expect(page.locator('main[data-route-id="tasks"]')).toBeVisible();
+  const row = page.locator(`[data-row="${A1}"]`);
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  const card = page.getByRole('region', { name: '详情' }).locator('[data-stub="ApprovalCard"]');
+  await expect(card).toContainText('rm -rf build/');
+  // A1 is dangerous: 批准 turns into 确认批准, and the second click decides.
+  await card.getByRole('button', { name: /^批准/ }).click();
+  await card.getByRole('button', { name: /^确认批准/ }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText(/^已批准/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the home disc has the 待处理 card; approving it moves the card on', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/home?plugins=all&still=1');

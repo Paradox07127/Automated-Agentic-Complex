@@ -82,28 +82,29 @@ describe(' brief model', () => {
 });
 
 describe(' 01 待处理', () => {
-  const props = { q: READY, now: NOW, at: NOW, sessions: [] as never[], go: noop, onJumpSession: noop };
+  const props = { q: READY, now: NOW, at: NOW, go: noop };
 
-  it('lists every item as one row with its state; no card decides here, 去任务页处理 leads to the tasks page', () => {
+  it('lists every item as one row with its state; no card decides here, 去任务页处理 selects the first on the tasks page', () => {
     const items = sortPending(snap.pending);
     const go = vi.fn();
-    const { container } = render(<PendingSection {...props} sessions={snap.sessions} items={items} go={go} />);
+    const { container } = render(<PendingSection {...props} items={items} go={go} />);
     expect(container.querySelectorAll('[data-stub="Paper"], [data-stub="ApprovalCard"]')).toHaveLength(0);
     const rows = container.querySelectorAll('[data-pending-row]');
     expect(rows).toHaveLength(items.length);
     for (const r of rows) expect(r.getAttribute('data-nav-target')).toBe(`item-${r.getAttribute('data-pending-row')}`);
     fireEvent.click(screen.getByRole('button', { name: '去任务页处理' }));
-    expect(go).toHaveBeenLastCalledWith({ page: 'tasks' });
+    expect(items[0]?.kind).toBe('approval');
+    expect(go).toHaveBeenLastCalledWith({ page: 'tasks', sel: items[0]?.id });
   });
 
-  it('a dangerous request is red; a row opens its task on the tasks page', () => {
+  it('a dangerous request is red; a row selects that request on the tasks page', () => {
     const a = { ...pick(APPROVALS, A2), dangerous: true, task_id: 't-9' };
     const go = vi.fn();
     const { container } = render(<PendingSection {...props} items={[a]} go={go} />);
     expect(container.querySelector('[data-tone="danger"]')).not.toBeNull();
     expect(container.textContent).toContain('危险 │ 待批准');
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${a.title}`) }));
-    expect(go).toHaveBeenCalledWith({ page: 'tasks', sel: 't-9' });
+    expect(go).toHaveBeenCalledWith({ page: 'tasks', sel: a.id });
   });
 
   it('nothing waiting says so in one line', () => {

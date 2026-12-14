@@ -1,16 +1,17 @@
-// 任务页右侧详情：审批纸在她停住的那一步里、放开范围的说法按任务种类、Esc 不拒绝、复核、失败原因、版本链和「回到上一版」。
+// 任务页右侧详情：审批卡在她停住的那一步里、一次一张、复核、失败原因、版本链和「回到上一版」。
 import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { TasksBase } from '../../src/data/tasksBase';
-import type { Approval, Question } from '../../src/domain';
+import type { Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
-import { A2, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
+import { A3, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
 import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
-import { ApprovalPaper, ReviewPaper } from '../../src/pages/tasks/Papers';
+import { AskPaper, ReviewPaper } from '../../src/pages/tasks/Papers';
+import type { TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { fromDelivery } from '../../src/domain';
 import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
@@ -41,47 +42,45 @@ const base = (over: Partial<TasksBase> = {}): TasksBase => ({ tasks: TASKS, deli
 
 const view = (over: Partial<TasksBase> = {}): TasksView => deriveView(base(over), emptyLocal());
 
-const mount = (id: string, over: Partial<TasksBase> = {}) => mountTaskDetail(pick(TASKS, id), base(over));
+const mount = (id: string, over: Partial<TasksBase> = {}, props: Partial<TaskDetailProps> = {}) => mountTaskDetail(pick(TASKS, id), base(over), emptyLocal(), props);
 
 describe('task detail: a decision sits in the step she waits on', () => {
-  it('a coding session approval offers 当前会话均允许; a role task approval offers 当前任务均允许', () => {
-    const scoped = APPROVALS.map((a) => (a.id === A2 ? { ...a, scope_ok: true, dangerous: false, options: ['allow', 'allow_session', 'deny'] as Approval['options'] } : a));
-    const code = mount(T2, { approvals: scoped });
-    const paper = code.container.querySelector('[data-focus-card]') as HTMLElement;
-    expect(paper.closest('[data-s="waiting"], [data-s="in_progress"]')).not.toBeNull();
-    expect(within(paper).getByRole('button', { name: '当前会话均允许' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
+  it('a coding session approval is the approval card on paper inside the step: 详情 │ 拒绝 │ 批准 as sm capsules, 会话 ↗ off here', () => {
+    const code = mount(T2);
+    const card = code.container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement;
+    expect(card.closest('[data-s="waiting"], [data-s="in_progress"]')).not.toBeNull();
+    expect(card.closest('[data-theme="light"]')).not.toBeNull();
+    const bar = within(card.querySelector('[data-stub="DecisionBar"]') as HTMLElement);
+    const btns = bar.getAllByRole('button');
+    expect(btns.map((b) => b.textContent?.replace(/esc|⏎/g, '').trim())).toEqual(['详情', '拒绝', '批准']);
+    for (const b of btns) expect(b.getAttribute('data-size')).toBe('sm');
+    fireEvent.click(bar.getByRole('button', { name: /^详情/ }));
+    const session = within(card).getByRole('button', { name: '会话 ↗' });
+    expect(session.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('one approval card at a time: the item the address named comes first, counted 2/2', () => {
+    const one = mount(T2);
+    expect(one.container.querySelectorAll('[data-stub="ApprovalCard"]')).toHaveLength(1);
     cleanup();
-    mount(T3, { questions: [...QUESTIONS, ROLE_ASK] });
-    expect(screen.getByRole('button', { name: '当前任务均允许' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '当前会话均允许' })).toBeNull();
+    const named = mount(T2, {}, { focus: A3 });
+    const card = named.container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement;
+    expect(card.textContent).toContain(pick(APPROVALS, A3).cmd);
+    expect(card.textContent).toContain('2/2');
   });
 
-  it('a role approval whose run belongs to a conversation offers 当前对话均允许, the grant agentd keys by conversation', () => {
-    mount(T3, { questions: [...QUESTIONS, { ...ROLE_ASK, conversation_id: 'conv-1' }] });
-    expect(screen.getByRole('button', { name: '当前对话均允许' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
-  });
-
-  it('Esc on an approval paper denies nothing; ⏎ approves, and on a dangerous call it only says to use the mouse', () => {
-    const onDecide = vi.fn();
-    const onMouseOnly = vi.fn();
-    const { container, rerender } = render(<ApprovalPaper item={ROLE_ASK} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
-    const paper = container.querySelector('[data-focus-card]') as HTMLElement;
-    fireEvent.keyDown(paper, { key: 'Escape' });
-    expect(onDecide).not.toHaveBeenCalled();
-    fireEvent.keyDown(paper, { key: 'Enter' });
-    expect(onDecide).toHaveBeenLastCalledWith('allow', undefined);
-    rerender(<ApprovalPaper item={{ ...ROLE_ASK, dangerous: true }} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={onDecide} onMouseOnly={onMouseOnly} />);
-    fireEvent.keyDown(container.querySelector('[data-focus-card]') as HTMLElement, { key: 'Enter' });
+  it('a role approval shows the call as agentd previewed it; ⏎ on the card approves, and a dangerous one says to use the mouse', async () => {
+    const onDecide = vi.fn(() => Promise.resolve());
+    const { container, rerender } = render(<AskPaper item={ROLE_ASK} onDecide={onDecide} />);
+    expect(container.querySelector('pre')?.textContent).toBe(ROLE_ASK.preview_text);
+    const card = container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement;
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onDecide).toHaveBeenLastCalledWith('allow', undefined, undefined);
+    await act(async () => {});
+    rerender(<AskPaper item={{ ...ROLE_ASK, id: 'q-danger', dangerous: true }} onDecide={onDecide} />);
+    fireEvent.keyDown(container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement, { key: 'Enter' });
     expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(onMouseOnly).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: '当前任务均允许' })).toBeNull();
-  });
-
-  it('the approval paper reads 拒绝 │ 当前任务均允许 │ 批准, the order of the other approval cards', () => {
-    render(<ApprovalPaper item={ROLE_ASK} kernelName="默认内核" scopeLabel="当前任务均允许" onDecide={noop} onMouseOnly={noop} />);
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['拒绝', '当前任务均允许', '批准']);
+    expect(screen.getByRole('alert').textContent).toContain('只能用鼠标');
   });
 
   it('a version waiting for review is one paper with 接受 v2 as the yellow button; with an open question no button is yellow, its options answer it', () => {

@@ -1,11 +1,12 @@
 // White decision papers inside a task's detail: approve a call, review a version, answer a question, accept a coding result.
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { AGENT_NAME, isUrgent, type Approval, type Delivery, type Question } from '../../domain';
+import type { Approval, Delivery, PendingItem, Question } from '../../domain';
 import { verifyText } from '../../domain/errorText';
-import { CmdBlock, DiffPreview, QuestionBox, ruleLine } from '../../features/approval';
+import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
+import PROTOCOL from '../../features/approval/protocolWords.json';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
-import { Btn, InfoTip, Kbd, useCountdown } from '../../ui';
+import { Btn, InfoTip } from '../../ui';
 import styles from './Paper.module.css';
 
 /** A broker approval, or a role's exact-call approval (an interaction of kind approval). */
@@ -13,95 +14,42 @@ export type AskItem = Approval | (Question & { interaction_kind: 'approval' });
 
 export type Verdict = 'allow' | 'allow_session' | 'deny';
 
-/** agentd sends a role call's preview as indented JSON; the tool is its `tool` (or `server │ tool`). */
-function callTool(preview: string | undefined): string | null {
-  try {
-    const o = JSON.parse(preview ?? '') as Record<string, unknown>;
-    const parts = [o.server, o.tool].filter((x): x is string => typeof x === 'string' && x !== '');
-    return parts.length > 0 ? parts.join(' │ ') : null;
-  } catch {
-    return null;
-  }
+export const isAsk = (p: PendingItem): p is AskItem => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval');
+
+/** The option a role approval's answer names: its own 允许 / 拒绝 label, or `allow_session`. */
+export function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
+  const item = q.questions[0]!;
+  const labels = item.options.map((o) => o.label);
+  const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? PROTOCOL.answers[v]);
+  return { [item.id]: [pick] };
 }
 
-/** Dispatch modes with a label; others show their id. */
-const MODES = ['read_only', 'workspace_write'] as const;
-const isMode = (m: string): m is (typeof MODES)[number] => (MODES as readonly string[]).includes(m);
-
-export interface ApprovalPaperProps {
+export interface AskPaperProps {
   item: AskItem;
-  /** Who asks: the coding tool, or the role kernel's name. */
-  kernelName?: string | undefined;
-  /** 「当前对话均允许」 for a role run of a conversation, 「当前任务均允许」 for another role run, 「当前会话均允许」 for a coding session. */
-  scopeLabel: string;
-  onDecide: (verdict: Verdict, mode?: string) => void;
-  /** ⏎ on a dangerous card. */
-  onMouseOnly: () => void;
-  /** Another decision on screen holds the one yellow button. */
-  quiet?: boolean | undefined;
+  /** 「1/3」 when more decisions wait behind this one. */
+  position?: { index: number; total: number } | undefined;
+  /** Settles once agentd has answered; the card's buttons stay off until then. */
+  onDecide: (verdict: Verdict, mode?: string, reason?: string) => Promise<unknown>;
+  onOpenSession?: (() => void) | undefined;
+  sessionReason?: string | undefined;
+  onOpenTimeline?: (() => void) | undefined;
 }
 
-/** The approval paper: what she wants to call, the countdown, 拒绝 / 放开范围 / 批准; ⏎ on the paper approves, Esc never denies. */
-export function ApprovalPaper({ item, kernelName, scopeLabel, onDecide, onMouseOnly, quiet }: ApprovalPaperProps) {
-  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const broker = item.kind === 'approval' ? item : null;
-  const role = item.kind === 'question' ? item : null;
-  const left = useCountdown(item.seconds_left);
-  const danger = !!item.dangerous;
-  const scope = !danger && (broker ? !!broker.scope_ok && broker.options.includes('allow_session') : !!role?.approval_answers?.includes('allow_session'));
-  const [mode, setMode] = useState(broker?.dispatch?.mode);
-  const expired = left != null && left <= 0;
-  const who = broker ? (AGENT_NAME[broker.agent] ?? broker.agent ?? t('papers.session')) : t('papers.kernel', { name: kernelName ?? t('common:nav.operator') });
-  const tool = broker ? broker.tool : callTool(role?.preview_text);
-  const rule = item.danger_rule ? ruleLine(item.danger_rule) : null;
-  const decide = (v: Verdict) => onDecide(v, broker?.dispatch ? mode : undefined);
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Enter' || e.target !== e.currentTarget || expired) return;
-    e.preventDefault();
-    if (danger) onMouseOnly();
-    else decide('allow');
+/** The approval card on paper, as every approval in the main window reads: the call, its rule in words, 详情 │ 拒绝 │ 批准. */
+export function AskPaper({ item, position, onDecide, onOpenSession, sessionReason, onOpenTimeline }: AskPaperProps) {
+  const [busy, setBusy] = useState(false);
+  const send = (v: Verdict, mode?: string, reason?: string) => {
+    setBusy(true);
+    void onDecide(v, mode, reason).finally(() => setBusy(false));
   };
+  const links = { onOpenSession, sessionReason, onOpenTimeline };
   return (
-    <div className={styles.paper} data-depth="" data-theme="light" data-warn={danger || undefined} tabIndex={0} onKeyDown={onKey} data-focus-card aria-label={t(danger ? 'papers.ask.danger' : 'papers.ask.enter', { title: item.title })}>
-      <h4>{item.title}</h4>
-      <p>
-        {tool ? <Trans t={t} i18nKey="papers.requestsTool" values={{ who, tool }} components={{ code: <code /> }} /> : t('papers.requestsAnyTool', { who })}
-      </p>
-      {rule && <p className={styles.rule}>{rule}</p>}
-      {broker?.cmd && <CmdBlock cmd={broker.cmd} truncated={broker.summary_truncated} origLen={broker.orig_len} paper />}
-      {broker?.content_preview && <DiffPreview preview={broker.content_preview} defaultOpen />}
-      {broker?.dispatch && <pre className={styles.pv}>{broker.dispatch.prompt}</pre>}
-      {role?.preview_text && <pre className={styles.pv}>{role.preview_text}</pre>}
-      {broker?.dispatch && broker.dispatch.modes.length > 1 && (
-        <div className={styles.btns} role="radiogroup" aria-label={t('papers.runMode')}>
-          {broker.dispatch.modes.map((m) => (
-            <Btn key={m} size="sm" variant={m === mode ? 'ghost' : 'text'} onClick={() => setMode(m)}>
-              {isMode(m) ? t(`papers.mode.${m}`) : m}
-            </Btn>
-          ))}
-        </div>
-      )}
-      <div className={styles.cd}>
-        <span className="num" data-urgent={isUrgent(left) || undefined}>
-          {left == null ? t('papers.noLimit') : expired ? t('papers.expired') : t('papers.expiresIn', { count: left })}
-        </span>
-      </div>
-      {!expired && (
-        <div className={styles.btns}>
-          <span className={styles.hint}>{danger ? t('papers.dangerHint') : <><Kbd>⏎</Kbd> {t('common:actions.approve')}</>}</span>
-          <span className={styles.sp} />
-          <Btn size="sm" variant="secondary" onClick={() => decide('deny')}>
-            {t('common:actions.deny')}
-          </Btn>
-          {scope && (
-            <Btn size="sm" variant="ghost" onClick={() => decide('allow_session')}>
-              {scopeLabel}
-            </Btn>
-          )}
-          <Btn size="sm" variant={danger ? 'danger' : quiet ? 'ghost' : 'primary'} mouseOnly={danger} onClick={() => decide('allow')}>
-            {t('common:actions.approve')}
-          </Btn>
-        </div>
+    <div className={styles.paper} data-depth="" data-theme="light" data-warn={item.dangerous || undefined}>
+      {item.kind === 'approval' ? (
+        <ApprovalCard approval={item} position={position} busy={busy} onDecide={send} {...links} />
+      ) : (
+        // A role call's preview and danger rule; its ⋯ actions belong to the desktop stack.
+        <ApprovalCard view={{ ...approvalView({ id: item.id, kind: 'question', at: item.since, item }), extra: [] }} position={position} busy={busy} onDecide={(v) => send(v)} />
       )}
     </div>
   );

@@ -5,7 +5,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, formatDuration, isCodingReview, isReviewableDelivery, type PendingItem, type Question, type Task } from '../../domain';
 import { verifyText } from '../../domain/errorText';
-import PROTOCOL from '../../features/approval/protocolWords.json';
 import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
@@ -14,7 +13,7 @@ import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Pin, Warn } from './Glyphs';
 import { pendingOf } from './model';
-import { ApprovalPaper, CodeReviewPaper, QuestionPaper, ReviewPaper, type AskItem, type Verdict } from './Papers';
+import { askAnswer, AskPaper, CodeReviewPaper, isAsk, QuestionPaper, ReviewPaper, type AskItem, type Verdict } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -25,7 +24,6 @@ import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
 
-const isAsk = (p: PendingItem): p is AskItem => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval');
 const isQuestion = (p: PendingItem): p is Question => p.kind === 'question' && p.interaction_kind !== 'approval';
 /** State plate: tone and the shape before the word (danger brings its own「!」). */
 const CHIP: Record<'wait' | 'run' | 'done' | 'err' | 'off', [NonNullable<PillProps['tone']>, string]> = {
@@ -35,14 +33,6 @@ const CHIP: Record<'wait' | 'run' | 'done' | 'err' | 'off', [NonNullable<PillPro
   err: ['danger', ''],
   off: ['paper', '□'],
 };
-
-/** The option a role approval's answer names: its own 允许 / 拒绝 label, or `allow_session`. */
-function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
-  const item = q.questions[0]!;
-  const labels = item.options.map((o) => o.label);
-  const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? PROTOCOL.answers[v]);
-  return { [item.id]: [pick] };
-}
 
 export interface TaskDetailProps {
   task: Task;
@@ -54,9 +44,13 @@ export interface TaskDetailProps {
   /** 补一句 from the bottom bar opens the note paper. */
   note: boolean;
   onNote: (open: boolean) => void;
+  /** The open item the address named; its card comes first. */
+  focus?: string | undefined;
+  /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
+  onOpenTurn?: ((trace: string) => void) | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
@@ -81,21 +75,28 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote 
   const ended = ['done', 'failed', 'stopped'].includes(eff);
   const end = endState(task, view);
   const code = task.source === 'code';
-  // A role grant is keyed by the run's conversation when it has one (interactions.py), else by the run.
-  const scopeLabel = (a: AskItem) => t(code ? 'detail.scope.session' : a.kind === 'question' && a.conversation_id ? 'detail.scope.conv' : 'detail.scope.task');
 
-  const decide = (a: AskItem, v: Verdict, mode?: string) => {
-    if (a.kind === 'approval') void actions.approve([a.id], v, mode);
-    else void actions.answer(a, askAnswer(a, v));
-  };
-  const mouseOnly = () => desk.push(t('detail.mouseOnly'));
-  const papers: ReactNode[] = [
-    // One yellow button at most: a question's 提交 once the user typed an answer, else the first approval, then the review.
-    ...asks.map((a, i) => <ApprovalPaper key={a.id} item={a} kernelName={desk.kernel.data ?? undefined} scopeLabel={scopeLabel(a)} onDecide={(v, m) => decide(a, v, m)} onMouseOnly={mouseOnly} quiet={i > 0 || questions.length > 0} />),
-    ...questions.map((q) => <QuestionPaper key={q.id} question={q} now={desk.now} onAnswer={(ans, unmounted?: boolean) => actions.answer(q, ans, unmounted)} onCancel={() => void actions.cancelQuestion(q)} />),
-  ];
-  const first = asks[0] ?? questions[0];
-  const decision = first ? { title: first.title, note: t('detail.stepPaused'), papers } : null;
+  const decide = (a: AskItem, v: Verdict, mode?: string, reason?: string) => (a.kind === 'approval' ? actions.approve([a.id], v, mode, reason) : actions.answer(a, askAnswer(a, v)));
+  // One paper on screen: the item the address named, else the first; the rest come up as each is decided.
+  const waits: Array<AskItem | Question> = [...asks, ...questions];
+  const shownAt = Math.max(0, waits.findIndex((w) => w.id === focus));
+  const shown = waits[shownAt];
+  const papers: ReactNode[] = !shown
+    ? []
+    : isAsk(shown)
+      ? [
+          <AskPaper
+            key={shown.id}
+            item={shown}
+            position={waits.length > 1 ? { index: shownAt + 1, total: waits.length } : undefined}
+            onDecide={(v, m, r) => decide(shown, v, m, r)}
+            // Its own session is this task: the card is already where 会话 ↗ would go.
+            sessionReason={t('detail.sessionHere')}
+            onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
+          />,
+        ]
+      : [<QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted?: boolean) => actions.answer(shown, ans, unmounted)} onCancel={() => void actions.cancelQuestion(shown)} />];
+  const decision = shown ? { title: shown.title, note: t('detail.stepPaused'), papers } : null;
 
   const chip: { k: keyof typeof CHIP; text: string } = eff === 'waiting'
     ? { k: 'wait', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }
