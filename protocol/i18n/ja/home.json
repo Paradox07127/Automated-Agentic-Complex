@@ -7,11 +7,6 @@
       "reminder": "リマインダー",
       "delivery": "納品"
     },
-    "runKind": {
-      "conv": "会話",
-      "task": "タスク",
-      "agent": "エージェント"
-    },
     "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
@@ -25,15 +20,7 @@
     "goReview": "レビューへ",
     "goAnswer": "回答へ",
     "itemLabel": "{{kind}}：{{title}}",
-    "report": {
-      "label": "今日の実行 成功 {{done}} / {{total}}",
-      "title": "今日の実行"
-    },
-    "calmRun": "進行中のタスクや会話はありません",
-    "moreRun_other": "ほかに {{count}} 件",
-    "tablist": "ディスク",
-    "moreWait_other": "ほかに {{count}} 件",
-    "calm": "未対応の項目はありません"
+    "pendingCount_other": "未対応 {{count}} 件"
   },
   "cards": {
     "date": "{{month}}月{{day}}日（{{weekday}}）",

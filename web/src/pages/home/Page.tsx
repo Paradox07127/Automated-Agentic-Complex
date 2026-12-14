@@ -1,4 +1,4 @@
-// 主页：手表菜单（watchpanel_pc）。中间是地图位置上要你批准的事和今日进度，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
+// 主页：手表菜单（watchpanel_pc）。中间是她的状态、要你批准的第一件事和待处理计数，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
 // 左上是设置，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,7 @@ import { offReason, routeOff, switchRoute } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
-import { nextReminder, reminderTime, runRows } from '../overview/briefModel';
+import { nextReminder, reminderTime } from '../overview/briefModel';
 import { useNow } from '../overview/nav';
 import { isExpired } from '../overview/pending';
 import { useOverview } from '../overview/useOverview';
@@ -32,7 +32,7 @@ import { useLook } from '../character/useLook';
 import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
-import { Disc, Now, type RunItem } from './Disc';
+import { Disc } from './Disc';
 import { BANNER, CARD, CLOSE, COUNTERS, HELP, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
@@ -47,9 +47,6 @@ import styles from './Home.module.css';
 const LEFT: readonly string[] = ['character', 'chat', 'memory', 'tasks'];
 /** The watch's CharInfo, Activity, Gacha and Purchase keys, top to bottom. */
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
-
-/** Run ends that do not count as done on the disc's report. */
-const FAILED: ReadonlySet<string> = new Set(['failed', 'error', 'interrupted']);
 
 /** Viewing distance for the watch's tilt, in stage px. */
 const PERSPECTIVE = 1000;
@@ -102,11 +99,10 @@ export function HomePage() {
   // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
   const todayOn = plugins.daily_brief;
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
-  const runningOn = plugins.personal_agent || plugins.coding_sessions;
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
-  const snapshotOn = pendingOn || runningOn || todayOn;
-  const { q, reads, data: snap, brief } = useOverview(demo, state, { snapshot: snapshotOn, running: runningOn, brief: todayOn });
+  const snapshotOn = pendingOn || todayOn;
+  const { q, data: snap } = useOverview(demo, state, { snapshot: snapshotOn, running: false, brief: todayOn });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const toast = useToast();
@@ -118,7 +114,6 @@ export function HomePage() {
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
   );
-  const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
 
   useEffect(() => {
@@ -200,25 +195,9 @@ export function HomePage() {
   const roster = useRoster(getBridge().capabilities.avatar);
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
-  const runs = snap.day.runs;
-  // Today's runs come from the running read (派发任务与定时任务's /agent/runs); without that plug-in there are none to wait for.
-  const runsRead = !plugins.personal_agent || reads.running.data != null;
-  const done = runs.filter((r) => r.ended_at != null && !FAILED.has(r.state)).length;
-  const report = todayOn && q.data && runsRead ? { done, total: runs.length } : null;
-  const runItems: RunItem[] | null =
-    runningOn && reads.running.data
-      ? run.rows.map((r): RunItem =>
-          r.k === 'conv'
-            ? { id: r.id, kind: 'conv', title: r.conv.title, sub: null, go: () => go({ page: 'chat', conv: r.id }) }
-            : r.k === 'task'
-              ? { id: r.id, kind: 'task', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
-              : // The tasks page lists no external session; its row switches to its terminal.
-                { id: r.id, kind: 'agent', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
-        )
-      : null;
   const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
-  // The disc's lists all off: it shows her state from /character/state, which no plug-in owns.
-  const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 }).data;
+  // Her state on the disc, from /character/state, which no plug-in owns.
+  const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
   const chat = routeOf('chat');
@@ -239,17 +218,15 @@ export function HomePage() {
             <Rings />
             <Logo />
             <div className={styles.layer} style={z(57)}>
-            {settings && <TopIcon box={TOP_ICON} icon="settings" label={pageTitle(settings)} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            {settings && <TopIcon box={TOP_ICON} icon="settings" label={pageTitle(settings)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc
-              title={snapshotOn ? t('common:status.pending') : t('page.now')}
+              title={pendingOn ? t('common:status.pending') : t('page.now')}
+              her={herNow}
               urgent={!pendingOn ? [] : q.data ? pending : q.isError ? null : []}
-              report={report}
-              running={runItems}
               act={act}
               go={go}
-              idle={!snapshotOn && <Now her={herNow} />}
             />
             </div>
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">

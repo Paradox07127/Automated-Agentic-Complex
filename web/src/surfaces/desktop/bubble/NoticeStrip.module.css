@@ -1,8 +1,9 @@
-/* The game's mission toast: square, a HUD band solid on the left and a little clear to the right, the kind's 3 px colour
-   down the left edge, no tail and no shadow; 320 wide, the head row 13/18, the text 14/21 over three lines at most. */
+/* The game's band toast: a solid band in the kind's colour across the top with hazard ticks under its ends, over a square
+   HUD panel with faint contour lines, no tail and no shadow; 320 wide, the band 13/18, the text 14/21 over three lines at
+   most. */
 .strip {
   --c: var(--ef-text-2);
-  --c-text: var(--c);
+  --c-on: var(--ef-on-accent);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -10,8 +11,7 @@
   box-sizing: border-box;
   width: 320px;
   max-height: var(--card-max, none);
-  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-12);
-  border-left: 3px solid var(--c);
+  padding: 0 var(--ef-sp-12) var(--ef-sp-12);
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--ef-hud-band) 96%, transparent),
@@ -20,8 +20,21 @@
   );
   color: var(--bubble-t1);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 21px var(--ef-font-sans);
+  isolation: isolate;
   transform-origin: left center;
   animation: ns-in var(--ef-dur-g-toast-in) var(--ef-ease-g-toast) both;
+}
+
+/* Contour lines over the panel, under the band. */
+.strip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bubble-t1);
+  opacity: 0.06;
+  z-index: -1;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='currentColor' stroke-width='.6'%3E%3Cpath d='M-5 18c14-6 22 4 36 0s20-14 34-10 22 12 40 6'/%3E%3Cpath d='M-5 30c16-6 24 6 38 1s22-16 36-11 20 13 36 8'/%3E%3Cpath d='M-5 44c14-4 26 7 40 2s18-15 32-11 24 12 38 7'/%3E%3Cpath d='M-5 60c18-5 26 6 40 1s22-13 36-9 20 10 34 6'/%3E%3Cpath d='M-5 76c16-4 24 5 38 1s22-12 36-8 22 9 36 5'/%3E%3Cpath d='M-5 90c14-3 26 4 40 0s20-10 34-7 22 8 36 4'/%3E%3Cpath d='M52 34c6-6 16-6 20 0s-4 12-12 11-12-5-8-11z'/%3E%3Cpath d='M56 36c4-3 10-3 12 1s-3 7-8 6-7-3-4-7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
 }
 
 .strip[data-tone='remind'] {
@@ -30,23 +43,23 @@
 
 .strip[data-tone='done'] {
   --c: var(--ef-accent);
-  --c-text: var(--ef-accent-text);
 }
 
 .strip[data-tone='error'] {
   --c: var(--ef-danger-vivid);
+  --c-on: var(--ef-g-btn-hover);
 }
 
 .strip[data-tone='warn'] {
   --c: var(--ef-g-reddot);
 }
 
-:global(html[data-theme='light']) .strip[data-tone='error'] {
-  --c: var(--ef-danger-text);
+:global(html[data-theme='light']) .strip[data-tone='remind'] {
+  --c-on: var(--ef-g-btn-hover);
 }
 
-:global(html[data-theme='light']) .strip[data-tone='warn'] {
-  --c-text: var(--ef-warn-text);
+:global(html[data-theme='light']) .strip[data-tone='error'] {
+  --c: var(--ef-danger-text);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -61,14 +74,31 @@
   }
 }
 
+/* The band: the kind's word on its colour, edge to edge. */
 .head {
+  position: relative;
   display: flex;
   flex: none;
   gap: var(--ef-sp-6);
   align-items: center;
-  margin: 0;
-  color: var(--c-text);
+  margin: 0 calc(-1 * var(--ef-sp-12)) var(--ef-sp-6);
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  background: var(--c);
+  color: var(--c-on);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
+}
+
+/* Hazard ticks under both ends of the band. */
+.head::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: var(--ef-sp-12);
+  left: var(--ef-sp-12);
+  height: 3px;
+  background:
+    repeating-linear-gradient(-60deg, var(--c) 0 1.5px, transparent 1.5px 4px) left / 48px 100% no-repeat,
+    repeating-linear-gradient(-60deg, var(--c) 0 1.5px, transparent 1.5px 4px) right / 48px 100% no-repeat;
 }
 
 .head > b {
@@ -78,7 +108,7 @@
 .time {
   margin-left: auto;
   padding-left: var(--ef-sp-12);
-  color: var(--bubble-t2);
+  color: var(--c-on);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-num);
 }
 

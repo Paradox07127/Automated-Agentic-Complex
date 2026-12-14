@@ -8,11 +8,6 @@
       "reminder": "Reminder",
       "delivery": "Delivery"
     },
-    "runKind": {
-      "conv": "Chat",
-      "task": "Task",
-      "agent": "Agent"
-    },
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
@@ -26,17 +21,8 @@
     "goReview": "Go to Review",
     "goAnswer": "Go to Answer",
     "itemLabel": "{{kind}}: {{title}}",
-    "report": {
-      "label": "Today’s runs: {{done}} / {{total}} succeeded",
-      "title": "Today’s Runs"
-    },
-    "calmRun": "No tasks or chats in progress",
-    "moreRun_one": "{{count}} more",
-    "moreRun_other": "{{count}} more",
-    "tablist": "Disc",
-    "moreWait_one": "{{count}} more",
-    "moreWait_other": "{{count}} more",
-    "calm": "Nothing pending"
+    "pendingCount_one": "{{count}} pending",
+    "pendingCount_other": "{{count}} pending"
   },
   "cards": {
     "date": "{{weekday}}, {{month}}/{{day}}",

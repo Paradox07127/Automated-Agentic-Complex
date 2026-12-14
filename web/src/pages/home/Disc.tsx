@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PendingItem, Question } from '../../domain';
 import { dangerRuleText, useApprove } from '../../features/approval';
@@ -6,10 +6,9 @@ import PROTOCOL from '../../features/approval/protocolWords.json';
 import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import { Btn, Icon, type IconName } from '../../ui';
-import { DarkRow, GameSeg } from '../../ui/game';
+import { Btn } from '../../ui';
+import { WhiteCapsule } from '../../ui/game';
 import { KIND_LABEL, requestKey } from '../overview/pending';
-import { Slab, unit } from '../../ui/game/Slab';
 import type { useOverviewActions } from '../overview/useOverviewActions';
 import styles from './Disc.module.css';
 
@@ -23,12 +22,10 @@ const DENY = PROTOCOL.answers.deny as AnswerLabel;
 export interface DiscProps {
   /** The disc's accessible name. */
   title: string;
+  /** What she is doing and her mood, once read. */
+  her: string | null;
   /** What waits on the user now, most urgent first; null when the first read failed. */
   urgent: readonly PendingItem[] | null;
-  /** Absent while 日报与简报 is off: nothing reads today's runs. */
-  report: Report | null;
-  /** What runs now; null while neither 智能体会话 nor 派发任务与定时任务 is on. */
-  running: readonly RunItem[] | null;
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {
     onApprove: (item: Approval, decision: 'allow' | 'deny' | 'allow_session') => Promise<void>;
@@ -36,8 +33,6 @@ export interface DiscProps {
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
-  /** Nothing it lists is on: this takes the place of 待批准, 在做 and the report. */
-  idle?: ReactNode;
 }
 
 /** Options one click can answer; a question with more, or several questions, is answered on 每日简报. */
@@ -91,180 +86,23 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   );
 }
 
-/** Today's work for the disc's report: runs finished and started today. */
-export interface Report {
-  done: number;
-  total: number;
-}
-
-const REPORT = { w: 272, h: 58 } as const;
-/** A rounded rectangle, as every key in the app. */
-const REPORT_PTS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
-
-/** The report plaque at the disc's foot, as the game's 探索等级 plaque over its stamina bar: done / total and a bar. A
- *  readout only: the 每日简报 key under the disc opens the day. */
-function ReportPlate({ done, total }: Report) {
-  const { t } = useTranslation(['home', 'common']);
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <div className={styles.report} role="img" aria-label={t('disc.report.label', { done, total })}>
-      <Slab pts={unit(REPORT_PTS, REPORT.w, REPORT.h)} w={REPORT.w} h={REPORT.h} depth={6} tone="dark">
-      <span className={styles.repIn}>
-      <span className={styles.repHead}>
-        <span className={styles.repLabel}>{t('disc.report.title')}</span>
-        <b className="num">{String(done).padStart(2, '0')}</b>
-        <span className={`${styles.repOf} num`}>/ {String(total).padStart(2, '0')}</span>
-      </span>
-      <span className={styles.repBar} aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </span>
-      <span className={`${styles.repPct} num`} aria-hidden="true">{pct}%</span>
-      </span>
-      </Slab>
-    </div>
-  );
-}
-
-/** A running conversation, task or coding session on the 在做 page. */
-export interface RunItem {
-  id: string;
-  kind: 'conv' | 'task' | 'agent';
-  title: string;
-  /** Agent or project, when known. */
-  sub: string | null;
-  go: () => void;
-}
-
-type Tab = 'pending' | 'running';
-
-/** Rows the 在做 page lists before "另有 N 项". */
-const RUN_ROWS = 3;
-
-const RUN_ICON: Record<RunItem['kind'], IconName> = { conv: 'send', task: 'bolt', agent: 'tool' };
-
-function Running({ items, go }: { items: readonly RunItem[]; go: Go }) {
-  const { t } = useTranslation(['home', 'common']);
-  if (items.length === 0) return <p className={styles.calm}>{t('disc.calmRun')}</p>;
-  const more = items.length - RUN_ROWS;
-  return (
-    <div className={styles.list}>
-      {items.slice(0, RUN_ROWS).map((r) => (
-        <DarkRow key={r.id} compact lead={<Icon name={RUN_ICON[r.kind]} size={14} />} title={r.title} sub={[t(`page.runKind.${r.kind}`), r.sub].filter(Boolean).join(' │ ')} subFirst onPress={r.go} />
-      ))}
-      {more > 0 && <DarkRow compact lead={<Icon name="bolt" size={14} />} title={t('disc.moreRun', { count: more })} onPress={() => go({ page: 'overview', focus: 'running' })} />}
-    </div>
-  );
-}
-
-const TAB_NAME = { pending: 'common:status.pending', running: 'common:status.inProgress' } as const satisfies Record<Tab, string>;
-
-/** A drag or trackpad swipe this far across the panel, in stage px, turns the page. */
-const SWIPE = 40;
-/** One trackpad swipe sends many wheel events: after a turn, the rest within this many ms are ignored. */
-const SWIPE_MS = 450;
-/** Sideways wheel events further apart than this many ms belong to separate gestures and do not add up. */
-const GESTURE_GAP_MS = 150;
-
-/** The centre disc over the map: tabs for what waits on the user and what runs, over today's report. */
-export function Disc({ title, urgent, report, running, act, go, idle }: DiscProps) {
+/** The centre disc over the map: her state, the first waiting item to decide here, and a count of all that waits, which
+ *  opens the list. */
+export function Disc({ title, her, urgent, act, go }: DiscProps) {
   const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
-  const tabs: Tab[] = ['pending', ...(running ? (['running'] as const) : [])];
-  const [picked, setPicked] = useState<Tab | null>(null);
-  const tab = picked && tabs.includes(picked) ? picked : !urgent || urgent.length > 0 || !running?.length ? 'pending' : 'running';
-  const count: Record<Tab, number | null> = { pending: urgent?.length ?? null, running: running?.length ?? null };
-  // dir: which way the last turn went, for the panel's slide; swiped: the last drag turned (or tried to turn) the page,
-  // so the click it ends in is not a press; wheel: the swipe so far, when it last moved and when it last turned.
-  const [dir, setDir] = useState<1 | -1>(1);
-  const swiped = useRef(false);
-  const wheel = useRef({ dx: 0, last: 0, at: 0 });
-  const pick = (t: Tab) => {
-    setDir(tabs.indexOf(t) < tabs.indexOf(tab) ? -1 : 1);
-    setPicked(t);
-  };
-  const turn = (d: 1 | -1) => {
-    const next = tabs[tabs.indexOf(tab) + d];
-    if (next) pick(next);
-  };
-  // The release is read on the window: a drag may end outside the panel.
-  const onDown = (e: PointerEvent) => {
-    const [x, y] = [e.clientX, e.clientY];
-    swiped.current = false;
-    const end = (u: globalThis.PointerEvent) => {
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-      const [dx, dy] = [u.clientX - x, u.clientY - y];
-      if (u.type !== 'pointerup' || Math.abs(dx) <= SWIPE || Math.abs(dx) <= Math.abs(dy)) return;
-      swiped.current = true;
-      turn(dx < 0 ? 1 : -1);
-    };
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-  };
-  const onClickCapture = (e: MouseEvent) => {
-    if (!swiped.current) return;
-    swiped.current = false;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const onWheel = (e: WheelEvent) => {
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-    const w = wheel.current;
-    if (e.timeStamp - w.at < SWIPE_MS) return;
-    if (e.timeStamp - w.last > GESTURE_GAP_MS) w.dx = 0;
-    w.dx += e.deltaX;
-    w.last = e.timeStamp;
-    if (Math.abs(w.dx) < SWIPE) return;
-    turn(w.dx > 0 ? 1 : -1);
-    wheel.current = { dx: 0, last: e.timeStamp, at: e.timeStamp };
-  };
-  const [first, ...rest] = urgent ?? [];
-  if (idle)
-    return (
-      <section className={styles.disc} aria-label={title} data-g="map">
-        <div className={styles.panel}>{idle}</div>
-      </section>
-    );
+  const first = urgent?.[0];
   return (
-    <section className={styles.disc} aria-label={title} data-g="map" data-busy={first ? '' : undefined}>
-      {tabs.length > 1 && (
-        <div className={styles.seg}>
-          <GameSeg
-            label={t('disc.tablist')}
-            size="compact"
-            value={tab}
-            options={tabs.map((x) => ({ value: x, label: count[x] ? `${t(TAB_NAME[x])} ${count[x]}` : t(TAB_NAME[x]) }))}
-            onChange={(x) => pick(x as Tab)}
-          />
-        </div>
+    <section className={styles.disc} aria-label={title} data-g="map">
+      {her && <span className={styles.nowS}>{her}</span>}
+      {first && <Focus key={requestKey(first)} item={first} act={act} go={go} />}
+      {urgent === null ? (
+        <p className={styles.calm}>{t('status.conn.failed')}</p>
+      ) : (
+        urgent.length > 0 && (
+          <WhiteCapsule tone="dark" icon="hand" label={t('disc.pendingCount', { count: urgent.length })} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))} />
+        )
       )}
-      <div
-        key={tab}
-        className={styles.panel}
-        role="group"
-        aria-label={t(TAB_NAME[tab])}
-        data-dir={dir}
-        onPointerDown={tabs.length > 1 ? onDown : undefined}
-        onClickCapture={onClickCapture}
-        onWheel={tabs.length > 1 ? onWheel : undefined}
-      >
-        {tab === 'running' && running ? (
-          <Running items={running} go={go} />
-        ) : first ? (
-          <>
-            <Focus key={requestKey(first)} item={first} act={act} go={go} />
-            {rest.length > 0 && <DarkRow compact lead={<Icon name="hand" size={14} />} title={t('disc.moreWait', { count: rest.length })} onPress={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))} />}
-          </>
-        ) : (
-          <p className={styles.calm}>{urgent ? t('disc.calm') : t('status.conn.failed')}</p>
-        )}
-      </div>
-      {report && <ReportPlate {...report} />}
     </section>
   );
-}
-
-/** The disc's idle face: what she is doing now; the clock strip carries the time. */
-export function Now({ her }: { her: string | null }) {
-  return her && <span className={styles.nowS}>{her}</span>;
 }

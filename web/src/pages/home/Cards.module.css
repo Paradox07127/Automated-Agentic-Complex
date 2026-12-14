@@ -1,4 +1,4 @@
-/* The bottom bar (glow #FFE800 0.298, two #FADA27 slots) and the clock in the wallet bar's place. */
+/* The bottom bar (glow #FFE800 0.298, two yellow keys) and the clock in the wallet bar's place. */
 .barNode {
   position: absolute;
   inset: 0;
@@ -17,10 +17,20 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ef-on-accent);
+  color: var(--ef-g-btn-hover);
   cursor: pointer;
   pointer-events: auto;
   transform-style: preserve-3d;
+}
+
+/* The game's yellow key: a flat yellow face, a 1 px bright yellow edge, a deeper yellow strip along the bottom. */
+.slot [data-tone] {
+  --face-top: var(--ef-g-yellow);
+  --face-mid: var(--ef-g-yellow);
+  --face-bot: var(--ef-g-yellow);
+  --rim: var(--ef-g-btn-accent-hover);
+  --gap: transparent;
+  --band: color-mix(in srgb, var(--ef-g-icon) 14%, var(--ef-g-yellow));
 }
 
 .slot:hover {
@@ -54,13 +64,13 @@
   --rim: var(--ef-focus);
 }
 
-/* The small dark square in the white strip, by the inner edge. */
+/* The small black square in the bottom strip, by the inner edge. */
 .mark {
   position: absolute;
   right: 6px;
   bottom: 8px;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   background: var(--ef-g-icon);
 }
 
@@ -76,6 +86,8 @@
   align-items: center;
   font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-ui);
   white-space: nowrap;
+  /* White on yellow reads by the game's dark shadow under text and icon, cast down-right. */
+  filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--ef-g-icon) 70%, transparent));
   /* Centred; wider than the Chinese (72 px at most), it reaches no further toward the slots' meeting edge and grows outward. */
   translate: calc(min(50%, 36px) - 100%) -50%;
 }

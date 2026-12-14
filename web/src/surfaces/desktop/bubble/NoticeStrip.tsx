@@ -8,7 +8,7 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
 export interface NoticeStripProps {
   tone: NoticeTone;
-  /** Before the word; a reminder has none, its blue edge and word say it. */
+  /** Before the word; a reminder has none, its blue band and word say it. */
   icon?: IconName | undefined;
   /** The kind's word in the head row. */
   word: string;
@@ -27,8 +27,8 @@ export interface NoticeStripProps {
 }
 
 /**
- * A system event beside her (the game's mission toast): a square HUD band with its kind's colour down the left edge, the
- * kind's row, the text, one action and a 2 px time line. It opens sideways from the left.
+ * A system event beside her (the game's band toast): the kind's word on a band of its colour across the top, the text on a
+ * square HUD panel, one action and a 2 px time line. It opens sideways from the left.
  */
 export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, children }: NoticeStripProps) {
   return (

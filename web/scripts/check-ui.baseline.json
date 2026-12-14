@@ -294,11 +294,10 @@
     "btn": 1
   },
   "src/pages/home/Disc.module.css": {
-    "fontPx": 1,
     "space": 3
   },
   "src/pages/home/Home.module.css": {
-    "color": 6,
+    "color": 3,
     "space": 1
   },
   "src/pages/home/Rings.module.css": {

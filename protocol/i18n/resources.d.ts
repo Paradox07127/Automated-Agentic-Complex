@@ -4029,11 +4029,6 @@ export interface Resources {
         "reminder": "提醒",
         "delivery": "交付"
       },
-      "runKind": {
-        "conv": "对话",
-        "task": "任务",
-        "agent": "智能体"
-      },
       "currentApp": "当前应用：{{app}}",
       "mood": "心情{{mood}}",
       "openChat": "打开对话",
@@ -4047,15 +4042,7 @@ export interface Resources {
       "goReview": "前往复核",
       "goAnswer": "前往回答",
       "itemLabel": "{{kind}}：{{title}}",
-      "report": {
-        "label": "今日运行 成功 {{done}} / {{total}}",
-        "title": "今日运行"
-      },
-      "calmRun": "当前无进行中的任务或对话",
-      "moreRun_other": "另有 {{count}} 项",
-      "tablist": "圆盘",
-      "moreWait_other": "另有 {{count}} 项",
-      "calm": "当前无待处理事项"
+      "pendingCount_other": "待处理 {{count}} 项"
     },
     "cards": {
       "date": "{{month}}月{{day}}日 周{{weekday}}",
