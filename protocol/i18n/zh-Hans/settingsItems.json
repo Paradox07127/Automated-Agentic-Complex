@@ -89,7 +89,14 @@
     "window_glass_alpha": "磨砂强度",
     "reduce_motion": "减弱动态效果",
     "ui_zoom": "界面缩放",
-    "ui_language": "界面语言"
+    "ui_language": "界面语言",
+    "render_scale": "桌面渲染比例",
+    "render_model_detail": "模型面数",
+    "render_texture_limit": "贴图分辨率",
+    "render_bloom": "泛光",
+    "render_particles": "角色粒子特效",
+    "render_self_shadow": "角色自阴影",
+    "render_extra_lights": "附加灯光"
   },
   "options": {
     "stay_mode": {
@@ -118,13 +125,15 @@
       "ultra": "极高（超采样）",
       "high": "高（精细阴影）",
       "medium": "中（均衡）",
-      "low": "低（简化阴影）",
+      "low": "低（节省资源）",
+      "light": "轻量（最低负载）",
       "custom": "自定义"
     },
     "render_aa": {
       "ssaa": "超采样 SSAA",
       "taa": "时域 TAA",
-      "off": "关闭"
+      "off": "关闭",
+      "smaa": "空间 SMAA"
     },
     "render_shadow": {
       "2048": "极高（2048）",
@@ -223,6 +232,16 @@
       "zh-Hans": "简体中文",
       "en": "English",
       "ja": "日本語"
+    },
+    "render_model_detail": {
+      "100": "原始面数",
+      "75": "约 75%",
+      "50": "约 50%"
+    },
+    "render_texture_limit": {
+      "0": "原始分辨率",
+      "1024": "最高 1024",
+      "512": "最高 512"
     }
   },
   "messages": {

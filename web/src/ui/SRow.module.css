@@ -219,7 +219,7 @@
   }
 
   /* Keep the hardware recommendation visible even at the minimum window width. */
-  .row:not([data-row='rnd.quality']) .d:not([data-tone]) {
+  .row:not(:is([data-row='rnd.quality'], [data-row='rnd.scale'], [data-row='rnd.detail'], [data-row='rnd.texLimit'], [data-row='rnd.lights'], [data-row='rnd.selfShadow'], [data-row='rnd.bloom'], [data-row='rnd.particles'])) .d:not([data-tone]) {
     display: none;
   }
 }

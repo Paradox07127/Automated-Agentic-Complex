@@ -755,7 +755,14 @@
       "bustPitch": "upper body camera tilt angle facing pitch",
       "bustDistance": "upper body camera distance near far push in zoom framing",
       "bustFov": "upper body camera field of view wide angle telephoto perspective fov",
-      "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality"
+      "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality",
+      "scale": "Desktop Render Scale GPU Retina",
+      "detail": "Model Triangles LOD",
+      "texLimit": "Texture Resolution GPU",
+      "bloom": "Bloom Bloom",
+      "particles": "Character Particles VFX",
+      "selfShadow": "Self Shadows",
+      "lights": "Extra Lights"
     },
     "scn": {
       "mode": "scene display stand background display"

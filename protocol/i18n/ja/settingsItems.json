@@ -89,7 +89,14 @@
     "window_glass_alpha": "すりガラスの濃さ",
     "reduce_motion": "視差効果を減らす",
     "ui_zoom": "表示倍率",
-    "ui_language": "表示言語"
+    "ui_language": "表示言語",
+    "render_scale": "デスクトップ描画倍率",
+    "render_model_detail": "モデルのポリゴン数",
+    "render_texture_limit": "テクスチャ解像度",
+    "render_bloom": "ブルーム",
+    "render_particles": "キャラクターの粒子効果",
+    "render_self_shadow": "セルフシャドウ",
+    "render_extra_lights": "追加ライト"
   },
   "options": {
     "stay_mode": {
@@ -118,13 +125,15 @@
       "ultra": "最高（スーパーサンプリング）",
       "high": "高（細かな影）",
       "medium": "中（バランス）",
-      "low": "低（簡易表示）",
+      "low": "低（負荷を抑える）",
+      "light": "軽量（最小負荷）",
       "custom": "カスタマイズ"
     },
     "render_aa": {
       "ssaa": "スーパーサンプリング SSAA",
       "taa": "テンポラル TAA",
-      "off": "OFF"
+      "off": "OFF",
+      "smaa": "空間 SMAA"
     },
     "render_shadow": {
       "2048": "最高（2048）",
@@ -223,6 +232,16 @@
       "zh-Hans": "简体中文",
       "en": "English",
       "ja": "日本語"
+    },
+    "render_model_detail": {
+      "100": "元のまま",
+      "75": "約 75%",
+      "50": "約 50%"
+    },
+    "render_texture_limit": {
+      "0": "元の解像度",
+      "1024": "最大 1024",
+      "512": "最大 512"
     }
   },
   "messages": {

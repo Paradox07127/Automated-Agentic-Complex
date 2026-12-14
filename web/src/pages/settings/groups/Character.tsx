@@ -1,3 +1,4 @@
+import { QUALITY_ROWS, qualityPreset } from '../../../../../protocol/settings/quality.mts';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
@@ -16,7 +17,7 @@ import { rowOf } from '../registry';
 import styles from './Character.module.css';
 
 const QUALITY = 'rnd.quality';
-const TIER_ROWS = ['rnd.aa', 'rnd.shadow', 'rnd.ground', 'rnd.sharpen'];
+const TIER_ROWS = Object.keys(QUALITY_ROWS);
 
 /** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails.
  *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
@@ -131,7 +132,15 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       );
   // `quiet`: a slider value sent mid-drag; the released value is saved again with its toast, a failure stays on the row.
   const save = (changes: Record<string, SettingValue>, fail: string, quiet = false, say: PushToast = toast) => {
-    const ids = Object.keys(changes);
+    // Merge the complete preset at once, including the restart badges of the rows that changed.
+    const preset = qualityPreset(changes[QUALITY]);
+    const applied = { ...changes };
+    if (preset) {
+      for (const [row, key] of Object.entries(QUALITY_ROWS)) if (n.rows[row] && n.saved[row] !== preset[key]) applied[row] = preset[key];
+    } else if (!(QUALITY in changes) && TIER_ROWS.some((row) => row in changes && changes[row] !== n.saved[row])) {
+      applied[QUALITY] = 'custom';
+    }
+    const ids = Object.keys(applied);
     const k = ++sent.current;
     const onRow = (message: string) => setFailed((f) => ({ ...f, ...Object.fromEntries(ids.map((id) => [id, message])) }));
     setSaving((c) => c + 1);
@@ -141,7 +150,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       setFailed((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
       const fresh = ids.filter((id) => k > (merged.current[id] ?? 0));
       for (const id of fresh) merged.current[id] = k;
-      merge(Object.fromEntries(fresh.map((id) => [id, changes[id]!])));
+      merge(Object.fromEntries(fresh.map((id) => [id, applied[id]!])));
       const restarts = ids.filter((id) => n.rows[id]?.restart === 'avatar');
       if (restarts.length) setPending((s) => ({ ...s, ...Object.fromEntries(restarts.map((id) => [id, !up.current])) }));
       return true;
@@ -151,7 +160,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const label = n.rows[id]?.label ?? id;
     const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
     const old = was(id);
-    // The shell writes a tier's four rows with it; undoing the tier sends them back with it, as one save.
+    // The shell writes a tier's rows with it; undoing the tier sends them back with it, as one save.
     const back = () =>
       id === QUALITY
         ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), t('character.saveFailed', { label }))

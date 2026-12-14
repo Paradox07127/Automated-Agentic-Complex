@@ -89,7 +89,14 @@
     "window_glass_alpha": "Frosted Glass Strength",
     "reduce_motion": "Reduce Motion",
     "ui_zoom": "Interface Scale",
-    "ui_language": "Display Language"
+    "ui_language": "Display Language",
+    "render_scale": "Desktop Render Scale",
+    "render_model_detail": "Model Triangles",
+    "render_texture_limit": "Texture Resolution",
+    "render_bloom": "Bloom",
+    "render_particles": "Character Particles",
+    "render_self_shadow": "Self Shadows",
+    "render_extra_lights": "Extra Lights"
   },
   "options": {
     "stay_mode": {
@@ -118,13 +125,15 @@
       "ultra": "Very High (Supersampling)",
       "high": "High (Detailed shadows)",
       "medium": "Medium (Balanced)",
-      "low": "Low (Simple shadows)",
+      "low": "Low (Reduced load)",
+      "light": "Light (Minimum load)",
       "custom": "Custom"
     },
     "render_aa": {
       "ssaa": "Supersampling SSAA",
       "taa": "Temporal TAA",
-      "off": "Off"
+      "off": "Off",
+      "smaa": "Spatial SMAA"
     },
     "render_shadow": {
       "2048": "Ultra (2048)",
@@ -223,6 +232,16 @@
       "zh-Hans": "简体中文",
       "en": "English",
       "ja": "日本語"
+    },
+    "render_model_detail": {
+      "100": "Original",
+      "75": "About 75%",
+      "50": "About 50%"
+    },
+    "render_texture_limit": {
+      "0": "Original",
+      "1024": "Up to 1024",
+      "512": "Up to 512"
     }
   },
   "messages": {

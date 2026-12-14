@@ -3,6 +3,7 @@
 import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset, type QualityTier } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
@@ -112,17 +113,16 @@ const CHARACTER_ROWS: [string, string][] = [
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
   ['beh.rail', 'desktop_presence'], ['beh.bubble', 'desktop_bubble'], ['beh.bubbleOpacity', 'desktop_bubble_opacity'],
   ['beh.hint', 'desktop_hover_hints'],
-  ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_aa'],
-  ['rnd.shadow', 'render_shadow'], ['rnd.texture', 'render_texture_filter'],
+  ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ...Object.entries(QUALITY_ROWS) as [string, string][],
+  ['rnd.texture', 'render_texture_filter'],
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
   ['rnd.lightPitch', 'render_light_pitch'], ['rnd.lightStrength', 'render_light_strength'],
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'],
-  ['rnd.ground', 'render_ground_shadow'],
   ['rnd.dof', 'render_dof'], ['rnd.weather', 'render_weather'], ['rnd.weatherLevel', 'render_weather_intensity'],
   ['scn.mode', 'scene_mode'], ['scn.id', 'scene_id'], ['scn.parallax', 'scene_parallax'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
-  ['rnd.bustFov', 'bust_camera_fov'], ['rnd.quality', 'render_quality'], ['rnd.sharpen', 'render_sharpen'],
+  ['rnd.bustFov', 'bust_camera_fov'], ['rnd.quality', 'render_quality'],
 ];
 
 export interface Row { id: string; group: string; item: Item }
@@ -134,15 +134,8 @@ export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]):
 /** Defaults that differ by platform: Windows talks on right Ctrl, as right Alt is AltGr on many layouts. */
 const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
-export type QualityTier = 'ultra' | 'high' | 'medium' | 'low';
-/** The preset controls both kinds of shadow. FPS, texture filtering, weather and camera remain independent. */
-const QUALITY_TIERS = {
-  ultra: { render_aa: 'ssaa', render_shadow: '2048', render_ground_shadow: 'cast', render_sharpen: 0 },
-  high: { render_aa: 'taa', render_shadow: '1024', render_ground_shadow: 'cast', render_sharpen: 0 },
-  medium: { render_aa: 'taa', render_shadow: '512', render_ground_shadow: 'contact', render_sharpen: 0 },
-  low: { render_aa: 'off', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0 },
-} satisfies Record<QualityTier, Record<string, SettingValue>>;
-const QUALITY_KEYS = Object.keys(QUALITY_TIERS.ultra) as (keyof typeof QUALITY_TIERS.ultra)[];
+export type { QualityTier } from '../../../../protocol/settings/quality.mts';
+const QUALITY_KEYS = Object.values(QUALITY_ROWS);
 const tierOf = (values: Record<string, SettingValue>): string =>
   Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
 
@@ -156,10 +149,10 @@ export function gpuDevices(info: unknown): Machine['gpus'] {
     .map((d) => ({ vendorId: d.vendorId! >>> 0, deviceId: d.deviceId! >>> 0 }));
 }
 
-/** The tier a machine starts at: Apple M1 中, a later Apple chip 高; on Windows 高 with a discrete GPU (NVIDIA; AMD Polaris
+/** The tier a machine starts at: base M1 低, larger M1 中, a later Apple chip 高; on Windows 高 with a discrete GPU (NVIDIA; AMD Polaris
  *  to RDNA, 0x6600–0x7fff; Intel Arc A and B, 0x56xx and 0xe20x–0xe21x), else 中. 极高 is the user's to pick. */
 export function machineQuality(platform: ShellPlatform, machine: Machine): QualityTier {
-  if (platform === 'mac') return /^Apple M1\b/.test(machine.cpu) ? 'medium' : /^Apple M\d/.test(machine.cpu) ? 'high' : 'medium';
+  if (platform === 'mac') return machine.cpu.trim() === 'Apple M1' ? 'low' : /^Apple M1\b/.test(machine.cpu) ? 'medium' : /^Apple M\d/.test(machine.cpu) ? 'high' : 'medium';
   const discrete = ({ vendorId: v, deviceId: d }: Machine['gpus'][number]) => v === 0x10de || (v === 0x1002 && d >= 0x6600 && d < 0x8000)
     || (v === 0x8086 && ((d & 0xff00) === 0x5600 || (d & 0xffe0) === 0xe200));
   return machine.gpus.some(discrete) ? 'high' : 'medium';
@@ -537,8 +530,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.item.key] = saved[row.item.key]!;
   const next = { ...old, ...changes };
   // A tier writes its rows; one of them changed alone makes 画质总档 自定义.
-  const tier = typeof changes.render_quality === 'string' && Object.hasOwn(QUALITY_TIERS, changes.render_quality)
-    ? QUALITY_TIERS[changes.render_quality as QualityTier] : null;
+  const tier = qualityPreset(changes.render_quality);
   if (tier) Object.assign(next, tier);
   else if (QUALITY_KEYS.some((k) => changes[k] !== undefined && changes[k] !== old[k])) next.render_quality = 'custom';
   const hotkeys = ROWS.filter(isHotkey);

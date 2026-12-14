@@ -184,6 +184,7 @@ export const SETTINGS = [
       "high",
       "medium",
       "low",
+      "light",
       "custom"
     ],
     "default": "high",
@@ -195,6 +196,7 @@ export const SETTINGS = [
     "options": [
       "ssaa",
       "taa",
+      "smaa",
       "off"
     ],
     "default": "taa",
@@ -219,6 +221,62 @@ export const SETTINGS = [
       "512"
     ],
     "default": "1024",
+    "restart": "avatar"
+  },
+  {
+    "key": "render_scale",
+    "kind": "slider",
+    "min": 0.5,
+    "max": 1,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "avatar"
+  },
+  {
+    "key": "render_model_detail",
+    "kind": "dropdown",
+    "options": [
+      "100",
+      "75",
+      "50"
+    ],
+    "default": "100",
+    "restart": "avatar"
+  },
+  {
+    "key": "render_texture_limit",
+    "kind": "dropdown",
+    "options": [
+      "0",
+      "1024",
+      "512"
+    ],
+    "default": "0",
+    "restart": "avatar"
+  },
+  {
+    "key": "render_self_shadow",
+    "kind": "toggle",
+    "default": true,
+    "restart": "avatar"
+  },
+  {
+    "key": "render_extra_lights",
+    "kind": "toggle",
+    "default": true,
+    "restart": "avatar"
+  },
+  {
+    "key": "render_bloom",
+    "kind": "toggle",
+    "default": true,
+    "restart": "avatar"
+  },
+  {
+    "key": "render_particles",
+    "kind": "toggle",
+    "default": true,
     "restart": "avatar"
   },
   {

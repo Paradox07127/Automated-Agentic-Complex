@@ -342,6 +342,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_fbx_tool(fbx_tool, service, fbx_name)
     if music_name: stage_music_tool(music_tool, service, music_name)
     stage_lzfse_lib(lzfse_lib, service, lzfse_name)
+    shutil.copy2(ROOT / 'private/renderer/common/third_party/meshoptimizer/LICENSE.md', service / 'licenses/meshoptimizer')
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',

@@ -80,9 +80,9 @@ describe('settings 行为 and 画面', () => {
     });
   }
 
-  it('shows 锐化 only while 画质总档 is 自定义', async () => {
+  it('keeps the individual render controls available for presets and custom settings', async () => {
     const ids = async () => (await drawn('render')).flatMap(([, rows]) => rows as string[]);
-    expect(await ids()).not.toContain('rnd.sharpen');
+    expect(await ids()).toEqual(expect.arrayContaining(['rnd.sharpen', 'rnd.detail', 'rnd.scale', 'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.particles', 'rnd.bloom']));
     cleanup();
     await bridge.settings.save({ 'rnd.quality': 'custom' });
     expect(await ids()).toContain('rnd.sharpen');

@@ -6,10 +6,13 @@ import { behaviorSwitches, planSave } from '../src/common/settings.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 
 const LOOK_BASE = ['--agentic-complex-ssaa', '1', '--agentic-complex-temporal-aa', '1', '--agentic-complex-shadow-resolution', '1024',
+  '--agentic-complex-model-detail', '100', '--agentic-complex-texture-limit', '0',
+  '--agentic-complex-self-shadow', '1', '--agentic-complex-extra-lights', '1',
+  '--agentic-complex-bloom', '1', '--agentic-complex-character-particles', '1', '--agentic-complex-spatial-aa', '1',
   '--agentic-complex-texture-anisotropy', '4', '--agentic-complex-outline', 'original',
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
   '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
-const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
+const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-scale', '100', '--agentic-complex-render-fps', '60',
   '--agentic-complex-sharpen', '0', '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
   '--agentic-complex-facing-mode', 'auto',
   '--agentic-complex-speech-expressions', 'on', '--agentic-complex-camera-zoom', '1', '--agentic-complex-camera-sway', '0',
@@ -19,8 +22,11 @@ const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
  *  RENDER_BASE lacks comes after its flags, a null one is left out. */
 const CASES: [Record<string, unknown>, Record<string, string>, Record<string, string | null>][] = [
   [{}, {}, {}],
-  [{ render_aa: 'off' }, { 'temporal-aa': '0' }, { 'temporal-aa': '0' }],
+  [{ render_aa: 'off' }, { 'temporal-aa': '0', 'spatial-aa': '0' }, { 'temporal-aa': '0', 'spatial-aa': '0' }],
+  [{ render_aa: 'smaa' }, { 'temporal-aa': '0' }, { 'temporal-aa': '0' }],
+  [{ render_scale: 0.63 }, {}, { 'render-scale': '63' }],
   [{ render_aa: 'ssaa' }, { 'ssaa': '2', 'temporal-aa': '0' }, { 'ssaa': '2', 'temporal-aa': '0' }],
+  [{ render_extra_lights: false, render_self_shadow: false }, { 'self-shadow': '0', 'extra-lights': '0' }, { 'self-shadow': '0', 'extra-lights': '0' }],
   [{ render_shadow: '512' }, { 'shadow-resolution': '512' }, { 'shadow-resolution': '512' }],
   [{ render_texture_filter: '1' }, { 'texture-anisotropy': '1' }, { 'texture-anisotropy': '1' }],
   [{ render_texture_filter: '8' }, { 'texture-anisotropy': '8' }, { 'texture-anisotropy': '8' }],
@@ -130,7 +136,7 @@ test('presets reach both the desktop and preview, preserving independent frame a
   for (const platform of ['mac', 'windows'] as const) {
     let saved = { render_fps: '120', render_texture_filter: '8', render_sharpen: 0.35 };
     for (const [tier, samples, temporal, shadow, ground] of [
-      ['low', '1', '0', '512', 'off'], ['medium', '1', '1', '512', 'contact'],
+      ['light', '1', '0', '512', 'off'], ['low', '1', '0', '512', 'off'], ['medium', '1', '1', '512', 'contact'],
       ['ultra', '2', '0', '2048', 'cast'], ['high', '1', '1', '1024', 'cast'],
     ] as const) {
       saved = { ...saved, ...planSave(saved, null, { render_quality: tier }, platform).write };
@@ -139,6 +145,14 @@ test('presets reach both the desktop and preview, preserving independent frame a
       for (const args of [desktop, lookArguments(saved)]) {
         assert.deepEqual(['ssaa', 'temporal-aa', 'shadow-resolution', 'ground-shadow', 'texture-anisotropy'].map((k) => read(args, k)),
           [samples, temporal, shadow, ground, '8']);
+      }
+      if (tier === 'light' || tier === 'high') {
+        const light = tier === 'light';
+        for (const args of [desktop, lookArguments(saved)]) {
+          assert.deepEqual(['model-detail', 'texture-limit', 'bloom', 'character-particles', 'spatial-aa', 'self-shadow', 'extra-lights'].map((k) => read(args, k)),
+            light ? ['50', '512', '0', '0', '0', '1', '1'] : ['100', '0', '1', '1', '1', '1', '1']);
+        }
+        assert.equal(read(desktop, 'render-scale'), light ? '50' : '100');
       }
       assert.equal(read(desktop, 'render-fps'), '120');
       assert.equal(read(desktop, 'sharpen'), '0');

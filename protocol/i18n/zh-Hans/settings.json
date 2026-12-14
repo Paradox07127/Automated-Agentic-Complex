@@ -744,7 +744,14 @@
       "bustPitch": "半身 镜头 俯仰 角度 朝向 pitch",
       "bustDistance": "半身 镜头 距离 远近 推近 缩放 取景",
       "bustFov": "半身 镜头 视场角 广角 长焦 透视 fov",
-      "texture": "纹理 贴图 过滤 各向异性 清晰 模糊 斜看 衣服 饰品 画质"
+      "texture": "纹理 贴图 过滤 各向异性 清晰 模糊 斜看 衣服 饰品 画质",
+      "scale": "桌面渲染比例 GPU Retina",
+      "detail": "模型面数 LOD",
+      "texLimit": "贴图分辨率 GPU",
+      "bloom": "泛光 Bloom",
+      "particles": "角色粒子特效 VFX",
+      "selfShadow": "角色自阴影",
+      "lights": "附加灯光"
     },
     "scn": {
       "mode": "场景 展示台 背景 显示"

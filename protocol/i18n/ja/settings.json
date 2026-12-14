@@ -744,7 +744,14 @@
       "bustPitch": "上半身 カメラ 仰角 角度 向き pitch",
       "bustDistance": "上半身 カメラ 距離 遠近 寄る ズーム 構図",
       "bustFov": "上半身 カメラ 視野角 広角 望遠 パース fov",
-      "texture": "テクスチャ フィルタリング 異方性 くっきり ぼやけ 斜め 服 装飾 画質"
+      "texture": "テクスチャ フィルタリング 異方性 くっきり ぼやけ 斜め 服 装飾 画質",
+      "scale": "デスクトップ描画倍率 GPU Retina",
+      "detail": "モデルのポリゴン数 LOD",
+      "texLimit": "テクスチャ解像度 GPU",
+      "bloom": "ブルーム Bloom",
+      "particles": "キャラクターの粒子効果 VFX",
+      "selfShadow": "セルフシャドウ",
+      "lights": "追加ライト"
     },
     "scn": {
       "mode": "シーン 展示台 背景 表示"

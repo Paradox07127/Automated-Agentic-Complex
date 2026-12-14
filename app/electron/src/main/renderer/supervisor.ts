@@ -68,6 +68,13 @@ export function lookArguments(s: Record<string, unknown>): string[] {
     '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
     '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
     '--agentic-complex-shadow-resolution', option('render_shadow'),
+    '--agentic-complex-model-detail', option('render_model_detail'),
+    '--agentic-complex-texture-limit', option('render_texture_limit'),
+    '--agentic-complex-self-shadow', flag('render_self_shadow') ? '1' : '0',
+    '--agentic-complex-extra-lights', flag('render_extra_lights') ? '1' : '0',
+    '--agentic-complex-bloom', flag('render_bloom') ? '1' : '0',
+    '--agentic-complex-character-particles', flag('render_particles') ? '1' : '0',
+    '--agentic-complex-spatial-aa', aa === 'off' ? '0' : '1',
     '--agentic-complex-texture-anisotropy', option('render_texture_filter'),
     '--agentic-complex-outline', option('render_outline'),
     '--agentic-complex-light-yaw', option('render_light_yaw'),
@@ -90,6 +97,7 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   const bust = option('framing') === 'bust', camera = (key: string) => option(bust ? `bust_camera_${key}` : `render_camera_${key}`);
   return [
     ...lookArguments(s),
+    '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
     '--agentic-complex-render-fps', option('render_fps'),
     '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-camera-yaw', camera('yaw'),

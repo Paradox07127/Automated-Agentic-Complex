@@ -27,7 +27,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
-  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
+  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.aa', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
   section('render', 'render/ground', ['rnd.ground', 'rnd.dof']),
   // SHOWN_WHEN keeps one framing's camera.
@@ -49,7 +49,7 @@ export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as con
 export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;
 
 /** Option rows drawn as a dropdown whatever their option count: 画面增强's three labels do not fit segments at 900 px. */
-export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa']);
+export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.detail', 'rnd.texLimit']);
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
@@ -57,7 +57,6 @@ const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'rnd.weatherLevel': (saved) => saved['rnd.weather'] !== 'clear',
-  'rnd.sharpen': (saved) => saved['rnd.quality'] === 'custom',
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,
@@ -74,14 +73,14 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stay': bust,
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.depth', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.depth', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;
 
 /** The row's ⓘ. */
 export const rowTip = (id: string): string | undefined =>
-  id === 'rnd.quality' || id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
+  id === 'rnd.quality' || id === 'rnd.detail' || id === 'rnd.texLimit' || id === 'rnd.scale' || id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
 
 export const otherTitle = () => i18next.t('character:sections.other');
 

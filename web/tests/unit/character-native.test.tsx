@@ -96,7 +96,7 @@ describe('render settings (rnd.*)', () => {
     expect(aa.textContent).toBe('时域 TAA');
     await click(aa);
     const picks = screen.getByRole('listbox', { name: '画面增强' });
-    expect(within(picks).getAllByRole('option').map((o) => o.textContent)).toEqual(['超采样 SSAA', '时域 TAA', '关闭']);
+    expect(within(picks).getAllByRole('option').map((o) => o.textContent)).toEqual(['超采样 SSAA', '时域 TAA', '空间 SMAA', '关闭']);
     await click(within(picks).getByRole('option', { name: '超采样 SSAA' }));
     expect(save).toHaveBeenLastCalledWith({ 'rnd.aa': 'ssaa' });
     await click(within(shadow).getByRole('radio', { name: '中（512）' }));
