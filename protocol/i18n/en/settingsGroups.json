@@ -464,6 +464,43 @@
     "runTitle": "{{kernel}} Run",
     "runInfo": "Click Apply at the bottom for changes to take effect."
   },
+  "engineSteps": {
+    "label": "AI engine setup steps",
+    "who": "Who Answers",
+    "account": "Account",
+    "model": "Model",
+    "cost": "Today's Spending",
+    "costTokens": "Today's tokens",
+    "costSection": "Spending Caps",
+    "run": "Run",
+    "llmSection": "Self-Hosted Model API",
+    "state": {
+      "done": "Done",
+      "stop": "Stopped here",
+      "wait": "Waiting"
+    },
+    "aiOff": "AI chat is off",
+    "noKey": "No API key saved for {{provider}}",
+    "noCatalogProvider": "No provider picked from Pi's catalog",
+    "chatgptOff": "ChatGPT account not connected",
+    "fillKey": "Enter key",
+    "connect": "Connect",
+    "waitPrev": "Waiting for the step before",
+    "waitAccount": "Available once the account is connected",
+    "provider": {
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "keySaved": "Key saved",
+      "noKey": "No key",
+      "keyless": "No key needed locally"
+    },
+    "moreProviders": "Other providers in Pi's catalog",
+    "more": "More",
+    "today": "Today {{used}} / cap {{cap}}",
+    "todayNoCap": "Today {{used}} │ no cap set",
+    "noUsage": "Today's use not read",
+    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Spending Caps and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable."
+  },
   "kernelAcp": {
     "exitCode": "Exit code {{code}}",
     "installFailed": "Couldn’t install {{name}}: {{error}}",

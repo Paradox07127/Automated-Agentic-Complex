@@ -18,7 +18,7 @@ import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -169,6 +169,7 @@ describe('the model of a compatible API', () => {
         <ApplyBar />
       </Harness>,
     );
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
     expect(row('ctxWindow')!.querySelector('[data-stub="NumberField"]')).not.toBeNull();
     expect(row('ctxWindow')!.querySelector('[data-stub="Stepper"]')).toBeNull();
     await click(screen.getByRole('button', { name: '增加上下文长度' }));
@@ -188,6 +189,7 @@ describe('the model of a compatible API', () => {
 
   it('writes 上下文长度 and 最大输出 in k', () => {
     render(<Harness d={caps({})}><PiSections /></Harness>);
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
     expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128k');
     expect((row('maxOut')!.querySelector('input') as HTMLInputElement).value).toBe('4k');
   });
@@ -207,6 +209,7 @@ describe('the model of a compatible API', () => {
         <ApplyBar />
       </Harness>,
     );
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
     const input = row('maxOut')!.querySelector('input') as HTMLInputElement;
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: '65536' } });
@@ -222,16 +225,17 @@ describe('the model of a compatible API', () => {
         <ApplyBar />
       </Harness>,
     );
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
     await click(screen.getByRole('button', { name: '增加最大输出' }));
     await click(screen.getByRole('switch', { name: '图像输入' }));
-    await click(screen.getByRole('button', { name: '模型提供方' }));
-    await click(screen.getByRole('option', { name: 'OpenAI API' }));
+    await click(screen.getByRole('radio', { name: /^OpenAI API/ }));
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai' });
   });
 
   it('waits for the service choice before writing a capability', () => {
     render(<Harness d={caps({})} init={{ draft: { svc: 'compatible' } }}><PiSections /></Harness>);
+    fireEvent.click(screen.getByRole('button', { name: '更多' }));
     expect(screen.getByRole('switch', { name: '图像输入' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
@@ -247,9 +251,11 @@ describe('其他（Pi 目录）', () => {
     render(<Harness d={other('')}><PiSections /><ApplyBar /></Harness>);
     await settle();
     expect(row('apiBase')).toBeNull();
-    // The catalog's providers join the one 模型提供方 list by name, in place of the bare 其他（Pi 目录）; picking one is a draft of that section.
-    expect((await options('模型提供方')).filter((o) => o?.endsWith('（Pi 目录）'))).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
-    await click(screen.getByRole('option', { name: 'Groq（Pi 目录）' }));
+    // The catalog's providers join the provider cards by name, folded, in place of the bare 其他（Pi 目录）; picking one is a draft of that section.
+    expect(within(screen.getByRole('radiogroup', { name: '模型提供方' })).queryByRole('radio', { name: /其他（Pi 目录）/ })).toBeNull();
+    await click(screen.getByRole('button', { name: /Pi 目录里的其他提供方/ }));
+    expect(within(screen.getByRole('radiogroup', { name: 'Pi 目录里的其他提供方' })).getAllByRole('radio').map((r) => r.querySelector('span')!.textContent)).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
+    await click(screen.getByRole('radio', { name: /^Groq（Pi 目录）/ }));
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'pi_catalog', pi_provider: 'groq' });
   });
@@ -293,6 +299,7 @@ describe('compatible API on this machine', () => {
 describe('Pi account rows', () => {
   it('picks the provider from provider_profiles and the account source the profile needs', async () => {
     render(<Harness d={pi()}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
     expect(row('provider')!.querySelector('input')).toBeNull();
     expect(await options('服务提供方')).toEqual(['默认账号', 'Anthropic API', 'OpenAI API', 'Grok / xAI', 'DeepSeek', '兼容 API']);
     await click(screen.getByRole('option', { name: 'DeepSeek' }));
@@ -310,8 +317,9 @@ describe('Pi readiness codes', () => {
   it('links select_model to the chat-model row', async () => {
     const goRow = vi.fn();
     render(<Harness d={pi({ ready: false, error: 'select_model' })} goRow={goRow}><KernelGroup /></Harness>);
+    openSteps();
     expect(screen.getByText('未就绪：尚未选择模型')).toBeTruthy();
-    await click(screen.getByRole('button', { name: '选择模型' }));
+    await click(within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getByRole('button', { name: '选择模型' }));
     expect(goRow).toHaveBeenCalledWith('chatModel');
   });
 
@@ -334,6 +342,7 @@ describe("Pi's own section of 角色内核", () => {
 
   it('lists the tools Pi found with their shell, and the approval switch marks the ones that wait for a card', async () => {
     render(<Harness d={pi()}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
     expect(tools()).toEqual([
       ['read', '可用', '无', '无'],
       ['bash', '可用', '/bin/bash', '要批准'],
@@ -352,11 +361,13 @@ describe("Pi's own section of 角色内核", () => {
   it("reads 未启动 before a Pi session started, and the kernel table, not the card, shows the SDK version once one did", async () => {
     const piRow = () => within(screen.getByRole('grid', { name: '内核' })).getByRole('row', { name: /Pi/ });
     render(<Harness d={pi({ pi_session: null })}><KernelGroup /></Harness>);
+    openSteps();
     expect(row('piTools')?.textContent).toContain('未启动');
     await click(screen.getByRole('button', { name: '更换内核' }));
     expect(piRow().textContent).not.toContain('1.4.0');
     cleanup();
     render(<Harness d={pi()}><KernelGroup /></Harness>);
+    openSteps();
     await click(screen.getByRole('button', { name: '更换内核' }));
     expect(piRow().textContent).toContain('1.4.0');
     expect(row('kcur')?.textContent).not.toContain('1.4.0');
@@ -366,11 +377,13 @@ describe("Pi's own section of 角色内核", () => {
 
   it('writes the cost cap as $2.50', () => {
     render(<Harness d={pi({ max_budget_usd: 2.5 })}><KernelGroup /></Harness>);
+    openSteps();
     expect(costBox().value).toBe('$2.50');
   });
 
   it('rounds a typed cost cap to $0.50 steps', async () => {
     render(<Harness d={pi({ capability_flags: flags(true) })}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
     fireEvent.focus(costBox());
     fireEvent.change(costBox(), { target: { value: '2.37' } });
     fireEvent.blur(costBox());
@@ -380,6 +393,7 @@ describe("Pi's own section of 角色内核", () => {
 
   it('shows the lowest cost cap, locked, before agentd answered', () => {
     render(<Harness d={pi({ max_budget_usd: undefined })}><KernelGroup /></Harness>);
+    openSteps();
     expect(costBox().value).toBe('$0.50');
     expect(costBox().disabled).toBe(true);
   });
@@ -388,14 +402,17 @@ describe("Pi's own section of 角色内核", () => {
     const more = () => within(row('maxCost')!).getByRole('button', { name: '增加单次运行费用上限' });
     const box = () => within(row('maxCost')!).getByRole('spinbutton', { name: '单次运行费用上限' });
     render(<Harness d={pi({ capability_flags: flags(true) })}><KernelGroup /></Harness>);
+    openSteps();
     expect(more().hasAttribute('aria-disabled')).toBe(false);
     cleanup();
     render(<Harness d={pi({ capability_flags: flags(false) })}><KernelGroup /></Harness>);
+    openSteps();
     expect(more().getAttribute('aria-disabled')).toBe('true');
     expect(document.getElementById(box().getAttribute('aria-describedby')!)?.textContent).toBe('这个模型没有目录价格');
     cleanup();
     // Picked but not applied: the flag still describes the saved Codex.
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    openSteps();
     expect(more().hasAttribute('aria-disabled')).toBe(false);
   });
 });

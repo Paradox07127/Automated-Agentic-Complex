@@ -460,6 +460,43 @@
     "runTitle": "{{kernel}} 运行",
     "runInfo": "修改后须点击底部「应用」生效。"
   },
+  "engineSteps": {
+    "label": "AI 引擎设置步骤",
+    "who": "谁来回答",
+    "account": "账号",
+    "model": "模型",
+    "cost": "今日花费",
+    "costTokens": "今日 Token",
+    "costSection": "花费上限",
+    "run": "运行",
+    "llmSection": "自建模型接口",
+    "state": {
+      "done": "已完成",
+      "stop": "停在这里",
+      "wait": "等上一步"
+    },
+    "aiOff": "AI 对话未开启",
+    "noKey": "{{provider}} 的 API Key 还没填",
+    "noCatalogProvider": "还没选 Pi 目录里的提供方",
+    "chatgptOff": "ChatGPT 账号还没连接",
+    "fillKey": "去填写",
+    "connect": "去连接",
+    "waitPrev": "等上一步完成",
+    "waitAccount": "等账号连上后可选",
+    "provider": {
+      "connected": "已连接",
+      "notConnected": "未连接",
+      "keySaved": "已保存 Key",
+      "noKey": "未填 Key",
+      "keyless": "本机无需 Key"
+    },
+    "moreProviders": "Pi 目录里的其他提供方",
+    "more": "更多",
+    "today": "今天 {{used}} / 上限 {{cap}}",
+    "todayNoCap": "今天 {{used}} │ 未设上限",
+    "noUsage": "今日用量未读到",
+    "agentdOff": "后台服务未运行：上面谁来回答、账号、模型、花费上限和运行里的设置暂不能修改。自建模型接口存在本机配置里，不经过后台服务，照常可改。"
+  },
   "kernelAcp": {
     "exitCode": "退出码 {{code}}",
     "installFailed": "安装 {{name}} 失败：{{error}}",

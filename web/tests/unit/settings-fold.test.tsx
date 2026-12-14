@@ -24,7 +24,7 @@ import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { setDevMode } from '../../src/shell/devMode';
 import type { SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 configure({ asyncUtilTimeout: 3000 });
 
@@ -132,6 +132,7 @@ describe('内核 rows of the other kernels while 「AI 对话」 is off for them
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     const acct = row('acct')!;
     expect(acct.textContent).toContain('打开上面的「AI 对话」');
     expect(acct.textContent).not.toContain('外部内核接入');
@@ -155,6 +156,7 @@ describe('内核 table', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     expect(screen.queryByRole('grid', { name: '内核' })).toBeNull();
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await click(toggle());
@@ -168,6 +170,7 @@ describe('内核 table', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     expect(screen.getByRole('grid', { name: '内核' })).toBeTruthy();
     cleanup();
     render(
@@ -175,6 +178,7 @@ describe('内核 table', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     expect(screen.getByRole('grid', { name: '内核' })).toBeTruthy();
   });
 });
@@ -191,6 +195,7 @@ describe('内核 rows only troubleshooting needs', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     for (const id of DEV) expect(row(id), id).toBeNull();
     expect(screen.queryByRole('button', { name: /未计价模型估价/ })).toBeNull();
     for (const id of DEV) expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(false);
@@ -201,6 +206,7 @@ describe('内核 rows only troubleshooting needs', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     for (const id of ['runsrc', 'exe', 'provider', 'apiBase']) expect(row(id), id).not.toBeNull();
     expect(screen.getByRole('button', { name: /未计价模型估价/ })).toBeTruthy();
   });
@@ -213,6 +219,7 @@ describe('内核 rows only troubleshooting needs', () => {
         <KernelGroup />
       </Host>,
     );
+    openSteps();
     expect(row('exe')).not.toBeNull();
   });
 });

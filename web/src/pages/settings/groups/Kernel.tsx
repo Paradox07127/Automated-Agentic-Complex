@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
@@ -10,7 +10,7 @@ import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
-import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile } from '../fields';
+import { acctOptions, effortOptions, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, RUNTIME_EFFORT, type ProviderProfile } from '../fields';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -22,6 +22,7 @@ import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
+import { engineStop, KernelSteps, providerName, signInWord, stepDrafted, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
 import { ServiceCards, useServices } from './ServicesData';
 import { RowSource } from '../RowSource';
@@ -32,11 +33,12 @@ export const LIGHT = 'plugins.light_ai';
 export const OTHERS = 'plugins.harness_bridge';
 
 /**
- * AI 引擎: 选择内核 (whether 「AI 对话」 is on, the current kernel and the picker), then only what the picked kernel uses: 账号 (the
- * compatible API's service card last), 模型 and its run options. Rows of agentd's runtime settings are drafts applied with the bottom bar.
+ * AI 引擎: the steps bar (① who answers, ② account, ③ model, today's spending), then a section per step holding only what the picked
+ * kernel uses, folded but for the step that stops, then 花费上限 and 运行. Rows of agentd's runtime settings are drafts applied with the
+ * bottom bar. With the backend down the compatible API's service card, config.json's, leaves the steps for a section of its own.
  */
 export function KernelGroup() {
-  const { t } = useTranslation('settingsGroups');
+  const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { model, agentdOff, runtime } = useSettings();
   const plugins = usePlugins();
   const shown = useRowShown();
@@ -52,29 +54,115 @@ export function KernelGroup() {
   // agentd lists with the saved kernel's settings, so applying them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, ...routeKeys] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
-  const llm = <LlmCard />;
+  // With the backend down the card leaves the 未接入 block for its own section below.
+  const llm = agentdOff ? null : <LlmCard />;
+  const sections = runtime && (
+    <EngineSteps acp={acp} models={models}>
+      <StepFold step="who">
+        {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
+        <OffReadOnly off={!on}>
+          <KernelPick acp={acp} />
+        </OffReadOnly>
+      </StepFold>
+      <OffReadOnly off={!on}>
+        {pi ? <PiSections provider={<ProviderRow />} routes={routes} llm={llm} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} llm={llm} />}
+        <CapsSection />
+        <RunSection />
+      </OffReadOnly>
+    </EngineSteps>
+  );
+  if (agentdOff)
+    return (
+      <>
+        {sections}
+        <SetSection title={t('engineSteps.llmSection')}>
+          <p className={styles.note}>{t('engineSteps.agentdOff')}</p>
+          <LlmCard />
+        </SetSection>
+      </>
+    );
+  if (sections) return sections;
   return (
     <>
-      <SetSection title={t('kernel.pickSection')} info={t('kernel.pickInfo')}>
-        <AiState pi={pi} />
-        {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
-        {runtime ? (
-          <OffReadOnly off={!on}>
-            <KernelPick acp={acp} />
-          </OffReadOnly>
-        ) : (
-          on && <Skel rows={6} label={t('kernel.readingState')} />
-        )}
+      {on && <Skel rows={6} label={t('kernel.readingState')} />}
+      <SetSection title={t('engineSteps.account')}>
+        <LlmCard />
       </SetSection>
-      {runtime && (
-        <OffReadOnly off={!on}>
-          {pi ? <PiSections provider={<ProviderRow />} routes={routes} llm={llm} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} llm={llm} />}
-          <RunSection />
-          <CapsSection />
-        </OffReadOnly>
-      )}
-      {!runtime && <SetSection title={i18next.t('settings:sections.account')}>{llm}</SetSection>}
     </>
+  );
+}
+
+/**
+ * The steps bar over the step sections: each step's applied state (engineStop), its section open while it stops, holds a draft or a
+ * link lands in it, and otherwise folded to the cell's value.
+ */
+function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; models: KernelModels; children: ReactNode }) {
+  const { t } = useTranslation(['settingsGroups', 'settings']);
+  const { model, runtime, models, item, hl, goRow } = useSettings();
+  const rt = runtime!;
+  const vals = model.vals;
+  const savedPi = rt.selected === 'pi';
+  const cur = rt.runtimes.find((r) => r.id === rt.selected);
+  const stop = engineStop(vals, rt, models);
+  const states = stepStates(stop);
+  const chain = useChainFix(savedPi ? undefined : cur);
+
+  const agent = rt.wire.acp_agent ? (acp.list?.agents.find((a) => a.id === rt.wire.acp_agent)?.name ?? rt.wire.acp_agent) : null;
+  const who = cur ? (cur.id === 'acp' && agent ? `${cur.name} │ ${agent}` : cur.name) : rt.selected;
+  const gpt = models?.chatgpt;
+  const gptActive = gpt?.profiles.find((p) => p.id === gpt.active && p.connected);
+  const account = savedPi
+    ? models
+      ? [providerName(models), models.provider === 'chatgpt' ? (gptActive?.email || t('engineSteps.provider.connected')) : models.provider === 'compatible' && vals.acct === 'local_no_auth' ? t('engineSteps.provider.keyless') : t('engineSteps.provider.keySaved')].join(' │ ')
+      : t('shared.unread')
+    : cur ? signInWord(cur) : '';
+  const savedKey = rt.selected === 'acp' ? `acp:${String(rt.wire.acp_agent ?? '')}` : rt.selected;
+  const mainModel = String(vals.mainModel ?? '');
+  const modelValue = savedPi
+    ? String(vals.chatModel ?? '') || t('shared.defaultModel')
+    : [modelOptions(kernelModels.lists[savedKey] ?? [], mainModel).find((o) => o.value === mainModel)?.label ?? mainModel,
+        RUNTIME_EFFORT.find((o) => o.value === String(vals.mainEffort ?? ''))?.label].filter(Boolean).join(' │ ');
+  const done: Record<StepId, string> = { who, account, model: modelValue };
+  const wait: Record<StepId, string> = { who: '', account: t('engineSteps.waitPrev'), model: t('engineSteps.waitAccount') };
+  const fixBtn = stop?.fix && (
+    <Btn size="sm" go onClick={() => goRow(stop.fix!.row)}>
+      {stop.fix.label}
+    </Btn>
+  );
+  const cells: StepCell[] = (['who', 'account', 'model'] as const).map((id) => {
+    const state = states[id];
+    if (state === 'stop') return { id, state, value: stop!.reason, ...(id === 'account' && chain ? chain : { acts: fixBtn }) };
+    if (state === 'wait') return { id, state, value: wait[id] };
+    const test = id === 'model' && savedPi && (
+      <Btn size="sm" variant="link" onClick={() => goRow('mtest')}>
+        {t('shared.testConnection')}
+      </Btn>
+    );
+    return { id, state, value: done[id], ...(test ? { acts: test } : {}) };
+  });
+
+  // A link into a step opens it, even one folded by hand.
+  const target = item ?? hl;
+  const [toggled, setToggled] = useState<Partial<Record<StepId, boolean>>>({});
+  const [seen, setSeen] = useState<string | null>(null);
+  if (seen !== target) {
+    setSeen(target);
+    const s = target ? stepOfRow(target) : null;
+    if (s) setToggled((o) => ({ ...o, [s]: true }));
+  }
+  const selected = String(model.value('kernel'));
+  const acpOwn = selected === 'acp' && model.value('acpAgent') !== 'deepseek-harness';
+  const anchor = (s: StepId) => (s === 'who' ? 'kcur' : s === 'account' ? (selected === 'pi' ? 'svc' : acpOwn ? 'kernelLogin' : 'acct') : selected === 'pi' ? 'chatModel' : 'mainModel');
+  const steps = {
+    open: (s: StepId) => toggled[s] ?? (states[s] === 'stop' || stepDrafted(s, model.draft)),
+    summary: (s: StepId) => cells.find((c) => c.id === s)!.value,
+    toggle: (s: StepId, o: boolean) => setToggled((x) => ({ ...x, [s]: o })),
+  };
+  return (
+    <StepsCtx.Provider value={steps}>
+      <KernelSteps cells={cells} anchor={anchor} onOpen={(s) => steps.toggle(s, true)} />
+      {children}
+    </StepsCtx.Provider>
   );
 }
 
@@ -93,28 +181,6 @@ function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const ctx = useSettings();
   return off ? <SettingsCtx.Provider value={{ ...ctx, ro: true, roReason: t('kernel.offHint') }}>{children}</SettingsCtx.Provider> : children;
-}
-
-/** Whether 「AI 对话」 is on, as its switch in 功能 says; the link goes there. */
-function AiState({ pi }: { pi: boolean }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, goRow } = useSettings();
-  const checked = model.value(LIGHT) === true && (pi || model.value(OTHERS) === true);
-  return (
-    <SetRow
-      id="aiState"
-      title={labelOf(LIGHT)}
-      desc={checked ? t('kernel.ai.descOn') : t('kernel.ai.descOff')}
-      control={
-        <>
-          <StatusTag state={checked ? 'ok' : 'stopped'} label={checked ? t('common:status.on') : t('common:status.off')} />
-          <Btn go onClick={() => goRow(LIGHT)}>
-            {t('shared.goConfigure')}
-          </Btn>
-        </>
-      }
-    />
-  );
 }
 
 /** The current kernel's card, the kernel table (a pick is a draft) folded under 更换内核 while the current one is ready, and, for ACP,
@@ -219,12 +285,11 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
   const acctShown = !isAcp || dsh;
   const keyed = acctShown && model.value('acct') === 'api_key';
   const keyProvider = dsh ? 'deepseek' : 'openai';
-  const label = KERNEL_LABEL[selected] ?? selected;
   const list = kernelModels.lists[mainKey] ?? null;
   const mainModel = String(model.value('mainModel') ?? '');
   return (
     <>
-      <SetSection title={t('shared.accountOf', { kernel: label })}>
+      <StepFold step="account">
         {acctShown && (
           <SetRow
             id="acct"
@@ -256,8 +321,8 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
         {!ownLogin && <ProviderRow />}
         {!acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
         {llm}
-      </SetSection>
-      <SetSection title={t('shared.model')}>
+      </StepFold>
+      <StepFold step="model">
         <SetRow
           id="mainModel"
           title={labelOf('mainModel')}
@@ -273,7 +338,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
         />
         <SetRow id="mainEffort" title={labelOf('mainEffort')} desc={i18next.t('settings:rowDesc.mainEffort')} info={t('model.thinkInfo')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
         {routes}
-      </SetSection>
+      </StepFold>
     </>
   );
 }
@@ -297,7 +362,7 @@ function ProviderRow() {
   );
 }
 
-/** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded, in 开发者模式. */
+/** 「花费上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded, in 开发者模式. */
 function CapsSection() {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
@@ -307,7 +372,7 @@ function CapsSection() {
   const used = diag.usage;
   const cap = (id: string) => (typeof model.vals[id] === 'number' ? (model.vals[id] as number) : null);
   return (
-    <SetSection title={t('kernel.capsSection')}>
+    <SetSection title={t('engineSteps.costSection')}>
       <SetRow
         id="capUsd"
         title={labelOf('capUsd')}
@@ -353,7 +418,7 @@ function Used({ label, used, cap, text }: { label: string; used: number; cap: nu
   );
 }
 
-/** 「Pi 运行」 for Pi; for another kernel its executable and workspace. */
+/** 运行: Pi's run options, or another kernel's executable and workspace. */
 function RunSection() {
   const { t } = useTranslation('settingsGroups');
   const { model, caps, ro } = useSettings();
@@ -389,7 +454,7 @@ function RunSection() {
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (
-    <SetSection title={t('kernel.runTitle', { kernel: KERNEL_LABEL[selected] ?? selected })} info={t('kernel.runInfo')}>
+    <SetSection title={t('engineSteps.run')} info={t('kernel.runInfo')}>
       {exeRow}
       <WorkspaceRow />
     </SetSection>

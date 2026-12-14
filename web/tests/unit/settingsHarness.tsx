@@ -2,12 +2,18 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createQueryClient } from '../../src/data/queryClient';
+import { fireEvent } from '@testing-library/react';
 import { PERMISSIONS } from '../../src/mock/fixtures';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
 
 const DIAG = diagView(null);
+
+/** Opens AI 引擎's folded step sections (谁来回答, 账号, 模型), as clicking each head does. */
+export function openSteps() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-stub="Fold"][data-variant="head"] > [data-stub="SecHead"] button[aria-expanded="false"]')) fireEvent.click(b);
+}
 
 type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
 

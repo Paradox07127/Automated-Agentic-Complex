@@ -53,7 +53,7 @@ export function WorkspaceRow({ indent }: { indent?: boolean }) {
   );
 }
 
-/** 「Pi 运行」: tool approval, the cost cap, the workspace; for a developer the run source, `children` (its executable) and the tools its last session found. */
+/** 运行 for Pi: tool approval, the cost cap, the workspace; for a developer the run source, `children` (its executable) and the tools its last session found. */
 export function KernelPi({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
@@ -67,7 +67,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
   // Only a saved, ready Pi knows its model has no catalog price; the cap then never stops a run.
   const unpriced = runtime!.selected === 'pi' && runtime!.ready && runtime!.wire.capability_flags?.catalog_priced === false;
   return (
-    <SetSection title={t('kernelPi.section')} info={t('kernelPi.info')}>
+    <SetSection title={t('engineSteps.run')} info={t('kernelPi.info')}>
       <SetRow
         id="piApproval"
         title={labelOf('piApproval')}

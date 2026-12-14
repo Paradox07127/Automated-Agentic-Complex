@@ -23,7 +23,7 @@ import { usePerms } from '../../src/pages/settings/perms';
 import { GROUP_LABEL } from '../../src/pages/settings/registry';
 import type { WireDiagSlice, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 const SpeakGroup = () => (
   <>
@@ -78,12 +78,14 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 const sent = (method: string, path: string) => request.mock.calls.filter((c) => c[0] === method && c[1] === path).map((c) => c[2]);
 
 describe('账号', () => {
-  it("names the page for pi and lists the seven services, Pi's catalog providers by name in place of 其他（Pi 目录）", async () => {
+  it("names the page for pi and gives the six services a card each, Pi's catalog providers by name in place of 其他（Pi 目录）", async () => {
     expect(GROUP_LABEL.kernel).toBe('AI 引擎');
     render(<Harness d={d}><PiSections /></Harness>);
-    await click(screen.getByRole('button', { name: '模型提供方' }));
-    const options = within(screen.getByRole('listbox', { name: '模型提供方' })).getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Anthropic API', 'DeepSeek', 'Grok / xAI', 'OpenAI API', '兼容 API', 'ChatGPT 订阅', 'Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
+    const names = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio').map((o) => o.querySelector('span')!.textContent);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pi 目录里的其他提供方/ })).not.toBeNull());
+    expect(names('模型提供方')).toEqual(['Anthropic API', 'DeepSeek', 'Grok / xAI', 'OpenAI API', '兼容 API', 'ChatGPT 订阅']);
+    await click(screen.getByRole('button', { name: /Pi 目录里的其他提供方/ }));
+    expect(names('Pi 目录里的其他提供方')).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
   });
 
   it("offers the DeepSeek models of Pi's catalog and a key with no editable endpoint", async () => {
@@ -162,8 +164,9 @@ describe('kernel readiness reasons', () => {
     expect(goRow).toHaveBeenCalledWith('apikey');
   });
 
-  it('says what Pi still needs instead of a missing executable', () => {
+  it('says what Pi still needs instead of a missing executable', async () => {
     render(<Harness d={{ ...d, runtime: unready('pi', 'pi_provider_model_required') }}><KernelGroup /></Harness>);
+    openSteps();
     expect(screen.getByText('未就绪：Pi 需要同时指定服务提供方与模型')).toBeTruthy();
     expect(screen.queryByText(/未找到可执行文件/)).toBeNull();
   });

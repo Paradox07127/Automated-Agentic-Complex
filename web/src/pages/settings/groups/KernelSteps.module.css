@@ -1,0 +1,148 @@
+/* AI 引擎's steps bar: four cells on the slab, a top rule in the step's state colour; a waiting cell fades. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ef-sp-8);
+  margin: var(--ef-sp-8) 0 var(--ef-sp-20);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-12);
+  border-top: 2px solid var(--ef-line-strong);
+  border-radius: var(--ef-r-2);
+  background: var(--ef-plate-top);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+}
+
+.step[data-state='done'] {
+  border-top-color: var(--ef-state-ok);
+}
+
+.step[data-state='stop'] {
+  border-top-color: var(--ef-attention);
+}
+
+.step[data-state='wait'] {
+  opacity: 0.6;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.head[aria-disabled='true'] {
+  cursor: default;
+}
+
+.head:hover .value,
+.head:focus-visible .value {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+}
+
+.value {
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.step[data-state='stop'] .value {
+  color: var(--ef-attention-text);
+}
+
+.why {
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.5 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.cmd {
+  font-family: var(--ef-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-6);
+}
+
+.step [data-stub='LoadBar'] {
+  width: 100%;
+}
+
+/* 模型提供方: one card per provider, the picked one ringed; the compatible API's service card opens under them. */
+.providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--ef-sp-8);
+  margin-top: var(--ef-sp-8);
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-2);
+  background: var(--ef-slab);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.provider:hover {
+  background: var(--ef-slab-hover);
+}
+
+.provider[aria-checked='true'] {
+  box-shadow: inset 0 0 0 2px var(--ef-focus);
+}
+
+.provider[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.provider > span {
+  overflow-wrap: anywhere;
+}
+
+@container setp (max-width: 1040px) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

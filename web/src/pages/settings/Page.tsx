@@ -24,6 +24,7 @@ import { ActGroup } from './groups/Act';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
+import { engineStop, stepRow } from './groups/KernelSteps';
 import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
@@ -200,7 +201,8 @@ function SettingsBody() {
     const users = permUsers(p.kind, pluginsOn, model.vals.sysnotify === true);
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
-  if (runtime && !runtime.ready) attention.kcur = t('page.attention.engine');
+  const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
+  if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<GroupId, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);

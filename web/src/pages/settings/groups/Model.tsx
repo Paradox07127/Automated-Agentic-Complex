@@ -2,33 +2,37 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
-import { Btn, NumberField, Select, StatusTag } from '../../../ui';
+import type { VisualStateKey } from '../../../domain/states';
+import { Btn, Fold, NumberField, StatusTag } from '../../../ui';
 import { failure, readCatalog, readServices } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
-import { SetSection } from '../SetSection';
 import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
+import { StepFold } from './KernelSteps';
+import steps from './KernelSteps.module.css';
 import { ChatgptRow } from './ModelChatgpt';
 import { useModelTest } from './useModelTest';
 
 const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
 const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct'];
+/** The compatible API's model options, folded under 更多. */
+const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
 
-/** A Pi catalog provider in the one 模型提供方 list. */
+/** A Pi catalog provider among the 模型提供方 cards. */
 const PI = 'pi:';
 
 /**
- * 内核 with Pi as the kernel: 账号 │ Pi, the provider (one list, Pi's catalog providers included) with its key or ChatGPT
- * account and the runtime's `provider` row, then 模型, Pi's default model and a connection test, with `routes` under it. A 兼容 API's
- * address and key are its card's, `llm` at the end of 账号.
+ * 内核 with Pi as the kernel: 账号, a card per provider (Pi's catalog providers folded) with the 兼容 API's service card `llm` under
+ * them, its key or ChatGPT account and the runtime's `provider` row; then 模型, Pi's default model and a connection test, the 兼容 API's
+ * model options folded, with `routes` under it.
  */
 export function PiSections({ provider, routes, llm }: { provider?: ReactNode; routes?: ReactNode; llm?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, agentdOff, models, goRow } = useSettings();
+  const { model, ro, agentdOff, models, goRow, item } = useSettings();
   const c = useControls();
   const [listed, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<Opt[]>([]);
@@ -73,7 +77,8 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   // Read as the page opens: Pi's offline catalog, or a signed-in ChatGPT account's own list. A compatible API's list would
   // start its service, so it waits for 刷新列表.
   const gpt = models?.chatgpt;
-  const signedIn = svc === 'chatgpt' && !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected);
+  const gptSignedIn = !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected);
+  const signedIn = svc === 'chatgpt' && gptSignedIn;
   const auto = (!listsOwnModels(svc) || signedIn) && !svcDraft;
   useEffect(() => {
     setCatalog(null);
@@ -107,10 +112,44 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     } else model.set('svc', v);
   };
 
+  // A provider's card says whether its saved key or account is in place; a catalog provider other than the saved one is unknown.
+  const cardState = (v: string): [VisualStateKey, string] | null => {
+    if (!models) return null;
+    const key = (has: boolean | undefined): [VisualStateKey, string] => (has ? ['ok', t('engineSteps.provider.keySaved')] : ['idle', t('engineSteps.provider.noKey')]);
+    if (v === 'chatgpt') return gptSignedIn ? ['ok', t('engineSteps.provider.connected')] : ['idle', t('engineSteps.provider.notConnected')];
+    if (v === 'pi_catalog') return null;
+    if (v.startsWith(PI)) return models.backends.pi_catalog?.pi_provider === v.slice(PI.length) ? key(models.backends.pi_catalog.has_key) : null;
+    if (v === 'compatible' && models.provider === 'compatible' && model.vals.acct === 'local_no_auth') return ['ok', t('engineSteps.provider.keyless')];
+    return key(models.backends[v as ModelProvider]?.has_key);
+  };
+  const off = ro || agentdOff;
+  const cards = (opts: Opt[], label: string) => (
+    <div className={steps.providers} role="radiogroup" aria-label={label}>
+      {opts.map((o) => {
+        const st = cardState(o.value);
+        return (
+          <button key={o.value} type="button" role="radio" className={steps.provider} aria-checked={o.value === svcValue} aria-disabled={off || undefined} onClick={() => !off && pickSvc(o.value)}>
+            <span>{o.label}</span>
+            {st && <StatusTag state={st[0]} label={st[1]} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const catalogOpts = svcOpts.filter((o) => o.value.startsWith(PI));
+
   return (
     <>
-      <SetSection title={t('shared.accountOf', { kernel: 'Pi' })}>
-        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} control={<Select label={labelOf('svc')} value={svcValue} options={svcOpts} disabled={ro || agentdOff} onChange={pickSvc} />} />
+      <StepFold step="account">
+        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} tall control={null}>
+          {cards(svcOpts.filter((o) => !o.value.startsWith(PI)), labelOf('svc'))}
+          {catalogOpts.length > 0 && (
+            <Fold label={t('engineSteps.moreProviders')} count={catalogOpts.length} autoOpen={svcValue.startsWith(PI)}>
+              {cards(catalogOpts, t('engineSteps.moreProviders'))}
+            </Fold>
+          )}
+        </SetRow>
+        {llm}
         {svc !== 'chatgpt' && svc !== 'deepseek' && svc !== 'xai' && svc !== 'pi_catalog' && svc !== 'compatible' && <SetRow id="apiBase" title={labelOf('apiBase')} desc={i18next.t('settings:rowDesc.apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
         {svc === 'compatible' ? (
           <SetRow
@@ -140,10 +179,9 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
         )}
         {svc === 'chatgpt' && <ChatgptRow />}
         {provider}
-        {llm}
-      </SetSection>
+      </StepFold>
 
-      <SetSection title={t('shared.model')}>
+      <StepFold step="model">
         <SetRow
           id="chatModel"
           title={labelOf('chatModel')}
@@ -157,29 +195,6 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             </>
           }
         />
-        {svc === 'compatible' && (
-          <>
-            {(
-              [
-                ['ctxWindow', 4096, 2_000_000, 4096, i18next.t('settings:rowDesc.ctxWindow')],
-                ['maxOut', 1024, 32_768, 1024, i18next.t('settings:rowDesc.maxOut')],
-              ] as const
-            ).map(([id, min, max, step, desc]) => (
-              <SetRow
-                key={id}
-                id={id}
-                title={labelOf(id)}
-                desc={desc}
-                indent
-                control={
-                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
-                }
-              />
-            ))}
-            <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} indent control={c.toggle('images', labelOf('images'), svcDraft, t('model.applyProviderFirst'))} />
-            <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} indent control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
-          </>
-        )}
         {levels && (
           <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
         )}
@@ -196,8 +211,30 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             </>
           }
         />
+        {svc === 'compatible' && (
+          <Fold label={t('engineSteps.more')} autoOpen={MORE.some((id) => id in model.draft || item === id)}>
+            {(
+              [
+                ['ctxWindow', 4096, 2_000_000, 4096, i18next.t('settings:rowDesc.ctxWindow')],
+                ['maxOut', 1024, 32_768, 1024, i18next.t('settings:rowDesc.maxOut')],
+              ] as const
+            ).map(([id, min, max, step, desc]) => (
+              <SetRow
+                key={id}
+                id={id}
+                title={labelOf(id)}
+                desc={desc}
+                control={
+                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
+                }
+              />
+            ))}
+            <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'), svcDraft, t('model.applyProviderFirst'))} />
+            <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
+          </Fold>
+        )}
         {routes}
-      </SetSection>
+      </StepFold>
     </>
   );
 }

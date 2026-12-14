@@ -1,4 +1,4 @@
-// 内核 › 用量上限: agentd's global daily caps, read from and saved through PUT /character/runtime.
+// AI 引擎 › 花费上限: agentd's global daily caps, read from and saved through PUT /character/runtime.
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -13,7 +13,7 @@ import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import type { Native } from '../../src/pages/settings/native';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
@@ -49,12 +49,13 @@ const type = async (label: string, value: string) => {
 };
 const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/character/runtime').map((c) => c[2]);
 
-describe('settings › 内核 › 用量上限', () => {
+describe('settings › AI 引擎 › 花费上限', () => {
   it("shows today's use before each cap: a quota bar against a set cap, the amount alone without one, and the 80% mark", () => {
     const usage = { calls: 9, input_tokens: 600_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 10_000, output_tokens: 90_000, cost_usd: 4.0, unpriced: 0, estimated_usd: 0.12 };
     diag = diagView({ budget: { screenshots: null, redactions: null, model: { ...usage, by_call: {}, by_channel: {} } } });
     try {
       render(<Harness><KernelGroup /></Harness>);
+      openSteps();
       const usd = screen.getByRole('meter', { name: '今日已用费用' });
       expect(usd.getAttribute('aria-valuenow')).toBe('82');
       expect(usd.closest('[data-near]')).not.toBeNull();
@@ -68,7 +69,8 @@ describe('settings › 内核 › 用量上限', () => {
 
   it('shows the saved caps, an empty one as no cap', () => {
     render(<Harness><KernelGroup /></Harness>);
-    expect(screen.getByRole('region', { name: '用量上限' })).toBeTruthy();
+    openSteps();
+    expect(screen.getByRole('region', { name: '花费上限' })).toBeTruthy();
     expect((screen.getByRole('spinbutton', { name: '每日费用上限' }) as HTMLInputElement).value).toBe('5');
     const tokens = screen.getByRole('spinbutton', { name: '每日 Token 上限' }) as HTMLInputElement;
     expect(tokens.value).toBe('');
@@ -77,6 +79,7 @@ describe('settings › 内核 › 用量上限', () => {
 
   it('saves daily_budget_usd as a number and an emptied field as null', async () => {
     render(<Harness><KernelGroup /></Harness>);
+    openSteps();
     await type('每日费用上限', '12.5');
     await type('每日费用上限', '');
     await type('每日 Token 上限', '2000000');
@@ -85,6 +88,7 @@ describe('settings › 内核 › 用量上限', () => {
 
   it('keeps the unpriced rate folded and saves both halves of it together', async () => {
     render(<Harness><KernelGroup /></Harness>);
+    openSteps();
     expect(screen.queryByRole('spinbutton', { name: '未计价模型输入单价' })).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /未计价模型估价/ })));
     expect((screen.getByRole('spinbutton', { name: '未计价模型输出单价' }) as HTMLInputElement).value).toBe('15');

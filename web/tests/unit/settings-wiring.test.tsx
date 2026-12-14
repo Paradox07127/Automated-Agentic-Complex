@@ -29,7 +29,7 @@ import type { Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost, type SettingsHostProps } from './settingsHarness';
+import { openSteps, SettingsHost, type SettingsHostProps } from './settingsHarness';
 
 const SpeakGroup = () => (
   <>
@@ -324,6 +324,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     const folder = { handle: 'ws-handle', displayName: 'Work' };
     const pick = vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValueOnce(folder);
     render(<Harness d={d}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
     const row = document.querySelector('[data-row="workspace"]') as HTMLElement;
     expect(within(row).getByText('~/AgenticComplex')).toBeTruthy();
     await click(within(row).getByRole('button', { name: '选择' }));
@@ -335,6 +336,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
 
   it('shows the backend titles, sources and the capabilities agentd reports', async () => {
     render(<Harness d={d}><KernelGroup /></Harness>);
+    openSteps();
     await click(screen.getByRole('button', { name: '更换内核' }));
     const grid = screen.getByRole('grid', { name: '内核' });
     expect(within(grid).getByRole('row', { name: /Codex/ }).textContent).toContain('本机已安装');
@@ -348,6 +350,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
 
   it('shows the cost cap as an editable row only on Pi', async () => {
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    openSteps();
     const row = document.querySelector('[data-row="maxCost"]') as HTMLElement;
     expect(row).not.toBeNull();
     expect(row.querySelector('[data-stub="NumberField"]')).not.toBeNull();
@@ -356,6 +359,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     expect(within(row).getByRole('button', { name: '减少单次运行费用上限' }).hasAttribute('aria-disabled')).toBe(false);
     cleanup();
     render(<Harness d={d} init={{ draft: { kernel: 'codex' } }}><KernelGroup /></Harness>);
+    openSteps();
     expect(document.querySelector('[data-row="maxCost"]')).toBeNull();
   });
 
@@ -741,17 +745,21 @@ describe('外部语音服务', () => {
 describe('AI 对话 over the AI 引擎 tab', () => {
   it('holds the account and model rows under the state of the switch and shows them disabled, with where to turn it on, while it is off', async () => {
     const { unmount } = render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    openSteps();
+    // The state is the steps bar's ① cell, which reports it and links to the switch in 功能.
     const state = () => document.querySelector('[data-row="aiState"]') as HTMLElement;
-    expect(state().textContent).toContain('开启');
+    expect(state().textContent).toContain('谁来回答');
     expect(screen.queryByRole('switch', { name: 'AI 对话' })).toBeNull();
     expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     unmount();
     setPlugins({ 'plugins.light_ai': false });
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    openSteps();
     expect(screen.getAllByText('开启后可设置内核、账号与模型').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
+    expect(state().textContent).toContain('AI 对话未开启');
     expect(within(state()).getByRole('button', { name: '前往配置' }).getAttribute('aria-disabled')).toBeNull();
   });
 });
@@ -785,6 +793,7 @@ describe('内核 card on plugin_off', () => {
   it('says the AI switch is off and leads to it while it is saved off', async () => {
     const goRow = vi.fn();
     render(<Harness d={offWith(false)} goRow={goRow}><KernelGroup /></Harness>);
+    openSteps();
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
     expect(card.textContent).toContain('「AI 对话」已关闭，在「功能」开启');
     expect(card.textContent).not.toContain('需重启后台服务后生效');
@@ -794,6 +803,7 @@ describe('内核 card on plugin_off', () => {
 
   it('names the off switch, not a restart, when 重新检测 finds plugin_off while it is saved off', async () => {
     render(<Harness d={offWith(false)}><KernelGroup /></Harness>);
+    openSteps();
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
     await click(within(card).getByRole('button', { name: '重新检测' }));
     const toast = screen.getByTestId('toast').textContent;
@@ -803,6 +813,7 @@ describe('内核 card on plugin_off', () => {
 
   it('says a restart is due while the switch is saved on', () => {
     render(<Harness d={offWith(true)}><KernelGroup /></Harness>);
+    openSteps();
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
     expect(card.textContent).toContain('需重启后台服务后生效');
     expect(within(card).queryByRole('button', { name: '前往开启' })).toBeNull();
@@ -816,6 +827,7 @@ describe('model lists that fail to read', () => {
   it('says on 主会话模型 why its list is missing', async () => {
     failing('/character/models');
     render(<Harness d={d} init={{ draft: { kernel: 'codex' } }}><KernelGroup /></Harness>);
+    openSteps();
     await act(async () => {});
     expect(document.querySelector('[data-row="mainModel"]')?.textContent).toContain('未能获取模型列表：后台服务未运行');
   });
@@ -823,6 +835,7 @@ describe('model lists that fail to read', () => {
   it('says on Pi 的模型 why its list is missing', async () => {
     failing('/model/catalog');
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
+    openSteps();
     await act(async () => {});
     expect(document.querySelector('[data-row="chatModel"]')?.textContent).toContain('未能获取模型列表：后台服务未运行');
   });

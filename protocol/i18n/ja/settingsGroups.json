@@ -460,6 +460,43 @@
     "runTitle": "{{kernel}} の実行",
     "runInfo": "変更は下部の「適用」をクリックすると反映されます。"
   },
+  "engineSteps": {
+    "label": "AI エンジンの設定ステップ",
+    "who": "誰が答えるか",
+    "account": "アカウント",
+    "model": "モデル",
+    "cost": "今日の費用",
+    "costTokens": "今日のトークン",
+    "costSection": "費用の上限",
+    "run": "実行",
+    "llmSection": "自前のモデルAPI",
+    "state": {
+      "done": "完了",
+      "stop": "ここで停止中",
+      "wait": "前のステップ待ち"
+    },
+    "aiOff": "AI 会話がオフです",
+    "noKey": "{{provider}} の API キーが未入力です",
+    "noCatalogProvider": "Pi カタログのプロバイダーが未選択です",
+    "chatgptOff": "ChatGPT アカウントが未接続です",
+    "fillKey": "入力する",
+    "connect": "接続する",
+    "waitPrev": "前のステップの完了待ち",
+    "waitAccount": "アカウント接続後に選べます",
+    "provider": {
+      "connected": "接続済み",
+      "notConnected": "未接続",
+      "keySaved": "キー保存済み",
+      "noKey": "キー未入力",
+      "keyless": "ローカルはキー不要"
+    },
+    "moreProviders": "Pi カタログのその他のプロバイダー",
+    "more": "その他",
+    "today": "今日 {{used}} / 上限 {{cap}}",
+    "todayNoCap": "今日 {{used}} │ 上限なし",
+    "noUsage": "今日の使用量を読み取れていません",
+    "agentdOff": "バックグラウンドサービスが動いていません。上の「誰が答えるか」「アカウント」「モデル」「費用の上限」「実行」の設定は今は変更できません。自前のモデルAPIはこのパソコンの設定に保存され、サービスを経由しないので、そのまま変更できます。"
+  },
   "kernelAcp": {
     "exitCode": "終了コード {{code}}",
     "installFailed": "{{name}} をインストールできませんでした：{{error}}",

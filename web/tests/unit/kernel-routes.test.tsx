@@ -13,7 +13,7 @@ import type { Native } from '../../src/pages/settings/native';
 import { useKernelActions } from '../../src/pages/settings/useKernelActions';
 import { getPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -103,6 +103,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     const grid = screen.getByRole('grid', { name: '按用途指定' });
     const rows = within(grid).getAllByRole('row').slice(1);
     expect(rows.map((r) => r.querySelector('td')?.textContent)).toEqual(['对话', '后台任务', '主动判断', '屏幕理解', '记忆与日志', '电脑操作']);
@@ -133,6 +134,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(screen.getByRole('button', { name: '对话的内核' }).textContent).toBe('Codex');
     expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
     expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高');
@@ -148,6 +150,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
         <ApplyBar />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     await pick('主动判断的内核', 'Claude Code');
     const input = screen.getByRole('textbox', { name: '主动判断的模型' });
@@ -173,6 +176,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(document.querySelector('[data-row="provider"]')).not.toBeNull();
     expect(document.querySelector('[data-row="routes"]')).not.toBeNull();
   });
@@ -255,6 +259,7 @@ describe('settings › 内核 › 模型列表', () => {
         <ApplyBar />
       </Harness>,
     );
+    openSteps();
     expect(screen.getByRole('textbox', { name: '主会话模型' })).toBeTruthy();
     await act(async () => {});
     expect(gets(request)).toEqual(['/character/models?kernel=codex']);
@@ -277,6 +282,7 @@ describe('settings › 内核 › 模型列表', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     expect(screen.getByRole('textbox', { name: '主会话模型' })).toBeTruthy();
     expect(await openOptions('主会话强度')).toEqual(ALL_EFFORTS);
@@ -289,6 +295,7 @@ describe('settings › 内核 › 模型列表', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     expect(screen.getByRole('button', { name: '主会话强度' }).textContent).toBe('最高');
     expect(await openOptions('主会话强度')).toEqual(['应用默认', '沿用内核配置', '低', '中', '最高']);
@@ -298,6 +305,7 @@ describe('settings › 内核 › 模型列表', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     expect(screen.getByRole('button', { name: '主会话模型' }).textContent).toBe('gpt-old');
   });
@@ -310,6 +318,7 @@ describe('settings › 内核 › 模型列表', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '刷新列表' })));
     expect(gets(request)).toEqual(['/character/models?kernel=codex', '/character/models?kernel=codex&refresh=1']);
@@ -330,6 +339,7 @@ describe('settings › 内核 › 模型列表', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     expect([...gets(request)].sort()).toEqual(['/character/models?kernel=acp&acp_agent=goose', '/character/models?kernel=claude', '/character/models?kernel=codex']);
     expect(screen.getByRole('button', { name: '对话的模型' }).textContent).toBe('GPT-6.2-Mini');

@@ -500,6 +500,12 @@
     "fontPx": 11,
     "space": 23
   },
+  "src/pages/settings/groups/KernelSteps.tsx": {
+    "btn": 2
+  },
+  "src/pages/settings/groups/Model.tsx": {
+    "btn": 1
+  },
   "src/pages/settings/groups/Services.module.css": {
     "fontPx": 3,
     "space": 16

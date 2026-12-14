@@ -20,7 +20,7 @@ import { groupOf, searchSettings } from '../../src/pages/settings/registry';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { CHATGPT } from '../../src/mock/fixtures/modelSettings';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
@@ -48,18 +48,19 @@ afterEach(() => {
 });
 
 describe('settings › AI › 用谁的账号', () => {
-  it('shows only the picked kernel\'s credential section: Codex its 账号来源, Pi its provider and key', () => {
+  it('shows only the picked kernel\'s credential section: Codex its 账号来源, Pi its provider and key', async () => {
     render(
       <Harness runtime={codex()}>
         <KernelGroup />
       </Harness>,
     );
-    expect(screen.getByRole('region', { name: '选择内核' })).toBeTruthy();
-    const acct = screen.getByRole('region', { name: '账号 │ Codex' });
+    expect(screen.getByRole('region', { name: '谁来回答' })).toBeTruthy();
+    openSteps();
+    const acct = screen.getByRole('region', { name: '账号' });
     expect(within(acct).getByRole('group', { name: '账号来源' })).toBeTruthy();
     for (const id of ['svc', 'apiBase', 'chatgpt', 'chatModel', 'think', 'mtest', 'piApproval', 'maxCost']) expect(row(id), id).toBeNull();
     expect(within(screen.getByRole('region', { name: '模型' })).getByRole('group', { name: '主会话模型' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Pi 运行' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: '运行' })).queryByRole('group', { name: '写文件或运行命令前请求批准' })).toBeNull();
     cleanup();
 
     render(
@@ -67,11 +68,12 @@ describe('settings › AI › 用谁的账号', () => {
         <KernelGroup />
       </Harness>,
     );
-    const pi = screen.getByRole('region', { name: '账号 │ Pi' });
-    expect(within(pi).getByRole('group', { name: '模型提供方' })).toBeTruthy();
+    openSteps();
+    const pi = screen.getByRole('region', { name: '账号' });
+    expect(within(pi).getByRole('radiogroup', { name: '模型提供方' })).toBeTruthy();
     for (const id of ['acct', 'kernelLogin', 'mainModel']) expect(row(id), id).toBeNull();
     expect(within(screen.getByRole('region', { name: '模型' })).getByRole('group', { name: '模型' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Pi 运行' })).getByRole('group', { name: '写文件或运行命令前请求批准' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: '运行' })).getByRole('group', { name: '写文件或运行命令前请求批准' })).toBeTruthy();
   });
 
   it('follows a kernel picked but not applied yet', async () => {
@@ -82,8 +84,9 @@ describe('settings › AI › 用谁的账号', () => {
     );
     await click(screen.getByRole('button', { name: '更换内核' }));
     await click(screen.getByRole('radio', { name: 'Pi' }).closest('tr')!);
-    expect(screen.getByRole('region', { name: '账号 │ Pi' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: '账号 │ Codex' })).toBeNull();
+    openSteps();
+    expect(within(screen.getByRole('region', { name: '账号' })).getByRole('radiogroup', { name: '模型提供方' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: '账号' })).queryByRole('group', { name: '账号来源' })).toBeNull();
   });
 });
 
@@ -116,6 +119,7 @@ describe('settings › 内核 › 选择内核', () => {
           <Apply />
         </Harness>,
       );
+      openSteps();
       await click(screen.getByRole('radio', { name }).closest('tr')!);
       expect(save).not.toHaveBeenCalled();
       expect(screen.getByRole('radio', { name }).getAttribute('aria-checked'), name).toBe('true');
@@ -137,6 +141,7 @@ describe('settings › 内核 › 选择内核', () => {
         <Revert />
       </Harness>,
     );
+    openSteps();
     await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
     await click(screen.getByRole('radio', { name: 'Pi' }).closest('tr')!);
     await click(screen.getByRole('radio', { name: 'Claude Code' }).closest('tr')!);
@@ -156,10 +161,11 @@ describe('settings › 内核 › 选择内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await click(screen.getByRole('button', { name: '更换内核' }));
     await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
     expect(screen.getByRole('radio', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('region', { name: '账号 │ Codex' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: '账号' })).getByRole('group', { name: '账号来源' })).toBeTruthy();
   });
 
   it('drops a Pi provider and 本机无需密钥 that Codex does not take when switching to it', async () => {
@@ -175,6 +181,7 @@ describe('settings › 内核 › 选择内核', () => {
           <Apply />
         </Harness>,
       );
+      openSteps();
       await click(screen.getByRole('button', { name: '更换内核' }));
       await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
       await click(screen.getByRole('button', { name: '应用' }));
@@ -355,7 +362,7 @@ describe('settings › AI tab and old links', () => {
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
     expect(within(nav).getByRole('tab', { name: /AI 引擎/ }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('region', { name: '选择内核' })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: 'AI 引擎设置步骤' })).toBeTruthy();
   });
 
   it('keeps the row ids: search and 诊断 jumps land in AI 引擎 or 功能', () => {

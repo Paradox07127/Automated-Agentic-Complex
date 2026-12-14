@@ -16,7 +16,7 @@ import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { openSteps, SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -321,6 +321,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     const row = () => document.querySelector('[data-row="kernelLogin"]') as HTMLElement;
     expect(within(row()).getByText('me@example.com │ max')).toBeTruthy();
     expect(within(row()).getByRole('button', { name: '重新登录' })).toBeTruthy();
@@ -331,6 +332,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(within(row()).getByText('请在浏览器中完成登录后返回')).toBeTruthy();
     expect(within(row()).getByRole('button', { name: '取消登录' })).toBeTruthy();
     cleanup();
@@ -339,6 +341,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(within(row()).getByText(/：Use the other client$/)).toBeTruthy();
     cleanup();
     render(
@@ -346,6 +349,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(row()).toBeNull();
   });
 
@@ -355,6 +359,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(screen.queryByRole('button', { name: '在终端运行' })).toBeNull();
     expect(screen.queryByText('codex login')).toBeNull();
   });
@@ -367,6 +372,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '在终端运行' })[0]!));
     expect(run).toHaveBeenCalledWith('codex login');
   });
@@ -380,6 +386,7 @@ describe('settings › 角色内核', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     expect(screen.getAllByText('codex login').length).toBeGreaterThan(0);
     await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '在终端运行' })[0]!));
     expect(write).toHaveBeenCalledWith('codex login');
@@ -405,6 +412,7 @@ describe('settings › 角色内核', () => {
         <Draft />
       </Harness>,
     );
+    openSteps();
     const exe = () => screen.getByText('可执行文件').closest('[data-row]')!.querySelector('code')!.textContent;
     const draft = () => JSON.parse(screen.getByTestId('draft').textContent ?? '{}') as Record<string, unknown>;
     const row = (name: string) => screen.getByRole('radio', { name }).closest('tr')!;
@@ -468,6 +476,7 @@ describe('settings › 角色内核 › ACP', () => {
         <Draft />
       </Harness>,
     );
+    openSteps();
     const grid = await screen.findByRole('grid', { name: 'ACP 智能体' });
     const rows = within(grid).getAllByRole('row').slice(1);
     const names = (rs: HTMLElement[]) => rs.map((r) => r.querySelector('td:nth-child(2)')?.textContent);
@@ -498,6 +507,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await act(async () => {});
     expect(refresh).toEqual([]);
   });
@@ -528,6 +538,7 @@ describe('settings › 角色内核 › ACP', () => {
         <Draft />
       </Harness>,
     );
+    openSteps();
     const grid = await screen.findByRole('grid', { name: 'ACP 智能体' });
     const [claude] = within(grid).getAllByRole('row').slice(1);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '更多（需下载）' })));
@@ -559,6 +570,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     const grid = await screen.findByRole('grid', { name: 'ACP 智能体' });
     const [claude] = within(grid).getAllByRole('row').slice(1);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '更多（需下载）' })));
@@ -576,6 +588,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await screen.findAllByText('Claude Agent');
     await act(async () => fireEvent.click(within(screen.getByRole('region', { name: 'ACP 智能体' })).getByRole('button', { name: '重新检测' })));
     expect(refresh).toEqual([null, '1']);
@@ -596,6 +609,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await screen.findByText('Goose');
     expect(screen.queryByRole('button', { name: '在终端运行' })).toBeNull();
     expect(screen.getByRole('button', { name: '前往登录' })).toBeTruthy();
@@ -620,6 +634,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await screen.findByText('使用 DeepSeek 客户端中的已登录账号', { exact: false });
     expect(document.querySelector('[data-row="acct"]')!.textContent).toContain('DeepSeek 账号');
     const row = document.querySelector('[data-row="kernelLogin"]') as HTMLElement;
@@ -633,6 +648,7 @@ describe('settings › 角色内核 › ACP', () => {
         <KernelGroup />
       </Harness>,
     );
+    openSteps();
     await screen.findByText('DeepSeek API Key', { exact: false });
     expect(document.querySelector('[data-row="acct"]')!.textContent).toContain('使用 API 凭据');
     expect(document.querySelector('[data-row="kernelLogin"]')).toBeNull();
