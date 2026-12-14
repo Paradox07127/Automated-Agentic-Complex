@@ -188,12 +188,35 @@ test('a helper exit on its own is recorded as helper_exit with its stderr tail, 
     helper.start();
     assert.ok(await until(10, () => helper.state.kind === 'failed'), JSON.stringify(states));
     assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'helper_exit', detail: 'ac-helper: fatal: event tap lost' });
-    assert.deepEqual(helper.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'helper_exit: ac-helper: fatal: event tap lost' });
+    const { retryAt: _next, ...failed } = helper.state as Extract<ChildState, { kind: 'failed' }>;
+    assert.deepEqual(failed, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'helper_exit: ac-helper: fatal: event tap lost' });
     assert.equal(s.launches(), 5);
+    await helper.stop();
     await flushLogs();
     const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records[0], { t: records[0].t, component: 'helper', code: 'helper_exit', message: 'status=1', detail: 'ac-helper: fatal: event tap lost', count: 1 });
   } finally {
+    await s.done();
+  }
+});
+
+test('after the crash loop the helper stays failed(crash_loop) and is tried again once every 60 s', async () => {
+  const s = setup('crash');
+  // 60 s at 0.01 is 0.6 s.
+  const states: string[] = [];
+  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [join(s.dir, 'fake.cjs'), join(s.dir, 'launches'), join(s.dir, 'received'), 'crash'],
+    supportDir: s.support, clientVersion: 'test', timeScale: 0.01, onStatus: (x) => states.push(stateText(x)) });
+  try {
+    helper.start();
+    assert.ok(await until(10, () => helper.state.kind === 'failed'), states.join(' '));
+    const failed = helper.state as Extract<ChildState, { kind: 'failed' }>;
+    assert.equal(failed.code, 'crash_loop');
+    assert.equal(s.launches(), 5);
+    assert.ok(await until(10, () => s.launches() === 7), states.join(' '));
+    assert.equal(typeof failed.retryAt, 'number');
+    assert.deepEqual(states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
+  } finally {
+    await helper.stop();
     await s.done();
   }
 });

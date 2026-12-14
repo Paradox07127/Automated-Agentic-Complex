@@ -7,8 +7,8 @@ import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
-  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failureReason, HealthWatch, launchFailure, preflightFailure, sameState,
-  stateText, TIMING,
+  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failureReason, HealthWatch, launchFailure, preflightFailure,
+  restartDelay, sameState, stateText, TIMING,
 } from '../../common/agentd.ts';
 import type { Failure } from '../../common/c3.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
@@ -346,11 +346,11 @@ export class AgentdSupervisor {
   }
 
   private handleCrash(cause?: Failure): void {
-    const next = crashState(this.backoff.recordCrash(), cause);
+    const next = crashState(this.backoff.recordCrash(), cause), wait = restartDelay(next);
     this.setState(next);
-    if (next.kind !== 'backoff') return;
+    if (wait === null) return;
     const gen = this.generation;
-    this.after(next.seconds, () => {
+    this.after(wait, () => {
       if (gen === this.generation) void this.startAgentd();
     });
   }

@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { constants } from 'node:os';
 import { i18n } from '../../common/i18n.ts';
-import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
+import { Backoff, crashState, launchFailure, restartDelay, stateText } from '../../common/agentd.ts';
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
@@ -421,11 +421,11 @@ export class ServiceSupervisor {
   }
 
   private handleCrash(): void {
-    const next = crashState(this.backoff.recordCrash());
+    const next = crashState(this.backoff.recordCrash()), wait = restartDelay(next);
     this.setState(next);
-    if (next.kind !== 'backoff') return;
+    if (wait === null) return;
     const gen = this.generation;
-    this.after(next.seconds, () => {
+    this.after(wait, () => {
       if (gen === this.generation) void this.startService();
     });
   }

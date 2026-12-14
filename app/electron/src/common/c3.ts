@@ -172,22 +172,26 @@ export function touchSettings(saved: Record<string, unknown>): { regions: boolea
   return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }
 
-/** Heartbeat watchdog thresholds in seconds. */
-export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4 } as const;
+/** Heartbeat watchdog thresholds in seconds; for `startupGrace` after the renderer process started, firstHeartbeat, receiving
+ *  and renderStall are `startupScale` times as long. */
+export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
 
 export type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
 
 /** Heartbeat watchdog for one connection. Use seconds from a single clock. */
 export class Watchdog {
   private readonly helloAt: number;
+  private readonly startedAt: number | null;
   private last: { at: number; clickThrough: boolean } | null = null;
   private stale = false;
   private frames = 0;
   private active = false;
   private progressAt: number;
 
-  constructor(helloAt: number) {
+  /** `startedAt`: when the renderer process started; null without a known start, which has no startup grace. */
+  constructor(helloAt: number, startedAt: number | null = null) {
     this.helloAt = helloAt;
+    this.startedAt = startedAt;
     this.progressAt = helloAt;
   }
 
@@ -207,16 +211,18 @@ export class Watchdog {
 
   /** `receiving`: the window takes the mouse (the last heartbeat's click_through false and not hidden), or a drag runs. */
   check(now: number, hidden: boolean): WatchdogVerdict {
-    if (this.last === null) return now - this.helloAt > WATCHDOG.firstHeartbeat ? { kill: 'first_heartbeat_timeout' } : null;
+    // A login launch shares a cold machine with everything else starting: a slow start is not a hang.
+    const grace = this.startedAt !== null && now - this.startedAt < WATCHDOG.startupGrace ? WATCHDOG.startupScale : 1;
+    if (this.last === null) return now - this.helloAt > WATCHDOG.firstHeartbeat * grace ? { kill: 'first_heartbeat_timeout' } : null;
     const silent = now - this.last.at;
     const receiving = !this.last.clickThrough && !hidden;
-    if (silent > (receiving ? WATCHDOG.receiving : WATCHDOG.clickThrough)) return { kill: 'heartbeat_timeout' };
+    if (silent > (receiving ? WATCHDOG.receiving * grace : WATCHDOG.clickThrough)) return { kill: 'heartbeat_timeout' };
     if (silent > WATCHDOG.stale) {
       if (this.stale) return null;
       this.stale = true;
       return { log: 'stale' };
     }
-    if (this.active && now - this.progressAt > WATCHDOG.renderStall) return { kill: 'render_stall' };
+    if (this.active && now - this.progressAt > WATCHDOG.renderStall * grace) return { kill: 'render_stall' };
     return null;
   }
 }

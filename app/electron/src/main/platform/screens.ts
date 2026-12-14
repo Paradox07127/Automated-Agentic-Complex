@@ -40,6 +40,8 @@ export class DisplayKeys {
   private keys: { frame: Rect; key: string }[] = [];
   private answered = false;
   private readonly waiting = new Set<() => void>();
+  /** ready's `late` after its wait gave up, until a read answers. */
+  private late: (() => void) | null = null;
 
   constructor(request: (op: string) => Promise<HelperReply>, log: (line: string) => void) {
     this.request = request;
@@ -69,10 +71,16 @@ export class DisplayKeys {
     this.answered = true;
     for (const done of this.waiting) done();
     this.waiting.clear();
+    const late = this.late;
+    this.late = null;
+    if (late === null) return;
+    late();
+    this.log('PLACEMENT display keys arrived late; placed again');
   }
 
-  /** Whether the helper answered a read before `ms` passed. */
-  ready(ms: number): Promise<boolean> {
+  /** Whether the helper answered a read before `ms` passed; when it did not, `late` runs once, at the first read that
+   *  answers after. */
+  ready(ms: number, late?: () => void): Promise<boolean> {
     if (this.answered) return Promise.resolve(true);
     return new Promise((resolve) => {
       const done = () => {
@@ -81,6 +89,7 @@ export class DisplayKeys {
       };
       const timer = setTimeout(() => {
         this.waiting.delete(done);
+        if (late) this.late = late;
         resolve(false);
       }, ms);
       this.waiting.add(done);

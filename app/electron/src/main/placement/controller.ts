@@ -96,6 +96,10 @@ export class AvatarPlacer {
   /** When the refused `ground` goes again, and how many times it went in a row. */
   private groundRetryAt: number | null = null;
   private groundTries = 0;
+  /** A hello came and no loss since. */
+  private linked = false;
+  /** placeAgain's config.json while no renderer is linked; the next hello places her with it. */
+  private placeAtHello: Record<string, unknown> | null = null;
   private readonly key: DisplayKey = (id) => this.o.space.displayKey(id);
 
   constructor(options: PlacerOptions) {
@@ -224,6 +228,21 @@ export class AvatarPlacer {
     this.keepClearOfMainOn = on;
   }
 
+  /** The displays' keys came after her launch took its place without them: she goes to the place they name for her (as
+   *  launchPlacement gives it, or the window's), now or at the next hello. `settings` is config.json. */
+  placeAgain(settings: Record<string, unknown>): void {
+    if (!this.linked) {
+      this.placeAtHello = settings;
+      return;
+    }
+    const character = this.o.link.currentCharacter;
+    if (character === null) return;
+    if (settings.viewport === 'window') return this.placeWindow();
+    // launchPlacement's value is `x,y,scale`.
+    const [x = NaN, y = NaN, scale = NaN] = (this.launchPlacement(character, settings) ?? '').split(',').map(Number);
+    if ([x, y, scale].every(Number.isFinite)) this.o.link.sendSetPlacement({ x, y, scale });
+  }
+
   /** Displays came, went or changed size: the window goes back to its place for the display it is on. */
   screensChanged(): void {
     this.placeWindow();
@@ -286,7 +305,12 @@ export class AvatarPlacer {
       const character = this.o.link.currentCharacter;
       this.ground = character === null ? null : readGround(this.o.supportDir, character);
       this.sendGround();
+      this.linked = true;
+      const late = this.placeAtHello;
+      this.placeAtHello = null;
+      if (late !== null) this.placeAgain(late);
     } else if (e.kind === 'lost') {
+      this.linked = false;
       this.reset();
     } else if (e.kind === 'message') {
       this.message(e.message);

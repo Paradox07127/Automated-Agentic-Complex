@@ -9,6 +9,7 @@ import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
+import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -113,6 +114,38 @@ test('hello: another peer\'s hello while a renderer is connected is refused and 
     const next = await attach(link, { pid: 101 });
     assert.equal(link.hello?.pid, 101);
     next.close();
+  });
+});
+
+test('a renderer that connects again gets all the one before got at its connect, and agentd her capabilities again', async () => {
+  const puts: unknown[] = [];
+  const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
+    if (path === '/behavior/capabilities') puts.push(json);
+    return { status: 200, body: Buffer.from('{}') };
+  } }, agentdRunning: () => true, settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {}, stroke: () => {} });
+  const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
+  await withLink({ ...reports.options, remembered }, async (link) => {
+    link.on(reports.linkEvent);
+    // Kept by the link from before any renderer connects.
+    link.setVisible(false);
+    link.setSystemPaused(true);
+    const session = async (pid: number) => {
+      const a = new FakeAvatar(link, { replies: true });
+      a.send({ type: 'hello', role: 'avatar', pid, protocol: 1, character: 'aster', capabilities: ['touch', 'mod_settings', 'actions'] });
+      const at = puts.length;
+      assert.ok(await until(2, () => ['set_visible', 'fps_tier', 'touch_settings', 'set_mod_settings'].every((t) => a.types().includes(t))), `${a.types()}`);
+      a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true }, behavior_capabilities: { short_walk: null } });
+      assert.ok(await until(2, () => a.types().includes('set_action_switches') && puts.length === at + 1), `${a.types()} puts=${puts.length}`);
+      const got = a.got.map(({ req: _req, ...m }) => m);
+      a.close();
+      assert.ok(await until(2, () => !link.connected));
+      return got;
+    };
+    const first = await session(99);
+    assert.deepEqual(first.map((m) => m.type), ['hello', 'set_visible', 'fps_tier', 'touch_settings', 'set_mod_settings', 'set_action_switches']);
+    assert.deepEqual(first.find((m) => m.type === 'fps_tier'), { v: 1, type: 'fps_tier', tier: 'paused', fps: 0, user_fps: 60, battery_low: true });
+    assert.deepEqual(await session(100), first);
+    assert.deepEqual(puts, [{ character_id: 'aster', capabilities: { short_walk: null } }, { character_id: 'aster', capabilities: { short_walk: null } }]);
   });
 });
 

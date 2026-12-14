@@ -1005,6 +1005,38 @@ test("Windows: efw's display_id (1..N) is the Electron id of the screen under th
   }
 });
 
+test('display keys that come after the 3 s wait place her once, at her next hello, where they name her place', async () => {
+  const primary = display(2779098405, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
+  const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
+  let answer: () => void = () => {};
+  const list = screensList([MONITOR_A, MONITOR_B]), logs: string[] = [];
+  const keys = new DisplayKeys(() => new Promise((resolve) => { answer = () => void list().then(resolve); }), (l) => logs.push(l));
+  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
+    'windows', keys);
+  const s = placer([], { space });
+  try {
+    writeFileSync(join(s.dir, 'placements.json'), JSON.stringify({ aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } }));
+    writeFileSync(join(s.dir, 'state.json'), JSON.stringify({ last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } }));
+    const read = keys.read();
+    assert.equal(await keys.ready(10, () => s.p.placeAgain({})), false);
+    assert.notEqual(s.p.launchPlacement('aster', {}), '2500.0,1400.0,1.250', 'without the keys the launch takes the main screen');
+    answer();
+    await read;
+    assert.deepEqual(logs, ['PLACEMENT display keys arrived late; placed again']);
+    assert.deepEqual(s.link.take(), [], 'no renderer yet');
+    s.link.hello();
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 2500, y: 1400, scale: 1.25 }]);
+    const again = keys.read();
+    answer();
+    await again;
+    s.link.hello();
+    assert.deepEqual(s.link.take(), [], 'once');
+    assert.equal(logs.length, 1);
+  } finally {
+    s.done();
+  }
+});
+
 test('avatar.setScale and avatar.keepClearOfMain check their arguments and reach the placement', async () => {
   const calls: string[] = [];
   const placement = { setScale: (v: number) => calls.push(`scale ${v}`),

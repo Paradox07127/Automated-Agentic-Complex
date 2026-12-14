@@ -153,7 +153,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | `reveal_logs` |
 | `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
 | `link_start_failed` | shell | app 没能建立与角色渲染程序的连接通道 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
-| `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，已停止自动重启 | 查看日志后重新打开 app | `reveal_logs`, `copy_diagnostics` |
+| `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `host_message_rejected` | shell | 角色画面发来了一条无法识别的消息，已被忽略 | 无需处理；反复出现时更新到最新版本 | `reveal_logs` |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |

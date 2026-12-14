@@ -64,7 +64,7 @@
     {"code": "wrong_character", "component": "shell", "user_reason": "桌面上载入的是另一个角色", "user_next": "查看日志里所请求角色的失败原因", "severity": "warning", "actions": ["reveal_logs"]},
     {"code": "pipe_in_use", "component": "shell", "user_reason": "角色连接通道被另一个进程占用", "user_next": "退出其他正在运行的 app 后重新打开", "severity": "error", "actions": []},
     {"code": "link_start_failed", "component": "shell", "user_reason": "app 没能建立与角色渲染程序的连接通道", "user_next": "重新打开 app；仍失败时查看日志", "severity": "error", "actions": ["reveal_logs"]},
-    {"code": "crash_loop", "component": "shell", "user_reason": "这个进程在 300 秒内崩溃了 5 次，已停止自动重启", "user_next": "查看日志后重新打开 app", "severity": "error", "actions": ["reveal_logs", "copy_diagnostics"]},
+    {"code": "crash_loop", "component": "shell", "user_reason": "这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次", "user_next": "稍等它自己恢复；一直不好时查看日志或重新打开 app", "severity": "error", "actions": ["reveal_logs", "copy_diagnostics"]},
     {"code": "op_failed", "component": "shell", "user_reason": "界面要求的一项操作没有完成", "user_next": "再试一次；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "host_message_rejected", "component": "shell", "user_reason": "角色画面发来了一条无法识别的消息，已被忽略", "user_next": "无需处理；反复出现时更新到最新版本", "severity": "warning", "actions": ["reveal_logs"]},
     {"code": "page_exception", "component": "shell", "user_reason": "页面出错了，部分内容可能没有显示", "user_next": "切到别的页面再回来；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},

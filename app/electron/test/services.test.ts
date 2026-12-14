@@ -337,6 +337,8 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
     assert.deepEqual(s.seen.filter((x) => !['starting', 'running'].includes(x)),
       ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)', 'failed(300 秒内崩溃 5 次)']);
     assert.equal(s.launches().length, 5);
+    // The crash loop is tried again 60 s (0.6 s here) later.
+    assert.ok(await until(10, () => s.launches().length === 6), s.seen.join('\n'));
   } finally {
     await tunnel.stop();
     await s.cleanup();

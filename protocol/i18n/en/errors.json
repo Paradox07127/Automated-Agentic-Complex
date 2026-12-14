@@ -172,8 +172,8 @@
     "next": "Reopen the app; if it still fails, check the log"
   },
   "crash_loop": {
-    "reason": "This process crashed 5 times within 300 seconds, so automatic restarts have stopped",
-    "next": "Check the log, then reopen the app"
+    "reason": "This process crashed 5 times within 300 seconds; it now tries again about once a minute",
+    "next": "Give it a moment to recover; if it stays broken, check the log or reopen the app"
   },
   "op_failed": {
     "reason": "An action the window asked for didn’t finish",

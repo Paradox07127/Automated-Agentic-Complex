@@ -10,7 +10,7 @@ import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
-import { decodeLine, type C3Message, type Failure } from '../src/common/c3.ts';
+import { decodeLine, type C3Message, type Failure, WATCHDOG } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { errorLineFailure } from '../src/main/child.ts';
@@ -282,7 +282,9 @@ process.exit(1);`);
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'));
     assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'pack_rejected', detail: 'bad keys' });
-    assert.deepEqual(r.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'pack_rejected: bad keys' });
+    const { retryAt: _next, ...failed } = r.state as Extract<ChildState, { kind: 'failed' }>;
+    assert.deepEqual(failed, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'pack_rejected: bad keys' });
+    await r.stop();
   } finally {
     s.done();
   }
@@ -357,7 +359,8 @@ test('crashes back off 1, 2, 4, 8 and fail after the fifth; a restart starts ove
     assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
     assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
     assert.equal(s.states.at(-1), 'failed(300 秒内崩溃 5 次)');
-    await sleep(500);
+    // The crash loop's next try is 60 s (0.6 s here) away.
+    await sleep(200);
     assert.equal(s.count(), 5);
     s.rewrite(STAY);
     await r.restart();
@@ -365,6 +368,27 @@ test('crashes back off 1, 2, 4, 8 and fail after the fifth; a restart starts ove
     await r.stop();
     assert.equal(r.state.kind, 'stopped');
   } finally {
+    s.done();
+  }
+});
+
+test('after the crash loop it stays failed(crash_loop) with the next try\'s time and tries again once every 60 s', async () => {
+  const s = setup('process.exit(1);');
+  const r = s.supervisor();
+  try {
+    r.start();
+    assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
+    const failed = r.state as Extract<ChildState, { kind: 'failed' }>, at = Date.now();
+    assert.equal(failed.code, 'crash_loop');
+    assert.equal(s.count(), 5);
+    // 60 s at timeScale 0.01.
+    assert.ok(await until(10, () => s.count() === 6), `${s.states}`);
+    assert.ok(await until(10, () => s.count() === 7), `${s.states}`);
+    assert.ok(typeof failed.retryAt === 'number' && Math.abs(failed.retryAt - (at + 60_000)) < 5000, JSON.stringify(failed));
+    assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
+    assert.ok(s.states.filter((x) => x === 'failed(300 秒内崩溃 5 次)').length >= 2, `${s.states}`);
+  } finally {
+    await r.stop();
     s.done();
   }
 });
@@ -396,25 +420,25 @@ test('two restarts at once start one renderer; stop() leaves none running', asyn
   }
 });
 
-test('a renderer that writes no ready status within the startup deadline is killed and fails without a restart', async () => {
+test('a renderer that writes no ready status within the startup deadline is killed, shown failed, and restarted as after a crash', async () => {
   const s = setup(STAY);
+  const r = s.supervisor(0.01, 0.01);
   try {
-    const r = s.supervisor(0.01, 0.01);
     r.start();
-    assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
-    assert.equal(s.states.at(-1), 'failed(角色渲染程序没有在限定时间内完成启动)');
-    assert.equal(r.state.kind === 'failed' && r.state.code, 'startup_timeout');
-    await sleep(500);
-    assert.equal(s.count(), 1);
+    // The backoff's 10 ms moves on at once: the states seen, not the current one.
+    assert.ok(await until(10, () => s.states.includes('failed(角色渲染程序没有在限定时间内完成启动)')), `${s.states}`);
+    // The backoff's 1 s (10 ms here), then a new launch.
+    assert.ok(await until(10, () => s.count() >= 2), `count=${s.count()} ${s.states}`);
+    assert.ok(s.states.includes('backoff(1)'), `${s.states}`);
     // Its own SIGKILL is the quit of startup_timeout, not a host_exit.
     await flushLogs();
     const errors = join(s.config.supportDir, 'logs/error.jsonl');
     const records = (existsSync(errors) ? readFileSync(errors, 'utf8') : '').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((x) => [x.component, x.code]), []);
     const exits = readFileSync(logPath(s.config.supportDir, 'companion'), 'utf8').split('\n').filter((l) => / child=avatar /.test(l));
-    assert.equal(exits.length, 1, exits.join('\n'));
     assert.match(exits[0]!, /supervisor: closed\(quit\) child=avatar reason=startup_timeout runtime=/);
   } finally {
+    await r.stop();
     s.done();
   }
 });
@@ -479,6 +503,9 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
   link.on((e) => events.push(e));
   await link.start();
   link.rendererStarted();
+  // The link's clock past the watchdog's startup grace.
+  const clock = performance.now.bind(performance);
+  const later = mock.method(performance, 'now', () => clock() + (WATCHDOG.startupGrace + 1) * 1000);
   let avatar: FakeAvatar | undefined, second: FakeAvatar | undefined;
   try {
     assert.ok(link.listening, JSON.stringify(link.startFailure));
@@ -550,6 +577,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     assert.ok(await until(2, () => !link.connected), lines.join('\n'));
     assert.ok(lines.some((l) => l.includes('行超过 65536 字节')), lines.join('\n'));
   } finally {
+    later.mock.restore();
     avatar?.close();
     second?.close();
     link.stop();
@@ -868,9 +896,13 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
   link.on((e) => events.push(e));
   let pid = 700;
   const renderer = new PipeRenderer(path, () => pid);
+  const clock = performance.now.bind(performance);
+  let later: { mock: { restore(): void } } | undefined;
   try {
     await link.start();
     link.rendererStarted();
+    // The link's clock past the watchdog's startup grace.
+    later = mock.method(performance, 'now', () => clock() + (WATCHDOG.startupGrace + 1) * 1000);
     assert.ok(link.listening);
     // Nothing to dial yet: the link keeps trying every 0.5 s.
     await sleep(700);
@@ -903,6 +935,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
     assert.ok(await until(10, () => events.some((e) => e.kind === 'watchdog')), lines.join('\n'));
     assert.deepEqual(events.find((e) => e.kind === 'watchdog'), { kind: 'watchdog', pid: 701, reason: 'heartbeat_timeout' });
   } finally {
+    later?.mock.restore();
     link.stop();
     renderer.close();
     rmSync(dir, { recursive: true, force: true });

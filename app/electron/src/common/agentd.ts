@@ -10,11 +10,12 @@ import { i18n } from './i18n.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
 
-/** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
+/** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known; `retryAt` (ms since the
+ *  epoch) is when a crash loop's next start is due. */
 export type ChildState =
   | { kind: 'stopped' } | { kind: 'starting' } | { kind: 'running' } | { kind: 'portInUse' }
   | { kind: 'backoff'; seconds: number; code?: string; detail?: string }
-  | { kind: 'failed'; reason: string; code?: string; detail?: string };
+  | { kind: 'failed'; reason: string; code?: string; detail?: string; retryAt?: number };
 
 const FAILURES = new Map((errors as FailureTable).errors.map((e) => [e.code as string, e]));
 
@@ -67,6 +68,8 @@ export class Backoff {
   static readonly window = 300;
   static readonly crashLimit = 5;
   static readonly stableRun = 60;
+  /** Between starts once it tripped: nothing gives up for good. */
+  static readonly trippedRetry = 60;
 
   /** Delay in seconds before the restart that follows the n-th consecutive crash (n >= 1). */
   static delay(n: number): number {
@@ -104,12 +107,20 @@ export class Backoff {
   }
 }
 
-/** The state after a crash the backoff decided on: the backoff carries `cause`, the trip is `crash_loop` with it as detail. */
+/** The state after a crash the backoff decided on: the backoff carries `cause`, the trip is `crash_loop` with it as detail
+ *  and the time of its next start, Backoff.trippedRetry on. */
 export function crashState(decision: BackoffDecision, cause?: Failure): ChildState {
   const detail = cause && `${cause.code}${cause.detail !== undefined ? `: ${cause.detail}` : ''}`;
   return decision === 'tripped'
-    ? { kind: 'failed', reason: i18n.t('appCommon:child.crashLoop', { window: Backoff.window, count: Backoff.crashLimit }), code: 'crash_loop', ...(detail !== undefined && { detail }) }
+    ? { kind: 'failed', reason: i18n.t('appCommon:child.crashLoop', { window: Backoff.window, count: Backoff.crashLimit }), code: 'crash_loop',
+      ...(detail !== undefined && { detail }), retryAt: Date.now() + Backoff.trippedRetry * 1000 }
     : { kind: 'backoff', seconds: decision.retry, ...cause };
+}
+
+/** Seconds until the start that follows `state` from crashState; null for any other state. */
+export function restartDelay(state: ChildState): number | null {
+  if (state.kind === 'backoff') return state.seconds;
+  return state.kind === 'failed' && state.code === 'crash_loop' ? Backoff.trippedRetry : null;
 }
 
 export type Health =

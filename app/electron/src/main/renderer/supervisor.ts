@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { localScenes } from './scenes.ts';
 import { activeStudio, studioLaunch, studioScenes } from './studio.ts';
 import { i18n } from '../../common/i18n.ts';
-import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { Backoff, type ChildState, failedState, failureReason, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
@@ -496,12 +496,12 @@ export class RendererSupervisor {
       } else stage = status.stage;
     }
     if ((seconds() - began) / this.startupScale >= RENDERER_TIMING.startup) {
-      // Its exit clears `child`; a restart waits for it.
+      // Its exit goes through the backoff with this failure, as a crash does.
       this.quitReasons.set(gen, { reason: 'startup_timeout', logged: false });
-      this.generation += 1;
+      const failure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
+      this.startupFailure = failure;
       child.kill('SIGKILL');
       this.clearStartupStatus();
-      const failure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
       link?.rendererFailed(character, failure);
       return this.setState(failedState(failure));
     }
@@ -575,9 +575,10 @@ export class RendererSupervisor {
         this.options.link?.rendererFailed(this.launched, { code: next.code ?? 'host_exit', ...causeOf({ detail: next.detail }) });
       }
       this.setState(next);
-      if (next.kind !== 'backoff') return;
+      const wait = restartDelay(next);
+      if (wait === null) return;
       const retry = this.generation;
-      this.after(next.seconds, () => {
+      this.after(wait, () => {
         if (retry === this.generation) this.startAvatar();
       });
     });

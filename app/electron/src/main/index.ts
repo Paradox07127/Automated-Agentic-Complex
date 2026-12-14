@@ -1817,7 +1817,7 @@ void app.whenReady().then(async () => {
     }
   }
   // Her launch place per display needs the helper's display keys.
-  if (config && screenKeys && !(await screenKeys.ready(3000))) {
+  if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain(readObject(configPath))))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   renderer?.start();

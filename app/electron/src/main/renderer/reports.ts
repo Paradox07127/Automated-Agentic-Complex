@@ -71,11 +71,18 @@ export function rendererReports(o: ReportPorts) {
       if (latest === null) return;
       const sent = latest, sentRun = run, sentLink = linkGeneration;
       if (delivered?.run === sentRun && delivered.key === key(sent)) return;
-      let answer = 409;
-      for (let i = 0; i < 12 && answer === 409; i++) {
+      // A 409 (agentd's character switch has not committed) is tried again until this link ends or a newer table comes.
+      let answer = 0, tries = 0, pause = 250;
+      for (;;) {
         answer = await status('PUT', '/behavior/capabilities', { character_id: sent.character, capabilities: sent.capabilities });
-        if (answer === 409) await wait(250);
+        tries += 1;
+        if (answer !== 409) break;
+        if (tries === 1) o.log(`capabilities ${sent.character}: agentd answers 409, trying again until it takes them`);
+        await wait(pause);
+        pause = Math.min(pause * 2, 5000);
+        if (sentLink !== linkGeneration || latest === null || key(latest) !== key(sent)) return;
       }
+      if (tries > 1 && answer >= 200 && answer < 300) o.log(`capabilities ${sent.character}: delivered after ${tries} tries`);
       if (answer >= 200 && answer < 300 && sentLink === linkGeneration) {
         delivered = { run: sentRun, key: key(sent) };
         o.capabilitiesDelivered?.();
@@ -103,18 +110,24 @@ export function rendererReports(o: ReportPorts) {
       if (character === null || !o.agentdRunning()) return;
       const body = motionPrefs(character), sentRun = run, sentKey = JSON.stringify(body);
       if (motionDelivered?.run === sentRun && motionDelivered.key === sentKey) return;
-      let answer = { status: 0, reply: {} as Record<string, unknown> };
-      for (let i = 0; i < 12; i++) {
+      let answer = { status: 0, reply: {} as Record<string, unknown> }, tries = 0, pause = 250;
+      for (;;) {
         try {
           const r = await o.agentd.request('PUT', '/behavior/motion_prefs', body);
           answer = { status: r.status, reply: JSON.parse(Buffer.from(r.body).toString('utf8')) };
         } catch {
           answer = { status: 0, reply: {} };
         }
+        tries += 1;
         if (answer.reply.error !== 'character_changed') break;
-        await wait(250);
+        if (tries === 1) o.log(`motion_prefs ${body.character_id}: agentd is switching character, trying again until it takes them`);
+        await wait(pause);
+        pause = Math.min(pause * 2, 5000);
+        // agentd's next run, or the newer body, sends its own.
+        if (!o.agentdRunning() || character !== body.character_id || JSON.stringify(motionPrefs(character)) !== sentKey) return;
       }
       if (answer.status !== 200) return o.log(`motion_prefs ${body.character_id} status=${answer.status}`);
+      if (tries > 1) o.log(`motion_prefs ${body.character_id}: went through after ${tries} tries`);
       motionDelivered = { run: sentRun, key: sentKey };
       const switches = (answer.reply.action_switches as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];
       const overrides = (answer.reply.motion_overrides as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];

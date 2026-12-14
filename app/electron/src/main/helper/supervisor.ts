@@ -1,9 +1,9 @@
 // Starts the platform helper (ac-helper on macOS, ac-helper.exe on Windows), says hello and watches it:
-// restarts after a crash with the 1, 2, 4 … 30 s backoff and asks the new helper for the watches in effect, gives
-// up on a protocol mismatch (exit 3) or after Backoff's crash limit, and on quit sends shutdown, then ends the process.
+// restarts after a crash with the 1, 2, 4 … 30 s backoff (every 60 s past Backoff's crash limit) and asks the new helper
+// for the watches in effect, gives up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { constants } from 'node:os';
-import { Backoff, type ChildState, crashState, failedState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { Backoff, type ChildState, crashState, failedState, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
 import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
@@ -229,11 +229,11 @@ export class HelperSupervisor {
     this.child = this.connection = null;
     this.helloResult = null;
     if (code === 3) return this.setState(failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` }));
-    const state = crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...(cause !== null && { detail: cause }) });
+    const state = crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...(cause !== null && { detail: cause }) }), wait = restartDelay(state);
     this.setState(state);
-    if (state.kind !== 'backoff') return;
+    if (wait === null) return;
     const next = this.generation;
-    this.after(state.seconds, () => { if (next === this.generation) this.launch(); });
+    this.after(wait, () => { if (next === this.generation) this.launch(); });
   }
 
   /** SIGTERM, then SIGKILL after killGrace. */

@@ -286,6 +286,8 @@ export class HostLink {
   private stopped = false;
   /** Between rendererStarted and rendererStopped. */
   private rendererRunning = false;
+  /** `now()` at the last rendererStarted, for the watchdog's startup grace; null before one. */
+  private rendererStartedAt: number | null = null;
   private listeners = new Set<(e: LinkEvent) => void>();
   private _listening = false;
   private _startFailure: Failure | null = null;
@@ -426,6 +428,7 @@ export class HostLink {
   /** A renderer process was spawned: a pipe link dials its pipe from now on. */
   rendererStarted(): void {
     this.rendererRunning = true;
+    this.rendererStartedAt = now();
     if (this.options.transport === 'pipe') this.dial();
   }
 
@@ -796,7 +799,7 @@ export class HostLink {
       this.conn = c;
     }
     c.hello = hello;
-    c.watchdog = new Watchdog(now());
+    c.watchdog = new Watchdog(now(), this.rendererStartedAt);
     const fallback = typeof this.options.defaultCharacter === 'function' ? this.options.defaultCharacter() : (this.options.defaultCharacter ?? null);
     this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : (fallback || null);
     const character = this.character;

@@ -23,7 +23,7 @@ type Call = [string, string, unknown];
 
 function setup(f: { status?: (method: string, path: string) => number; running?: boolean; settings?: Record<string, unknown>;
   body?: (path: string) => unknown; } = {}) {
-  const calls: Call[] = [], strokes: string[] = [], waits: number[] = [], delivered: number[] = [];
+  const calls: Call[] = [], strokes: string[] = [], waits: number[] = [], delivered: number[] = [], logs: string[] = [];
   const state = { running: f.running ?? true, settings: f.settings ?? {}, dock: false };
   const ports: ReportPorts = {
     agentd: { request: async (method, path, json) => {
@@ -36,13 +36,14 @@ function setup(f: { status?: (method: string, path: string) => number; running?:
     agentdRunning: () => state.running,
     settings: () => state.settings,
     dockOpen: () => state.dock,
-    log: () => {},
+    log: (line) => logs.push(line),
     companionLog: () => {},
     stroke: (token) => strokes.push(token),
-    wait: async (ms) => { waits.push(ms); },
+    // Through the event loop: a wait that never ends must not hold the test's timers.
+    wait: (ms) => { waits.push(ms); return new Promise((r) => setImmediate(r)); },
     capabilitiesDelivered: () => { delivered.push(calls.length); },
   };
-  return { reports: rendererReports(ports), calls, strokes, waits, state, delivered };
+  return { reports: rendererReports(ports), calls, strokes, waits, state, delivered, logs };
 }
 const ACTIONS = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} } as const;
 const actions = (capabilities: unknown, extra: Record<string, unknown> = {}) =>
@@ -111,28 +112,61 @@ test('a list\'s behavior capabilities go to PUT /behavior/capabilities once per 
   assert.deepEqual(calls.filter((c) => c[1] === '/behavior/capabilities').at(-1), put({ short_walk: '走不了' }));
 });
 
-test('a 409 is tried again every 250 ms, 12 times in all; an unreachable agentd delivers nothing until the next run', async () => {
-  let answer = 409;
+test('a 409 is tried again from 250 ms, doubling to 5 s, until it is delivered; one line when it starts waiting, one when it is through', async () => {
+  const { reports, calls, waits, delivered, logs } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? (puts() <= 20 ? 409 : 204) : 200) });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(2, () => delivered.length === 1), `puts=${puts()}`);
+  assert.equal(puts(), 21);
+  assert.deepEqual(waits, [250, 500, 1000, 2000, 4000, ...Array(15).fill(5000)]);
+  assert.deepEqual(logs.filter((l) => l.startsWith('capabilities')), ['capabilities aster: agentd answers 409, trying again until it takes them',
+    'capabilities aster: delivered after 21 tries']);
+});
+
+test('an unreachable agentd delivers nothing until the next run; a delivered table is not put again in the same run', async () => {
+  let answer = -1;
   const { reports, calls, waits } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? answer : 200) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
   reports.linkEvent(actions({ short_walk: null }));
-  assert.ok(await until(1, () => puts() === 12));
+  assert.ok(await until(1, () => puts() === 1));
   await sleep(50);
-  assert.equal(puts(), 12);
-  assert.deepEqual(waits, Array(12).fill(250));
-  answer = -1;
-  reports.agentdReady();
-  assert.ok(await until(1, () => puts() === 13));
+  assert.equal(puts(), 1);
   answer = 200;
   reports.agentdReady();
-  assert.ok(await until(1, () => puts() === 14));
+  assert.ok(await until(1, () => puts() === 2));
   reports.agentdReady();
-  assert.ok(await until(1, () => puts() === 15));
+  assert.ok(await until(1, () => puts() === 3));
   // Delivered in this run: the same table again sends nothing.
   reports.linkEvent(actions({ short_walk: null }));
   await sleep(50);
-  assert.equal(puts(), 15);
-  assert.equal(waits.length, 12);
+  assert.equal(puts(), 3);
+  assert.equal(waits.length, 0);
+});
+
+test('a 409 wait ends with the link it belongs to, or a newer table; the next renderer\'s table goes out', async () => {
+  let answer = 409;
+  const { reports, calls, delivered } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? answer : 200) });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities');
+  try {
+    reports.linkEvent(actions({ short_walk: null }));
+    assert.ok(await until(1, () => puts().length > 30));
+    reports.linkEvent({ kind: 'lost', reason: 'eof' });
+    await sleep(20);
+    const ended = puts().length;
+    await sleep(50);
+    assert.equal(puts().length, ended, 'no more PUTs for the lost link');
+    reports.linkEvent(actions({ short_walk: '走不了' }));
+    assert.ok(await until(1, () => puts().length > ended + 5));
+    reports.linkEvent(actions({ short_walk: null }));
+    answer = 200;
+    assert.ok(await until(1, () => delivered.length === 1));
+    await sleep(50);
+    assert.deepEqual(puts().at(-1)![2], { character_id: 'aster', capabilities: { short_walk: null } });
+    assert.equal(delivered.length, 1);
+  } finally {
+    // A failed assertion must not leave the wait spinning.
+    answer = 200;
+  }
 });
 
 test('hiding and showing go to PUT /avatar/visibility in order while agentd runs, and again when it starts', async () => {
@@ -326,23 +360,48 @@ test('an empty 200 to PUT /behavior/motion_prefs is not a delivery: the same set
   assert.deepEqual(calls, ['/behavior/motion_prefs', '/behavior/motion_prefs']);
 });
 
-test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_motion is not', async () => {
-  let error = 'character_changed';
-  const { reports, calls, waits } = setup({ settings: structuredClone(PREFS),
-    status: (_m, path) => (path === '/behavior/motion_prefs' ? 409 : 200),
-    body: (path) => (path === '/behavior/motion_prefs' ? { error } : undefined) });
+test('a 409 character_changed is tried again from 250 ms, doubling to 5 s, until it goes through; no_motion is not', async () => {
+  const { reports, calls, waits, logs } = setup({ settings: structuredClone(PREFS),
+    status: (_m, path) => (path === '/behavior/motion_prefs' ? (puts() <= 20 ? 409 : 200) : 200),
+    body: (path) => (path === '/behavior/motion_prefs' ? (puts() <= 20 ? { error: 'character_changed' } : {}) : undefined) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs').length;
   reports.options.onMotionSettings('aster');
-  assert.ok(await until(1, () => puts() === 12));
+  assert.ok(await until(2, () => puts() === 21), `puts=${puts()}`);
   await sleep(50);
-  assert.equal(puts(), 12);
-  assert.deepEqual(waits, Array(12).fill(250));
-  error = 'no_motion';
-  reports.agentdReady();
-  assert.ok(await until(1, () => puts() === 13));
-  await sleep(50);
-  assert.equal(puts(), 13);
-  assert.equal(waits.length, 12);
+  assert.equal(puts(), 21);
+  assert.deepEqual(waits, [250, 500, 1000, 2000, 4000, ...Array(15).fill(5000)]);
+  assert.deepEqual(logs.filter((l) => l.startsWith('motion_prefs aster: agentd') || l.includes('went through')),
+    ['motion_prefs aster: agentd is switching character, trying again until it takes them', 'motion_prefs aster: went through after 21 tries']);
+});
+
+test('a character_changed wait ends with agentd, a newer body, or another answer', async () => {
+  let error = 'character_changed';
+  const { reports, calls, state } = setup({ settings: structuredClone(PREFS),
+    status: (_m, path) => (path === '/behavior/motion_prefs' ? 409 : 200),
+    body: (path) => (path === '/behavior/motion_prefs' ? { error } : undefined) });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs');
+  try {
+    reports.options.onMotionSettings('aster');
+    assert.ok(await until(1, () => puts().length > 30));
+    state.running = false;
+    await sleep(20);
+    const ended = puts().length;
+    await sleep(50);
+    assert.equal(puts().length, ended, 'no more PUTs once agentd is not running');
+    state.running = true;
+    reports.agentdReady();
+    assert.ok(await until(1, () => puts().length > ended + 5));
+    state.settings = { ...structuredClone(PREFS), action_switches: { aster: { wave: true } } };
+    reports.options.onMotionSettings('aster');
+    assert.ok(await until(1, () => (puts().at(-1)![2] as { action_switches: Record<string, boolean> }).action_switches.wave === true));
+    error = 'no_motion';
+    await sleep(50);
+    const last = puts().length;
+    await sleep(50);
+    assert.equal(puts().length, last, 'another answer ends it');
+  } finally {
+    error = 'no_motion';
+  }
 });
 
 test('motion settings wait for agentd to run; its run gets the latest ones', async () => {
@@ -397,18 +456,16 @@ test('through the link: each set_action_switches and set_motion_overrides also r
 });
 
 test('capabilitiesDelivered follows each 2xx PUT /behavior/capabilities, not a 409 or a failure', async () => {
-  let answer = 409;
-  const { reports, calls, delivered } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? answer : 200) });
+  const { reports, calls, delivered } = setup({ status: (_m, path) => (path !== '/behavior/capabilities' ? 200 : puts() <= 12 ? 409 : puts() === 13 ? -1 : 200) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
   reports.linkEvent(actions({ short_walk: null }));
-  assert.ok(await until(1, () => puts() === 12));
+  assert.ok(await until(1, () => puts() === 13));
   await sleep(20);
   assert.deepEqual(delivered, []);
-  answer = 200;
   reports.linkEvent(actions({ short_walk: '走不了' }));
   assert.ok(await until(1, () => delivered.length === 1));
-  // It follows the 13th PUT, the first that answered 2xx.
-  assert.equal(calls.slice(0, delivered[0]).filter((c) => c[1] === '/behavior/capabilities').length, 13);
+  // It follows the 14th PUT, the first that answered 2xx.
+  assert.equal(calls.slice(0, delivered[0]).filter((c) => c[1] === '/behavior/capabilities').length, 14);
 });
 
 test('a renderer that connects after the link was lost puts its capabilities again, the same table too; none while it is gone', async () => {

@@ -31,6 +31,16 @@ test('backoff waits 1, 2, 4, 8 s and fails at the fifth crash within 300 s', () 
   assert.deepEqual([1, 2, 3, 4, 5, 6, 9].map(Backoff.delay), [1, 2, 4, 8, 16, 30, 30]);
 });
 
+test('the crash loop stays failed(crash_loop) and carries the time of its next try, 60 s on', () => {
+  const before = Date.now();
+  const state = crashState('tripped', { code: 'agentd_exit', detail: 'x' });
+  const after = Date.now();
+  assert.equal(stateText(state), 'failed(300 秒内崩溃 5 次)');
+  assert.equal(state.kind === 'failed' && state.code, 'crash_loop');
+  const at = state.kind === 'failed' ? state.retryAt : undefined;
+  assert.ok(at !== undefined && at >= before + 60_000 && at <= after + 60_000, JSON.stringify(state));
+});
+
 test('a run of 60 s restarts the delays at 1 s, and crashes older than 300 s no longer count', () => {
   let now = 0;
   const b = new Backoff(() => now);
