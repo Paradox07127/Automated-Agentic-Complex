@@ -83,7 +83,7 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
   }
   if (agentd.state === 'missing_account') return state('missing_account', [], codeText(agentd.account?.error) ?? i18next.t('settings:feature.why.account'));
   const gone = Object.entries(agentd.services)
-    .filter(([id, s]) => s.state === 'off' || s.state === 'unavailable' || (s.state === 'unknown' && down(runtimeServices[id as ServiceId])))
+    .filter(([id, s]) => s.state === 'off' || s.state === 'unavailable' || s.state === 'degraded' || (s.state === 'unknown' && down(runtimeServices[id as ServiceId])))
     .map(([id]) => id);
   if (agentd.state === 'missing_service' || gone.length) {
     const names = gone.map((id) => SERVICE_NAME[id as ServiceId] ?? id).join(i18next.t('settings:listSep'));

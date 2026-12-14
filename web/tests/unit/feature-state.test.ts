@@ -41,6 +41,8 @@ describe('featureState', () => {
   it('f: names a service agentd finds missing, or one agentd cannot tell about that the shell sees down', () => {
     const motion = featureState('motion_generation', on({ agentd: ok({ state: 'missing_service', services: { motion: { state: 'unavailable', reason: 'no_service' } } }) }));
     expect(motion).toEqual({ state: 'missing_service', missing: ['motion'], why: '动作生成服务未连接' });
+    const voice = featureState('voice', on({ agentd: ok({ services: { tts: { state: 'degraded', reason: 'unreachable' } } }) }));
+    expect(voice.state).toBe('missing_service');
     const mocap = (reachable: boolean) =>
       featureState('motion_capture', on({ agentd: ok({ services: { mocap: { state: 'unknown', reason: null } } }), runtimeServices: { mocap: url(reachable) } })).state;
     expect(mocap(false)).toBe('missing_service');
